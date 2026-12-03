@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A request that takes many seconds after an unload is often a whole lowering, not a wait.**
+  In `cold-memory-returns` stage 8, every `serve-mem` burst after the long idle took 18-30 s.
+  The `program loaded` record named `checked 1, lowered 1281`: the front end read the store, and
+  the lowering missed it because one file's edit moves the program part's key. Read that record's
+  counts before timing anything. See `crates/nvs-cli/src/cache/per_file/record.rs`.
 - **A thread a library starts keeps a block cache nobody releases.** In `cold-memory-returns`
   stage 8, notify's watcher thread cached 25 more blocks per burst, and the resting memory crept
   with it. A temporary hook that wrote each linked thread's name and cache count on `heap 1`

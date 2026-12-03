@@ -577,54 +577,55 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 7 (d36). Both zero-growth suites stay green (session 2). Every nightly red of
-run 47011566395 (on `9967a08c26`) has its fix in `HEAD`, not pushed: `c5293170b9` (yanked
-`pin-project-lite`), `95a071d71e` (the debug viewer's shot), `eec832b5d9` (macOS
-`incremental_reload`), `b366c0bc31` (`walk` stats no file), `ac287f70b1` (`nvs-lsp` incremental
-deleted file). The next full gate's push carries them.
+Stage 8, session 8 (d36). Both zero-growth suites stay green (session 2). The sweep's five
+nightly reds are run 47011566395 (on `9967a08c26`), and each has its fix in `HEAD`, not pushed:
+`c5293170b9` (yanked `pin-project-lite`), `95a071d71e` (the debug viewer's shot), `eec832b5d9`
+(macOS `incremental_reload`), `b366c0bc31` (`walk` stats no file), `ac287f70b1` (`nvs-lsp`
+incremental deleted file). The next full gate's push carries them.
 
 Landed this session:
 
-- `20d737af9b`: notify's watcher thread (`notify-rs windows loop`) shuts its cache and collects
-  after each event (`budget::shut_pooled_blocks`), in `nvs serve` and `nvs lsp`. Its cache grew
-  about 25 blocks per burst before, and the floor crept 80.9, 82.6, 85.7, 86.8, 87.3 MB.
-- `0e62a1fbba`: `collect_everywhere` waits (5 s at most) until every serving core read the new
-  count before it wakes the main and check threads, and the watch thread collects last, after
-  `rewatch`. Its 706 cached blocks at every rest are 0 now.
-
-A temporary `heap 1` hook (not committed) wrote each linked thread's name (copied in
-`registry::link`), cache count and balance to a file: no thread caches a block at a spike.
+- `f6cee79c57`: the threads `collect_everywhere` wakes (the main thread in `collect_until`, and
+  each `on_collect` watcher such as the reload check thread) collect through
+  `quiet::collect_here`, which counts each one, and `collect_everywhere` waits for all of them
+  (5 s at most) after the cores. The watch thread's own collect after `rewatch` is then the last,
+  and runs mimalloc's forced purge alone.
 
 Windows `serve-mem --copies 16 --mode development --bursts 4 --rest`, private MB at rests 0-4,
-live 3.2 MB unless noted: watcher fix alone 87.9, 81.6, 153.5 (26.3 MB live), 131.6, 83.9;
-with `0e62a1fbba` 80.9, 123.9, 107.3, 99.9, 174.0 and 80.8, 123.9, 127.6, 111.1, 102.0. Rest 1
-read 123.9 MB in both runs. `heap_committed` agrees with the private bytes, so the pages are
-mimalloc's.
+live 3.2 MB at each: 107.2, 99.4, 127.5, 126.0, 127.1. The spikes are gone, and a step of about
+28 MB stays after burst 2. The run failed: every `/c1/burst` took 18-30 s, and burst 1 passed
+the probe's 30 s limit. After the unload, the request's compile logs `checked 1, lowered 1281`
+of 1281 files: the lowering misses the store (`### Next` 1).
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Make one forced purge run after every collector ended. In mimalloc v3
-   (`libmimalloc-sys-0.1.49/c_src/mimalloc/v3/src/arena.c:2162`, `mi_arenas_try_purge`) only
-   one thread purges at a time: `mi_atomic_guard(&purge_guard)` skips a forced purge that finds
-   another running. The main thread (`collect_until`), the check thread (`Job::Collect`) and the
-   watch thread collect at the same moment, so pages freed after the purging thread's scan stay
-   committed. The purge delay is 1000 ms, and nothing forces a purge at a rest. Suggested: each
-   collector counts its collect as done (a counter and condition variable in
-   `crates/nvs-host/src/quiet.rs`), `collect_everywhere` waits for the main thread and every
-   `on_collect` watcher as it waits for the cores, and the watch thread's `return_freed_memory`
-   after `rewatch` (`crates/nvs-cli/src/script.rs`, the loop in `start`) is then the last one.
-2. Then the 26 MB live at rest 2 of the first run above: a thread held it for 700 ms with no
-   compile counted. Read it with the thread hook described in `### State`, with no live-heap
-   filter.
-3. Then run `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows and Linux
-   until five rests in a row sit on the floor.
-4. Then the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
+1. A request that compiles an unloaded program after an edit to one file lowers only that file.
+   `reusable` (`crates/nvs-cli/src/cache/per_file/record.rs:149`) returns `None` when the
+   program's own part misses, and its key (`program_key`) is over every file's lowering key, so
+   one file's edit always misses it. The whole lowering then runs on the request's core, which
+   the watchdog reports as not turning for 5 s. The boot compile also logs no `program stored`
+   for `index.nvs`. Make `reusable` work when the program's own part misses: read what the program part holds that the per-file parts do not
+   (`nvs_ir::lower::Reusable::from_program`, `add_file`), and either rebuild it from the parts
+   or key it on something one file's edit does not move. Check that the boot compile stores its
+   parts (`Compiler::store_after_swap`, `crates/nvs-cli/src/script.rs:1298`). The proof is a
+   count: the `program loaded` record after an edit and an unload names `lowered` 1, not 1281.
+   A test in `crates/nvs-cli/tests/cold_memory.rs` beside
+   `an_unloaded_program_answers_its_next_request_from_the_store` can edit one file before the
+   request and read that count.
+2. Then run `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows. Every burst
+   must answer. If rests 2-4 stay flat about 28 MB above rest 1, that is the fill of later
+   compiles' pages, and step 4 decides where `--max-trend` reads from.
+3. Then the 26 MB live at one rest of session 7 (a thread held it for 700 ms with no compile
+   counted), if it shows again. Read it with a temporary `heap 1` hook that writes each linked
+   thread's name, cache count and balance, with no live-heap filter.
+4. Then the same probe on Linux (`--linux`), with the `resident: mimalloc` line at each rest,
+   and the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
    each, with `--max-trend 1`. Put their baselines and trends in
-   `rule:programs/memory-comes-back-to-its-baseline`. If a few MB of fragmentation level off
-   after burst 3, decide whether `--max-trend` reads from burst 3 instead of burst 1, and record
-   that decision with its reason.
+   `rule:programs/memory-comes-back-to-its-baseline`. If a few MB of fill level off after burst
+   2 or 3, decide whether `--max-trend` reads from that burst instead of burst 1, and record the
+   decision with its reason.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that counts
 `nvs serve`'s threads (`nvs-join` is new), a `nvs-server`
@@ -635,7 +636,8 @@ or a `return_freed_memory` (which now empties the thread's cache), a test that r
 `pooled_blocks` on a thread after `run_then_release_pooled_blocks` (now always 0), a test that
 reads a `heap 1` reply's exact text, on Windows a test that counts a fresh reactor's sockets
 or its first poll's events (`reserve_update_queue`), and a `nvs-host` test that calls
-`publish_quiet` with two arguments or times `collect_everywhere` (it now waits for the cores).
+`publish_quiet` with two arguments or times `collect_everywhere` (it now waits for the cores,
+and then for every other collector, up to 5 s each).
 
 ### Backlog
 
