@@ -776,7 +776,8 @@ mod tests {
     thread_local! {
         /// The consumers [`Consumer::holding`] made on this thread, with the
         /// drain and the chunks each one holds. They are freed when the thread
-        /// ends.
+        /// ends. Each is boxed so its address stays put as the list grows.
+        #[expect(clippy::vec_box, reason = "a consumer's address is handed out as `&'static`")]
         static CONSUMERS: RefCell<Vec<Box<Consumer>>> = const { RefCell::new(Vec::new()) };
     }
 

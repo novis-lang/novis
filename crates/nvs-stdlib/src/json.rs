@@ -8909,7 +8909,9 @@ pub(crate) mod tests {
 
     thread_local! {
         /// Every table a helper here built on this thread, freed when the
-        /// test's thread ends.
+        /// test's thread ends. Each is boxed so its address stays put as the
+        /// list grows.
+        #[expect(clippy::vec_box, reason = "a table's address is handed out as `&'static`")]
         static KEPT: std::cell::RefCell<Vec<Box<ClassTable>>> =
             const { std::cell::RefCell::new(Vec::new()) };
     }
@@ -8925,7 +8927,7 @@ pub(crate) mod tests {
     )]
     fn kept(table: ClassTable) -> &'static ClassTable {
         let table = Box::new(table);
-        let at = std::ptr::from_ref::<ClassTable>(&table);
+        let at = std::ptr::from_ref::<ClassTable>(&*table);
         KEPT.with(|kept| kept.borrow_mut().push(table));
         unsafe { &*at }
     }
