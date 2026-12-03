@@ -573,7 +573,9 @@ the old log by the test that owns each report. Its log predates both fixes.
 1. `git status`, then `cargo clippy --all-targets -- -D warnings` and fix what the subagents' edits
    broke. Read each file's diff for a double release (a slot value read through `slots.iter()` or
    `*slots` must not be released). Commit per crate, `test(<crate>): tests release what they make`.
-   A file whose edits look half done is finished from `--file <path>`'s reports.
+   A file whose edits look half done is finished from `--file <path>`'s reports. `test.rs`'s
+   doubles now free their tables at a test's end, and `DOUBLES` keys classes by address: a reused
+   address takes its stale-key check, so a flaky double test is looked at there first.
 2. Files not yet covered, if a subagent did not finish: compare `git diff --stat` with
    `lsan-by-file.ts`'s list and take the rest the same way.
 3. The discovery run again: `deep --only asan` with `detect_leaks=1` and `LSAN_OPTIONS=exitcode=0`
