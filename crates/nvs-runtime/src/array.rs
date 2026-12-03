@@ -97,9 +97,9 @@
 //! # Decision: an empty array is a per-thread singleton, not an allocation
 //!
 //! [`nvs_array_new`] hands every caller on a thread the *same* header, and the
-//! thread-local holding it owns a reference it never gives up — so that count
-//! never reaches zero, and `retain`, `release` and the whole teardown path are
-//! unchanged. **No hot path needs a pointer comparison**, which is what makes
+//! thread-local holding it owns a reference of its own — so that count never
+//! reaches zero while the slot holds it, and `retain`, `release` and the whole
+//! teardown path are unchanged. **No hot path needs a pointer comparison**, which is what makes
 //! this cheaper here than the equivalent for the other refcounted container
 //! ([`crate::string`]'s § *An immortal string*, where every release compares
 //! against a sentinel). `[]` is a `Cell<usize>` bump and a return where it
@@ -129,13 +129,14 @@
 //! take a handle they are about to write through.
 //!
 //! What it spends, as `rule:programs/memory-priority` requires: **nothing per request — it saves.**
-//! One header per thread, permanently, against one per empty array that stays
-//! empty. An empty array that *is* later written pays one `make_unique`
+//! One header per thread that ran a `[]`, against one per empty array that
+//! stays empty. An empty array that *is* later written pays one `make_unique`
 //! separation, allocating exactly the header the old path allocated eagerly,
 //! plus a failed `== 1` branch — a wash plus a branch, not a regression. The
-//! one non-obvious cost is the leak check: a per-thread block that is never
-//! freed is *still reachable* rather than *definitely lost*, and
-//! `tools/leak-check.sh`'s threshold is what says whether that matters.
+//! slot gives its reference up when the thread ends and at each
+//! [`crate::budget::release_pooled_blocks`], so a quiet core and an ended
+//! thread keep no header (`rule:programs/memory-comes-back-to-its-baseline`).
+//! The next `[]` after a release allocates the header again.
 //!
 //! # Decision: deletion tombstones, with amortized compaction
 //!
@@ -3258,14 +3259,54 @@ pub(crate) unsafe fn borrowed_values(ptr: *mut ArrayHeader) -> Vec<Value> {
 
 thread_local! {
     /// This thread's empty array — the module docs § *an empty array is a
-    /// per-thread singleton*. Null until the thread's first [`nvs_array_new`],
-    /// and the one reference this slot owns is never given up.
+    /// per-thread singleton*. Null until the thread's first [`nvs_array_new`].
+    /// The slot owns one reference, which [`release_empty_array`] and the
+    /// thread's end give up.
     ///
-    /// `const`-initialized and holding no `Drop` type, per
-    /// [`crate::alloc`]'s § *The one trap*: a lazily-initialized thread local
-    /// allocates its own state and one with a destructor registers that
-    /// destructor, both from inside the allocator this crate installs.
-    static EMPTY: Cell<*mut ArrayHeader> = const { Cell::new(std::ptr::null_mut()) };
+    /// `const`-initialized, so its first read allocates nothing. Its
+    /// destructor is registered at the first [`nvs_array_new`], which is never
+    /// inside the allocator, so [`crate::alloc`]'s § *The one trap* does not
+    /// apply: no allocation path reads this slot.
+    static EMPTY: EmptySlot = const { EmptySlot(Cell::new(std::ptr::null_mut())) };
+}
+
+/// [`EMPTY`]'s cell, which releases the singleton's reference when its thread
+/// ends. Without that, every thread that ran a `[]` and ended kept one header
+/// until the process ended, so the heap grew with the threads a process ever
+/// ended.
+struct EmptySlot(Cell<*mut ArrayHeader>);
+
+impl EmptySlot {
+    /// Gives up the slot's reference, and leaves the slot empty, so the next
+    /// [`nvs_array_new`] allocates a new singleton.
+    fn release(&self) {
+        let ptr = self.0.replace(std::ptr::null_mut());
+        if !ptr.is_null() {
+            #[expect(
+                unsafe_code,
+                reason = "the slot owned exactly this one reference, and it is \
+                          cleared before the release"
+            )]
+            unsafe {
+                nvs_array_release(ptr);
+            }
+        }
+    }
+}
+
+impl Drop for EmptySlot {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// Frees this thread's empty-array singleton, unless a value still holds it.
+/// [`crate::budget::release_pooled_blocks`] calls it before it empties the
+/// allocator cache, so the header goes back to the heap and not into a cache
+/// the thread no longer uses. The next `[]` on the thread allocates a new one.
+pub(crate) fn release_empty_array() {
+    // A thread whose slot was already destroyed has nothing left to free.
+    let _ = EMPTY.try_with(EmptySlot::release);
 }
 
 /// An empty array with one more reference than it had —
@@ -3295,16 +3336,20 @@ thread_local! {
 )]
 #[unsafe(no_mangle)]
 pub extern "C" fn nvs_array_new() -> *mut ArrayHeader {
-    EMPTY.with(|slot| {
-        let mut ptr = slot.get();
-        if ptr.is_null() {
-            // The slot's own reference, which outlives every caller's.
-            ptr = NvsArray::new().into_raw();
-            slot.set(ptr);
-        }
-        bump(ptr);
-        ptr
-    })
+    EMPTY
+        .try_with(|slot| {
+            let mut ptr = slot.0.get();
+            if ptr.is_null() {
+                // The slot's own reference, which outlives every caller's.
+                ptr = NvsArray::new().into_raw();
+                slot.0.set(ptr);
+            }
+            bump(ptr);
+            ptr
+        })
+        // The thread is ending and its slot is gone: the caller gets an
+        // array of its own, with the one reference it owns.
+        .unwrap_or_else(|_| NvsArray::new().into_raw())
 }
 
 /// Allocates this thread's empty-array singleton if nothing has yet, so a test
@@ -4730,11 +4775,36 @@ mod tests {
             nvs_array_release(primed);
         }
 
-        // The slot's own reference is the one nothing gives up, so releasing
-        // every handed-out one leaves the header alive rather than freed.
+        // The slot's own reference stays until the slot gives it up, so
+        // releasing every handed-out one leaves the header alive.
         #[expect(unsafe_code, reason = "the slot keeps this allocation live")]
         let remaining = unsafe { NvsArray::refcount_of(primed) };
         assert_eq!(remaining, 1, "the thread-local slot still holds one");
+    }
+
+    /// The empty-array singleton is freed when its thread gives up its pooled
+    /// blocks, and the next `[]` makes a new one. A thread that ended keeps no
+    /// header behind.
+    #[test]
+    fn releasing_pooled_blocks_frees_the_empty_array() {
+        prime_empty_array();
+        let primed = live_bytes();
+        release_empty_array();
+        let header = primed - live_bytes();
+        assert!(header > 0, "the singleton's header was freed");
+
+        prime_empty_array();
+        assert_eq!(live_bytes(), primed, "the next `[]` makes one header again");
+
+        let ended = std::thread::spawn(|| {
+            prime_empty_array();
+            let primed = live_bytes();
+            crate::budget::release_pooled_blocks();
+            primed - live_bytes()
+        })
+        .join()
+        .expect("the thread ran");
+        assert_eq!(ended, header, "a thread's release frees its header");
     }
 
     #[test]

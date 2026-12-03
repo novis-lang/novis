@@ -1470,6 +1470,9 @@ pub fn return_due_memory() {
 /// 1027 MB private after its workers ended, and the platform heap 272 MB. It
 /// costs one pass over the ending thread's heap, once per thread.
 pub fn release_pooled_blocks() {
+    // The thread's empty array goes first, so its header reaches the heap and
+    // not the cache emptied below.
+    crate::array::release_empty_array();
     // A thread that ends folds what it still holds into `held_outside_cores`,
     // so the sum keeps the bytes it allocated and another thread frees later.
     publish_held();
