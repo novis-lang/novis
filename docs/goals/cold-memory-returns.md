@@ -248,6 +248,20 @@ kilobytes. What exists to build on:
   refused with `403` with nothing configured (`rule:security/csrf-is-on-by-default`), so the suite's
   one program needs no route table. The session case sends its first cookie back on every run, as
   a browser does, so it measures one visitor's requests and not a new store row per run.
+- **A running process's idle clock is moved over the wire that process already speaks, and stage 4
+  builds it.** A server takes an `idle 1 <seconds>` line on its reload endpoint, which calls
+  `budget::skip_idle_time` and wakes the waits on the idle deadline. A language server takes an
+  `nvs/idle` notification with `{"seconds":N}`, which does the same on its main loop. Both reach only
+  the serving account or the editor that started the process, so neither needs a test-only switch.
+  Stage 3 builds neither: nothing waits on `budget::idle_clock` yet, so a skip would wake nothing, and
+  the wait it wakes is stage 4's design. So `--rest` in both probes reads each process's own rest (the
+  language server's rest line, the server's live heap steady for 700 ms), and stage 4 adds the skip to
+  the probes' rest step (`restSample` in `lsp-start.ts`, `sample` in `serve-mem.ts`). Fallback: a
+  test-only environment variable that shortens both idle times.
+- **The trend is read on the private bytes, and the live heap's trend is printed beside it.**
+  `--max-trend` bounds the private bytes of the last rest against the first rest's, after burst 1, so
+  the first burst's fill is not a trend. The live heap's trend is a note: the zero-growth suite is its
+  exact check.
 
 **Declined.**
 
@@ -303,9 +317,12 @@ memory behind.
 
 ### 3. the probes measure resting memory and its trend over ten bursts
 
-- [ ] `tools/nv/cmd/lsp-start.ts:89` and `tools/nv/cmd/serve-mem.ts:446`: `--rest`, `--bursts` with the
+- [x] `tools/nv/cmd/lsp-start.ts:89` and `tools/nv/cmd/serve-mem.ts:446`: `--rest`, `--bursts` with the
   long idle after each, and `--max-trend`. Each sample also prints `process_live_bytes`, which the server
   logs at each idle.
+  - [x] `lsp-start`: `--bursts`, `--rest` and `--max-trend`, with the rest line's live heap
+  - [x] `serve-mem`: `--rest` and `--max-trend`, with the endpoint's `heap 1` reading
+  - [x] the wire that moves a running process's idle clock is decided, and stage 4 builds it
 - [ ] Run `rest-lsp` and `rest-serve` once on today's code, and put the trends in the commit body.
 
 ### 4. after 30 s with no work, every process frees its warm state and gives pages back

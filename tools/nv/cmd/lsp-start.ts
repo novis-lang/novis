@@ -11,6 +11,9 @@
 //     ... --burst                              send the edits, then the closes, without waiting for each run
 //     bun nv lsp-start --copies <n> --walk <w>  then walk <w> files as an editor does, and print each
 //                                              method's latency percentiles and work counts
+//     ... --walk <w> --bursts <b> --rest       walk <w> files <b> times, and sample the server at rest
+//                                              after each burst
+//     ... --rest --bursts <b> --max-trend <MB> exit 1 when the last rest is that far above the first
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -101,6 +104,15 @@
 // the private bytes' otherwise. `--max-rise` always bounds the private bytes. The live heap is what the
 // server keeps. The private bytes also count the pages the allocator keeps after a free, which rose about
 // 0.07 MB a walk on Linux while the live heap stayed flat.
+//
+// `--bursts <b>` runs `--walk <w>` walks <b> times in a row, so the walks number <w> times <b>, and
+// `--warm`, `--every` and the bounds count every walk. With `--rest`, after each burst it waits for the
+// rest line and prints the private bytes and the live heap then, and each one's change since the rest
+// after the first burst. The rest is the server's own: it rests once it was quiet for half a second
+// (`RETURN_AFTER` in `nvs_lsp::server`). `rule:programs/memory-comes-back-to-its-baseline` says what a
+// process frees at rest. `--max-trend <MB>` exits 1 when the private bytes of the last rest are more than
+// <MB> above the first rest's. That is the trend of the resting memory: a burst runs hundreds of
+// requests, so a kilobyte kept per request shows as megabytes after ten bursts.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -113,7 +125,7 @@ import { run as runProc } from "../lib/proc.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--max-trend <MB>] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -136,10 +148,16 @@ interface Args {
   closes: number;
   burst: boolean;
   walk: number;
+  /** How many times the `walk` walks run, each run a burst. */
+  bursts: number;
+  /** Whether the server is sampled at rest after each burst. */
+  rest: boolean;
   warm: number;
   every: number;
   maxGrowth: number;
   maxRise: number;
+  /** The most the last rest's private bytes may be above the first rest's, in MB. */
+  maxTrend: number;
   exe: string | null;
 }
 
@@ -159,15 +177,19 @@ function parse(args: string[]): Args | string {
   let closes = 0;
   let burst = false;
   let walk = 0;
+  let bursts = 1;
+  let rest = false;
   let warm = 0;
   let every = 50;
   let maxGrowth = NaN;
   let maxRise = NaN;
+  let maxTrend = NaN;
   let exe: string | null = null;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--cold") cold = true;
     else if (arg === "--burst") burst = true;
+    else if (arg === "--rest") rest = true;
     else if (arg === "--kind") {
       const next = args[++i];
       if (!KINDS.includes(next as Kind)) return `--kind needs one of ${KINDS.join(", ")}`;
@@ -181,11 +203,12 @@ function parse(args: string[]): Args | string {
       const next = args[++i];
       if (next === undefined) return "--open needs a file";
       open = resolve(next);
-    } else if (arg === "--max-growth" || arg === "--max-rise") {
+    } else if (arg === "--max-growth" || arg === "--max-rise" || arg === "--max-trend") {
       const next = Number(args[++i]);
       if (!Number.isFinite(next) || next < 0) return `${arg} needs a number of megabytes`;
       if (arg === "--max-growth") maxGrowth = next;
-      else maxRise = next;
+      else if (arg === "--max-rise") maxRise = next;
+      else maxTrend = next;
     } else if (arg === "--warm") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
@@ -194,12 +217,13 @@ function parse(args: string[]): Args | string {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       every = n;
-    } else if (arg === "--copies" || arg === "--edits" || arg === "--closes" || arg === "--walk") {
+    } else if (arg === "--copies" || arg === "--edits" || arg === "--closes" || arg === "--walk" || arg === "--bursts") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       if (arg === "--copies") copies = n;
       else if (arg === "--edits") edits = n;
       else if (arg === "--walk") walk = n;
+      else if (arg === "--bursts") bursts = n;
       else closes = n;
     } else if (arg.startsWith("-")) return `unknown argument ${arg}`;
     else if (root === null) root = resolve(arg);
@@ -216,8 +240,10 @@ function parse(args: string[]): Args | string {
   if (bounded && walk === 0 && (edits === 0 || burst)) {
     return "--warm, --max-growth and --max-rise need --walk, or --edits without --burst";
   }
-  const steps = walk > 0 ? walk : edits;
-  if (warm >= steps && warm > 0) return `--warm must be below ${walk > 0 ? "--walk" : "--edits"}`;
+  if ((bursts > 1 || rest) && walk === 0) return "--bursts and --rest need --walk";
+  if (!Number.isNaN(maxTrend) && (!rest || bursts < 2)) return "--max-trend needs --rest and --bursts 2 or more";
+  const steps = walk > 0 ? walk * bursts : edits;
+  if (warm >= steps && warm > 0) return `--warm must be below ${walk > 0 ? "every walk" : "--edits"}`;
   return {
     root: root ?? TREE,
     open,
@@ -228,10 +254,13 @@ function parse(args: string[]): Args | string {
     closes,
     burst,
     walk,
+    bursts,
+    rest,
     warm,
     every,
     maxGrowth,
     maxRise,
+    maxTrend,
     exe,
   };
 }
@@ -504,7 +533,8 @@ async function measure(exe: string, args: Args): Promise<number> {
   let beforeCloses: string | null = null;
   // The private bytes at each sampled edit or walk, from 0, and whether the bounds held.
   const sampling = (args.edits > 0 && !args.burst) || args.walk > 0;
-  const steps = args.walk > 0 ? args.walk : args.edits;
+  const walksInAll = args.walk * args.bursts;
+  const steps = args.walk > 0 ? walksInAll : args.edits;
   const stepName = args.walk > 0 ? "walk" : "edit";
   const samples = new Map<number, number>();
   let boundsOk = true;
@@ -520,6 +550,8 @@ async function measure(exe: string, args: Args): Promise<number> {
   let restHeap: { live: number; committed: number } | null = null;
   // The live heap bytes at each sample that followed a rest line, which `--max-growth` bounds.
   const liveSamples = new Map<number, number>();
+  // The private bytes and the live heap at the rest after each burst, from 1, which `--max-trend` bounds.
+  const rests = new Map<number, { priv: number; live: number }>();
 
   const send = (message: Json) => {
     // A rest line is about the server before this message, so a sample after it no longer reads it.
@@ -611,7 +643,35 @@ async function measure(exe: string, args: Args): Promise<number> {
     const riseOk = Number.isNaN(args.maxRise) || rise <= args.maxRise;
     if (!growthOk) report.push(`the growth per ${stepName} is above --max-growth ${args.maxGrowth}`);
     if (!riseOk) report.push(`the rise is above --max-rise ${args.maxRise}`);
-    boundsOk = growthOk && riseOk;
+    boundsOk &&= growthOk && riseOk;
+  };
+  /** Prints the server's memory at the rest after burst `burst`, from the rest line that just came. */
+  const restSample = (burst: number) => {
+    const priv = privateBytes(stdin!.pid);
+    const live = restHeap?.live ?? NaN;
+    const first = rests.get(1) ?? { priv, live };
+    rests.set(burst, { priv, live });
+    const fixed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes / 1048576).toFixed(1));
+    const signed = (bytes: number) => (Number.isNaN(bytes) ? "?" : (bytes >= 0 ? "+" : "") + fixed(bytes));
+    if (burst === 1) console.log(`burst  rest private MB  since burst 1   live MB  since burst 1`);
+    console.log(
+      `${String(burst).padStart(5)}${fixed(priv).padStart(16)}${signed(priv - first.priv).padStart(15)}` +
+        `${fixed(live).padStart(10)}${signed(live - first.live).padStart(15)}`,
+    );
+  };
+  /** The trend of the resting memory from the first burst to the last, which `--max-trend` bounds. */
+  const trend = () => {
+    const first = rests.get(1)!;
+    const last = rests.get(args.bursts)!;
+    const priv = (last.priv - first.priv) / 1048576;
+    const live = (last.live - first.live) / 1048576;
+    const bound = Number.isNaN(args.maxTrend) ? "" : `, bound ${args.maxTrend} MB`;
+    report.push(`trend of the resting private bytes from burst 1 to burst ${args.bursts}: ${priv.toFixed(2)} MB${bound}`);
+    report.push(`trend of the resting live heap from burst 1 to burst ${args.bursts}: ${Number.isNaN(live) ? "?" : live.toFixed(3)} MB`);
+    if (!Number.isNaN(args.maxTrend) && priv > args.maxTrend) {
+      report.push(`the trend is above --max-trend ${args.maxTrend}`);
+      boundsOk = false;
+    }
   };
   /** Sends the next change, or the next burst of them, or reports and shuts down once all were sent. */
   const next = () => {
@@ -704,21 +764,26 @@ async function measure(exe: string, args: Args): Promise<number> {
   /** Runs every walk, samples the memory between them, reports, and shuts down. */
   const walks = async () => {
     const files = walkFiles(args.root, WALK_FILES);
-    for (let done = 0; done < args.walk; done++) {
+    for (let done = 0; done < walksInAll; done++) {
       sample(done);
       await walkOnce(files[done % files.length]!);
       await handled();
-      if (due(done + 1) && done + 1 < args.walk) await rested();
+      const end = done + 1;
+      const burstEnd = args.rest && end % args.walk === 0;
+      if (end < walksInAll && (due(end) || burstEnd)) await rested();
+      if (end < walksInAll && burstEnd) restSample(end / args.walk);
     }
     // One more answer, so the last walk's close is taken and its work line sent.
     await ask("textDocument/documentSymbol", { textDocument: { uri: pathToFileURL(files[0]!).href } });
-    if (due(args.walk)) await rested();
-    sample(args.walk);
-    report.push(`after ${args.walk} walks: ${at()}`);
+    if (due(walksInAll) || args.rest) await rested();
+    if (args.rest) restSample(args.bursts);
+    sample(walksInAll);
+    report.push(`after ${walksInAll} walks: ${at()}`);
     report.push(...walkReport(latency, errors, walkWork));
-    report.push(`memory after ${args.walk} walks: ${memory(stdin!.pid)}`);
-    report.push(`cpu time after ${args.walk} walks: ${cpu(stdin!.pid)}`);
+    report.push(`memory after ${walksInAll} walks: ${memory(stdin!.pid)}`);
+    report.push(`cpu time after ${walksInAll} walks: ${cpu(stdin!.pid)}`);
     if (sampling) bounds();
+    if (args.rest && args.bursts > 1) trend();
     close();
   };
   const step = () => {
@@ -841,7 +906,7 @@ async function measure(exe: string, args: Args): Promise<number> {
 
   const result = await runProc([exe, "--data", DATA, "lsp"], {
     cwd: args.root,
-    timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk + args.edits + args.closes),
+    timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk * args.bursts + args.edits + args.closes),
     onText: (text, stream) => {
       if (stream === "stdout") read(text);
     },

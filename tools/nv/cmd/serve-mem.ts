@@ -14,6 +14,8 @@
 //                      [--copies <n>]             serve one program of n copies of the registry's library
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
+//                      [--rest]                   sample the server at rest after every burst, live heap included
+//                      [--max-trend <MB>]         exit 1 when the last burst's rest is that far above the first's
 //                      [--deploys <n>]            n deploys of a new version into eight files, under load
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
 //                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
@@ -78,6 +80,14 @@
 // how long its last reload took, as a note. Samples, `--warm`, `--max-growth` and `--max-rise` work as in
 // the reload phase, with a burst as one round.
 //
+// `--rest` samples the burst phase after every burst, not every fifth. After the quiet sample it reads
+// the live heap on the server's reload endpoint (its `heap 1` line) until two readings 700 ms apart are
+// equal, and prints it and the private bytes then, each with its change since the rest after the first
+// burst. The rest is the server's own: it rests once it was quiet. `rule:programs/memory-comes-back-to-its-baseline`
+// says what a process frees at rest. `--max-trend <MB>` exits 1 when the private bytes of the last rest
+// are more than <MB> above the first rest's. A burst runs many reloads and requests, so a kilobyte kept
+// per operation shows as megabytes after ten bursts.
+//
 // The deploy phase runs with `--deploys`, `--copies 8` or more and `--mode production`. It checks
 // `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s quiet window under load. Eight
 // copies spread over the tree each get a file `src/C<k>/Release<k>.nvs` with a `VERSION` constant, and
@@ -119,7 +129,7 @@ import { folderBytes, privateBytes } from "../lib/memory.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--rest] [--max-trend MB] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -214,6 +224,47 @@ const APPS: Record<string, App> = {
  * timed pass at `revalidate_freq`'s 2 s, which gives freed pages back to the system.
  */
 const QUIET_MS = 3000;
+
+/** How long the live heap must stay the same for `--rest` to read the server as at rest. */
+const HEAP_STEADY_MS = 700;
+/** How long `--rest` waits for the live heap to stay the same before it reads it anyway. */
+const HEAP_BOUND_MS = 60_000;
+
+/**
+ * The server's live heap in bytes, from the `heap 1` line of its reload endpoint in `<data>/run/`.
+ * On Windows the endpoint's file holds the name of a named pipe, and elsewhere it is the socket.
+ * `NaN` when no endpoint answers.
+ */
+async function liveHeap(data: string): Promise<number> {
+  const run = join(data, "run");
+  const name = existsSync(run) ? readdirSync(run).find((f) => f.startsWith("serve-") && !f.endsWith(".new")) : undefined;
+  if (name === undefined) return NaN;
+  const path = join(run, name);
+  const target = process.platform === "win32" ? readFileSync(path, "utf8").trim() : path;
+  return await new Promise((done) => {
+    const sock = connect(target);
+    let reply = "";
+    sock.setEncoding("utf8");
+    sock.setTimeout(10_000, () => sock.destroy());
+    sock.on("connect", () => sock.write("heap 1\n"));
+    sock.on("data", (text: string) => (reply += text));
+    sock.on("error", () => done(NaN));
+    sock.on("close", () => done(Number(/"live":(-?\d+)/.exec(reply)?.[1] ?? NaN)));
+  });
+}
+
+/** The server's live heap once two readings `HEAP_STEADY_MS` apart are equal, or the last reading after `HEAP_BOUND_MS`. */
+async function restingHeap(data: string): Promise<number> {
+  const until = performance.now() + HEAP_BOUND_MS;
+  let last = await liveHeap(data);
+  while (performance.now() < until) {
+    await Bun.sleep(HEAP_STEADY_MS);
+    const now = await liveHeap(data);
+    if (now === last) return now;
+    last = now;
+  }
+  return last;
+}
 
 /** The route the burst phase's edits add to the edited class, and the answer that names edit `n`. */
 const BURST_PATH = "/c1/burst";
@@ -368,6 +419,10 @@ interface Args {
   copies: number;
   bursts: number;
   burstEdits: number;
+  /** Whether the burst phase samples the server at rest after every burst. */
+  rest: boolean;
+  /** The most the last rest's private bytes may be above the first rest's, in MB. */
+  maxTrend: number;
   deploys: number;
   warm: number;
   maxGrowth: number;
@@ -393,6 +448,8 @@ export function parse(args: string[]): Args | string {
     copies: 0,
     bursts: 0,
     burstEdits: 5,
+    rest: false,
+    maxTrend: NaN,
     deploys: 0,
     warm: 0,
     maxGrowth: NaN,
@@ -405,6 +462,10 @@ export function parse(args: string[]): Args | string {
     const arg = args[i]!;
     const key = arg.replace(/^--/, "").replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
     if (!arg.startsWith("--") || !(key in out)) return `unknown argument ${arg}`;
+    if (key === "rest") {
+      out.rest = true;
+      continue;
+    }
     const value = args[++i];
     if (value === undefined) return `${arg} needs a value`;
     if (key === "app") {
@@ -445,6 +506,8 @@ export function parse(args: string[]): Args | string {
   if (out.bursts > 0 && out.copies === 0) return "--bursts needs --copies, whose edited class has a route to add";
   if (out.bursts > 0 && out.reloads > 0) return "--bursts and --reloads are two measurements; give one";
   if (out.burstEdits < 1) return "--burst-edits needs at least 1";
+  if (out.rest && out.bursts === 0) return "--rest needs --bursts";
+  if (!Number.isNaN(out.maxTrend) && (!out.rest || out.bursts < 2)) return "--max-trend needs --rest and --bursts 2 or more";
   if (out.memory && APPS[out.app]!.config) return "--memory needs an app with no configuration file of its own";
   const rounds = out.reloads + out.bursts;
   if (rounds > 0 && out.warm >= rounds) return "--warm must be below --reloads or --bursts";
@@ -773,6 +836,8 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const samples = new Map<number, number>();
   // The bounds read a second sample, taken once the server was quiet for `QUIET_MS`.
   const quiet = new Map<number, number>();
+  // With `--rest`, the private bytes and the live heap at rest after each burst, which `--max-trend` bounds.
+  const rests = new Map<number, { priv: number; live: number }>();
   let prev = NaN;
   console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped  units  traces  interner/settled/rebuilds`);
   const sample = async (round: number) => {
@@ -792,6 +857,14 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     const rest = privateBytes(pid);
     quiet.set(round, rest);
     console.log(`       after ${QUIET_MS / 1000} s quiet: ${mb(rest)} MB, ${mb(rest - (quiet.get(0) ?? rest))} since start`);
+    if (a.rest) {
+      const live = await restingHeap(join(dir, ".data"));
+      const priv = privateBytes(pid);
+      const first = rests.get(1) ?? { priv, live };
+      rests.set(round, { priv, live });
+      const since = round >= 1 ? `, ${mb(priv - first.priv)} and ${mb(live - first.live)} since burst 1` : "";
+      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live${since}`);
+    }
   };
   await sample(0);
   // On Linux, which threads exist and who mapped the resident memory, so a step can be traced.
@@ -808,7 +881,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       if (a.bursts === 0) return false;
       roundsOk = false;
     }
-    if (n % 5 === 0 || n === a.warm || n === rounds) await sample(n);
+    if (n % 5 === 0 || n === a.warm || n === rounds || a.rest) await sample(n);
     // A new thread is described in the round it appears, because a step in memory has followed one.
     const now = threads(pid);
     if (n === a.warm || n === rounds || now !== lastThreads) describe(n);
@@ -832,7 +905,17 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   if (!roundsOk) console.log("a burst failed: see the lines above");
   const growthOk = Number.isNaN(a.maxGrowth) || growth / 1048576 <= a.maxGrowth;
   const riseOk = Number.isNaN(a.maxRise) || rise / 1048576 <= a.maxRise;
-  return roundsOk && growthOk && riseOk;
+  let trendOk = true;
+  if (a.rest && rounds > 1) {
+    const first = rests.get(1)!;
+    const last = rests.get(rounds)!;
+    const trend = (last.priv - first.priv) / 1048576;
+    const trendBound = Number.isNaN(a.maxTrend) ? "" : `, bound ${a.maxTrend} MB`;
+    console.log(`trend of the resting private bytes from burst 1 to burst ${rounds}: ${trend.toFixed(2)} MB${trendBound}`);
+    console.log(`trend of the resting live heap from burst 1 to burst ${rounds}: ${((last.live - first.live) / 1048576).toFixed(3)} MB`);
+    trendOk = Number.isNaN(a.maxTrend) || trend <= a.maxTrend;
+  }
+  return roundsOk && growthOk && riseOk && trendOk;
 }
 
 /** One connection that is certainly kept alive: a raw socket, one request at a time. */
