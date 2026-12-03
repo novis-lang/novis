@@ -180,6 +180,13 @@ export function writeCopies(dir: string, copies: number): void {
     mkdirSync(to, { recursive: true });
     for (const file of files) writeFileSync(join(to, file), into(readFileSync(join(library, file), "utf8")));
   }
+  // The scheduled jobs read the library under its own namespace, so they read copy 1, as the entry does.
+  // Left as copied, every job fails to compile at each fire, and that work is in every figure.
+  const jobs = join(dir, "jobs");
+  for (const file of existsSync(jobs) ? readdirSync(jobs).filter((f) => f.endsWith(".nvs")) : []) {
+    const text = readFileSync(join(jobs, file), "utf8");
+    writeFileSync(join(jobs, file), text.replace("prefix: 'Registry'", "prefix: 'App'").replaceAll("Registry\\", "App\\C1\\"));
+  }
   writeFileSync(
     join(dir, "public", "index.nvs"),
     "<?nvs\nautoload('../src', {prefix: 'App', code: true, routes: true});\n\nCore\\Router::dispatch(new App\\C1\\Gate());\n",
