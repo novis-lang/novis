@@ -571,12 +571,32 @@ struct Stopped;
 /// A background compile is stopped or thrown away more often than it ends in a
 /// burst, and each of those freed as much as a finished one. Cost: one collect
 /// per compile, never on a request's path except a path's first compile.
+///
+/// It also counts the compiles in flight, which the reload endpoint's `heap 1`
+/// line replies, so a reading of a process at rest can tell a compile from a
+/// leak. Cost: two atomic adds per compile.
 struct ReturnFreed;
+
+/// How many compiles run now, counted by [`ReturnFreed`].
+static COMPILES_IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
+
+impl ReturnFreed {
+    fn start() -> Self {
+        COMPILES_IN_FLIGHT.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+}
 
 impl Drop for ReturnFreed {
     fn drop(&mut self) {
         nvs_runtime::budget::return_freed_memory();
+        COMPILES_IN_FLIGHT.fetch_sub(1, Ordering::Relaxed);
     }
+}
+
+/// How many compiles run in the process now.
+pub(crate) fn compiles_in_flight() -> u64 {
+    COMPILES_IN_FLIGHT.load(Ordering::Relaxed)
 }
 
 /// One compile in flight, as the two things a caller waiting on it needs: a
@@ -1953,7 +1973,7 @@ impl Compiler {
         drop(crate::take_first_error());
         // Dropped on every way out below, after the compile's memory, and on
         // the finished path the unit it replaced, are freed.
-        let _return_freed = ReturnFreed;
+        let _return_freed = ReturnFreed::start();
         // The last stop point is here, before the pointer may move.
         let compiled = self
             .compile(path, written, observed.content_hash, started)

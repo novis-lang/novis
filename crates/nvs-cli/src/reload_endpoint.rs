@@ -47,9 +47,10 @@
 //! Only the serving account reaches the endpoint, so nothing a request sends arms a capture.
 //!
 //! **A `heap 1\n` line reads the live heap** (`rule:programs/memory-comes-back-to-its-baseline`).
-//! The reply is `{"live":N,"code":C,"units":U}`: the bytes the whole process has allocated and
-//! not freed, exact to the byte, then the bytes of code its mapped units have and how many units
-//! those are ([`heap`]). The zero-growth tests compare two readings of a server at rest.
+//! The reply is `{"live":N,"code":C,"units":U,"compiling":K}`: the bytes the whole process has
+//! allocated and not freed, exact to the byte, then the bytes of code its mapped units have, how
+//! many units those are, and how many compiles run now ([`heap`]). The zero-growth tests compare
+//! two readings of a server at rest.
 //!
 //! **An `idle 1 <seconds>\n` line moves the idle clock** (`rule:programs/memory-comes-back-to-its-baseline`).
 //! It moves the process's idle clock forward by that many seconds and wakes every core, so a
@@ -386,20 +387,22 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
     None
 }
 
-/// The reply to a `heap 1` line: `{"live":N,"code":C,"units":U}`, with `N` the bytes the whole
-/// process has allocated and not freed ([`nvs_runtime::budget::process_live_bytes`]), and `C` the
-/// bytes of code the `U` compiled units still mapped have, which are outside that heap
-/// ([`nvs_codegen::mapped_jit_bytes`]).
+/// The reply to a `heap 1` line: `{"live":N,"code":C,"units":U,"compiling":K}`, with `N` the bytes
+/// the whole process has allocated and not freed ([`nvs_runtime::budget::process_live_bytes`]),
+/// `C` the bytes of code the `U` compiled units still mapped have, which are outside that heap
+/// ([`nvs_codegen::mapped_jit_bytes`]), and `K` the compiles running now. A reading with `K` above
+/// zero includes a compile's memory, such as a scheduled job's program compiled as the job fires.
 ///
 /// The reading is taken while this answer runs, so it includes this connection's own buffers and
 /// its deadline thread. Those are the same size at every reading, so two readings of a process at
 /// rest differ by exactly what the process gained or freed in between.
 fn heap() -> String {
     format!(
-        "{{\"live\":{},\"code\":{},\"units\":{}}}\n",
+        "{{\"live\":{},\"code\":{},\"units\":{},\"compiling\":{}}}\n",
         nvs_runtime::budget::process_live_bytes(),
         nvs_codegen::mapped_jit_bytes(),
-        nvs_codegen::mapped_jit_units()
+        nvs_codegen::mapped_jit_units(),
+        crate::script::compiles_in_flight()
     )
 }
 

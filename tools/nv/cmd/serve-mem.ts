@@ -83,7 +83,9 @@
 // `--rest` samples the burst phase after every burst, not every fifth. After the quiet sample it moves
 // the server's idle clock past the long idle (its reload endpoint's `idle 1 600` line), so every core
 // rests and the compile check drops its analysis state and unloads every program nobody used. Then it reads the live heap on the endpoint (its `heap 1` line) until two readings 700 ms apart
-// are equal, and prints it and the private bytes then, each with its change since the rest after the
+// are equal. A scheduled job that fires during the rest compiles its program, so the rest first waits
+// until the reply's `compiling` is 0, and is taken again, up to three times, while a unit is mapped or
+// a compile runs. It prints the live heap and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
 // says what a process frees at rest. `--max-trend <MB>` exits 1 when the private bytes of the last rest
 // are more than <MB> above the first rest's. A burst runs many reloads and requests, so a kilobyte kept
@@ -269,10 +271,27 @@ async function liveHeap(data: string): Promise<number> {
 }
 
 /** The bytes of code the server's mapped units have, and how many units, from its endpoint's `heap 1` line. */
-async function liveCode(data: string): Promise<{ code: number; units: string }> {
+async function liveCode(data: string): Promise<{ code: number; units: string; compiling: string }> {
   const reply = await endpointLine(data, "heap 1");
-  return { code: Number(/"code":(\d+)/.exec(reply)?.[1] ?? NaN), units: /"units":(\d+)/.exec(reply)?.[1] ?? "?" };
+  return {
+    code: Number(/"code":(\d+)/.exec(reply)?.[1] ?? NaN),
+    units: /"units":(\d+)/.exec(reply)?.[1] ?? "?",
+    compiling: /"compiling":(\d+)/.exec(reply)?.[1] ?? "0",
+  };
 }
+
+/** Waits until the server runs no compile, from its endpoint's `heap 1` line, for at most `HEAP_BOUND_MS`. */
+async function noCompile(data: string): Promise<void> {
+  const until = performance.now() + HEAP_BOUND_MS;
+  while (performance.now() < until) {
+    const compiling = /"compiling":(\d+)/.exec(await endpointLine(data, "heap 1"))?.[1];
+    if (compiling === undefined || compiling === "0") return;
+    await Bun.sleep(HEAP_STEADY_MS);
+  }
+}
+
+/** How many times a rest moves the idle clock before it reads the server with a unit still mapped. */
+const REST_TRIES = 3;
 
 /** The server's long idle, in seconds (`LONG_IDLE` in `nvs_host::quiet`), which a rest skips. */
 const LONG_IDLE_SECONDS = 600;
@@ -901,8 +920,17 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     quiet.set(round, rest);
     console.log(`       after ${QUIET_MS / 1000} s quiet: ${mb(rest)} MB, ${mb(rest - (quiet.get(0) ?? rest))} since start`);
     if (a.rest) {
-      const resting = await longIdle(join(dir, ".data"));
-      const live = await restingHeap(join(dir, ".data"));
+      // A scheduled job that fires during the rest compiles its program, so the rest waits for every
+      // compile to end and is taken again until no unit is mapped, and the reading is not of a fire.
+      let resting = "";
+      let live = NaN;
+      for (let tries = 0; tries < REST_TRIES; tries++) {
+        await noCompile(join(dir, ".data"));
+        resting = await longIdle(join(dir, ".data"));
+        live = await restingHeap(join(dir, ".data"));
+        const after = await liveCode(join(dir, ".data"));
+        if (after.units === "0" && after.compiling === "0") break;
+      }
       const priv = privateBytes(pid);
       const first = rests.get(1) ?? { priv, live };
       rests.set(round, { priv, live });
