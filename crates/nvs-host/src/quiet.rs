@@ -85,17 +85,28 @@ mod tests {
 
     #[test]
     fn a_core_rests_once_after_the_short_idle_and_again_only_after_work() {
-        let _clock = CLOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _clock = CLOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut quiet = Quiet::default();
-        let first = quiet.wait().expect("a core that never rested waits for the short idle");
+        let first = quiet
+            .wait()
+            .expect("a core that never rested waits for the short idle");
         assert!(first <= SHORT_IDLE);
         nvs_runtime::budget::skip_idle_time(SHORT_IDLE);
-        assert_eq!(quiet.wait(), None, "the short idle passed, so the core rests");
+        assert_eq!(
+            quiet.wait(),
+            None,
+            "the short idle passed, so the core rests"
+        );
         assert!(quiet.rested);
         nvs_runtime::budget::skip_idle_time(SHORT_IDLE);
         assert_eq!(quiet.wait(), None);
         quiet.work();
-        assert!(quiet.wait().is_some(), "a turn of work starts the quiet clock again");
+        assert!(
+            quiet.wait().is_some(),
+            "a turn of work starts the quiet clock again"
+        );
         assert!(!quiet.rested);
     }
 }

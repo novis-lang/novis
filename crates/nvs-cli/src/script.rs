@@ -3816,7 +3816,10 @@ mod tests {
         let mut quiet = super::CompileQuiet::default();
         assert!(!quiet.pass(1), "the first pass starts the quiet clock");
         nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
-        assert!(quiet.pass(1), "no compile for the short idle, so the thread rests");
+        assert!(
+            quiet.pass(1),
+            "no compile for the short idle, so the thread rests"
+        );
         assert!(!quiet.pass(1), "a thread rests once");
         assert!(!quiet.pass(2), "a compile starts the quiet clock again");
         nvs_runtime::budget::skip_idle_time(nvs_host::quiet::SHORT_IDLE);
