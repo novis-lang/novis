@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Memory held above a small live heap is often cached blocks pinning pages, not a thread that
+  never collects.** In `cold-memory-returns` stage 8, mimalloc held 127 MB above a 3 MB live heap
+  at rest. A temporary endpoint field that summed `mi_heap_visit_blocks(NULL, false, ..)`'s areas
+  by block size showed 1757 small pages with 5.4 MB in use in one run. Novis's per-thread cache
+  kept freed blocks that mimalloc counts as used. See `crates/nvs-runtime/src/budget.rs`.
 - **A `500` with no body and no log record can be the request's memory limit, crossed by work the
   server did for it.** In `cold-memory-returns` stage 8, the first request after the long idle
   compiled the unloaded program on its core and was charged for it, so a large tree crossed the

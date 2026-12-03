@@ -577,56 +577,61 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 4 (d35). Both zero-growth suites stay green (session 2). The nightly reds of run
-47011566395 are fixed by commits not pushed yet (`c5293170b9`, `b366c0bc31`, `ac287f70b1`,
-`eec832b5d9`, `95a071d71e`, all in `HEAD`); the next full gate's push carries them.
+Stage 8, session 5 (d35). Both zero-growth suites stay green (session 2). The nightly reds of run
+47011566395 are on `9967a08c26`, older than their fixes (`c5293170b9`, `b366c0bc31`,
+`ac287f70b1`, `eec832b5d9`, `95a071d71e`, all in `HEAD`, not pushed). The next full gate's push
+carries them.
 
 Landed this session:
 
-- `f6e924dddc`: `heap 1` also replies `code` and `units`. Every rest maps 0 code bytes.
-- `44113c0ead`: the copies tree's jobs run with no warning. The 26.3 MB at the second rest was
-  both jobs compiling as they fired, not a leak.
-- `0679d5e79b`: the long idle's frees stayed on the heaps that allocated them (the main thread's
-  boot compile, a core's compile). `nvs_host::quiet::collect_everywhere` rings each core to
-  collect, and the main thread waits in `collect_until` while `nvs-join` joins the cores.
+- `23015d6aa4`: `budget::return_freed_memory` hands the calling thread's block cache back before
+  it collects. A cached block is free to Novis and in use to mimalloc, so it kept its page. A
+  core that rests or collects also asks its blocking pool's idle threads to release and collect
+  (`nvs_host::blocking::collect_idle_threads`).
+- `766d3db8ff`: `heap 1` replies `"compiling":K`. `serve-mem --rest` waits for `K` to be 0 and
+  takes the rest again, up to three times, while a unit is mapped or a compile runs.
 
-Measured, `serve-mem --copies 16 --mode development --bursts 4 --rest`, rest 0 then bursts 1-4:
+Measured on Linux, `serve-mem --copies 16 --mode development --rest`, rest 0 then bursts 1-4
+(the rest after burst 2 fell on a job's compile both times, before `766d3db8ff`):
 
-| | before `0679d5e79b` | after |
+| | private MB | small-block pages |
 |---|---|---|
-| Windows private MB | 659, 888.5, 964.1, 966.3, 908.8 | 161.0, 157.9, 157.2, 159.3, 169.0 (trend 11.1) |
-| Linux private MB | 679, 848, 854, 863, 865 (mimalloc 858) | 135.2, 130.7, 131.1, 134.5, 137.7 (trend 6.95, mimalloc 130.4) |
+| before `23015d6aa4` | 131.2, 140.6, (191.6), 135.6 | 1757, 1876, -, 1772 |
+| after | 58.9, 66.5, (124.3), 71.3, 71.7 (trend 5.22) | 606, 698, -, 747, 754 |
 
-The live heap was 3.0 MB (Linux) and 3.2 MB (Windows) at every rest. Each burst's first request
-now takes about 6 s on Windows, where it grew from 7.7 to 20.5 s before. `lsp-start --copies 1 --walk
-10 --bursts 2 --rest` rested at 105.2 and 102.0 MB (trend -3.24 MB, live 9.4 and 9.0 MB).
+The live heap was 3.0 MB at every rest. The blocking pool's release changed no reading.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. The rests still rise by a few MB per burst after burst 2 (Linux 131.1, 134.5, 137.7), and
-   mimalloc holds about 127 MB above a 3 MB live heap. Find which heap keeps it. Candidates are
-   the threads that never collect: `nvs-blocking` (7), `nvs-reload-check`, `nvs-slice`,
-   `nvs-stop`, and the revalidate thread's own frees of blocks the cores allocated. Then there is
-   fragmentation: a long-lived block left on a compile's page keeps that page. A quick probe is
-   `mi_stats_print` or `mi_heap_visit_blocks` per thread behind a temporary endpoint line, or
-   ringing `collect_everywhere` a second time from `idle 1` and reading the private bytes again.
-   If a second collect drops it, a thread is missing from the collect. If not, it is fragmentation.
-2. Windows' last rest (+9.7 MB) fell on a job fire (3 units at the round 4 row). If job fires keep
-   landing on rests, have `serve-mem`'s rest wait until no unit is mapped (`"units":0` in
-   `heap 1`), so the reading is not taken during a fire.
+1. The rests still rise after burst 1 (66.5, 71.3, 71.7), though they level off. The small-block
+   pages grow (698, 747, 754) while their used bytes stay at about 2.4 MB, so it is fragmentation:
+   long-lived small blocks made during a burst land on pages full of that burst's short-lived
+   blocks. Find which long-lived blocks a burst makes again. Candidates: tables the long idle
+   frees and the next burst makes again (the `long_idle` caches, the compile check's maps, a
+   core's per-request tables, `SymbolIndex::compact`-like rebuilds on the server side). A
+   temporary tracer of allocations at least 30 s old at rest, by backtrace, finds them. The fix
+   is at the owner: allocate the table once at start, or keep it, so its blocks stay on the
+   boot's pages. The page probe that found the cache's share was a temporary `heap 1` field: it
+   summed `mi_heap_visit_blocks(NULL, false, ..)`'s areas by block size (pages, `committed`,
+   `used * block_size`). That call is process-wide in mimalloc v3, which `libmimalloc-sys` builds.
+2. Run `serve-mem --copies 16 --mode development --bursts 4 --rest` on Windows to see what the
+   two commits did there (it was 157 to 169 MB).
 3. Then the three acceptance runs `rest-lsp`, `rest-serve` and `rest-serve-linux`, about an hour
    each, with `--max-trend 1`. Put their baselines and trends in
-   `rule:programs/memory-comes-back-to-its-baseline`.
+   `rule:programs/memory-comes-back-to-its-baseline`. If fragmentation leaves a few MB that
+   levels off after burst 3, decide whether `--max-trend` reads from burst 3 instead of burst 1,
+   and record that decision with its reason.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that counts
 `nvs serve`'s threads (`nvs-join` is new), a `nvs-server`
 schedule test that expects a reload before the ticker's first pass to be skipped, a lowering
 snapshot or IR test that prints an erased or keyed read's retain (`185233c88d`), a test that counts
-a quiet core's wakes, a test that reads a live heap across a `release_pooled_blocks` (112 bytes),
-and on Windows a test that counts a fresh reactor's sockets or its first poll's events
-(`reserve_update_queue`).
+a quiet core's wakes, a test that reads a live heap across a `release_pooled_blocks` (112 bytes)
+or a `return_freed_memory` (which now empties the thread's cache), a test that reads a `heap 1`
+reply's exact text, and on Windows a test that counts a fresh reactor's sockets or its first
+poll's events (`reserve_update_queue`).
 
 ### Backlog
 
