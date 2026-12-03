@@ -18,7 +18,7 @@
 //! operand, per evaluation. A read followed only by inert operands
 //! ([`Lowering::is_inert`]) pays nothing.
 
-use nvs_syntax::ast::{Arg, CallArgs, Expr, ExprKind, StringPart};
+use nvs_syntax::ast::{Arg, CallArgs, Expr, ExprKind, MemberName, StringPart};
 use nvs_types::expr_table::FormatPiece;
 use rustc_hash::FxHashSet;
 
@@ -218,7 +218,9 @@ impl Lowering<'_> {
             return false;
         }
         match &e.kind {
-            ExprKind::PropertyAccess { object, .. } => self.aliasing_read(object),
+            ExprKind::PropertyAccess {
+                object, property, ..
+            } => self.aliasing_read(object) && !self.keyed_read_stages(e, object, property),
             ExprKind::Index { base, index } => {
                 self.aliasing_read(base)
                     && index
@@ -227,6 +229,27 @@ impl Lowering<'_> {
             }
             _ => true,
         }
+    }
+
+    /// Whether the keyed read `e`, `$object->{name}`, stages a temporary, so
+    /// its lowering retains the result and the consumer owns it.
+    ///
+    /// It stages when the name is a value this frame builds, or when the name
+    /// runs code that can free a borrowed receiver. It must give the answer
+    /// `lower_keyed_property_access` acts on: a retained result its consumer
+    /// takes as a borrow is never released.
+    fn keyed_read_stages(&self, e: &Expr, object: &Expr, property: &MemberName) -> bool {
+        if !matches!(
+            self.exprs.lookup(e.span),
+            Some(nvs_types::expr_table::ExprInfo::KeyedProperty { .. })
+        ) {
+            return false;
+        }
+        let (MemberName::Variable(name) | MemberName::Expr(name)) = property else {
+            return false;
+        };
+        !self.aliasing_read(name)
+            || self.site_can_free(OperandSite::KeyedReceiver, object, &[name.as_ref()])
     }
 
     /// Whether `e`, the one operand its consumer reads, is a borrow of a

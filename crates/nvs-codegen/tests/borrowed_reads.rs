@@ -152,6 +152,26 @@ fn statement(site: OperandSite, read: &str) -> Option<String> {
     }
 }
 
+/// The bytes a second run of `source` leaves on this thread once its context
+/// is dropped, or `None` when it leaves none. The first run warms one-time
+/// state. A read the lowering retains and its consumer takes as a borrow is
+/// never released, and shows here.
+fn left_by_a_second_run(source: &str) -> Option<isize> {
+    let unit = compile(source).expect("the fixture compiles");
+    let mut left = 0;
+    for _ in 0..2 {
+        let before = nvs_runtime::budget::live_bytes();
+        let mut ctx = Ctx::buffered();
+        unit.install_in(&mut ctx);
+        let entry = unit.script().expect("the script frame was compiled");
+        entry.call(&mut ctx).expect("the script ran to completion");
+        drop(ctx);
+        left = nvs_runtime::budget::live_bytes() - before;
+    }
+    (left != 0).then_some(left)
+}
+
+/// Every site keeps its borrowed read alive, and frees what it read.
 #[test]
 fn every_operand_site_keeps_a_borrowed_read_alive_across_later_code() {
     let mut failures = Vec::new();
@@ -164,6 +184,9 @@ fn every_operand_site_keeps_a_borrowed_read_alive_across_later_code() {
             let output = output_of(&source);
             if output != "old-1-abcdefghijklmnop!" {
                 failures.push(format!("{site:?} with {read}: printed {output:?}"));
+            }
+            if let Some(left) = left_by_a_second_run(&source) {
+                failures.push(format!("{site:?} with {read}: a run left {left} bytes"));
             }
         }
     }
