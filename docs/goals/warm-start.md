@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-cli/src/script.rs, crates/nvs-ir/src/lower/reuse.rs]
   - id: 6
     title: "the feature proofs and the website"
-    status: open
+    status: done
     context: [docs/examples/tools/cli/nvs-check/about.md, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
@@ -206,9 +206,13 @@ change.
 
 ### 6. the feature proofs and the website
 
-- [ ] `docs/examples/tools/cli/nvs-check/about.md:1`: a second check costs what changed.
-- [ ] `website/src/data/changes.json:1`: the entry of § *Standing decisions*.
-- [ ] `bun nv proofs --owed --goal warm-start` names nothing.
+- [x] `docs/examples/tools/cli/nvs-check/about.md:1`: a second check costs what changed.
+  - [x] `nvs check`, `nvs test` and `nvs serve` about pages say it, each within 200 words.
+  - [x] The help of all three and the CLI and test-runner pages say it, reviewed and stamped.
+- [x] `website/src/data/changes.json:1`: the entry of § *Standing decisions*.
+  - [x] The entry names `nvs check` and `nvs serve`; `nvs test`'s behaviour hash did not move.
+  - [x] `tools:cli/profiling`'s `unseen` record takes its new hash.
+- [x] `bun nv proofs --owed --goal warm-start` names nothing.
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -221,41 +225,32 @@ change.
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 took two sessions (`49cc8602ee`, `c1bd62d7da`), and every case in
-`crates/nvs-cli/tests/warm_start.rs` passes, the server's included (`lowered:0` warm).
+Stages 1 to 6 are done, and every case in `crates/nvs-cli/tests/warm_start.rs` passes.
 
-- **The codec is shared.** `nvs_types::record` (`crates/nvs-types/src/record.rs`) makes `Codec`,
-  `Writer`, `Reader`, `encode_with`, `decode_with` and the three macros public and doc-hidden.
-  `crates/nvs-ir/src/stored.rs` writes every type a stub reaches. A `Function` with blocks, debug
-  tables or candidates, a `ParamChecks` with pending types, and a `Class` with constants,
-  attributes, codecs or defaults fail the encode, so that file is lowered in the next process.
-- **The parts.** `Reusable::encode_file`, `encode_program`, `from_program`, `add_file` and `holds`
-  (`crates/nvs-ir/src/lower/reuse.rs`). The CLI stores them as `NVSR` records with no reads under
-  `record::part_key` and `record::program_key` (`crates/nvs-cli/src/cache/per_file/record.rs`).
-  `lowering_keys` (`crates/nvs-cli/src/script.rs`) hashes the canonical path.
-- **The read and the write** are in `Compiler::compile`: with no `Kept`, `record::reusable` builds
-  the parts the store has; after `keep_lowering`, `record::prepare_parts` adds each file lowered
-  now and the program's part to `Compiled::records`, which `store_after_swap` writes.
-- **The limit**, in the rule and the module doc: a new process has no code-generator records, so a
-  start after an edit lowers the whole program once. Only an unchanged tree skips the lowering.
+- **Stage 6.** The about pages and help of `nvs check`, `nvs test` and `nvs serve`
+  (`docs/reference/tools/10-cli.md`, `25-server.md`) and the CLI and test-runner pages say a second
+  run checks only what a change can affect. Each had a newcomer review and is stamped.
+  `bun nv site --check stale changes review` and `bun nv proofs --gate --goal warm-start` are green.
+  `[mode] default` is `production`, so the serve texts name development mode.
+- **The code.** `nvs_types::record` is the shared codec, `crates/nvs-ir/src/stored.rs` writes the
+  stubs, and `crates/nvs-cli/src/cache/per_file/record.rs` stores records and lowered parts.
+- **The limit**, in the rule and the module doc: a start after an edit lowers the whole program
+  once. Only an unchanged tree skips the lowering.
 
-Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
-(`c5293170b9`), the `proofs` job's debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests on
-Linux (`b366c0bc31`, `ac287f70b1`). Its macOS failure is the reload race in § *Backlog*. No
-nightly has run on a later commit yet, so the sweep's five jobs on that run need nothing more.
+Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main` (`c5293170b9`,
+`95a071d71e`, `b366c0bc31`, `ac287f70b1`). Its macOS failure is the reload race in § *Backlog*.
+No nightly has run on a later commit yet, so that run's five jobs need nothing more.
 
 ### Next
 
-Stage 6, one session: the feature proofs and the website, by the items under § *Stages*.
+Stage 7, one session: close the goal, as the pack names the gate.
 
-- `bun nv proofs --owed --goal warm-start` names `tools:cli/nvs-check` and `tools:cli/nvs-test`,
-  each `reviewed`: their pages are to be reread and stamped. Start at
-  `docs/examples/tools/cli/nvs-check/about.md` and `docs/examples/tools/cli/nvs-test/about.md`:
-  each says in one plain paragraph that a second run on an unchanged tree checks no file, and a
-  body edit checks the edited file. `nvs serve`'s page (`bun nv proofs --id` finds it) gets the
-  same sentence for a start. Follow AGENTS.md § *Text an end user reads*.
-- `website/src/data/changes.json`: one `changed` entry, as § *Standing decisions* § *Website* says.
-- Then `bun nv site --check stale`, `changes` and `review` as `rule:testing/every-change-reaches-the-website` says.
+- The newcomer review item is already green (`bun nv site --check review`); tick it.
+- At a close: `cargo build`, `cargo clippy --all-targets -- -D warnings`, `cargo test --test
+  warm_start`, then `bun nv close --goal warm-start` with each red fixed. At a full gate: `looper verify`.
+- Before the goal file is deleted, move each § *Standing decisions* call that only this file holds
+  into `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` or the record module's doc, and
+  each § *Backlog* item to a goal ahead or a rule's open list.
 
 Nothing is expected red.
 

@@ -4,6 +4,15 @@
       "kind": "changed",
       "breaking": false,
       "features": [
+        "tools:cli/nvs-check",
+        "tools:server/nvs-serve"
+      ],
+      "text": "`nvs check`, `nvs test` and `nvs serve` save what the compiler found for each file in the compile cache, the folder where Novis keeps compiled code. When you run one of them again, the compiler checks only the files that your changes can affect. In development mode, a server start with no changed file also uses the saved compiled code of every file."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
         "tools:server/nvs-reload",
         "tools:server/nvs-serve"
       ],
@@ -213,8 +222,8 @@
       "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
     },
     "tools:cli/profiling": {
-      "hash": "9acce439f3b21fbc",
-      "why": "A test of the profiler moved with the watched run's stop flag. The profiler does what it did."
+      "hash": "5534579035e81d60",
+      "why": "A test of the profiler sets the new `--count` option of `nvs test` to off. The profiler does what it did."
     },
     "tools:config/extension-grants-what-a-component-may-reach": {
       "hash": "a275f02a62f00105",

@@ -11,6 +11,9 @@ every test. `nvs test --help` lists every flag, such as `--fail-fast`, `--rerun-
 
 The exit status is not zero when a test failed. A skipped test is not a failure.
 
+A second run type-checks only the files that your changes can affect. The tests themselves run
+every time.
+
 **Good to know:** `--update` writes the new text into each failed `Core\Test::assertMatchesInline`
 snapshot in the test's source file. Those tests are still reported as failed, so run the tests
 again.

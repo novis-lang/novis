@@ -168,24 +168,31 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 
 A code is `E` followed by four digits for an error and `W` for a warning; the location is
 `file:line:column`; the caret marks the span; optional `= help:` and `= note:` lines follow. The
-code is stable and is what the tables in this reference cite. The last line is printed once, after
-all the diagnostics. `nvs agent show E0401` prints what the error `E0401` means and how to fix it.
-`nvs check --json` does not print this line.
+code is stable and is what the tables in this reference cite. The last line, which starts with
+`To read what a code means`, is printed once, after all the diagnostics. `nvs check --json` does
+not print it. `nvs agent show E0401` prints what the error `E0401` means and how to fix it.
 
 `nvs check --count` also prints one line on standard error with how much work the compiler did. For
-a file that contains only `<?nvs` and `echo "Hello, World!\n";`, the line is:
+a file that contains only `<?nvs` and `echo "Hello, World!\n";`, the line starts with:
 
 ```text
 compile: tokens=7 nodes=2 names=0 exprs=0
 ```
 
-`tokens` is the words and symbols in the source. `nodes` is the parts of the syntax tree. `names`
-is the classes, interfaces, enums, type aliases and `use` imports. `exprs` is the expressions that
-were given a type. The numbers are the same on every machine for the same program, so you can
-compare a small program with a large one to see how compile time grows. `checked` is the number of
-files the compiler type-checked. `nvs run --count` prints the same line before the program starts.
-It adds `ir`, the number of compiled instructions, and `lowered`, the number of files compiled.
-`nvs test --count` prints the same line as `nvs check --count`.
+`tokens` is the number of words and symbols in the source. `nodes` is the number of parts in the
+syntax tree. `names` is the number of classes, interfaces, enums, type aliases and `use` imports.
+`exprs` is the number of expressions that were given a type. The numbers are the same on every
+machine for the same program. So you can compare a small program with a large one to see how
+compile time grows.
+
+At the end of the line, `checked` is the number of files the compiler type-checked. The compiler
+saves its results for each file in the compile cache (see `nvs cache`). When you check the same files
+again and none of them changed, the compiler uses the saved results, and the line ends with
+`checked=0`.
+
+`nvs run --count` prints the same line before the program starts. It adds `ir`, the number of
+compiled instructions, and `lowered`, the number of files compiled. `nvs test --count` prints the
+same line as `nvs check --count`.
 
 You can check one class file of a program, such as `nvs check app/User.nvs`. A class file that a
 program loads with `autoload` cannot declare `autoload` itself. So when the file uses a class that no
@@ -193,8 +200,9 @@ file declares, `nvs check` looks for the program that loads this file with `auto
 the project folder in path order and uses the first program it finds. Then it checks the file with that
 program's `autoload` lines, and the result is the same as for the whole program. The project folder is
 the folder that `--root <folder>` names. Without `--root`, it is the folder of the `--config` file,
-or else the folder you run the command in. If the file is in a folder below that one with its own
-`nvs.toml` or `package.toml`, the search uses the nearest such folder. The search skips `vendor`, `target` and folders whose
+or else the folder you run the command in. A folder inside the project folder can have its own
+`nvs.toml` or `package.toml`. If the file is in such a folder, the search uses the closest folder above the file that
+has one of these files. The search skips `vendor`, `target` and folders whose
 names start with a dot. If no program loads the file, the errors are reported as usual. The first
 error about an unknown class then has a note. The note names the folder that was searched.
 
@@ -202,10 +210,10 @@ A test file in a `tests` folder is checked the same way. It uses the `autoload` 
 `tests/bootstrap.nvs` loads. A `require` in a comment or a string does not count. A test file
 with its own `require` is a program of its own.
 
-`--autoload-map` prints the resolved `autoload` map instead of `no errors` — every prefix, what a
-`discover` glob skipped, what was shadowed, and every root that does not exist — so an autoload
-declaration can be audited without running anything. A `{..}` prefix segment is shown as the
-directory name it resolved to.
+`--autoload-map` prints each `autoload` prefix and the folders it loads from, instead of
+`no errors`. It also prints what a `discover` glob skipped, and what a prefix that you wrote
+yourself replaced. It lists every folder that does not exist. So you can check your `autoload` lines
+without running anything. A `{..}` part of a prefix is shown as the folder name it matched.
 
 ```nvs error
 <?nvs
@@ -251,8 +259,9 @@ path decides which kind:
   requires the application's bootstrap file. That file gives the whole directory its `autoload`
   declarations. A directory with both `.nvs` and `.nvst` files is an error.
 - **Any other path is a `.nvst` case file, or a directory of `.nvst` files.** A case is one program
-  with its expected output. The report is a summary, such as `3 passed, 0 failed, 0 skipped`. A
-  program in a file whose name does not end in `.nvs` is read as a case, so it fails to parse.
+  with its expected output. The report is a summary, such as `3 passed, 0 failed, 0 skipped`.
+  `nvs test` reads every file whose name does not end in `.nvs` as a case file. So a program in
+  such a file is an error.
 
 One run does not mix the two kinds. The exit status is not zero when a test or a case failed. A
 skipped one is not a failure. *Which kind of test to write*, in [testing](#lang-testing), says
@@ -312,12 +321,12 @@ skipped: not written yet
   - `junit` prints JUnit XML.
 
   In `json` and `junit`, what the tests `echo` goes to standard error. So standard output has only
-  the document. `json` and `junit` are an error beside a `.nvst` tree.
+  the document. `json` and `junit` cannot be used with a `.nvst` tree.
 - `--list` prints the tests without running any of them. Under `human`, it prints one
   `Class::method  file:line` line per test. Under `json`, it prints a `schemaVersion: 2` document.
   Its `listed` array has one `{class, method, file, line, column}` per test, and it has no summary.
   `--filter` selects the same tests as in a run. `--format junit`, `--update` and a `.nvst` tree
-  are each an error beside it.
+  cannot be used with it.
 - `--fail-fast` starts no new test after the first test fails. Tests that are already running
   finish. The summary counts the tests that did not start as not run.
 - `--shuffle` starts the tests in a random order and prints the seed in the summary.
@@ -338,19 +347,19 @@ skipped: not written yet
   side ran. The lcov and Clover files also list each function with the number of times it was
   called. A file is named relative to the directory you run `nvs test` in. Run it from your
   repository's root, so that your CI service finds the files. Under the `human` format, the run
-  prints one more line, `N of N lines run (N%)`. The top-level statements of a file do not run
-  under `nvs test`, so they have the count `0`. Naming any of these flags beside a `.nvst` tree
-  or `--list` is an error.
+  prints one more line, `N of N lines run (N%)`. `nvs test` runs only the test methods. So a
+  statement outside every function and method has the count `0`. These flags cannot be used with
+  a `.nvst` tree or with `--list`.
 - `--profile callgrind|speedscope` times every call and writes a profile file when the tests end.
   The file is `callgrind.out.<pid>` or `profile.<pid>.speedscope.json` in the current folder.
   `--profile-out <file>` writes it to another file.
 - `--mutate` checks whether your tests notice a wrong line. `--mutate=<target>` changes only the
   code you name. See *nvs test --mutate* below.
-- `--bench` runs the methods with `#[Bench]` and no test. It is an error beside `--mutate` or
+- `--bench` runs the methods with `#[Bench]` and no test. It cannot be used with `--mutate` or
   `--jobs`.
-- `--opt-level none|speed` compiles the tests at this optimisation level. The default is `speed`,
-  the level `nvs run` uses. A test that passes at one level and fails at the other means that Novis
-  has a bug.
+- `--opt-level none|speed` sets how much the compiler optimizes the tests. `none` compiles fastest,
+  and `speed` makes the fastest code. The default is `speed`, the level `nvs run` uses. A test
+  must give the same result at both levels. If it does not, Novis has a bug.
 - `--probes` compiles the tests with the code that counts coverage, but writes no coverage. A test
   that passes without it and fails with it means that Novis has a bug.
 - `--cases <file>` runs only the `.nvst` case files this file lists, one path per line.
@@ -364,7 +373,7 @@ skipped: not written yet
   the file. The tests that got a new snapshot are still reported as failed. Run the tests again to
   check that the new text is the one you meant. You can write the snapshot as `''`, and the first
   run fills it in. When one method has two snapshots with the same text, neither is written, and
-  the run says so. `--update` is an error beside a `.nvst` tree, because a case's expected output
+  the run says so. `--update` cannot be used with a `.nvst` tree, because a case's expected output
   is its `--EXPECT--` section.
 
 A `.nvst` case is a list of sections, each starting with a `--SECTION--` header:

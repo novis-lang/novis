@@ -34,10 +34,15 @@ can search for it. `nvs agent show E0401` prints what the error `E0401` means an
 Nothing runs, so you can use `nvs check` in an editor, a commit hook or a build server. You can also
 give it a folder. It then checks all the `.nvs` files in that folder as one program.
 
+`nvs check` saves what it found for each file in [the compile cache](#the-compile-cache). When you
+check a program again, it uses the saved results for every file that did not change. It prints the
+same errors as a full check. When you change the body of a function, only the file you changed is
+checked again.
+
 You can also check one class file that a program loads with `autoload`. `nvs check` then searches the
 current folder for that program and uses its `autoload` lines. The class file can be in a smaller project
-inside that folder, with its own `nvs.toml` or `package.toml`. Then the search uses that project's
-folder. If it finds no such program, the first
+inside that folder, with its own `nvs.toml` or `package.toml`. In that case, the search uses the
+folder of that smaller project. If it finds no such program, the first
 "not declared" error has a note with the folder it searched. `--root <folder>` searches another folder.
 
 The search skips the folders that `.gitignore` names, except the folder of the class file.
@@ -122,6 +127,9 @@ compiled code, so the program starts faster. The output does not change:
 name of each entry is a hash of the code of the functions in it and of the build. A changed function
 gives a new name, so an entry is never out of date. After an edit inside one function, only that function is
 compiled again.
+
+The cache also has what the compiler found for each file. `nvs check`, `nvs test` and `nvs serve`
+use it to skip checking the files that did not change.
 
 The cache is the `cache` folder in the data folder. The default data folder is `.nvsdata`, next to
 the `nvs` program. You can set another folder in `nvs.toml`:

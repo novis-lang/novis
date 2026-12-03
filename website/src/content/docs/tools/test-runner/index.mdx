@@ -36,6 +36,10 @@ not a failure.
 reads them as one program and runs every test in it. Run it from your project folder. Your entry
 file is in that folder, so the tests can use your classes.
 
+`nvs test` saves what the compiler found for each file in the compile cache. When you run the tests
+again, the compiler checks only the files that your changes can affect. The tests themselves run
+every time.
+
 A subfolder that has its own `package.toml` is not read. `nvs test` does not run the `#[Test]`
 methods of a package that your program loads. To run the tests of a package, give `nvs test` the
 folder of that package.

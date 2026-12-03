@@ -10,18 +10,22 @@ keywords: nvs serve, nvs reload, reload now, program reloaded, program reload fa
     nvs serve [<file>] [--listen <host:port> | --port <n>] [--config <path>]...
 
 `nvs serve` runs an application until the process is stopped. It answers HTTP requests on every
-core, runs the `[[schedule]]` entries on the core that ticks, and drains the `[queue]` workers
-beside them; a configuration that writes neither starts neither. Every file it serves is compiled
-before the socket is bound, and every request runs in an isolate that shares nothing with any other
-request.
+core. It also runs the jobs of each `[[schedule]]` block and the workers of the `[queue]` block,
+when the configuration has them. Every file it serves is compiled before the server accepts a
+connection. Every request runs in an isolate: its own memory, which it shares with no other request.
+
+The compile cache is the folder where Novis keeps compiled code. The server saves two things there
+for each file: what the type checker found, and the compiled code. In development mode
+(`[mode] default = "development"`), a start with no changed file uses both. It type-checks and
+compiles no file.
 
 A mount whose file does not compile does not stop the start. The server writes its errors to the
 log, and its requests answer `500` until the file is fixed. The other mounts are served as usual.
 The start fails only when no mount compiles.
 
-The development server and the production origin are the same command. In production it sits
-behind a proxy on loopback or a Unix socket; nothing a proxy does earlier — TLS, compression,
-rate limiting — is in it.
+The development server and the production server are the same command. In production, a proxy
+in front of the server connects to it on `127.0.0.1` or a Unix socket. The proxy does TLS,
+compression and rate limiting. The server does none of these.
 
 What is served depends on the file named and on whether the configuration writes a mount table:
 
@@ -32,8 +36,8 @@ What is served depends on the file named and on whether the configuration writes
 | `nvs serve app.nvs`, mounts written | the table, and `app.nvs` must be one of its entries; the `[[app]]` blocks matching it apply to every mount |
 | `nvs serve`, no mounts written | refused: nothing was named |
 
-`--listen` replaces `[server] listen` for this run, and `--port` keeps the host the file chose and
-replaces the port; the two are not combined. `--config` reads a configuration file instead of
+`--listen` replaces `[server] listen` for this run. `--port` replaces only the port, and keeps the
+host that the file sets. You cannot use both flags together. `--config` reads a configuration file instead of
 `./nvs.toml` and the `nvs.toml` in the data folder (the configuration chapter). With nothing written
 anywhere the server listens on `127.0.0.1:8000`.
 

@@ -10,8 +10,10 @@ program in the project folder and uses its `autoload` lines.
 
 `nvs check <folder>` checks every file in the folder once, even when many programs load it.
 
+`nvs check` saves its results on disk. A second check uses them for each file that did not change.
+So it checks only the files that your changes can affect.
+
 Each error has a code, a message, and the file, line and column. A code is `E` and four digits for
 an error, and `W` for a warning. A code never changes, so you can search for it.
 
-`--autoload-map` prints each `autoload` prefix with its folders and the features of each folder,
-such as `code, routes`. It also lists the folders that are missing.
+`--autoload-map` prints each `autoload` prefix with its folders and their features.
