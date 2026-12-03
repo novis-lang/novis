@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-types/src/partial.rs, crates/nvs-types/src/expr_table.rs, crates/nvs-types/src/ty.rs]
   - id: 4
     title: "nvs check and nvs test seed their graph from each file's record"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/runner.rs, crates/nvs-lsp/src/graph.rs]
   - id: 5
     title: "nvs run and a server start take each file's lowered part and code from the store"
@@ -181,14 +181,14 @@ change.
 
 ### 4. nvs check and nvs test seed their graph from each file's record
 
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1`: the `NVSR` payload: the key the rule gives, the
+- [x] `crates/nvs-cli/src/cache/per_file.rs:1`: the `NVSR` payload: the key the rule gives, the
   record's uses and reads, and the encoded output; written once the check ends.
-- [ ] `crates/nvs-lsp/src/graph.rs:321`: a graph seeded from records: each decoded output goes into
+- [x] `crates/nvs-lsp/src/graph.rs:321`: a graph seeded from records: each decoded output goes into
   `checks` with its reads and stamp, so `Graph::check` revalidates it as any other.
-- [ ] `crates/nvs-cli/src/main.rs:1530`, `crates/nvs-cli/src/runner.rs:424`: `nvs check` and
+- [x] `crates/nvs-cli/src/main.rs:1530`, `crates/nvs-cli/src/runner.rs:424`: `nvs check` and
   `nvs test` keep a lean session seeded from the store. Without a session, `checked` is every file
   (`crates/nvs-cli/src/main.rs:1578`).
-- [ ] The check and test cases of `crates/nvs-cli/tests/warm_start.rs`, the body edit and the damaged
+- [x] The check and test cases of `crates/nvs-cli/tests/warm_start.rs`, the body edit and the damaged
   record pass, run once by name; the damaged case loses its `#[ignore]`.
 
 ### 5. nvs run and a server start take each file's lowered part and code from the store
@@ -196,7 +196,7 @@ change.
 - [ ] `crates/nvs-ir/src/lower/reuse.rs:64`: a file's stubs written and read id-free, into the record.
 - [ ] `crates/nvs-cli/src/script.rs:2591`: `lowering_keys` names a file by its canonical path, so a
   key holds across processes, and a server start and `nvs run` seed the reusable parts from records.
-- [ ] The six tests pass, run once by name; the oracle loses its `#[ignore]`.
+- [ ] The six tests pass, run once by name. The oracle already lost its `#[ignore]` in stage 4.
 
 ### 6. the feature proofs and the website
 
@@ -215,19 +215,16 @@ change.
 
 ### State
 
-Stages 1, 2 and 3 are done; each took one session. Stage 3 landed the codec in one session:
+Stages 1 to 4 are done; each took one session. Stage 4 (`5c08d38f1b`):
 
-- `crates/nvs-types/src/record.rs`: `FileOutput::encode(&interner, &files)` and
-  `FileOutput::decode(bytes, &mut interner, &files)`, format `record::FORMAT` (1). A type is written
-  once, children first, and decoded with `make_union`/`make_intersection` so members are ordered by
-  the new ids. A file is an index into the caller's `files: &[SourceId]`; a span in a file not on
-  the list fails the encode. Decode layers an empty interner over the native types, as `seeded`
-  does. `CheckCache::insert` takes a decoded output.
-- Each type's codec is a `crate::record::codec_struct!`/`codec_enum!` list near the top of its own
-  module (about 100 types across 17 modules), so a new field or variant does not compile until the
-  list names it. `nvs_hir::Uses` gained `parts`/`from_parts` for its private fields.
-- The rule `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md` says the record holds
-  the whole check output, its size, and the declined diagnostics-only record.
+- `crates/nvs-cli/src/cache/per_file/record.rs`: the `NVSR` payload, its key, `seed` and `write`.
+  It holds the reads' hashes, the canonical paths the output names, and `FileOutput::encode`'s bytes.
+- `crates/nvs-lsp/src/file_key.rs`: every read names a file by the hash of its canonical path, never
+  by its id, so reads hold in a new process. `Graph` gained `seed`, `recorded` and `rechecked`.
+- `nvs check` (`front_end_granted`, `crates/nvs-cli/src/main.rs:1207`) and `nvs test`
+  (`run_program_pass`, `:3670`) keep a lean session and the store; the seed and the write sit
+  around `check_all` (`:1552`, `:1575`).
+- Every case in `crates/nvs-cli/tests/warm_start.rs` but the server's passes, the oracle included.
 
 Nightly 47011566395 tested `9967a08c26`, before the fixes now on `main`: `supply chain`
 (`c5293170b9`), the `proofs` job's debug viewer shot (`95a071d71e`) and both `nvs-lsp` tests on
@@ -236,25 +233,20 @@ nightly has run on a later commit yet, so the sweep's five jobs on that run need
 
 ### Next
 
-Stage 4, as § *Stages* lists it: the `NVSR` payload in `crates/nvs-cli/src/cache/per_file.rs`,
-holding the key, the reads and stamp, the list of canonical paths the record's file indices name, and
-`FileOutput::encode`'s bytes. On read, map each path to this process's `SourceId` and give that list
-to `FileOutput::decode`; a path the process did not load is a miss. Then seed the graph
-(`crates/nvs-lsp/src/graph.rs:321`) and `nvs check`/`nvs test` (`crates/nvs-cli/src/main.rs:1530`,
-`crates/nvs-cli/src/runner.rs:424`). What the stage meets:
+Stage 5, as § *Stages* lists it. A server start and `nvs run` compile through
+`crate::script::Compiler` (`crates/nvs-cli/src/script.rs:2342`, `front_end_looking`), whose
+`Looked` already carries a session under `[opcache] incremental`. Give that `Looked` the store
+(`Looked::store`) so its first compile seeds from records, as `run_program_pass` does. Then:
 
-- A decoded output is checked against `anon_fn_start` as any kept one is. The signature parts, the
-  route and command passes (`Tables`) and the links (`KeptLinks`) are not in the record, so a warm
-  process collects every file's signature part and runs those passes once. None of them walks a
-  body, so `checked=` stays `0`; if a count says otherwise, that is the place to look.
-- The decode interns into the session's interner, so the graph must decode with the interner its
-  checks then use (`Graph`'s current one, not the one a rebuild is filling).
+- `crates/nvs-ir/src/lower/reuse.rs:64` (`Reusable`): a file's stubs written id-free into the record,
+  beside the check output, and read back.
+- `crates/nvs-cli/src/script.rs:2591` (`lowering_keys`): name a file by its canonical path in place of
+  its id, so a lowered part's key holds across processes. `Graph::rows()` already hashes rows by path.
+- A server's record writes belong after the swap, as `per_file::Pending` writes do; `nvs check` and
+  `nvs test` write before they report.
 
-Expected red until stage 5 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
-`cargo test` and in CI.
-
-Expected red until stage 5 lands: the four `warm` tests in `crates/nvs-cli/tests/warm_start.rs`, in
-`cargo test` and in CI.
+Expected red until stage 5 lands: `a_server_start_on_an_unchanged_tree_lowers_and_emits_no_file` in
+`crates/nvs-cli/tests/warm_start.rs`, in `cargo test` and in CI. Every other case there passes.
 
 ### Backlog
 
@@ -267,3 +259,9 @@ Expected red until stage 5 lands: the four `warm` tests in `crates/nvs-cli/tests
   If the next nightly on a later commit shows it again, read which pass checked `a.nvs`: a second
   compile (watcher or timed pass) that checked it before `nvs reload`'s compile would leave the
   reload's record at `0`.
+- [ ] `nvs check <folder>` (`crates/nvs-cli/src/main.rs`, `run_check`'s `Some((entry, text))` arm)
+  keeps no session: its map carries the folder's generated entry as an overlay, and a session's
+  pinned map would replace it. It checks every file, as before this goal. `Program::front_end` shows
+  the way: start from the session's map, then overlay.
+- [ ] `nvs test --watch` (`watch_program_tests`) keeps its session between passes but no store, so
+  its first pass checks every file.
