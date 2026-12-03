@@ -29,11 +29,11 @@ stages:
     context: [crates/nvs-runtime/src/lib.rs]
   - id: 7
     title: "the work stays flat at 110, 220 and 440 files, and memory stays flat over sixty reloads of the large tree"
-    status: open
+    status: done
     context: [tools/nv/cmd/serve-mem.ts]
   - id: 8
     title: "the feature proofs and the website"
-    status: open
+    status: done
     context: [docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
   - id: 9
     title: "the goal is verified once, and every failure is fixed"
@@ -79,12 +79,12 @@ checks:
   - id: flat-reloads
     stage: 7
     name: "sixty reloads of the large tree grow no more than the bound after the twentieth, on Windows"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "300"]
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "453"]
     timeout: 3600
   - id: flat-reloads-linux
     stage: 7
     name: "sixty reloads of the large tree grow no more than the bound after the twentieth, on Linux"
-    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "300"]
+    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --reloads, "60", --edit, method, --warm, "20", --max-growth, "0.75", --max-rise, "462"]
     timeout: 3600
   - id: proofs
     stage: 8
@@ -142,6 +142,14 @@ depends on another function.
 **The stub record gets two more sessions in stage 4, then stage 5 follows** (the user, `d27`,
 2026-12-02). The emit skip landed in `d26`'s two sessions. The lowering skip, the per-function stub
 record, takes two more, counted from `d27`, and stage 5 comes after them.
+
+**Stage 7's rise bound is the measured rise plus a quarter: 453 MB on Windows and 462 MB on Linux**
+(the user, `d29`, 2026-12-03). On binaries built from the tree, sixty reloads of the `--copies 16`
+tree rise 362.0 MB on Windows and 369.6 MB on Linux, and grow 0.30 and 0.28 MB per reload after the
+twentieth (bound 0.75), so nothing leaks. The rise is one step in the first five reloads. It predates
+this goal: the tree before it (`b469e834ae`) rose 380.0 MB on Windows. With `incremental` off the step
+is 166 MB, the undo unit and the compile's heap; the rest is what `incremental` keeps for the next
+compile, O(program) and never O(reloads). Both bounds are under `edits-at-speed`'s final 460 and 498.
 
 **The lowering skip gets two more sessions, then stage 5 follows** (the user, `d28`, 2026-12-02).
 `d27`'s two sessions landed the stub type and the stub's effect summary. The rest, mapped in
@@ -214,7 +222,7 @@ flat test both need a body edit to lower one file.
 - **The counts are the proof.** `program reloaded` gains `lowered` (files), `emitted` (functions) and
   `placed` (bytes), and the tests read them. `rule:programs/less-work-is-taken`.
 - **The memory bounds** are `edits-at-speed`'s, on the same tree: `--max-growth 0.75`, and `--max-rise`
-  lowered to the measured rise plus a quarter in stage 7. They are never raised.
+  set to the measured rise plus a quarter in stage 7, as `d29` decided. They are never raised again.
 - **Test cost is budgeted.** This goal's new Rust tests add at most 30 s to a debug `cargo test` in
   total. Every tree a new test generates has at most 200 files, and lives in memory where the test
   allows. `a_body_edit_costs_the_same_work_at_every_program_size` already exists and keeps its sizes,
@@ -376,19 +384,19 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 ### 7. the work stays flat at 110, 220 and 440 files, and memory stays flat over sixty reloads of the large tree
 
 - [x] Run `flat` once by name, and it passes at 110, 220 and 440 files.
-- [ ] Run `flat-reloads` on Windows and `flat-reloads-linux` in WSL. Lower `--max-rise` in both to the
+- [x] Run `flat-reloads` on Windows and `flat-reloads-linux` in WSL. Lower `--max-rise` in both to the
   measured rise plus a quarter, and put the figures and each reload's wall time in the commit body.
   - [x] Both run on a binary built from the tree, with the quiet sample.
-  - [ ] `--max-rise` set from the measurement: waits on the user's call.
-- [ ] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed.
+  - [x] `--max-rise` set from the measurement, as `d29` decided: 453 and 462.
+- [x] Where a bound fails, the owner is found through `serve-mem`'s thread and heap lines and fixed.
   - [x] The step's owners are measured, and the step predates this goal.
-  - [ ] Fixed below 300, or the bound decided by the user.
+  - [x] Fixed below 300, or the bound decided by the user: `d29`.
 
 ### 8. the feature proofs and the website
 
-- [ ] `docs/examples/tools/server/nvs-reload/about.md:1`: a reload's cost follows the change.
-- [ ] `website/src/data/changes.json:1`: the entry of § *Standing decisions*.
-- [ ] `bun nv proofs --owed --goal back-end-costs-what-changed` names nothing.
+- [x] `docs/examples/tools/server/nvs-reload/about.md:1`: a reload's cost follows the change.
+- [x] `website/src/data/changes.json:1`: the entry of § *Standing decisions*.
+- [x] `bun nv proofs --owed --goal back-end-costs-what-changed` names nothing.
 
 ### 9. the goal is verified once, and every failure is fixed
 
@@ -401,36 +409,37 @@ Its emit half used the two sessions from `d26`'s answer. Its lowering half has t
 
 ### State
 
-Stages 1 to 6 are done. Stage 7 has had its two sessions, and its rise bound waits on `d29`.
+Stages 1 to 8 are done. Stage 9, the close, is next.
 
-No `#[ignore]` of this goal is left. The nightly failures of run 46735696529 were fixed before it.
-`serve-mem` now builds the release binary first on Windows, bounds a sample taken after 3 s of
-quiet, and prints the reloads' wall time. Sixty reloads of the `--copies 16` tree, bound 300:
+Stage 7 closed on `d29`: `flat-reloads` bounds the rise at 453 MB and `flat-reloads-linux` at 462 MB,
+the measured 362.0 and 369.6 MB plus a quarter. Neither was run again. Stage 8: `nvs reload`'s
+about.md and help say a reload compiles only what changed, `changes.json` has the `changed` entry,
+the newcomer review is stamped, and the nine stale `Core\Socket` perf records were measured again.
+`bun nv proofs --gate --goal back-end-costs-what-changed`, `site --check stale`, `changes` and
+`review` are green.
 
-| Run | Start MB | Rise MB | Growth MB per reload | Reload ms, median |
-|---|---|---|---|---|
-| Windows, this tree | 1131.3 | 362.0 | 0.30 | 3,035 |
-| Windows, `b469e834ae` (before the goal) | 1048.1 | 380.0 | 0.11 | 4,218 |
-| Windows, this tree, `--incremental false`, 20 reloads | 202.1 | 165.9 | 0.22 | 6,806 |
-| Linux, this tree | 1144.7 | 369.6 | 0.28 | 3,164 |
-
-The step predates this goal, which made it 18 MB smaller and holds 83 MB more from the start.
-With `incremental` off it is 166 MB (the undo unit, the compile's heap); the other ~190 MB is what
-`incremental` keeps after the first reload. Raising `--max-rise` was refused: `d29` asks the user,
-recommending 453 on Windows and 462 on Linux, under `edits-at-speed`'s final 460 and 498.
+Nightly run 46735696529's `docs` and `linux-aarch64` failures were fixed before this session
+(`50d6fc8a09`, `7df06f482b`). The newer nightly 47011566395 tested `9967a08c26`, 65 commits behind.
+Its `supply chain` failure, the yanked `pin-project-lite` 0.2.17, is fixed in `c5293170b9`. Its
+other failures are listed under `### Next`, unchecked against this tree.
 
 ### Next
 
-Stage 7 waits on `d29`. Nothing is expected red.
-
-- [ ] `docs/goals/back-end-costs-what-changed.md:79`: on `d29`'s option 1, set `--max-rise` to 453
-  in `flat-reloads` and 462 in `flat-reloads-linux`
-  (`docs/goals/back-end-costs-what-changed.md:84`), tick stage 7's items, and set it done.
-- [ ] On option 2 (`crates/nvs-cli/src/cache/per_file.rs:201`): find the ~190 MB. First count `per_file::Kept`'s piece and literal bytes
-  (`crates/nvs-cli/src/cache/per_file.rs:201`), which duplicate the store's entries on disk. A
-  changed file's entry could be read back from the store in place of keeping every piece.
-- [ ] Then stage 8: `docs/examples/tools/server/nvs-reload/about.md:1` and the
-  `website/src/data/changes.json` entry of § *Standing decisions*.
+- [ ] `docs/goals/back-end-costs-what-changed.md:401`: stage 9. A build, clippy, this goal's tests
+  in `crates/nvs-cli/tests/incremental_reload.rs` by name, then `bun nv close --goal
+  back-end-costs-what-changed`, each red fixed.
+- [ ] `crates/nvs-cli/tests/incremental_reload.rs:346`: on macOS-aarch64 alone, nightly 47011566395
+  saw `"checked":0` where `a_body_edit_reload_checks_one_file_and_compiles_one_function`,
+  `a_signature_edit_rechecks_the_files_that_use_it` and `a_body_edit_costs_the_same_work_at_every_program_size`
+  expect a checked file. That run predates stages 4 to 7. If the next nightly still shows it, the
+  reload record's `checked` count or the stamp check on macOS is the place to look.
+- [ ] `website/snippets/tools/debug-viewer/requests.shot.out:174`: nightly `proofs / linux-x86_64`
+  says the shot now prints `BEGIN` where the file has `Core\Db\Connection::runTransaction`. Not this
+  goal's: `bun nv site --shoot website/snippets/tools/debug-viewer/requests.shot`, then check the
+  order is not a runner difference.
+- [ ] `crates/nvs-lsp/tests/incremental.rs:861`: not this goal's. On every Linux and macOS runner,
+  "a deleted file" parses 1 and checks 2, and `crates/nvs-lsp/tests/walk.rs:765` sees
+  `codeAction` resolve 2 paths on a settled tree.
 
 ### Backlog
 
