@@ -7,7 +7,7 @@
         "tools:server/nvs-reload",
         "tools:server/nvs-serve"
       ],
-      "text": "In development mode, `nvs serve` compiles only the changed files again when it loads a change. The other files keep their compiled code, and the old and new version of the program share it. On a program of 1,400 files, a reload now takes 3.0 s, and it took 4.2 s before."
+      "text": "In development mode, `nvs serve` compiles only the changed files again when it loads a change. It keeps the compiled code of every other file, and the old and the new version of the program both use that code. On a program of 1,400 files, a reload now takes 3.0 s, and it took 4.2 s before."
     },
     {
       "kind": "changed",
