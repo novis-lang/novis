@@ -219,6 +219,18 @@ kilobytes. What exists to build on:
   acceptance check of its stage. It is never a CI step and never `floor: true`. The two `zero-growth`
   checks are the only `floor: true` checks.
 
+- **A test reads a running server's live heap on its reload endpoint.** The endpoint's `heap 1` line
+  answers `{"live":N}` from `process_live_bytes`. Only the serving account reaches the endpoint, so
+  it needs no test-only switch, and an operator can read the same figure. The reading includes the
+  endpoint's own connection, which is the same size at every reading. Fallback: a test-only
+  environment variable that logs the figure.
+- **The language server's suite runs the server in the test process**, as `walk.rs` does, on a
+  connection in memory. The sum is the process's, so the suite's cases run one at a time under one
+  lock, and the client clears what it kept of each run before a reading.
+- **A thread links into the sum from the publish path, not the allocation path.** A new thread's
+  marks start far from its balance, so its first allocation reaches `gauge::report`, and an ended
+  thread's later frees reach it the same way. The allocation path is unchanged.
+
 **Declined.**
 
 - A setting for each idle time: no user needs another number, and an idle process costs nothing either
@@ -254,8 +266,12 @@ memory behind.
 
 ### 2. the process's live heap is counted, and the zero-growth suite exists and fails on today's code
 
-- [ ] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes`, the registry of thread counters,
+- [x] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes`, the registry of thread counters,
   and the test-only idle clock hook.
+  - [x] `crates/nvs-runtime/src/budget/registry.rs`: the list of thread counters and `DEPARTED`
+  - [x] `budget::idle_clock` and `budget::skip_idle_time`
+  - [x] `crates/nvs-runtime/tests/process_heap.rs`: the sum is exact across an ended thread
+  - [x] the reload endpoint's `heap 1` line reads a running server's live heap
 - [ ] `crates/nvs-cli/tests/zero_growth.rs:1` and `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: every test the
   two `zero-growth` checks name, on generated apps under neutral names. They run now, and each one that
   fails is named in the commit body with the bytes it grew.
@@ -335,26 +351,30 @@ process, are this stage's work.
 
 ### State
 
-Stage 1 is done: `rule:programs/memory-comes-back-to-its-baseline` is in `docs/rules/programs/`, status
-`designed`, owned by this goal, with the cache list stage 7 works from. Stage 1 took one session. The
-`warm-start` goal is reached, so its store exists for stage 5. Stages 2, 6 and 7 can start now.
+Stage 1 is done. Stage 2 has had one session. Its first item landed: `process_live_bytes` sums
+every thread's balances and every ended thread's, exact to the byte (`45514fc6d8`), and a running
+server's reload endpoint answers `heap 1` with that figure (`6019055ece`). Two readings of a
+server at rest are equal (`capture_window.rs`'s `the_heap_line_reads_the_same_live_heap_twice_at_rest`),
+and `process_heap.rs` checks the sum across an ended thread. `budget::idle_clock` and
+`budget::skip_idle_time` are the idle clock stages 4 and 5 wait on.
 
-The same session fixed the nightly CI sweep: `pin-project-lite` and both `nvs-lsp` failures were
-already fixed on local `main`, which is 100 commits ahead of `origin`. The macOS
-`incremental_reload` cases now run a server with no file watcher (`eec832b5d9`). The
-`debug-viewer/requests.shot` failure was fixed by `95a071d71e`, after the commit CI ran. Every one of
-the five nightly failures is fixed on local `main`, and the next CI run on a pushed `main` shows it.
+The nightly sweep's five failures were from run 47011566395 on `origin/main` (`9967a08c`), 102
+commits behind local `main`. All five are the ones the last session found fixed on local `main`:
+`pin-project-lite`, `walk.rs` and `incremental.rs`, the macOS `incremental_reload` cases, and the
+`requests.shot` site shot. Nothing new to fix until `main` is pushed.
 
 ### Next
 
-Stage 2, the live heap and the zero-growth suite, so every later stage is measured by it.
-`rule:programs/memory-comes-back-to-its-baseline`
+Stage 2's other two items. `rule:programs/memory-comes-back-to-its-baseline`
 
-- [ ] `crates/nvs-runtime/src/budget.rs:1229`: `process_live_bytes`, the registry of thread counters
-  and the idle clock hook.
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:1`: the server operation kinds. Every test in it is expected
-  to go red where it finds growth on today's code; the commit body names each with its bytes.
-- [ ] `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: the language server operation kinds, red the same way.
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:1`: the server operation kinds. Start a built `nvs serve`
+  as `crates/nvs-cli/tests/capture_window.rs:62` does, and read the heap with its `line("heap 1")`
+  (`capture_window.rs:176`). Run each kind ten times, read after the second and the tenth, once both
+  readings are equal twice in a row. Every test is expected to go red where it finds growth on today's
+  code; the commit body names each with its bytes.
+- [ ] `crates/nvs-lsp/tests/lsp_zero_growth.rs:1`: the language server operation kinds, red the same
+  way. Start the server as `crates/nvs-lsp/tests/walk.rs:110` does, read
+  `nvs_runtime::budget::process_live_bytes` in the test, one case at a time under one lock.
 - [ ] `crates/nvs-cli/tests/cold_memory.rs:1`: the `warm-idle`, `cold-idle` and `pools` tests, ignored.
 
 ### Backlog
