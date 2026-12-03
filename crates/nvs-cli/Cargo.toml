@@ -189,6 +189,9 @@ jsonschema.workspace = true
 tungstenite.workspace = true
 # `tests/config_host_key.rs`'s SSH server, which `nvs config host-key` reads the host keys of.
 nvs-ssh = { workspace = true, features = ["test-server"] }
+# `tests/cold_memory.rs`'s editor side of an in-memory connection to `nvs_lsp::serve`. The crate
+# `nvs-lsp` already builds, so it adds none.
+lsp-server.workspace = true
 
 # What tells a long-running `nvs serve` that it has been asked to stop, which
 # `src/stop.rs` turns into `rule:concurrency/a-drain-closes-a-connection-cleanly`'s

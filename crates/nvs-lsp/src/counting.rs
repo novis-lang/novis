@@ -160,18 +160,45 @@ impl Counting {
         let committed = nvs_runtime::budget::heap_committed()
             .map(|bytes| format!("; committed {bytes}"))
             .unwrap_or_default();
-        connection.sender.send(
-            Notification::new(
-                LogMessage::METHOD.to_owned(),
-                LogMessageParams {
-                    typ: MessageType::LOG,
-                    message: format!("{RESTED}; live {live}{committed}"),
-                },
-            )
-            .into(),
-        )?;
-        Ok(())
+        log(connection, format!("{RESTED}; live {live}{committed}"))
     }
+
+    /// Logs [`SHORT_IDLE`] once the short idle freed the server's warm state:
+    /// how many files the change graph still keeps a parse of, how many
+    /// worker threads run, and the bytes the process's heap holds live.
+    pub(crate) fn short_idle(
+        &self,
+        connection: &Connection,
+        files: usize,
+        workers: usize,
+    ) -> Result<(), crate::ServerError> {
+        nvs_runtime::budget::publish_held();
+        let live = nvs_runtime::budget::held_outside_cores();
+        log(
+            connection,
+            format!("{SHORT_IDLE}; files {files}; workers {workers}; live {live}"),
+        )
+    }
+}
+
+/// How the line starts that the server logs after the short idle freed its
+/// warm state ([`Counting::short_idle`]). `; files <n>; workers <n>; live
+/// <bytes>` follows.
+pub const SHORT_IDLE: &str = "short idle: warm state freed";
+
+/// Sends `message` to the client as a `window/logMessage` at the `Log` level.
+fn log(connection: &Connection, message: String) -> Result<(), crate::ServerError> {
+    connection.sender.send(
+        Notification::new(
+            LogMessage::METHOD.to_owned(),
+            LogMessageParams {
+                typ: MessageType::LOG,
+                message,
+            },
+        )
+        .into(),
+    )?;
+    Ok(())
 }
 
 /// What the work grew by from `before` to `after`, spelled

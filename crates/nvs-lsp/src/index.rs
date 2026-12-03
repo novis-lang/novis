@@ -1588,6 +1588,16 @@ impl SymbolIndex {
         }
     }
 
+    /// Stops every worker thread and waits for each to end. The pool stays, so
+    /// the next job starts its workers again. The short idle calls it
+    /// (`rule:programs/memory-comes-back-to-its-baseline`), and a settled
+    /// index has stopped them already.
+    pub fn rest_workers(&mut self) {
+        if let Some(pool) = self.workers.as_mut() {
+            pool.stop();
+        }
+    }
+
     /// How many worker threads run now. A settled index has none.
     #[must_use]
     pub fn workers_running(&self) -> usize {

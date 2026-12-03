@@ -754,6 +754,12 @@ impl Graph {
         }
     }
 
+    /// How many files the graph keeps a parse of.
+    #[must_use]
+    pub fn files_kept(&self) -> usize {
+        self.parses.len()
+    }
+
     /// Takes the interner's size, and the count of checked files beside it,
     /// as the base a rebuild doubles from.
     fn take_size(&mut self) {

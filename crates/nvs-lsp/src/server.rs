@@ -346,9 +346,10 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
     // The store's revision and the index's generation at the last turn that
     // checked whether a lens moved ([`refresh_moved_lenses`]).
     let mut lenses_at = (documents.revision(), index.generation());
-    // Whether the freed memory went back to the system since the last
-    // message was taken ([`RETURN_AFTER`]).
-    let mut returned = true;
+    // How far the server is into its rest since the last message was taken
+    // ([`Rest`]), and when, on the idle clock, that message was taken.
+    let mut rest = Rest::ShortIdle;
+    let mut last_work = nvs_runtime::budget::idle_clock();
 
     loop {
         // Every way the queue shrinks or empties ends in a turn of this loop,
@@ -469,31 +470,68 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                             &mut lenses_at,
                         )?;
                     }
-                    if returned {
-                        match connection.receiver.recv() {
+                    match rest {
+                        Rest::ShortIdle => match connection.receiver.recv() {
                             Ok(message) => message,
                             Err(_) => return Ok(()),
-                        }
-                    } else {
-                        match connection.receiver.recv_timeout(RETURN_AFTER) {
+                        },
+                        Rest::Busy => match connection.receiver.recv_timeout(RETURN_AFTER) {
                             Ok(message) => message,
                             Err(error) if error.is_timeout() => {
                                 // Quiet for `RETURN_AFTER`, so the work before
                                 // it is over. Its freed pages go back now.
                                 nvs_runtime::budget::return_freed_memory();
-                                returned = true;
+                                rest = Rest::Returned;
                                 if let Some(counting) = counting.as_ref() {
                                     counting.rested(connection)?;
                                 }
                                 continue;
                             }
                             Err(_) => return Ok(()),
+                        },
+                        Rest::Returned => {
+                            let left = (last_work + SHORT_IDLE)
+                                .saturating_duration_since(nvs_runtime::budget::idle_clock());
+                            match connection.receiver.recv_timeout(left) {
+                                Ok(message) => message,
+                                Err(error) if error.is_timeout() => {
+                                    // Quiet for `SHORT_IDLE`: the warm state
+                                    // no open document needs goes, and so do
+                                    // the workers, and their pages go back.
+                                    let files = documents.idle();
+                                    index.rest_workers();
+                                    nvs_runtime::budget::return_freed_memory();
+                                    rest = Rest::ShortIdle;
+                                    if let Some(counting) = counting.as_ref() {
+                                        counting.short_idle(
+                                            connection,
+                                            files,
+                                            index.workers_running(),
+                                        )?;
+                                    }
+                                    continue;
+                                }
+                                Err(_) => return Ok(()),
+                            }
                         }
                     }
                 }
             }
         };
-        returned = false;
+        // A move of the idle clock is no work, so the rest goes on from where
+        // it was, and its next wait reads the moved clock.
+        if let Message::Notification(notification) = &message
+            && notification.method == IDLE
+        {
+            skip_idle(&notification.params);
+            continue;
+        }
+        // A response is the client's answer to the server's own request, so
+        // only a request or a notification is new work.
+        if !matches!(message, Message::Response(_)) {
+            rest = Rest::Busy;
+            last_work = nvs_runtime::budget::idle_clock();
+        }
         if let Some(counting) = counting.as_mut() {
             counting.next(connection, &index, &message)?;
         }
@@ -1486,6 +1524,43 @@ fn configure(
 /// thread's heap per quiet period after work, about 5 ms on that tree's
 /// 900 MB, and nothing while the server is busy or already at rest.
 const RETURN_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// How long the server waits with no message before it frees its warm state:
+/// `rule:programs/memory-comes-back-to-its-baseline`'s short idle. It frees
+/// the parse and checked output of every file no open document's program
+/// reads ([`Documents::idle`]), stops the workers, and gives the freed pages
+/// back. It is measured on the idle clock
+/// ([`nvs_runtime::budget::idle_clock`]), which [`IDLE`] moves.
+/// **Cost:** one wake per quiet period, and the next analysis parses and
+/// checks again each file it reads that the idle freed.
+const SHORT_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The notification that moves the server's idle clock forward by
+/// `{"seconds": N}`, so a test or a probe reaches an idle time without
+/// waiting for it. It is no work: the rest goes on from where it was.
+/// Only the editor that started the server can send it.
+pub const IDLE: &str = "nvs/idle";
+
+/// How far a server is into its rest since it took its last message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rest {
+    /// A message was taken, and its freed pages are not back yet.
+    Busy,
+    /// The freed pages went back ([`RETURN_AFTER`]), and the short idle is
+    /// next.
+    Returned,
+    /// The short idle freed the warm state ([`SHORT_IDLE`]). Nothing more
+    /// happens until a message arrives.
+    ShortIdle,
+}
+
+/// Moves the idle clock forward by the `seconds` an [`IDLE`] notification
+/// names. A notification without a whole number of seconds moves nothing.
+fn skip_idle(params: &serde_json::Value) {
+    if let Some(seconds) = params.get("seconds").and_then(serde_json::Value::as_u64) {
+        nvs_runtime::budget::skip_idle_time(std::time::Duration::from_secs(seconds));
+    }
+}
 
 /// The start of the id of each `workspace/applyEdit` a command sends. Its
 /// answer is read and dropped: an edit the client did not apply shows as an

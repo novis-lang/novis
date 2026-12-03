@@ -258,6 +258,30 @@ impl Documents {
         self.session.borrow_mut().settled(keep);
     }
 
+    /// Frees the parse, the checked output and the recorded reads of every
+    /// file no open document's program reads, and returns how many files the
+    /// change graph still keeps a parse of. It is the short idle's step
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). An open document's
+    /// kept analysis and the files of its program stay, because the developer
+    /// is looking at them. The next analysis that reads a freed file parses
+    /// and checks it again, as a cold one does.
+    pub fn idle(&self) -> usize {
+        let needed: HashSet<&Path> = self
+            .graphs
+            .values()
+            .flatten()
+            .map(PathBuf::as_path)
+            .chain(
+                self.buffers
+                    .values()
+                    .filter_map(|document| document.key.as_deref()),
+            )
+            .collect();
+        let mut session = self.session.borrow_mut();
+        session.settled(|path| needed.contains(path));
+        session.files_kept()
+    }
+
     /// Checks every entry the session analysed into the second type table a
     /// rebuild started, then moves the session to it in one step
     /// ([`crate::graph`]). Every request before the move read the first
