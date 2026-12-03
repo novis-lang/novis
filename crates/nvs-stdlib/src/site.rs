@@ -146,7 +146,14 @@ fn file<T>(
     if let Err(fault) = result {
         outcome.error = Some(fault.class_name(ctx));
     }
-    ctx.record_site_event(kind, &label, began, target.map(str::to_owned), site, outcome);
+    ctx.record_site_event(
+        kind,
+        &label,
+        began,
+        target.map(str::to_owned),
+        site,
+        outcome,
+    );
     // A TLS connection that failed is a `fault` too, with the message that names its fix.
     if let Err(fault) = result
         && let Some(message) = fault.text()
@@ -279,7 +286,10 @@ mod tests {
             panic!("two events: {:?}", ctx.trace());
         };
         assert_eq!(outer.kind, TraceKind::Transaction);
-        assert!(outer.start <= inner.start, "{outer:?} starts after {inner:?}");
+        assert!(
+            outer.start <= inner.start,
+            "{outer:?} starts after {inner:?}"
+        );
         assert!(outer.end >= inner.end, "{outer:?} ends before {inner:?}");
     }
 
