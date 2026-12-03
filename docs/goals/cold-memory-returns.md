@@ -503,6 +503,12 @@ process, are this stage's work.
   for the process on purpose.
 - [ ] `tools/nv/cmd/lints.ts:1`: a suppression with no reason line fails. `tools/nv/cmd/deep.ts:1` runs
   the leak job locally.
+  - [x] `lintSuppressions` fails an entry with no reason or no `Bound:`, and a missing file.
+  - [x] `tools/asan/lsan.supp` exists, with its format and no entries.
+  - [x] A sanitized child keeps `LSAN_OPTIONS` (`capability.rs`'s `exec`).
+  - [ ] Every report of the discovery run is fixed at its owner or has an entry.
+  - [ ] `deep.ts`'s two `asan` steps and `ci.yml`'s two set `detect_leaks=1` and the
+    suppressions, and the comment above the `asan` job says leaks are on.
 
 ### 8. every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux
 
@@ -530,44 +536,41 @@ process, are this stage's work.
 
 ### State
 
-Stages 1 to 6 are done. Stage 7 has had one session (`92f24c05ba`): four of the five caches are
-emptied at the long idle through `nvs_runtime::long_idle` (standing decision), and the rule's table
-says so. `RESOURCES` and the LeakSanitizer job are open. The new unit test
-`the_long_idle_empties_every_registered_cache` passes, run once by name. `target/release/nvs` is
-stale: run `bun nv relink --build` before a rest run.
+Stage 7 has had its two sessions (*What stops it*), so the loop is parked on a decision for more.
+`RESOURCES` is bounded by `RESOURCES_MAX` (1024) and not freed (`43724aa4e2`, standing decision).
+Its unit test passes, run once by name. `e8d8aff644` adds `tools/asan/lsan.supp` with no entries,
+`lintSuppressions` in `bun nv lints`, and `LSAN_OPTIONS` passed on to a sanitized child. CI and
+`deep.ts` still run `detect_leaks=0`. `target/release/nvs` is stale.
 
-The Linux shot needs no change. The nightly ran `origin/main`, and `95a071d71e` (local, not pushed)
-fixed the order. A Linux release build of local `main` in WSL, serving `apps/poll` as
-`requests.shot` does, lists the transaction before `BEGIN` in three runs out of three, on the
-viewer's `/api/request`. So all five nightly jobs are fixed on local `main`, and the next push
-shows it.
+The discovery run is `deep --only asan` with `detect_leaks=1` and `LSAN_OPTIONS=exitcode=0` set by
+hand in `deep.ts:468` and `:472`, then reverted. It takes 9 minutes. Its log is
+`.agent-tmp/deep/asan.log`, and `bun .agent-tmp/lsan-summary.ts <log>` groups each leak by binary
+and frames. 35 binaries leak: the runtime and library unit tests (905 groups, about 10 MB, mostly
+values a test never releases), and 32 integration files, the largest `nvs-stdlib/tests/html_later.rs`
+(92), `in_place.rs` (21), `allocation_policy.rs` (12), `deadline_poll.rs` (11). `nvs-codegen` has
+none. Possible real leaks: `json.rs:4960`, `json.rs:2812`, `issue.rs:64`, `xml.rs:2559`.
 
-Every zero-growth test stage 2 named is still red (bytes in `b2dc700cd9`'s body). Could go red at
-the gate: an `nvs-host` test that counts a parked core's wakes, and any test that counts a quiet
-core's wakes, since a pooled connection's deadline now bounds the wait.
-
-Nightly run 47011566395's other four jobs are fixed on local `main` by commit, not rerun:
-`supply chain` (`c5293170b9`), and the three test jobs (`ac287f70b1`, `b366c0bc31`, `eec832b5d9`).
+All five nightly reds of run 47011566395 are fixed by local commits not yet pushed: `c5293170b9`,
+`ac287f70b1`, `b366c0bc31`, `eec832b5d9` and `95a071d71e`. Every zero-growth test is still red. Could
+go red at the gate: a test that counts a quiet core's wakes, since a pooled deadline bounds the wait.
 
 ### Next
 
-1. `RESOURCES` (`crates/nvs-stdlib/src/ext_record.rs:98`). Its class tables are leaked, and an
-   instance points at its table with no count, so emptying it at the long idle is a use-after-free:
-   a connection can keep an instance past the long idle. Security outranks memory, so first find
-   whether the object free path can count the live instances of a class that holds a host handle
-   (`ClassDesc::holds_host_handle`, `crates/nvs-runtime/src/object.rs:1944`). If it can, free a
-   name with no live instance at the long idle. If it cannot, bound the table by a constant and
-   record why. Then name its bound in the rule's § *The caches*.
-2. The LeakSanitizer job. `tools/asan/` does not exist yet. First run both ASAN steps of
-   `.github/workflows/ci.yml:1833` and `:1851` in WSL with `detect_leaks=1`, through `bun nv deep
-   --only asan` with its options changed (`tools/nv/cmd/deep.ts:468`), with `run_in_background`
-   and its log under `.agent-tmp/`. It is about 30 minutes. Each report is either a leak to fix at
-   its owner, or an allocation that lives for the process on purpose: the leaked class tables
-   (`crates/nvs-runtime/src/callable.rs:1173`), the gauge chunks (`budget/gauge.rs:374`), the JIT's
-   code. Each of those gets a `tools/asan/lsan.supp` entry with a reason line and its bound. Then
-   `detect_leaks=1:suppressions=...` in both CI steps and both `deep.ts` steps, the comment above
-   the `asan` job rewritten (it says leaks are off), and `tools/nv/cmd/lints.ts` failing an entry
-   with no reason line.
+Only once the parked decision on stage 7's extra sessions is answered.
+
+1. The library frames named in § *State* first: read each one's owner, and fix a real leak there
+   with a unit test that counts its bytes.
+2. The test-owned leaks, one test binary per writing subagent (disjoint files), the largest first:
+   each test releases what it makes, or ends with the value dropped. A test helper that leaks a
+   class table per call (`html_later.rs:30`, `allocation_policy.rs:368`) makes it once per thread.
+   The session builds once they end, then reruns the discovery run.
+3. What is left lives for the process on purpose: the leaked class tables
+   (`crates/nvs-runtime/src/callable.rs:1173`), the gauge chunks (`budget/gauge.rs:374`),
+   `RESOURCES`. Each gets a `tools/asan/lsan.supp` entry with its reason and `Bound:`.
+4. `detect_leaks=1` and `LSAN_OPTIONS: suppressions=${{ github.workspace }}/tools/asan/lsan.supp`
+   in `ci.yml:1833` and `:1851`, and the same with the WSL mirror's absolute path in `deep.ts:468`
+   and `:472`. The path is absolute because cargo runs each test binary in its crate's folder. The
+   comment above the `asan` job (`ci.yml:1797`) says leaks are on, and why both checks are needed.
 
 Expected red until stage 8: every zero-growth test named above as red.
 
