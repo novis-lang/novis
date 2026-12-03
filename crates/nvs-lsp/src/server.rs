@@ -471,7 +471,27 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
                         )?;
                     }
                     match rest {
-                        Rest::ShortIdle => match connection.receiver.recv() {
+                        Rest::ShortIdle => {
+                            let left = (last_work + LONG_IDLE)
+                                .saturating_duration_since(nvs_runtime::budget::idle_clock());
+                            match connection.receiver.recv_timeout(left) {
+                                Ok(message) => message,
+                                Err(error) if error.is_timeout() => {
+                                    // Quiet for `LONG_IDLE`: the whole analysis
+                                    // state goes, and its pages go back.
+                                    documents.long_idle();
+                                    backlog = VecDeque::new();
+                                    nvs_runtime::budget::return_freed_memory();
+                                    rest = Rest::LongIdle;
+                                    if let Some(counting) = counting.as_mut() {
+                                        counting.long_idle(connection, &index)?;
+                                    }
+                                    continue;
+                                }
+                                Err(_) => return Ok(()),
+                            }
+                        }
+                        Rest::LongIdle => match connection.receiver.recv() {
                             Ok(message) => message,
                             Err(_) => return Ok(()),
                         },
@@ -1535,6 +1555,14 @@ const RETURN_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
 /// checks again each file it reads that the idle freed.
 const SHORT_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// How long, after the last message, the server rests before it frees its
+/// whole analysis state ([`Documents::long_idle`]) and the messages it set
+/// aside, and gives the freed pages back. What stays is a function of the tree
+/// and the open buffers, so the live heap after it is the same whatever ran
+/// before. **Cost:** one more wake per quiet period, and the next analysis
+/// parses and checks each file it reads again.
+const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The notification that moves the server's idle clock forward by
 /// `{"seconds": N}`, so a test or a probe reaches an idle time without
 /// waiting for it. It is no work: the rest goes on from where it was.
@@ -1549,9 +1577,12 @@ enum Rest {
     /// The freed pages went back ([`RETURN_AFTER`]), and the short idle is
     /// next.
     Returned,
-    /// The short idle freed the warm state ([`SHORT_IDLE`]). Nothing more
-    /// happens until a message arrives.
+    /// The short idle freed the warm state ([`SHORT_IDLE`]), and the long idle
+    /// is next.
     ShortIdle,
+    /// The long idle freed the whole analysis state ([`LONG_IDLE`]). Nothing
+    /// more happens until a message arrives.
+    LongIdle,
 }
 
 /// Moves the idle clock forward by the `seconds` an [`IDLE`] notification

@@ -105,7 +105,12 @@ impl Editor {
                     "lsp": { "debounce": 0 },
                     "count": { "work": true },
                 },
-                "capabilities": { "window": { "workDoneProgress": true } },
+                // The editor watches the files, so the server starts no watcher of its own,
+                // and a change on disk reaches it only when the test sends one.
+                "capabilities": {
+                    "window": { "workDoneProgress": true },
+                    "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
+                },
             }),
         );
         editor.notify("initialized", json!({}));
@@ -162,7 +167,9 @@ impl Editor {
             method.to_owned(),
             params,
         )));
-        self.wait_for(|message| matches!(message, Message::Response(r) if r.id == id).then_some(()));
+        self.wait_for(|message| {
+            matches!(message, Message::Response(r) if r.id == id).then_some(())
+        });
     }
 
     /// Opens `path` and waits for its diagnostics.
@@ -182,6 +189,39 @@ impl Editor {
                 == Some(uri.as_str()))
             .then_some(())
         });
+    }
+
+    /// Replaces the open `path`'s text with `text` at `version`, and waits for its diagnostics.
+    fn change(&mut self, path: &Path, version: i32, text: &str) {
+        let uri = nvs_lsp::uri_of(path).expect("a scratch path is UTF-8");
+        self.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": uri.as_str(), "version": version },
+                "contentChanges": [{ "text": text }],
+            }),
+        );
+        self.wait_for(|message| {
+            (notification(message, "textDocument/publishDiagnostics")
+                .and_then(|params| params.get("version"))
+                .and_then(Value::as_i64)
+                == Some(i64::from(version)))
+            .then_some(())
+        });
+    }
+
+    /// Moves the server's idle clock past the long idle, waits for the line the server logs once
+    /// the long idle freed its analysis state, and returns the process's live heap at rest then.
+    fn long_idle(&mut self) -> isize {
+        self.notify(nvs_lsp::IDLE, json!({ "seconds": 630 }));
+        self.wait_for(|message| {
+            notification(message, "window/logMessage")
+                .and_then(|params| params.get("message"))
+                .and_then(Value::as_str)
+                .filter(|line| line.starts_with(nvs_lsp::counting::LONG_IDLE))
+                .map(|_| ())
+        });
+        live_at_rest()
     }
 
     /// Closes `path`.
@@ -227,6 +267,25 @@ fn notification<'a>(message: &'a Message, method: &str) -> Option<&'a Value> {
             Some(&notification.params)
         }
         _ => None,
+    }
+}
+
+/// The process's live heap once two readings in a row are equal. A thread the server stopped may
+/// still be giving its last blocks back when the server logs its line.
+fn live_at_rest() -> isize {
+    let start = Instant::now();
+    let mut last = nvs_runtime::budget::process_live_bytes();
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        let now = nvs_runtime::budget::process_live_bytes();
+        if now == last {
+            return now;
+        }
+        assert!(
+            start.elapsed() < BOUND,
+            "the live heap did not come to rest within {BOUND:?}: last {last}, now {now}"
+        );
+        last = now;
     }
 }
 
@@ -336,7 +395,10 @@ impl Served {
         });
         let Ok(addr) = bound.recv_timeout(nvs_test::serve::BOOT) else {
             let _ = child.kill();
-            let said = stderr.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let said = stderr
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
             panic!("`nvs serve` did not listen: {said}");
         };
         Self {
@@ -385,9 +447,10 @@ impl Served {
 
     /// Sends `line` on the reload endpoint and returns its JSON reply.
     fn line(&self, line: &str) -> Value {
-        let mut connection = nvs_host::endpoint::connect(&self.endpoint()).unwrap_or_else(|error| {
-            panic!("the endpoint is not reached: {error}\n{}", self.said())
-        });
+        let mut connection =
+            nvs_host::endpoint::connect(&self.endpoint()).unwrap_or_else(|error| {
+                panic!("the endpoint is not reached: {error}\n{}", self.said())
+            });
         connection
             .write_all(format!("{line}\n").as_bytes())
             .expect("the line is sent");
@@ -420,7 +483,12 @@ impl Served {
             last = self.skip(30);
             let (cores, answered, resting) = last;
             assert!(cores > 0, "the server has a serving core: {}", self.said());
-            assert_eq!(answered, cores, "every core read the moved clock: {}", self.said());
+            assert_eq!(
+                answered,
+                cores,
+                "every core read the moved clock: {}",
+                self.said()
+            );
             if resting == cores {
                 return cores;
             }
@@ -493,9 +561,49 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
 /// A burst of every operation kind, then the long idle: the live heap equals the baseline taken
 /// at the first long idle, to the byte.
 #[test]
-#[ignore = "fails until cold-memory-returns stage 5"]
+#[ignore = "fails until cold-memory-returns stage 5: an open and close keeps one path, and a disk change re-indexes"]
 fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
-    owed("the long idle brings the live heap back to its baseline");
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = editor_tree();
+    let mut editor = Editor::start(dir.root());
+    let index = dir.root().join("public/index.nvs");
+    let text = std::fs::read_to_string(&index).expect("the tree's file is there");
+    editor.open(&index);
+    let tool = dir.root().join("tools/tool1.nvs");
+    let lib = dir.root().join("tools/lib2.nvs");
+    let lib_uri = nvs_lsp::uri_of(&lib).expect("a scratch path is UTF-8");
+    let baseline = editor.long_idle();
+    // The burst: an edit that adds a type and is undone, a request, another program opened
+    // and closed, and a file changed on disk. Every value the test keeps is made before the
+    // baseline, so the two readings count the same test state.
+    editor.change(&index, 2, &text.replace("value(3)", "value(3) . 'x'"));
+    editor.change(&index, 3, &text);
+    editor.call(
+        "textDocument/documentSymbol",
+        json!({ "textDocument": { "uri": nvs_lsp::uri_of(&index).expect("UTF-8").as_str() } }),
+    );
+    editor.open(&tool);
+    editor.close(&tool);
+    dir.write(
+        "tools/lib2.nvs",
+        "<?nvs
+
+function tool2(int $n): int
+{
+    return $n;
+}
+",
+    );
+    editor.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({ "changes": [{ "uri": lib_uri.as_str(), "type": 2 }] }),
+    );
+    let after = editor.long_idle();
+    assert_eq!(
+        after - baseline,
+        0,
+        "after the long idle the live heap is {after} bytes, and its baseline is {baseline}"
+    );
 }
 
 /// The first change after the long idle checks the same files a change in a warm process does.

@@ -86,6 +86,24 @@ impl Counting {
         index: &SymbolIndex,
         message: &Message,
     ) -> Result<(), crate::ServerError> {
+        let now = self.close(connection, index)?;
+        let method = match message {
+            Message::Request(request) => request.method.clone(),
+            Message::Notification(notification) => notification.method.clone(),
+            Message::Response(_) => "response".to_owned(),
+        };
+        self.open = Some((method, now.0, now.1));
+        self.request = matches!(message, Message::Request(_));
+        Ok(())
+    }
+
+    /// Logs the work of the message being counted, when one is, and counts
+    /// none after it. Returns the work counted so far.
+    fn close(
+        &mut self,
+        connection: &Connection,
+        index: &SymbolIndex,
+    ) -> Result<(Work, Work), crate::ServerError> {
         let now = (index.work(), thread());
         if let Some((method, index_before, thread_before)) = self.open.take() {
             let line = format!(
@@ -104,14 +122,7 @@ impl Counting {
                 .into(),
             )?;
         }
-        let method = match message {
-            Message::Request(request) => request.method.clone(),
-            Message::Notification(notification) => notification.method.clone(),
-            Message::Response(_) => "response".to_owned(),
-        };
-        self.open = Some((method, now.0, now.1));
-        self.request = matches!(message, Message::Request(_));
-        Ok(())
+        Ok(now)
     }
 
     /// Logs the work of the request being counted, when one is, before the
@@ -179,7 +190,25 @@ impl Counting {
             format!("{SHORT_IDLE}; files {files}; workers {workers}; live {live}"),
         )
     }
+
+    /// Logs the work of the last message, and then [`LONG_IDLE`] once the long
+    /// idle freed the whole analysis state, with the bytes the process's heap
+    /// holds live. Nothing of the last message stays counted.
+    pub(crate) fn long_idle(
+        &mut self,
+        connection: &Connection,
+        index: &SymbolIndex,
+    ) -> Result<(), crate::ServerError> {
+        self.close(connection, index)?;
+        nvs_runtime::budget::publish_held();
+        let live = nvs_runtime::budget::held_outside_cores();
+        log(connection, format!("{LONG_IDLE}; live {live}"))
+    }
 }
+
+/// How the line starts that the server logs after the long idle freed its
+/// whole analysis state ([`Counting::long_idle`]). `; live <bytes>` follows.
+pub const LONG_IDLE: &str = "long idle: analysis state dropped";
 
 /// How the line starts that the server logs after the short idle freed its
 /// warm state ([`Counting::short_idle`]). `; files <n>; workers <n>; live

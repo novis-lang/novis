@@ -282,6 +282,24 @@ impl Documents {
         session.files_kept()
     }
 
+    /// Frees the whole analysis state: every parse, checked output and recorded
+    /// read, the interner, the configuration trees, each open document's kept
+    /// analysis and its last semantic tokens, and the paths resolved this
+    /// revision. It is the long idle's step
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). What stays is a
+    /// function of the tree and of the open buffers alone: the buffers, the
+    /// files each one's program read, the lenders and the hashes last sent.
+    /// The next analysis parses and checks each file it reads, as a cold one
+    /// does, and the next tokens request answers in full.
+    pub fn long_idle(&self) {
+        *self.session.borrow_mut() = Session::default();
+        *self.trees.borrow_mut() = crate::tree_cache::TreeCache::default();
+        *self.kept.borrow_mut() = HashMap::new();
+        *self.tokens.borrow_mut() = HashMap::new();
+        *self.entries.borrow_mut() = std::collections::BTreeMap::new();
+        KEYS.with_borrow_mut(|keys| *keys = HashMap::new());
+    }
+
     /// Checks every entry the session analysed into the second type table a
     /// rebuild started, then moves the session to it in one step
     /// ([`crate::graph`]). Every request before the move read the first
