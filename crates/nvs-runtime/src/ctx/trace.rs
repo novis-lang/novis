@@ -765,6 +765,10 @@ impl Ctx {
     /// Records one `http`, `cache`, `session` or `file` event at the call site whose id the
     /// compiler passed the member (`rule:observability/a-query-span-names-its-call-site`).
     ///
+    /// `began` is the [`trace_clock`] reading taken before the call, and the event ends now.
+    /// The start is read, never derived from the call's duration, so a call that encloses
+    /// other events, such as a transaction, starts no later than the first of them.
+    ///
     /// `label` is what the event is of, as its member rendered it. `target` is what the editor's
     /// lens counts repeats of: the host and path, the key or the file path, and never a value the
     /// call sent or read. `site` is the id, and the zero id, or a context given no site table,
@@ -777,12 +781,12 @@ impl Ctx {
         &mut self,
         kind: TraceKind,
         label: &str,
-        took: Duration,
+        began: Duration,
         target: Option<String>,
         site: u32,
         outcome: crate::spool::Outcome,
     ) {
-        let (start, end) = Self::ended_after(took);
+        let (start, end) = (began, trace_clock());
         self.profile_window(kind.spelling(), start, end);
         let event = TraceEvent {
             kind,

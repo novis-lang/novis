@@ -17,8 +17,6 @@
 //! **What it spends:** with recording off, one flag test per call. With it on, two clock reads,
 //! one label and one target string per call, freed with the spool line.
 
-use std::time::Instant;
-
 use nvs_runtime::spool::Outcome;
 use nvs_runtime::{Ctx, Fault, TraceKind, Value};
 
@@ -75,9 +73,8 @@ pub(crate) fn watched_with<T>(
     if !ctx.records_spans() {
         return body(ctx);
     }
-    let began = Instant::now();
+    let began = nvs_runtime::trace_clock();
     let result = body(ctx);
-    let took = began.elapsed();
     if ctx.records_spans() {
         let outcome = describe(result.as_ref().ok());
         file(
@@ -86,7 +83,7 @@ pub(crate) fn watched_with<T>(
             member,
             target,
             site_id(site),
-            took,
+            began,
             &result,
             outcome,
         );
@@ -113,21 +110,20 @@ pub(crate) fn outbound<T>(
     if !ctx.records_spans() {
         return body(ctx);
     }
-    let began = Instant::now();
+    let began = nvs_runtime::trace_clock();
     let result = body(ctx);
-    let took = began.elapsed();
     if ctx.records_spans() {
         let outcome = Outcome {
             peer: peer(ctx, result.as_ref().ok()),
             ..Outcome::default()
         };
-        file(ctx, kind, member, None, 0, took, &result, outcome);
+        file(ctx, kind, member, None, 0, began, &result, outcome);
     }
     result
 }
 
-/// Files the event of one call that took `took` and ended with `result`. A failed call's label
-/// ends in ` failed`, and its outcome's [`Outcome::error`] is the class of the error it threw.
+/// Files the event of one call that began at `began`, a trace clock reading, and ended with
+/// `result`. A failed call's label ends in ` failed`, and its outcome's [`Outcome::error`] is the class of the error it threw.
 #[expect(
     clippy::too_many_arguments,
     reason = "each argument is one field of the event, and a struct for one caller adds nothing"
@@ -138,7 +134,7 @@ fn file<T>(
     member: &str,
     target: Option<&str>,
     site: u32,
-    took: std::time::Duration,
+    began: std::time::Duration,
     result: &Result<T, Fault>,
     mut outcome: Outcome,
 ) {
@@ -150,7 +146,7 @@ fn file<T>(
     if let Err(fault) = result {
         outcome.error = Some(fault.class_name(ctx));
     }
-    ctx.record_site_event(kind, &label, took, target.map(str::to_owned), site, outcome);
+    ctx.record_site_event(kind, &label, began, target.map(str::to_owned), site, outcome);
     // A TLS connection that failed is a `fault` too, with the message that names its fix.
     if let Err(fault) = result
         && let Some(message) = fault.text()
@@ -253,6 +249,38 @@ mod tests {
         );
         assert!(!read.get(), "a request nobody records never reads the peer");
         assert!(quiet.trace().is_empty());
+    }
+
+    /// An outbound call that encloses another event starts no later than it and ends no earlier,
+    /// however long the filing after its body takes. A transaction encloses its `BEGIN` this way.
+    #[test]
+    fn an_outbound_event_encloses_the_events_its_body_files() {
+        let mut ctx = recording();
+        let _ = outbound(
+            &mut ctx,
+            TraceKind::Transaction,
+            r"Core\Db\Connection::runTransaction",
+            |ctx| {
+                watched(ctx, Value::null(), TraceKind::File, "begin", None, |_| {
+                    Ok::<_, Fault>(())
+                })
+            },
+            |_, _| {
+                // The peer runs between the body's end and the filing. It spins until the trace
+                // clock has moved, so a start derived from the body's duration would come late.
+                let from = nvs_runtime::trace_clock();
+                while nvs_runtime::trace_clock() - from < std::time::Duration::from_micros(200) {
+                    std::hint::spin_loop();
+                }
+                None
+            },
+        );
+        let [inner, outer] = ctx.trace() else {
+            panic!("two events: {:?}", ctx.trace());
+        };
+        assert_eq!(outer.kind, TraceKind::Transaction);
+        assert!(outer.start <= inner.start, "{outer:?} starts after {inner:?}");
+        assert!(outer.end >= inner.end, "{outer:?} ends before {inner:?}");
     }
 
     /// `Core\Ldap::connect`, `Core\Imap::open` and `Core\FileTransfer::open` each file one event

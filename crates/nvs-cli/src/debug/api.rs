@@ -996,6 +996,9 @@ pub(super) fn exception(
 }
 
 /// The trace events `of` names in time order, at most [`EVENTS_MAX`], and whether that cut any.
+///
+/// Two events that start in the same microsecond come longest first, so an event that encloses
+/// another, such as a transaction and its `BEGIN`, comes before it on every clock.
 pub(super) fn events(
     tx: &rusqlite::Transaction<'_>,
     of: Records<'_>,
@@ -1004,7 +1007,7 @@ pub(super) fn events(
         "SELECT id, kind, label, start_us, end_us, status, driver, sql, rows, site_file, \
          site_line, site_hash, target, outcome, peer, error FROM events \
          WHERE trace = ?1 AND (?2 IS NULL OR (writer = ?2 AND seq > ?3 AND seq < ?4)) \
-         ORDER BY start_us, id LIMIT ?5",
+         ORDER BY start_us, end_us DESC, id LIMIT ?5",
     )?;
     let mut events = statement
         .query_map(
