@@ -1,14 +1,21 @@
 //! The per-file store: machine code kept one file per source file under a small program list, and
 //! placed again function by function (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
 //!
-//! Four payloads share the store's header, its verify and its eviction, and each opens with a
-//! magic of its own so no one of them decodes as another. The fourth, a source file's record of
+//! Five payloads share the store's header, its verify and its eviction, and each opens with a
+//! magic of its own so no one of them decodes as another. The fifth, a source file's record of
 //! what its last check proved, is [`record`]'s:
 //!
 //! ```text
 //! entry  "NVSE" | pieces: u32 | piece* | literals: u32 | literal*
 //! list   "NVSL" | entries: u32 | entry key: [u8; 32]*
 //! hint   "NVSH" | list key: [u8; 32]
+//! code records "NVSC" | count: u32 | (name: str | ir: [u8; 32] | key: [u8; 32] | reads: u32 | read*)*
+//! read   = 0 class: str | field: str | 0 or 1 slot: u64   (a property's slot)
+//!        | 1 class: str | declared: u8                    (a descriptor)
+//!        | 2 key: str | defined: u8                       (a wire contract)
+//!        | 3 base: str | classes: u32 | class: str*       (the conforming classes)
+//!        | 4 class: str | name: str | 0 or 1 slot: u32    (a static property's slot)
+//!        | 5 name: str | declared: u8                     (a function)
 //! piece   = name: str | key: [u8; 32] | align: u64 | bytes | relocs
 //! literal = digest: [u8; 32] | align: u64 | bytes | relocs
 //! relocs  = count: u32 | (offset: u32 | kind: u8 | addend: i64 | target)*
@@ -27,6 +34,14 @@
 //! replaces, and it exists so a process with nothing in memory reuses functions after an edit. A
 //! stale or missing hint costs reuse and never correctness: every piece reused is found under its
 //! own key in an entry that passed the checksum.
+//!
+//! **The code records** are each function's [`nvs_codegen::pieces::Record`], beside the list
+//! under [`records_key`], so a process with nothing in memory emits only the functions whose
+//! lowered IR or read declarations moved, as a compile with code kept does. A function lowered
+//! from a stored part has no instructions, so without its record the compile fails and the
+//! program is lowered whole. A stale record costs nothing: its IR digest, its key and each read
+//! are checked again before it is used. **Cost on disk:** 64 bytes and the reads per function,
+//! once per program list.
 //!
 //! **A warm hit emits nothing.** The list under the unit key names every entry, and their pieces
 //! are placed as stored. A miss reads the hint's list and its entries, gives their keys to
@@ -82,6 +97,8 @@ const ENTRY_MAGIC: [u8; 4] = *b"NVSE";
 const LIST_MAGIC: [u8; 4] = *b"NVSL";
 /// The magic a hint opens with.
 const HINT_MAGIC: [u8; 4] = *b"NVSH";
+/// The magic a program's code records open with.
+const CODE_RECORDS_MAGIC: [u8; 4] = *b"NVSC";
 /// The magic a source file's record opens with (`nvs_lsp::records`).
 const RECORD_MAGIC: [u8; 4] = nvs_lsp::records::MAGIC;
 
@@ -129,6 +146,8 @@ pub(crate) struct Pending {
     entries: Vec<(Digest, Vec<u8>)>,
     key: Digest,
     list: Vec<u8>,
+    /// The code records of the program's functions, or `None` where they do not encode.
+    records: Option<Vec<u8>>,
     hint: Digest,
 }
 
@@ -154,6 +173,12 @@ impl Pending {
         }
         if self.cache.publish(self.key, &self.list).is_err() {
             return written;
+        }
+        if let Some(records) = &self.records {
+            drop(
+                self.cache
+                    .publish(records_key(self.key, self.cache.env()), records),
+            );
         }
         drop(self.cache.replace(self.hint, &encode_hint(self.key)));
         self.cache.maybe_gc();
@@ -572,6 +597,159 @@ pub(crate) fn decode_hint(payload: &[u8]) -> Option<Digest> {
     let list = input.digest()?;
     input.end()?;
     Some(Digest::from_bytes(list))
+}
+
+/// The key the code records of the program whose list is under `list` are stored under.
+pub(crate) fn records_key(list: Digest, env: EnvHash) -> Digest {
+    let mut keyed = b"nvs code records\0".to_vec();
+    keyed.extend_from_slice(list.as_bytes());
+    artifact_key(content_hash(&keyed), env)
+}
+
+/// The code records payload for `records`, sorted by name, or `None` when a length is past
+/// `u32`.
+pub(crate) fn encode_records(records: &nvs_codegen::pieces::Records) -> Option<Vec<u8>> {
+    use nvs_codegen::pieces::Read;
+    let mut out = Writer(CODE_RECORDS_MAGIC.to_vec());
+    let mut sorted: Vec<_> = records.iter().collect();
+    sorted.sort_unstable_by_key(|(name, _)| *name);
+    out.u32(sorted.len())?;
+    for (name, record) in sorted {
+        out.bytes(name.as_bytes())?;
+        out.0.extend_from_slice(&record.ir);
+        out.0.extend_from_slice(&record.key);
+        out.u32(record.reads.len())?;
+        for read in &record.reads {
+            match read {
+                Read::Slot { class, field, slot } => {
+                    out.0.push(0);
+                    out.bytes(class.as_bytes())?;
+                    out.bytes(field.as_bytes())?;
+                    match slot {
+                        Some(slot) => {
+                            out.0.push(1);
+                            out.0.extend_from_slice(&(*slot as u64).to_le_bytes());
+                        }
+                        None => out.0.push(0),
+                    }
+                }
+                Read::Desc { class, declared } => {
+                    out.0.push(1);
+                    out.bytes(class.as_bytes())?;
+                    out.0.push(u8::from(*declared));
+                }
+                Read::ShapeCodec { key, defined } => {
+                    out.0.push(2);
+                    out.bytes(key.as_bytes())?;
+                    out.0.push(u8::from(*defined));
+                }
+                Read::Conforming { base, classes } => {
+                    out.0.push(3);
+                    out.bytes(base.as_bytes())?;
+                    out.u32(classes.len())?;
+                    for class in classes {
+                        out.bytes(class.as_bytes())?;
+                    }
+                }
+                Read::Static { class, name, slot } => {
+                    out.0.push(4);
+                    out.bytes(class.as_bytes())?;
+                    out.bytes(name.as_bytes())?;
+                    match slot {
+                        Some(slot) => {
+                            out.0.push(1);
+                            out.0.extend_from_slice(&slot.to_le_bytes());
+                        }
+                        None => out.0.push(0),
+                    }
+                }
+                Read::Function { name, declared } => {
+                    out.0.push(5);
+                    out.bytes(name.as_bytes())?;
+                    out.0.push(u8::from(*declared));
+                }
+            }
+        }
+    }
+    Some(out.0)
+}
+
+/// The code records [`encode_records`] wrote, or `None` for any other payload.
+pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Records> {
+    use nvs_codegen::pieces::{Read, Record};
+    let mut input = Reader { bytes: payload };
+    (input.take(4)? == CODE_RECORDS_MAGIC).then_some(())?;
+    let flag = |input: &mut Reader<'_>| match input.u8()? {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    };
+    let count = input.count(4 + 32 + 32 + 4)?;
+    let mut records = FxHashMap::default();
+    records.reserve(count);
+    for _ in 0..count {
+        let name = input.string()?;
+        let ir = input.digest()?;
+        let key = input.digest()?;
+        let reads = input.count(1 + 4)?;
+        let mut list = Vec::with_capacity(reads);
+        for _ in 0..reads {
+            let read = match input.u8()? {
+                0 => {
+                    let class = input.string()?;
+                    let field = input.string()?;
+                    let slot = if flag(&mut input)? {
+                        Some(usize::try_from(input.u64()?).ok()?)
+                    } else {
+                        None
+                    };
+                    Read::Slot { class, field, slot }
+                }
+                1 => Read::Desc {
+                    class: input.string()?,
+                    declared: flag(&mut input)?,
+                },
+                2 => Read::ShapeCodec {
+                    key: input.string()?,
+                    defined: flag(&mut input)?,
+                },
+                3 => {
+                    let base = input.string()?;
+                    let classes = input.count(4)?;
+                    let classes = (0..classes)
+                        .map(|_| input.string())
+                        .collect::<Option<Vec<_>>>()?;
+                    Read::Conforming { base, classes }
+                }
+                4 => {
+                    let class = input.string()?;
+                    let name = input.string()?;
+                    let slot = if flag(&mut input)? {
+                        Some(input.u32()?)
+                    } else {
+                        None
+                    };
+                    Read::Static { class, name, slot }
+                }
+                5 => Read::Function {
+                    name: input.string()?,
+                    declared: flag(&mut input)?,
+                },
+                _ => return None,
+            };
+            list.push(read);
+        }
+        records.insert(
+            name,
+            Record {
+                ir,
+                key,
+                reads: list.into_boxed_slice(),
+            },
+        );
+    }
+    input.end()?;
+    Some(records)
 }
 
 /// Every entry the list under `key` names, each loaded and decoded, beside the entries' keys, or
@@ -1208,18 +1386,27 @@ pub(crate) fn compile_and_store(
     keep: bool,
 ) -> Result<Built, usize> {
     // Kept code is read before the disk: with it, the hint and its entries are not opened.
-    let (hinted, held): (Vec<Digest>, Vec<FileEntry>) = match (kept, store_in) {
+    // Without it, the hint's code records decide which functions are not emitted again. Records
+    // that are missing or do not decode cost the emit of each function, never correctness.
+    type Hinted = (Vec<Digest>, Vec<FileEntry>, nvs_codegen::pieces::Records);
+    let (hinted, held, stored): Hinted = match (kept, store_in) {
         (None, Some(Store { cache, hint, .. })) => cache
             .load(hint)
             .and_then(|hint| decode_hint(hint.payload()))
-            .and_then(|list| decode_list(cache.load(list)?.payload()))
-            .map(|list| {
-                list.into_iter()
+            .and_then(|key| {
+                let list = decode_list(cache.load(key)?.payload())?;
+                let (hinted, held) = list
+                    .into_iter()
                     .filter_map(|entry| Some((entry, decode_entry(cache.load(entry)?.payload())?)))
-                    .unzip()
+                    .unzip();
+                let records = cache
+                    .load(records_key(key, cache.env()))
+                    .and_then(|found| decode_records(found.payload()))
+                    .unwrap_or_default();
+                Some((hinted, held, records))
             })
             .unwrap_or_default(),
-        _ => (Vec::new(), Vec::new()),
+        _ => Hinted::default(),
     };
     let mut known: FxHashSet<Digest> = match kept {
         Some(kept) => kept.entries.clone(),
@@ -1237,8 +1424,7 @@ pub(crate) fn compile_and_store(
             .map(|piece| (piece.key, piece))
             .collect(),
     };
-    let none = nvs_codegen::pieces::Records::default();
-    let prior = kept.map_or(&none, |kept| &kept.records);
+    let prior = kept.map_or(&stored, |kept| &kept.records);
     let no_layouts = nvs_codegen::pieces::Layouts::default();
     let layouts = kept.map_or(&no_layouts, |kept| &kept.layouts);
     // A unit this process keeps is placed per source file, so its code reaches the program's
@@ -1252,14 +1438,21 @@ pub(crate) fn compile_and_store(
     )
     .map_err(|_| 0_usize)?;
     // A function that was not emitted wrote none of its literals, so they come from the last
-    // compile's.
-    if let Some(kept) = kept {
-        for (digest, literal) in &kept.literals {
-            compiled
-                .literals
-                .entry(*digest)
-                .or_insert_with(|| literal.clone());
-        }
+    // compile's: the code kept, or the store's entries the hint named.
+    let last = kept.map_or_else(
+        || {
+            held.iter()
+                .flat_map(|entry| &entry.literals)
+                .map(|literal| (&literal.digest, literal))
+                .collect::<Vec<_>>()
+        },
+        |kept| kept.literals.iter().collect(),
+    );
+    for (digest, literal) in last {
+        compiled
+            .literals
+            .entry(*digest)
+            .or_insert_with(|| literal.clone());
     }
     let records = std::mem::take(&mut compiled.records);
     let done = compiled.compiled.len();
@@ -1313,7 +1506,7 @@ pub(crate) fn compile_and_store(
     // Only placed code is stored, so the store never holds an entry this loader refuses.
     let ask = kept.is_none();
     let (pending, probed) = store_in.map_or((None, 0), |store| {
-        prepare(store, program, &compiled, &all, &mut known, ask)
+        prepare(store, program, &compiled, &records, &all, &mut known, ask)
     });
     let work = Work {
         emitted: compiled.emitted,
@@ -1375,6 +1568,7 @@ fn prepare(
     Store { cache, key, hint }: Store<'_>,
     program: &nvs_ir::Program,
     compiled: &nvs_codegen::pieces::Pieces,
+    records: &nvs_codegen::pieces::Records,
     pieces: &[&Piece],
     known: &mut FxHashSet<Digest>,
     ask: bool,
@@ -1419,6 +1613,7 @@ fn prepare(
         entries,
         key,
         list: payload,
+        records: encode_records(records),
         hint,
     };
     (Some(pending), probed)
@@ -1444,6 +1639,66 @@ mod tests {
     const B: &str =
         "<?nvs\nclass B {\n    public static function two(): int {\n        return 2;\n    }\n}\n";
     const APP: &str = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\necho A::one() . B::two();\n";
+
+    /// A program's code records decode to what was encoded, with every kind of read, and a
+    /// payload cut short decodes to nothing.
+    #[test]
+    fn code_records_round_trip() {
+        use nvs_codegen::pieces::{Read, Record};
+        let reads = vec![
+            Read::Slot {
+                class: "A".into(),
+                field: "name".into(),
+                slot: Some(2),
+            },
+            Read::Slot {
+                class: "A".into(),
+                field: "gone".into(),
+                slot: None,
+            },
+            Read::Desc {
+                class: "A".into(),
+                declared: true,
+            },
+            Read::ShapeCodec {
+                key: "shape".into(),
+                defined: false,
+            },
+            Read::Conforming {
+                base: "Base".into(),
+                classes: vec!["A".into(), "B".into()],
+            },
+            Read::Static {
+                class: "A".into(),
+                name: "count".into(),
+                slot: Some(7),
+            },
+            Read::Function {
+                name: "A::one".into(),
+                declared: true,
+            },
+        ];
+        let mut records = nvs_codegen::pieces::Records::default();
+        records.insert(
+            "A::one".into(),
+            Record {
+                ir: [1; 32],
+                key: [2; 32],
+                reads: reads.into_boxed_slice(),
+            },
+        );
+        records.insert(
+            "B::two".into(),
+            Record {
+                ir: [3; 32],
+                key: [4; 32],
+                reads: Box::new([]),
+            },
+        );
+        let payload = encode_records(&records).expect("small records encode");
+        assert_eq!(decode_records(&payload), Some(records));
+        assert_eq!(decode_records(&payload[..payload.len() - 1]), None);
+    }
 
     /// The program whose entry is `entry`, lowered whole.
     fn lowered(entry: &Path) -> nvs_ir::Program {

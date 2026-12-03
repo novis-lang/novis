@@ -424,13 +424,21 @@ impl Served {
 
     /// A server over `program`, with `config` as its `nvs.toml` where there is one.
     fn start_with(case: &str, config: Option<&str>, program: &str) -> Self {
+        Self::start_with_files(case, config, &[("app.nvs", program)])
+    }
+
+    /// A server over `app.nvs` among `files`, each a name and its text, with `config` as its
+    /// `nvs.toml` where there is one.
+    fn start_with_files(case: &str, config: Option<&str>, files: &[(&str, &str)]) -> Self {
         // Named so the reload endpoint fits a socket path on every runner.
         let data = nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new");
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join(format!("cold-memory-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("the case's directory is created");
-        std::fs::write(dir.join("app.nvs"), program).expect("the program is written");
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).expect("the program is written");
+        }
         if let Some(config) = config {
             std::fs::write(dir.join("nvs.toml"), config).expect("the configuration is written");
         }
@@ -798,6 +806,32 @@ fn an_edit_after_the_long_idle_reaches_the_next_request() {
     )
     .expect("the edit is written");
     assert_eq!(served.get("/"), "edited", "{}", served.said());
+}
+
+/// After the long idle unloaded a program of two files, an edit to one of them lowers that
+/// file alone: the other file's lowered part and the program's own come from the store.
+#[test]
+fn an_edit_after_an_unload_lowers_only_the_edited_file() {
+    let lib = "<?nvs\nclass Greeting\n{\n    public static function text(): string\n    {\n        \
+               return 'ok';\n    }\n}\n";
+    let served = Served::start_with_files(
+        "lowered-one",
+        Some(
+            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+             [server]\ndevelopment_hosts = [\"example.com\"]\n",
+        ),
+        &[
+            ("app.nvs", "<?nvs\nrequire 'lib.nvs';\necho Greeting::text();\n"),
+            ("lib.nvs", lib),
+        ],
+    );
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    let (_, after) = unload(&served);
+    std::fs::write(served.dir.join("lib.nvs"), lib.replace("'ok'", "'edited'"))
+        .expect("the edit is written");
+    assert_eq!(served.get("/"), "edited", "{}", served.said());
+    let (loaded, _) = served.logged("program loaded", after);
+    assert_eq!(recorded(&loaded, "lowered"), 1, "{loaded}");
 }
 
 /// A loopback peer that runs `talk` on each connection it accepts. It returns its port, a

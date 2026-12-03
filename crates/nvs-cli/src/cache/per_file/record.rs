@@ -21,10 +21,15 @@
 //! A server keeps each file's lowered part under [`part_key`], the file's lowering key, which
 //! covers its text, its canonical path and every row of the program. The program's own part,
 //! each file's key in order and the lent bodies, is under [`program_key`], over every file's
-//! lowering key. Both are records of the same shape with no reads, and the output is the part
+//! canonical path in order. An edit to a file's text moves that file's lowering key and not
+//! the program part's key, so the next process finds the part the last compile wrote. Both
+//! are records of the same shape with no reads, and the output is the part
 //! `nvs_ir::lower::Reusable` encodes. A compile with nothing kept in memory takes every part it
-//! finds ([`reusable`]), and lowers each file that has none. A compile writes the part of each
-//! file it lowered, and the program's part, after the swap ([`prepare_parts`]).
+//! finds ([`reusable`]): each file's under its key now, and the part each file had under the
+//! key the program part names, which the link reads for a file lowered now. It lowers each file
+//! that has no part under its key now. A compile writes the part of each file it lowered, and
+//! the program's part, after the swap ([`prepare_parts`]). Each compile that lowered a file
+//! replaces the program part, so it names the last lowering of those paths.
 //!
 //! **Cost of a warm start:** one store read and one decode per file, and no lowering. **Memory:**
 //! the encoded part of each file the compile lowered, from the compile until the write.
@@ -34,7 +39,7 @@ use std::path::Path;
 use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash};
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_lsp::records::{Record, decode, encode};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::cache::Cache;
 
@@ -130,12 +135,16 @@ pub(crate) fn part_key(lowering: &[u8; 32], env: EnvHash) -> Digest {
     artifact_key(content_hash(&keyed), env)
 }
 
-/// The key the lowered part of a whole program is stored under: every file's lowering key, in
-/// order, so a program whose files or order moved finds none.
-pub(crate) fn program_key(keys: &[[u8; 32]], env: EnvHash) -> Digest {
-    let mut keyed = b"nvs lowered program\0".to_vec();
-    for key in keys {
-        keyed.extend_from_slice(key);
+/// The key the lowered part of a whole program is stored under: every file's canonical path,
+/// in order. A program whose files or order moved finds none, and an edit to a file's text
+/// finds the part the last compile wrote. The part names each file's lowering key, and
+/// [`nvs_ir::lower::Reusable`] reuses a file only under its key now.
+pub(crate) fn program_key(files: &[PartFile<'_>], env: EnvHash) -> Digest {
+    let mut keyed = b"nvs lowered program paths\0".to_vec();
+    for (_, path) in files {
+        let bytes = path.as_os_str().as_encoded_bytes();
+        keyed.extend_from_slice(&bytes.len().to_le_bytes());
+        keyed.extend_from_slice(bytes);
     }
     artifact_key(content_hash(&keyed), env)
 }
@@ -144,8 +153,9 @@ pub(crate) fn program_key(keys: &[[u8; 32]], env: EnvHash) -> Digest {
 pub(crate) type PartFile<'a> = (SourceId, &'a Path);
 
 /// The lowered parts the store keeps for a program whose files have the lowering keys `keys`
-/// and are `files`, in order. `None` where the program's own part is missing or does not
-/// decode. A file whose part is missing is lowered.
+/// and are `files`, in order: each file's part under its key now, and each part the program
+/// part's order names that is not among them. `None` where the program's own part is missing
+/// or does not decode. A file whose part is missing is lowered.
 pub(crate) fn reusable(
     cache: &Cache,
     keys: &[[u8; 32]],
@@ -159,10 +169,18 @@ pub(crate) fn reusable(
             .map(|path| ids.get(path.as_path()).copied())
             .collect()
     };
-    let found = cache.load(program_key(keys, cache.env()))?;
+    let found = cache.load(program_key(files, cache.env()))?;
     let record = decode(found.payload())?;
     let mut reusable = nvs_ir::lower::Reusable::from_program(record.output, &named(&record)?)?;
-    for key in keys {
+    // A file whose key moved is lowered, and the link reads the part it had.
+    let now: FxHashSet<&[u8; 32]> = keys.iter().collect();
+    let before: Vec<[u8; 32]> = reusable
+        .order()
+        .iter()
+        .filter(|key| !now.contains(key))
+        .copied()
+        .collect();
+    for key in keys.iter().chain(&before) {
         let Some(found) = cache.load(part_key(key, cache.env())) else {
             continue;
         };
@@ -208,7 +226,7 @@ pub(crate) fn prepare_parts(
         .encode_program(&ids)
         .and_then(|program| encode(&[], &paths, &program))
     {
-        records.payloads.push((program_key(keys, env), payload));
+        records.payloads.push((program_key(files, env), payload));
     }
 }
 

@@ -34,10 +34,9 @@
 //! file by its index in a list the caller gives (`crate::stored`). A part that does not encode is
 //! not written, and that file is lowered in the next process.
 //!
-//! **The limit:** a new process has no record of the code generator's, so its stubs keep their
-//! code only where the whole program's code is in the store and nothing is emitted. After an
-//! edit the emit needs a stub's instructions, the compile gives an error, and the caller lowers
-//! the whole program. So only an unchanged tree skips the lowering at start.
+//! A stub keeps its code only where the code generator has its record. A new process reads the
+//! records the last compile stored beside its code. Where a record is missing, the emit needs
+//! the stub's instructions, the compile gives an error, and the caller lowers the whole program.
 
 use std::ops::Range;
 
@@ -216,6 +215,13 @@ impl Reusable {
                 FilePart::take(r)
             });
         part.map(|part| self.files.insert(key, part)).is_some()
+    }
+
+    /// Each file's key, in the order of the program this was taken from. A caller that reads
+    /// the parts from a store reads each of these too: a file lowered now needs the part it had.
+    #[must_use]
+    pub fn order(&self) -> &[[u8; 32]] {
+        &self.order
     }
 
     /// Whether this keeps the part of the file under `key`.
