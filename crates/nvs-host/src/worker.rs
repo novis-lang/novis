@@ -1053,6 +1053,19 @@ pub(crate) fn publish_quiet(skipped: u64, rested: bool) {
     });
 }
 
+/// Rings every core's inbox bell, so each one waits again and reads its quiet clock
+/// ([`crate::quiet::collect_everywhere`]). The bell wakes the receptionist, which is no work.
+pub(crate) fn ring_every_core() {
+    let rung: Vec<_> = lock(cores())
+        .cores
+        .iter()
+        .map(|core| Arc::clone(&core.inbox))
+        .collect();
+    for inbox in &rung {
+        inbox.ring();
+    }
+}
+
 /// What [`skip_idle`] found once every serving core read the moved clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rested {

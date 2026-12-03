@@ -1014,16 +1014,42 @@ pub(crate) fn run(
     }
     // Every worker's own answer, and this process's is all of them: a core that
     // stopped on its listener is a failed run however its neighbours ended.
-    let mut served = true;
-    for worker in running {
-        match worker.join() {
-            Ok(ended) => served &= ended,
-            Err(_) => {
-                say(LogSource::Start, "error: a worker thread ended in a panic");
-                served = false;
-            }
+    // Another thread waits for them, so this one, which compiled the program at
+    // boot, gives back its heap's pages when the long idle frees that program
+    // (`nvs_host::quiet::collect_until`).
+    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let joining = {
+        let ended = Arc::clone(&ended);
+        std::thread::Builder::new()
+            .name("nvs-join".to_owned())
+            .spawn(move || {
+                let mut served = true;
+                for worker in running {
+                    match worker.join() {
+                        Ok(ended) => served &= ended,
+                        Err(_) => {
+                            say(LogSource::Start, "error: a worker thread ended in a panic");
+                            served = false;
+                        }
+                    }
+                }
+                nvs_host::quiet::end_collect(&ended);
+                served
+            })
+    };
+    let served = match joining {
+        Ok(joining) => {
+            nvs_host::quiet::collect_until(&ended);
+            joining.join().unwrap_or(false)
         }
-    }
+        Err(error) => {
+            say(
+                LogSource::Start,
+                &format!("error: could not start the thread that waits for the workers: {error}"),
+            );
+            false
+        }
+    };
     if served {
         ExitCode::SUCCESS
     } else {

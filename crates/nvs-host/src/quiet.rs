@@ -17,11 +17,82 @@
 //! A core rests once and not again until a turn of work: an idle core wakes once for the short
 //! idle, and then waits for its next work with no deadline of its own.
 //!
-//! **What it costs:** one add per turn of work, three words per scheduler, and one clock read
-//! and one atomic store each time the core is about to wait. A rest costs one pass over the
-//! core's cached blocks. The blocks it freed are allocated again by the next work.
+//! **A resting core collects again when another thread freed its memory.** Under mimalloc a
+//! block belongs to the heap of the thread that allocated it, and a block another thread frees
+//! goes back to that heap only when its owner collects. A request's core compiles a program
+//! nobody used, so the program's tables and its kept front end are on that core's heap. The
+//! compile check frees them at the long idle, after every core rested, and their pages stayed
+//! with the resting cores: on `bun nv serve-mem --copies 16`, hundreds of megabytes above a live
+//! heap of 3 MB. So a thread that frees such memory calls [`collect_everywhere`], which moves
+//! [`COLLECTS`] and rings every core, and a resting core that sees it moved collects once more.
+//! `nvs serve`'s main thread, which compiled the program at boot, collects too ([`collect_until`]).
+//!
+//! **What it costs:** one add per turn of work, four words per scheduler, and one clock read,
+//! one atomic load and one atomic store each time the core is about to wait. A rest costs one
+//! pass over the core's cached blocks. The blocks it freed are allocated again by the next work.
+//! A collect at the long idle costs each core one pass over its heap.
 
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+/// How many times a thread asked every core to collect ([`collect_everywhere`]).
+static COLLECTS: AtomicU64 = AtomicU64::new(0);
+
+/// Asks every core to give back the pages that frees on other threads left empty on its heap,
+/// and rings each one so a resting core does it now. A thread calls it after it freed memory
+/// that cores allocated, such as the programs the long idle unloads. A core that has not rested
+/// yet collects when it rests.
+pub fn collect_everywhere() {
+    COLLECTS.fetch_add(1, Ordering::SeqCst);
+    wake_collector();
+    crate::worker::ring_every_core();
+}
+
+/// Wakes the thread in [`collect_until`]. Held while [`COLLECTS`] or the end it waits on is read,
+/// so no wake is lost between its check and its wait.
+static COLLECTOR: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
+
+fn wake_collector() {
+    let _held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
+    COLLECTOR.1.notify_all();
+}
+
+/// Collects the calling thread's heap each time [`collect_everywhere`] is called, until `ended`
+/// is set by [`end_collect`].
+///
+/// `nvs serve`'s main thread compiles the program at boot and then only waits for the cores to
+/// end. The long idle frees that program on another thread, so its pages stay on the main
+/// thread's heap until the main thread collects: measured on Linux with `bun nv serve-mem
+/// --copies 16`, 672 MB stayed in mimalloc at rest above a live heap of 3 MB. So the main thread
+/// waits here, and another thread waits for the cores. Cost: that one thread, blocked.
+pub fn collect_until(ended: &AtomicBool) {
+    let mut seen = COLLECTS.load(Ordering::SeqCst);
+    let mut held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        if ended.load(Ordering::SeqCst) {
+            return;
+        }
+        let asked = COLLECTS.load(Ordering::SeqCst);
+        if asked != seen {
+            seen = asked;
+            drop(held);
+            nvs_runtime::budget::return_freed_memory();
+            held = COLLECTOR.0.lock().unwrap_or_else(PoisonError::into_inner);
+            continue;
+        }
+        held = COLLECTOR
+            .1
+            .wait(held)
+            .unwrap_or_else(PoisonError::into_inner);
+    }
+}
+
+/// Sets `ended` and wakes the thread in [`collect_until`], so it returns.
+pub fn end_collect(ended: &AtomicBool) {
+    ended.store(true, Ordering::SeqCst);
+    wake_collector();
+}
 
 /// How long a core runs no turn of work before it rests: the short idle of
 /// `rule:programs/memory-comes-back-to-its-baseline`.
@@ -43,6 +114,8 @@ pub(crate) struct Quiet {
     since: Option<Instant>,
     /// Whether the core rested after its last turn of work.
     rested: bool,
+    /// [`COLLECTS`] as this core last collected.
+    collected: u64,
 }
 
 impl Quiet {
@@ -69,6 +142,7 @@ impl Quiet {
             let since = self.since.unwrap_or(now);
             let left = (since + SHORT_IDLE).saturating_duration_since(now);
             if left.is_zero() {
+                self.collected = COLLECTS.load(Ordering::SeqCst);
                 nvs_runtime::budget::release_pooled_blocks();
                 self.rested = true;
                 None
@@ -76,6 +150,13 @@ impl Quiet {
                 Some(left)
             }
         };
+        if self.rested {
+            let asked = COLLECTS.load(Ordering::SeqCst);
+            if asked != self.collected {
+                self.collected = asked;
+                nvs_runtime::budget::return_freed_memory();
+            }
+        }
         crate::worker::publish_quiet(skipped, self.rested);
         left
     }

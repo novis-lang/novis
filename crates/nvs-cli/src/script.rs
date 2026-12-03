@@ -3231,6 +3231,8 @@ impl Compiler {
         let unloaded = self.unload_unused(&mut quiet.used, now, found);
         if rest.long || unloaded > 0 {
             nvs_runtime::budget::return_freed_memory();
+            // A request's core compiled what was freed, so its pages are on that core's heap.
+            nvs_host::quiet::collect_everywhere();
         }
     }
 }
