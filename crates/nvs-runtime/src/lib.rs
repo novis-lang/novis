@@ -227,6 +227,7 @@ pub mod inproc;
 pub mod iso;
 pub mod later;
 pub mod logfile;
+pub mod long_idle;
 pub mod metrics;
 pub mod object;
 pub mod os;

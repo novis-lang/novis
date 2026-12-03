@@ -3218,8 +3218,9 @@ impl Compiler {
     ///
     /// **The long idle frees the whole analysis state** — the kept front-end
     /// graph and every path's kept code ([`Self::drop_analysis`]) — once no
-    /// compile ran for [`nvs_host::quiet::LONG_IDLE`]. Then the freed pages go
-    /// back to the system. The next compile of each path reads what it needs
+    /// compile ran for [`nvs_host::quiet::LONG_IDLE`], and so do the process
+    /// caches that grow with configured names (`nvs_runtime::long_idle`). Then
+    /// the freed pages go back to the system. The next compile of each path reads what it needs
     /// from the store. **What it frees:** about what `nvs check` peaks at over
     /// the loaded programs, and one copy of each program's machine code.
     fn rest(&self, quiet: &mut CompileQuiet) {
@@ -3227,6 +3228,7 @@ impl Compiler {
         let rest = quiet.pass(self.compiles.load(Ordering::Relaxed), now, found);
         if rest.long {
             self.drop_analysis();
+            nvs_runtime::long_idle::free_caches();
         }
         let unloaded = self.unload_unused(&mut quiet.used, now, found);
         if rest.long || unloaded > 0 {

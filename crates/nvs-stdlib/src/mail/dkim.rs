@@ -121,8 +121,16 @@ struct Kept {
     key: Arc<Key>,
 }
 
-/// Every parsed key, by the path of its file.
+/// Every parsed key, by the path of its file. The long idle empties it (`nvs_runtime::long_idle`),
+/// so a path a reload no longer names does not stay for the process.
 static KEYS: Mutex<BTreeMap<PathBuf, Kept>> = Mutex::new(BTreeMap::new());
+
+/// Empties [`KEYS`]. A signer that holds a key keeps its own `Arc`.
+fn free_keys() {
+    drop(std::mem::take(
+        &mut *KEYS.lock().unwrap_or_else(PoisonError::into_inner),
+    ));
+}
 
 /// The signer of the block `endpoint`, whose `from` is `from`, or `None` when it has no
 /// `dkim_selector` and no `dkim_key_file`.
@@ -188,6 +196,8 @@ fn key_at(path: &Path) -> Result<Arc<Key>, (ThrownClass, String)> {
     }
     let text = dkim_key_text(path).map_err(io)?;
     let key = Arc::new(Key::of(&text).map_err(|why| (ThrownClass::Runtime, why))?);
+    static REGISTERED: std::sync::Once = std::sync::Once::new();
+    REGISTERED.call_once(|| nvs_runtime::long_idle::register(free_keys));
     KEYS.lock().unwrap_or_else(PoisonError::into_inner).insert(
         path.to_owned(),
         Kept {

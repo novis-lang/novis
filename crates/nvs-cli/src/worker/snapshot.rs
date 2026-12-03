@@ -42,8 +42,15 @@ struct Watch {
 }
 
 /// One entry per connection a worker of this process counted. A `Vec` because a server names few
-/// queue connections, and a `static` because every core's workers share the minute.
+/// queue connections, and a `static` because every core's workers share the minute. The long idle
+/// empties it (`nvs_runtime::long_idle`), so a connection a reload no longer names does not stay.
+/// The next count of each connection then writes its snapshot again.
 static WATCHES: Mutex<Vec<Watch>> = Mutex::new(Vec::new());
+
+/// Empties [`WATCHES`].
+fn free_watches() {
+    drop(std::mem::take(&mut *watches()));
+}
 
 fn watches() -> std::sync::MutexGuard<'static, Vec<Watch>> {
     WATCHES
@@ -62,6 +69,8 @@ pub(super) fn write_if_due(conn: &mut Wire, connection: &str) {
         let at = match watches.iter().position(|w| w.connection == connection) {
             Some(at) => at,
             None => {
+                static REGISTERED: std::sync::Once = std::sync::Once::new();
+                REGISTERED.call_once(|| nvs_runtime::long_idle::register(free_watches));
                 watches.push(Watch {
                     connection: connection.to_owned(),
                     asked: None,

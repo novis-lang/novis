@@ -18,7 +18,8 @@
 //! relay refuses is dropped by [`forget`], so the next send fetches again. Two sends that find no
 //! token at once both fetch, and the later one is kept: the lock is never held over the network.
 //! Memory: one token, a few kilobytes at most, per configured `xoauth2` block, bounded by the
-//! configuration and never by traffic.
+//! configuration and never by traffic. The long idle empties the cache (`nvs_runtime::long_idle`),
+//! so a block a reload renamed keeps nothing, at the cost of one fetch after a quiet spell.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -128,7 +129,17 @@ pub(crate) fn token(
     until: Instant,
     member: &str,
 ) -> Result<String, Fault> {
+    static REGISTERED: std::sync::Once = std::sync::Once::new();
+    REGISTERED.call_once(|| nvs_runtime::long_idle::register(free_tokens));
     token_at(&CACHE, grant, block, Instant::now(), until, member)
+}
+
+/// Empties [`CACHE`] at the long idle, so a block a reload renamed keeps no token and a quiet
+/// process holds no bearer token. The next send fetches a new one.
+fn free_tokens() {
+    drop(std::mem::take(
+        &mut *CACHE.lock().unwrap_or_else(PoisonError::into_inner),
+    ));
 }
 
 /// Drops `block`'s kept token, after the server refused it.

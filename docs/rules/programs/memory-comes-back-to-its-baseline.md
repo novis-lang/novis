@@ -108,19 +108,23 @@ everything that grew with the work.
 
 **The caches.** Each process-lifetime cache, with its bound or the idle that frees it:
 
-*Grow with input and live for the process: each is a leak, fixed in this goal's stage 7.* Each one
-grows only with names the configuration gives, never with traffic, so none is urgent and none stays.
+*Grow with names the configuration gives, and are emptied at the long idle.* Each one registers
+with `nvs_runtime::long_idle` when it first stores an entry, and `nvs serve`'s and `nvs lsp`'s long
+idle calls `long_idle::free_caches`. A user that holds an entry keeps its own shared copy. The next
+use after a long idle reads its file or fetches its token again, once per quiet spell.
 
-- `crates/nvs-host/src/tls.rs:1639` `BUNDLES`: a parsed CA bundle per path the configuration ever
-  named, never removed. Freed at the long idle, or keyed to the configuration in force.
-- `crates/nvs-stdlib/src/mail/dkim.rs:125` `KEYS`: a parsed DKIM key per key-file path. A changed file
-  replaces its entry, and a path no longer configured stays.
-- `crates/nvs-stdlib/src/mail/oauth.rs:75` `CACHE`: an OAuth token per mail block name, removed only
-  when the token is refused.
+- `crates/nvs-host/src/tls.rs` `BUNDLES`: a parsed CA bundle per path.
+- `crates/nvs-stdlib/src/mail/dkim.rs` `KEYS`: a parsed DKIM key per key-file path.
+- `crates/nvs-stdlib/src/mail/oauth.rs` `CACHE`: an OAuth token per mail block name. A quiet process
+  then also holds no bearer token.
+- `crates/nvs-cli/src/worker/snapshot.rs` `WATCHES`: one entry per queue connection a worker counted.
+  The next count writes the connection's snapshot again.
+
+*Grows with input and lives for the process: a leak, still open.*
+
 - `crates/nvs-stdlib/src/ext_record.rs:98` `RESOURCES`: an extension resource class name and a leaked
-  class table per name any loaded set ever declared.
-- `crates/nvs-cli/src/worker/snapshot.rs:46` `WATCHES`: one entry per queue connection name a worker
-  counted, never pruned.
+  class table per name any loaded set ever declared. An instance points at its table with no count,
+  and a connection can keep one past the long idle, so the table cannot be freed there.
 
 *Grow with work, and are capped or freed.*
 

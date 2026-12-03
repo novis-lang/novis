@@ -1635,9 +1635,24 @@ fn root_store() -> Arc<RootCertStore> {
 /// names a bundle and also relaxes the name or raises the floor builds its own
 /// session over the same anchors, and re-reading the file for it would be the
 /// per-handshake parse this cache exists to avoid.
+///
+/// The long idle empties the map (`nvs_runtime::long_idle`), so a path a
+/// reload no longer names does not stay for the process. A connection that
+/// holds a bundle keeps its own `Arc`s. The next handshake after a long idle
+/// parses its bundle again.
 fn anchors_from(path: &Path) -> io::Result<Bundle> {
     static BUNDLES: OnceLock<Mutex<HashMap<PathBuf, Bundle>>> = OnceLock::new();
-    let cache = BUNDLES.get_or_init(|| Mutex::new(HashMap::new()));
+    let cache = BUNDLES.get_or_init(|| {
+        nvs_runtime::long_idle::register(|| {
+            if let Some(cache) = BUNDLES.get() {
+                let emptied = std::mem::take(
+                    &mut *cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+                );
+                drop(emptied);
+            }
+        });
+        Mutex::new(HashMap::new())
+    });
 
     if let Some(hit) = cache
         .lock()

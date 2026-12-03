@@ -509,6 +509,7 @@ pub fn serve_with(
                                     documents.long_idle();
                                     index.compact();
                                     backlog = VecDeque::new();
+                                    nvs_runtime::long_idle::free_caches();
                                     nvs_runtime::budget::return_freed_memory();
                                     rest = Rest::LongIdle;
                                     if let Some(counting) = counting.as_mut() {
