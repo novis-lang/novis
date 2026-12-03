@@ -501,35 +501,66 @@ fn refused(limit: Option<&str>, message: &str) -> serde_json::Value {
 /// reload on such pages. On this thread they stay on one heap, and the collect after each
 /// compile (`Compiler::take`) returns the pages the replaced units freed.
 ///
-/// Cost: one more thread per process, blocked on its channel between reloads.
+/// **The thread collects again when another thread frees what it compiled.** The long idle
+/// frees every program's kept front end and code on the watch thread, and the pages that held
+/// them stay on this thread's heap until this thread collects. So the thread registers with
+/// `nvs_host::quiet::on_collect`, and each `collect_everywhere` sends it [`Job::Collect`].
+/// Measured on Windows with `bun nv serve-mem --copies 16 --rest`, rests after the long idle
+/// held up to 307 MB private above a floor of about 85 MB without it.
+///
+/// Cost: one more thread per process, blocked on its channel between reloads, and one pass over
+/// its heap per long idle.
 struct Checker {
     /// Each check sends the sender of its reply.
-    checks: mpsc::Sender<mpsc::Sender<Checked>>,
+    jobs: mpsc::Sender<Job>,
+    /// Sends [`Job::Collect`] while the checker lives.
+    _collects: nvs_host::quiet::CollectWatch,
+}
+
+/// One message to the check thread.
+enum Job {
+    /// Check the process, and send what was found to this sender.
+    Check(mpsc::Sender<Checked>),
+    /// Give back the pages frees on other threads left empty on this thread's heap.
+    Collect,
 }
 
 impl Checker {
-    /// Starts the thread, which checks `process` once per message.
+    /// Starts the thread, which checks `process` once per check it is sent.
     fn start(process: Arc<Process>) -> std::io::Result<Self> {
-        let (checks, received) = mpsc::channel::<mpsc::Sender<Checked>>();
+        let (jobs, received) = mpsc::channel::<Job>();
         std::thread::Builder::new()
             .name("nvs-reload-check".to_owned())
             .spawn(move || {
-                for reply in received {
-                    // A panic in a check is that check's failure, and the thread goes on.
-                    let checked =
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&process)))
+                nvs_runtime::budget::run_then_release_pooled_blocks(|| {
+                    for job in received {
+                        let reply = match job {
+                            Job::Check(reply) => reply,
+                            Job::Collect => {
+                                nvs_runtime::budget::return_freed_memory();
+                                continue;
+                            }
+                        };
+                        // A panic in a check is that check's failure, and the thread goes on.
+                        let checked =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                check(&process)
+                            }))
                             .unwrap_or(Checked::Line(PANICKED));
-                    drop(reply.send(checked));
-                }
+                        drop(reply.send(checked));
+                    }
+                });
             })?;
-        Ok(Self { checks })
+        let collects = jobs.clone();
+        let _collects = nvs_host::quiet::on_collect(move || drop(collects.send(Job::Collect)));
+        Ok(Self { jobs, _collects })
     }
 
     /// Runs one check on the thread and returns what it found. A thread that is gone replies
     /// [`PANICKED`].
     fn check(&self) -> Checked {
         let (reply, received) = mpsc::channel();
-        if self.checks.send(reply).is_err() {
+        if self.jobs.send(Job::Check(reply)).is_err() {
             return Checked::Line(PANICKED);
         }
         received.recv().unwrap_or(Checked::Line(PANICKED))

@@ -47,6 +47,57 @@ pub fn collect_everywhere() {
     COLLECTS.fetch_add(1, Ordering::SeqCst);
     wake_collector();
     crate::worker::ring_every_core();
+    for (_, wake) in lock_watchers().iter() {
+        wake();
+    }
+}
+
+/// A wake a thread outside the cores registered with [`on_collect`].
+type Wake = Box<dyn Fn() + Send>;
+
+/// The wakes [`on_collect`] registered, each with the number its [`CollectWatch`] removes.
+static WATCHERS: Mutex<Vec<(u64, Wake)>> = Mutex::new(Vec::new());
+
+/// The number the next [`on_collect`] gives its watch.
+static NEXT_WATCH: AtomicU64 = AtomicU64::new(0);
+
+fn lock_watchers() -> std::sync::MutexGuard<'static, Vec<(u64, Wake)>> {
+    WATCHERS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Calls `wake` at each [`collect_everywhere`] until the returned watch is dropped.
+///
+/// It is for a thread that compiles and then waits on a channel of its own, such as the reload
+/// endpoint's check thread: `wake` sends it a message, and the thread collects its heap. `wake`
+/// runs on the thread that called [`collect_everywhere`], under a lock, so it only sends.
+/// Cost: one entry per such thread, and one call per long idle.
+pub fn on_collect(wake: impl Fn() + Send + 'static) -> CollectWatch {
+    let id = NEXT_WATCH.fetch_add(1, Ordering::Relaxed);
+    lock_watchers().push((id, Box::new(wake)));
+    CollectWatch(id)
+}
+
+/// Removes its wake from [`on_collect`]'s list when it is dropped.
+#[derive(Debug)]
+pub struct CollectWatch(u64);
+
+impl Drop for CollectWatch {
+    fn drop(&mut self) {
+        let removed = {
+            let mut watchers = lock_watchers();
+            let removed = watchers
+                .iter()
+                .position(|(id, _)| *id == self.0)
+                .map(|at| watchers.swap_remove(at));
+            if watchers.is_empty() {
+                // An empty list keeps no capacity, so the heap's size does not depend on history.
+                *watchers = Vec::new();
+            }
+            removed
+        };
+        // The wake is dropped outside the lock.
+        drop(removed);
+    }
 }
 
 /// Wakes the thread in [`collect_until`]. Held while [`COLLECTS`] or the end it waits on is read,
