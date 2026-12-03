@@ -29,7 +29,7 @@ stages:
     context: [crates/nvs-db/src/conn.rs]
   - id: 7
     title: "every process-lifetime cache is bounded or freed, and LeakSanitizer runs in CI"
-    status: open
+    status: done
     context: [.github/workflows/ci.yml, tools/nv/cmd/deep.ts]
   - id: 8
     title: "every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux"
@@ -506,15 +506,15 @@ process, are this stage's work.
   - [x] `BUNDLES`, `KEYS`, `CACHE` and `WATCHES` register and are emptied there.
   - [x] `RESOURCES` (`crates/nvs-stdlib/src/ext_record.rs:98`) is bounded or freed.
   - [x] The rule's table names `RESOURCES` with its bound.
-- [ ] `.github/workflows/ci.yml:1833` and `ci.yml:1851`: `detect_leaks=1` with
+- [x] `.github/workflows/ci.yml:1833` and `ci.yml:1851`: `detect_leaks=1` with
   `suppressions=tools/asan/lsan.supp`. `tools/asan/lsan.supp:1`: one named entry per allocation that lives
   for the process on purpose.
-- [ ] `tools/nv/cmd/lints.ts:1`: a suppression with no reason line fails. `tools/nv/cmd/deep.ts:1` runs
+- [x] `tools/nv/cmd/lints.ts:1`: a suppression with no reason line fails. `tools/nv/cmd/deep.ts:1` runs
   the leak job locally.
   - [x] `lintSuppressions` fails an entry with no reason or no `Bound:`, and a missing file.
   - [x] `tools/asan/lsan.supp` exists, with its format and no entries.
   - [x] A sanitized child keeps `LSAN_OPTIONS` (`capability.rs`'s `exec`).
-  - [ ] Every report of the discovery run is fixed at its owner or has an entry.
+  - [x] Every report of the discovery run is fixed at its owner or has an entry.
     - [x] A dropped fault frees its slot values (`nvs_runtime::Slots`).
     - [x] A thread's empty-array singleton is freed when the thread ends.
     - [x] Every test releases what it makes, and a test helper's class table is made once per
@@ -522,10 +522,10 @@ process, are this stage's work.
     - [x] The discovery run again: 5 test binaries report, down from 35, and no memory error.
     - [x] A keyed read whose key is built is released by its consumer (`0364303f88`).
     - [x] `RESOURCES` and the corrupting dismantling test have entries in `lsan.supp`.
-    - [ ] A keyed or erased read that runs a `get` hook does not leak the hook's result.
-    - [ ] The checked build's `TypeCheckFailed` stop releases the value it read.
-    - [ ] The discovery run once more names no report.
-  - [ ] `deep.ts`'s two `asan` steps and `ci.yml`'s two set `detect_leaks=1` and the
+    - [x] A keyed or erased read that runs a `get` hook does not leak the hook's result.
+    - [x] The checked build's `TypeCheckFailed` stop releases the value it read.
+    - [x] The discovery run once more names no report.
+  - [x] `deep.ts`'s two `asan` steps and `ci.yml`'s two set `detect_leaks=1` and the
     suppressions, and the comment above the `asan` job says leaks are on.
 
 ### 8. every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux
@@ -554,59 +554,32 @@ process, are this stage's work.
 
 ### State
 
-Stage 7 has had four sessions; d32 allows it one more. All five nightly reds (`supply chain`, `proofs`,
-three `test` legs) are fixed by unpushed commits: `c5293170b9` (pin-project-lite), `b366c0bc31` and
-`ac287f70b1` (the two `nvs-lsp` tests).
-
-Leak reports of the discovery run fell from 35 test binaries to 5, with no ASAN memory error, so
-no test edit releases twice (`.agent-tmp/deep/asan.log`). This session landed `17b329758c`
-(clippy on the subagents' edits), `0364303f88` (a keyed read with a built key leaked its result;
-`keyed_read_stages` in `nvs-ir/src/lower/operand.rs`, and the borrowed-read test checks a
-second run leaves 0 bytes), `6b43690e1c` (the last test leaks) and `6388c39302` (the first
-`lsan.supp` entries). `native_callable`'s tables and the gauge chunks were not reported, so they
-have no entry. Two library leaks are left, analysed under Next.
+Stage 7 is done, in its fifth session (d32). This session landed `185233c88d` (an erased or keyed
+read gives an owned reference on both routes, so a `get` hook's result no longer leaks; decision in
+`rule:types/erased-member-access`), `f7b74e75a4` (the checked build's stop releases the value it
+read) and `a88a28cc08` (`detect_leaks=1` with `tools/asan/lsan.supp` in `ci.yml`'s two `asan`
+steps and in `bun nv deep --only asan`). The last discovery run took 5 minutes and reported no leak
+and no memory error; only the file's two entries matched. `property_hooks`, `borrowed_reads` and
+`checked_types` passed, run once by name; the new `checked_types` assertion fails with 40 bytes
+without its fix. The nightly reds of run 47011566395 stay fixed by commits not yet pushed
+(`c5293170b9`, `b366c0bc31`, `ac287f70b1`). `.agent-tmp/lsan-by-file.ts` can be deleted.
 
 ### Next
 
-The two leaks left:
+Stage 8, every operation grows nothing:
 
-1. **A `get` hook's result through an erased or keyed read leaks one reference per read.**
-   `read_erased_property_hinted` (`crates/nvs-runtime/src/object.rs:7177`) returns the slot's value
-   borrowed, but a hook's return is fresh. `nvs_object_slot_get`, `nvs_object_slot_optional_get` and
-   `nvs_object_key_get` all pass that through, and the lowering takes every result as borrowed.
-   Reported by `property_hooks::an_erased_key_read_runs_the_properties_get_hook` (102 bytes).
-   Design call, taken: these three helpers return an owned reference on both routes, as
-   `read_erased_property_owned` (`object.rs:7003`) already does. Every lowering site of `SlotGet`
-   (`lower/call.rs:1708`, `lower/expr.rs:6847`, `:7189`, `:8145`) and `KeyGet` (`expr.rs:7252`)
-   drops its conditional `emit_retain` and stages the result as fresh, and `aliasing_read`
-   (`operand.rs`) answers `false` for each of those reads, through their `ExprInfo`
-   (`KeyedProperty` and the erased shape record). Cost: one retain and one release per erased
-   read, which is a call already.
-2. **The checked build's stop leaks the value it read.** `lower/checked.rs:145` passes the value in
-   flight to `Helper::TypeCheckFailed`, whose `FATAL` edge releases only staged temporaries, so a
-   fresh value is never released (40 bytes, `checked_types::the_switch_stops_…`). Fix: on the
-   `failed` block, stage a fresh value (`own_temporary`) before the call, as its caller's
-   ownership says, or have the helper release a value it is given to own.
+1. Run `cargo test --test zero_growth` (`crates/nvs-cli/tests/zero_growth.rs`) and `cargo test
+   --test lsp_zero_growth` (`crates/nvs-lsp/tests/lsp_zero_growth.rs`) once each, to a log under
+   `.agent-tmp/`, and list every case that grows with its byte count.
+2. For each growth, find the owner with the per-thread balances and the counting layer's allocation
+   sites, and fix it there. Never raise a bound or drop an operation kind (*What stops it*).
+3. Then the three one-time acceptance runs `rest-lsp`, `rest-serve`, `rest-serve-linux` (about an
+   hour each on the `--copies 16` tree), with their baselines and trends in
+   `rule:programs/memory-comes-back-to-its-baseline`.
 
-The steps:
-
-1. Fix leak 1 as decided above. Check with `cargo clippy --all-targets -- -D warnings`, then run
-   `cargo test --test property_hooks` and `--test borrowed_reads` once by name. Record the decision
-   in the rule that owns erased reads (`bun nv brief --where erased`).
-2. Fix leak 2. Run `cargo test --test checked_types` once.
-3. The discovery run once more: set `detect_leaks=1` in `deep.ts:468` and `:472`, and add
-   `LSAN_OPTIONS: suppressions=<mirrorPath(WSL_TARGET, wslPath(ROOT))>/tools/asan/lsan.supp`
-   (`exitcode=0` only for the discovery run). `bun .agent-tmp/lsan-by-file.ts
-   .agent-tmp/deep/asan.log --tests` must print nothing.
-4. Keep `deep.ts`'s `detect_leaks=1` and suppressions (without `exitcode=0`), and set the same in
-   `ci.yml:1833` and `:1851` with `LSAN_OPTIONS: suppressions=${{ github.workspace
-   }}/tools/asan/lsan.supp`. Rewrite the comment above the `asan` job (`ci.yml:1797`): leaks are on,
-   and LeakSanitizer and the zero-growth suite find different leaks.
-5. Then stage 7 is done; set its status in the front matter.
-
-Expected red until stage 8: every zero-growth test. Could go red at the gate: a lowering snapshot
-or IR test that prints a keyed read's retain (`0364303f88` changes when the consumer releases it),
-a test that counts a quiet core's wakes, and a test that reads a live heap across a
-`release_pooled_blocks`, which also frees the empty array (112 bytes).
+Expected red until stage 8: every zero-growth test. Could go red at the gate: a lowering snapshot or
+IR test that prints an erased or keyed read's retain (`185233c88d` drops the retain and the
+consumer releases), a test that counts a quiet core's wakes, and a test that reads a live heap
+across a `release_pooled_blocks`, which also frees the empty array (112 bytes).
 
 ### Backlog
