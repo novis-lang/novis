@@ -50,6 +50,8 @@
 //! rather than a generous one. A [`pin`]ned thread is one of the same [`bound`]
 //! and spends nothing beyond it: it is held for the life of one walk instead of
 //! one call, which is O(walks open at once) and so still O(in-flight).
+//! A pool with nothing to do ends at its core's rest, threads and all
+//! ([`collect_idle_threads`]), so a rested core holds no pool.
 //!
 //! A pool is **per worker** and its threads are its own. That is
 //! `rule:http-server/a-core-is-never-blocked-on-a-syscall`'s word,
@@ -249,7 +251,11 @@ impl BlockingPool {
         let shared = Arc::clone(&self.shared);
         let started = std::thread::Builder::new()
             .name("nvs-blocking".to_owned())
-            .spawn(move || run_jobs(&shared));
+            // A pool ends at a core's rest, so a thread ends before the process
+            // does, and hands its cached blocks back as it ends.
+            .spawn(move || {
+                nvs_runtime::budget::run_then_release_pooled_blocks(|| run_jobs(&shared));
+            });
         if let Ok(handle) = started {
             self.threads.push(handle);
         } else {
@@ -368,18 +374,36 @@ thread_local! {
     static JOB_STARTED: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
 }
 
-/// Asks every idle thread of the calling core's pool to hand its allocator's
-/// cached blocks back and give its heap's empty pages to the system, once.
-/// A thread running a job does it when the job ends and the queue is empty.
+/// Ends the calling core's pool when no thread of it runs a job and no job
+/// waits. Otherwise asks every idle thread to hand its allocator's cached
+/// blocks back and give its heap's empty pages to the system, once, and a
+/// thread running a job does it when the job ends and the queue is empty.
 ///
-/// A core calls it when it rests and when it collects ([`crate::quiet`]). A
-/// pool thread frees the blocks its jobs used, and a block in its cache keeps
-/// its page in use, as `nvs_runtime::budget::return_freed_memory` says. Cost:
-/// one lock and one wake per rest of a core that made a blocking call, and one
-/// pass over each idle thread's cache and heap.
+/// A core calls it when it rests and when it collects ([`crate::quiet`]).
+/// **An idle pool ends whole, its threads with it.** Each thread the pool
+/// started stays until the pool ends, with its handle, its name and its own
+/// thread-local state. A pool kept at rest would hold as many threads as the
+/// busiest moment since the process started, so the resting live heap would
+/// depend on what ran before (`rule:programs/memory-comes-back-to-its-baseline`).
+/// An ended thread releases its allocator's cached blocks as it ends
+/// ([`start_thread`](BlockingPool::start_thread)). Cost: the first blocking
+/// call after a rest starts a thread again, at most once per short idle.
 pub(crate) fn collect_idle_threads() {
-    let _ = POOL.try_with(|pool| {
-        if let Some(pool) = pool.borrow().as_ref() {
+    let _ = POOL.try_with(|slot| {
+        let Ok(mut slot) = slot.try_borrow_mut() else {
+            return;
+        };
+        let Some(pool) = slot.as_ref() else {
+            return;
+        };
+        let idle = {
+            let queue = lock(&pool.shared.queue);
+            queue.busy == 0 && queue.jobs.is_empty()
+        };
+        if idle {
+            // The pool's drop tells every thread to end.
+            drop(slot.take());
+        } else {
             lock(&pool.shared.queue).collects += 1;
             pool.shared.work.notify_all();
         }
@@ -908,6 +932,66 @@ mod tests {
         ran.recv_timeout(Duration::from_secs(5))
             .expect("the job never ran");
         assert_eq!(pool.threads(), 1);
+    }
+
+    /// Sends once its thread ends, from the thread-local destructors.
+    struct SaysItEnded(mpsc::Sender<()>);
+
+    impl Drop for SaysItEnded {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+
+    thread_local! {
+        static ENDS: std::cell::RefCell<Option<SaysItEnded>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// `rule:programs/memory-comes-back-to-its-baseline`: a core's rest ends a
+    /// pool with nothing to do, threads and all, and keeps a pool that runs a job.
+    #[test]
+    fn a_cores_rest_ends_an_idle_pool_and_its_threads() {
+        POOL.with_borrow_mut(|slot| *slot = Some(BlockingPool::new(2)));
+        let (ended_tx, ended) = mpsc::channel();
+        let (done, ran) = mpsc::channel();
+        with_pool(|pool| {
+            pool.submit_releasing(move |release: &Release<'_>| {
+                ENDS.with_borrow_mut(|ends| *ends = Some(SaysItEnded(ended_tx)));
+                release.release();
+                done.send(()).expect("the receiver went away");
+            });
+        });
+        ran.recv_timeout(Duration::from_secs(5))
+            .expect("the job never ran");
+        collect_idle_threads();
+        assert!(
+            POOL.with_borrow(Option::is_none),
+            "a rested core kept a pool with nothing to do"
+        );
+        ended
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the ended pool's thread did not end");
+
+        // A pool whose thread runs a job is kept.
+        let (started, running) = mpsc::channel();
+        let (release, wait) = mpsc::channel::<()>();
+        with_pool(|pool| {
+            pool.submit(move || {
+                started.send(()).expect("the receiver went away");
+                wait.recv().expect("the sender went away");
+            });
+        });
+        running
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the job never started");
+        collect_idle_threads();
+        assert_eq!(
+            pool_size().0,
+            1,
+            "a rest ended a pool that runs a job"
+        );
+        release.send(()).expect("the job went away");
+        POOL.with_borrow_mut(|slot| *slot = None);
     }
 
     #[test]
