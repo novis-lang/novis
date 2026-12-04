@@ -1607,7 +1607,11 @@ impl Scheduler {
         let stacks = long
             .filter(|_| self.stacks.pooled() > 0)
             .map(|at| at.saturating_duration_since(now));
-        trim.into_iter().chain(quiet).chain(pools).chain(stacks).min()
+        trim.into_iter()
+            .chain(quiet)
+            .chain(pools)
+            .chain(stacks)
+            .min()
     }
 }
 

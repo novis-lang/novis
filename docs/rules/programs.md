@@ -3,8 +3,6 @@
 
 # Programs
 
-*1 of 20 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="programs-audience"></a>
 
 ## Novis is built for web applications of every kind, with command-line tooling second
@@ -315,7 +313,7 @@ as `programs/memory-priority` says.
 
 <a id="programs-memory-comes-back-to-its-baseline"></a>
 
-## Memory comes back to its baseline after the long idle, and no operation leaves a byte behind  *(designed — owned by goal cold-memory-returns)*
+## Memory comes back to its baseline after the long idle, and no operation leaves a byte behind
 
 `rule:programs/memory-comes-back-to-its-baseline`
 
