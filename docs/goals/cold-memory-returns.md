@@ -670,10 +670,11 @@ Dump totals differ between processes by scratch path lengths, so compare one pro
    graph, test); `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing --
    --nocapture` in a loop finds a failure in about five runs. Prints in `Graph::check` hid it
    (12 in 12 passed). Then make what a whole re-index keeps equal to what a part keeps.
-2. Read `.agent-tmp/rest-lsp-purge0.txt`: `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, started
-   in session 8 outside the call's process tree on the 18:08 release binary, about 2 h long.
-   Flat rests name waiting purges. A rise there too names pages pinned by live blocks. Delete
-   the file once read.
+2. Run `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`. Session 8 started it through
+   `Invoke-CimMethod` (`cmd /c set "MIMALLOC_PURGE_DELAY=0"&& ... bun nv lsp-start ... > file`),
+   and it ended within minutes having printed only its command line, so first run that command
+   line for one burst in the foreground to see why it stops. Flat rests name waiting purges. A
+   rise there too names pages pinned by live blocks.
 3. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
    blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
    at the long idle means less spread.
