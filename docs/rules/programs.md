@@ -350,6 +350,22 @@ On Linux the rests of `rest-serve-linux` were 65.3 MB at round 0, then 90.6, 72.
 69.6, 88.7, 74.2, 74.0 and 88.4 MB. mimalloc's resident memory moves between about 65 and 82 MB at one
 live heap, and that swing, not a leak, is what moves those rests.
 
+**What is still open.**
+
+- `rest-lsp` runs about 15 min per burst, past the 2 h limit of a background call, so it is started
+  outside the call's process tree (`tools/nv/cmd/lsp-start.ts`). Its trend goes in the table above,
+  pass or fail.
+- Which thread keeps mimalloc's pages in the upper state on Linux is not named yet. Each collecting
+  thread can sum `mi_heap_visit_blocks` over its own heap at its collect to name it.
+- A walk of one file set after another once left a step in the language server's rest, fixed at
+  the lenders (`Documents::long_idle`). If another set shows a step, it is traced under
+  `--features blocks` in WSL, with a dump before the server starts.
+- A request that compiles an unloaded program holds its core for the compile, about 1.9 s on the
+  16-copy tree, and every other request on that core waits. Compiling on the watch thread, with the
+  request waiting on the compile's single flight, would free the core.
+- A scheduled run stopped by `[limits] wall_time`, and a request stopped by its memory limit before
+  its program ran, write no log record with the reason. A running program's stop writes one.
+
 **The baseline is what the process holds after its first long idle.** A process starts, does its
 first work and reaches its first long idle. Every one-time table, such as the `Core` name table, is in
 the baseline once. After every later long idle the live heap equals the baseline to the byte, whatever

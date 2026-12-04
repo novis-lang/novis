@@ -40,7 +40,7 @@ stages:
     context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: warm-idle
@@ -631,52 +631,44 @@ process, are this stage's work.
 
 ### 10. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
+- [x] The newcomer review of `docs/agent/prose.md` § *A newcomer reads it*, so `bun nv site --check review`
   is green.
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 9 is done in its first session. Stage 10 is next, and holds to the two-session stop. Both
-zero-growth suites stay green. The nightly reds (run 47261883542: `supply chain` and the
+Stage 10 is done in its first session, and every stage is done. `bun nv close --goal
+cold-memory-returns` is green in every part, `cargo build` and `cargo clippy --all-targets -- -D
+warnings` are green, and the goal's DONE runs its acceptance checks.
+
+The nightly reds (run 47261883542: `supply chain` for the yanked `pin-project-lite`, and the
 `nvs-lsp` tests of `incremental.rs` and `walk.rs` on three runners) are on `9967a08c26`, still
 `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
 next full gate's push.
 
-Stage 9: each `about.md` of `nvs lsp`, `nvs serve` and `nvs reload` has one sentence on memory,
-and a new `details.md` beside it the rest (each `about.md` was near its 200 words). The help,
-`changes.json` and the newcomer review are done and stamped, and 22 stale benches re-measured.
+The close's reds, each fixed:
+- `owners`: the rule `rule:programs/memory-comes-back-to-its-baseline` is `shipped`, guarded by
+  `zero_growth.rs`, `lsp_zero_growth.rs` and `cold_memory.rs`.
+- `rustfmt`: `Scheduler::idle_wait`'s chain of deadlines.
+- The website guard: 149 Core features' tests moved only because stage 7 made them free each
+  value they make (a `reader` read the test diffs since `27044a04a6`: cleanup alone). Each is an
+  `unseen` record in `changes.json`, and its `about.md` and help are stamped (283 keys).
+  `directive:debug.remote`'s tests gained the `heap 1` test, also `unseen`. `mail-try-later` has
+  a roadmap theme, and the questions of `nvs serve`, `nvs reload` and `nvs lsp` each ask about
+  memory and are stamped.
 
-The rule `rule:programs/memory-comes-back-to-its-baseline` has the recorded results:
-`rest-serve` on Windows (`eae717119d`: trend -8.18 MB, 0 live bytes from burst 1 to 10) and
-`rest-serve-linux` (`ce92dc4188`: trend -12.73 MB, 0 live bytes). `rest-lsp` was not started:
-`target/release/nvs.exe` was built at 06:21, before `f10a9c9b74` and `ec6249f5df`, and the
-session's `bun nv relink --build` was stopped by the user and then refused. It is in ### Backlog.
-
-The first file-set history step was fixed before d38 arrived (`ec6249f5df`):
-`Documents::long_idle` copies the lenders into a new list. A walk grows each list it fills, and
-a shared list that changes is copied at its length. So a walk of `src/Helper.nvs` alone kept
-1336 bytes (Windows) for good, and a later walk of `src/Base.nvs` freed them. Every walk order
-now rests flat from its first rest. The second step (a first walk of `src/Part.nvs`) did not
-show again in a run of Part, Base and Helper in turn.
+The goal's open items moved to the rule's *What is still open*, so they outlive this file.
 
 ### Next
 
-Stage 10, the goal's close:
+Nothing in this goal. A retry session after a red acceptance check reruns that check alone with
+`looper check --name <its id>` and fixes its cause. The next full gate (after one more goal)
+pushes the nightly fixes.
 
-1. `bun nv site --check review` for the goal's texts: the stage 9 texts are stamped. Its repo-wide
-   reds (`site --check changes` names about 150 features whose tests moved since v0.0.6, and
-   `site --stale` many pages such as `Core\Ldap\Entry`) predate this goal; close only what
-   `bun nv close --goal cold-memory-returns` names.
-2. The check the pack names: a build and this goal's tests by name at a close, or `looper verify`
-   at a full gate.
-3. `bun nv close --goal cold-memory-returns`, each red fixed. Before the goal file is deleted, move
-   each decision only its prose holds to a rule or a module doc.
-
-Could go red at the gate: a test that reads a core's live heap
+Could go red at the next full gate: a test that reads a core's live heap
 around its first request (the scratch and the task tables' room are now made at the core's
 start), a test that reads a fresh reactor's or watchdog registration's live bytes (the timers
 and a core's lists now have room for 64), a test that counts a `Drain`'s or a copied header
