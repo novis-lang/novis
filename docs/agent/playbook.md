@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A live-heap rest shorter than a periodic pass reads what that pass still holds.** In
+  `cold-memory-returns`'s retry, `a_scheduled_job_grows_nothing` read 24619 bytes on every second
+  reload. The mount rescan held the replaced tree until the watch thread's 2 s pass. Print the
+  rest after each run: a reading that alternates is a hold, not a leak. Then shorten one periodic
+  interval at a time to name the holder. See `crates/nvs-cli/src/reload.rs`.
 - **A probe longer than the 2 h background limit dies with the call that started it.** In
   `cold-memory-returns` stage 8, `rest-lsp` started with `powershell Start-Process` ended with no
   output as soon as the starting call returned, because the harness ends the call's whole process

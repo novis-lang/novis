@@ -647,28 +647,40 @@ warnings` are green, and the goal's DONE runs its acceptance checks.
 The nightly reds (run 47261883542: `supply chain` for the yanked `pin-project-lite`, and the
 `nvs-lsp` tests of `incremental.rs` and `walk.rs` on three runners) are on `9967a08c26`, still
 `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
-next full gate's push.
+next full gate's push. The goal's open items are in the rule's *What is still open*.
 
-The close's reds, each fixed:
-- `owners`: the rule `rule:programs/memory-comes-back-to-its-baseline` is `shipped`, guarded by
-  `zero_growth.rs`, `lsp_zero_growth.rs` and `cold_memory.rs`.
-- `rustfmt`: `Scheduler::idle_wait`'s chain of deadlines.
-- The website guard: 149 Core features' tests moved only because stage 7 made them free each
-  value they make (a `reader` read the test diffs since `27044a04a6`: cleanup alone). Each is an
-  `unseen` record in `changes.json`, and its `about.md` and help are stamped (283 keys).
-  `directive:debug.remote`'s tests gained the `heap 1` test, also `unseen`. `mail-try-later` has
-  a roadmap theme, and the questions of `nvs serve`, `nvs reload` and `nvs lsp` each ask about
-  memory and are stamped.
-
-The goal's open items moved to the rule's *What is still open*, so they outlive this file.
+Retry session 1: the 10:38 sweep ran the memory suites while `rest-lsp` loaded the machine.
+`looper check --name warm-idle` returned that old log without running, so the suites ran by hand.
+- Fixed: `a_scheduled_job_grows_nothing` (24619 bytes, red alone too). The mount rescan kept the
+  replaced tree until the watch thread's next pass. Now a reload wakes the thread (`4103386ae2`).
+- Fixed: the baseline test read the server cases' reader threads in the same process. Now
+  `ONE_AT_A_TIME` is a `RwLock` (`3e5da02500`).
+- Red under load only: `the_first_connection_and_job_leave_nothing_at_the_long_idle` (343 bytes),
+  `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (341), both cached-blocks tests
+  ("8 of 10 cores rest"), and once `lsp_zero_growth`'s `a_disk_change_grows_nothing` (-1336).
 
 ### Next
 
-Nothing in this goal. A retry session after a red acceptance check reruns that check alone with
-`looper check --name <its id>` and fixes its cause. The next full gate (after one more goal)
-pushes the nightly fixes.
+1. The load-dependent reds above. Reproduce each by running the three suites at once:
+   `cargo test --test cold_memory`, `--test zero_growth` and `--test lsp_zero_growth`, each with
+   its output in a file under `.agent-tmp/`. The run takes about 20 s.
+   - For the 341/343 bytes, the hypothesis is a blocking pool thread that a core's rest ends
+     (`9b75a508ce`) and that has not ended yet when two readings 700 ms apart match. Its handle
+     and name are about 340 bytes. Check it with a `--features blocks` dump at both rests, as the
+     playbook says (`NVS_BLOCKS_DIR`, `blocks 1`). If that is the cause, the core's rest joins the
+     threads it ended before it publishes that it rested. Do not lengthen `STEADY`.
+   - For "8 of 10 cores rest", find which turn of work a core counts with no request in flight
+     (`Scheduler::idle_wait`, `worker::skip_idle`).
+2. Then run `looper check --name <id>` for `warm-idle`, `cold-idle`, `pools` and
+   `zero-growth-serve`. If it shows the old log again, delete that check's log under
+   `.looper/loops/main/checks/` first.
+3. `rest-lsp` timed out after 3600 s in the sweep. It runs past the background limit (playbook),
+   so it stays a Backlog run. It is not a retry fix.
 
-Could go red at the next full gate: a test that reads a core's live heap
+The next full gate (after one more goal) pushes the nightly fixes.
+
+Could go red at the next full gate: a test that expects a reload to wait for the watch thread's
+timed pass before the mounts move (`4103386ae2`), a test that reads a core's live heap
 around its first request (the scratch and the task tables' room are now made at the core's
 start), a test that reads a fresh reactor's or watchdog registration's live bytes (the timers
 and a core's lists now have room for 64), a test that counts a `Drain`'s or a copied header
