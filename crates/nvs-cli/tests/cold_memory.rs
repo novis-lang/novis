@@ -352,7 +352,9 @@ fn figure(line: &str, name: &str) -> usize {
 /// After the short idle, the language server keeps a full result only for each open document.
 #[test]
 fn an_idle_language_server_keeps_only_open_documents_full_results() {
-    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     // The settled index read all 14 files. The program of `public/index.nvs` is its 4 files.
@@ -372,7 +374,9 @@ fn an_idle_language_server_keeps_only_open_documents_full_results() {
 /// After the short idle, the language server has stopped every worker thread.
 #[test]
 fn an_idle_language_server_has_no_worker_thread() {
-    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     editor.open(&dir.root().join("public/index.nvs"));
@@ -673,7 +677,9 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
 /// at the first long idle, to the byte.
 #[test]
 fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
-    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let index = dir.root().join("public/index.nvs");
@@ -756,7 +762,9 @@ fn walks_of_one_library_file_and_then_another_leave_the_rest_where_it_was() {
 
 /// Walks `sets` in turn, eight rounds, each followed by the long idle, and returns each rest.
 fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
-    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let mut version = 1;
@@ -809,7 +817,9 @@ fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
 /// The first change after the long idle checks the same files a change in a warm process does.
 #[test]
 fn the_change_after_a_long_idle_does_the_work_a_warm_one_does() {
-    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let index = dir.root().join("public/index.nvs");
