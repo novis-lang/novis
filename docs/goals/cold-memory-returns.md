@@ -629,46 +629,39 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 17. Both zero-growth suites stay green. The sweep's nightly reds (run
-47261883542) are run 47011566395's five, on `9967a08c26`, still `origin/main`; their fixes are
-in `HEAD`, unpushed, until the next full gate's push. Landed: `2d2d82206d`, a core frees every
-idle task stack at its long idle (`Stacks::free_idle`); `f0b122a3b8`, `serve-mem --rest`
-retakes a rest unless every core still rests at a second skip and the live heap did not move
-(a `backup` job firing mid-reading read as 22 MB live twice).
+Stage 8, session 18. Both zero-growth suites stay green. The nightly reds (run 47261883542) are
+on `9967a08c26`, still `origin/main`; their fixes are in `HEAD` until the next full gate's push.
 
-**`rest-serve-linux` fails at 1.86 MB** (on `f0b122a3b8`, bound 1 MB). Rests 92.0 (round 0),
-70.1, 71.5, 71.4, 85.7, 71.4, 87.7, 87.2, 73.3, 72.9, 87.3 MB; live 3.7 MB at each and 0 bytes
-from burst 1 to 10 (350 bytes at burst 6 alone). Two parts of the trend:
-mimalloc's median moved 65.1 to 66.3 MB (its rests are about 65 or about 80 MB, one swing),
-and `other anonymous` stepped 1.9 to 2.6 MB at burst 6 and stayed. An earlier run on
-`eae717119d` stepped the same way at burst 5 (1.9 to 2.7 MB).
+**`rest-serve-linux` passes on `ce92dc4188`** (trend -12.73 MB; rests 65.3 at round 0, then 90.6,
+72.8, 87.0, 87.2, 88.4, 69.6, 88.7, 74.2, 74.0, 88.4 MB; 0 live bytes from burst 1 to 10). The
+`other anonymous` step was glibc arenas that SQLite's `malloc` used, and `malloc_trim(0)` now
+returns them (0.7 to 0.2 MB). The run before failed at 15.98 MB: mimalloc's resident memory
+alternates between about 65 and 82 MB at one live heap, so that swing decides this check.
 
-**`rest-lsp` rises** (started through WMI; it stopped at burst 7 with a `^C`, cause unknown):
-private 223.3, 252.0, 259.1, 266.7, 266.7, 269.8, 267.0 MB; live 75.4 MB at burst 1, then
-+568453, -33870, +587162, -21106, +633439, +1044982 bytes.
+**`rest-lsp`**: odd bursts walk files 0-99 and even bursts 100-199 (`files[done % 200]`).
+`walks_of_other_files_leave_the_rest_where_it_was` (ignored) reproduces it in 7 s: rests
+894478, 894990, 894990, 894990, 894990, 895022, 895022, 895022. The first walk of the second set
+keeps 512 bytes (warm-up), and the sixth round 32 more. A `blocks` dump at each rest read the 512
+as one 128-, one 72- and four 70-byte blocks (70 is a scratch path to `tools/lib1.nvs` or
+`tools/tool1.nvs`), and the 32 as a 32-byte block that became 64. Frames print `<unknown>` (no
+PDB). Not the owner: `Documents::lenders`, `graphs`, `sent`, `tokens`.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. The `other anonymous` step on Linux. Task stacks are now freed at the long idle, so the
-   likely owner is glibc's cache of ended threads' stacks (a blocking pool's threads, a reload
-   endpoint connection's thread), whose touched pages stay resident. Read
-   `/proc/<pid>/smaps` at two rests, by mapping, to name it (`residentByKind` in
-   `tools/nv/cmd/serve-mem.ts`). If it is that cache, a thread that ends gives its stack's pages
-   back first, or the threads that come and go are made once.
-2. Rerun `rest-serve-linux` and `rest-serve` (Windows, to read the stacks figure after
-   `2d2d82206d`; it was 112 to 123 regions).
-3. `rest-lsp`'s rise above: 44 MB private over six bursts, and a live heap that alternates
-   +0.57 MB and -0.03 MB at even and odd bursts, then +1.04 MB at burst 7. Find what an even
-   burst keeps live with a small case in `crates/nvs-lsp/tests/` before a rerun. A rerun starts
-   the probe as the playbook's *A probe longer than the 2 h background limit* says, and runs no
-   background wait call that ends before it does.
-4. Optional, not a blocker: mimalloc's 65 to 165 MB above a 3.7 MB live heap. Each
+1. The owner of the 32 bytes, and of the 512, in `walks_of_other_files_leave_the_rest_where_it_was`
+   (`crates/nvs-cli/tests/cold_memory.rs`). Read what the long idle keeps
+   (`Documents::long_idle`, `crates/nvs-lsp/src/document.rs:312`, and the server's own maps
+   beside `SymbolIndex::compact`) for a map keyed by a library file or its program. To get
+   frames, run the same walk against a built `nvs lsp` with `--features blocks`, or the test in
+   WSL. Fix it, take the test's `#[ignore]` off, and run it once by name.
+2. mimalloc's 15 MB swing at one live heap on Linux, which decides `rest-serve-linux`. Each
    collecting thread can sum `mi_heap_visit_blocks(own heap, false, ..)`'s committed and used
-   bytes at its collect, and `mi_abandoned_visit_blocks` (needs `MIMALLOC_VISIT_ABANDONED=1`)
-   the ended threads' segments.
-5. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
+   bytes at its collect, to name the thread whose pages stay in the upper state.
+3. Rerun `rest-lsp` once 1 lands, as the playbook's *A probe longer than the 2 h background
+   limit* says, and `rest-serve` on Windows.
+4. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
    tick stage 8 and go to stage 9.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that reads a core's live heap
