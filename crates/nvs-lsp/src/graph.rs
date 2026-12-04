@@ -748,6 +748,11 @@ impl Graph {
     /// checks into it first ([`crate::Documents::rebuild`]).
     pub fn settled(&mut self, keep: impl Fn(&Path) -> bool) {
         self.move_to_next();
+        // The last check's lists are read right after it, and which files
+        // they name depends on timing. A resting graph keeps neither, so its
+        // live heap is the same whichever check ran last.
+        self.recomputed = Vec::new();
+        self.fresh = Vec::new();
         for id in self.parses.retain(keep) {
             self.checks.forget(id);
             self.part_keys.remove(&id);

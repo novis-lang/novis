@@ -184,6 +184,40 @@ fn a_body_edit_recomputes_its_own_file_and_reaches_no_reader() {
     only_part0_for_its_text(&recomputed);
 }
 
+/// The last check's lists name the files it checked again, and which files
+/// those are depends on timing. A settled graph keeps neither list, so its
+/// live heap does not depend on which check ran last.
+#[test]
+fn a_settle_frees_the_last_checks_lists() {
+    let (dir, documents) = settled("settle-lists");
+    change(&documents, &dir, &part(0, "int $n", 100, ""));
+    let recomputed = request(&documents, &dir);
+    only_part0_for_its_text(&recomputed);
+    let path = recomputed[0]
+        .path
+        .as_ref()
+        .map_or(0, |path| path.as_os_str().len());
+    drop(recomputed);
+
+    let before = nvs_runtime::budget::live_bytes();
+    documents.settled(|_| true);
+    let freed = before - nvs_runtime::budget::live_bytes();
+    let least = isize::try_from(std::mem::size_of::<Recomputed>() + path).expect("small");
+    assert!(
+        freed >= least,
+        "the settle frees the list of the file checked again: {freed} bytes, at least {least}"
+    );
+    assert!(documents.recomputed().is_empty());
+
+    let before = nvs_runtime::budget::live_bytes();
+    documents.settled(|_| true);
+    assert_eq!(
+        nvs_runtime::budget::live_bytes(),
+        before,
+        "a second settle has nothing left to free"
+    );
+}
+
 #[test]
 fn a_surface_edit_recomputes_only_the_files_whose_read_rows_moved() {
     let (dir, documents) = settled("surface");
