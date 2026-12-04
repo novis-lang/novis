@@ -2018,8 +2018,8 @@ mod tests {
             Value::text("day,total\n"),
             Value::text("text/csv"),
         ];
-        let report = nvs_runtime::call(parts::HELPERS[1], &mut ctx, &attached)
-            .expect("bytes with a name");
+        let report =
+            nvs_runtime::call(parts::HELPERS[1], &mut ctx, &attached).expect("bytes with a name");
         release(attached);
         let args = send_args(markup(html), Value::null(), vec![report]);
         let sent =

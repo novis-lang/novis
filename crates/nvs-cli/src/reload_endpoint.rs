@@ -421,7 +421,10 @@ fn blocks() -> String {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static NEXT: AtomicUsize = AtomicUsize::new(1);
     let dir = std::env::var_os("NVS_BLOCKS_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let path = dir.join(format!("blocks-{}.txt", NEXT.fetch_add(1, Ordering::Relaxed)));
+    let path = dir.join(format!(
+        "blocks-{}.txt",
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let reply = match nvs_runtime::blocks::dump(&path) {
         Ok(count) => serde_json::json!({ "blocks": count, "path": path.display().to_string() }),
         Err(err) => serde_json::json!({ "error": err.to_string() }),

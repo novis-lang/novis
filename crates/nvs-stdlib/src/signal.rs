@@ -238,9 +238,8 @@ mod tests {
     /// and it must outlive every instance made from it, and every test releases
     /// its handler before it returns.
     fn a_handler() -> Value {
-        let (table, id) = HANDLER_TABLE.with(|(table, id)| {
-            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
-        });
+        let (table, id) = HANDLER_TABLE
+            .with(|(table, id)| (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id));
         #[expect(
             unsafe_code,
             reason = "the table is boxed in `HANDLER_TABLE`, which frees it only \

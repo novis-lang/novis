@@ -1278,15 +1278,10 @@ mod tests {
         );
 
         let ended = args(handle(false));
-        let refused = crate::db::execute::queried_rows(
-            &mut ctx,
-            &ended,
-            "query",
-            QUERY,
-            Value::int(0),
-        )
-        .err()
-        .expect("a transaction whose call has returned refuses every statement");
+        let refused =
+            crate::db::execute::queried_rows(&mut ctx, &ended, "query", QUERY, Value::int(0))
+                .err()
+                .expect("a transaction whose call has returned refuses every statement");
         match refused {
             Fault::Thrown(ThrownClass::Logic, message) => assert_eq!(
                 message,
@@ -1301,15 +1296,9 @@ mod tests {
         // still open are past the guard, so what stops them is the missing
         // connection rather than anything this member decided.
         let open = args(handle(true));
-        let past = crate::db::execute::queried_rows(
-            &mut ctx,
-            &open,
-            "query",
-            QUERY,
-            Value::int(0),
-        )
-        .err()
-        .expect("no connection is filed under the key this fixture wrote");
+        let past = crate::db::execute::queried_rows(&mut ctx, &open, "query", QUERY, Value::int(0))
+            .err()
+            .expect("no connection is filed under the key this fixture wrote");
         assert!(
             !matches!(past, Fault::Thrown(ThrownClass::Logic, _)),
             "an open transaction reaches the connection lookup: {past:?}"
@@ -1324,9 +1313,7 @@ mod tests {
             zero.release();
         }
         // The receiver and the SQL text of each list are this frame's too.
-        for value in [
-            options[0], options[1], ended[0], ended[1], open[0], open[1],
-        ] {
+        for value in [options[0], options[1], ended[0], ended[1], open[0], open[1]] {
             discard(value);
         }
     }

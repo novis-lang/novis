@@ -1001,8 +1001,9 @@ mod tests {
             Value::null(),
             Value::null(),
         ];
-        let answered = nvs_runtime::call(nvs_core_ratelimit_consume_locally::HELPER, ctx, &arguments)
-            .expect("`consumeLocally` reaches no store, so it has nothing to fail on");
+        let answered =
+            nvs_runtime::call(nvs_core_ratelimit_consume_locally::HELPER, ctx, &arguments)
+                .expect("`consumeLocally` reaches no store, so it has nothing to fail on");
         released(arguments);
         let object = answered.obj_ptr().expect("a decision is an instance");
         let allowed = crate::instance::slot(object, ALLOWED_SLOT).as_bool() == Some(true);

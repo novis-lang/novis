@@ -4794,8 +4794,8 @@ mod tests {
 
         fn signed(ctx: &mut nvs_runtime::Ctx, message: &[u8], pair: Value) -> Vec<u8> {
             let args = [Value::bytes(NvsStr::new(message)), pair];
-            let answer =
-                nvs_runtime::call(nvs_core_crypto_sign::HELPER, ctx, &args).expect("this kind signs");
+            let answer = nvs_runtime::call(nvs_core_crypto_sign::HELPER, ctx, &args)
+                .expect("this kind signs");
             let octets = answer.as_bytes().expect("the row answers `bytes`").to_vec();
             released_all([answer, args[0]]);
             octets
@@ -6996,7 +6996,11 @@ mod tests {
             let key = nvs_runtime::call(
                 nvs_core_crypto_public_key_read::HELPER,
                 &mut ctx,
-                &[file, Value::int(kind.tag()), Value::int(format_tag(KeyFormat::Spki))],
+                &[
+                    file,
+                    Value::int(kind.tag()),
+                    Value::int(format_tag(KeyFormat::Spki)),
+                ],
             )
             .expect("the set writes every public key as SPKI");
             released(file);

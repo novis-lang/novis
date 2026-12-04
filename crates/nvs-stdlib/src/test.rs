@@ -6634,9 +6634,8 @@ mod tests {
     /// must outlive every instance made from it, and every test releases its
     /// callables before it returns.
     fn callable_of() -> Value {
-        let (table, id) = ANSWERING_TABLE.with(|(table, id)| {
-            (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id)
-        });
+        let (table, id) = ANSWERING_TABLE
+            .with(|(table, id)| (std::ptr::from_ref::<nvs_runtime::ClassTable>(table), *id));
         #[expect(
             unsafe_code,
             reason = "the table is boxed in `ANSWERING_TABLE`, which frees it only \

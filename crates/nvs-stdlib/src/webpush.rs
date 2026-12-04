@@ -1097,8 +1097,8 @@ mod tests {
             Value::text("mailto:admin@example.com"),
             Value::int(60),
         ];
-        let sent =
-            nvs_runtime::call(nvs_core_webpush_send::HELPER, &mut ctx, &args).expect("the message is sent");
+        let sent = nvs_runtime::call(nvs_core_webpush_send::HELPER, &mut ctx, &args)
+            .expect("the message is sent");
         released_all([json]);
         released_all(args);
         (sent, served.join().expect("the push service"), port, ctx)

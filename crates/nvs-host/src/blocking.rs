@@ -985,11 +985,7 @@ mod tests {
             .recv_timeout(Duration::from_secs(5))
             .expect("the job never started");
         collect_idle_threads();
-        assert_eq!(
-            pool_size().0,
-            1,
-            "a rest ended a pool that runs a job"
-        );
+        assert_eq!(pool_size().0, 1, "a rest ended a pool that runs a job");
         release.send(()).expect("the job went away");
         POOL.with_borrow_mut(|slot| *slot = None);
     }

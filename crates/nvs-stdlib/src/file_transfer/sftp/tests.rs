@@ -273,15 +273,7 @@ fn every_member_works_over_sftp() {
     })
     .unwrap();
 
-    sent(
-        &mut ctx,
-        key,
-        "in/b.txt",
-        b"old",
-        WriteMode::Replace,
-        false,
-    )
-    .unwrap();
+    sent(&mut ctx, key, "in/b.txt", b"old", WriteMode::Replace, false).unwrap();
     on(&mut ctx, key, |t, ctx| {
         t.rename(ctx, "in/deep/a.txt", "in/b.txt", MEMBER)
     })

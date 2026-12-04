@@ -107,7 +107,10 @@ fn home(ptr: usize) -> usize {
 fn slots(table: &mut Table) -> Option<&mut [Slot]> {
     if table.slots.is_null() {
         let layout = Layout::array::<Slot>(SLOTS).ok()?;
-        #[expect(unsafe_code, reason = "a layout of nonzero size, from the platform heap")]
+        #[expect(
+            unsafe_code,
+            reason = "a layout of nonzero size, from the platform heap"
+        )]
         // SAFETY: the layout's size is nonzero, and a zeroed `Slot` is an empty slot.
         let fresh = unsafe { System.alloc_zeroed(layout) };
         if fresh.is_null() {
@@ -115,7 +118,10 @@ fn slots(table: &mut Table) -> Option<&mut [Slot]> {
         }
         table.slots = fresh.cast();
     }
-    #[expect(unsafe_code, reason = "the slots are SLOTS initialised `Slot`s the table owns")]
+    #[expect(
+        unsafe_code,
+        reason = "the slots are SLOTS initialised `Slot`s the table owns"
+    )]
     // SAFETY: `slots` points at `SLOTS` zeroed or written `Slot`s, allocated above and never
     // freed, and the caller holds the table's lock, so no other reference exists.
     Some(unsafe { std::slice::from_raw_parts_mut(table.slots, SLOTS) })

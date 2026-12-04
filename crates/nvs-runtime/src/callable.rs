@@ -1345,7 +1345,10 @@ mod tests {
             message.contains("called as a proven callback"),
             "the trap names the proof: {message}"
         );
-        #[expect(unsafe_code, reason = "the case owns the one reference `one_int_param` made")]
+        #[expect(
+            unsafe_code,
+            reason = "the case owns the one reference `one_int_param` made"
+        )]
         // SAFETY: as the reason says, and the table is dropped after it.
         unsafe {
             callable.release();

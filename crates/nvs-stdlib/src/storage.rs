@@ -816,7 +816,11 @@ mod tests {
     fn get_gives_null_for_a_missing_object_and_the_bytes_for_a_saved_one() {
         let (root, mut ctx) = disk("get");
         let get = |ctx: &mut Ctx, key: &str| {
-            called(nvs_core_storage_get::HELPER, ctx, [text(OBJECTS), text(key)])
+            called(
+                nvs_core_storage_get::HELPER,
+                ctx,
+                [text(OBJECTS), text(key)],
+            )
         };
         let missing = get(&mut ctx, "report.csv").expect("absence is not an error");
         assert_eq!(

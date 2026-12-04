@@ -9503,10 +9503,7 @@ mod tests {
         args: *const Value,
         out: *mut Value,
     ) -> i32 {
-        #[expect(
-            unsafe_code,
-            reason = "arguments 0 and 1 and `out` are the caller's"
-        )]
+        #[expect(unsafe_code, reason = "arguments 0 and 1 and `out` are the caller's")]
         unsafe {
             (*args).release();
             (*args.add(1)).release();

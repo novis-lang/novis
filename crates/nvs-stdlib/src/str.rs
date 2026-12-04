@@ -5886,7 +5886,10 @@ mod tests {
         );
         // A character absent from the set stops the trim, however long the set is.
         let long_set = format!("{}ö", "é".repeat(4096));
-        assert_eq!(trim(super::nvs_core_str_trim::HELPER, "öüö", &long_set), "ü");
+        assert_eq!(
+            trim(super::nvs_core_str_trim::HELPER, "öüö", &long_set),
+            "ü"
+        );
         assert_eq!(trim(super::nvs_core_str_trim::HELPER, "", &long_set), "");
         assert_eq!(trim(super::nvs_core_str_trim::HELPER, "abc", ""), "abc");
     }

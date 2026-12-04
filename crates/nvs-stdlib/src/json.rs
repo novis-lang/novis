@@ -8087,10 +8087,7 @@ pub(crate) mod tests {
         assert!(one.is_ok());
         let nested = decoded("[[1]]", 3);
         assert!(nested.is_ok());
-        let made: Vec<Value> = [scalar, empty, one, nested]
-            .into_iter()
-            .flatten()
-            .collect();
+        let made: Vec<Value> = [scalar, empty, one, nested].into_iter().flatten().collect();
         release_all(&made);
         let why = decoded("[[1]]", 2).expect_err("two levels is past a cap of two");
         assert!(why.contains("maxDepth"), "{why}");
