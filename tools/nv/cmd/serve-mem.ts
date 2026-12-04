@@ -693,6 +693,46 @@ function residentByKind(pid: number): string {
   return `mimalloc ${mb(kb.mimalloc * 1024)} MB, glibc heap ${mb(kb.heap * 1024)} MB, other anonymous ${mb(kb.other * 1024)} MB`;
 }
 
+/** One unnamed anonymous mapping of the server: its size, its permissions and its resident KiB. */
+type Mapping = { size: number; perms: string; rss: number };
+
+/** The server's unnamed anonymous mappings on Linux by start address, the `other anonymous` of `residentByKind`. */
+function otherMappings(pid: number): Map<string, Mapping> {
+  const out = new Map<string, Mapping>();
+  if (process.platform !== "linux") return out;
+  let current: Mapping | null = null;
+  for (const line of readFileSync(`/proc/${pid}/smaps`, "utf8").split("\n")) {
+    const head = /^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ (\d+)\s*(.*)$/.exec(line);
+    if (head) {
+      const [, start, end, perms, inode, name] = head;
+      current = inode === "0" && name === "" ? { size: (parseInt(end!, 16) - parseInt(start!, 16)) / 1024, perms: perms!, rss: 0 } : null;
+      if (current) out.set(start!, current);
+    } else if (current && line.startsWith("Rss:")) {
+      current.rss = Number(/(\d+)/.exec(line)![1]);
+    }
+  }
+  return out;
+}
+
+/**
+ * The unnamed anonymous mappings whose resident size moved by 64 KiB or more between two readings, one
+ * line each. A thread stack is a mapping of the thread's stack size beside a guard page, and a glibc arena
+ * is a mapping of up to 64 MB, so the size names the owner.
+ */
+function mappingSteps(before: Map<string, Mapping>, after: Map<string, Mapping>): string[] {
+  const lines: string[] = [];
+  for (const start of new Set([...before.keys(), ...after.keys()])) {
+    const b = before.get(start);
+    const a = after.get(start);
+    const step = (a?.rss ?? 0) - (b?.rss ?? 0);
+    if (Math.abs(step) < 64) continue;
+    const m = (a ?? b)!;
+    const state = b === undefined ? "new" : a === undefined ? "gone" : "moved";
+    lines.push(`       mapping ${start} ${m.perms} ${m.size} KiB, ${state}: ${b?.rss ?? 0} -> ${a?.rss ?? 0} KiB resident`);
+  }
+  return lines;
+}
+
 /** The smallest mapping `largeMappings` counts. glibc reserves each of its arenas as a 64 MB mapping. */
 const LARGE = 16 * 1048576;
 
@@ -1005,6 +1045,8 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const rests = new Map<number, { priv: number; live: number }>();
   // With `--blocks`, the dump of the last rest, which the next rest's dump is diffed against.
   let lastDump = "";
+  // On Linux, the unnamed anonymous mappings at the last rest, which the next rest's are diffed against.
+  let lastMappings: Map<string, Mapping> | null = null;
   let prev = NaN;
   console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped  units  traces  interner/settled/rebuilds`);
   const sample = async (round: number) => {
@@ -1054,6 +1096,11 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       // Where the resting private bytes are, so a trend can be traced to the heap, the stacks or neither.
       const split = process.platform === "linux" ? `resident: ${residentByKind(pid)}` : committedSplit(pid);
       if (split !== "") console.log(`       ${split}`);
+      if (process.platform === "linux") {
+        const mappings = otherMappings(pid);
+        if (lastMappings !== null) for (const line of mappingSteps(lastMappings, mappings)) console.log(line);
+        lastMappings = mappings;
+      }
       if (a.blocks !== "") {
         const reply = await endpointLine(join(dir, ".data"), "blocks 1");
         const path = /"path":"((?:[^"\\]|\\.)*)"/.exec(reply)?.[1];
