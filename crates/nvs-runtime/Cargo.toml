@@ -24,6 +24,9 @@ repository.workspace = true
 # ---------------------------------------------------------------------------
 [features]
 sanitizer = []
+# A table of every live block, dumped on the reload endpoint's `blocks 1` line, for finding a
+# live-heap step at rest. `src/blocks.rs` says what it costs, and no default build has it.
+blocks = []
 
 [dependencies]
 bitflags.workspace = true

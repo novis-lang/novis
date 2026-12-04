@@ -16,6 +16,8 @@
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--rest]                   sample the server at rest after every burst, live heap included
 //                      [--max-trend <MB>]         exit 1 when the lowest late rest is that far above the lowest early one
+//                      [--blocks <sizes>]         dump every live block at each rest and print what each rest added;
+//                                                 the sizes (comma-separated, 0 for none) also keep a backtrace
 //                      [--deploys <n>]            n deploys of a new version into eight files, under load
 //                      [--warm <n>]               the round the growth is measured from, 0 by default
 //                      [--max-growth <MB>]        exit 1 when the growth per round after --warm is above it
@@ -91,6 +93,16 @@
 // three rests are more than <MB> above the lowest of the first three (`restTrend`). A burst runs many reloads and requests, so a kilobyte kept
 // per operation shows as megabytes after ten bursts.
 //
+// `--blocks <sizes>` finds the blocks behind a live-heap step. It builds the binary with `nvs-cli`'s
+// `blocks` feature, which keeps a table of every live block (`crates/nvs-runtime/src/blocks.rs`), and
+// sends the endpoint's `blocks 1` line at each rest. Each rest then prints, per block size, the blocks
+// it has that the rest before did not and the ones it lost (`lib/blocks.ts`). A block of a size in
+// `<sizes>` allocated after the first rest keeps its backtrace, and each new one's is printed. The
+// dumps are under `.agent-tmp/serve-mem/<app>/blocks/`. The feature build replaces
+// `target/release/nvs`, so `bun nv relink --build` rebuilds the default one afterwards. Its table
+// takes a lock on every allocation, so a burst runs slower, and the private bytes are not comparable
+// with a run without it.
+//
 // The deploy phase runs with `--deploys`, `--copies 8` or more and `--mode production`. It checks
 // `rule:config/an-edit-reaches-the-next-request-without-a-restart`'s quiet window under load. Eight
 // copies spread over the tree each get a file `src/C<k>/Release<k>.nvs` with a `VERSION` constant, and
@@ -126,13 +138,14 @@ import { connect, createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { ROOT, rel } from "../lib/paths.ts";
 import { linked, RELEASE_ARGV, releaseCli } from "../lib/relink.ts";
+import { blockLines } from "../lib/blocks.ts";
 import { run as runProc } from "../lib/proc.ts";
 import { cargoLines } from "../lib/progress.ts";
 import { folderBytes, privateBytes, restTrend } from "../lib/memory.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--rest] [--max-trend MB] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--rest] [--max-trend MB] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -485,6 +498,8 @@ interface Args {
   rest: boolean;
   /** The most the last rest's private bytes may be above the first rest's, in MB. */
   maxTrend: number;
+  /** With `--blocks`, the sizes whose blocks keep a backtrace, comma-separated; "" without it. */
+  blocks: string;
   deploys: number;
   warm: number;
   maxGrowth: number;
@@ -512,6 +527,7 @@ export function parse(args: string[]): Args | string {
     burstEdits: 5,
     rest: false,
     maxTrend: NaN,
+    blocks: "",
     deploys: 0,
     warm: 0,
     maxGrowth: NaN,
@@ -541,6 +557,9 @@ export function parse(args: string[]): Args | string {
       out.mode = value;
     } else if (key === "exe") {
       out.exe = value;
+    } else if (key === "blocks") {
+      if (!/^\d+(,\d+)*$/.test(value)) return "--blocks needs sizes in bytes, such as 2984,544 or 0";
+      out.blocks = value;
     } else if (key === "incremental") {
       if (value !== "true" && value !== "false") return "--incremental is true or false";
       out.incremental = value;
@@ -569,6 +588,7 @@ export function parse(args: string[]): Args | string {
   if (out.bursts > 0 && out.reloads > 0) return "--bursts and --reloads are two measurements; give one";
   if (out.burstEdits < 1) return "--burst-edits needs at least 1";
   if (out.rest && out.bursts === 0) return "--rest needs --bursts";
+  if (out.blocks !== "" && !out.rest) return "--blocks needs --rest";
   if (!Number.isNaN(out.maxTrend) && (!out.rest || out.bursts < 2)) return "--max-trend needs --rest and --bursts 2 or more";
   if (out.memory && APPS[out.app]!.config) return "--memory needs an app with no configuration file of its own";
   const rounds = out.reloads + out.bursts;
@@ -900,6 +920,8 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   const quiet = new Map<number, number>();
   // With `--rest`, the private bytes and the live heap at rest after each burst, which `--max-trend` bounds.
   const rests = new Map<number, { priv: number; live: number }>();
+  // With `--blocks`, the dump of the last rest, which the next rest's dump is diffed against.
+  let lastDump = "";
   let prev = NaN;
   console.log(`round  answer        private MB   change  since start  threads  large maps  large MB   data MB  mapped  units  traces  interner/settled/rebuilds`);
   const sample = async (round: number) => {
@@ -937,6 +959,16 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       const since = round >= 1 ? `, ${mb(priv - first.priv)} MB and ${live - first.live} live bytes since burst 1` : "";
       const code = await liveCode(join(dir, ".data"));
       console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live, ${mb(code.code)} MB code in ${code.units} units${since}; ${resting} cores rest`);
+      if (a.blocks !== "") {
+        const reply = await endpointLine(join(dir, ".data"), "blocks 1");
+        const path = /"path":"((?:[^"\\]|\\.)*)"/.exec(reply)?.[1];
+        if (path === undefined) console.log(`       blocks: no dump (${reply.trim() || "no reply"})`);
+        else {
+          const dump = JSON.parse(`"${path}"`) as string;
+          if (lastDump !== "") for (const line of blockLines(lastDump, dump)) console.log(line);
+          lastDump = dump;
+        }
+      }
     }
   };
   await sample(0);
@@ -1105,11 +1137,13 @@ export async function run(args: string[]): Promise<number> {
   if (onLinux !== null) return await runOnLinux("serve-mem", onLinux);
   // The path is resolved here, not in `parse`: with `--linux` it is a Linux path, read inside WSL.
   const exe = a.exe === "" ? releaseCli() : resolve(a.exe);
+  // `--blocks` builds with the live-block table, which is in no default build.
+  const build = a.blocks === "" ? RELEASE_ARGV : [...RELEASE_ARGV, "--features", "blocks"];
   if (a.exe === "" && process.platform !== "linux") {
-    const r = await linked(exe, () => runProc(RELEASE_ARGV, { timeoutMs: 60 * 60 * 1000, onLine: cargoLines("nv serve-mem") }), (r) => r.stderr);
+    const r = await linked(exe, () => runProc(build, { timeoutMs: 60 * 60 * 1000, onLine: cargoLines("nv serve-mem") }), (r) => r.stderr);
     if (r.code !== 0) {
       const tail = r.stderr.trimEnd().split("\n").slice(-15).join("\n");
-      console.error(`nv serve-mem: \`${RELEASE_ARGV.join(" ")}\` failed (exit ${r.code}):\n${tail}`);
+      console.error(`nv serve-mem: \`${build.join(" ")}\` failed (exit ${r.code}):\n${tail}`);
       return 1;
     }
   }
@@ -1124,6 +1158,12 @@ export async function run(args: string[]): Promise<number> {
   if (existsSync(link)) unlinkSync(link);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
+  if (a.blocks !== "") {
+    // The server reads both when it starts, and the first dump starts the backtraces.
+    process.env.NVS_BLOCKS_DIR = join(dir, "blocks");
+    process.env.NVS_BLOCKS_TRACE = a.blocks;
+    mkdirSync(join(dir, "blocks"), { recursive: true });
+  }
   // The deploy phase serves the tree through the link `current`, so the app is written under `releases/r0`.
   const root = a.deploys > 0 ? join(dir, "releases", "r0") : dir;
   mkdirSync(root, { recursive: true });

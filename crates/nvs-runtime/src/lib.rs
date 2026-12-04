@@ -197,6 +197,8 @@ mod alloc;
 pub mod arith;
 pub mod array;
 mod beneath;
+#[cfg(feature = "blocks")]
+pub mod blocks;
 pub mod budget;
 pub mod callable;
 pub mod capability;

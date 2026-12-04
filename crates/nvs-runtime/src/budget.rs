@@ -2275,6 +2275,8 @@ unsafe impl GlobalAlloc for Accounting {
             let ptr = unsafe { backing(thread).alloc(layout) };
             if !ptr.is_null() {
                 add_to(&thread.counters, charge(layout.size()));
+                #[cfg(feature = "blocks")]
+                crate::blocks::allocated(ptr, layout.size());
             }
             ptr
         })
@@ -2288,6 +2290,8 @@ unsafe impl GlobalAlloc for Accounting {
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         THREAD.with(|thread| {
             add_to(&thread.counters, -charge(layout.size()));
+            #[cfg(feature = "blocks")]
+            crate::blocks::freed(ptr);
             #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
             unsafe {
                 backing(thread).dealloc(ptr, layout);
@@ -2306,6 +2310,8 @@ unsafe impl GlobalAlloc for Accounting {
             let ptr = unsafe { backing(thread).alloc_zeroed(layout) };
             if !ptr.is_null() {
                 add_to(&thread.counters, charge(layout.size()));
+                #[cfg(feature = "blocks")]
+                crate::blocks::allocated(ptr, layout.size());
             }
             ptr
         })
@@ -2326,6 +2332,11 @@ unsafe impl GlobalAlloc for Accounting {
             if !fresh.is_null() {
                 add_to(&thread.counters, charge(new_size));
                 add_to(&thread.counters, -charge(layout.size()));
+                #[cfg(feature = "blocks")]
+                {
+                    crate::blocks::freed(ptr);
+                    crate::blocks::allocated(fresh, new_size);
+                }
             }
             fresh
         })

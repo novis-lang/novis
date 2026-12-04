@@ -121,6 +121,9 @@ pub(crate) const HEAP: &[u8] = b"heap 1\n";
 /// The start of a line that moves the idle clock, before its seconds.
 pub(crate) const IDLE: &[u8] = b"idle 1 ";
 
+/// The line that dumps every live block, in a build with the `blocks` feature alone.
+const BLOCKS: &[u8] = b"blocks 1\n";
+
 /// How many connections are answered at once. A connection over it is closed at once.
 const CONNECTIONS: usize = 16;
 
@@ -270,6 +273,10 @@ fn answer(server: &Server, mut connection: Connection) {
         server.rounds.shared(|| server.checker.check())
     } else if line == HEAP {
         Arc::from(heap())
+    } else if cfg!(feature = "blocks") && line == BLOCKS {
+        // Resolving the traced blocks' backtraces can take longer than the peer deadline.
+        deadline.set(None);
+        Arc::from(blocks())
     } else if let Some(seconds) = line.strip_prefix(IDLE) {
         let Some(reply) = idle(seconds) else {
             return;
@@ -404,6 +411,28 @@ fn heap() -> String {
         nvs_codegen::mapped_jit_units(),
         crate::script::compiles_in_flight()
     )
+}
+
+/// The reply to a `blocks 1` line in a build with the `blocks` feature: every live block is
+/// written to the next `blocks-<n>.txt` under `NVS_BLOCKS_DIR` (`nvs_runtime::blocks::dump`),
+/// and the reply is `{"blocks":N,"path":P}`, or `{"error":E}` where the file cannot be written.
+#[cfg(feature = "blocks")]
+fn blocks() -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    let dir = std::env::var_os("NVS_BLOCKS_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let path = dir.join(format!("blocks-{}.txt", NEXT.fetch_add(1, Ordering::Relaxed)));
+    let reply = match nvs_runtime::blocks::dump(&path) {
+        Ok(count) => serde_json::json!({ "blocks": count, "path": path.display().to_string() }),
+        Err(err) => serde_json::json!({ "error": err.to_string() }),
+    };
+    format!("{reply}\n")
+}
+
+/// A build without the `blocks` feature never reads a `blocks 1` line.
+#[cfg(not(feature = "blocks"))]
+fn blocks() -> String {
+    String::new()
 }
 
 /// The reply to an `idle 1 <seconds>` line, given the bytes after `idle 1 `, or `None` where they
