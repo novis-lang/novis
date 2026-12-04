@@ -28,6 +28,9 @@ sweep = "done"           # a goal is verified once, at its end, so its checks ru
 # A red one goal caused is found up to four goals later, and one CI run covers up to five goals.
 gate = "chain"
 gate_every = 5
+# A stage takes at most two work sessions, the stop every goal states. The driver tells the second one,
+# and holds the loop before a third. A stage's own `sessions` in its goal file gives it more.
+stage_sessions = 2
 
 [verify]
 run = [["bun", "nv", "verify"]]
