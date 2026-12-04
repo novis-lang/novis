@@ -2368,8 +2368,11 @@ impl Compiler {
         if known.is_none() {
             self.first_pointer();
             // A program loaded after the watch began is watched from its
-            // first compile on, which is already a cold compile's cost.
-            self.rewatch();
+            // first compile on. The watch thread sets the watches in the pass
+            // this wake starts, because a request that compiles runs on a
+            // core: setting a watch waits for the file watcher's thread, and
+            // that first wait makes state that stays on the core's thread.
+            self.wake_watch();
         }
         true
     }

@@ -808,6 +808,69 @@ fn an_edit_after_the_long_idle_reaches_the_next_request() {
     assert_eq!(served.get("/"), "edited", "{}", served.said());
 }
 
+/// The live heap once two readings [`STEADY`] apart are equal.
+fn live_once_steady(served: &Served) -> i64 {
+    let live = || {
+        served.line("heap 1")["live"]
+            .as_i64()
+            .unwrap_or_else(|| panic!("the reply has the live bytes: {}", served.said()))
+    };
+    let start = Instant::now();
+    let mut last = live();
+    loop {
+        std::thread::sleep(STEADY);
+        let now = live();
+        if now == last {
+            return now;
+        }
+        last = now;
+        assert!(
+            start.elapsed() < BOUND,
+            "the live heap did not settle: {}",
+            served.said()
+        );
+    }
+}
+
+/// How long the live heap stays the same for [`live_once_steady`].
+const STEADY: Duration = Duration::from_millis(700);
+
+/// The first request after an unload compiles the program on the core that takes it, and that
+/// core keeps nothing of it. The server serves on two cores, and each round sends requests at
+/// once, so either core may compile. The program's file watches are set by the watch thread,
+/// so no core waits on the file watcher.
+#[test]
+fn a_first_request_after_an_unload_grows_nothing_on_any_core() {
+    let served = Served::start_with(
+        "unload-cores",
+        Some(
+            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+             [server]\ndevelopment_hosts = [\"example.com\"]\nworkers = 2\n",
+        ),
+        SERVED,
+    );
+    let round = || {
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| assert_eq!(served.get("/"), "ok", "{}", served.said()));
+            }
+        });
+        unload(&served);
+    };
+    // The first round makes what the process keeps once, such as the store's files.
+    round();
+    let before = live_once_steady(&served);
+    for _ in 0..4 {
+        round();
+    }
+    let after = live_once_steady(&served);
+    assert_eq!(
+        after - before,
+        0,
+        "the rounds left the live heap above where the first one left it"
+    );
+}
+
 /// After the long idle unloaded a program of two files, an edit to one of them lowers that
 /// file alone: the other file's lowered part and the program's own come from the store.
 #[test]
