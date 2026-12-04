@@ -397,6 +397,7 @@ export function goalOf(slug: string, g: GoalRecord, handoff: HandoffJson | undef
       title: st.title,
       status: nextStage !== undefined && st.number < nextStage ? "done" : "open",
       gate: undefined,
+      sessions: undefined,
       context: st.context,
       extra: st.extra,
     });

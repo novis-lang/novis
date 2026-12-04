@@ -136,6 +136,12 @@ export interface LoopSettings {
   gate: GateAt;
   /** With `gate = "chain"`, the most goals one full gate covers. 0 leaves the gate to the chain's last goal. */
   gate_every: number;
+  /**
+   * The most work sessions one stage of a goal takes. 0 turns the cap off. A stage's own `sessions`
+   * replaces it for that stage. The driver counts the sessions that ran the stage, tells the last one so,
+   * and holds the loop before one more starts.
+   */
+  stage_sessions: number;
   /** The worktrees side loops take turns in, at least 1. */
   lanes: number;
 }
@@ -371,6 +377,7 @@ export function defaultConfig(): Config {
       sweep: "done",
       gate: "goal",
       gate_every: 5,
+      stage_sessions: 0,
       lanes: 2,
     },
     verify: { run: [], step: [] },
@@ -646,6 +653,7 @@ const loopSettings = table<LoopSettings>(
     sweep: variants<Sweep>(["done", "every"]),
     gate: variants<GateAt>(["goal", "chain"]),
     gate_every: u32,
+    stage_sessions: u32,
     lanes: u32,
   },
   () => defaultConfig().loop,

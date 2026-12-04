@@ -240,8 +240,8 @@ export const GATE_TITLE = "the goal is verified once, and every failure is fixed
  * tests the goal wrote, by name, at a close (`[loop] gate`), whose DONE runs the goal's checks.
  */
 export const GATE_ITEMS = [
-  "- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.",
-  "- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.",
+  "- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.",
+  "- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.",
 ].join("\n");
 
 /**
@@ -255,7 +255,7 @@ export function withGateStage(g: Goal): Goal {
   const stage = `### ${id}. ${GATE_TITLE}\n\n${GATE_ITEMS}\n\n`;
   const at = g.body.search(/^## Handoff$/m);
   const body = at < 0 ? `${g.body.trimEnd()}\n\n${stage}` : g.body.slice(0, at) + stage + g.body.slice(at);
-  const gate = { id, title: GATE_TITLE, status: "open" as const, gate: true, context: undefined, extra: undefined };
+  const gate = { id, title: GATE_TITLE, status: "open" as const, gate: true, sessions: undefined, context: undefined, extra: undefined };
   return { ...g, front: { ...g.front, stages: [...stages, gate] }, body };
 }
 
@@ -275,7 +275,7 @@ export function newGoal(goalsDir: string, slug: string, title: string, summary: 
       title,
       summary,
       context: [],
-      stages: [{ id: 1, title: stage, status: "open", gate: undefined, context: undefined, extra: undefined }],
+      stages: [{ id: 1, title: stage, status: "open", gate: undefined, sessions: undefined, context: undefined, extra: undefined }],
       checks: [],
       settings: undefined,
       extra: undefined,

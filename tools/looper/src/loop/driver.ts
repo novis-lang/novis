@@ -18,7 +18,10 @@
 //    once its goal file is gone. The run's `Mode` says whether the session is ordinary work, the retry of a refused `DONE`, or a repair.
 //    A dropped stream left to rejoin outranks all three. After a `skip-stage`, the next fresh session
 //    takes the open stage after the live one, or the live one when there is none after it. No goal file
-//    changes.
+//    changes. A stage takes at most its cap of work sessions: its own `sessions`, or else
+//    `[loop] stage_sessions`, where 0 is no cap. `stageSessions` counts the work and retry sessions under
+//    `sessions/` that ran it. The last one it takes is told so in its prompt, and a work or retry turn on
+//    a stage that took them all holds instead of starting a session.
 // 3. **Open.** The opening is the prompt for the mode (`Driver.prompt`) with the orientation pack behind
 //    it, or, to rejoin a dropped stream, `RESUME_PROMPT` alone. A skipped stage is named in the prompt,
 //    and the pack shows the stage taken as the live one. The pack's project sections run with the
@@ -773,6 +776,15 @@ export class Driver {
     const open = goal.front.stages.filter((s) => s.status !== "done");
     const live = open[0];
     const stage = skip ? (open[1] ?? live) : live;
+    let lastOf = 0;
+    if (dropped === null && stage !== undefined && (this.state.mode === "work" || this.state.mode === "retry")) {
+      const cap = stage.sessions ?? this.cfg.loop.stage_sessions;
+      if (cap > 0) {
+        const used = stageSessions(this.dir, slug, stage.id);
+        if (used >= cap) return this.hold(stageCapHold(slug, stage.id, used, cap));
+        if (used + 1 === cap) lastOf = cap;
+      }
+    }
 
     // 3. Open.
     let opening: string;
@@ -780,6 +792,7 @@ export class Driver {
       opening = this.adapter.inject(RESUME_PROMPT);
     } else {
       let prompt = this.prompt();
+      if (stage !== undefined && lastOf > 0) prompt += `\n${stageCapLast(stage.id, lastOf)}\n`;
       if (live !== undefined && stage !== undefined && live.id !== stage.id) {
         prompt += `\nThe operator skipped stage ${live.id} for this session: take stage ${stage.id}, which the pack below shows as the live stage, and leave stage ${live.id}'s status as it is.\n`;
       }
@@ -1195,6 +1208,33 @@ export class Driver {
     this.state.held = why;
     return { kind: "hold", why };
   }
+}
+
+/** How many work and retry sessions under the loop folder `dir`'s `sessions/` ran stage `stage` of `goal`. */
+export function stageSessions(dir: string, goal: string, stage: number): number {
+  const root = join(dir, "sessions");
+  if (!existsSync(root)) return 0;
+  let n = 0;
+  for (const name of readdirSync(root)) {
+    let r: SessionRecord;
+    try {
+      r = JSON.parse(readFileSync(join(root, name, SESSION_FILE), "utf8")) as SessionRecord;
+    } catch {
+      continue;
+    }
+    if (r.goal === goal && r.stage === stage && (r.kind === "work" || r.kind === "retry")) n++;
+  }
+  return n;
+}
+
+/** The reason of the hold on stage `stage` of `goal`, which ran `used` sessions of the `cap` it takes. */
+export function stageCapHold(goal: string, stage: number, used: number, cap: number): string {
+  return `stage-sessions: stage ${stage} of ${goal} ran ${used} sessions, and it takes ${cap}. Read its handoff, then give the stage more with its \`sessions\` field in the goal file, or move what is left out of it, and resume.`;
+}
+
+/** What the last session stage `stage` takes is told, after its prompt. */
+export function stageCapLast(stage: number, cap: number): string {
+  return `This is the last session stage ${stage} takes (${cap} of ${cap}). If the stage is not done when you stop, write in the handoff what is left, what each item costs and your recommendation. The loop then holds for the person.`;
 }
 
 /** The reason of the hold after a session that ended inside a merge, outside a catch-up. */

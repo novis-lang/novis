@@ -109,6 +109,7 @@ function stageNode(s: Stage): Node {
     ["title", strNode(s.title)],
     ["status", raw(s.status)],
     ["gate", optRaw(s.gate)],
+    ["sessions", optRaw(s.sessions)],
     ["context", optStrs(s.context)],
     ["extra", s.extra === undefined ? undefined : valueNode(s.extra)],
   ]);

@@ -70,6 +70,11 @@ export interface Stage {
    * whole goal. Every other stage checks with a build alone.
    */
   gate: boolean | undefined;
+  /**
+   * The most work sessions this stage takes, in place of `[loop] stage_sessions`. A person raises it to
+   * give a stage more sessions than the project's cap.
+   */
+  sessions: number | undefined;
   /** Files added to the goal's context while this stage is live. */
   context: string[] | undefined;
   /** Project data laid over the goal's `extra` while this stage is live. */
@@ -247,10 +252,11 @@ const stage = table<Stage>(
     title: text,
     status: variants<Status>(["open", "done"]),
     gate: opt(flag),
+    sessions: opt(u32),
     context: opt(texts),
     extra: opt(mapping),
   },
-  () => ({ id: 0, title: "", status: "open", gate: undefined, context: undefined, extra: undefined }),
+  () => ({ id: 0, title: "", status: "open", gate: undefined, sessions: undefined, context: undefined, extra: undefined }),
   ["id", "status"],
 );
 
