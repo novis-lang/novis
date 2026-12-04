@@ -1047,7 +1047,7 @@ impl Documents {
 
     /// Files the parses a worker made into the session's cache.
     pub(crate) fn file_parses(&self, made: crate::parse_cache::Made) {
-        self.session.borrow_mut().parses.file(made);
+        self.session.borrow_mut().file_parses(made);
     }
 
     /// The parse and check session and the configuration cache every analysis

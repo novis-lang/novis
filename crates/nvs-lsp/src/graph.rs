@@ -280,6 +280,13 @@ impl Graph {
         self.marks.insert(key);
     }
 
+    /// Files the parses and texts a worker made into the cache. A text of a
+    /// file marked now is not kept: the next load reads that file anyway, and
+    /// kept, the text stayed only when the mark came before the job was shared.
+    pub(crate) fn file_parses(&mut self, made: crate::parse_cache::Made) {
+        self.parses.file(made, &self.marks);
+    }
+
     /// Takes back the mark of the file at `path`, whose text on disk the
     /// caller read at `stamp` and found to be the text the graph has: `text`
     /// is kept, so the next request reads no file for it.

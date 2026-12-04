@@ -398,14 +398,21 @@ impl ParseCache {
     /// the file was forgotten after the job was shared. Such a text may be the
     /// one before the change, and kept it would replace the text read after
     /// it, so what stays at rest would depend on the order the jobs ended in.
-    pub(crate) fn file(&mut self, made: Made) {
+    /// Nor is the text of a file in `marked`, which the next load reads.
+    pub(crate) fn file<S: std::hash::BuildHasher>(
+        &mut self,
+        made: Made,
+        marked: &std::collections::HashSet<PathBuf, S>,
+    ) {
         let Made(parses, texts, shared_at) = made;
         let texts: Vec<(Arc<Path>, Kept)> = texts
             .into_iter()
             .filter(|(key, kept)| {
-                self.forgotten
-                    .get(&**key)
-                    .is_none_or(|&forgot| forgot <= shared_at)
+                !marked.contains(&**key)
+                    && self
+                        .forgotten
+                        .get(&**key)
+                        .is_none_or(|&forgot| forgot <= shared_at)
                     && self
                         .texts
                         .get(key)
