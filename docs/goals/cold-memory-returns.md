@@ -640,17 +640,17 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The DONE sweep after retry session 5 was red in the same three checks.
-Retry session 6 landed `267b2707f6` and fixed none of them at the cause. The nightly reds'
-fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next full gate's push.
-- `zero-growth-lsp`: `a_disk_change_grows_nothing` still flips (-1336, then -258 after
-  `267b2707f6`). `267b2707f6` freed a pins copy `ParseCache::share` kept at every rest (about
-  1355 bytes); that was not the flip. Read after every run, two holds of 923 and 413 bytes
-  remain, both on the server's thread (one 928- and one 544-byte block go at the flip). A
-  run's write is one to three watcher notifications: the 413 is there after a run of one, and
-  both went at a run of two. The rest reads the settled state (its last publish is the index
-  run's `not used anywhere` hint). Windows backtraces are `<unknown>` in every frame, so the
-  owner is not named. Not `Texts` (48-byte entries on Windows), not `backlog`.
+Every stage is done. The DONE sweep after retry session 6 was red in the same three checks.
+The nightly reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`,
+`b366c0bc31`, `ac287f70b1`) wait for the next full gate's push. Retry session 7 landed
+`831c95218b`:
+- `zero-growth-lsp`: a kept analysis's map held the parse cache's texts, so a replaced text
+  stayed; `keep_pins` drops them, and a worker's text read before a later `forget_text` is not
+  filed. Windows passed 5 runs in 5. On Linux the disk case fails one run in three: the rests
+  after runs 2 to 3 are 286 or 518 bytes above the flat rests of runs 4 to 10, so it is a
+  late warm-up. The 518 adds a kept 96-byte key and 136-byte renamed `Helper` text. A
+  `blocks` build never fails (0 in 58), nor does a `workspace/symbol` call at each rest, nor
+  is it `KEYS`.
 - `rest-lsp`: +8.41 MB. Rests rose 575 to 586 MB over four bursts, then about 0.3 MB a burst,
   with the live heap flat near 83 MB. The `MIMALLOC_PURGE_DELAY=0` run of session 5 died at
   walk 0 when its session ended, so it named nothing.
@@ -662,14 +662,14 @@ Dump totals differ between processes by scratch path lengths, so compare one pro
 
 ### Next
 
-1. Name the owner of the 928- and 544-byte blocks of `a_disk_change_grows_nothing` where
-   backtraces resolve: in WSL (`bun nv linux-test`), `cargo test --test lsp_zero_growth
-   --features nvs-lsp/blocks` with `NVS_BLOCKS_DIR` set and `NVS_BLOCKS_TRACE=928,544`. The
-   suite dumps before the server starts and at every run's rest
-   (`crates/nvs-lsp/tests/lsp_zero_growth.rs`, `dump_blocks`). On Linux the sizes may differ
-   (a `SystemTime` is 16 bytes there), so diff the two dumps around a flip first. If inotify
-   never splits the write, stay on Windows and name the owner by freeing one candidate table
-   at the pool's stop at a time (`crates/nvs-lsp/src/index.rs`, `advance`).
+1. Name the Linux disk case's 286-byte hold and the kept text beside it. The `blocks`
+   feature hides it, so print state, not blocks: a scratch copy of the test in the WSL copy of
+   the tree (`/var/tmp/nvs-target-wsl-src/mnt-e-mwl`, which `bun nv linux-test` overwrites at
+   its next sync) that prints each message per run and the reading at every rest showed the
+   step. Next, print the server's `ParseCache` text count and keys at each settle
+   (`crates/nvs-lsp/src/parse_cache.rs`, `file` and `forget_text`) under a scratch
+   `eprintln!`, and compare a failing process's runs 2 to 4 with a passing one's. Check how a
+   text read during a truncate gets its stamp (`Stamp::of` is read before the text).
 2. Run `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, started outside the call's process tree (the
    playbook's `Invoke-CimMethod` bullet). Flat rests name waiting purges. A rise there too names
    pages pinned by live blocks.
@@ -717,7 +717,9 @@ cores it registers (it waits its whole bound), and a test that expects the expor
 to restart core 0's quiet clock (`b26d42a3b2`), and a test that times a thread's
 `return_freed_memory` while other threads collect (the forced collects now run one at a time), and an `nvs-lsp`
 test that expects the pins a job shared to stay shared across two indexing runs
-(`267b2707f6`).
+(`267b2707f6`), and an `nvs-lsp` test that loads through a kept analysis's map and expects
+it to take a kept text, or that expects a worker's text read before a change to be filed
+(`831c95218b`).
 
 ### Backlog
 

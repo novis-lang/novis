@@ -31,6 +31,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   frame of a traced block in an `nvs-lsp` test dump was `<unknown>`. Trace in WSL, where the
   frames resolve. On Windows, a dump's sizes and thread numbers still name the thread and the
   blocks. See `crates/nvs-runtime/src/blocks.rs`.
+- **A step that a `blocks` build never shows is read with prints, and `wsl.exe` drops a `#`
+  argument.** In `cold-memory-returns`'s seventh retry, the Linux disk case failed one run in
+  three, and 0 in 58 under `--features blocks`, whose lock moves the timing. A scratch copy of
+  the test printing each message and the reading at every rest showed the step at once. Pass
+  trace ids to a script under `wsl.exe` without the `#`, which the joined command line reads as
+  a comment. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`.
 - **Resting private memory that jumps between two states at one live heap is mimalloc's waiting
   purges.** In `cold-memory-returns`'s fourth retry, `rest-serve` rests jumped by 15 to 25 MB with
   the live heap flat to the byte. One run with `MIMALLOC_PURGE_DELAY=0` in the environment removed
