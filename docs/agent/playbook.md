@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A rest that differs by timing can be a stale index, so print the digest of what each turn
+  files.** In `cold-memory-returns`'s ninth retry, the 285 bytes were the rows of a text that
+  was gone: one print of each filed record's rows digest in `SymbolIndex::merge` showed a turn
+  that read the new text and filed the old rows. `#[track_caller]` prints on the queue
+  functions also showed that nothing queued a whole entry, which the work counters had
+  suggested. See `crates/nvs-lsp/src/parse_cache.rs`, `entry`.
 - **A `blocks` trace on Windows has no symbols.** In `cold-memory-returns`'s sixth retry, every
   frame of a traced block in an `nvs-lsp` test dump was `<unknown>`. Trace in WSL, where the
   frames resolve. On Windows, a dump's sizes and thread numbers still name the thread and the

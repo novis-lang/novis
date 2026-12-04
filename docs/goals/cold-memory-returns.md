@@ -640,42 +640,38 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The DONE sweep after retry session 7 was red in the same three checks
-(its `zero-growth-lsp` log is from 16:13, before `831c95218b`; Windows passes 4 of 4 on the
-head). The nightly reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`,
-`b366c0bc31`, `ac287f70b1`) wait for the next full gate's push. Retry session 8 landed
-`903422aec5`:
-- `zero-growth-lsp`, Linux disk case. Linux reports one write as two or three events, so a
-  late mark often comes after the server's last load of `Helper.nvs`. Fixed: a worker's text
-  of a marked file was filed or not by timing (a 232-byte flip). Left: 4 fails in 15. The
-  rest after run 2 is 285 bytes above runs 3 to 10. Each failing process's index counted
-  `checked=18 read=17` after run 2 (16 and 15 when passing): a late mark queued whole entries
-  (`crates/nvs-lsp/src/index.rs:1383`, `:1432`), not a part. The interner never rebuilt.
-- `rest-lsp`: +8.41 MB. Rests rose 575 to 586 MB over four bursts, then about 0.3 MB a burst,
-  with the live heap flat near 83 MB. The `MIMALLOC_PURGE_DELAY=0` run of session 5 died at
-  walk 0 when its session ended, so it named nothing.
-- `rest-serve-linux`: +2.71 MB (rests 69.5 to 72.9 MB, one at 77.6) with 0 live bytes of
-  trend. mimalloc keeps about 64 MB resident at each rest beside 3.7 MB live. The session
-  before read +0.41 MB on the same code, so its spread is about the bound.
+Every stage is done. The DONE sweep after retry session 7 was red in the same three checks.
+The nightly reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`,
+`b366c0bc31`, `ac287f70b1`) wait for the next full gate's push. Retry session 9 landed
+`6fae79551b`:
+- `zero-growth-lsp`, Linux disk case: fixed. The 285 bytes were a stale index, not a whole
+  re-index. A worker kept its parse of `Helper.nvs` from a job that read the text before the
+  write back. Its next job found the server's parse of the new text and left its own old one,
+  and `ParseCache::hashes` took the old one first. So the job filed the old rows, and its
+  check saw no text change. `entry` now drops a parse of an old text. Linux: 15 passes in 15,
+  where it failed 4 in 15. Windows: the suite passes 4 of 4. The unit test
+  `a_worker_reads_the_hash_of_the_text_it_loaded_after_a_change` pins it.
+- `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, 2 bursts (20 min; it ran in the foreground with no
+  trouble): rests 225.7 then 253.3 MB private (+27.6 MB), live heap 75.1 then 75.5 MB
+  (+368771 bytes). A default run rests near 575 MB, so about 350 MB of it is waiting
+  purges. The live heap rose between the two rests too, which purges do not explain.
+- `rest-serve-linux`: +2.71 MB at its last run (rests 69.5 to 72.9 MB) with 0 live bytes of
+  trend. mimalloc keeps about 64 MB resident at each rest beside 3.7 MB live. Not run again.
 
 Dump totals differ between processes by scratch path lengths, so compare one process.
 
 ### Next
 
-1. Name the Linux disk case's 285-byte hold. Print, at each settle and each `revalidate`,
-   which arm queued each entry (part or whole) and the lengths and capacities of the index's
-   per-entry maps (`SymbolIndex` in `crates/nvs-lsp/src/index.rs`: `rows_before`, `marked`,
-   `programs`, each entry's reads), and compare a failing process's runs 2 and 3 with a
-   passing one's. `.agent-tmp/scratch-dbg.patch` has this session's prints (parse cache,
-   graph, test); `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing --
-   --nocapture` in a loop finds a failure in about five runs. Prints in `Graph::check` hid it
-   (12 in 12 passed). Then make what a whole re-index keeps equal to what a part keeps.
-2. Run `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`. Session 8 started it through
-   `Invoke-CimMethod` (`cmd /c set "MIMALLOC_PURGE_DELAY=0"&& ... bun nv lsp-start ... > file`),
-   and it ended within minutes having printed only its command line, so first run that command
-   line for one burst in the foreground to see why it stops. Flat rests name waiting purges. A
-   rise there too names pages pinned by live blocks.
-3. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
+1. Run `zero-growth-lsp` and `rest-lsp` as the checks run them (`looper check --name
+   zero-growth-lsp`, then `rest-lsp`) on the head, to see where they stand after `6fae79551b`.
+2. Name the `rest-lsp` live-heap rise from burst 1 to burst 2 (+368771 bytes, with
+   `MIMALLOC_PURGE_DELAY=0` in `bun nv lsp-start`'s environment). Run 3 bursts and see whether
+   the live heap rises again after burst 2. A rise that stops is warm-up the baseline should
+   take. One that goes on is a leak: dump `blocks 1` in WSL at each rest and compare.
+3. If the live heap is flat after burst 2, decide whether `lsp-start --rest` sets
+   `MIMALLOC_PURGE_DELAY=0` for the probe, or the server purges at the long idle
+   (`return_freed_memory` with a forced purge). Weigh it as the d37 trend decision did.
+4. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
    blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
    at the long idle means less spread.
 
@@ -722,7 +718,8 @@ test that expects the pins a job shared to stay shared across two indexing runs
 (`267b2707f6`), and an `nvs-lsp` test that loads through a kept analysis's map and expects
 it to take a kept text, or that expects a worker's text read before a change to be filed
 (`831c95218b`), and one that expects a worker's text of a marked file to be filed
-(`903422aec5`).
+(`903422aec5`), and an `nvs-lsp` test that counts a worker's parses when the server parsed
+a changed file first (`6fae79551b`).
 
 ### Backlog
 
