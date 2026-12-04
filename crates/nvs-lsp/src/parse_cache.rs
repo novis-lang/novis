@@ -559,6 +559,15 @@ impl ParseCache {
                 self.made_texts.push(at);
             }
         }
+        // This cache's own parse of an older text goes. Otherwise a parse of
+        // the new text found in the server's parses left it here, and
+        // [`hashes`](Self::hashes), which takes this cache's own parse first,
+        // gave the old text's rows and hash. A worker that kept its parse from
+        // a job that read the text before a change then filed the old rows,
+        // and checked nothing again.
+        if self.files.get(key.as_path()).is_some_and(|own| own.hash != hash) {
+            Arc::make_mut(&mut self.files).remove(key.as_path());
+        }
         if self.find(&key, src.id(), Some(&hash)).is_none() {
             self.misses += 1;
             let mut own = Diagnostics::new();
@@ -618,5 +627,46 @@ impl Parses for ParseCache {
 
     fn kept_links(&mut self) -> Option<&mut nvs_hir::KeptLinks> {
         Some(&mut self.links)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BEFORE: &str = "class Helper {\n    public function twice(int $n): int { return $n * 2; }\n}\n";
+    const AFTER: &str = "class Helper {\n    public function thrice(int $n): int { return $n * 2; }\n}\n";
+
+    /// A map with one file, `Helper.nvs`, of `text`, at the first id.
+    fn one_file(text: &str) -> (SourceMap, SourceId) {
+        let mut map = SourceMap::new();
+        let id = map.add("Helper.nvs", text);
+        (map, id)
+    }
+
+    /// A worker kept its parse of a file from an earlier job. The file then
+    /// changed, and the server parsed the new text. The worker's next load
+    /// takes the server's parse, and its rows and hash are the new text's.
+    #[test]
+    fn a_worker_reads_the_hash_of_the_text_it_loaded_after_a_change() {
+        let mut server = ParseCache::default();
+        let mut worker = ParseCache::default();
+        worker.adopt(server.share());
+        let (before, at) = one_file(BEFORE);
+        worker.entry(before.file(at), &mut Diagnostics::new());
+
+        let (after, at) = one_file(AFTER);
+        server.entry(after.file(at), &mut Diagnostics::new());
+        worker.adopt(server.share());
+        let misses = worker.misses();
+        worker.entry(after.file(at), &mut Diagnostics::new());
+        assert_eq!(worker.misses(), misses, "the worker takes the server's parse");
+
+        let (hash, rows) = worker
+            .hashes(after.file(at))
+            .expect("the worker has a parse of the file");
+        assert_eq!(hash, content_hash(AFTER.as_bytes()));
+        let (_, server_rows) = server.hashes(after.file(at)).expect("the server parsed it");
+        assert_eq!(rows.digest(), server_rows.digest());
     }
 }
