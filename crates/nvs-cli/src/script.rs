@@ -1488,6 +1488,33 @@ impl Compiler {
         unloaded
     }
 
+    /// Gives each table an unload takes a path out of room for the entries it has now, and so
+    /// `used`. The long idle calls it after the unload. A hash table keeps its room after a
+    /// remove, so each would stay as large as the most paths ever loaded at once, such as while
+    /// a scheduled job's program was loaded beside the others. A table shrunk to its entries has
+    /// the room a new table filled with them has, so the resting heap does not depend on what
+    /// ran. Measured with `bun nv serve-mem --copies 16 --blocks`: the paths table grew from
+    /// 1428 to 2840 bytes at one burst and kept it. Cost: one rehash of each table per long idle.
+    fn shrink_tables(&self, used: &mut HashMap<PathBuf, std::time::Instant>) {
+        self.exclusive(&self.paths).shrink_to_fit();
+        self.exclusive(&self.units).shrink_to_fit();
+        self.exclusive(&self.traces).shrink_to_fit();
+        self.kept
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .shrink_to_fit();
+        self.fronts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .read
+            .shrink_to_fit();
+        self.unloaded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .shrink_to_fit();
+        used.shrink_to_fit();
+    }
+
     /// Takes `path` out of this cache, where its pointer is still `entry`, and answers whether it
     /// did. The pointer goes first, so a request that arrives after it compiles the path again.
     /// A request that set the pointer again between the two writes finds its unit gone, and its
@@ -3247,7 +3274,8 @@ impl Compiler {
     /// **The long idle frees the whole analysis state** — the kept front-end
     /// graph and every path's kept code ([`Self::drop_analysis`]) — once no
     /// compile ran for [`nvs_host::quiet::LONG_IDLE`], and so do the process
-    /// caches that grow with configured names (`nvs_runtime::long_idle`). Then
+    /// caches that grow with configured names (`nvs_runtime::long_idle`). After the
+    /// unload it renews the file watcher (`crate::watcher::Events::renew`). Then
     /// the freed pages go back to the system. The next compile of each path reads what it needs
     /// from the store. **What it frees:** about what `nvs check` peaks at over
     /// the loaded programs, and one copy of each program's machine code.
@@ -3266,6 +3294,13 @@ impl Compiler {
             nvs_runtime::long_idle::free_caches();
         }
         let unloaded = self.unload_unused(&mut quiet.used, now, found);
+        if rest.long {
+            // After the unload, so each table has room for the paths still loaded alone.
+            self.shrink_tables(&mut quiet.used);
+            if let Some(events) = self.events.get() {
+                events.renew(self.revalidation().freq);
+            }
+        }
         let freed = rest.long || unloaded > 0;
         if freed {
             // A request's core compiled what was freed, so its pages are on that core's heap.

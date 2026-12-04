@@ -22,6 +22,15 @@
 //! **What it spends:** one OS watch per watched directory, about a hundred bytes each, the thread
 //! `notify` starts, and two sets of paths: the files the loaded programs read and the directories
 //! they listed. All of it is O(the loaded programs' files), never O(edits) or O(requests).
+//!
+//! **The long idle renews a watcher that once watched more directories than it watches now**
+//! ([`Events::renew`]). A hash table keeps its room after a
+//! remove, and so does the table of watches `notify` keeps on its own thread. Both would stay as
+//! large as the most directories ever watched at once, such as while a scheduled job's program
+//! was loaded beside the others. So the resting heap would depend on what ran. A new watcher,
+//! with every directory still wanted, has room for those alone. Cost: one thread start and one
+//! watch per directory, at most once per long idle. An event that arrives while the watcher changes is
+//! lost, and the timed check finds the change.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -110,12 +119,16 @@ struct Watching {
     /// The wanted directories on a file system that sends no events, which the timed check
     /// covers. Kept so that each is tested once while it stays wanted.
     unwatched: HashSet<PathBuf>,
+    /// The most directories this watcher watched at once, which its tables have room for.
+    peak: usize,
 }
 
 /// One development server's file watcher. Dropping it ends every watch.
 pub(crate) struct Events {
     filter: Arc<RwLock<Filter>>,
     watching: Mutex<Option<Watching>>,
+    /// What an event that counts does, kept for the watcher [`Self::renew`] starts.
+    hit: Arc<Hit>,
 }
 
 impl std::fmt::Debug for Events {
@@ -133,7 +146,86 @@ impl Events {
             return None;
         }
         let filter: Arc<RwLock<Filter>> = Arc::default();
-        let reading = Arc::clone(&filter);
+        let hit = Arc::new(hit);
+        match Self::watcher(&filter, &hit) {
+            Ok(watcher) => Some(Self {
+                filter,
+                watching: Mutex::new(Some(Watching {
+                    watcher,
+                    dirs: HashSet::new(),
+                    unwatched: HashSet::new(),
+                    peak: 0,
+                })),
+                hit,
+            }),
+            Err(error) => {
+                fallback(&error.to_string(), freq);
+                None
+            }
+        }
+    }
+
+    /// Replaces the watcher with a new one that watches the same directories, and the sets of
+    /// directories with sets that have room for those alone, when it once watched more than it
+    /// watches now. The long idle calls it, so neither keeps the room of the most directories
+    /// watched at once. A watcher or a watch that cannot start ends every watch and is
+    /// [`fallback`]'s line.
+    ///
+    /// A watcher at its peak is kept. Its thread shuts its block cache at its first event, and a
+    /// thread that ends with no event leaves the blocks it cached, so a renewal is made only
+    /// where it frees room.
+    pub(crate) fn renew(&self, freq: Duration) {
+        let mut held = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
+        if held
+            .as_ref()
+            .is_none_or(|watching| watching.peak <= watching.dirs.len() + watching.unwatched.len())
+        {
+            return;
+        }
+        let Some(old) = held.take() else {
+            return;
+        };
+        let dirs: Vec<PathBuf> = old.dirs.iter().cloned().collect();
+        let unwatched: HashSet<PathBuf> = old.unwatched.iter().cloned().collect();
+        // The old watcher's thread ends before the new one starts.
+        drop(old);
+        let watcher = match Self::watcher(&self.filter, &self.hit) {
+            Ok(watcher) => watcher,
+            Err(error) => {
+                fallback(&error.to_string(), freq);
+                return;
+            }
+        };
+        let mut fresh = Watching {
+            watcher,
+            dirs: HashSet::with_capacity(dirs.len()),
+            peak: dirs.len() + unwatched.len(),
+            unwatched,
+        };
+        for dir in dirs {
+            match fresh.watcher.watch(&dir, RecursiveMode::NonRecursive) {
+                Ok(()) => {
+                    fresh.dirs.insert(dir);
+                }
+                // The directory went away since it was watched: the timed pass sees it return.
+                Err(error) if matches!(error.kind, notify::ErrorKind::PathNotFound) => {}
+                Err(error) if is_missing(&error) => {}
+                Err(error) => {
+                    fallback(&format!("`{}`: {error}", dir.display()), freq);
+                    return;
+                }
+            }
+        }
+        *held = Some(fresh);
+    }
+
+    /// A `notify` watcher that calls `hit` for each event that counts by `filter`.
+    fn watcher(
+        filter: &Arc<RwLock<Filter>>,
+        hit: &Arc<Hit>,
+    ) -> notify::Result<notify::RecommendedWatcher> {
+        let reading = Arc::clone(filter);
+        let hit = Arc::clone(hit);
         let handler = move |event: notify::Result<notify::Event>| {
             // The watcher's own thread is never told the server went quiet, so it keeps no
             // cached block and gives its freed pages back after each event.
@@ -163,20 +255,7 @@ impl Events {
         let config = notify::Config::default()
             .with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE)
             .with_fsevent_latency(Duration::ZERO);
-        match notify::RecommendedWatcher::new(handler, config) {
-            Ok(watcher) => Some(Self {
-                filter,
-                watching: Mutex::new(Some(Watching {
-                    watcher,
-                    dirs: HashSet::new(),
-                    unwatched: HashSet::new(),
-                })),
-            }),
-            Err(error) => {
-                fallback(&error.to_string(), freq);
-                None
-            }
-        }
+        notify::RecommendedWatcher::new(handler, config)
     }
 
     /// Replaces the watch set with the directories of `files` and of `config`, and with `listed`,
@@ -240,6 +319,9 @@ impl Events {
                 }
             }
         }
+        watching.peak = watching
+            .peak
+            .max(watching.dirs.len() + watching.unwatched.len());
         *self.filter.write().unwrap_or_else(PoisonError::into_inner) = Filter {
             files,
             listed,
