@@ -1576,8 +1576,9 @@ impl Scheduler {
     /// Called by the reactor when the core is about to wait with nothing
     /// ready: trims the idle stacks once the core has been idle a whole
     /// interval, rests the core once it ran no work for the short idle, closes
-    /// each pooled connection whose idle time ended, and every one once the
-    /// core ran no work for the long idle, and returns how long the wait may
+    /// each pooled connection whose idle time ended, frees every idle stack
+    /// and closes every pooled connection once the core ran no work for the
+    /// long idle, and returns how long the wait may
     /// last before the next call is due. [`crate::stack`]'s *The idle trim*,
     /// `crate::quiet` and `nvs_runtime::pool::close_idle` own the three
     /// policies.
@@ -1590,6 +1591,9 @@ impl Scheduler {
         let now = nvs_runtime::budget::idle_clock();
         let long = self.quiet.long_idle_at();
         let all = long.is_some_and(|at| at <= now);
+        if all {
+            self.stacks.free_idle();
+        }
         let (next, closed) = nvs_runtime::pool::close_idle(now, all);
         if closed && self.quiet.rested() {
             nvs_runtime::budget::release_pooled_blocks();
@@ -1599,7 +1603,11 @@ impl Scheduler {
         let pools = next
             .map(|deadline| long.map_or(deadline, |at| deadline.min(at)))
             .map(|deadline| deadline.saturating_duration_since(now));
-        trim.into_iter().chain(quiet).chain(pools).min()
+        // An idle stack is freed at the long idle, so the core wakes for it once.
+        let stacks = long
+            .filter(|_| self.stacks.pooled() > 0)
+            .map(|at| at.saturating_duration_since(now));
+        trim.into_iter().chain(quiet).chain(pools).chain(stacks).min()
     }
 }
 

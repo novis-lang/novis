@@ -102,6 +102,19 @@
 //! Windows, and up to two wakes of a quiet core. It gives back all but 8 KiB of
 //! each trimmed stack.
 //!
+//! # The long idle frees every idle stack
+//!
+//! A trim keeps a stack's mapping, and on Windows its committed pages:
+//! `DiscardVirtualMemory` gives back the pages' contents, not the commit. So
+//! the pool's committed bytes stayed at the deepest stacks of the busiest
+//! burst the core ever served, and the resting memory depended on that
+//! history. Once the core ran no work for `crate::quiet::LONG_IDLE`, it frees
+//! every idle stack of both pools ([`Stacks::free_idle`]). The pools keep
+//! their lists' room, so freeing them allocates and frees no heap byte.
+//!
+//! What it spends: after ten minutes with no work, the next burst pays one
+//! reservation per task it runs at once, as the core's first burst did.
+//!
 //! # What a sleeping program touches
 //!
 //! An isolate's task that sleeps as `Core\Time::sleep` does, on a fresh stack,
@@ -443,6 +456,14 @@ impl Stacks {
         self.taken = false;
         self.checked = now;
         (self.host.untrimmed() || self.program.untrimmed()).then_some(TRIM_INTERVAL)
+    }
+
+    /// Frees every idle stack of both pools, with its mapping, and keeps the
+    /// pools' room. The module doc's *The long idle frees every idle stack*
+    /// says when and why.
+    pub(crate) fn free_idle(&mut self) {
+        self.host.free.clear();
+        self.program.free.clear();
     }
 
     /// Makes every reservation either pool would make from now on fail.
@@ -797,6 +818,21 @@ mod tests {
             pool.give(DefaultStack::new(TASK_STACK_SIZE).expect("a test stack"));
         }
         assert_eq!(pool.pooled(), 2);
+    }
+
+    #[test]
+    fn the_long_idle_frees_every_idle_stack_and_keeps_the_room() {
+        let mut stacks = Stacks::new();
+        stacks.reserve(4);
+        for role in [Role::Host, Role::Program] {
+            let stack = stacks.take(role).expect("a test stack");
+            stacks.give(role, stack);
+        }
+        assert_eq!(stacks.pooled(), 2, "one idle stack per role");
+        stacks.free_idle();
+        assert_eq!(stacks.pooled(), 0, "the long idle left an idle stack");
+        assert!(stacks.host.free.capacity() >= 4);
+        assert!(stacks.program.free.capacity() >= 4);
     }
 
     #[test]
