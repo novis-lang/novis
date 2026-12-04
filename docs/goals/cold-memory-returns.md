@@ -606,8 +606,10 @@ process, are this stage's work.
     (`f897035a2e`, `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`).
   - [x] The 1312-byte step (the first job's pooled connection and four first-use statics) is
     gone (`68fffa2647`, `the_first_connection_and_job_leave_nothing_at_the_long_idle`).
-  - [ ] `rest-serve` and `rest-lsp` pass, and the three runs' baselines and trends are in the
-    rule.
+  - [x] A rest is read after the long idle's last collect, and `rest-serve` passes
+    (`eae717119d`: trend -8.18 MB, 0 live bytes from burst 1 to 10).
+  - [ ] `rest-lsp` passes, `rest-serve-linux` passes again, and the three runs' baselines and
+    trends are in the rule.
 
 ### 9. the feature proofs and the website
 
@@ -627,44 +629,46 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 15. Both zero-growth suites stay green (session 2). The sweep's five nightly
+Stage 8, session 16. Both zero-growth suites stay green (session 2). The sweep's five nightly
 reds are run 47011566395 (on `9967a08c26`, still `origin/main`), and each has its fix in
 `HEAD`, not pushed: `c5293170b9`, `95a071d71e`, `eec832b5d9`, `b366c0bc31`, `ac287f70b1`.
 The next full gate's push carries them.
 
 Landed this session:
 
-- `68fffa2647`: the 1312-byte step was not notify's table. A `--blocks` run with backtraces
-  named the first scheduled job's state: a core's pooled SQLite connection and its idle list
-  (kept 30 min, so through every long idle), `capability::reserved_folders`' `OnceLock`,
-  SQLite's `session_pragmas` `LazyLock`, `Published::folder`'s map, and std's 48-byte channel
-  context on a core's first compile wait. Now a core closes every pooled connection at its long
-  idle (decision recorded), the folders are resolved at start, the pragmas are built per open,
-  the folders are forgotten at the long idle, and each core makes its channel state at its
-  start. `the_first_connection_and_job_leave_nothing_at_the_long_idle`: 391 bytes before, 0
-  after (run once). `9d98856384` is `cargo fmt` over 16 files left unformatted.
+- `eae717119d`: `heap 1` answers `rests`, the compile check's passes that freed state and
+  ended their last collect, and `serve-mem --rest` waits until it moves after `idle 1`. One
+  rest had been read with the 24 MB graph still live. On Windows each rest prints where the
+  committed private bytes are (`committedSplit` in `tools/nv/cmd/serve-mem.ts`).
 
-`rest-serve` on `9d98856384` (Windows, no `--blocks`): live 3.9 MB, **0 live bytes from burst 1
-to 10** (327 at burst 6's rest only, gone at 7). Rests 101.4, 113.6, 113.2, 98.0, 114.0,
-276.4, 114.5, 118.4, 115.1, 115.0 MB. Median trend **+1.87 MB, over the 1 MB bound**: burst
-1's low rest drags the early median down, and the late rests sit 1 to 5 MB above bursts 2-3.
-The `data MB` column rose by about 3.8 MB at every burst (145.1 to 193.8), which is worth a
-look: it may be the store's mapped files growing with each edit's content.
+**`rest-serve` passes** on `eae717119d` (Windows): rests 177.7, 132.8, 96.7, 151.2, 100.0,
+126.3, 115.3, 102.0, 169.4, 124.6, 100.4 MB (round 0, then bursts 1-10), live 3.9 MB at each
+and 0 bytes from burst 1 to 10, median trend **-8.18 MB**. Where the bytes are: 84 to 165 MB
+committed in mimalloc's arenas, 4.6 to 6.7 MB in guarded reservations (stacks), about 4.3 MB
+elsewhere. Ruled out as the arenas' swing: purge timing (a second `mi_collect(true)`, and
+`MIMALLOC_PURGE_DELAY=0`, read the same 101 MB), the read's timing (the wait above), and
+`data MB` (the store's files on disk, not memory). The stacks figure rose at every rest, 112
+to 123 regions.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. `rest-serve`'s private bytes: the live heap is flat, so +1.87 MB is pages. Find what pins
-   them at rest (playbook: *Memory held above a small live heap*): a temporary endpoint field
-   that sums `mi_heap_visit_blocks` by size, at burst 2's rest and at burst 10's. First read
-   what `serve-mem`'s `data MB` column counts (`tools/nv/cmd/serve-mem.ts`) and why it grows
-   3.8 MB per burst; if the server maps more of the store each burst, that is the trend. Never
-   a looser bound. Then run `rest-serve` once more, then `rest-serve-linux` once.
-2. `rest-lsp` does not fit the 2 h background limit (about 15 min per burst). Run it in two
-   halves through a flag that writes the rests to `.agent-tmp/` and resumes, or make a burst
-   faster. Then find why the language server's resting live heap moves by up to 0.75 MB
-   between rests on the 16-copy tree.
+1. Run `rest-serve-linux` once on `eae717119d` (the rest now waits for the pass).
+2. The stacks' steady rise (`rest-serve`'s `committed:` line: 112 to 123 guarded
+   reservations, 4.6 to 6.7 MB). Find whether they are threads or task stacks
+   (`crates/nvs-host/src/stack.rs:84` § *The idle trim* keeps every pooled stack's mapping).
+   A pool bounded by `max_in_flight` levels off; one that does not is a trend.
+3. `rest-lsp` does not fit the 2 h background limit (about 15 min per burst, 8 bursts in 2 h).
+   The server must live across the whole run, so halves cannot resume it. Start the probe
+   detached (`powershell Start-Process` with its output under `.agent-tmp/`), and wait for
+   its pid with `Wait-Process` in a background call, re-armed once. Or make a burst faster.
+   Then find why the language server's resting live heap moves by up to 0.75 MB between
+   rests on the 16-copy tree.
+4. Optional, not a blocker: the arenas' 84 to 165 MB above a 3.9 MB live heap. Each
+   collecting thread can sum `mi_heap_visit_blocks(own heap, false, ..)`'s committed and used
+   bytes at its collect, and `mi_abandoned_visit_blocks` (needs `MIMALLOC_VISIT_ABANDONED=1`)
+   the ended threads' segments. The rest is threads that never collect.
 3. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
    tick stage 8 and go to stage 9.
 
