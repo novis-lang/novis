@@ -249,6 +249,12 @@ impl Slot {
             .zip(compiler.standing_unit(entry))
             .map(|(config, unit)| {
                 let folder = published.folder(entry, &crate::config::ServedFiles);
+                // The long idle unloads first and forgets the kept folders after
+                // (`Compiler::rest`). A unit unloaded since the read above may have its
+                // folder kept again here after that forget, so it is freed here.
+                if compiler.standing_unit(entry).is_none() {
+                    published.forget_folder(entry);
+                }
                 Rc::new(Entry {
                     config: Some(config),
                     folder: Arc::from(&*folder),

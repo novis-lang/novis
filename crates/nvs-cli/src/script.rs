@@ -3291,14 +3291,17 @@ impl Compiler {
         if rest.long {
             self.drop_analysis();
             nvs_runtime::long_idle::free_caches();
-            if let Some(process) = crate::reload::installed() {
-                process.forget_folders();
-            }
         }
         let unloaded = self.unload_unused(&mut quiet.used, now, found);
         if rest.long {
             // After the unload, so each table has room for the paths still loaded alone.
             self.shrink_tables(&mut quiet.used);
+            // After the unload too. A core's mount refresh keeps the folder of each path whose
+            // unit stands (`serve::mounts`), so a forget before the unload was undone by a
+            // refresh that ran in between, and the rest kept one folder or none by chance.
+            if let Some(process) = crate::reload::installed() {
+                process.forget_folders();
+            }
             if let Some(events) = self.events.get() {
                 // The watches follow the unload first, so the renewal reads the directories
                 // the loaded programs still need. Without it, the renewal read the directories

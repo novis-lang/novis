@@ -662,6 +662,26 @@ impl Published {
         drop(forgotten);
     }
 
+    /// Frees the app folder kept for `entry`, and the map's room once it is empty. A core that
+    /// kept a folder for a program unloaded in the meantime calls it, so the rest does not depend
+    /// on which of the two ran first.
+    ///
+    /// # Panics
+    ///
+    /// As [`folder`](Published::folder).
+    pub fn forget_folder(&self, entry: &Path) {
+        let mut resolved = self
+            .resolved
+            .write()
+            .expect("the publish's resolutions are never poisoned");
+        let forgotten = resolved.folders.remove(entry);
+        if resolved.folders.is_empty() {
+            resolved.folders = HashMap::new();
+        }
+        drop(resolved);
+        drop(forgotten);
+    }
+
     /// Every distinct snapshot this publish has folded so far, the host's among them: what a
     /// process-wide sum over the entries, such as admission's per-request cap, is taken across.
     ///
