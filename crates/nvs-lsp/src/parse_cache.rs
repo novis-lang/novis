@@ -159,6 +159,18 @@ pub(crate) struct ParseCache {
     /// On a worker: the keys of the texts this cache kept since the last
     /// [`take_made`](Self::take_made).
     made_texts: Vec<Arc<Path>>,
+    /// How many times [`forget_text`](Self::forget_text) ran. On a worker:
+    /// the count the job it adopted last carried.
+    forgets: u64,
+    /// While jobs are in flight: each key forgotten since the first
+    /// [`share`](Self::share), with the count of its last forget. A worker's
+    /// text of that key read before then is not filed, because it may be the
+    /// text before the change. Freed by [`unshare`](Self::unshare).
+    /// **What it spends:** one path per file changed while entries wait.
+    forgotten: HashMap<PathBuf, u64>,
+    /// Whether a job may be in flight: from [`share`](Self::share) to
+    /// [`unshare`](Self::unshare).
+    sharing: bool,
     /// Whether an entry is made without its trivia and syntax index, which
     /// only an open document's analysis reads. `nvs serve`'s graph is lean.
     lean: bool,
@@ -185,6 +197,8 @@ pub(crate) struct Shared {
     pins: Arc<Pins>,
     files: Arc<Files>,
     texts: Arc<Texts>,
+    /// The server's forget count when it shared these.
+    forgets: u64,
 }
 
 impl Shared {
@@ -198,7 +212,12 @@ impl Shared {
 /// The parses a worker made for one job, and the texts it read, for the
 /// server to file.
 #[derive(Debug, Default)]
-pub(crate) struct Made(Vec<(Arc<Path>, Arc<Entry>)>, Vec<(Arc<Path>, Kept)>);
+pub(crate) struct Made(
+    Vec<(Arc<Path>, Arc<Entry>)>,
+    Vec<(Arc<Path>, Kept)>,
+    /// The server's forget count when it shared the job.
+    u64,
+);
 
 impl Made {
     /// Whether the worker made no parse and read no text the server can file.
@@ -244,6 +263,10 @@ impl ParseCache {
     /// Forgets the kept text of the file under the canonical `key`, so the
     /// next analysis reads it from the disk.
     pub(crate) fn forget_text(&mut self, key: &Path) {
+        self.forgets += 1;
+        if self.sharing {
+            self.forgotten.insert(key.to_path_buf(), self.forgets);
+        }
         if self.texts.contains_key(key) {
             Arc::make_mut(&mut self.texts).remove(key);
         }
@@ -262,9 +285,13 @@ impl ParseCache {
         );
     }
 
-    /// Takes back the pins `map` added to.
+    /// Takes back the pins `map` added to, and the texts [`map_known`](Self::map_known)
+    /// gave it. A kept analysis keeps its map, and a map that still shared the
+    /// texts kept a replaced text alive and made the next kept text copy the
+    /// whole table.
     pub(crate) fn keep_pins(&mut self, map: &mut SourceMap) {
         self.pins = map.take_pins();
+        map.forget_known();
         // Pins only grow between two calls to `retain`, so a table of the
         // same length is the table that was shared.
         if self
@@ -299,10 +326,12 @@ impl ParseCache {
         let pins = self
             .shared_pins
             .get_or_insert_with(|| Arc::new(self.pins.clone()));
+        self.sharing = true;
         Shared {
             pins: Arc::clone(pins),
             files: Arc::clone(&self.files),
             texts: Arc::clone(&self.texts),
+            forgets: self.forgets,
         }
     }
 
@@ -312,13 +341,21 @@ impl ParseCache {
     /// so the rest depended on timing (`rule:programs/memory-comes-back-to-its-baseline`).
     pub(crate) fn unshare(&mut self) {
         self.shared_pins = None;
+        self.sharing = false;
+        self.forgotten = HashMap::new();
     }
 
     /// Reads `shared` before parsing, from now on. The pins are copied only
     /// when they are not the ones adopted last.
     pub(crate) fn adopt(&mut self, shared: Shared) {
-        let Shared { pins, files, texts } = shared;
+        let Shared {
+            pins,
+            files,
+            texts,
+            forgets,
+        } = shared;
         self.server_texts = texts;
+        self.forgets = forgets;
         if !self
             .adopted
             .as_ref()
@@ -352,19 +389,27 @@ impl ParseCache {
                     Some((key, kept))
                 })
                 .collect(),
+            self.forgets,
         )
     }
 
     /// Files the parses a worker made, where this cache has none for the file
-    /// and pins it at the id it was parsed at.
+    /// and pins it at the id it was parsed at, and the texts it read, unless
+    /// the file was forgotten after the job was shared. Such a text may be the
+    /// one before the change, and kept it would replace the text read after
+    /// it, so what stays at rest would depend on the order the jobs ended in.
     pub(crate) fn file(&mut self, made: Made) {
-        let Made(parses, texts) = made;
+        let Made(parses, texts, shared_at) = made;
         let texts: Vec<(Arc<Path>, Kept)> = texts
             .into_iter()
             .filter(|(key, kept)| {
-                self.texts
-                    .get(key)
-                    .is_none_or(|own| own.stamp != kept.stamp)
+                self.forgotten
+                    .get(&**key)
+                    .is_none_or(|&forgot| forgot <= shared_at)
+                    && self
+                        .texts
+                        .get(key)
+                        .is_none_or(|own| own.stamp != kept.stamp)
             })
             .collect();
         if !texts.is_empty() {

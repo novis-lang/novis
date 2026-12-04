@@ -600,6 +600,12 @@ impl SourceMap {
         self.known = Some(known);
     }
 
+    /// Drops what [`know`](Self::know) gave, so a map kept after its last
+    /// load holds no copy of the caller's texts. A later load reads the disk.
+    pub fn forget_known(&mut self) {
+        self.known = None;
+    }
+
     /// Adds the file `path` read as: at its pinned id when this map is pinned
     /// and that slot is still empty, and at the next id otherwise.
     ///
