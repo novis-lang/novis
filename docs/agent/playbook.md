@@ -74,6 +74,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   for every Novis frame, because a test binary under `target/debug/deps/` has no PDB. Diff the
   dumps by size first, which needs no symbols, and trace in a built `nvs` or in WSL. See
   `crates/nvs-runtime/src/blocks.rs`.
+- **A traced `blocks` diff at a language server's rest needs a rest before the first round.**
+  In `cold-memory-returns` stage 8, tracing starts at the first dump, and the long idle's
+  `compact` makes the index's blocks again at new addresses. A diff by address found nothing,
+  and the first round's blocks had no frames. One extra long idle before round 0, then a diff
+  by size and frame, named the index's `reads` in one run. `bun nv linux-test` passes
+  `NVS_BLOCKS_TRACE` only through `WSLENV`. See `crates/nvs-cli/tests/cold_memory.rs`.
 - **Resident `other anonymous` memory on Linux at a 64 MB-aligned address is a glibc arena.**
   In `cold-memory-returns` stage 8, a 0.7 MB step looked like thread stacks and was two glibc
   arenas that SQLite's `malloc` used. `serve-mem --rest` prints each mapping that moved, and its

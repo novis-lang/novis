@@ -608,6 +608,8 @@ process, are this stage's work.
     gone (`68fffa2647`, `the_first_connection_and_job_leave_nothing_at_the_long_idle`).
   - [x] A rest is read after the long idle's last collect, and `rest-serve` passes
     (`eae717119d`: trend -8.18 MB, 0 live bytes from burst 1 to 10).
+  - [x] Walks of two file sets in turn leave every rest at the first, to the byte
+    (`f10a9c9b74`, `walks_of_other_files_leave_the_rest_where_it_was`).
   - [ ] `rest-lsp` passes, `rest-serve-linux` passes again, and the three runs' baselines and
     trends are in the rule.
 
@@ -629,38 +631,41 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 18. Both zero-growth suites stay green. The nightly reds (run 47261883542) are
-on `9967a08c26`, still `origin/main`; their fixes are in `HEAD` until the next full gate's push.
+Stage 8, session 19. Both zero-growth suites stay green. The nightly reds (run 47261883542:
+`supply chain`, `incremental.rs`'s and `walk.rs`'s two `nvs-lsp` tests) are on `9967a08c26`,
+still `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until
+the next full gate's push.
 
 **`rest-serve-linux` passes on `ce92dc4188`** (trend -12.73 MB; rests 65.3 at round 0, then 90.6,
-72.8, 87.0, 87.2, 88.4, 69.6, 88.7, 74.2, 74.0, 88.4 MB; 0 live bytes from burst 1 to 10). The
-`other anonymous` step was glibc arenas that SQLite's `malloc` used, and `malloc_trim(0)` now
-returns them (0.7 to 0.2 MB). The run before failed at 15.98 MB: mimalloc's resident memory
-alternates between about 65 and 82 MB at one live heap, so that swing decides this check.
+72.8, 87.0, 87.2, 88.4, 69.6, 88.7, 74.2, 74.0, 88.4 MB; 0 live bytes from burst 1 to 10).
+mimalloc's resident memory alternates between about 65 and 82 MB at one live heap, so that swing
+decides this check.
 
-**`rest-lsp`**: odd bursts walk files 0-99 and even bursts 100-199 (`files[done % 200]`).
-`walks_of_other_files_leave_the_rest_where_it_was` (ignored) reproduces it in 7 s: rests
-894478, 894990, 894990, 894990, 894990, 895022, 895022, 895022. The first walk of the second set
-keeps 512 bytes (warm-up), and the sixth round 32 more. A `blocks` dump at each rest read the 512
-as one 128-, one 72- and four 70-byte blocks (70 is a scratch path to `tools/lib1.nvs` or
-`tools/tool1.nvs`), and the 32 as a 32-byte block that became 64. Frames print `<unknown>` (no
-PDB). Not the owner: `Documents::lenders`, `graphs`, `sent`, `tokens`.
+**`walks_of_other_files_leave_the_rest_where_it_was` passes and is no longer ignored**
+(`f10a9c9b74`): every rest is 891625 bytes on Windows, from the first. The 32 bytes were the
+test's own list of rests. The 512 were the index's `reads` of `src/Part.nvs`, opened once as its
+own entry: `SymbolIndex::return_owned_files` now gives a closed library's files back to the first
+program that reads it, at the long idle. Found with a WSL run of the test under `--features
+blocks` (a temporary dump at each rest and an extra rest before round 0, so every compared block
+is traced; blocks `compact` remakes change address, so diff by size and frame, not address).
+
+Two history steps the walk's default sets do not reach, found with other sets in the same test:
+walking `src/Helper.nvs` leaves about 1156 bytes more at every later rest than walking
+`src/Base.nvs` or `src/Part.nvs` (rests 892821 against 891665), and walking `src/Part.nvs` first
+leaves 1336 bytes that only the second long idle frees.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. The owner of the 32 bytes, and of the 512, in `walks_of_other_files_leave_the_rest_where_it_was`
-   (`crates/nvs-cli/tests/cold_memory.rs`). Read what the long idle keeps
-   (`Documents::long_idle`, `crates/nvs-lsp/src/document.rs:312`, and the server's own maps
-   beside `SymbolIndex::compact`) for a map keyed by a library file or its program. To get
-   frames, run the same walk against a built `nvs lsp` with `--features blocks`, or the test in
-   WSL. Fix it, take the test's `#[ignore]` off, and run it once by name.
-2. mimalloc's 15 MB swing at one live heap on Linux, which decides `rest-serve-linux`. Each
+1. The two steps above. Change the walk test's sets to `["src/Helper.nvs"]` and
+   `["src/Base.nvs"]`, compare with a run of `["src/Base.nvs"]` alone, and trace as the state
+   says. `Helper.nvs` is the one file that no class extends and that `Part.nvs` news up.
+2. Rerun `rest-lsp` (as the playbook's *A probe longer than the 2 h background limit* says) and
+   `rest-serve` on Windows.
+3. mimalloc's 15 MB swing at one live heap on Linux, which decides `rest-serve-linux`. Each
    collecting thread can sum `mi_heap_visit_blocks(own heap, false, ..)`'s committed and used
    bytes at its collect, to name the thread whose pages stay in the upper state.
-3. Rerun `rest-lsp` once 1 lands, as the playbook's *A probe longer than the 2 h background
-   limit* says, and `rest-serve` on Windows.
 4. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
    tick stage 8 and go to stage 9.
 
@@ -689,7 +694,9 @@ and a test that counts `program loaded` records after a job's first run or a mou
 at the start (each request compile of a path with no pointer now writes one), a `pool` test
 that calls `close_idle` or an `IdleStore` with one argument or expects a pooled connection to
 survive a 600 s idle skip, a test that times a serving core's start (1 ms more), and a test
-that expects a core to keep its pooled stacks across a 600 s idle skip (`2d2d82206d`).
+that expects a core to keep its pooled stacks across a 600 s idle skip (`2d2d82206d`), and an
+`nvs-lsp` test that reads which entry owns a library file, or an entry's reads, after a long idle
+(`f10a9c9b74`).
 
 ### Backlog
 
