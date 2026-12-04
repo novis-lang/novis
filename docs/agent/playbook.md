@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A probe longer than the 2 h background limit dies with the call that started it.** In
+  `cold-memory-returns` stage 8, `rest-lsp` started with `powershell Start-Process` ended with no
+  output as soon as the starting call returned, because the harness ends the call's whole process
+  tree. `Invoke-CimMethod -ClassName Win32_Process -MethodName Create` with a `cmd /c ... > file`
+  command line starts it outside that tree, and a background `Wait-Process -Id <pid>` waits on it.
+  See `tools/nv/cmd/lsp-start.ts`.
 - **A live-heap step that matches one block's size can be many small blocks.** In
   `cold-memory-returns` stage 8, a 1312-byte step matched notify's table, and an hour's
   `--blocks 1312` run found no block of 1312 bytes. Its size list showed eleven blocks made by a

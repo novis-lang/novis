@@ -629,47 +629,44 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 16. Both zero-growth suites stay green (session 2). The sweep's five nightly
-reds are run 47011566395 (on `9967a08c26`, still `origin/main`), and each has its fix in
-`HEAD`, not pushed: `c5293170b9`, `95a071d71e`, `eec832b5d9`, `b366c0bc31`, `ac287f70b1`.
-The next full gate's push carries them.
+Stage 8, session 17. Both zero-growth suites stay green. The sweep's nightly reds (run
+47261883542) are run 47011566395's five, on `9967a08c26`, still `origin/main`; their fixes are
+in `HEAD`, unpushed, until the next full gate's push. Landed: `2d2d82206d`, a core frees every
+idle task stack at its long idle (`Stacks::free_idle`); `f0b122a3b8`, `serve-mem --rest`
+retakes a rest unless every core still rests at a second skip and the live heap did not move
+(a `backup` job firing mid-reading read as 22 MB live twice).
 
-Landed this session:
+**`rest-serve-linux` fails at 1.86 MB** (on `f0b122a3b8`, bound 1 MB). Rests 92.0 (round 0),
+70.1, 71.5, 71.4, 85.7, 71.4, 87.7, 87.2, 73.3, 72.9, 87.3 MB; live 3.7 MB at each and 0 bytes
+from burst 1 to 10 (350 bytes at burst 6 alone). Two parts of the trend:
+mimalloc's median moved 65.1 to 66.3 MB (its rests are about 65 or about 80 MB, one swing),
+and `other anonymous` stepped 1.9 to 2.6 MB at burst 6 and stayed. An earlier run on
+`eae717119d` stepped the same way at burst 5 (1.9 to 2.7 MB).
 
-- `eae717119d`: `heap 1` answers `rests`, the compile check's passes that freed state and
-  ended their last collect, and `serve-mem --rest` waits until it moves after `idle 1`. One
-  rest had been read with the 24 MB graph still live. On Windows each rest prints where the
-  committed private bytes are (`committedSplit` in `tools/nv/cmd/serve-mem.ts`).
-
-**`rest-serve` passes** on `eae717119d` (Windows): rests 177.7, 132.8, 96.7, 151.2, 100.0,
-126.3, 115.3, 102.0, 169.4, 124.6, 100.4 MB (round 0, then bursts 1-10), live 3.9 MB at each
-and 0 bytes from burst 1 to 10, median trend **-8.18 MB**. Where the bytes are: 84 to 165 MB
-committed in mimalloc's arenas, 4.6 to 6.7 MB in guarded reservations (stacks), about 4.3 MB
-elsewhere. Ruled out as the arenas' swing: purge timing (a second `mi_collect(true)`, and
-`MIMALLOC_PURGE_DELAY=0`, read the same 101 MB), the read's timing (the wait above), and
-`data MB` (the store's files on disk, not memory). The stacks figure rose at every rest, 112
-to 123 regions.
+`rest-lsp` runs detached (WMI, pid 32680) with its output in `.agent-tmp/rest-lsp.out`; burst 1
+rested at 223.3 MB private, 75.4 MB live. If it ended, read its trend there, then delete the
+file and `.agent-tmp/rest-lsp.err`.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Run `rest-serve-linux` once on `eae717119d` (the rest now waits for the pass).
-2. The stacks' steady rise (`rest-serve`'s `committed:` line: 112 to 123 guarded
-   reservations, 4.6 to 6.7 MB). Find whether they are threads or task stacks
-   (`crates/nvs-host/src/stack.rs:84` § *The idle trim* keeps every pooled stack's mapping).
-   A pool bounded by `max_in_flight` levels off; one that does not is a trend.
-3. `rest-lsp` does not fit the 2 h background limit (about 15 min per burst, 8 bursts in 2 h).
-   The server must live across the whole run, so halves cannot resume it. Start the probe
-   detached (`powershell Start-Process` with its output under `.agent-tmp/`), and wait for
-   its pid with `Wait-Process` in a background call, re-armed once. Or make a burst faster.
-   Then find why the language server's resting live heap moves by up to 0.75 MB between
-   rests on the 16-copy tree.
-4. Optional, not a blocker: the arenas' 84 to 165 MB above a 3.9 MB live heap. Each
+1. The `other anonymous` step on Linux. Task stacks are now freed at the long idle, so the
+   likely owner is glibc's cache of ended threads' stacks (a blocking pool's threads, a reload
+   endpoint connection's thread), whose touched pages stay resident. Read
+   `/proc/<pid>/smaps` at two rests, by mapping, to name it (`residentByKind` in
+   `tools/nv/cmd/serve-mem.ts`). If it is that cache, a thread that ends gives its stack's pages
+   back first, or the threads that come and go are made once.
+2. Rerun `rest-serve-linux` and `rest-serve` (Windows, to read the stacks figure after
+   `2d2d82206d`; it was 112 to 123 regions).
+3. `rest-lsp`: read the run above, or start it again the same way (playbook: *A probe longer
+   than the 2 h background limit*). Then find why the language server's resting live heap
+   moves by up to 0.75 MB between rests on the 16-copy tree.
+4. Optional, not a blocker: mimalloc's 65 to 165 MB above a 3.7 MB live heap. Each
    collecting thread can sum `mi_heap_visit_blocks(own heap, false, ..)`'s committed and used
    bytes at its collect, and `mi_abandoned_visit_blocks` (needs `MIMALLOC_VISIT_ABANDONED=1`)
-   the ended threads' segments. The rest is threads that never collect.
-3. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
+   the ended threads' segments.
+5. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
    tick stage 8 and go to stage 9.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that reads a core's live heap
@@ -696,7 +693,8 @@ to be set before its first request answers (the watch thread now sets them in it
 and a test that counts `program loaded` records after a job's first run or a mount that failed
 at the start (each request compile of a path with no pointer now writes one), a `pool` test
 that calls `close_idle` or an `IdleStore` with one argument or expects a pooled connection to
-survive a 600 s idle skip, and a test that times a serving core's start (1 ms more).
+survive a 600 s idle skip, a test that times a serving core's start (1 ms more), and a test
+that expects a core to keep its pooled stacks across a 600 s idle skip (`2d2d82206d`).
 
 ### Backlog
 
