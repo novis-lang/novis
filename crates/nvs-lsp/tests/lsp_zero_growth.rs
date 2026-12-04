@@ -242,6 +242,22 @@ fn progress(message: &Message) -> Option<&str> {
     }
 }
 
+/// For a publish of `open`'s diagnostics, whether one of them says `Helper` has no `twice`.
+fn misses_twice(message: &Message, open: &Uri) -> Option<bool> {
+    if published(message) != Some(open.as_str()) {
+        return None;
+    }
+    let Message::Notification(n) = message else {
+        return None;
+    };
+    let diagnostics = n.params["diagnostics"].as_array()?;
+    Some(diagnostics.iter().any(|diagnostic| {
+        diagnostic["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("no method named `twice`"))
+    }))
+}
+
 fn published(message: &Message) -> Option<&str> {
     match message {
         Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
@@ -479,11 +495,15 @@ fn a_disk_change_grows_nothing() {
     let open = uri(&path);
     let renamed = HELPER.replace("twice", "thrice");
     // The open file calls `twice`, so its diagnostics change each time `Helper` changes on disk.
+    // Each wait is for the diagnostics of the text just written. A write is a truncate and a
+    // write, and Windows can report them as two events, so a publish of the text before can
+    // still come after the next write. A run that went on at that publish analysed a different
+    // sequence of trees than the run before, and the readings differed by up to 1336 bytes.
     let bytes = growth(&mut client, |client| {
         dir.write("src/Helper.nvs", &renamed);
-        client.wait_for(|message| published(message) == Some(open.as_str()));
+        client.wait_for(|message| misses_twice(message, &open) == Some(true));
         dir.write("src/Helper.nvs", HELPER);
-        client.wait_for(|message| published(message) == Some(open.as_str()));
+        client.wait_for(|message| misses_twice(message, &open) == Some(false));
     });
     assert_none_grew(&[("a change on disk", bytes)]);
 }
