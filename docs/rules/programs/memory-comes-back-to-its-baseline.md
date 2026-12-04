@@ -94,6 +94,22 @@ before it waits with nothing ready, it calls `nvs_runtime::pool::close_idle`, wh
 connection whose idle time ended and bounds the wait by the next deadline. Cost: one scan of a
 handful of entries per wait, and one wake of a quiet core per deadline.
 
+**A core closes every pooled connection at its long idle.** Once a core ran no work for the long idle,
+`close_idle` closes every connection it pooled, whatever its idle time, and each pool's empty store
+frees its room. A database connection is kept 30 minutes otherwise, so a connection the first job
+opened after the baseline stayed in every later rest, and the baseline depended on which cores had
+pooled one. Cost: the first request after a long idle opens its connection again, with a handshake.
+A process with no work for ten minutes pays it once per pool.
+
+**Nothing a first request or job makes is kept for the process.** A table or a string a server keeps
+for its lifetime is made at its start, or freed at the long idle: the data folder's reserved folders
+(`nvs_runtime::capability::resolve_reserved_folders`), each core's channel wait state
+(`make_channel_wait_state`), and the app folders a publish works out (`Published::forget_folders`).
+SQLite's session statements are built at each open. Made on first use, each one is in the live heap of
+every rest after that use and of none before it, so the baseline would depend on what ran. The first
+scheduled job of `bun nv serve-mem --copies 16` showed this as a 1312-byte step.
+`the_first_connection_and_job_leave_nothing_at_the_long_idle` holds it.
+
 **LeakSanitizer runs in CI.** The ASAN jobs run with `detect_leaks=1`. Every allocation that lives for
 the process on purpose has a named entry in `tools/asan/lsan.supp` with its reason and its bound, and
 `bun nv lints` fails an entry with no reason. `bun nv deep` runs the same job locally. LeakSanitizer

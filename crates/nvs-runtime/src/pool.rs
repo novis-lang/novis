@@ -646,9 +646,10 @@ pub fn take(lease: &Lease, now: Instant) -> Option<Box<dyn HeldConnection>> {
     taken
 }
 
-/// Another crate's per-core store of idle connections: it closes each one whose idle time ended
-/// by `now`, and returns the earliest deadline among the ones it keeps.
-pub type IdleStore = fn(Instant) -> Option<Instant>;
+/// Another crate's per-core store of idle connections. It closes each one whose idle time ended
+/// by `now`, or every one when the `bool` is true, and frees the store's room once it is empty.
+/// It returns the earliest deadline among the ones it keeps, and whether it closed any.
+pub type IdleStore = fn(Instant, bool) -> (Option<Instant>, bool);
 
 /// The stores [`register_idle_store`] added, beside this module's own. A constant bound: one slot
 /// per store kind, and the HTTP client's is the only one.
@@ -667,27 +668,54 @@ pub fn register_idle_store(store: IdleStore) {
 }
 
 /// Closes every idle connection on this core whose idle time ended by `now`, in this module's
-/// store and in every registered one, and returns the earliest deadline of the ones left.
+/// store and in every registered one. It returns the earliest deadline of the ones left, and
+/// whether it closed any.
 ///
 /// The scheduler calls it each time the core is about to wait with nothing ready, and bounds the
 /// wait by the deadline. So a quiet core closes each connection when its idle time ends, and an
 /// idle pool holds no connection (`rule:programs/memory-comes-back-to-its-baseline`). [`take`]
 /// and [`release`] close what they walk past too, but only a core with work calls them.
 ///
+/// With `all` true it closes every idle connection, whatever its idle time. The scheduler passes
+/// it once the core ran no work for the long idle, so a process at its long idle holds no
+/// connection, and its live heap does not depend on which cores pooled one. A store that is
+/// empty frees its room, and so do this core's lists of live connections and of waiters, so a
+/// core keeps no room a request made.
+///
 /// **What it costs:** one scan of each store per wait, a handful of entries, and one wake of a
-/// quiet core per deadline. A core that never pooled a connection scans empty stores.
-pub fn close_idle(now: Instant) -> Option<Instant> {
+/// quiet core per deadline. A core that never pooled a connection scans empty stores. The first
+/// request after a long idle opens its connection again, with a handshake.
+pub fn close_idle(now: Instant, all: bool) -> (Option<Instant>, bool) {
     let (retired, next) = IDLE.with_borrow_mut(|idle| {
-        let retired: Vec<Idle> = idle.extract_if(.., |entry| entry.retire <= now).collect();
+        let retired: Vec<Idle> = if all {
+            std::mem::take(idle)
+        } else {
+            idle.extract_if(.., |entry| entry.retire <= now).collect()
+        };
+        if idle.is_empty() {
+            *idle = Vec::new();
+        }
         (retired, idle.iter().map(|entry| entry.retire).min())
     });
+    let mut closed = !retired.is_empty();
     drop(retired);
-    STORES
-        .iter()
-        .filter_map(|slot| slot.get())
-        .filter_map(|store| store(now))
-        .chain(next)
-        .min()
+    LIVE.with_borrow_mut(|live| {
+        if live.is_empty() {
+            *live = Vec::new();
+        }
+    });
+    WAITING.with_borrow_mut(|waiting| {
+        if waiting.is_empty() {
+            *waiting = Vec::new();
+        }
+    });
+    let mut earliest = next;
+    for store in STORES.iter().filter_map(|slot| slot.get()) {
+        let (next, swept) = store(now, all);
+        closed |= swept;
+        earliest = earliest.into_iter().chain(next).min();
+    }
+    (earliest, closed)
 }
 
 #[cfg(test)]

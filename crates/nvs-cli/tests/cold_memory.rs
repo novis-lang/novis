@@ -934,6 +934,46 @@ fn a_long_idle_after_many_programs_leaves_the_rest_of_a_few() {
     );
 }
 
+/// The first database connection and the first job a server runs after its first long idle
+/// leave nothing at the next long idle. The core closes its pooled connection there and frees
+/// the pool's room, the job's app folder is forgotten, and neither the data folder's reserved
+/// folders nor SQLite's session statements are made on first use. Before the fix, `bun nv
+/// serve-mem --copies 16` stepped by 1312 bytes at the rest after its first scheduled job.
+#[test]
+fn the_first_connection_and_job_leave_nothing_at_the_long_idle() {
+    let program = "<?nvs\nif (Core\\Request::path() == \"/db\") {\n    \
+                   var $db = Core\\Db::connect('notes');\n    \
+                   $db->execute('create table if not exists notes (id integer primary key)', []);\n    \
+                   var $job = await spawn script 'jobs/j1.nvs' with(output: 'capture');\n}\n\
+                   echo \"ok\";\n";
+    let served = Served::start_with_files(
+        "first-connection",
+        Some(
+            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+             [capabilities.script]\nspawn = [\"jobs/\"]\n\n\
+             [db.notes]\ndriver = \"sqlite\"\npath = \":memory:\"\n\n\
+             [capabilities.db]\nconnect = [\"notes\"]\n\n\
+             [server]\ndevelopment_hosts = [\"example.com\"]\nworkers = 1\n",
+        ),
+        &[("app.nvs", program), ("jobs/j1.nvs", "<?nvs\nreturn 1;\n")],
+    );
+    // The first two rounds compile the program and make what the process keeps once.
+    for _ in 0..2 {
+        assert_eq!(served.get("/"), "ok", "{}", served.said());
+        unload(&served);
+    }
+    let before = live_once_steady(&served);
+    assert_eq!(served.get("/db"), "ok", "{}", served.said());
+    unload(&served);
+    let after = live_once_steady(&served);
+    assert_eq!(
+        after - before,
+        0,
+        "the rest after the first connection and job kept more: {}",
+        served.said()
+    );
+}
+
 /// After the long idle unloaded a program of two files, an edit to one of them lowers that
 /// file alone: the other file's lowered part and the program's own come from the store.
 #[test]

@@ -118,17 +118,29 @@ pub(crate) fn release(key: String, mut connection: Box<dyn Connection>, caps: Ca
     });
 }
 
-/// Closes every connection on this core whose timeout ended by `now`, and returns the earliest
-/// deadline of the ones left. [`release`] registers it with [`nvs_runtime::pool::close_idle`],
-/// which the core calls before it waits, so an idle connection is closed with no call to make.
-fn close_idle(now: Instant) -> Option<Instant> {
+/// Closes every connection on this core whose timeout ended by `now`, or every one when `all` is
+/// true, and frees the store's room once it is empty. It returns the earliest deadline of the
+/// ones left, and whether it closed any. [`release`] registers it with
+/// [`nvs_runtime::pool::close_idle`], which the core calls before it waits, so an idle
+/// connection is closed with no call to make.
+fn close_idle(now: Instant, all: bool) -> (Option<Instant>, bool) {
     let expired = IDLE.with_borrow_mut(|store| {
-        store
-            .extract_if(.., |held| held.expires <= now)
-            .collect::<Vec<_>>()
+        let expired = if all {
+            std::mem::take(store)
+        } else {
+            store
+                .extract_if(.., |held| held.expires <= now)
+                .collect::<Vec<_>>()
+        };
+        if store.is_empty() {
+            *store = Vec::new();
+        }
+        expired
     });
+    let closed = !expired.is_empty();
     drop(expired);
-    IDLE.with_borrow(|store| store.iter().map(|held| held.expires).min())
+    let next = IDLE.with_borrow(|store| store.iter().map(|held| held.expires).min());
+    (next, closed)
 }
 
 #[cfg(test)]

@@ -725,6 +725,12 @@ impl Process {
             .collect()
     }
 
+    /// Frees the app folders the publish in force worked out for the paths it was asked about
+    /// (`nvs_config::Published::forget_folders`). The compile check's long idle calls it.
+    pub(crate) fn forget_folders(&self) {
+        self.current.published().forget_folders();
+    }
+
     /// Every path the serving tree read or probed, the root files first: what [`check`] stamps,
     /// and what a development server's file watcher watches for it.
     pub(crate) fn watched(&self) -> Vec<PathBuf> {

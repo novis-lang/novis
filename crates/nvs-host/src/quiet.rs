@@ -251,6 +251,17 @@ impl Quiet {
         self.turns = self.turns.wrapping_add(1);
     }
 
+    /// When the core reaches its long idle: [`LONG_IDLE`] after its last turn of work, on the idle
+    /// clock, as [`Quiet::wait`] last read it. `None` before the first wait.
+    pub(crate) fn long_idle_at(&self) -> Option<Instant> {
+        self.since.map(|since| since + LONG_IDLE)
+    }
+
+    /// Whether the core rested after its last turn of work.
+    pub(crate) fn rested(&self) -> bool {
+        self.rested
+    }
+
     /// Called when the core is about to wait with nothing ready. Rests once the core ran no turn
     /// of work for [`SHORT_IDLE`], and returns how long the wait may last before the short idle
     /// is due. `None` once the core rested, so the wait is not bounded for it.

@@ -768,7 +768,7 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
         for statement in setup {
             connection.execute_batch(statement)?;
         }
-        connection.execute_batch(session_pragmas())?;
+        connection.execute_batch(&session_pragmas())?;
         connection.authorizer(Some(authorize))?;
         connection.update_hook(Some(
             move |action, _database: &str, _table: &str, rowid: i64| {
@@ -937,20 +937,20 @@ fn pragma_allowed(name: &str, argument: bool) -> bool {
 /// The statements that write every [`Pragma::Session`] row's value, which
 /// [`open`] runs and [`SqliteConn::reset`] runs again.
 ///
-/// Built once per process, on first use, and kept. [`PRAGMAS`] is a constant,
-/// so the text never changes. **What it spends:** one string of a few hundred
-/// bytes per process.
-fn session_pragmas() -> &'static str {
-    static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mut text = String::new();
-        for (name, kind) in PRAGMAS {
-            if let Pragma::Session(value) = kind {
-                text.push_str(&format!("PRAGMA {name} = {value}; "));
-            }
+/// Built at each call and freed by the caller. A copy kept for the process
+/// would be made by the first connection a server opens, so it would be in the
+/// live heap of every rest after that connection and of none before it
+/// (`rule:programs/memory-comes-back-to-its-baseline`). **What it costs:** one
+/// string of a few hundred bytes per open and per reset, beside a statement
+/// SQLite parses anyway.
+fn session_pragmas() -> String {
+    let mut text = String::new();
+    for (name, kind) in PRAGMAS {
+        if let Pragma::Session(value) = kind {
+            text.push_str(&format!("PRAGMA {name} = {value}; "));
         }
-        text
-    });
-    &TEXT
+    }
+    text
 }
 
 std::thread_local! {
@@ -1747,7 +1747,7 @@ fn clean(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
     // The pragmas first, because `query_only` would refuse the drops. Then
     // triggers: a `temp` trigger can watch a `main` table, so dropping the
     // `temp` tables does not remove it. An index goes with its table.
-    let mut drops = String::from(session_pragmas());
+    let mut drops = session_pragmas();
     {
         let mut objects = connection.prepare_cached(
             "SELECT type, name FROM temp.sqlite_master \

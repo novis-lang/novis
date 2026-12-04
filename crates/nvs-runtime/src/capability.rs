@@ -282,6 +282,7 @@ pub fn refusal(ctx: &Ctx, cap: Cap, scope: Scope<'_>, member: &str) -> Option<St
 ///
 /// Resolved once per process: the data folder is set once, at startup. A folder that does not
 /// exist yet keeps its missing names as written, which is how it is spelled once it is created.
+/// A server resolves them at its start ([`resolve_reserved_folders`]).
 fn reserved_folders() -> &'static [(PathBuf, &'static str)] {
     static FOLDERS: std::sync::OnceLock<Vec<(PathBuf, &'static str)>> = std::sync::OnceLock::new();
     FOLDERS.get_or_init(|| {
@@ -295,6 +296,13 @@ fn reserved_folders() -> &'static [(PathBuf, &'static str)] {
                 .collect()
         })
     })
+}
+
+/// Resolves [`reserved_folders`] now, once the data folder is prepared. `nvs serve` calls it at
+/// its start, so the first request or job that names a path does not make the list. A list made
+/// on first use would be in the live heap of every rest after that use, and of none before it.
+pub fn resolve_reserved_folders() {
+    let _ = reserved_folders();
 }
 
 /// The refusal of a resolved path `at` under one of [`reserved_folders`], whatever a grant covers.

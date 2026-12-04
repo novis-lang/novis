@@ -254,6 +254,9 @@ pub(crate) fn run(
     // The sockets a systemd socket unit passed, taken first: reading them
     // removes their variables, which must happen before any thread exists.
     let passed = passed_by_systemd();
+    // Made now, before any request or job names a path: a list made on first use is in the
+    // live heap of every rest after that use, and not of the ones before it.
+    nvs_runtime::capability::resolve_reserved_folders();
     if debugger.is_some() {
         crate::config::serve_in_development();
     }
@@ -1139,6 +1142,23 @@ struct Core {
     watched: Option<(nvs_host::CpuId, Arc<nvs_host::Watchdog>)>,
 }
 
+/// Makes the calling thread's channel wait state: std keeps 48 bytes per thread, made at the
+/// thread's first receive that blocks. A core's first compile that waits for its code generation
+/// lanes makes it otherwise, and the resting live heap after that compile is then 48 bytes above
+/// the one before it (`rule:programs/memory-comes-back-to-its-baseline`).
+///
+/// A receive with a sender alive and nothing sent blocks until its timeout, so it makes the
+/// state. **Cost:** one wait of [`CHANNEL_WAIT`] at each serving core's start, on every core at
+/// once, and 48 bytes per core, also on one that never compiles.
+fn make_channel_wait_state() {
+    let (_sender, receiver) = std::sync::mpsc::channel::<()>();
+    let _ = receiver.recv_timeout(CHANNEL_WAIT);
+}
+
+/// How long [`make_channel_wait_state`]'s receive waits. Long enough that the receive reaches
+/// its wait before the deadline passes.
+const CHANNEL_WAIT: std::time::Duration = std::time::Duration::from_millis(1);
+
 /// One core's whole server: its own mount table over the fleet's compiler, one
 /// accept loop per listener, the reactor those loops park on, and the schedule
 /// ticker if this is the worker the roster went to.
@@ -1832,6 +1852,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // above, is made now that they are all spawned, so the first request on
     // this core does not make it.
     sched.reserve_for_serving();
+    make_channel_wait_state();
 
     // **`run_until_idle` is not this loop by itself, and a server is the first
     // caller for which that matters.** It returns as soon as one blocking poll

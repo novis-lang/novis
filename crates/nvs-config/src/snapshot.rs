@@ -643,6 +643,25 @@ impl Published {
         &self.host
     }
 
+    /// Frees every app folder [`folder`](Published::folder) worked out and kept. The long idle of
+    /// `nvs serve` calls it, so the folders of a job or a program that ran once are not kept
+    /// past it (`rule:programs/memory-comes-back-to-its-baseline`). The next call for a path works
+    /// its folder out again, with one `canonical` of the path.
+    ///
+    /// # Panics
+    ///
+    /// As [`folder`](Published::folder).
+    pub fn forget_folders(&self) {
+        let forgotten = std::mem::take(
+            &mut self
+                .resolved
+                .write()
+                .expect("the publish's resolutions are never poisoned")
+                .folders,
+        );
+        drop(forgotten);
+    }
+
     /// Every distinct snapshot this publish has folded so far, the host's among them: what a
     /// process-wide sum over the entries, such as admission's per-request cap, is taken across.
     ///

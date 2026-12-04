@@ -3276,6 +3276,9 @@ impl Compiler {
         if rest.long {
             self.drop_analysis();
             nvs_runtime::long_idle::free_caches();
+            if let Some(process) = crate::reload::installed() {
+                process.forget_folders();
+            }
         }
         let unloaded = self.unload_unused(&mut quiet.used, now, found);
         if rest.long {
