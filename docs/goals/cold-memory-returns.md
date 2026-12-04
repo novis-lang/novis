@@ -79,7 +79,7 @@ checks:
     stage: 8
     name: "ten bursts of walks leave the language server's resting memory without a trend, on Windows"
     run: [bun, nv, lsp-start, --copies, "16", --walk, "100", --rest, --bursts, "10", --max-trend, "1"]
-    timeout: 3600
+    timeout: 9000
   - id: rest-serve
     stage: 8
     name: "ten bursts of reloads and heavy requests leave a development server's resting memory without a trend, on Windows"
@@ -649,28 +649,26 @@ The nightly reds (run 47261883542: `supply chain` for the yanked `pin-project-li
 `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
 next full gate's push. The goal's open items are in the rule's *What is still open*.
 
-Retry session 3 ran `cold_memory`, `zero_growth` and `lsp_zero_growth` at once, five times. Two
-reds showed:
-- "8 of 16 cores rest", and once "10 of 13", in the two short-idle server tests. Two causes
-  (`b26d42a3b2`). `nvs serve` prints `listening on` before its cores take their sockets, so an
-  `idle 1` line came while cores were still starting. `skip_idle` now waits for every serving
-  core to register (`nvs_host::worker::expect_serving_cores`) before it moves the clock. Also,
-  the exporters' watcher on core 0 woke each second as work, as the ticker did. It now spawns
-  with `spawn_polling`.
-- `a_disk_change_grows_nothing` read -1336, -923 or +413. The test's wait took a late publish of
-  the text before, because Windows reports one write as two events. Each wait now takes the
-  publish that matches the text just written (`5ea3519412`).
-- After both, 16 loaded runs were green, with no 357-byte step. `looper check`: `warm-idle`,
-  `pools` and `zero-growth-serve` ran green, and `cold-idle` and `zero-growth-lsp` were kept.
+Retry session 4 fixed the reds of the DONE sweep:
+- `rest-serve` (+1.93 MB) and `rest-serve-linux` (+17.96 MB): the live heap was flat to the byte
+  in both, and the rests swung between two states 15 to 25 MB apart. Runs with
+  `MIMALLOC_PURGE_DELAY=0` removed the swing, and `MIMALLOC_ARENA_PURGE_MULT=0` alone removed
+  most of it. So the cause was purges mimalloc left waiting, not fragmentation.
+  `alloc::return_freed_memory` now collects twice, under one lock (`COLLECT`). Then
+  `rest-serve` read +0.23 MB (rests 92.7 to 95.5 MB) and `rest-serve-linux` read +0.41 MB (69.7
+  to 76.2 MB). Both passed, with 0 live bytes of trend.
+- `rest-lsp` timed out at 3600 s. Ten bursts of 100 walks take about 100 min, so its check's
+  timeout is now 9000 s. It was not run in this session; the DONE sweep runs it.
 
 ### Next
 
-1. Nothing is left for the retry. If the 357 bytes of
-   `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` show again, trace them with a
-   `served.line("blocks 1")` dump after each `live_once_steady`, under `--features
-   nvs-cli/blocks` with `NVS_BLOCKS_DIR` set, beside the other two suites.
-2. `rest-lsp` timed out after 3600 s in the sweep. It runs past the background limit (playbook),
-   so it stays a Backlog run. It is not a retry fix.
+1. If `rest-lsp` fails its trend in the sweep, read its rests. The language server collects on
+   one thread, so the purge race above does not apply there. A rise there with a flat live heap
+   is pages kept by its own heap: run it once with `MIMALLOC_PURGE_DELAY=0` to tell waiting
+   purges from fragmentation, as this session did for the server.
+2. If the 357 bytes of `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` show again,
+   trace them with a `served.line("blocks 1")` dump after each `live_once_steady`, under
+   `--features nvs-cli/blocks` with `NVS_BLOCKS_DIR` set.
 
 The next full gate (after one more goal) pushes the nightly fixes.
 
@@ -709,7 +707,8 @@ that expects the watch thread's first pass one interval after `watch` starts, an
 test that reads the publish's kept folders after a refresh (`a7a1941b33`, `13cb3da2a7`), a
 `nvs-host` test that calls `skip_idle` in a process that set `expect_serving_cores` above the
 cores it registers (it waits its whole bound), and a test that expects the exporters' watcher
-to restart core 0's quiet clock (`b26d42a3b2`).
+to restart core 0's quiet clock (`b26d42a3b2`), and a test that times a thread's
+`return_freed_memory` while other threads collect (the forced collects now run one at a time).
 
 ### Backlog
 
@@ -718,19 +717,10 @@ to restart core 0's quiet clock (`b26d42a3b2`).
   says an idle process wakes twice. Weigh a ticker with no entries waiting on the reload event
   alone.
 
-- `rest-lsp` (d38): not run on a build with `f10a9c9b74` and `ec6249f5df`. Run `bun nv relink
-  --build`, then start `bun nv lsp-start --copies 16 --walk 100 --rest --bursts 10 --max-trend 1`
-  as the playbook's *A probe longer than the 2 h background limit* says. Record its trend in
-  `rule:programs/memory-comes-back-to-its-baseline`, pass or fail.
 - Next item 1 of session 19 (d38), the file-set history steps of the walk test: the first is fixed
   (`ec6249f5df`). If a step shows again with other sets, trace it as `ec6249f5df`'s commit body
   says: a WSL run under `--features blocks`, with a dump before the server starts so tracing is
   armed.
-- Next item 3 of session 19 (d38), mimalloc's swing of about 15 MB at one live heap on Linux, which
-  decides `rest-serve-linux`. Each collecting thread can sum `mi_heap_visit_blocks(own heap,
-  false, ..)`'s committed and used bytes at its collect, to name the thread whose pages stay in the
-  upper state.
-
 - A scheduled run stopped by `[limits] wall_time` writes no log record: under a 500 ms wall time
   the job in `a_scheduled_job_grows_nothing` never ran, and the server's log said nothing about
   it. Find where a fire's stop is reported (`crates/nvs-server/src/schedule.rs`, `answer` and
