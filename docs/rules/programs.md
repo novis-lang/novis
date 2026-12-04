@@ -340,6 +340,18 @@ held to the byte.
   outlier at either end. A burst runs hundreds of operations, so a kilobyte per operation shows as
   megabytes.
 
+**Measured, ten bursts on the 16-copy tree in development mode:**
+
+| Check | Build | Trend of the private bytes | Live heap, burst 1 to 10 |
+|---|---|---|---|
+| `rest-serve`, Windows | `eae717119d` | -8.18 MB | 0 bytes |
+| `rest-serve-linux` | `ce92dc4188` | -12.73 MB | 0 bytes |
+| `rest-lsp`, Windows | not run on a build with `ec6249f5df` | — | — |
+
+On Linux the rests of `rest-serve-linux` were 65.3 MB at round 0, then 90.6, 72.8, 87.0, 87.2, 88.4,
+69.6, 88.7, 74.2, 74.0 and 88.4 MB. mimalloc's resident memory moves between about 65 and 82 MB at one
+live heap, and that swing, not a leak, is what moves those rests.
+
 **The baseline is what the process holds after its first long idle.** A process starts, does its
 first work and reaches its first long idle. Every one-time table, such as the `Core` name table, is in
 the baseline once. After every later long idle the live heap equals the baseline to the byte, whatever

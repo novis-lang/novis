@@ -33,7 +33,7 @@ stages:
     context: [.github/workflows/ci.yml, tools/nv/cmd/deep.ts]
   - id: 8
     title: "every operation grows nothing, and ten bursts leave no trend, on Windows and on Linux"
-    status: open
+    status: done
   - id: 9
     title: "the feature proofs and the website"
     status: open
@@ -140,6 +140,8 @@ kilobytes. What exists to build on:
 4. (d32, 2026-12-03) Stage 7 gets up to three more sessions past its two-session stop. Each
    LeakSanitizer report is fixed at its owner, and only what lives for the process on purpose is
    suppressed. Then `detect_leaks` is turned on in CI.
+5. (d38, 2026-12-04) Stage 8 ends at session 19. The file-set history steps and mimalloc's resting
+   swing on Linux move to ### Backlog. Stages 9 and 10 hold to the two-session stop.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
@@ -578,8 +580,8 @@ process, are this stage's work.
   - [x] The server suite's last 32 bytes, one run in two, on one kind at a time (`dbecff9640`).
   - [x] The language server suite runs once, and each growth it finds is fixed (`4ce781fff3`).
   - [x] Both suites pass twice in a row.
-- [ ] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the baselines and the trends in the rule
-  and the commit body.
+- [x] Run `rest-lsp`, `rest-serve` and `rest-serve-linux`. Put the baselines and the trends in the rule
+  and the commit body. Ended by d38: `rest-lsp` and the rest went to ### Backlog.
   - [x] A burst after the long idle answers: the first request's compile is not charged to the
     request (`63b6ee9aa6`), and the copies tree's jobs compile (`9ced6f6b36`).
   - [x] The resting private bytes of `serve-mem --copies 16` show no trend over four bursts on
@@ -610,8 +612,10 @@ process, are this stage's work.
     (`eae717119d`: trend -8.18 MB, 0 live bytes from burst 1 to 10).
   - [x] Walks of two file sets in turn leave every rest at the first, to the byte
     (`f10a9c9b74`, `walks_of_other_files_leave_the_rest_where_it_was`).
-  - [ ] `rest-lsp` passes, `rest-serve-linux` passes again, and the three runs' baselines and
-    trends are in the rule.
+  - [x] Walks of `src/Helper.nvs` and then `src/Base.nvs` leave every rest at the first
+    (`ec6249f5df`, `walks_of_one_library_file_and_then_another_leave_the_rest_where_it_was`).
+  - [x] The recorded results of `rest-serve` and `rest-serve-linux` are in the rule. `rest-lsp`
+    is in ### Backlog (d38).
 
 ### 9. the feature proofs and the website
 
@@ -631,43 +635,34 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 19. Both zero-growth suites stay green. The nightly reds (run 47261883542:
+Stage 8 is done, ended at session 19 by d38. Stage 9 is next, and stages 9 and 10 hold to the
+two-session stop. Both zero-growth suites stay green. The nightly reds (run 47261883542:
 `supply chain`, `incremental.rs`'s and `walk.rs`'s two `nvs-lsp` tests) are on `9967a08c26`,
 still `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until
 the next full gate's push.
 
-**`rest-serve-linux` passes on `ce92dc4188`** (trend -12.73 MB; rests 65.3 at round 0, then 90.6,
-72.8, 87.0, 87.2, 88.4, 69.6, 88.7, 74.2, 74.0, 88.4 MB; 0 live bytes from burst 1 to 10).
-mimalloc's resident memory alternates between about 65 and 82 MB at one live heap, so that swing
-decides this check.
+The rule `rule:programs/memory-comes-back-to-its-baseline` has the recorded results:
+`rest-serve` on Windows (`eae717119d`: trend -8.18 MB, 0 live bytes from burst 1 to 10) and
+`rest-serve-linux` (`ce92dc4188`: trend -12.73 MB, 0 live bytes). `rest-lsp` was not started:
+`target/release/nvs.exe` was built at 06:21, before `f10a9c9b74` and `ec6249f5df`, and the
+session's `bun nv relink --build` was stopped by the user and then refused. It is in ### Backlog.
 
-**`walks_of_other_files_leave_the_rest_where_it_was` passes and is no longer ignored**
-(`f10a9c9b74`): every rest is 891625 bytes on Windows, from the first. The 32 bytes were the
-test's own list of rests. The 512 were the index's `reads` of `src/Part.nvs`, opened once as its
-own entry: `SymbolIndex::return_owned_files` now gives a closed library's files back to the first
-program that reads it, at the long idle. Found with a WSL run of the test under `--features
-blocks` (a temporary dump at each rest and an extra rest before round 0, so every compared block
-is traced; blocks `compact` remakes change address, so diff by size and frame, not address).
-
-Two history steps the walk's default sets do not reach, found with other sets in the same test:
-walking `src/Helper.nvs` leaves about 1156 bytes more at every later rest than walking
-`src/Base.nvs` or `src/Part.nvs` (rests 892821 against 891665), and walking `src/Part.nvs` first
-leaves 1336 bytes that only the second long idle frees.
+The first file-set history step was fixed before d38 arrived (`ec6249f5df`):
+`Documents::long_idle` copies the lenders into a new list. A walk grows each list it fills, and
+a shared list that changes is copied at its length. So a walk of `src/Helper.nvs` alone kept
+1336 bytes (Windows) for good, and a later walk of `src/Base.nvs` freed them. Every walk order
+now rests flat from its first rest. The second step (a first walk of `src/Part.nvs`) did not
+show again in a run of Part, Base and Helper in turn.
 
 ### Next
 
-Stage 8, ten bursts leave no trend:
+Stage 9, the feature proofs and the website:
 
-1. The two steps above. Change the walk test's sets to `["src/Helper.nvs"]` and
-   `["src/Base.nvs"]`, compare with a run of `["src/Base.nvs"]` alone, and trace as the state
-   says. `Helper.nvs` is the one file that no class extends and that `Part.nvs` news up.
-2. Rerun `rest-lsp` (as the playbook's *A probe longer than the 2 h background limit* says) and
-   `rest-serve` on Windows.
-3. mimalloc's 15 MB swing at one live heap on Linux, which decides `rest-serve-linux`. Each
-   collecting thread can sum `mi_heap_visit_blocks(own heap, false, ..)`'s committed and used
-   bytes at its collect, to name the thread whose pages stay in the upper state.
-4. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
-   tick stage 8 and go to stage 9.
+1. `docs/examples/tools/editor/nvs-lsp/about.md:1` and
+   `docs/examples/tools/server/nvs-reload/about.md:1`: a quiet process gives memory back, and
+   nothing grows with use. Held to AGENTS.md § *Text an end user reads*.
+2. `website/src/data/changes.json:1`: the three entries § *Standing decisions* § *Website* names.
+3. `bun nv proofs --owed --goal cold-memory-returns` names nothing.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that reads a core's live heap
 around its first request (the scratch and the task tables' room are now made at the core's
@@ -696,9 +691,23 @@ that calls `close_idle` or an `IdleStore` with one argument or expects a pooled 
 survive a 600 s idle skip, a test that times a serving core's start (1 ms more), and a test
 that expects a core to keep its pooled stacks across a 600 s idle skip (`2d2d82206d`), and an
 `nvs-lsp` test that reads which entry owns a library file, or an entry's reads, after a long idle
-(`f10a9c9b74`).
+(`f10a9c9b74`), and an `nvs-lsp` test that reads the lenders' capacity after a long idle
+(`ec6249f5df`).
 
 ### Backlog
+
+- `rest-lsp` (d38): not run on a build with `f10a9c9b74` and `ec6249f5df`. Run `bun nv relink
+  --build`, then start `bun nv lsp-start --copies 16 --walk 100 --rest --bursts 10 --max-trend 1`
+  as the playbook's *A probe longer than the 2 h background limit* says. Record its trend in
+  `rule:programs/memory-comes-back-to-its-baseline`, pass or fail.
+- Next item 1 of session 19 (d38), the file-set history steps of the walk test: the first is fixed
+  (`ec6249f5df`). If a step shows again with other sets, trace it as `ec6249f5df`'s commit body
+  says: a WSL run under `--features blocks`, with a dump before the server starts so tracing is
+  armed.
+- Next item 3 of session 19 (d38), mimalloc's swing of about 15 MB at one live heap on Linux, which
+  decides `rest-serve-linux`. Each collecting thread can sum `mi_heap_visit_blocks(own heap,
+  false, ..)`'s committed and used bytes at its collect, to name the thread whose pages stay in the
+  upper state.
 
 - A scheduled run stopped by `[limits] wall_time` writes no log record: under a 500 ms wall time
   the job in `a_scheduled_job_grows_nothing` never ran, and the server's log said nothing about
