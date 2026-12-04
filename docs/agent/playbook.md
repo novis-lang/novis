@@ -33,10 +33,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   that read the new text and filed the old rows. `#[track_caller]` prints on the queue
   functions also showed that nothing queued a whole entry, which the work counters had
   suggested. See `crates/nvs-lsp/src/parse_cache.rs`, `entry`.
-- **A `blocks` trace on Windows has no symbols.** In `cold-memory-returns`'s sixth retry, every
-  frame of a traced block in an `nvs-lsp` test dump was `<unknown>`. Trace in WSL, where the
-  frames resolve. On Windows, a dump's sizes and thread numbers still name the thread and the
-  blocks. See `crates/nvs-runtime/src/blocks.rs`.
+- **An integration test on Windows has no PDB unless `NVS_TEST_PDB=1` is set.** In
+  `cold-memory-returns`'s sixth and tenth retries, every frame of a traced block in an `nvs-lsp`
+  test dump was `<unknown>`, and `CARGO_PROFILE_DEV_DEBUG` did not help: each `tests/*.rs`
+  program links with `/DEBUG:NONE`. Set `NVS_TEST_PDB=1` for the traced build, and the frames
+  resolve on Windows. See `tools/build/tests_without_pdb.rs`.
 - **A step that a `blocks` build never shows is read with prints, and `wsl.exe` drops a `#`
   argument.** In `cold-memory-returns`'s seventh retry, the Linux disk case failed one run in
   three, and 0 in 58 under `--features blocks`, whose lock moves the timing. A scratch copy of

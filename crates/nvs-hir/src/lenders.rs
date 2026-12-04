@@ -178,13 +178,23 @@ impl Lender {
         reads.dedup();
         let key = canonical_key(path);
         let dir = key.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-        Some(Self {
+        let built = Self {
             entry: key,
             declaring,
             reads,
             dir,
             map: autoload,
-        })
+        };
+        // The lender is kept as its clone, which has no spare room in any list or path. An
+        // editor keeps its lenders in a shared list and clones them when it changes the list
+        // while a job shares it (`Arc::make_mut`). A lender built with spare room then took
+        // fewer bytes after that clone, so the resting heap depended on when a change came.
+        // Cost: one clone per walk, beside a walk's parse and name resolution.
+        #[expect(
+            clippy::redundant_clone,
+            reason = "the clone is the point: it has the layout every later clone has"
+        )]
+        Some(built.clone())
     }
 
     /// The file the program starts from, under `canonical_key`.

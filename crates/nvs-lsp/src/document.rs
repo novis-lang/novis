@@ -592,6 +592,11 @@ impl Documents {
         lenders.retain(|lender| !found.iter().any(|new| new.entry() == lender.entry()));
         lenders.extend(found);
         lenders.sort_by(|a, b| a.entry().cmp(b.entry()));
+        // `make_mut` clones the list when a job shares it, and a clone has no spare room. So
+        // the list keeps none either way, and the resting heap does not depend on whether a job
+        // shared the list at this change. Each lender is built in its clone's layout
+        // (`Lender::walk`). Cost: a move of the list only when it grew past its room.
+        lenders.shrink_to_fit();
     }
 
     /// `textDocument/didChange` with no range, where `text` is the whole
@@ -782,10 +787,12 @@ impl Documents {
     /// folder, as [`open`](Self::open) does.
     pub(crate) fn survey_tree(&mut self, tree: &[(PathBuf, i32)], walked: Option<&Path>) {
         let mut survey = survey_of(self);
-        let lenders = tree
+        let mut lenders: Vec<Lender> = tree
             .iter()
             .filter_map(|(path, _)| Lender::walk(&mut survey, path))
             .collect();
+        // No spare room, the room `resurvey` leaves and the room a clone of the list has.
+        lenders.shrink_to_fit();
         self.kept.get_mut().clear();
         self.raise();
         self.lenders = Arc::new(lenders);
@@ -840,6 +847,11 @@ impl Documents {
         let lenders = Arc::make_mut(&mut self.lenders);
         lenders.extend(found);
         lenders.sort_by(|a, b| a.entry().cmp(b.entry()));
+        // `make_mut` clones the list when a job shares it, and a clone has no spare room. So
+        // the list keeps none either way, and the resting heap does not depend on whether a job
+        // shared the list at this change. Each lender is built in its clone's layout
+        // (`Lender::walk`). Cost: a move of the list only when it grew past its room.
+        lenders.shrink_to_fit();
     }
 
     /// The program `path` borrows its `autoload` map from, as
@@ -2197,6 +2209,38 @@ mod tests {
             declared.contains(&"Unsaved") && !declared.contains(&"Saved"),
             "name resolution collected the declarations on disk rather than the \
              buffer's: {declared:?}"
+        );
+    }
+
+    /// A resurvey while a job shares the lenders clones the list. The heap after it is the heap
+    /// after a resurvey nobody shared, so what stays at rest does not depend on when a change came.
+    #[test]
+    fn a_resurvey_while_a_job_shares_the_lenders_holds_the_same_bytes() {
+        let dir = TempDir::new("lender-layout");
+        fs::create_dir_all(dir.path.join("public")).expect("make public/");
+        fs::create_dir_all(dir.path.join("src")).expect("make src/");
+        let boot = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true});\n\nuse Shop\\Item;\n\nnew Item();\n";
+        dir.write("public/a.nvs", boot);
+        dir.write("public/b.nvs", boot);
+        dir.write("src/Item.nvs", "<?nvs\nnamespace Shop;\n\nclass Item {}\n");
+        let root = dir.path.to_path_buf();
+        let held = |shared_by_a_job: bool| {
+            let before = nvs_runtime::budget::live_bytes();
+            let mut documents = Documents::new();
+            documents.survey(crate::CheckScope::Workspace, Some(&root));
+            assert_eq!(documents.lenders.len(), 2, "both entries lend a map");
+            let job = shared_by_a_job.then(|| Arc::clone(&documents.lenders));
+            documents.resurvey(&root.join("public/a.nvs"));
+            drop(job);
+            let held = nvs_runtime::budget::live_bytes() - before;
+            drop(documents);
+            held
+        };
+        held(false);
+        assert_eq!(
+            held(true),
+            held(false),
+            "the bytes after a resurvey differ when a job shared the lenders"
         );
     }
 
