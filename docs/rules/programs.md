@@ -334,8 +334,10 @@ held to the byte.
   path does not change.
 - **The system's figure shows no trend.** The resting private memory moves by 4 KiB pages, by the
   allocator's own choice to keep or return them, and by the binary's pages coming and going, so it can
-  show a trend and never a byte. Ten bursts, each followed by the long idle, leave the tenth rest at
-  most 1 MB above the first. A burst runs hundreds of operations, so a kilobyte per operation shows as
+  show a trend and never a byte. Ten bursts, each followed by the long idle, leave the median of the
+  last three rests at most 1 MB above the median of the first three. The rests swing by tens of MB at
+  one live heap, so one rest against another reads the swing, and a median of three drops one
+  outlier at either end. A burst runs hundreds of operations, so a kilobyte per operation shows as
   megabytes.
 
 **The baseline is what the process holds after its first long idle.** A process starts, does its

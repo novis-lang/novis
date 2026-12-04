@@ -42,14 +42,19 @@ export function folderBytes(dir: string): number {
 }
 
 /**
- * The trend of the resting private bytes over bursts 1 to `bursts`, which `--max-trend` bounds: the lowest
- * rest of the last bursts against the lowest of the first, each over up to three bursts. The rests swing by
- * tens of MB at one live heap, as the allocator keeps or returns pages, and a leak lifts the lowest rest they
- * come back to. So a floor against a floor reads a trend, and the last rest against the first reads the swing.
+ * The trend of the resting private bytes over bursts 1 to `bursts`, which `--max-trend` bounds: the median
+ * rest of the last bursts against the median of the first, each over up to three bursts. The rests swing by
+ * tens of MB at one live heap, as the allocator keeps or returns pages, and a leak lifts every rest. The last
+ * rest against the first reads the swing, and the lowest against the lowest read one low rest among the first
+ * as the baseline (97.1 MB under rests of about 115 MB on Windows). The median of three drops one outlier at
+ * either end.
  */
 export function restTrend(rests: Map<number, { priv: number }>, bursts: number): { mb: number; label: string } {
   const span = Math.max(1, Math.min(3, Math.floor(bursts / 2)));
-  const floor = (from: number) => Math.min(...Array.from({ length: span }, (_, i) => rests.get(from + i)!.priv));
-  const mb = (floor(bursts - span + 1) - floor(1)) / 1048576;
-  return { mb, label: `the lowest rest of bursts ${bursts - span + 1}-${bursts} against the lowest of bursts 1-${span}` };
+  const median = (from: number) => {
+    const sorted = Array.from({ length: span }, (_, i) => rests.get(from + i)!.priv).sort((a, b) => a - b);
+    return span % 2 === 1 ? sorted[(span - 1) / 2] : (sorted[span / 2 - 1] + sorted[span / 2]) / 2;
+  };
+  const mb = (median(bursts - span + 1) - median(1)) / 1048576;
+  return { mb, label: `the median rest of bursts ${bursts - span + 1}-${bursts} against the median of bursts 1-${span}` };
 }

@@ -385,14 +385,15 @@ kilobytes. What exists to build on:
   registrations map is the first, with `REGISTRATION_CAPACITY` (64, about 3.2 KB per core), as
   `PENDING_CAPACITY` is for the wake list. A table that starts empty and grows at a new peak makes
   the request that crosses the peak pay for the growth, and keeps the larger table.
-- **`--max-trend` reads the lowest late rest against the lowest early one** (d37). `restTrend`
-  in `tools/nv/lib/memory.ts` compares the lowest private bytes of the last three rests with the
-  lowest of the first three, after burst 1. At one live heap the rests swung by up to 64 MB:
-  67.8 to 132.4 MB on Linux, 90.0 to 161.4 MB on Windows. That is pages the allocator keeps or
-  returns, and a leak lifts the lowest rest they come back to. The last rest against the first
+- **`--max-trend` reads the median late rest against the median early one** (d37, changed in
+  session 14). `restTrend` in `tools/nv/lib/memory.ts` compares the median private bytes of the
+  last three rests with the median of the first three, after burst 1. At one live heap the rests
+  swung by up to 64 MB: 67.8 to 132.4 MB on Linux, 90.0 to 161.4 MB on Windows. That is pages
+  the allocator keeps or returns, and a leak lifts every rest. The last rest against the first
   read the swing: `rest-serve-linux` read +48.5 MB at a burst-10 spike, with nothing live behind
-  it. The live heap's trend is printed in bytes beside it. Fallback: a least-squares slope over
-  the ten rests.
+  it. The lowest against the lowest (d37's first form) read one low rest, 97.1 MB, as the
+  baseline. A median of three drops one outlier at either end. The live heap's trend is printed
+  in bytes beside it. Fallback: a least-squares slope over the ten rests.
 - **A serving core makes its first-request state at its start** (d37, d33's fallback taken for
   the probes). On the 16-copy tree, a core that served its first request after the first long
   idle raised the resting live heap by 9266 bytes on Linux and about 10133 on Windows, and its
@@ -580,7 +581,8 @@ process, are this stage's work.
   - [x] The same on Linux, with the `resident: mimalloc` line back at each rest (d37: rests
     65.3, 73.8, 83.7, 68.2 MB, live 3.0 MB at each).
   - [x] `rest-lsp` prints its rest line on a small run.
-  - [x] `--max-trend` reads the lowest late rest against the lowest early one (`ebb9986031`).
+  - [x] `--max-trend` reads the median late rest against the median early one (`ebb9986031`,
+    then medians in session 14).
   - [x] `rest-serve-linux` passes (d37, trend -6.43 MB).
   - [x] A serving core makes its read scratch at its start (`1e5f262c43`).
   - [x] A serving core makes the rest of its first-request state at its start, and its tables

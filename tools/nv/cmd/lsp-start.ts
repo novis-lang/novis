@@ -13,8 +13,8 @@
 //                                              method's latency percentiles and work counts
 //     ... --walk <w> --bursts <b> --rest       walk <w> files <b> times, and sample the server at rest
 //                                              after each burst
-//     ... --rest --bursts <b> --max-trend <MB> exit 1 when the lowest late rest is that far above the
-//                                              lowest early one
+//     ... --rest --bursts <b> --max-trend <MB> exit 1 when the median late rest is that far above the
+//                                              median early one
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -112,8 +112,8 @@
 // idle and its long idle (`LONG_IDLE` in `nvs_lsp::server`). It prints the private bytes and the live heap
 // once the server logs that the long idle dropped its analysis state (`LONG_IDLE` in
 // `nvs_lsp::counting`), and each one's change since the rest after the first burst. `rule:programs/memory-comes-back-to-its-baseline` says
-// what a process frees at each idle. `--max-trend <MB>` exits 1 when the lowest private bytes of the last
-// three rests are more than <MB> above the lowest of the first three (`restTrend`). That is the trend of the resting memory: a burst runs hundreds of
+// what a process frees at each idle. `--max-trend <MB>` exits 1 when the median private bytes of the last
+// three rests are more than <MB> above the median of the first three (`restTrend`). That is the trend of the resting memory: a burst runs hundreds of
 // requests, so a kilobyte kept per request shows as megabytes after ten bursts.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";

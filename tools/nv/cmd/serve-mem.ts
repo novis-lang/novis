@@ -15,7 +15,7 @@
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--rest]                   sample the server at rest after every burst, live heap included
-//                      [--max-trend <MB>]         exit 1 when the lowest late rest is that far above the lowest early one
+//                      [--max-trend <MB>]         exit 1 when the median late rest is that far above the median early one
 //                      [--blocks <sizes>]         dump every live block at each rest and print what each rest added;
 //                                                 the sizes (comma-separated, 0 for none) also keep a backtrace
 //                      [--deploys <n>]            n deploys of a new version into eight files, under load
@@ -89,8 +89,8 @@
 // until the reply's `compiling` is 0, and is taken again, up to three times, while a unit is mapped or
 // a compile runs. It prints the live heap and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
-// says what a process frees at rest. `--max-trend <MB>` exits 1 when the lowest private bytes of the last
-// three rests are more than <MB> above the lowest of the first three (`restTrend`). A burst runs many reloads and requests, so a kilobyte kept
+// says what a process frees at rest. `--max-trend <MB>` exits 1 when the median private bytes of the last
+// three rests are more than <MB> above the median of the first three (`restTrend`). A burst runs many reloads and requests, so a kilobyte kept
 // per operation shows as megabytes after ten bursts.
 //
 // `--blocks <sizes>` finds the blocks behind a live-heap step. It builds the binary with `nvs-cli`'s
