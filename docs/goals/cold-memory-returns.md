@@ -640,17 +640,17 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The DONE sweep after retry session 6 was red in the same three checks.
-The nightly reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`,
-`b366c0bc31`, `ac287f70b1`) wait for the next full gate's push. Retry session 7 landed
-`831c95218b`:
-- `zero-growth-lsp`: a kept analysis's map held the parse cache's texts, so a replaced text
-  stayed; `keep_pins` drops them, and a worker's text read before a later `forget_text` is not
-  filed. Windows passed 5 runs in 5. On Linux the disk case fails one run in three: the rests
-  after runs 2 to 3 are 286 or 518 bytes above the flat rests of runs 4 to 10, so it is a
-  late warm-up. The 518 adds a kept 96-byte key and 136-byte renamed `Helper` text. A
-  `blocks` build never fails (0 in 58), nor does a `workspace/symbol` call at each rest, nor
-  is it `KEYS`.
+Every stage is done. The DONE sweep after retry session 7 was red in the same three checks
+(its `zero-growth-lsp` log is from 16:13, before `831c95218b`; Windows passes 4 of 4 on the
+head). The nightly reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`,
+`b366c0bc31`, `ac287f70b1`) wait for the next full gate's push. Retry session 8 landed
+`903422aec5`:
+- `zero-growth-lsp`, Linux disk case. Linux reports one write as two or three events, so a
+  late mark often comes after the server's last load of `Helper.nvs`. Fixed: a worker's text
+  of a marked file was filed or not by timing (a 232-byte flip). Left: 4 fails in 15. The
+  rest after run 2 is 285 bytes above runs 3 to 10. Each failing process's index counted
+  `checked=18 read=17` after run 2 (16 and 15 when passing): a late mark queued whole entries
+  (`crates/nvs-lsp/src/index.rs:1383`, `:1432`), not a part. The interner never rebuilt.
 - `rest-lsp`: +8.41 MB. Rests rose 575 to 586 MB over four bursts, then about 0.3 MB a burst,
   with the live heap flat near 83 MB. The `MIMALLOC_PURGE_DELAY=0` run of session 5 died at
   walk 0 when its session ended, so it named nothing.
@@ -662,17 +662,18 @@ Dump totals differ between processes by scratch path lengths, so compare one pro
 
 ### Next
 
-1. Name the Linux disk case's 286-byte hold and the kept text beside it. The `blocks`
-   feature hides it, so print state, not blocks: a scratch copy of the test in the WSL copy of
-   the tree (`/var/tmp/nvs-target-wsl-src/mnt-e-mwl`, which `bun nv linux-test` overwrites at
-   its next sync) that prints each message per run and the reading at every rest showed the
-   step. Next, print the server's `ParseCache` text count and keys at each settle
-   (`crates/nvs-lsp/src/parse_cache.rs`, `file` and `forget_text`) under a scratch
-   `eprintln!`, and compare a failing process's runs 2 to 4 with a passing one's. Check how a
-   text read during a truncate gets its stamp (`Stamp::of` is read before the text).
-2. Run `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, started outside the call's process tree (the
-   playbook's `Invoke-CimMethod` bullet). Flat rests name waiting purges. A rise there too names
-   pages pinned by live blocks.
+1. Name the Linux disk case's 285-byte hold. Print, at each settle and each `revalidate`,
+   which arm queued each entry (part or whole) and the lengths and capacities of the index's
+   per-entry maps (`SymbolIndex` in `crates/nvs-lsp/src/index.rs`: `rows_before`, `marked`,
+   `programs`, each entry's reads), and compare a failing process's runs 2 and 3 with a
+   passing one's. `.agent-tmp/scratch-dbg.patch` has this session's prints (parse cache,
+   graph, test); `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing --
+   --nocapture` in a loop finds a failure in about five runs. Prints in `Graph::check` hid it
+   (12 in 12 passed). Then make what a whole re-index keeps equal to what a part keeps.
+2. Read `.agent-tmp/rest-lsp-purge0.txt`: `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, started
+   in session 8 outside the call's process tree on the 18:08 release binary, about 2 h long.
+   Flat rests name waiting purges. A rise there too names pages pinned by live blocks. Delete
+   the file once read.
 3. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
    blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
    at the long idle means less spread.
@@ -719,7 +720,8 @@ to restart core 0's quiet clock (`b26d42a3b2`), and a test that times a thread's
 test that expects the pins a job shared to stay shared across two indexing runs
 (`267b2707f6`), and an `nvs-lsp` test that loads through a kept analysis's map and expects
 it to take a kept text, or that expects a worker's text read before a change to be filed
-(`831c95218b`).
+(`831c95218b`), and one that expects a worker's text of a marked file to be filed
+(`903422aec5`).
 
 ### Backlog
 

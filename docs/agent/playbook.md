@@ -37,6 +37,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   the test printing each message and the reading at every rest showed the step at once. Pass
   trace ids to a script under `wsl.exe` without the `#`, which the joined command line reads as
   a comment. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`.
+- **A flaky rest is read by comparing the work counters of a failing and a passing process.**
+  In `cold-memory-returns`'s eighth retry, the prints of every message were the same in both,
+  but the index's `window/logMessage` counts after run 2 differed (`checked=18` against 16),
+  which named a whole re-index at once. Prints on a hot path, such as each check, hid the
+  failure (12 passes in 12). See `crates/nvs-lsp/src/index.rs`, `revalidate`.
 - **Resting private memory that jumps between two states at one live heap is mimalloc's waiting
   purges.** In `cold-memory-returns`'s fourth retry, `rest-serve` rests jumped by 15 to 25 MB with
   the live heap flat to the byte. One run with `MIMALLOC_PURGE_DELAY=0` in the environment removed
