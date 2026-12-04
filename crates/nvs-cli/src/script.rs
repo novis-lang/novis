@@ -599,6 +599,20 @@ pub(crate) fn compiles_in_flight() -> u64 {
     COMPILES_IN_FLIGHT.load(Ordering::Relaxed)
 }
 
+/// How many passes of [`watch`]'s thread freed state and then collected
+/// every heap, the long idle's or an unload's.
+static IDLE_PASSES: AtomicU64 = AtomicU64::new(0);
+
+/// How many passes of [`watch`]'s thread freed state and ended their last
+/// collect. A probe reads it before it moves the idle clock and waits until it
+/// moves, so it reads the process's memory after the long idle's collects and
+/// not between them. Measured on Windows with `bun nv serve-mem --copies 16`,
+/// a rest read during the pass was up to 180 MB above the others, and one held
+/// the 24 MB graph the pass had not freed yet.
+pub(crate) fn idle_passes() -> u64 {
+    IDLE_PASSES.load(Ordering::SeqCst)
+}
+
 /// One compile in flight, as the two things a caller waiting on it needs: a
 /// flag it can read and a signal it can sleep on.
 ///
@@ -3148,6 +3162,7 @@ fn start(
                     // After the watch set is read again, so the blocks that read frees do not
                     // stay cached, each one keeping a page the freed state emptied.
                     nvs_runtime::budget::return_freed_memory();
+                    IDLE_PASSES.fetch_add(1, Ordering::SeqCst);
                 } else {
                     // Other threads free memory after a compile's own collect, and
                     // nothing else gives it back while the server is quiet.

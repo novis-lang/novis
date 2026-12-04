@@ -47,10 +47,11 @@
 //! Only the serving account reaches the endpoint, so nothing a request sends arms a capture.
 //!
 //! **A `heap 1\n` line reads the live heap** (`rule:programs/memory-comes-back-to-its-baseline`).
-//! The reply is `{"live":N,"code":C,"units":U,"compiling":K}`: the bytes the whole process has
-//! allocated and not freed, exact to the byte, then the bytes of code its mapped units have, how
-//! many units those are, and how many compiles run now ([`heap`]). The zero-growth tests compare
-//! two readings of a server at rest.
+//! The reply is `{"live":N,"code":C,"units":U,"compiling":K,"rests":R}`: the bytes the whole
+//! process has allocated and not freed, exact to the byte, then the bytes of code its mapped units
+//! have, how many units those are, how many compiles run now, and how many passes of the compile
+//! check freed state and ended their last collect ([`heap`]). The zero-growth tests compare two
+//! readings of a server at rest.
 //!
 //! **An `idle 1 <seconds>\n` line moves the idle clock** (`rule:programs/memory-comes-back-to-its-baseline`).
 //! It moves the process's idle clock forward by that many seconds and wakes every core, so a
@@ -394,22 +395,26 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
     None
 }
 
-/// The reply to a `heap 1` line: `{"live":N,"code":C,"units":U,"compiling":K}`, with `N` the bytes
-/// the whole process has allocated and not freed ([`nvs_runtime::budget::process_live_bytes`]),
-/// `C` the bytes of code the `U` compiled units still mapped have, which are outside that heap
-/// ([`nvs_codegen::mapped_jit_bytes`]), and `K` the compiles running now. A reading with `K` above
-/// zero includes a compile's memory, such as a scheduled job's program compiled as the job fires.
+/// The reply to a `heap 1` line: `{"live":N,"code":C,"units":U,"compiling":K,"rests":R}`, with `N`
+/// the bytes the whole process has allocated and not freed
+/// ([`nvs_runtime::budget::process_live_bytes`]), `C` the bytes of code the `U` compiled units
+/// still mapped have, which are outside that heap ([`nvs_codegen::mapped_jit_bytes`]), `K` the
+/// compiles running now, and `R` the compile check's passes that freed state and ended their last
+/// collect (`crate::script::idle_passes`). A reading with `K` above zero includes a compile's
+/// memory, such as a scheduled job's program compiled as the job fires. A reader that moved the
+/// idle clock waits until `R` moves before it reads the process's memory.
 ///
 /// The reading is taken while this answer runs, so it includes this connection's own buffers and
 /// its deadline thread. Those are the same size at every reading, so two readings of a process at
 /// rest differ by exactly what the process gained or freed in between.
 fn heap() -> String {
     format!(
-        "{{\"live\":{},\"code\":{},\"units\":{},\"compiling\":{}}}\n",
+        "{{\"live\":{},\"code\":{},\"units\":{},\"compiling\":{},\"rests\":{}}}\n",
         nvs_runtime::budget::process_live_bytes(),
         nvs_codegen::mapped_jit_bytes(),
         nvs_codegen::mapped_jit_units(),
-        crate::script::compiles_in_flight()
+        crate::script::compiles_in_flight(),
+        crate::script::idle_passes()
     )
 }
 

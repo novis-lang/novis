@@ -84,8 +84,12 @@
 //
 // `--rest` samples the burst phase after every burst, not every fifth. After the quiet sample it moves
 // the server's idle clock past the long idle (its reload endpoint's `idle 1 600` line), so every core
-// rests and the compile check drops its analysis state and unloads every program nobody used. Then it reads the live heap on the endpoint (its `heap 1` line) until two readings 700 ms apart
-// are equal. A scheduled job that fires during the rest compiles its program, so the rest first waits
+// rests and the compile check drops its analysis state and unloads every program nobody used. It waits
+// until the reply's `rests` count moves, which the check does once its pass ended its last collect, so a
+// rest is never read between the collects. Then it reads the live heap on the endpoint (its `heap 1` line)
+// until two readings 700 ms apart are equal. A rest line that says "no long-idle pass seen" was read
+// without that wait. On Windows it also prints where the committed private bytes are: mimalloc's
+// arenas, the thread stacks, or elsewhere. A scheduled job that fires during the rest compiles its program, so the rest first waits
 // until the reply's `compiling` is 0, and is taken again, up to three times, while a unit is mapped or
 // a compile runs. It prints the live heap and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
@@ -301,6 +305,26 @@ async function noCompile(data: string): Promise<void> {
     if (compiling === undefined || compiling === "0") return;
     await Bun.sleep(HEAP_STEADY_MS);
   }
+}
+
+/** How many passes of the server's compile check freed state and ended their last collect, from `heap 1`. `NaN` when the reply has no count. */
+async function idlePasses(data: string): Promise<number> {
+  return Number(/"rests":(\d+)/.exec(await endpointLine(data, "heap 1"))?.[1] ?? NaN);
+}
+
+/**
+ * Waits until the compile check ended a pass after `before`, for at most `HEAP_BOUND_MS`, so the rest is read
+ * after the long idle freed its state and every thread collected, and not between the collects. Returns
+ * whether it ended one.
+ */
+async function idlePassEnded(data: string, before: number): Promise<boolean> {
+  if (Number.isNaN(before)) return false;
+  const until = performance.now() + HEAP_BOUND_MS;
+  while (performance.now() < until) {
+    if ((await idlePasses(data)) > before) return true;
+    await Bun.sleep(HEAP_STEADY_MS);
+  }
+  return false;
 }
 
 /** How many times a rest moves the idle clock before it reads the server with a unit still mapped. */
@@ -735,6 +759,65 @@ function largeMappings(pid: number): { count: number; bytes: number } {
   return { count: NaN, bytes: NaN };
 }
 
+/**
+ * Splits the committed private memory of a Windows process by `VirtualQueryEx`: what lies in reservations
+ * of `LARGE` bytes or more (mimalloc's arenas), in reservations with a guard page (thread stacks), and in
+ * every other reservation. Prints `large stacks other`, each in bytes, and how many stacks.
+ */
+const WINDOWS_COMMITTED = `
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class NvCommitted {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct Mbi { public IntPtr Base; public IntPtr AllocBase; public uint AllocProtect; public ushort Partition; public IntPtr Size; public uint State; public uint Protect; public uint Type; }
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll")] static extern IntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out Mbi m, IntPtr len);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public static string Split(int pid, long min) {
+    IntPtr h = OpenProcess(0x0400, false, pid);
+    if (h == IntPtr.Zero) return "? ? ? ?";
+    var reserved = new Dictionary<long, long>();
+    var committed = new Dictionary<long, long>();
+    var guarded = new HashSet<long>();
+    long addr = 0;
+    Mbi m;
+    while (VirtualQueryEx(h, new IntPtr(addr), out m, new IntPtr(Marshal.SizeOf(typeof(Mbi)))) != IntPtr.Zero) {
+      long size = m.Size.ToInt64();
+      if (size <= 0) break;
+      if (m.State != 0x10000 && m.Type == 0x20000) {
+        long b = m.AllocBase.ToInt64();
+        long r; reserved.TryGetValue(b, out r); reserved[b] = r + size;
+        if (m.State == 0x1000) {
+          long c; committed.TryGetValue(b, out c); committed[b] = c + size;
+          if ((m.Protect & 0x100) != 0) guarded.Add(b);
+        }
+      }
+      addr = m.Base.ToInt64() + size;
+    }
+    CloseHandle(h);
+    long large = 0, stacks = 0, other = 0, n = 0;
+    foreach (var e in committed) {
+      if (reserved[e.Key] >= min) large += e.Value;
+      else if (guarded.Contains(e.Key)) { stacks += e.Value; n++; }
+      else other += e.Value;
+    }
+    return large + " " + stacks + " " + other + " " + n;
+  }
+}
+'@
+[NvCommitted]::Split(PID, ${LARGE})`;
+
+/** On Windows, the committed private memory in mimalloc's arenas, in thread stacks and elsewhere, as one line. "" elsewhere. */
+function committedSplit(pid: number): string {
+  if (process.platform !== "win32") return "";
+  const script = WINDOWS_COMMITTED.replace("PID", String(pid));
+  const r = spawnSync("powershell.exe", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+  const [large, stacks, other, n] = r.stdout.trim().split(/\s+/).map(Number);
+  return `committed: ${mb(large ?? NaN)} MB in large reservations, ${mb(stacks ?? NaN)} MB in ${n} stacks, ${mb(other ?? NaN)} MB elsewhere`;
+}
+
 const mb = (b: number) => (Number.isNaN(b) ? "?" : (b / 1048576).toFixed(1));
 
 class Server {
@@ -946,9 +1029,12 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       // compile to end and is taken again until no unit is mapped, and the reading is not of a fire.
       let resting = "";
       let live = NaN;
+      let passed = false;
       for (let tries = 0; tries < REST_TRIES; tries++) {
         await noCompile(join(dir, ".data"));
+        const before = await idlePasses(join(dir, ".data"));
         resting = await longIdle(join(dir, ".data"));
+        passed = await idlePassEnded(join(dir, ".data"), before);
         live = await restingHeap(join(dir, ".data"));
         const after = await liveCode(join(dir, ".data"));
         if (after.units === "0" && after.compiling === "0") break;
@@ -958,7 +1044,10 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       rests.set(round, { priv, live });
       const since = round >= 1 ? `, ${mb(priv - first.priv)} MB and ${live - first.live} live bytes since burst 1` : "";
       const code = await liveCode(join(dir, ".data"));
-      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live, ${mb(code.code)} MB code in ${code.units} units${since}; ${resting} cores rest`);
+      console.log(`       at rest: ${mb(priv)} MB private, ${mb(live)} MB live, ${mb(code.code)} MB code in ${code.units} units${since}; ${resting} cores rest${passed ? "" : ", no long-idle pass seen"}`);
+      // Where the resting private bytes are, so a trend can be traced to the heap, the stacks or neither.
+      const split = process.platform === "linux" ? `resident: ${residentByKind(pid)}` : committedSplit(pid);
+      if (split !== "") console.log(`       ${split}`);
       if (a.blocks !== "") {
         const reply = await endpointLine(join(dir, ".data"), "blocks 1");
         const path = /"path":"((?:[^"\\]|\\.)*)"/.exec(reply)?.[1];
