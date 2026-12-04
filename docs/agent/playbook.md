@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A live-heap step at rest on a large probe is often a core's first request, not a leak.** In
+  `cold-memory-returns` stage 8, `rest-serve` stepped by about 10133 bytes at five bursts, each a
+  core that served its first request late, and the step stopped once every core had served. Print
+  the rest's live change in bytes and look for equal steps before you hunt per operation. Also,
+  `rest-lsp` runs about 15 min per burst on the 16-copy tree, so ten bursts pass the 2 h
+  background limit. See `tools/nv/cmd/serve-mem.ts`.
 - **A request that takes many seconds after an unload is often a whole lowering, not a wait.**
   In `cold-memory-returns` stage 8, every `serve-mem` burst after the long idle took 18-30 s.
   The `program loaded` record named `checked 1, lowered 1281`: the front end read the store, and
