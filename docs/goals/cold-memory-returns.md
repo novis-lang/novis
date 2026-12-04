@@ -643,18 +643,26 @@ process, are this stage's work.
 Every stage is done. The sweep's three red logs (`zero-growth-lsp`, `rest-lsp`,
 `rest-serve-linux`) predate `6fae79551b`. The nightly reds are on the pushed head `9967a08c26`
 (checked: the run's head), and their fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for
-the next full gate's push. Retry session 10 landed `a9787bd47b`:
-- `zero-growth-lsp`, Windows disk case (2 fails in 6, tenth rest 413 to 1336 bytes *below* the
-  second): fixed. A change of the lenders through `Arc::make_mut` while a job shared the list
-  cloned every lender tight, and the loose originals went for good. `Lender::walk` returns its
-  clone, and each change shrinks the list. Windows 10 of 10; Linux 14 of 15, one whole-suite
-  run read +422 bytes on the disk case. Pinned by
-  `a_resurvey_while_a_job_shares_the_lenders_holds_the_same_bytes`.
-- `rest-lsp`, not run again: with `MIMALLOC_PURGE_DELAY=0`, 2 bursts rested at 225.7 then
-  253.3 MB private, live heap +368771 bytes; a default run rests near 575 MB.
-- `rest-serve-linux`, not run again: +2.71 MB (rests 69.5 to 72.9 MB), 0 live bytes of trend.
+the next full gate's push. The `zero-growth-lsp` log (16:13, -1336 bytes on the Windows disk
+case) predates its fix `a9787bd47b`; Linux read +422 bytes once in 15 after it.
 
-Dump totals differ between processes by scratch path lengths, so compare one process.
+Retry session 11 measured `rest-lsp` on the head's release binary (`relink --build`), with
+`bun nv lsp-start --copies 16 --walk 50 --rest --bursts 4`, and changed no code:
+
+| run | private MB at rests 1-4 | live bytes since rest 1 |
+|---|---|---|
+| `MIMALLOC_PURGE_DELAY=0` | 475.1, 466.0, 468.8, 465.7 | +1107990, -132047, +757468 |
+| default, next process | 305.9, 313.5, 320.2, 337.8 | +1499106, +602673, +1824945 |
+
+- **The live heap at the long idle is not a function of the tree on the large tree.** It moves
+  by up to 1.8 MB between rests of one process, both up and down, under either purge setting.
+  The 10-burst sweep log read -952367 to +126485. The rule's "baseline to the byte" fails
+  there, and the small trees of `cold_memory` and `lsp_zero_growth` do not show it.
+- The delay-0 run has no private trend; the default run rises 32 MB in 3 bursts. The second
+  process started from the first one's store (index settled in 1.2 s, not 7.9 s), and its live
+  heap is 8 MB lower, so the two runs' levels are not comparable. Compare one process.
+- Item 3's choice waits: a private trend is judged once the live heap returns to one figure.
+- `rest-serve-linux`, not run again: +2.71 MB (rests 69.5 to 72.9 MB), 0 live bytes of trend.
 
 ### Next
 
@@ -663,13 +671,19 @@ Dump totals differ between processes by scratch path lengths, so compare one pro
    fails, with the reading printed at every rest. If the step is a rest read too early, the
    tenth rest is lower at once after it; if it stays, trace its sizes under `--features
    nvs-lsp/blocks` as the playbook says. Then run `looper check --name rest-lsp` on the head.
-2. Name the `rest-lsp` live-heap rise from burst 1 to burst 2 (+368771 bytes, with
-   `MIMALLOC_PURGE_DELAY=0` in `bun nv lsp-start`'s environment). Run 3 bursts and see whether
-   the live heap rises again after burst 2. A rise that stops is warm-up the baseline should
-   take. One that goes on is a leak: dump `blocks 1` in WSL at each rest and compare.
-3. If the live heap is flat after burst 2, decide whether `lsp-start --rest` sets
-   `MIMALLOC_PURGE_DELAY=0` for the probe, or the server purges at the long idle
-   (`return_freed_memory` with a forced purge). Weigh it as the d37 trend decision did.
+2. Name what moves the language server's resting live heap by up to 1.8 MB between rests of
+   one process on `--copies 16` (State's table). Run `lsp-start --linux --copies 16 --walk 20
+   --rest --bursts 3` with a `blocks 1` dump at each rest, and diff the dumps' sizes by site
+   within that process. Suspects: what a walk leaves in the index, the parse cache or the
+   store's in-memory state that depends on which files it opened last. Pin the owner with a
+   test at two small sizes, as the suite's other owners are pinned.
+3. Once the live heap returns to one figure, run `looper check --name rest-lsp`. If the
+   private bytes still trend, weigh the IO threads. `mi_collect(true)` purges only the
+   calling thread's segments, the abandoned ones and the arenas (mimalloc 2.3.2, `heap.c`
+   `mi_heap_collect_ex`), so a live thread that never collects keeps its scheduled purges:
+   `lsp-server` 0.10's reader, writer and dropper threads (`stdio.rs`). Either `nvs lsp` makes
+   its own stdio threads that collect when they go idle, or the probe sets
+   `MIMALLOC_PURGE_DELAY=0`. The first fixes the product, and is preferred.
 4. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
    blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
    at the long idle means less spread.
