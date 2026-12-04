@@ -162,6 +162,26 @@ pub(crate) fn stop_on_heap_errors() {
 /// the burst that first ran a scheduled job's queries on a blocking thread
 /// left two such arenas 650 KiB more resident, at every rest after it.
 /// Cost: one pass over glibc's arenas, a handful of mappings.
+///
+/// mimalloc gives freed memory back in a purge about 10 ms after the free,
+/// and a thread that waits runs no purge. Two kinds of purge were left
+/// waiting at rest. Measured with `bun nv serve-mem --copies 16 --rest
+/// --bursts 10` on Windows and Linux, the resting private memory swung by
+/// up to 25 MB at one live heap. With mimalloc's purge delay set to 0, every
+/// rest read the same within 4 MB. So this function does two things:
+///
+/// - It collects twice. A forced collect purges each segment before it frees
+///   that segment's empty pages, so the span of a page the pass frees is
+///   only scheduled. The second pass purges what the first one scheduled.
+/// - It holds [`COLLECT`] for the collect. A forced collect purges the freed
+///   segments of every thread, but only one thread purges at a time, and a
+///   forced purge that finds another one running is skipped. Every core
+///   collects at the same moment when it rests, so the segments freed after
+///   the purging thread's scan stayed committed.
+///
+/// Cost: one more pass over the thread's heap, which now has no empty page,
+/// and the collects of resting threads run one after another. Neither is on
+/// a request's path.
 pub(crate) fn return_freed_memory() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     #[expect(
@@ -178,10 +198,21 @@ pub(crate) fn return_freed_memory() {
         reason = "`mi_collect` takes no pointer and reads only mimalloc's own \
                   state, which every thread may collect at any time"
     )]
-    unsafe {
-        libmimalloc_sys::mi_collect(true);
+    {
+        let _one_at_a_time = COLLECT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        unsafe {
+            libmimalloc_sys::mi_collect(true);
+            libmimalloc_sys::mi_collect(true);
+        }
     }
 }
+
+/// Held for each forced collect, so no forced purge finds another one running
+/// and is skipped. [`return_freed_memory`] says why.
+#[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
+static COLLECT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The bytes mimalloc holds from the system for the whole process, freed
 /// pages it keeps included, or `None` on the platform heap.

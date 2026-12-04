@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Resting private memory that jumps between two states at one live heap is mimalloc's waiting
+  purges.** In `cold-memory-returns`'s fourth retry, `rest-serve` rests jumped by 15 to 25 MB with
+  the live heap flat to the byte. One run with `MIMALLOC_PURGE_DELAY=0` in the environment removed
+  the jumps, which named the cause in 11 minutes. Hours of per-thread tracing had not. Try that
+  run before you trace pages. See `crates/nvs-runtime/src/alloc.rs`, `return_freed_memory`.
 - **A live-heap reading that changes once, by a different amount each time, is often a test that
   went on too early.** In `cold-memory-returns`'s third retry, `a_disk_change_grows_nothing` read
   -1336, -923 or +413 bytes. Printing each publish showed the wait took a late publish of the

@@ -333,30 +333,30 @@ held to the byte.
 - **The system's figure shows no trend.** The resting private memory moves by 4 KiB pages, by the
   allocator's own choice to keep or return them, and by the binary's pages coming and going, so it can
   show a trend and never a byte. Ten bursts, each followed by the long idle, leave the median of the
-  last three rests at most 1 MB above the median of the first three. The rests swing by tens of MB at
-  one live heap, so one rest against another reads the swing, and a median of three drops one
+  last three rests at most 1 MB above the median of the first three. A median of three drops one
   outlier at either end. A burst runs hundreds of operations, so a kilobyte per operation shows as
   megabytes.
+- **Every collect at rest purges what it freed.** mimalloc gives freed memory back in a purge about
+  10 ms after the free, and a waiting thread runs none. Purges left waiting made the rests swing
+  between two states 15 to 25 MB apart at one live heap. With mimalloc's purge delay set to 0, the
+  swing was gone. So `alloc::return_freed_memory` collects twice, and holds one lock (`COLLECT`)
+  for its forced collect, because a forced purge that finds another thread purging is skipped. The
+  doc comment there is the home of the reasons.
 
-**Measured, ten bursts on the 16-copy tree in development mode:**
+**Measured, ten bursts on the 16-copy tree in development mode, with the collect above:**
 
-| Check | Build | Trend of the private bytes | Live heap, burst 1 to 10 |
+| Check | Trend of the private bytes | Rests after burst 1 | Live heap, burst 1 to 10 |
 |---|---|---|---|
-| `rest-serve`, Windows | `eae717119d` | -8.18 MB | 0 bytes |
-| `rest-serve-linux` | `ce92dc4188` | -12.73 MB | 0 bytes |
-| `rest-lsp`, Windows | not run on a build with `ec6249f5df` | — | — |
+| `rest-serve`, Windows | +0.23 MB | 92.7 to 95.5 MB | 0 bytes |
+| `rest-serve-linux` | +0.41 MB | 69.7 to 76.2 MB | 0 bytes |
+| `rest-lsp`, Windows | not run with the collect above | — | — |
 
-On Linux the rests of `rest-serve-linux` were 65.3 MB at round 0, then 90.6, 72.8, 87.0, 87.2, 88.4,
-69.6, 88.7, 74.2, 74.0 and 88.4 MB. mimalloc's resident memory moves between about 65 and 82 MB at one
-live heap, and that swing, not a leak, is what moves those rests.
+Before it, the Windows rests read 94 to 121 MB, and the Linux rests 64 to 92 MB.
 
 **What is still open.**
 
-- `rest-lsp` runs about 15 min per burst, past the 2 h limit of a background call, so it is started
-  outside the call's process tree (`tools/nv/cmd/lsp-start.ts`). Its trend goes in the table above,
-  pass or fail.
-- Which thread keeps mimalloc's pages in the upper state on Linux is not named yet. Each collecting
-  thread can sum `mi_heap_visit_blocks` over its own heap at its collect to name it.
+- `rest-lsp` takes about 10 min per burst, so ten bursts take about 100 min. Its check allows 9000 s.
+  Its trend goes in the table above, pass or fail.
 - A walk of one file set after another once left a step in the language server's rest, fixed at
   the lenders (`Documents::long_idle`). If another set shows a step, it is traced under
   `--features blocks` in WSL, with a dump before the server starts.
