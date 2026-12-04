@@ -38,6 +38,13 @@
       "goals": [
         "ignore-case"
       ]
+    },
+    {
+      "title": "Mail that is retried later",
+      "text": "When a mail server says to try again later, `Core\\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.",
+      "goals": [
+        "mail-try-later"
+      ]
     }
   ]
 }

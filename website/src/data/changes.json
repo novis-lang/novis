@@ -219,17 +219,601 @@
     }
   ],
   "unseen": {
+    "Core\\Arr::average": {
+      "hash": "acd6cfdad3221d16",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::chunk": {
+      "hash": "189ef05b89f03614",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::fillKeys": {
+      "hash": "f0a26ba97e820959",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::first": {
+      "hash": "dd5b2b48f66ce074",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::firstKey": {
+      "hash": "dd5b2b48f66ce074",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::flatten": {
+      "hash": "cbbe74958dc46e3c",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::flattenDeep": {
+      "hash": "7e4e2bdbc26cfe0e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::flip": {
+      "hash": "8b5ac960882b06ad",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::fromKeysAndValues": {
+      "hash": "c4cc6e5a3b805b04",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::groupCounts": {
+      "hash": "723f4e33dee7b053",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::last": {
+      "hash": "dd5b2b48f66ce074",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::lastKey": {
+      "hash": "dd5b2b48f66ce074",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::max": {
+      "hash": "329ba46a3ee7539a",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::min": {
+      "hash": "329ba46a3ee7539a",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::product": {
+      "hash": "e25aec64216a780b",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::reverse": {
+      "hash": "d1b4560a4b31b51b",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Arr::sum": {
+      "hash": "052d3f7455a41643",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::dividedBy": {
+      "hash": "6ceab5422e0cc7b5",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::format": {
+      "hash": "06246d0d543b34d5",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::gcd": {
+      "hash": "7751f9762f58a09c",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::lcm": {
+      "hash": "e45d061ee5705578",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::multipliedBy": {
+      "hash": "a9e720b4c28b6ded",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::parse": {
+      "hash": "f9e167b8bd183b1b",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::raisedTo": {
+      "hash": "e53d66b8be22ac4e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::raisedToModulo": {
+      "hash": "9452a31a0dd33782",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::remainder": {
+      "hash": "6ceab5422e0cc7b5",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::sign": {
+      "hash": "0c9e90528588492f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::sqrt": {
+      "hash": "23c700531d41c77d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::toDecimal": {
+      "hash": "605d2a315be7e42d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\BigInt::toString": {
+      "hash": "8add5ca47b76bdf7",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Cli\\Live::set": {
+      "hash": "94adf14c39029ade",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto::generateKey": {
+      "hash": "d1e0d8871048eb01",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto::open": {
+      "hash": "d72e9d2608045337",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto::seal": {
+      "hash": "d51e7c65c85312fb",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto::sign": {
+      "hash": "8269efbd4056b18e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto::verify": {
+      "hash": "c9f7a15632564137",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto\\KeyPair::publicKey": {
+      "hash": "f97c98bcbb3a86ee",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto\\KeyPair::read": {
+      "hash": "8eaddda0064d375f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto\\KeyPair::write": {
+      "hash": "20643db8fb5319da",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto\\PublicKey::kind": {
+      "hash": "fd0dd9b1d7476daa",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto\\PublicKey::read": {
+      "hash": "aeb7f1ec8f9bb7ff",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Crypto\\PublicKey::write": {
+      "hash": "d15bc2500b10eb59",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Connection::close": {
+      "hash": "928c407abd9fef1e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Connection::queryAs": {
+      "hash": "d3b9974568da9ab3",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Schema::applyIncludingRisky": {
+      "hash": "b331b968c3c3986f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Schema::applySafe": {
+      "hash": "c562992707c5256e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Schema::planAgainst": {
+      "hash": "f71464c4bcc56e37",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Transaction::execute": {
+      "hash": "d9792205650b7442",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Transaction::executeMany": {
+      "hash": "424ac300472ccafe",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Db\\Transaction::query": {
+      "hash": "84856c94e66f18ee",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Debug::recordIfArmed": {
+      "hash": "0b900f282771a1e6",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Html::join": {
+      "hash": "d249fb2429fefee7",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Html::parse": {
+      "hash": "4c91616e1cac2e33",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Html::sanitize": {
+      "hash": "817fa2b5b7136d9a",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Event::data": {
+      "hash": "44edb164e2e4b108",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Event::id": {
+      "hash": "61f8dc3e807bd3dc",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Event::name": {
+      "hash": "455adbeb1038b2f8",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Socket::close": {
+      "hash": "258788a7bb234f75",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Socket::protocol": {
+      "hash": "892a8e8a59838482",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Socket::receive": {
+      "hash": "c6b2982b0db767b9",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::chunks": {
+      "hash": "c96e4e6b64943310",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::events": {
+      "hash": "95c3314339bfe3f0",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::header": {
+      "hash": "938b2ca1cf0a722e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::headers": {
+      "hash": "e14c00e12c3c9690",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::lines": {
+      "hash": "52b27f6be290a9fe",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::saveTo": {
+      "hash": "e194dccbc70373f4",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Http\\Stream::status": {
+      "hash": "9248a823d322e0af",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\IO::readText": {
+      "hash": "705cbc7102ce871f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\IO\\File::readLine": {
+      "hash": "05501ca06c6e494f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Json::decode": {
+      "hash": "ae601d8802052d55",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Json::decodeAs": {
+      "hash": "0f72a7a18c674d3b",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Json::decodeEach": {
+      "hash": "c26103a51e899adb",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::accountFlags": {
+      "hash": "32eec90b0cae1b16",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::accountType": {
+      "hash": "667639aa65d3cfa1",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::bool": {
+      "hash": "bfae905056e47e0c",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::bytes": {
+      "hash": "3218490aea24ceb1",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::dn": {
+      "hash": "37fad3048484bf22",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::duration": {
+      "hash": "04c8854448a70d6f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::groupType": {
+      "hash": "667639aa65d3cfa1",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::has": {
+      "hash": "37fad3048484bf22",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::instant": {
+      "hash": "69097c7fb4fc770d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::int": {
+      "hash": "bfae905056e47e0c",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::isDeleted": {
+      "hash": "49b851988b979391",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::sid": {
+      "hash": "69097c7fb4fc770d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::sids": {
+      "hash": "69097c7fb4fc770d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::string": {
+      "hash": "3218490aea24ceb1",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::strings": {
+      "hash": "3218490aea24ceb1",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::toArray": {
+      "hash": "fc59068b5fd678dd",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Ldap\\Entry::uuid": {
+      "hash": "7de0b16c2d61e448",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Log::write": {
+      "hash": "626aaba293d67cdf",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Mail\\Address::of": {
+      "hash": "59a9e33e52017319",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Mail\\Attachment::fromBytes": {
+      "hash": "f18d299a4e5449d7",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Mail\\Attachment::fromFile": {
+      "hash": "21319d2cc2e2d05a",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Os::hostname": {
+      "hash": "ab1501b33d864301",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Os::loadAverage": {
+      "hash": "3e6ffbfd0568595d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Os::pid": {
+      "hash": "ab1501b33d864301",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Os::residentBytes": {
+      "hash": "ab1501b33d864301",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Password::hash": {
+      "hash": "19ac5d7158b0e8b2",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
     "Core\\Process::spawn": {
-      "hash": "c791ba2a16e83c33",
-      "why": "a test now waits for an event before its child writes, and no behaviour moved"
+      "hash": "a4cf6446657e2c88",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
     "Core\\Process\\Handle::readStderr": {
       "hash": "6af55e3650d6d945",
       "why": "a test now waits for an event before its child writes, and no behaviour moved"
     },
     "Core\\Process\\Handle::readStdout": {
-      "hash": "94266ec2c7f2229c",
-      "why": "a test now waits for an event before its child writes, and no behaviour moved"
+      "hash": "6b1b74bbaeff52c4",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Process\\Handle::wait": {
+      "hash": "59957f9be3c4daaa",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\RateLimit::consume": {
+      "hash": "fe846fcf1fa758d8",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\RateLimit::consumeLocally": {
+      "hash": "b465d145537ee01e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\RateLimit\\Decision::isAllowed": {
+      "hash": "2763cd12c3ce227d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\RateLimit\\Decision::limit": {
+      "hash": "2763cd12c3ce227d",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\RateLimit\\Decision::remaining": {
+      "hash": "3c8ec77519e33313",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\RateLimit\\Decision::retryAfter": {
+      "hash": "3c8ec77519e33313",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Reflect::forClass": {
+      "hash": "ac901a84edb4af44",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Reflect::forObject": {
+      "hash": "45b82ba959442589",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Reflect::steps": {
+      "hash": "30c9db91f97dc5b9",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Reflect\\ClassInfo::call": {
+      "hash": "b3d587401068a2cd",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Reflect\\EnumInfo::of": {
+      "hash": "fb7c67d1d19e69fa",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request::cookie": {
+      "hash": "61f6e968d1ae02fd",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request::header": {
+      "hash": "06dc49f94541dbe5",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request::headers": {
+      "hash": "0224533a2dec59fc",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request::mount": {
+      "hash": "61027fd41ce6c169",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request::path": {
+      "hash": "d3c0b73d3cdd22f3",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request\\Mount::captures": {
+      "hash": "4254bcd8ae087803",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Request\\Mount::prefix": {
+      "hash": "4254bcd8ae087803",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Router::urlSigned": {
+      "hash": "501dd611fa558ba8",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Sse::upgrade": {
+      "hash": "3973e0c66f1349cc",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Storage::delete": {
+      "hash": "589a5acce0223672",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Storage::get": {
+      "hash": "2fefc87f81ea0875",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Storage::list": {
+      "hash": "9db3dc8ca29d0238",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Storage::put": {
+      "hash": "e7b408090261ac8c",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Str::trim": {
+      "hash": "eba5dd6983074d69",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Str::trimEnd": {
+      "hash": "26a8be90eb1d9a48",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Str::trimStart": {
+      "hash": "9f12eed9ec718a57",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Task::all": {
+      "hash": "b8a6e70b6b95889e",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Task\\Channel::close": {
+      "hash": "6fcdc598ea5c8b17",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Task\\Channel::send": {
+      "hash": "069c67c3cdab401b",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::answerCli": {
+      "hash": "ab47c95177e1516f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::answerHttp": {
+      "hash": "0163c8dacb095658",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::answerSocket": {
+      "hash": "5c2eb312e3b220c3",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::assertCalled": {
+      "hash": "00afdcc9dc75a1ee",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::assertNeverCalled": {
+      "hash": "00afdcc9dc75a1ee",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::double": {
+      "hash": "e8c6edd9762bfeef",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::partial": {
+      "hash": "5cd5556bcb68ceac",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test::tlsSession": {
+      "hash": "8ca41d0a21ed4f2c",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test\\Response::json": {
+      "hash": "af543b80d5006367",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test\\Response::jsonAs": {
+      "hash": "1368e82a28d1d148",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\WebPush::applicationServerKey": {
+      "hash": "0fa129bf5fdc3f30",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\WebPush::send": {
+      "hash": "bc6a06c997794ea4",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\WebPush\\Sent::isGone": {
+      "hash": "c849c126d808614f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\WebPush\\Sent::status": {
+      "hash": "c849c126d808614f",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\WebPush\\Subscription::endpoint": {
+      "hash": "6a2e2b1c83cdba89",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Xml::parse": {
+      "hash": "049471d2754e6173",
+      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "directive:debug.remote": {
+      "hash": "79acd7e8dc8f435e",
+      "why": "A new test reads the live heap from the endpoint. The setting works as before."
     },
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
       "hash": "1f90996409b01a2d",
