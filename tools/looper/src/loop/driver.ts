@@ -19,9 +19,10 @@
 //    A dropped stream left to rejoin outranks all three. After a `skip-stage`, the next fresh session
 //    takes the open stage after the live one, or the live one when there is none after it. No goal file
 //    changes. A stage takes at most its cap of work sessions: its own `sessions`, or else
-//    `[loop] stage_sessions`, where 0 is no cap. `stageSessions` counts the work and retry sessions under
-//    `sessions/` that ran it. The last one it takes is told so in its prompt, and a work or retry turn on
-//    a stage that took them all holds instead of starting a session.
+//    `[loop] stage_sessions`, where 0 is no cap. `stageSessions` counts the work sessions under
+//    `sessions/` that ran it. The last one it takes is told so in its prompt, and a work turn on a stage
+//    that took them all holds instead of starting a session. A retry of a refused `DONE` and a repair
+//    are not counted and not held: `done_retries` and `repairs_per_goal` bound them.
 // 3. **Open.** The opening is the prompt for the mode (`Driver.prompt`) with the orientation pack behind
 //    it, or, to rejoin a dropped stream, `RESUME_PROMPT` alone. A skipped stage is named in the prompt,
 //    and the pack shows the stage taken as the live one. The pack's project sections run with the
@@ -777,7 +778,7 @@ export class Driver {
     const live = open[0];
     const stage = skip ? (open[1] ?? live) : live;
     let lastOf = 0;
-    if (dropped === null && stage !== undefined && (this.state.mode === "work" || this.state.mode === "retry")) {
+    if (dropped === null && stage !== undefined && this.state.mode === "work") {
       const cap = stage.sessions ?? this.cfg.loop.stage_sessions;
       if (cap > 0) {
         const used = stageSessions(this.dir, slug, stage.id);
@@ -1210,7 +1211,7 @@ export class Driver {
   }
 }
 
-/** How many work and retry sessions under the loop folder `dir`'s `sessions/` ran stage `stage` of `goal`. */
+/** How many work sessions under the loop folder `dir`'s `sessions/` ran stage `stage` of `goal`. */
 export function stageSessions(dir: string, goal: string, stage: number): number {
   const root = join(dir, "sessions");
   if (!existsSync(root)) return 0;
@@ -1222,7 +1223,7 @@ export function stageSessions(dir: string, goal: string, stage: number): number 
     } catch {
       continue;
     }
-    if (r.goal === goal && r.stage === stage && (r.kind === "work" || r.kind === "retry")) n++;
+    if (r.goal === goal && r.stage === stage && r.kind === "work") n++;
   }
   return n;
 }
