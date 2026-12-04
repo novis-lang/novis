@@ -15,7 +15,7 @@ The server compiles only the functions that changed. In development (`[opcache] 
 it checks only the changed files and the files that use them. The other files keep their compiled
 code. A small change is a small reload, also in a large program.
 
-A reload during a compile stops that compile and starts a new one.
+Memory does not grow with the number of reloads.
 
 **Good to know:** when a changed file has an error, the server runs neither the program nor its older
 version. Requests to it fail until you fix the file.

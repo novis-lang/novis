@@ -36,7 +36,7 @@ stages:
     status: done
   - id: 9
     title: "the feature proofs and the website"
-    status: open
+    status: done
     context: [docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/server/nvs-reload/about.md, website/src/data/changes.json]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
@@ -619,10 +619,15 @@ process, are this stage's work.
 
 ### 9. the feature proofs and the website
 
-- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1` and `docs/examples/tools/server/nvs-reload/about.md:1`:
+- [x] `docs/examples/tools/editor/nvs-lsp/about.md:1` and `docs/examples/tools/server/nvs-reload/about.md:1`:
   a quiet process gives memory back, and nothing grows with use.
-- [ ] `website/src/data/changes.json:1`: the three entries of § *Standing decisions*.
-- [ ] `bun nv proofs --owed --goal cold-memory-returns` names nothing.
+  - [x] one sentence in each `about.md`, `nvs-serve`'s included, and the detail in a new `details.md`
+  - [x] the help of `nvs lsp` and `nvs serve` says it too, and every page and help key is stamped
+  - [x] the newcomer review of the six texts and `changes.json`, every finding fixed and stamped
+- [x] `website/src/data/changes.json:1`: the three entries of § *Standing decisions*.
+- [x] `bun nv proofs --owed --goal cold-memory-returns` names nothing.
+  - [x] the 22 stale benches of `Core\Router`, `Core\Router\Match`, `Core\Task` and `Core\Mail` re-measured
+  - [x] `bun nv proofs --gate --goal cold-memory-returns` is green
 
 ### 10. the goal is verified once, and every failure is fixed
 
@@ -635,11 +640,15 @@ process, are this stage's work.
 
 ### State
 
-Stage 8 is done, ended at session 19 by d38. Stage 9 is next, and stages 9 and 10 hold to the
-two-session stop. Both zero-growth suites stay green. The nightly reds (run 47261883542:
-`supply chain`, `incremental.rs`'s and `walk.rs`'s two `nvs-lsp` tests) are on `9967a08c26`,
-still `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until
-the next full gate's push.
+Stage 9 is done in its first session. Stage 10 is next, and holds to the two-session stop. Both
+zero-growth suites stay green. The nightly reds (run 47261883542: `supply chain` and the
+`nvs-lsp` tests of `incremental.rs` and `walk.rs` on three runners) are on `9967a08c26`, still
+`origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
+next full gate's push.
+
+Stage 9: each `about.md` of `nvs lsp`, `nvs serve` and `nvs reload` has one sentence on memory,
+and a new `details.md` beside it the rest (each `about.md` was near its 200 words). The help,
+`changes.json` and the newcomer review are done and stamped, and 22 stale benches re-measured.
 
 The rule `rule:programs/memory-comes-back-to-its-baseline` has the recorded results:
 `rest-serve` on Windows (`eae717119d`: trend -8.18 MB, 0 live bytes from burst 1 to 10) and
@@ -656,15 +665,18 @@ show again in a run of Part, Base and Helper in turn.
 
 ### Next
 
-Stage 9, the feature proofs and the website:
+Stage 10, the goal's close:
 
-1. `docs/examples/tools/editor/nvs-lsp/about.md:1` and
-   `docs/examples/tools/server/nvs-reload/about.md:1`: a quiet process gives memory back, and
-   nothing grows with use. Held to AGENTS.md § *Text an end user reads*.
-2. `website/src/data/changes.json:1`: the three entries § *Standing decisions* § *Website* names.
-3. `bun nv proofs --owed --goal cold-memory-returns` names nothing.
+1. `bun nv site --check review` for the goal's texts: the stage 9 texts are stamped. Its repo-wide
+   reds (`site --check changes` names about 150 features whose tests moved since v0.0.6, and
+   `site --stale` many pages such as `Core\Ldap\Entry`) predate this goal; close only what
+   `bun nv close --goal cold-memory-returns` names.
+2. The check the pack names: a build and this goal's tests by name at a close, or `looper verify`
+   at a full gate.
+3. `bun nv close --goal cold-memory-returns`, each red fixed. Before the goal file is deleted, move
+   each decision only its prose holds to a rule or a module doc.
 
-Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that reads a core's live heap
+Could go red at the gate: a test that reads a core's live heap
 around its first request (the scratch and the task tables' room are now made at the core's
 start), a test that reads a fresh reactor's or watchdog registration's live bytes (the timers
 and a core's lists now have room for 64), a test that counts a `Drain`'s or a copied header

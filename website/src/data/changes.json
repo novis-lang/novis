@@ -4,6 +4,32 @@
       "kind": "changed",
       "breaking": false,
       "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "`nvs lsp` gives memory back when you stop working. After 30 seconds with no edit, it frees the check results of files that no open document uses, and it stops its extra threads. After 10 minutes, it saves every check result on disk and frees it."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "After 30 seconds with no request, `nvs serve` returns the memory it no longer uses to the system. After 10 minutes, it closes the database and other connections it kept open for reuse. It also unloads each program that no request used for 10 minutes, or for one hour in production."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve",
+        "tools:server/nvs-reload",
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "Memory no longer grows with use. After many requests, reloads or edits, `nvs serve` and `nvs lsp` use the same memory at rest as after the first one."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
         "tools:cli/nvs-check",
         "tools:server/nvs-serve"
       ],

@@ -6,12 +6,11 @@ listen` in `nvs.toml`, `--listen` or `--port` sets another address. The server c
 before it accepts a request, so a program with a compile error never answers one. It runs until
 you stop it.
 
-The server saves the compiled code on disk. In development mode, a new start with no changed file
-uses that code and compiles nothing.
-
 Each request starts the program at its first line, with its own memory. A value that one request
 stores in a variable is not there for the next request. Data that must stay goes into a session, a
 cache or a database.
+
+When it has no work, the server gives memory back.
 
 **Good to know:** development and production use the same command. In production, a proxy in front
 of the server does TLS and compression.

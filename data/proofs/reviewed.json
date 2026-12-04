@@ -1770,7 +1770,8 @@
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": "f0ee692916f6ac50",
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/01-where-a-setting-comes-from.nvs": "aa7303661f14e0de",
   "docs/examples/tools/config/trust/01-what-a-program-can-change.nvs": "e900f09ff1259285",
-  "docs/examples/tools/editor/nvs-lsp/about.md": "20c6ddc730449a76",
+  "docs/examples/tools/editor/nvs-lsp/about.md": "810c8b0e94d8865a",
+  "docs/examples/tools/editor/nvs-lsp/details.md": "ba18392a67b26e90",
   "docs/examples/tools/editor/the-vs-code-extension/about.md": "6f8bb8e00ac0fcc7",
   "docs/examples/tools/install/what-novis-checks/01-list-the-paths-each-command-checks.nvs": "bf35aba0bb20a71a",
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/about.md": "f1eb7f68f0aaee33",
@@ -1781,8 +1782,10 @@
   "docs/examples/tools/server/mounts-which-file-answers-a-request/02-the-main-mount-of-a-program-with-two.nvs": "40ed6915f35c580f",
   "docs/examples/tools/server/nvs-reload/01-a-deploy-script-checks-the-exit-code.nvs": "e4983e25f272f54f",
   "docs/examples/tools/server/nvs-reload/02-an-edit-is-live-at-once.nvs": "68dca5a940aac0a8",
-  "docs/examples/tools/server/nvs-reload/about.md": "7806199bd47a337d",
-  "docs/examples/tools/server/nvs-serve/about.md": "22235080a144df75",
+  "docs/examples/tools/server/nvs-reload/about.md": "7c665cad7708e5a3",
+  "docs/examples/tools/server/nvs-reload/details.md": "1fe778e7e6bcd1f7",
+  "docs/examples/tools/server/nvs-serve/about.md": "603055df0f133990",
+  "docs/examples/tools/server/nvs-serve/details.md": "2d9f74bb6083d900",
   "docs/examples/tools/server/nvs-service/01-the-settings-a-service-reads.nvs": "d75d3b0cb95fc8ff",
   "docs/examples/tools/server/the-server-block/01-the-settings-of-this-server.nvs": "1f81d64e4fd6a0ac",
   "docs/examples/tools/server/what-reaches-a-running-server/01-the-settings-a-change-waits-for.nvs": "c6fc7e1071998d25",
@@ -2896,5 +2899,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "bb10c9621056bc16",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "f6775a343a002755"
+  "website/src/data/changes.json": "77735028aeeb5f7d"
 }

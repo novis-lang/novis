@@ -177,6 +177,11 @@ pub(crate) mod mounts;
 /// `nvs serve app.nvs` serves that one file. `nvs serve` with no file
 /// serves every file that the `[[server.mount]]` blocks in the
 /// configuration mount.
+///
+/// A quiet server gives memory back. After 30 seconds with no request,
+/// each worker returns its free memory to the system. After 10 minutes, it
+/// closes its idle connections and unloads each program no request used.
+/// In production, a program is unloaded after one hour.
 // `rule:concurrency/one-process-serves-requests-schedules-and-jobs` is why
 // the first paragraph names three subsystems: what an operator reads off
 // `--help` is the mental model they form of the process, and one naming the

@@ -16,6 +16,10 @@ use std::process::ExitCode;
 /// changes, it checks that file and the files that use a changed
 /// declaration.
 ///
+/// When you stop working, the server gives memory back. After 30 seconds
+/// with no edit, it frees the check results that no open document uses.
+/// After 10 minutes, it saves every check result on disk and frees it.
+///
 /// The command has no settings of its own. The editor sends its settings
 /// in `initialize` and in `workspace/didChangeConfiguration`.
 ///

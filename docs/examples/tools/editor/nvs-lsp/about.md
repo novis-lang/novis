@@ -18,4 +18,6 @@ change, it checks no file.
 
 When you type, the server stops its work on the old text and checks the new text.
 
+When you stop working, the server gives memory back.
+
 **Good to know:** while a file has a syntax error, the server reports only that error.
