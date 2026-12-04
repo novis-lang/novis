@@ -641,42 +641,35 @@ process, are this stage's work.
 ### State
 
 Stage 10 is done in its first session, and every stage is done. `bun nv close --goal
-cold-memory-returns` is green in every part, `cargo build` and `cargo clippy --all-targets -- -D
-warnings` are green, and the goal's DONE runs its acceptance checks.
+cold-memory-returns` was green in every part at the stage's end. `cargo build` and `cargo clippy
+--all-targets -- -D warnings` are green, and the goal's DONE runs its acceptance checks.
 
 The nightly reds (run 47261883542: `supply chain` for the yanked `pin-project-lite`, and the
 `nvs-lsp` tests of `incremental.rs` and `walk.rs` on three runners) are on `9967a08c26`, still
 `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
 next full gate's push. The goal's open items are in the rule's *What is still open*.
 
-Retry session 2 named each owner with a `--features blocks` dump at both rests:
-- The 341/343 bytes were not a pool thread. They were the publish's app-folder map
-  (`Published::folder`), filled again by a core's mount refresh between the long idle's forget and
-  its unload. The forget now runs after the unload, and `Slot::read` frees a folder whose unit
-  went in between (`a7a1941b33`).
-- "9 of 10 cores rest": the schedule ticker's wake each second counted as work on core 0. It now
-  spawns with `Scheduler::spawn_polling`, whose own turns are not work. That exposed a 266-byte
-  step in three `zero_growth` tests: the watch thread's first pass came 2 s after the boot. It
-  now runs at once when the boot loaded a program (`13cb3da2a7`).
-- `looper check`: `warm-idle`, `pools` and `zero-growth-serve` are green. `cold-idle` was red
-  once with no log kept, and green when run again.
-- Still red about one loaded run in three: `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`
-  (357 bytes, a new size), and `lsp_zero_growth`'s `a_disk_change_grows_nothing` (-1336).
+Retry session 3 ran `cold_memory`, `zero_growth` and `lsp_zero_growth` at once, five times. Two
+reds showed:
+- "8 of 16 cores rest", and once "10 of 13", in the two short-idle server tests. Two causes
+  (`b26d42a3b2`). `nvs serve` prints `listening on` before its cores take their sockets, so an
+  `idle 1` line came while cores were still starting. `skip_idle` now waits for every serving
+  core to register (`nvs_host::worker::expect_serving_cores`) before it moves the clock. Also,
+  the exporters' watcher on core 0 woke each second as work, as the ticker did. It now spawns
+  with `spawn_polling`.
+- `a_disk_change_grows_nothing` read -1336, -923 or +413. The test's wait took a late publish of
+  the text before, because Windows reports one write as two events. Each wait now takes the
+  publish that matches the text just written (`5ea3519412`).
+- After both, 16 loaded runs were green, with no 357-byte step. `looper check`: `warm-idle`,
+  `pools` and `zero-growth-serve` ran green, and `cold-idle` and `zero-growth-lsp` were kept.
 
 ### Next
 
-1. The two reds above. Reproduce them by running `cargo test --test cold_memory`, `--test
-   zero_growth` and `--test lsp_zero_growth` at once, each with its output in a file under
-   `.agent-tmp/`.
-   - For the 357 bytes, add a `served.line("blocks 1")` dump after each `live_once_steady` of the
-     test, and run it filtered, beside the other suites, under `--features nvs-cli/blocks` with
-     `NVS_BLOCKS_DIR` set. Diff the per-size counts of the two dumps, then rerun with
-     `NVS_BLOCKS_TRACE` set to those sizes for their backtraces. It took 1 to 6 runs to show.
-   - For -1336, print the rest after each run of the disk-change case. A reading that alternates
-     is a hold (playbook).
-2. Then `looper check --name cold-idle` and `--name zero-growth-lsp`. Delete the check's old log
-   under `.looper/loops/main/checks/` first.
-3. `rest-lsp` timed out after 3600 s in the sweep. It runs past the background limit (playbook),
+1. Nothing is left for the retry. If the 357 bytes of
+   `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` show again, trace them with a
+   `served.line("blocks 1")` dump after each `live_once_steady`, under `--features
+   nvs-cli/blocks` with `NVS_BLOCKS_DIR` set, beside the other two suites.
+2. `rest-lsp` timed out after 3600 s in the sweep. It runs past the background limit (playbook),
    so it stays a Backlog run. It is not a retry fix.
 
 The next full gate (after one more goal) pushes the nightly fixes.
@@ -713,7 +706,10 @@ that expects a core to keep its pooled stacks across a 600 s idle skip (`2d2d822
 (`ec6249f5df`), a `nvs-host` test that expects a ticker-like request task's turn to restart the
 quiet clock, a `nvs-server` test that counts a core's rests with a schedule, a `script` test
 that expects the watch thread's first pass one interval after `watch` starts, and a `mounts`
-test that reads the publish's kept folders after a refresh (`a7a1941b33`, `13cb3da2a7`).
+test that reads the publish's kept folders after a refresh (`a7a1941b33`, `13cb3da2a7`), a
+`nvs-host` test that calls `skip_idle` in a process that set `expect_serving_cores` above the
+cores it registers (it waits its whole bound), and a test that expects the exporters' watcher
+to restart core 0's quiet clock (`b26d42a3b2`).
 
 ### Backlog
 

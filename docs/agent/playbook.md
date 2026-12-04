@@ -27,6 +27,14 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A live-heap reading that changes once, by a different amount each time, is often a test that
+  went on too early.** In `cold-memory-returns`'s third retry, `a_disk_change_grows_nothing` read
+  -1336, -923 or +413 bytes. Printing each publish showed the wait took a late publish of the
+  text before, because Windows reports one write as two events. Print what each wait took before
+  you trace bytes, and wait for the state the step wrote. See `crates/nvs-lsp/tests/lsp_zero_growth.rs`.
+- **`listening on` comes before `nvs serve`'s cores have started.** A test that reads every core
+  right after it can find cores still starting, and the core count in the reply shows it (13 of
+  16). See `crates/nvs-host/src/worker.rs`, `expect_serving_cores`.
 - **A `blocks 1` dump moves the timing it measures.** In `cold-memory-returns`'s retry, a 266-byte
   step that failed on every plain run never showed with one dump at each of two rests. A dump at
   every rest, and one right after the first rest to arm `NVS_BLOCKS_TRACE`, showed it at once.
