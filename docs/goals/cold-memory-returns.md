@@ -594,8 +594,10 @@ process, are this stage's work.
     rest added, with backtraces for the sizes named (`dc1eb17608`).
   - [x] The 544-byte step (notify's watch table) and the 2840-byte part of the ~2.8 KB step
     (the paths table) are freed at the long idle (`6ca71ccd1a`).
-  - [ ] `rest-serve`'s live heap steps by no byte from burst 2 on (a `--blocks 0` run after
-    `6ca71ccd1a`, and the ~1414 bytes of small blocks beside the paths table's step).
+  - [x] `rest-serve`'s live heap steps by no byte from burst 2 on (a `--blocks 0` run on
+    `5c40771620`: 0 live bytes from burst 1 to 10, the same blocks at every rest).
+  - [x] The long idle keeps no path, table room or watch of the programs it unloaded
+    (`f897035a2e`, `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`).
   - [ ] `rest-serve` and `rest-lsp` pass, and the three runs' baselines and trends are in the
     rule.
 
@@ -617,45 +619,47 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 13. Both zero-growth suites stay green (session 2). The sweep's five nightly
+Stage 8, session 14. Both zero-growth suites stay green (session 2). The sweep's five nightly
 reds are run 47011566395 (on `9967a08c26`, still `origin/main`), and each has its fix in
 `HEAD`, not pushed: `c5293170b9`, `95a071d71e`, `eec832b5d9`, `b366c0bc31`, `ac287f70b1`.
 The next full gate's push carries them.
 
 Landed this session:
 
-- `dc1eb17608`: `nvs-runtime`'s `blocks` feature (`src/blocks.rs`) keeps a table of every live
-  block outside the live heap. The endpoint's `blocks 1` line dumps it, and `serve-mem --blocks
-  <sizes>` builds with it, dumps at each rest, prints per size what the rest added and lost,
-  and the backtrace of each new block of a named size. A traced size moves the live heap by its resolved symbols, so read the
-  block diff, not the live heap, in a `--blocks` run.
-- `6ca71ccd1a`: the long idle shrinks each compile-cache table an unload removes from
-  (`Compiler::shrink_tables`) and renews a file watcher that once watched more directories
-  than now (`Events::renew`). Neither is tested yet by a Rust test.
+- `f897035a2e`: the compiler keeps no set of unloaded paths (each request compile of a path
+  with no pointer writes `program loaded`). The long idle now calls `rewatch` before
+  `Events::renew`, so the renewal reads the directories still needed.
+  `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (passes, run once) found 2881
+  bytes before the fix: notify's table (2608), the watch set (1072), and 12 paths. It serves
+  on one core, because a core's first compile wait makes 48 bytes of std channel context.
+- `8ddb92f895`: `restTrend` compares medians of three (decision recorded, rule updated).
 
-Three `--blocks` runs found every step from burst 2 on. +544: notify's watch table grew 560 to
-1104 bytes (gone with the renewal). +2826, once per run at burst 2 or 3: the `paths` table
-rehashed 1428 to 2840 bytes (the shrink covers it), plus ~1414 bytes of small blocks (416,
-224, 192, 128, under 60) on other threads, not identified. Bursts 4 to 10 added no byte, and
-no 48-byte step appeared. Notify's 2984-byte channel block and `mounts::Local::refresh`'s
-384-byte `Vec` are replaced at most rests and net to zero.
+Two ten-burst runs of `serve-mem --copies 16 --mode development` on Windows:
+
+- `--blocks 0` on `5c40771620` (before `f897035a2e`): 0 live bytes from burst 1 to 10, the same
+  29172 blocks at every rest. The ~1414-byte step of session 13 did not come back.
+- Without `--blocks` on `8ddb92f895`: live 3.9 MB; rests 121.0, 95.6, 112.3, 173.5, 114.3,
+  115.0, 116.8, 115.1, 115.1, 119.7 MB. Median trend **+2.79 MB, over the 1 MB bound**. The
+  live heap stepped **+1312 bytes once, at burst 4**, and stayed. 1312 bytes is the size of
+  notify's renewed watch table in the test's dump, so the step is most likely the renewal
+  that `f897035a2e` now makes at each long idle (a new watcher whose table grew later).
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Run `bun nv serve-mem --copies 16 --mode development --bursts 10 --rest --blocks 0` (about
-   an hour, in the background) and read each rest's `blocks:` line. If the ~1414 bytes of small
-   blocks still come in at one burst, run again with their sizes traced (`--blocks
-   416,224,192`) and fix them at their owner. Then write a Rust test in `cold_memory.rs` that
-   loads a second program, lets the long idle unload it, and reads the live heap back at the
-   first rest's figure (it covers `shrink_tables`).
-2. The floor trend still reads one low outlier rest (97.1 MB) as the baseline. With the live
-   heap flat to the byte, a 19 MB trend is the allocator's pages. Decide whether `restTrend`
-   compares medians of the first and last three rests (d37's fallback was a least-squares
-   slope), record it, and run `rest-serve` again without `--blocks` (the table adds 400 MB of
-   private bytes). On the last run's figures, medians read +7.7 MB and the slope +10.9 MB, so
-   neither passes a 1 MB bound yet. Then run `rest-serve-linux` once.
+1. Find the 1312-byte step: run `bun nv serve-mem --copies 16 --mode development --bursts 10
+   --rest --blocks 1312` (about an hour, in the background). If it is notify's table
+   (`notify::windows::ReadDirectoryChangesServer::run`), the renewal in `Events::renew`
+   (`crates/nvs-cli/src/watcher.rs:177`) makes a watcher whose table later grows past its first
+   size. Fix it at its owner, for example by renewing only when the directory count fell, or
+   by watching the same directories in one order. Rerun
+   `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` once.
+2. Then run `rest-serve` without `--blocks`. The private bytes swing by 25 MB in the first
+   three rests (95.6 to 121.0 MB) with the live heap flat, so the +2.79 MB median trend is
+   pages. If it stays over 1 MB with a flat live heap, find what pins pages at rest (playbook:
+   *Memory held above a small live heap*), never a looser bound. Then run `rest-serve-linux`
+   once.
 3. `rest-lsp` does not fit the 2 h background limit (about 15 min per burst). Run it in two
    halves through a flag that writes the rests to `.agent-tmp/` and resumes, or make a burst
    faster. Then find why the language server's resting live heap moves by up to 0.75 MB
@@ -683,7 +687,9 @@ threads across a long idle (`Events::renew`), and a `nvs-host` test that calls
 `publish_quiet` with two arguments or times `collect_everywhere` (it now waits for the cores,
 and then for every other collector, up to 5 s each), a `nvs-host` blocking test that expects a
 pool to keep its threads after a core rests, and a watcher test that expects a program's watches
-to be set before its first request answers (the watch thread now sets them in its next pass).
+to be set before its first request answers (the watch thread now sets them in its next pass),
+and a test that counts `program loaded` records after a job's first run or a mount that failed
+at the start (each request compile of a path with no pointer now writes one).
 
 ### Backlog
 

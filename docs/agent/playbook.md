@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A live-heap step a ten-burst probe finds once an hour is often found in seconds by a small
+  test.** In `cold-memory-returns` stage 8, a test that ran 2 job programs, rested, ran 12 and
+  rested read 2881 bytes in 2 s. A `cargo test --features blocks` run with `NVS_BLOCKS_DIR`
+  set and two `blocks 1` lines named the owners, where hour-long `--blocks` probes had not.
+  See `crates/nvs-cli/tests/cold_memory.rs`.
 - **A live-heap step at rest on a large probe is often a core's first request, not a leak.** In
   `cold-memory-returns` stage 8, `rest-serve` stepped by about 10133 bytes at five bursts, each a
   core that served its first request late, and the step stopped once every core had served. Print
