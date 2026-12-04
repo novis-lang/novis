@@ -715,6 +715,69 @@ function tool2(int $n): int
     );
 }
 
+/// Bursts that walk two sets of files in turn, each burst followed by the long idle: the rest
+/// after a burst equals the rest after the same set's burst two rounds before, to the byte.
+/// Each walk opens a file, asks what an editor shows of it, types into a method and closes it,
+/// as `bun nv lsp-start --walk` does.
+#[test]
+#[ignore = "the sixth round's rest is 32 bytes above the fourth's: stage 8 of cold-memory-returns fixes its owner"]
+fn walks_of_other_files_leave_the_rest_where_it_was() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = editor_tree();
+    let mut editor = Editor::start(dir.root());
+    let sets = [
+        ["src/Base.nvs", "src/Helper.nvs", "tools/lib0.nvs"],
+        ["src/Part.nvs", "tools/lib1.nvs", "tools/lib2.nvs"],
+    ];
+    let mut version = 1;
+    let mut rests = Vec::new();
+    for round in 0..8 {
+        for file in sets[round % 2] {
+            let path = dir.root().join(file);
+            let text = std::fs::read_to_string(&path).expect("the tree's file is there");
+            let document = json!({ "uri": nvs_lsp::uri_of(&path).expect("UTF-8").as_str() });
+            editor.open(&path);
+            for method in [
+                "textDocument/documentSymbol",
+                "textDocument/semanticTokens/full",
+                "textDocument/codeLens",
+            ] {
+                editor.call(method, json!({ "textDocument": document }));
+            }
+            let position = json!({ "line": 2, "character": 10 });
+            for method in [
+                "textDocument/hover",
+                "textDocument/documentHighlight",
+                "textDocument/definition",
+            ] {
+                editor.call(
+                    method,
+                    json!({ "textDocument": document, "position": position }),
+                );
+            }
+            let at = text.find("{\n").expect("a body opens") + 1;
+            for typed in 1..=4 {
+                version += 1;
+                let now = format!("{}{}{}", &text[..at], &"int $"[..typed], &text[at..]);
+                editor.change(&path, version, &now);
+                editor.call(
+                    "textDocument/completion",
+                    json!({ "textDocument": document, "position": position }),
+                );
+            }
+            version += 1;
+            editor.change(&path, version, &text);
+            editor.close(&path);
+        }
+        rests.push(editor.long_idle());
+    }
+    let steps: Vec<isize> = (2..rests.len()).map(|n| rests[n] - rests[n - 2]).collect();
+    assert!(
+        steps[2..].iter().all(|&step| step == 0),
+        "each rest against the same set's rest two rounds before: {steps:?} bytes (rests {rests:?})"
+    );
+}
+
 /// The first change after the long idle checks the same files a change in a warm process does.
 #[test]
 fn the_change_after_a_long_idle_does_the_work_a_warm_one_does() {
