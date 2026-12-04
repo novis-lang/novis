@@ -1459,12 +1459,12 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "68c6c944caf62087",
+    "hash": "60709759de31e14b",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
       "See every method that calls this method in my editor",
-      "Can I click a @see path in a doc comment to open the file?",
+      "Does the editor's language server free memory when I stop typing?",
       "Where did this tainted value in my code come from?",
       "Rename or inline code in my editor, and check that it still compiles"
     ]
@@ -1495,12 +1495,12 @@
   },
   "/reference/cli/nvs-reload/": {
     "feature": "tools:server/nvs-reload",
-    "hash": "859f77e1601a8b59",
+    "hash": "92a7f7a4fcfa73fb",
     "questions": [
       "Make my running server use the new code at once",
       "What do the exit codes of nvs reload mean?",
       "Does a reload compile my whole program again?",
-      "Can a web request start a reload of the server?",
+      "Does my server use more memory after many reloads?",
       "My coding agent edits many files. How do I stop half-edited compiles?",
       "What happens when I run nvs reload while the server still compiles?"
     ]
@@ -1519,13 +1519,13 @@
   },
   "/reference/cli/nvs-serve/": {
     "feature": "tools:server/nvs-serve",
-    "hash": "4a3db331f86f9c54",
+    "hash": "3d6c9f728101b238",
     "questions": [
       "Start a local web server for my program",
       "How do I serve my app on a different port?",
       "What happens when one of my apps does not compile at start?",
       "Why is a variable empty again on the next request?",
-      "Serve several apps from one config file",
+      "Does my server give memory back when it has no work?",
       "Run scheduled jobs and queue workers next to my website"
     ]
   },
