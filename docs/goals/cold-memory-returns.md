@@ -625,26 +625,18 @@ Landed this session:
 - `dc1eb17608`: `nvs-runtime`'s `blocks` feature (`src/blocks.rs`) keeps a table of every live
   block outside the live heap. The endpoint's `blocks 1` line dumps it, and `serve-mem --blocks
   <sizes>` builds with it, dumps at each rest, prints per size what the rest added and lost,
-  and prints the backtrace of each new block of a named size. The feature build replaces
-  `target/release/nvs`, so `bun nv relink --build` before a run without it (serve-mem's own
-  build does it). A traced size moves the live heap by its resolved symbols, so read the
+  and the backtrace of each new block of a named size. A traced size moves the live heap by its resolved symbols, so read the
   block diff, not the live heap, in a `--blocks` run.
 - `6ca71ccd1a`: the long idle shrinks each compile-cache table an unload removes from
   (`Compiler::shrink_tables`) and renews a file watcher that once watched more directories
   than now (`Events::renew`). Neither is tested yet by a Rust test.
 
-Three `--blocks` runs (Windows, 10 bursts each) found every step from burst 2 on:
-
-- +544 bytes: notify's `ReadDirectoryChangesServer` watch table grew from 560 to 1104 bytes
-  in `add_watch`, on notify's thread. Gone in the third run (renewal built in).
-- +2826 bytes, once per run, at burst 2 or 3: the compiler's `paths` table rehashed from 1428
-  to 2840 bytes (`Compiler::advance` on `nvs-revalidate`), plus about 1414 bytes of small
-  blocks (416, 224, 192, 128 and under 60 bytes) on other threads, several of them cores. The
-  shrink covers the table. The small blocks are not identified.
-- A 2984-byte block (std's channel block inside notify, made by `Compiler::rewatch`'s
-  `unwatch`) and a 384-byte `Vec` (`mounts::Local::refresh`'s table rebuild) are replaced at
-  most rests and net to zero.
-- Bursts 4 to 10 added no byte in any run. No 48-byte step appeared.
+Three `--blocks` runs found every step from burst 2 on. +544: notify's watch table grew 560 to
+1104 bytes (gone with the renewal). +2826, once per run at burst 2 or 3: the `paths` table
+rehashed 1428 to 2840 bytes (the shrink covers it), plus ~1414 bytes of small blocks (416,
+224, 192, 128, under 60) on other threads, not identified. Bursts 4 to 10 added no byte, and
+no 48-byte step appeared. Notify's 2984-byte channel block and `mounts::Local::refresh`'s
+384-byte `Vec` are replaced at most rests and net to zero.
 
 ### Next
 
