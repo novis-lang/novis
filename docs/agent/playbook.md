@@ -69,6 +69,15 @@ session the bullets it ranks highest for the live goal, and names how many more 
   seven blocks for the process: the closure's captures and std's thread handle were freed after
   the release, into the cache again. A dump of every live block at two rests, diffed by address,
   found it in one run, where the live heap showed nothing. See `crates/nvs-runtime/src/alloc.rs`.
+- **A `blocks` backtrace in a Windows test binary names no frame.** In `cold-memory-returns`
+  stage 8, `NVS_BLOCKS_TRACE` under `cargo test --features nvs-cli/blocks` printed `<unknown>`
+  for every Novis frame, because a test binary under `target/debug/deps/` has no PDB. Diff the
+  dumps by size first, which needs no symbols, and trace in a built `nvs` or in WSL. See
+  `crates/nvs-runtime/src/blocks.rs`.
+- **Resident `other anonymous` memory on Linux at a 64 MB-aligned address is a glibc arena.**
+  In `cold-memory-returns` stage 8, a 0.7 MB step looked like thread stacks and was two glibc
+  arenas that SQLite's `malloc` used. `serve-mem --rest` prints each mapping that moved, and its
+  address and size name the owner. See `tools/nv/cmd/serve-mem.ts`.
 - **Memory held above a small live heap is often cached blocks pinning pages, not a thread that
   never collects.** In `cold-memory-returns` stage 8, mimalloc held 127 MB above a 3 MB live heap
   at rest. A temporary endpoint field that summed `mi_heap_visit_blocks(NULL, false, ..)`'s areas

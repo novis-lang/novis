@@ -154,7 +154,24 @@ pub(crate) fn stop_on_heap_errors() {
 /// server calls this once after each compile. It costs one pass over the heap
 /// and a system call per run of empty pages, and is never on a request's path
 /// except a path's first compile. A build on the platform heap does nothing.
+///
+/// On Linux with glibc it also calls `malloc_trim(0)`. C code linked into
+/// the binary, such as the bundled SQLite, allocates through glibc's
+/// `malloc`, and glibc keeps a freed page in the arena of the thread that
+/// used it. Measured with `bun nv serve-mem --linux --copies 16 --rest`:
+/// the burst that first ran a scheduled job's queries on a blocking thread
+/// left two such arenas 650 KiB more resident, at every rest after it.
+/// Cost: one pass over glibc's arenas, a handful of mappings.
 pub(crate) fn return_freed_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[expect(
+        unsafe_code,
+        reason = "`malloc_trim` takes no pointer and only gives glibc's own \
+                  free pages back, under glibc's own arena locks"
+    )]
+    unsafe {
+        libc::malloc_trim(0);
+    }
     #[cfg(all(not(debug_assertions), not(feature = "sanitizer"), not(miri)))]
     #[expect(
         unsafe_code,
