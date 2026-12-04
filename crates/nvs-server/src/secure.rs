@@ -189,10 +189,18 @@ impl Secure {
 }
 
 /// `value` with bytes of its own, which no clone of `value` shares.
+///
+/// Its first clone is made and dropped here. Copied bytes start unshared, and
+/// their first clone allocates the count every later clone shares. A core
+/// makes its set at its start, so without this its first response makes that
+/// count, and the resting live heap moves with which cores served
+/// (`rule:programs/memory-comes-back-to-its-baseline`). **What it spends:**
+/// nothing more: the same 24 bytes per value, made earlier.
 pub(crate) fn own_value(value: &HeaderValue) -> HeaderValue {
     let mut owned = HeaderValue::from_bytes(value.as_bytes())
         .expect("the bytes of a header value are a header value");
     owned.set_sensitive(value.is_sensitive());
+    drop(owned.clone());
     owned
 }
 

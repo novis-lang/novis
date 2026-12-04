@@ -313,9 +313,15 @@ static TABLE: LazyLock<Mutex<Table>> = LazyLock::new(|| {
 });
 
 thread_local! {
-    /// The generation this thread last read, and the list it read then.
-    static SEEN: RefCell<(u64, Arc<[Arc<Armed>]>)> = RefCell::new((0, Vec::new().into()));
+    /// The generation this thread last read, and the list it read then. `None` is the empty list
+    /// of generation 0, so a thread that never read a capture allocates nothing here. Otherwise a
+    /// serving core's first request makes this list, and the resting live heap moves with which
+    /// cores served (`rule:programs/memory-comes-back-to-its-baseline`).
+    static SEEN: RefCell<(u64, Option<ArmedList>)> = const { RefCell::new((0, None)) };
 }
+
+/// The captures armed at one generation, shared by every thread that read it.
+type ArmedList = Arc<[Arc<Armed>]>;
 
 fn table() -> std::sync::MutexGuard<'static, Table> {
     TABLE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -458,10 +464,12 @@ fn current() -> Option<Arc<[Arc<Armed>]>> {
     let generation = GENERATION.load(Ordering::Acquire);
     SEEN.with_borrow_mut(|(seen, list)| {
         if *seen != generation {
-            *list = Arc::clone(&table().armed);
+            *list = Some(Arc::clone(&table().armed));
             *seen = generation;
         }
-        (!list.is_empty()).then(|| Arc::clone(list))
+        list.as_ref()
+            .filter(|list| !list.is_empty())
+            .map(Arc::clone)
     })
 }
 

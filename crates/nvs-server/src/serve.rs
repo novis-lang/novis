@@ -1064,11 +1064,14 @@ impl Draining {
     /// The drain a connection accepted under the tree `generation` reads: this
     /// server's drain joined with that tree's, so a stop and a reload both
     /// close it the same way.
+    ///
+    /// An accept loop makes one per tree, and each connection it accepts adds
+    /// a wake to it, so it has room for [`Generations::fresh`]'s count of
+    /// wakes from the start, for that function's reason.
     fn for_connection(&self, generations: &Generations, generation: u64) -> Self {
-        Self(Drain::any_of(&[
-            &self.0,
-            &generations.drain_for(generation),
-        ]))
+        let drain = Drain::any_of(&[&self.0, &generations.drain_for(generation)]);
+        drain.reserve(nvs_host::scheduler::TASK_CAPACITY);
+        Self(drain)
     }
 }
 
@@ -1090,11 +1093,25 @@ pub struct Generations(Mutex<(u64, Drain)>);
 
 impl Default for Generations {
     fn default() -> Self {
-        Self(Mutex::new((0, Drain::detached())))
+        Self(Mutex::new((0, Self::fresh())))
     }
 }
 
 impl Generations {
+    /// A new tree's drain, with room for `TASK_CAPACITY` connections' wakes.
+    ///
+    /// Each connection accepted under the tree adds a wake to this drain's
+    /// list and takes it out when it closes. The list keeps its room, so
+    /// without this the first connection makes it, and each new peak of open
+    /// connections grows it. The resting live heap then moves with which
+    /// connection came first (`rule:programs/memory-comes-back-to-its-baseline`).
+    /// **What it spends:** about 1.5 KB per tree a connection still holds.
+    fn fresh() -> Drain {
+        let drain = Drain::detached();
+        drain.reserve(nvs_host::scheduler::TASK_CAPACITY);
+        drain
+    }
+
     /// The drain of the connections accepted under the tree `generation`. It
     /// has already begun when a newer tree has been published.
     pub fn drain_for(&self, generation: u64) -> Drain {
@@ -1106,7 +1123,7 @@ impl Generations {
         }
         if generation > held.0 {
             held.1.begin();
-            *held = (generation, Drain::detached());
+            *held = (generation, Self::fresh());
         }
         held.1.clone()
     }

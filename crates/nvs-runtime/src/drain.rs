@@ -237,6 +237,19 @@ impl Drain {
         })
     }
 
+    /// Makes room for `waits` more wakes in the list [`Self::wake_at_drain`]
+    /// adds to.
+    ///
+    /// A serving core calls it at its start for the waits it can park on this
+    /// drain. The list is shared by every core and keeps its room, so without
+    /// this it grows at each new peak of parked waits, and the resting live
+    /// heap moves with the busiest moment the server had
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). **What it spends:**
+    /// 24 bytes per wait made room for.
+    pub fn reserve(&self, waits: usize) {
+        self.parked().held.reserve(waits);
+    }
+
     /// The wake list, taking a poisoned lock as the list it holds.
     ///
     /// A panic on the far side of it happened while a `Vec` was being pushed to

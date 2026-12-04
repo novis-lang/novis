@@ -45,10 +45,10 @@ const REST: Duration = Duration::from_millis(700);
 /// compares the content of a file, because an edit of the same size in the same second keeps the
 /// file's time.
 ///
-/// One core, because a core makes its own state at its first request: its read buffer, its
-/// stacks, its timers and its slots, about 9.8 KB. On many cores a run lands on a core no run
-/// used before, and that core's first request reads as growth. That state is bounded by the core
-/// count, and the warm-up run makes it on the one core.
+/// One core. A core makes its own tables at its start ([`a_cores_first_request_grows_nothing`]),
+/// but some kinds make state of their own on each core at their first run there, such as a pooled
+/// database connection. On many cores a run lands on a core that kind never used, and that reads
+/// as growth. The warm-up run makes that state on the one core.
 const CONFIG: &str = "[server]\nworkers = 1\n\n\
     [opcache]\nvalidate = \"hash\"\nsettle = \"0s\"\n\n\
     [db.notes]\ndriver = \"sqlite\"\npath = \":memory:\"\n\n\
@@ -142,13 +142,19 @@ struct Served {
 impl Served {
     /// Starts the server over [`app`] with `config` added to [`CONFIG`], and `files` beside it.
     fn start(case: &str, config: &str, files: &[(&str, &str)]) -> Self {
+        Self::start_on(case, 1, config, files)
+    }
+
+    /// [`Served::start`] on `workers` serving cores.
+    fn start_on(case: &str, workers: usize, config: &str, files: &[(&str, &str)]) -> Self {
         let data = data_folder();
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join(format!("zero-growth-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("the case's directory is created");
         std::fs::write(dir.join("app.nvs"), app("v0")).expect("the program is written");
-        std::fs::write(dir.join("nvs.toml"), format!("{CONFIG}{config}"))
+        let base = CONFIG.replace("workers = 1", &format!("workers = {workers}"));
+        std::fs::write(dir.join("nvs.toml"), format!("{base}{config}"))
             .expect("the configuration is written");
         for (name, text) in files {
             let path = dir.join(name);
@@ -468,6 +474,38 @@ fn every_request_kind_grows_nothing() {
     });
     grown.push(("an upload", bytes));
     assert_none_grew(&grown);
+}
+
+/// How many connections [`a_cores_first_request_grows_nothing`] opens at once, so that more
+/// than one core takes one.
+const AT_ONCE: usize = 8;
+
+/// A serving core makes its own state at its start, so no request leaves anything behind, the
+/// first on each core included. The server serves on two cores. Requests one after another may
+/// all land on one core, and many at once reach every core. The live heap at rest after all of
+/// them is the live heap at rest before the first.
+#[test]
+fn a_cores_first_request_grows_nothing() {
+    let served = Served::start_on("cores", 2, "", &[]);
+    let before = served.at_rest();
+    for _ in 0..3 {
+        assert_eq!(served.get("/"), 200, "a plain page: {}", served.said());
+    }
+    for _ in 0..4 {
+        thread::scope(|scope| {
+            for _ in 0..AT_ONCE {
+                scope.spawn(|| {
+                    assert_eq!(served.get("/"), 200, "a plain page: {}", served.said());
+                });
+            }
+        });
+    }
+    let after = served.at_rest();
+    assert_eq!(
+        after - before,
+        0,
+        "the requests left the live heap above where the server's start left it"
+    );
 }
 
 #[test]

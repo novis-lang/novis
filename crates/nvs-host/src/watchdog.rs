@@ -1151,7 +1151,20 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
     // A core registers when it installs its reactor, which is before it has a
     // request to be running — so the requests arrive later, by publication,
     // and never as a second argument here.
-    let running = Publications::default();
+    //
+    // A core makes room for `TASK_CAPACITY` requests now, in this list and in
+    // its meter below, so its first request does not make it. A list that
+    // starts empty is made by whichever request reaches the core first, and
+    // the resting live heap would move with which cores served
+    // (`rule:programs/memory-comes-back-to-its-baseline`). **What it spends:**
+    // about 6 KB per serving core. A thread that is no core keeps its lists
+    // empty until it publishes.
+    let room = if is_core {
+        crate::scheduler::TASK_CAPACITY
+    } else {
+        0
+    };
+    let running: Publications = Arc::new(Mutex::new(Vec::with_capacity(room)));
     state.watching.push(Watched {
         id,
         core,
@@ -1188,7 +1201,7 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
             running,
             meter: RefCell::new(Meter {
                 clock,
-                charges: HashMap::new(),
+                charges: HashMap::with_capacity(room),
                 running: NO_TREE,
             }),
         })

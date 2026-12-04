@@ -1199,7 +1199,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // signal writes it (`crate::stop`), an application reads the same one
     // through `Core\Server::isDraining()`, which has no handle to have been
     // given (`nvs_runtime::drain`), and the health probe answers `503` off it.
+    // The core makes room in its wake list now, for the scratch's reason above.
     let draining = nvs_server::Draining::process();
+    draining.bit().reserve(nvs_host::scheduler::TASK_CAPACITY);
     // The reactor is what a parked coroutine is woken by, and every connection
     // parks. It is installed ahead of the handler rather than beside the accept
     // loops that park on it because this is the line a `DeadlineView` comes
@@ -1825,6 +1827,11 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // set after its core has gone is one placements are written to and never
     // drained from. Everything else about it is the offer's own doc.
     let _registered = offer_this_core_for_placements(sched, draining.bit());
+
+    // The room in the core's task tables, and in the child list of every task
+    // above, is made now that they are all spawned, so the first request on
+    // this core does not make it.
+    sched.reserve_for_serving();
 
     // **`run_until_idle` is not this loop by itself, and a server is the first
     // caller for which that matters.** It returns as soon as one blocking poll

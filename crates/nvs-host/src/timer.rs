@@ -159,6 +159,24 @@ pub struct Timers {
 }
 
 impl Timers {
+    /// Timers with room for `tasks` deadlines before the tables grow.
+    ///
+    /// For the reactor's `REGISTRATION_CAPACITY` reason: a table that starts
+    /// empty is made by the first request that arms a deadline, and a table
+    /// that grows at a new peak keeps its larger size, so the resting live
+    /// heap would move with which core served first and how busy it was. An
+    /// ordered set keeps its root node once it is empty again, so one entry
+    /// filed and removed here makes that node now. **What it spends:** the
+    /// armed map's room and one root node, about 2 KB per reactor.
+    pub(crate) fn with_room(tasks: usize) -> Self {
+        let mut timers = Self::default();
+        timers.armed.reserve(tasks);
+        let probe = (timers.published.base, TaskId::from_raw(u64::MAX));
+        timers.due.insert(probe);
+        timers.due.remove(&probe);
+        timers
+    }
+
     /// Files `at` as `id`'s deadline, replacing any it already had.
     ///
     /// Replacing rather than adding is this module's one-timer-per-task rule;

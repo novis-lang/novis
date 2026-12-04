@@ -433,6 +433,11 @@ impl std::fmt::Debug for Pending {
 /// of a hello request for no protection. Memory: nothing.
 pub(crate) type TaskMap<V> = FxHashMap<TaskId, V>;
 
+/// How many more tasks [`Scheduler::reserve_for_serving`] makes room for in
+/// each of a serving core's task tables. The same number as the reactor's
+/// registrations, because every task that waits on a socket is in both.
+pub const TASK_CAPACITY: usize = 64;
+
 /// The half of a scheduler a running task can reach — the module doc's
 /// *The task tree* section owns why the split is here and not elsewhere.
 #[derive(Debug, Default)]
@@ -1527,6 +1532,45 @@ impl Scheduler {
     /// had in flight at once. [`crate::stack`]'s *Why a pool* owns both.
     pub fn bound_pool_by(&mut self, cap: impl Fn() -> usize + 'static) {
         self.stacks.bound_by(Rc::new(cap));
+    }
+
+    /// Makes room for [`TASK_CAPACITY`] more tasks in every table this
+    /// scheduler keeps between tasks: the task tree, the spawns and wakes
+    /// waiting for a drain, the run queue, the parked set, the ended list and
+    /// both stack pools.
+    ///
+    /// A serving core calls it at its start
+    /// (`rule:programs/memory-comes-back-to-its-baseline`). A table that starts
+    /// empty is made by the first request on the core, and a table that grows
+    /// at a new peak keeps its larger size. Either way the resting live heap
+    /// would move with which cores served and how busy each one was. Only more
+    /// than this many tasks at once grow a table now.
+    ///
+    /// It also makes the child list of every task spawned so far. A serving
+    /// core calls it once its accept loops are spawned, and each connection is
+    /// a child of one. A child list keeps its first node once it is empty
+    /// again, so one entry added and removed here makes that node now.
+    /// **What it spends:** with the room the reactor, the watchdog and the
+    /// drains make at the core's start, about 45 KB per serving core, also on
+    /// one that never serves (measured in a debug build on two cores). The
+    /// child lists add about 100 bytes per task spawned before the call.
+    pub fn reserve_for_serving(&mut self) {
+        {
+            let mut tree = self.tree.borrow_mut();
+            tree.nodes.reserve(TASK_CAPACITY);
+            tree.pending.reserve(TASK_CAPACITY);
+            tree.wakes.reserve(TASK_CAPACITY);
+            let probe = TaskId(u64::MAX);
+            for node in tree.nodes.values_mut() {
+                if node.children.insert(probe) {
+                    node.children.remove(&probe);
+                }
+            }
+        }
+        self.ready.reserve(TASK_CAPACITY);
+        self.parked.reserve(TASK_CAPACITY);
+        self.ended.reserve(TASK_CAPACITY);
+        self.stacks.reserve(TASK_CAPACITY);
     }
 
     /// Called by the reactor when the core is about to wait with nothing

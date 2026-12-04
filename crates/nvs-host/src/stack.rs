@@ -404,6 +404,16 @@ impl Stacks {
         self.host.pooled() + self.program.pooled()
     }
 
+    /// Makes room for `tasks` idle stacks in each pool, so a stack given back
+    /// does not grow the pool's list. [`crate::Scheduler::reserve_for_serving`]
+    /// says why.
+    pub(crate) fn reserve(&mut self, tasks: usize) {
+        self.host.free.reserve(tasks);
+        self.program.free.reserve(tasks);
+        #[cfg(debug_assertions)]
+        LIVE.with_borrow_mut(|live| live.reserve(tasks));
+    }
+
     /// How many stacks are idle in `role`'s pool.
     #[cfg(test)]
     pub(crate) fn pooled_for(&self, role: Role) -> usize {

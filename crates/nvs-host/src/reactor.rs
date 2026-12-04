@@ -538,7 +538,7 @@ impl Reactor {
                 rustc_hash::FxBuildHasher,
             ),
             ready: Vec::with_capacity(PENDING_CAPACITY),
-            timers: Timers::default(),
+            timers: Timers::with_room(REGISTRATION_CAPACITY),
             remote,
             _pinned_to_one_thread: PhantomData,
         })
