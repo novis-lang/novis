@@ -306,6 +306,14 @@ impl ParseCache {
         }
     }
 
+    /// Frees the copy of the pins [`share`](Self::share) kept for the next
+    /// job. The index calls it once no job is in flight. Kept, the copy was
+    /// in the resting heap only when the last change happened to send a job,
+    /// so the rest depended on timing (`rule:programs/memory-comes-back-to-its-baseline`).
+    pub(crate) fn unshare(&mut self) {
+        self.shared_pins = None;
+    }
+
     /// Reads `shared` before parsing, from now on. The pins are copied only
     /// when they are not the ones adopted last.
     pub(crate) fn adopt(&mut self, shared: Shared) {

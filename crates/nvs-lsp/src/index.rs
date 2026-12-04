@@ -1811,6 +1811,7 @@ impl SymbolIndex {
             let Some(head) = self.pending.first().cloned() else {
                 pool.stop();
                 self.changed = FxHashMap::default();
+                documents.unshare_parses();
                 documents.rebuild();
                 documents.settled(|path| self.files.contains_key(path));
                 return false;

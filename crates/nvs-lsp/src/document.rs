@@ -1025,6 +1025,12 @@ impl Documents {
         parses.share()
     }
 
+    /// Frees what [`share_parses`](Self::share_parses) kept for the next job,
+    /// once no job is in flight.
+    pub(crate) fn unshare_parses(&self) {
+        self.session.borrow_mut().parses.unshare();
+    }
+
     /// The reads the session's graph recorded for the files under the
     /// canonical `keys`, for a worker's part.
     pub(crate) fn carry_reads<'a>(

@@ -15,6 +15,11 @@ repository.workspace = true
 # not run rustdoc over it. A crate that gains one deletes this table.
 doctest = false
 
+[features]
+# The live-block table `nvs-runtime`'s `src/blocks.rs` keeps. Under it,
+# `tests/lsp_zero_growth.rs` writes a dump at each rest to `NVS_BLOCKS_DIR`.
+blocks = ["nvs-runtime/blocks"]
+
 [dependencies]
 # The wire. The workspace manifest owns why this crate and not a framing layer
 # of our own.

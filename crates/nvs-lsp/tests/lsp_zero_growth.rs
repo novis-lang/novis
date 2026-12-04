@@ -316,6 +316,7 @@ fn at_rest(client: &mut Client) -> isize {
         client.drain();
         let now = nvs_runtime::budget::process_live_bytes();
         if now == last {
+            dump_blocks();
             return now;
         }
         assert!(
@@ -326,6 +327,20 @@ fn at_rest(client: &mut Client) -> isize {
     }
 }
 
+/// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live block to the next
+/// `blocks-<n>.txt` there, to name the owner of a step between two rests. The first dump is
+/// before the server starts, so `NVS_BLOCKS_TRACE` traces from then on, and [`growth`] rests
+/// after every run. Otherwise nothing.
+fn dump_blocks() {
+    #[cfg(feature = "blocks")]
+    if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = PathBuf::from(dir).join(format!("blocks-{n}.txt"));
+        nvs_runtime::blocks::dump(&path).expect("the dump folder is writable");
+    }
+}
+
 /// Runs `kind` [`RUNS`] times and returns how many bytes the tenth run left beyond the second.
 fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> isize {
     kind(client);
@@ -333,6 +348,9 @@ fn growth(client: &mut Client, mut kind: impl FnMut(&mut Client)) -> isize {
     let second = at_rest(client);
     for _ in 2..RUNS {
         kind(client);
+        if cfg!(feature = "blocks") && std::env::var_os("NVS_BLOCKS_DIR").is_some() {
+            at_rest(client);
+        }
     }
     at_rest(client) - second
 }
@@ -354,6 +372,7 @@ fn assert_none_grew(grown: &[(&str, isize)]) {
 /// A settled tree with `src/Part1.nvs` open.
 fn settled(case: &str) -> (TempDir, Client, PathBuf, String) {
     let dir = tree(case);
+    dump_blocks();
     let mut client = Client::start(dir.root());
     let path = dir.root().join("src/Part1.nvs");
     let text = part(1);
