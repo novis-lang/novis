@@ -460,12 +460,21 @@ fn check_files(
                 }
                 output.end_seq = end_seq;
                 output.diags = file_diags.take();
-                if let Some((_, _, cache)) = partial.as_mut() {
-                    cache.walked += 1;
-                    cache.stamp(id, &mut output);
-                    cache.outputs.insert(id, output.clone());
+                // The cache keeps the walked output, and the program takes a clone of it, as
+                // it does from a cached output. A walk leaves spare room in its lists and a
+                // clone has none, so the program's table has the same bytes whichever way
+                // the file came, and a kept analysis does not depend on when a file was
+                // walked again.
+                match partial.as_mut() {
+                    Some((_, _, cache)) => {
+                        cache.walked += 1;
+                        cache.stamp(id, &mut output);
+                        let program = output.clone();
+                        cache.outputs.insert(id, output);
+                        program
+                    }
+                    None => output,
                 }
-                output
             }
         };
         anon_fn_seq = output.end_seq;

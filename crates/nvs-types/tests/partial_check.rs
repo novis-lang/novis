@@ -248,6 +248,30 @@ fn a_file_whose_starting_anonymous_function_count_moved_is_checked_again() {
     assert_eq!(partial.table, whole.table);
 }
 
+/// A walked file and a cached one give the program's table the same bytes. A walk leaves spare
+/// room in its lists, so the table took more bytes when its files were walked than when they
+/// were folded from the cache, and the language server's resting heap depended on which.
+#[test]
+fn a_walked_and_a_cached_file_give_the_table_the_same_bytes() {
+    let mut program = program("partial-same-bytes");
+    let mut interner = TypeInterner::new();
+    let mut cache = CheckCache::new();
+    let every = ["main.nvs", "blog.nvs", "shop.nvs"];
+    program.check("main.nvs", &mut interner, Some((&every, &mut cache)));
+    let held = |checked: common::Checked| {
+        let before = nvs_runtime::budget::live_bytes();
+        drop(checked.exprs);
+        before - nvs_runtime::budget::live_bytes()
+    };
+    let walked = held(program.check("main.nvs", &mut interner, Some((&every, &mut cache))));
+    let cached = held(program.check("main.nvs", &mut interner, Some((&[], &mut cache))));
+    assert!(walked > 0, "the table holds bytes");
+    assert_eq!(
+        walked, cached,
+        "the table's bytes differ between a walk and a fold"
+    );
+}
+
 /// Each file's output, written as a record and read into a new interner,
 /// folds to what a whole check with that interner gives. No file is walked,
 /// and the diagnostics are the first check's.
