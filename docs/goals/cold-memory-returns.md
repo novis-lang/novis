@@ -398,9 +398,15 @@ kilobytes. What exists to build on:
   idle raised the resting live heap by 9266 bytes on Linux and about 10133 on Windows, and its
   mimalloc heap's pages raised the private bytes. A long-running server meets this too. Its
   baseline then depends on which cores happened to serve. The read scratch (8 KiB) is made in
-  `serve_on_worker` (`1e5f262c43`). Each other part follows it once it is found. Cost: about
-  10 KB per serving core, also on one that never serves. The zero-growth suite stays on one core
-  until all of it is made at the start.
+  `serve_on_worker` (`1e5f262c43`). The rest is made there too (`28545d66c2`): every table a
+  core keeps between tasks has room for `TASK_CAPACITY` (64) tasks
+  (`Scheduler::reserve_for_serving`, the timers, the watchdog's lists, the drains' wake lists),
+  the accept loops' child lists are made, a copied header value makes its shared count when it
+  is copied, and a thread's capture list starts empty with no allocation. Cost: about 55 KB per
+  serving core with the scratch, also on one that never serves. The zero-growth suite stays on
+  one core, because a kind such as a pooled database connection makes state of its own on each
+  core at its first run there; `a_cores_first_request_grows_nothing` covers a core's own state
+  on two cores.
 
 **Declined.**
 
@@ -577,8 +583,10 @@ process, are this stage's work.
   - [x] `--max-trend` reads the lowest late rest against the lowest early one (`ebb9986031`).
   - [x] `rest-serve-linux` passes (d37, trend -6.43 MB).
   - [x] A serving core makes its read scratch at its start (`1e5f262c43`).
-  - [ ] A serving core makes the rest of its first-request state at its start (about 1 KB on
-    Linux, 1.9 KB on Windows, and the 5824- and 72-byte steps of `rest-serve`'s bursts 2 and 3).
+  - [x] A serving core makes the rest of its first-request state at its start, and its tables
+    have room for 64 tasks (`28545d66c2`, `a_cores_first_request_grows_nothing`).
+  - [ ] `rest-serve`'s live heap steps by no byte from burst 2 on (the 5824- and 72-byte steps
+    of bursts 2 and 3 were before `28545d66c2`; each one left is found as that commit's were).
   - [ ] `rest-serve` and `rest-lsp` pass, and the three runs' baselines and trends are in the
     rule.
 
@@ -600,20 +608,24 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 10 (d37). Both zero-growth suites stay green (session 2). The sweep's five
+Stage 8, session 11 (d37). Both zero-growth suites stay green (session 2). The sweep's five
 nightly reds are run 47011566395 (on `9967a08c26`, which is still `origin/main`), and each has
 its fix in `HEAD`, not pushed: `c5293170b9`, `95a071d71e`, `eec832b5d9`, `b366c0bc31`,
 `ac287f70b1`. The next full gate's push carries them.
 
 Landed this session:
 
-- `ebb9986031`: `--max-trend` reads the lowest late rest against the lowest early one
-  (`restTrend`, `tools/nv/lib/memory.ts`; standing decision d37), and both probes print the
-  live heap's change in bytes.
-- `1e5f262c43`: a serving core makes its 8 KiB read scratch at its start
-  (`nvs_server::io::make_core_scratch`, called in `serve_on_worker`).
+- `28545d66c2`: a serving core makes the rest of its first-request state at its start, and its
+  tables have room for 64 tasks (`Scheduler::reserve_for_serving`, called in `serve_on_worker`
+  once the accept loops are spawned). The new `a_cores_first_request_grows_nothing` serves on
+  two cores and reads the same live heap after the start and after every request. It passed.
 
-The runs, before `1e5f262c43` (its commit body has every rest):
+`rest-serve` (Windows) after `28545d66c2` **failed**: floor trend 10.32 MB (bursts 8-10's
+lowest, 125.5, against bursts 1-3's, 115.2). The rests swing between 100.8 and 188.4 MB
+private at 3.9 MB live. The live heap stepped +2983 (burst 2), +592, +405, +48, +48, +48, 0, 0,
++405 (burst 10), 4529 bytes in all: the ~10 KB core steps are gone.
+
+The runs before `1e5f262c43` (that commit's body has every rest):
 
 - `rest-serve-linux` **passed**, floor trend -6.43 MB. Live stepped once, +9266 bytes.
 - `rest-serve` (Windows) **failed**, floor trend 2.07 MB. Live +5824 (burst 2), +72 (3), then
@@ -626,26 +638,28 @@ The runs, before `1e5f262c43` (its commit body has every rest):
 
 Stage 8, ten bursts leave no trend:
 
-1. Find the rest of a serving core's first-request state and make it at the core's start, as
-   the scratch is. On Linux it is about 1074 bytes and on Windows about 1941. Candidates are
-   things that start empty and keep their capacity: `Timers::armed` (`crates/nvs-host/src/timer.rs:154`),
-   `StackPool::free` (`crates/nvs-host/src/stack.rs:575`) and hyper's per-connection state.
-   Measure, never guess. Write a test in `crates/nvs-cli/tests/zero_growth.rs` that serves on
-   `workers = 2`, reads the heap, and sends requests until both cores served one. It fails until
-   all of it is made at start. A temporary allocation tracer on the worker threads, sized to the
-   step, names the sites (playbook: capture a backtrace only for the size chased). Then find the
-   5824 and 72 bytes of `rest-serve`'s bursts 2 and 3 the same way.
-2. Then run `rest-serve` again, and `rest-serve-linux` once to confirm.
-3. `rest-lsp` does not fit the 2 h background limit. Run it in two halves through a flag that
+1. Find `rest-serve`'s live steps (2983, 592, 405 and 48 bytes) at their owners. A 48-byte
+   step at three bursts in a row, and none at two, reads like a list growing by one entry per
+   burst until it reaches its room. First see whether `serve-mem`'s burst (`tools/nv/cmd/serve-mem.ts`)
+   runs a kind the zero-growth suite does not, and add that kind to the suite. Find each step as
+   `28545d66c2` found its sites:
+   a temporary `budget::watch_allocations` hook installed in `serve_on_worker`
+   (`crates/nvs-cli/src/serve.rs`, after `make_core_scratch`) prints each core thread's
+   allocation sizes, the test prints the server's stderr per step, and the sizes only the step
+   has are traced with a backtrace. Then run `rest-serve-linux` once to confirm.
+2. `rest-lsp` does not fit the 2 h background limit. Run it in two halves through a flag that
    writes the rests to `.agent-tmp/` and resumes, or make a burst faster. Then find why the
    language server's resting live heap moves by up to 0.75 MB between rests on the 16-copy tree
    (the small suite is exact), and the 11.7 MB of private bytes over bursts 1-5. The workers
    end and start again each burst, so check whether mimalloc keeps ended threads' segments.
-4. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
+3. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
    tick stage 8 and go to stage 9.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that reads a core's live heap
-around its first request (the scratch is now made at the core's start), a `per_file`
+around its first request (the scratch and the task tables' room are now made at the core's
+start), a test that reads a fresh reactor's or watchdog registration's live bytes (the timers
+and a core's lists now have room for 64), a test that counts a `Drain`'s or a copied header
+value's allocations, a `per_file`
 or `cache` test that counts a cold compile's emits or the store's files after an edit (a
 process with nothing kept now reads the code records, and each list writes one more file), a
 test that reads a lowered program part under the old `program_key`, a test that counts
