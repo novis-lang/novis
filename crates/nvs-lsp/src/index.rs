@@ -1108,6 +1108,76 @@ impl SymbolIndex {
         self.generation
     }
 
+    /// Gives each file a closed library owns to the first program, in path
+    /// order, that reads it. The server calls it at the long idle, before
+    /// [`compact`](Self::compact).
+    ///
+    /// An open file is analysed as its own entry and takes the files it is
+    /// the first to index, so after a file of a library was opened once the
+    /// index keeps that library's reads too. Which library owns which file
+    /// then depends on what was opened, and a cold index also gives a
+    /// library its own file when its plan came back first. After this, every
+    /// file is owned by the first program that reads it, where a program is
+    /// an entry with its own `autoload` map ([`programs`](Self::programs))
+    /// that no other program reads, and by its own entry where no program
+    /// reads it. A library that owns nothing keeps no reads. So the owners,
+    /// and the resting heap, are a function of the tree and the open
+    /// documents (`rule:programs/memory-comes-back-to-its-baseline`).
+    ///
+    /// Each record stays as it is. The index takes a file's record from
+    /// whichever entry reached it first, and a library is analysed with the
+    /// `autoload` map of the program that loads it, so the program's own
+    /// analysis gives the same record. An open entry, and every entry while
+    /// one waits, are left alone. Costs one pass over the reads per long
+    /// idle, and frees one path per file each such library read.
+    pub fn return_owned_files(&mut self, documents: &Documents) {
+        if !self.pending.is_empty() {
+            return;
+        }
+        // A library opened as its own entry reads the program whose `autoload`
+        // map it borrows, so only a program's reads count here.
+        let read_by_a_program: BTreeSet<&Path> = self
+            .reads
+            .iter()
+            .filter(|(entry, _)| self.programs.contains_key(*entry))
+            .flat_map(|(entry, reads)| {
+                reads
+                    .iter()
+                    .filter(move |read| *read != entry)
+                    .map(PathBuf::as_path)
+            })
+            .collect();
+        let (programs, libraries): (Vec<PathBuf>, Vec<PathBuf>) =
+            self.reads.keys().cloned().partition(|entry| {
+                self.programs.contains_key(entry) && !read_by_a_program.contains(entry.as_path())
+            });
+        let libraries: Vec<PathBuf> = libraries
+            .into_iter()
+            .filter(|entry| open_document(documents, entry).is_none())
+            .collect();
+        let mut moved = false;
+        for library in libraries {
+            for file in self.owned_by(&library) {
+                let program = programs.iter().find(|program| {
+                    self.reads
+                        .get(*program)
+                        .is_some_and(|reads| reads.contains(&file))
+                });
+                if let (Some(program), Some(indexed)) = (program, self.files.get_mut(&file)) {
+                    indexed.entry.clone_from(program);
+                    moved = true;
+                }
+            }
+            if self.owned_by(&library).is_empty() {
+                self.reads.remove(&library);
+                self.programs.remove(&library);
+            }
+        }
+        if moved {
+            self.generation += 1;
+        }
+    }
+
     /// Builds every map and set of the index again from its contents, and
     /// shares one path handle per file among all the postings. The server
     /// calls it at the long idle.

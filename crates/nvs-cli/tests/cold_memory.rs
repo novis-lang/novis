@@ -715,12 +715,12 @@ function tool2(int $n): int
     );
 }
 
-/// Bursts that walk two sets of files in turn, each burst followed by the long idle: the rest
-/// after a burst equals the rest after the same set's burst two rounds before, to the byte.
-/// Each walk opens a file, asks what an editor shows of it, types into a method and closes it,
-/// as `bun nv lsp-start --walk` does.
+/// Bursts that walk two sets of files in turn, each burst followed by the long idle: every rest
+/// equals the first, to the byte. Opening a library file makes it an entry of the index, and the
+/// long idle gives its files back to the program that reads them. Each walk opens a file, asks
+/// what an editor shows of it, types into a method and closes it, as `bun nv lsp-start --walk`
+/// does.
 #[test]
-#[ignore = "the sixth round's rest is 32 bytes above the fourth's: stage 8 of cold-memory-returns fixes its owner"]
 fn walks_of_other_files_leave_the_rest_where_it_was() {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
@@ -730,7 +730,9 @@ fn walks_of_other_files_leave_the_rest_where_it_was() {
         ["src/Part.nvs", "tools/lib1.nvs", "tools/lib2.nvs"],
     ];
     let mut version = 1;
-    let mut rests = Vec::new();
+    // The live heap read is the whole process's, this list included, so the list has its room
+    // before the first reading.
+    let mut rests = Vec::with_capacity(8);
     for round in 0..8 {
         for file in sets[round % 2] {
             let path = dir.root().join(file);
@@ -771,10 +773,10 @@ fn walks_of_other_files_leave_the_rest_where_it_was() {
         }
         rests.push(editor.long_idle());
     }
-    let steps: Vec<isize> = (2..rests.len()).map(|n| rests[n] - rests[n - 2]).collect();
+    let steps: Vec<isize> = rests.iter().map(|rest| rest - rests[0]).collect();
     assert!(
-        steps[2..].iter().all(|&step| step == 0),
-        "each rest against the same set's rest two rounds before: {steps:?} bytes (rests {rests:?})"
+        steps.iter().all(|&step| step == 0),
+        "each rest against the first: {steps:?} bytes (rests {rests:?})"
     );
 }
 
