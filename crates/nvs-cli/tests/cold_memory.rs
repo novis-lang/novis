@@ -10,15 +10,17 @@
 //! its own.
 //!
 //! Nothing here waits on time: every idle deadline is reached by moving the idle clock. The
-//! language server's clock is this process's, so every case takes [`ONE_AT_A_TIME`] for its whole
-//! run. A server case starts the built `nvs serve`, whose clock is its own, and moves it with the
-//! reload endpoint's `idle 1 <seconds>` line.
+//! language server's clock and live heap are this process's, so each of its cases takes
+//! [`ONE_AT_A_TIME`] alone for its whole run. A server case starts the built `nvs serve`, whose
+//! clock is its own, and moves it with the reload endpoint's `idle 1 <seconds>` line. Its threads
+//! here read the server's output and allocate in this process, so a server case shares the lock
+//! with the other server cases and never runs beside a language server case.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -26,8 +28,10 @@ use lsp_server::{Connection, Message, Notification, Request, RequestId, Response
 use nvs_test::temp::TempDir;
 use serde_json::{Value, json};
 
-/// The idle clock is the process's, so only one case moves it at a time.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+/// The idle clock and the live heap are the process's. A language server case holds this
+/// exclusively, so it is the only case that moves the clock or allocates while it reads the heap.
+/// A server case holds it shared, because its server's clock and heap are another process's.
+static ONE_AT_A_TIME: RwLock<()> = RwLock::new(());
 
 /// A library of three classes under `src/`, the program `public/index.nvs` that reads them, and
 /// five tools under `tools/`, each a program of two files that no other program reads.
@@ -348,7 +352,7 @@ fn figure(line: &str, name: &str) -> usize {
 /// After the short idle, the language server keeps a full result only for each open document.
 #[test]
 fn an_idle_language_server_keeps_only_open_documents_full_results() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     // The settled index read all 14 files. The program of `public/index.nvs` is its 4 files.
@@ -368,7 +372,7 @@ fn an_idle_language_server_keeps_only_open_documents_full_results() {
 /// After the short idle, the language server has stopped every worker thread.
 #[test]
 fn an_idle_language_server_has_no_worker_thread() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     editor.open(&dir.root().join("public/index.nvs"));
@@ -401,6 +405,8 @@ struct Served {
     data: nvs_repo::Scratch,
     addr: SocketAddr,
     stderr: Arc<Mutex<String>>,
+    /// [`ONE_AT_A_TIME`], shared, for as long as the server runs.
+    _beside: RwLockReadGuard<'static, ()>,
 }
 
 impl Served {
@@ -430,6 +436,7 @@ impl Served {
     /// A server over `app.nvs` among `files`, each a name and its text, with `config` as its
     /// `nvs.toml` where there is one.
     fn start_with_files(case: &str, config: Option<&str>, files: &[(&str, &str)]) -> Self {
+        let beside = ONE_AT_A_TIME.read().unwrap_or_else(PoisonError::into_inner);
         // Named so the reload endpoint fits a socket path on every runner.
         let data = nvs_repo::scratch_private_for_socket("z", "run/serve-99999-1700000000000.new");
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -489,6 +496,7 @@ impl Served {
             data,
             addr: addr.parse().expect("the printed address"),
             stderr,
+            _beside: beside,
         }
     }
 
@@ -665,7 +673,7 @@ fn a_heavy_request_leaves_no_cached_blocks_once_its_worker_is_idle() {
 /// at the first long idle, to the byte.
 #[test]
 fn after_the_long_idle_the_live_heap_is_the_baseline_to_the_byte() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let index = dir.root().join("public/index.nvs");
@@ -748,7 +756,7 @@ fn walks_of_one_library_file_and_then_another_leave_the_rest_where_it_was() {
 
 /// Walks `sets` in turn, eight rounds, each followed by the long idle, and returns each rest.
 fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let mut version = 1;
@@ -801,7 +809,7 @@ fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
 /// The first change after the long idle checks the same files a change in a warm process does.
 #[test]
 fn the_change_after_a_long_idle_does_the_work_a_warm_one_does() {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = ONE_AT_A_TIME.write().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
     let index = dir.root().join("public/index.nvs");
