@@ -348,11 +348,17 @@ kilobytes. What exists to build on:
   core waits with nothing ready, `Scheduler::idle_wait` calls `nvs_runtime::pool::close_idle` on
   the idle clock: it closes each expired connection and bounds the wait by the next deadline. The
   HTTP store registers itself (`register_idle_store`, two slots), since `nvs-host` cannot reach
-  `nvs-stdlib`. The configured times stay: a database connection is kept its 30 minutes, because
-  closing every one at the short idle would cost the next request a handshake. Mail's pool
-  `lifetime` is capped at its 30 s reuse limit. Redis has no pool. Cost: one scan of a handful of
-  entries per wait, and one wake per deadline. Fallback: close every pooled connection at the
-  short idle.
+  `nvs-stdlib`. The configured times stay while a core works: closing every connection at the
+  short idle would cost the next request a handshake. Mail's pool `lifetime` is capped at its
+  30 s reuse limit. Redis has no pool. Cost: one scan of a handful of entries per wait, and one
+  wake per deadline. Fallback: close every pooled connection at the short idle.
+- **A core closes every pooled connection at its long idle** (session 15). A database connection
+  kept its 30 minutes through every 10-minute long idle, so the first job's connection was in
+  every later rest, and the baseline depended on which cores pooled one (part of `rest-serve`'s
+  1312-byte step). `Scheduler::idle_wait` passes `all` to `close_idle` once the core's quiet
+  clock passed `LONG_IDLE`, and each empty pool list frees its room. Cost: one handshake per pool
+  after ten minutes with no work. Fallback: none needed; the configured times still bound a
+  working core.
 - **A cache that grows with configured names is emptied whole at the long idle, through one
   registry.** `nvs_runtime::long_idle` keeps one function slot per cache kind (8, a constant). Each
   cache registers through a `Once` of its own when it first stores an entry, since the caches live
@@ -598,6 +604,8 @@ process, are this stage's work.
     `5c40771620`: 0 live bytes from burst 1 to 10, the same blocks at every rest).
   - [x] The long idle keeps no path, table room or watch of the programs it unloaded
     (`f897035a2e`, `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`).
+  - [x] The 1312-byte step (the first job's pooled connection and four first-use statics) is
+    gone (`68fffa2647`, `the_first_connection_and_job_leave_nothing_at_the_long_idle`).
   - [ ] `rest-serve` and `rest-lsp` pass, and the three runs' baselines and trends are in the
     rule.
 
@@ -619,52 +627,45 @@ process, are this stage's work.
 
 ### State
 
-Stage 8, session 14. Both zero-growth suites stay green (session 2). The sweep's five nightly
+Stage 8, session 15. Both zero-growth suites stay green (session 2). The sweep's five nightly
 reds are run 47011566395 (on `9967a08c26`, still `origin/main`), and each has its fix in
 `HEAD`, not pushed: `c5293170b9`, `95a071d71e`, `eec832b5d9`, `b366c0bc31`, `ac287f70b1`.
 The next full gate's push carries them.
 
 Landed this session:
 
-- `f897035a2e`: the compiler keeps no set of unloaded paths (each request compile of a path
-  with no pointer writes `program loaded`). The long idle now calls `rewatch` before
-  `Events::renew`, so the renewal reads the directories still needed.
-  `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (passes, run once) found 2881
-  bytes before the fix: notify's table (2608), the watch set (1072), and 12 paths. It serves
-  on one core, because a core's first compile wait makes 48 bytes of std channel context.
-- `8ddb92f895`: `restTrend` compares medians of three (decision recorded, rule updated).
+- `68fffa2647`: the 1312-byte step was not notify's table. A `--blocks` run with backtraces
+  named the first scheduled job's state: a core's pooled SQLite connection and its idle list
+  (kept 30 min, so through every long idle), `capability::reserved_folders`' `OnceLock`,
+  SQLite's `session_pragmas` `LazyLock`, `Published::folder`'s map, and std's 48-byte channel
+  context on a core's first compile wait. Now a core closes every pooled connection at its long
+  idle (decision recorded), the folders are resolved at start, the pragmas are built per open,
+  the folders are forgotten at the long idle, and each core makes its channel state at its
+  start. `the_first_connection_and_job_leave_nothing_at_the_long_idle`: 391 bytes before, 0
+  after (run once). `9d98856384` is `cargo fmt` over 16 files left unformatted.
 
-Two ten-burst runs of `serve-mem --copies 16 --mode development` on Windows:
-
-- `--blocks 0` on `5c40771620` (before `f897035a2e`): 0 live bytes from burst 1 to 10, the same
-  29172 blocks at every rest. The ~1414-byte step of session 13 did not come back.
-- Without `--blocks` on `8ddb92f895`: live 3.9 MB; rests 121.0, 95.6, 112.3, 173.5, 114.3,
-  115.0, 116.8, 115.1, 115.1, 119.7 MB. Median trend **+2.79 MB, over the 1 MB bound**. The
-  live heap stepped **+1312 bytes once, at burst 4**, and stayed. 1312 bytes is the size of
-  notify's renewed watch table in the test's dump, so the step is most likely the renewal
-  that `f897035a2e` now makes at each long idle (a new watcher whose table grew later).
+`rest-serve` on `9d98856384` (Windows, no `--blocks`): live 3.9 MB, **0 live bytes from burst 1
+to 10** (327 at burst 6's rest only, gone at 7). Rests 101.4, 113.6, 113.2, 98.0, 114.0,
+276.4, 114.5, 118.4, 115.1, 115.0 MB. Median trend **+1.87 MB, over the 1 MB bound**: burst
+1's low rest drags the early median down, and the late rests sit 1 to 5 MB above bursts 2-3.
+The `data MB` column rose by about 3.8 MB at every burst (145.1 to 193.8), which is worth a
+look: it may be the store's mapped files growing with each edit's content.
 
 ### Next
 
 Stage 8, ten bursts leave no trend:
 
-1. Find the 1312-byte step: run `bun nv serve-mem --copies 16 --mode development --bursts 10
-   --rest --blocks 1312` (about an hour, in the background). If it is notify's table
-   (`notify::windows::ReadDirectoryChangesServer::run`), the renewal in `Events::renew`
-   (`crates/nvs-cli/src/watcher.rs:177`) makes a watcher whose table later grows past its first
-   size. Fix it at its owner, for example by renewing only when the directory count fell, or
-   by watching the same directories in one order. Rerun
-   `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` once.
-2. Then run `rest-serve` without `--blocks`. The private bytes swing by 25 MB in the first
-   three rests (95.6 to 121.0 MB) with the live heap flat, so the +2.79 MB median trend is
-   pages. If it stays over 1 MB with a flat live heap, find what pins pages at rest (playbook:
-   *Memory held above a small live heap*), never a looser bound. Then run `rest-serve-linux`
-   once.
-3. `rest-lsp` does not fit the 2 h background limit (about 15 min per burst). Run it in two
+1. `rest-serve`'s private bytes: the live heap is flat, so +1.87 MB is pages. Find what pins
+   them at rest (playbook: *Memory held above a small live heap*): a temporary endpoint field
+   that sums `mi_heap_visit_blocks` by size, at burst 2's rest and at burst 10's. First read
+   what `serve-mem`'s `data MB` column counts (`tools/nv/cmd/serve-mem.ts`) and why it grows
+   3.8 MB per burst; if the server maps more of the store each burst, that is the trend. Never
+   a looser bound. Then run `rest-serve` once more, then `rest-serve-linux` once.
+2. `rest-lsp` does not fit the 2 h background limit (about 15 min per burst). Run it in two
    halves through a flag that writes the rests to `.agent-tmp/` and resumes, or make a burst
    faster. Then find why the language server's resting live heap moves by up to 0.75 MB
    between rests on the 16-copy tree.
-4. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
+3. Put the three runs' baselines and trends in `rule:programs/memory-comes-back-to-its-baseline`,
    tick stage 8 and go to stage 9.
 
 Expected red until stage 8 ends: none of the suites. Could go red at the gate: a test that reads a core's live heap
@@ -689,7 +690,9 @@ and then for every other collector, up to 5 s each), a `nvs-host` blocking test 
 pool to keep its threads after a core rests, and a watcher test that expects a program's watches
 to be set before its first request answers (the watch thread now sets them in its next pass),
 and a test that counts `program loaded` records after a job's first run or a mount that failed
-at the start (each request compile of a path with no pointer now writes one).
+at the start (each request compile of a path with no pointer now writes one), a `pool` test
+that calls `close_idle` or an `IdleStore` with one argument or expects a pooled connection to
+survive a 600 s idle skip, and a test that times a serving core's start (1 ms more).
 
 ### Backlog
 

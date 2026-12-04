@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A live-heap step that matches one block's size can be many small blocks.** In
+  `cold-memory-returns` stage 8, a 1312-byte step matched notify's table, and an hour's
+  `--blocks 1312` run found no block of 1312 bytes. Its size list showed eleven blocks made by a
+  first job's first use. Run `--blocks 0` first, then trace the sizes it lists. See
+  `tools/nv/cmd/serve-mem.ts`.
 - **A live-heap step a ten-burst probe finds once an hour is often found in seconds by a small
   test.** In `cold-memory-returns` stage 8, a test that ran 2 job programs, rested, ran 12 and
   rested read 2881 bytes in 2 s. A `cargo test --features blocks` run with `NVS_BLOCKS_DIR`
