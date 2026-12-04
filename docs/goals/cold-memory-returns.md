@@ -640,35 +640,35 @@ process, are this stage's work.
 
 ### State
 
-Stage 10 is done in its first session, and every stage is done. `bun nv close --goal
-cold-memory-returns` was green in every part at the stage's end. `cargo build` and `cargo clippy
---all-targets -- -D warnings` are green, and the goal's DONE runs its acceptance checks.
+Every stage is done. The DONE sweep of retry session 5 was red in three checks, none fixed at
+the cause. The nightly reds' fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next
+full gate's push.
+- `zero-growth-lsp`: `a_disk_change_grows_nothing` reads -1336 bytes in about two runs of three,
+  in parts of 413 and 923 that flip once in a run. On one thread, tables of 928 and 544 bytes
+  (16 buckets, 56- and 32-byte entries) and three 128-byte blocks went. With tracing armed it
+  never reproduced in 37 runs. The waits are fixed (`is_clean`, a bounded `wait_for`), which did
+  not change the rate; nor did writing through a rename.
+- `rest-lsp`: +8.41 MB. Rests rose 575 to 586 MB over four bursts, then about 0.3 MB a burst,
+  with the live heap flat near 83 MB.
+- `rest-serve-linux`: +2.71 MB (69.5 to 77.6 MB) with 0 live bytes of trend. The session before
+  read +0.41 MB on the same code, so its spread is about the bound.
 
-The nightly reds (run 47261883542: `supply chain` for the yanked `pin-project-lite`, and the
-`nvs-lsp` tests of `incremental.rs` and `walk.rs` on three runners) are on `9967a08c26`, still
-`origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
-next full gate's push. The goal's open items are in the rule's *What is still open*.
-
-Retry session 4 fixed the reds of the DONE sweep:
-- `rest-serve` (+1.93 MB) and `rest-serve-linux` (+17.96 MB): the live heap was flat to the byte
-  in both, and the rests swung between two states 15 to 25 MB apart. Runs with
-  `MIMALLOC_PURGE_DELAY=0` removed the swing, and `MIMALLOC_ARENA_PURGE_MULT=0` alone removed
-  most of it. So the cause was purges mimalloc left waiting, not fragmentation.
-  `alloc::return_freed_memory` now collects twice, under one lock (`COLLECT`). Then
-  `rest-serve` read +0.23 MB (rests 92.7 to 95.5 MB) and `rest-serve-linux` read +0.41 MB (69.7
-  to 76.2 MB). Both passed, with 0 live bytes of trend.
-- `rest-lsp` timed out at 3600 s. Ten bursts of 100 walks take about 100 min, so its check's
-  timeout is now 9000 s. It was not run in this session; the DONE sweep runs it.
+A blocks-feature test build can hang with no CPU outside every bounded wait: run its exe under
+`timeout`. Dump totals differ between processes by scratch path lengths, so compare one process.
 
 ### Next
 
-1. If `rest-lsp` fails its trend in the sweep, read its rests. The language server collects on
-   one thread, so the purge race above does not apply there. A rise there with a flat live heap
-   is pages kept by its own heap: run it once with `MIMALLOC_PURGE_DELAY=0` to tell waiting
-   purges from fragmentation, as this session did for the server.
-2. If the 357 bytes of `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` show again,
-   trace them with a `served.line("blocks 1")` dump after each `live_once_steady`, under
-   `--features nvs-cli/blocks` with `NVS_BLOCKS_DIR` set.
+1. Read `.agent-tmp/rest-lsp-pd0.txt`, then delete it. It is `rest-lsp` run with
+   `MIMALLOC_PURGE_DELAY=0`, started at 18:41 outside the harness (about 100 min). Flat rests
+   there name waiting purges, as on the server. A rise there too names pages pinned by
+   live blocks, and the fix is where the long idle remakes what it keeps.
+2. Name the owner of the 928- and 544-byte tables of `a_disk_change_grows_nothing`. Tracing
+   hides the flip, so trace by thread and size alone: dump after run 2 and after each later run
+   in one process (blocks build, no `NVS_BLOCKS_TRACE`) until a dump differs. Then trace only
+   allocations made after the dump that differs, of size 928 and 544.
+3. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
+   blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
+   at the long idle means less spread.
 
 The next full gate (after one more goal) pushes the nightly fixes.
 

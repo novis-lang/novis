@@ -134,15 +134,28 @@ impl Client {
         )));
     }
 
-    /// Reads messages until one satisfies `done`. A request from the server is answered with
-    /// `null`, and every message is dropped once it is read.
+    /// Reads messages until one satisfies `done`, for at most [`BOUND`]. A request from the
+    /// server is answered with `null`, and every message is dropped once it is read. A wait that
+    /// ends at the bound fails with each diagnostics publish it read.
     fn wait_for(&mut self, mut done: impl FnMut(&Message) -> bool) {
+        let deadline = Instant::now() + BOUND;
+        let mut publishes = Vec::new();
         loop {
             let message = self
                 .connection
                 .receiver
-                .recv()
-                .expect("the server is still writing");
+                .recv_deadline(deadline)
+                .unwrap_or_else(|_| {
+                    panic!(
+                        "no awaited message within {BOUND:?}; the publishes read:\n{}",
+                        publishes.join("\n")
+                    )
+                });
+            if let Message::Notification(n) = &message
+                && n.method == "textDocument/publishDiagnostics"
+            {
+                publishes.push(n.params.to_string());
+            }
             if let Message::Request(request) = &message {
                 self.send(Message::Response(Response::new_ok(
                     request.id.clone(),
@@ -242,20 +255,32 @@ fn progress(message: &Message) -> Option<&str> {
     }
 }
 
-/// For a publish of `open`'s diagnostics, whether one of them says `Helper` has no `twice`.
-fn misses_twice(message: &Message, open: &Uri) -> Option<bool> {
+/// Whether `message` publishes diagnostics of `open`, and one of them says `Helper` has no
+/// `twice`.
+fn misses_twice(message: &Message, open: &Uri) -> bool {
+    diagnostics(message, open).is_some_and(|diagnostics| {
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic["message"]
+                .as_str()
+                .is_some_and(|text| text.contains("no method named `twice`"))
+        })
+    })
+}
+
+/// Whether `message` publishes diagnostics of `open`, and there are none.
+fn is_clean(message: &Message, open: &Uri) -> bool {
+    diagnostics(message, open).is_some_and(<[serde_json::Value]>::is_empty)
+}
+
+/// The diagnostics of `open`, if `message` publishes them.
+fn diagnostics<'a>(message: &'a Message, open: &Uri) -> Option<&'a [serde_json::Value]> {
     if published(message) != Some(open.as_str()) {
         return None;
     }
     let Message::Notification(n) = message else {
         return None;
     };
-    let diagnostics = n.params["diagnostics"].as_array()?;
-    Some(diagnostics.iter().any(|diagnostic| {
-        diagnostic["message"]
-            .as_str()
-            .is_some_and(|text| text.contains("no method named `twice`"))
-    }))
+    n.params["diagnostics"].as_array().map(Vec::as_slice)
 }
 
 fn published(message: &Message) -> Option<&str> {
@@ -496,14 +521,15 @@ fn a_disk_change_grows_nothing() {
     let renamed = HELPER.replace("twice", "thrice");
     // The open file calls `twice`, so its diagnostics change each time `Helper` changes on disk.
     // Each wait is for the diagnostics of the text just written. A write is a truncate and a
-    // write, and Windows can report them as two events, so a publish of the text before can
-    // still come after the next write. A run that went on at that publish analysed a different
-    // sequence of trees than the run before, and the readings differed by up to 1336 bytes.
+    // write, and Windows can report them as two events. So a publish of the text before, or of
+    // the empty file, can come between the two. The empty file has no `Helper`, so its
+    // diagnostics do not name `twice` either, and the wait after the write back takes only a
+    // publish with no diagnostics.
     let bytes = growth(&mut client, |client| {
         dir.write("src/Helper.nvs", &renamed);
-        client.wait_for(|message| misses_twice(message, &open) == Some(true));
+        client.wait_for(|message| misses_twice(message, &open));
         dir.write("src/Helper.nvs", HELPER);
-        client.wait_for(|message| misses_twice(message, &open) == Some(false));
+        client.wait_for(|message| is_clean(message, &open));
     });
     assert_none_grew(&[("a change on disk", bytes)]);
 }
