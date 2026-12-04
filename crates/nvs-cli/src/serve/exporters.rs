@@ -29,6 +29,12 @@
 //!
 //! Cost: one snapshot load per [`POLL`] on one core, and during a replacement
 //! two exporters of one kind, for as long as the old one's last push takes.
+//!
+//! The watcher's wake each [`POLL`] is not work for the core's quiet clock
+//! (`nvs_host::Scheduler::spawn_polling`), so an idle core that runs it still
+//! rests. Counted as work, it restarted core 0's quiet clock each second, and
+//! a test that moved the idle clock twice read one core not resting about one
+//! run in three under load. The exporters it starts are work.
 
 use std::cell::Cell;
 use std::net::SocketAddr;

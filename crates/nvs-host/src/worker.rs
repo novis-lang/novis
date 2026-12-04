@@ -1027,7 +1027,37 @@ pub fn register_this_core(sched: &mut Scheduler, draining: &Drain) -> Registered
     sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_| {
         receive(&mine, Some(&ending));
     });
+    // A skip that waits for every serving core to register reads the set under this lock.
+    {
+        let (lock_, changed) = &QUIET_CHANGED;
+        let _held = lock(lock_);
+        changed.notify_all();
+    }
     Registered { inbox }
+}
+
+/// How many serving cores the process starts, as [`expect_serving_cores`] last set it.
+static EXPECTED_SERVING: AtomicUsize = AtomicUsize::new(0);
+
+/// Records that the process starts `cores` serving cores, each of which calls
+/// [`register_this_core`]. [`skip_idle`] waits for that many to register before it moves the
+/// idle clock.
+///
+/// `nvs serve` prints its `listening on` lines before its cores take their sockets, so an
+/// `idle 1` line can come while cores are still starting. A core that starts between two skips
+/// runs its first turns as work and does not rest at the second. Under load, a test read 10 of
+/// 13 cores resting on a machine with 16. Cost: one atomic store at the start.
+pub fn expect_serving_cores(cores: usize) {
+    EXPECTED_SERVING.store(cores, Ordering::SeqCst);
+}
+
+/// How many serving cores are registered now.
+fn serving_cores() -> usize {
+    lock(cores())
+        .cores
+        .iter()
+        .filter(|core| core.worker.is_none())
+        .count()
 }
 
 /// How many [`skip_idle`] calls wait for the cores to answer. A core notifies
@@ -1120,7 +1150,9 @@ pub struct Rested {
 }
 
 /// Moves the process's idle clock forward by `by`, wakes every core, and waits
-/// until each serving core read the moved clock, for at most `within`.
+/// until each serving core read the moved clock, for at most `within`. First it
+/// waits, within the same bound, until every serving core the process starts
+/// registered ([`expect_serving_cores`]), so no core starts after the move.
 ///
 /// `rule:programs/memory-comes-back-to-its-baseline`'s hook for a running
 /// server: the reload endpoint's `idle 1 <seconds>` line calls it, so a test
@@ -1132,6 +1164,22 @@ pub struct Rested {
 /// serving cores, are waited for and counted.
 #[must_use]
 pub fn skip_idle(by: Duration, within: Duration) -> Rested {
+    let deadline = Instant::now() + within;
+    {
+        let expected = EXPECTED_SERVING.load(Ordering::SeqCst);
+        let (lock_, changed) = &QUIET_CHANGED;
+        let mut held = lock(lock_);
+        while serving_cores() < expected {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            held = changed
+                .wait_timeout(held, deadline - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
     nvs_runtime::budget::skip_idle_time(by);
     let target = nvs_runtime::budget::idle_time_skipped();
     let (rung, serving): (Vec<_>, Vec<_>) = {
@@ -1154,7 +1202,6 @@ pub fn skip_idle(by: Duration, within: Duration) -> Rested {
     for inbox in &rung {
         inbox.ring();
     }
-    let deadline = Instant::now() + within;
     let (lock_, changed) = &QUIET_CHANGED;
     let mut held = lock(lock_);
     loop {

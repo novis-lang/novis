@@ -892,6 +892,8 @@ pub(crate) fn run(
     let cpus = nvs_host::cpus();
     // Each core writes its own debug spool files, so the cores split `[debug] spool_max`.
     nvs_runtime::spool::set_writers(if cpus.is_empty() { 1 } else { workers });
+    // An `idle 1` line waits for every serving core to register before it moves the clock.
+    nvs_host::worker::expect_serving_cores(if cpus.is_empty() { 1 } else { rows.len() });
     // The server's own lines printed so far waited for this, and go to the spool from here on.
     crate::server_log::opened(&nvs_config::Request::new(Arc::clone(&snapshot)));
     if cpus.is_empty() {
@@ -1826,7 +1828,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         let booted = Arc::clone(&snapshot);
         let current = Arc::clone(&current);
         let draining = draining.clone();
-        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+        // The watcher's own wake each `POLL` is not work, so the core it runs on still rests
+        // (`spawn_polling`). The exporters it starts are work.
+        sched.spawn_polling(Ctx::new(OutputSink::Sink), move |_ctx| {
             exporters.watch(&current, booted, scrapes, traces, series, &draining);
         });
     }
