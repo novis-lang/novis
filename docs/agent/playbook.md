@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `blocks 1` dump moves the timing it measures.** In `cold-memory-returns`'s retry, a 266-byte
+  step that failed on every plain run never showed with one dump at each of two rests. A dump at
+  every rest, and one right after the first rest to arm `NVS_BLOCKS_TRACE`, showed it at once.
+  The step was a periodic pass's first entry, so it was time that decided it, not the runs. See
+  `crates/nvs-runtime/src/blocks.rs`.
 - **A live-heap rest shorter than a periodic pass reads what that pass still holds.** In
   `cold-memory-returns`'s retry, `a_scheduled_job_grows_nothing` read 24619 bytes on every second
   reload. The mount rescan held the replaced tree until the watch thread's 2 s pass. Print the

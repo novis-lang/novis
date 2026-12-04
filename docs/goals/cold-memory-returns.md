@@ -649,31 +649,33 @@ The nightly reds (run 47261883542: `supply chain` for the yanked `pin-project-li
 `origin/main`. Their fixes are in `HEAD` (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) until the
 next full gate's push. The goal's open items are in the rule's *What is still open*.
 
-Retry session 1: the 10:38 sweep ran the memory suites while `rest-lsp` loaded the machine.
-`looper check --name warm-idle` returned that old log without running, so the suites ran by hand.
-- Fixed: `a_scheduled_job_grows_nothing` (24619 bytes, red alone too). The mount rescan kept the
-  replaced tree until the watch thread's next pass. Now a reload wakes the thread (`4103386ae2`).
-- Fixed: the baseline test read the server cases' reader threads in the same process. Now
-  `ONE_AT_A_TIME` is a `RwLock` (`3e5da02500`).
-- Red under load only: `the_first_connection_and_job_leave_nothing_at_the_long_idle` (343 bytes),
-  `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (341), both cached-blocks tests
-  ("8 of 10 cores rest"), and once `lsp_zero_growth`'s `a_disk_change_grows_nothing` (-1336).
+Retry session 2 named each owner with a `--features blocks` dump at both rests:
+- The 341/343 bytes were not a pool thread. They were the publish's app-folder map
+  (`Published::folder`), filled again by a core's mount refresh between the long idle's forget and
+  its unload. The forget now runs after the unload, and `Slot::read` frees a folder whose unit
+  went in between (`a7a1941b33`).
+- "9 of 10 cores rest": the schedule ticker's wake each second counted as work on core 0. It now
+  spawns with `Scheduler::spawn_polling`, whose own turns are not work. That exposed a 266-byte
+  step in three `zero_growth` tests: the watch thread's first pass came 2 s after the boot. It
+  now runs at once when the boot loaded a program (`13cb3da2a7`).
+- `looper check`: `warm-idle`, `pools` and `zero-growth-serve` are green. `cold-idle` was red
+  once with no log kept, and green when run again.
+- Still red about one loaded run in three: `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`
+  (357 bytes, a new size), and `lsp_zero_growth`'s `a_disk_change_grows_nothing` (-1336).
 
 ### Next
 
-1. The load-dependent reds above. Reproduce each by running the three suites at once:
-   `cargo test --test cold_memory`, `--test zero_growth` and `--test lsp_zero_growth`, each with
-   its output in a file under `.agent-tmp/`. The run takes about 20 s.
-   - For the 341/343 bytes, the hypothesis is a blocking pool thread that a core's rest ends
-     (`9b75a508ce`) and that has not ended yet when two readings 700 ms apart match. Its handle
-     and name are about 340 bytes. Check it with a `--features blocks` dump at both rests, as the
-     playbook says (`NVS_BLOCKS_DIR`, `blocks 1`). If that is the cause, the core's rest joins the
-     threads it ended before it publishes that it rested. Do not lengthen `STEADY`.
-   - For "8 of 10 cores rest", find which turn of work a core counts with no request in flight
-     (`Scheduler::idle_wait`, `worker::skip_idle`).
-2. Then run `looper check --name <id>` for `warm-idle`, `cold-idle`, `pools` and
-   `zero-growth-serve`. If it shows the old log again, delete that check's log under
-   `.looper/loops/main/checks/` first.
+1. The two reds above. Reproduce them by running `cargo test --test cold_memory`, `--test
+   zero_growth` and `--test lsp_zero_growth` at once, each with its output in a file under
+   `.agent-tmp/`.
+   - For the 357 bytes, add a `served.line("blocks 1")` dump after each `live_once_steady` of the
+     test, and run it filtered, beside the other suites, under `--features nvs-cli/blocks` with
+     `NVS_BLOCKS_DIR` set. Diff the per-size counts of the two dumps, then rerun with
+     `NVS_BLOCKS_TRACE` set to those sizes for their backtraces. It took 1 to 6 runs to show.
+   - For -1336, print the rest after each run of the disk-change case. A reading that alternates
+     is a hold (playbook).
+2. Then `looper check --name cold-idle` and `--name zero-growth-lsp`. Delete the check's old log
+   under `.looper/loops/main/checks/` first.
 3. `rest-lsp` timed out after 3600 s in the sweep. It runs past the background limit (playbook),
    so it stays a Backlog run. It is not a retry fix.
 
@@ -708,9 +710,17 @@ survive a 600 s idle skip, a test that times a serving core's start (1 ms more),
 that expects a core to keep its pooled stacks across a 600 s idle skip (`2d2d82206d`), and an
 `nvs-lsp` test that reads which entry owns a library file, or an entry's reads, after a long idle
 (`f10a9c9b74`), and an `nvs-lsp` test that reads the lenders' capacity after a long idle
-(`ec6249f5df`).
+(`ec6249f5df`), a `nvs-host` test that expects a ticker-like request task's turn to restart the
+quiet clock, a `nvs-server` test that counts a core's rests with a schedule, a `script` test
+that expects the watch thread's first pass one interval after `watch` starts, and a `mounts`
+test that reads the publish's kept folders after a refresh (`a7a1941b33`, `13cb3da2a7`).
 
 ### Backlog
+
+- The schedule ticker wakes core 0 every second (`SCHEDULE_POLL`), also with no schedule and no
+  reload. It is no longer work, but an idle server still wakes once a second, where the design
+  says an idle process wakes twice. Weigh a ticker with no entries waiting on the reload event
+  alone.
 
 - `rest-lsp` (d38): not run on a build with `f10a9c9b74` and `ec6249f5df`. Run `bun nv relink
   --build`, then start `bun nv lsp-start --copies 16 --walk 100 --rest --bursts 10 --max-trend 1`
