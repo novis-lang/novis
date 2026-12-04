@@ -309,7 +309,14 @@ impl Documents {
     /// does not change back from the store, and checks only the files it
     /// changed, as a warm one does. It parses each file it reads again, and
     /// the next tokens request answers in full.
-    pub fn long_idle(&self) {
+    ///
+    /// The lenders are copied into a new list. A walk grows each list it
+    /// fills, and a shared list that changes is copied at its length, so
+    /// their room depends on which files changed before. The copy gives each
+    /// list the room of its length, so the rest depends on the tree alone.
+    /// Cost: one copy of the lenders per long idle.
+    pub fn long_idle(&mut self) {
+        self.lenders = Arc::new(self.lenders.iter().cloned().collect());
         self.save_records();
         *self.unsaved.borrow_mut() = FxHashMap::default();
         *self.session.borrow_mut() = Session::default();

@@ -722,19 +722,41 @@ function tool2(int $n): int
 /// does.
 #[test]
 fn walks_of_other_files_leave_the_rest_where_it_was() {
+    let rests = walk_rests(&[
+        &["src/Base.nvs", "src/Helper.nvs", "tools/lib0.nvs"],
+        &["src/Part.nvs", "tools/lib1.nvs", "tools/lib2.nvs"],
+    ]);
+    let steps: Vec<isize> = rests.iter().map(|rest| rest - rests[0]).collect();
+    assert!(
+        steps.iter().all(|&step| step == 0),
+        "each rest against the first: {steps:?} bytes (rests {rests:?})"
+    );
+}
+
+/// A walk of a class that no class extends, then of the class `Part` extends: every rest equals
+/// the first, to the byte. Only the second walk copies the lenders, so before the long idle gave
+/// them one layout, the first rest was 1336 bytes above every later one on Windows.
+#[test]
+fn walks_of_one_library_file_and_then_another_leave_the_rest_where_it_was() {
+    let rests = walk_rests(&[&["src/Helper.nvs"], &["src/Base.nvs"]]);
+    let steps: Vec<isize> = rests.iter().map(|rest| rest - rests[0]).collect();
+    assert!(
+        steps.iter().all(|&step| step == 0),
+        "each rest against the first: {steps:?} bytes (rests {rests:?})"
+    );
+}
+
+/// Walks `sets` in turn, eight rounds, each followed by the long idle, and returns each rest.
+fn walk_rests(sets: &[&[&str]]) -> Vec<isize> {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = editor_tree();
     let mut editor = Editor::start(dir.root());
-    let sets = [
-        ["src/Base.nvs", "src/Helper.nvs", "tools/lib0.nvs"],
-        ["src/Part.nvs", "tools/lib1.nvs", "tools/lib2.nvs"],
-    ];
     let mut version = 1;
     // The live heap read is the whole process's, this list included, so the list has its room
     // before the first reading.
     let mut rests = Vec::with_capacity(8);
     for round in 0..8 {
-        for file in sets[round % 2] {
+        for file in sets[round % sets.len()] {
             let path = dir.root().join(file);
             let text = std::fs::read_to_string(&path).expect("the tree's file is there");
             let document = json!({ "uri": nvs_lsp::uri_of(&path).expect("UTF-8").as_str() });
@@ -773,11 +795,7 @@ fn walks_of_other_files_leave_the_rest_where_it_was() {
         }
         rests.push(editor.long_idle());
     }
-    let steps: Vec<isize> = rests.iter().map(|rest| rest - rests[0]).collect();
-    assert!(
-        steps.iter().all(|&step| step == 0),
-        "each rest against the first: {steps:?} bytes (rests {rests:?})"
-    );
+    rests
 }
 
 /// The first change after the long idle checks the same files a change in a warm process does.
