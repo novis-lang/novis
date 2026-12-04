@@ -6,7 +6,9 @@
 //! request, a connection, a scheduled fire, a placed child. A [`nvs_runtime::TaskRoot::Worker`]
 //! task is no work: the receptionist that drains a core's inbox, and a queue worker polling its
 //! table. So ringing a core's inbox bell wakes the core without restarting its quiet clock, which
-//! is how [`crate::worker::skip_idle`] makes every core read a moved clock.
+//! is how [`crate::worker::skip_idle`] makes every core read a moved clock. A request task that
+//! only wakes on a timer to look for work, the schedule ticker, is no work either
+//! ([`crate::Scheduler::spawn_polling`]). The fires it spawns are work.
 //!
 //! The scheduler counts the turns of work with one add on [`Quiet`], and reads no clock for them.
 //! The clock is read only when the core is about to wait with nothing ready

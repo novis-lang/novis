@@ -1648,7 +1648,8 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         // serving on, and each fire is a child task of it (`rule:concurrency/a-child-belongs-to-the-calling-task`).
         // `TaskRoot::Request` for the same reason the accept loop holds it — a
         // fault under a fire belongs to that run and must not retire the worker
-        // the requests are being served by.
+        // the requests are being served by. Its own wake each `SCHEDULE_POLL` is
+        // not work, so an idle core that ticks still rests (`spawn_polling`).
         let fires = Rc::new(Scheduled {
             current: Arc::clone(&current),
             listed,
@@ -1661,7 +1662,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         let mut armed_from = Arc::clone(&snapshot);
         let current = Arc::clone(&current);
         let events = Arc::clone(&events);
-        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+        sched.spawn_polling(Ctx::new(OutputSink::Sink), move |_ctx| {
             let mut held = lease.clone();
             let mut roster = || {
                 let now = current.load();

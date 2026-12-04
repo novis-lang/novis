@@ -972,7 +972,28 @@ impl Scheduler {
         // context's goes with it to the task — `Ctx::leave_this_stack`.
         let mut ctx = Box::new(ctx);
         ctx.leave_this_stack();
-        self.start(id, ctx, root, Box::new(body), false, Role::Host);
+        let work = root == TaskRoot::Request;
+        self.start(id, ctx, root, Box::new(body), false, Role::Host, work);
+        id
+    }
+
+    /// [`Scheduler::spawn`] for a [`TaskRoot::Request`] task that wakes on a timer to look for
+    /// work, such as the schedule ticker. Its own turns are not work, so its wakes do not restart
+    /// the core's quiet clock (`crate::quiet`). The children it spawns for the work it finds are
+    /// work as usual.
+    ///
+    /// Counted as work, the ticker's wake each second made the core that ticks stop resting one
+    /// second after each rest.
+    pub fn spawn_polling<F>(&mut self, ctx: Ctx, body: F) -> TaskId
+    where
+        F: FnOnce(&mut Ctx) + 'static,
+    {
+        let parent = current_task();
+        let id = self.tree.borrow_mut().issue(parent);
+        let mut ctx = Box::new(ctx);
+        ctx.leave_this_stack();
+        let root = TaskRoot::Request;
+        self.start(id, ctx, root, Box::new(body), false, Role::Host, false);
         id
     }
 
@@ -982,7 +1003,9 @@ impl Scheduler {
     /// Its callers — [`Scheduler::spawn`] and the drain of [`spawn_child`]'s
     /// pending list — both have to arm the stack limit the same way, and the
     /// way it is armed is the whole reason this is not two copies. A `next`
-    /// task goes to the front of the run queue, and any other to the back.
+    /// task goes to the front of the run queue, and any other to the back. A
+    /// `work` task's turns restart the core's quiet clock ([`Task::work`]).
+    #[allow(clippy::too_many_arguments)]
     fn start(
         &mut self,
         id: TaskId,
@@ -991,6 +1014,7 @@ impl Scheduler {
         body: Box<dyn FnOnce(&mut Ctx)>,
         next: bool,
         role: Role,
+        work: bool,
     ) {
         let stack = match self.stacks.take(role) {
             Ok(stack) => stack,
@@ -1063,7 +1087,7 @@ impl Scheduler {
             told: false,
             tree,
             role,
-            work: root == TaskRoot::Request,
+            work,
             fiber: Fiber::new(),
         };
         if next {
@@ -1397,7 +1421,8 @@ impl Scheduler {
             next,
             role,
         } = pending;
-        self.start(id, ctx, root, body, next, role);
+        let work = root == TaskRoot::Request;
+        self.start(id, ctx, root, body, next, role, work);
     }
 
     /// Delivers the wakes queued since the last drain.

@@ -1467,6 +1467,10 @@ impl Compiler {
         used.retain(|path, _| held.iter().any(|(held, _)| held == path));
         let mut unloaded = 0;
         for (path, entry) in held {
+            // Made for every path held, a compile in flight included, so the map has one entry
+            // per loaded path at every pass. Made only after the compile, the entry appeared at
+            // whichever pass first found no compile in flight, and a rest read it or not by chance.
+            let last = used.entry(path.clone()).or_insert(found);
             let in_use = match self.answer_at(&path, entry.serving()) {
                 // Written only where it is set, so an unused unit's line is only read.
                 Some(Ok(compiled)) => {
@@ -1480,7 +1484,6 @@ impl Compiler {
                 // A compile of it is in flight.
                 None => continue,
             };
-            let last = used.entry(path.clone()).or_insert(found);
             if in_use {
                 *last = found;
             }
@@ -3048,7 +3051,14 @@ pub(crate) fn watch(compiler: &Arc<Compiler>, also: Option<Also>) -> Watch {
         .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&stop);
     let weak = Arc::downgrade(compiler);
     let mut wake = stop.0.lock().unwrap_or_else(PoisonError::into_inner);
-    if also.is_some() || !shared(&compiler.paths).is_empty() {
+    let loaded = !shared(&compiler.paths).is_empty();
+    if also.is_some() || loaded {
+        // A program the boot compiled gets its first pass at once, as a program loaded later
+        // does through `first_pointer`'s wake. Its watches and the pass's own state then exist
+        // from the start. Waiting one interval made them appear about 2 s after the boot, in
+        // the middle of whatever the server did then, and a reading of the live heap at rest
+        // saw them or not by chance. Cost: one pass at the boot.
+        wake.retimed = loaded;
         let next = compiler.revalidation().freq.max(FLOOR);
         start(&stop, &mut wake, weak, also, next);
     } else {
