@@ -643,9 +643,9 @@ mimalloc's median moved 65.1 to 66.3 MB (its rests are about 65 or about 80 MB, 
 and `other anonymous` stepped 1.9 to 2.6 MB at burst 6 and stayed. An earlier run on
 `eae717119d` stepped the same way at burst 5 (1.9 to 2.7 MB).
 
-`rest-lsp` runs detached (WMI, pid 32680) with its output in `.agent-tmp/rest-lsp.out`; burst 1
-rested at 223.3 MB private, 75.4 MB live. If it ended, read its trend there, then delete the
-file and `.agent-tmp/rest-lsp.err`.
+**`rest-lsp` rises** (started through WMI; it stopped at burst 7 with a `^C`, cause unknown):
+private 223.3, 252.0, 259.1, 266.7, 266.7, 269.8, 267.0 MB; live 75.4 MB at burst 1, then
++568453, -33870, +587162, -21106, +633439, +1044982 bytes.
 
 ### Next
 
@@ -659,9 +659,11 @@ Stage 8, ten bursts leave no trend:
    back first, or the threads that come and go are made once.
 2. Rerun `rest-serve-linux` and `rest-serve` (Windows, to read the stacks figure after
    `2d2d82206d`; it was 112 to 123 regions).
-3. `rest-lsp`: read the run above, or start it again the same way (playbook: *A probe longer
-   than the 2 h background limit*). Then find why the language server's resting live heap
-   moves by up to 0.75 MB between rests on the 16-copy tree.
+3. `rest-lsp`'s rise above: 44 MB private over six bursts, and a live heap that alternates
+   +0.57 MB and -0.03 MB at even and odd bursts, then +1.04 MB at burst 7. Find what an even
+   burst keeps live with a small case in `crates/nvs-lsp/tests/` before a rerun. A rerun starts
+   the probe as the playbook's *A probe longer than the 2 h background limit* says, and runs no
+   background wait call that ends before it does.
 4. Optional, not a blocker: mimalloc's 65 to 165 MB above a 3.7 MB live heap. Each
    collecting thread can sum `mi_heap_visit_blocks(own heap, false, ..)`'s committed and used
    bytes at its collect, and `mi_abandoned_visit_blocks` (needs `MIMALLOC_VISIT_ABANDONED=1`)
