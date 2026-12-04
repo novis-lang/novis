@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Trace only the rare sizes of a step, and judge a traced run by its dumps.** In
+  `cold-memory-returns`'s twelfth retry, tracing 4-, 24- and 96-byte blocks slowed every small
+  allocation, and the step stopped showing (0 in 80). Tracing two or four sizes kept it. A
+  traced block's backtrace counts in the live heap, so the test fails on every traced run, and
+  only the diff of the two dumps is the figure. Loop the test binary in WSL until two dumps
+  differ, net the blocks by size and thread, and group the traced ones by stack, not trace id.
+  See `crates/nvs-runtime/src/blocks.rs`.
 - **A rest that differs by timing can be a stale index, so print the digest of what each turn
   files.** In `cold-memory-returns`'s ninth retry, the 285 bytes were the rows of a text that
   was gone: one print of each filed record's rows digest in `SymbolIndex::merge` showed a turn

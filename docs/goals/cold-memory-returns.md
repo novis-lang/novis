@@ -640,37 +640,35 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The sweep's three red logs (`zero-growth-lsp`, `rest-lsp`,
-`rest-serve-linux`) predate `6fae79551b`. The nightly reds are on the pushed head `9967a08c26`
-(checked: the run's head), and their fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for
-the next full gate's push. The `zero-growth-lsp` log (16:13, -1336 bytes on the Windows disk
-case) predates its fix `a9787bd47b`; Linux read +422 bytes once in 15 after it.
+Every stage is done. The sweep's red logs predate `6fae79551b` and `a9787bd47b`. The nightly
+reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`, `b366c0bc31`,
+`ac287f70b1`) wait for the next full gate's push.
 
-Retry session 11 measured `rest-lsp` on the head's release binary (`relink --build`), with
-`bun nv lsp-start --copies 16 --walk 50 --rest --bursts 4`, and changed no code:
-
-| run | private MB at rests 1-4 | live bytes since rest 1 |
-|---|---|---|
-| `MIMALLOC_PURGE_DELAY=0` | 475.1, 466.0, 468.8, 465.7 | +1107990, -132047, +757468 |
-| default, next process | 305.9, 313.5, 320.2, 337.8 | +1499106, +602673, +1824945 |
-
-- **The live heap at the long idle is not a function of the tree on the large tree.** It moves
-  by up to 1.8 MB between rests of one process, both up and down, under either purge setting.
-  The 10-burst sweep log read -952367 to +126485. The rule's "baseline to the byte" fails
-  there, and the small trees of `cold_memory` and `lsp_zero_growth` do not show it.
-- The delay-0 run has no private trend; the default run rises 32 MB in 3 bursts. The second
-  process started from the first one's store (index settled in 1.2 s, not 7.9 s), and its live
-  heap is 8 MB lower, so the two runs' levels are not comparable. Compare one process.
-- Item 3's choice waits: a private trend is judged once the live heap returns to one figure.
+- **The disk case's ±421 bytes are fixed (`d75660e5f2`).** A partial check gave the program's
+  table a walked file's output, with spare room in its lists, or a cached file's clone, with
+  none. Under `--features nvs-lsp/blocks` the case failed 1 run in 6 before and 1 in 32 after.
+- **A second owner, -100 bytes, is named and not fixed: `Graph::recomputed`**
+  (`crates/nvs-lsp/src/graph.rs:136`). It keeps the last check's re-checked files, each with a
+  path (77 bytes) and an owned `Read` (23 bytes), until the next check, and which files those
+  are depends on timing. An atomic write in the test did not change the failure rate.
+- **`rest-lsp`'s live heap at the long idle moves by up to 1.8 MB between rests of one
+  process** on `--copies 16`, both ways, under either purge setting (session 11). The default
+  run's private bytes rose 32 MB in 3 bursts; `MIMALLOC_PURGE_DELAY=0` showed no trend. A
+  private trend is judged once the live heap returns to one figure.
 - `rest-serve-linux`, not run again: +2.71 MB (rests 69.5 to 72.9 MB), 0 live bytes of trend.
 
 ### Next
 
-1. Name the Linux disk case's rare +422 bytes (1 run in 15, in a whole-suite run of
-   `bun nv linux-test --test lsp_zero_growth grows_nothing`). Run the suite in WSL until it
-   fails, with the reading printed at every rest. If the step is a rest read too early, the
-   tenth rest is lower at once after it; if it stays, trace its sizes under `--features
-   nvs-lsp/blocks` as the playbook says. Then run `looper check --name rest-lsp` on the head.
+1. Free `Graph::recomputed` so the resting heap does not hold the last check's list. Its
+   readers are `Documents::rebuild`'s count (`document.rs:385`, read right after
+   `analyse_through`) and `Documents::recomputed` (tests in `crates/nvs-lsp/tests/graph.rs`).
+   The server's own path (`SymbolIndex::absorb` → `analyse_through`) never reads it. Options:
+   free it with `Vec::new()` in `Graph::settled` and at the end of the server's analysis of an
+   open document, or record it only while a reader asked for it. Pin it with a unit test that
+   reads the graph's live bytes after a check that re-checked a file and after one that did
+   not, then settled. Check with the disk case on the `blocks` build in WSL, looping its test
+   binary under `/var/tmp/nvs-target-wsl/debug/deps/` (a step showed about 1 run in 30). Then
+   run `looper check --name zero-growth-lsp` and `looper check --name rest-lsp` on the head.
 2. Name what moves the language server's resting live heap by up to 1.8 MB between rests of
    one process on `--copies 16` (State's table). Run `lsp-start --linux --copies 16 --walk 20
    --rest --bursts 3` with a `blocks 1` dump at each rest, and diff the dumps' sizes by site
@@ -733,7 +731,9 @@ it to take a kept text, or that expects a worker's text read before a change to 
 (`831c95218b`), and one that expects a worker's text of a marked file to be filed
 (`903422aec5`), and an `nvs-lsp` test that counts a worker's parses when the server parsed
 a changed file first (`6fae79551b`), and an `nvs-lsp` or `nvs-hir` test that counts a
-lender walk's allocations or reads the lenders' capacity after a change (`a9787bd47b`).
+lender walk's allocations or reads the lenders' capacity after a change (`a9787bd47b`), and
+an `nvs-types` test that reads the bytes of a partial check's cache entry or of a walked
+file's output in the program's table (`d75660e5f2`).
 
 ### Backlog
 
