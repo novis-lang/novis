@@ -27,6 +27,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `blocks` trace on Windows has no symbols.** In `cold-memory-returns`'s sixth retry, every
+  frame of a traced block in an `nvs-lsp` test dump was `<unknown>`. Trace in WSL, where the
+  frames resolve. On Windows, a dump's sizes and thread numbers still name the thread and the
+  blocks. See `crates/nvs-runtime/src/blocks.rs`.
 - **Resting private memory that jumps between two states at one live heap is mimalloc's waiting
   purges.** In `cold-memory-returns`'s fourth retry, `rest-serve` rests jumped by 15 to 25 MB with
   the live heap flat to the byte. One run with `MIMALLOC_PURGE_DELAY=0` in the environment removed

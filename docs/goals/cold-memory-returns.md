@@ -640,32 +640,39 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The DONE sweep of retry session 5 was red in three checks, none fixed at
-the cause. The nightly reds' fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next
-full gate's push.
-- `zero-growth-lsp`: `a_disk_change_grows_nothing` reads -1336 bytes in about two runs of three,
-  in parts of 413 and 923 that flip once in a run. On one thread, tables of 928 and 544 bytes
-  (16 buckets, 56- and 32-byte entries) and three 128-byte blocks went. With tracing armed it
-  never reproduced in 37 runs. The waits are fixed (`is_clean`, a bounded `wait_for`), which did
-  not change the rate; nor did writing through a rename.
+Every stage is done. The DONE sweep after retry session 5 was red in the same three checks.
+Retry session 6 landed `267b2707f6` and fixed none of them at the cause. The nightly reds'
+fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next full gate's push.
+- `zero-growth-lsp`: `a_disk_change_grows_nothing` still flips (-1336, then -258 after
+  `267b2707f6`). `267b2707f6` freed a pins copy `ParseCache::share` kept at every rest (about
+  1355 bytes); that was not the flip. Read after every run, two holds of 923 and 413 bytes
+  remain, both on the server's thread (one 928- and one 544-byte block go at the flip). A
+  run's write is one to three watcher notifications: the 413 is there after a run of one, and
+  both went at a run of two. The rest reads the settled state (its last publish is the index
+  run's `not used anywhere` hint). Windows backtraces are `<unknown>` in every frame, so the
+  owner is not named. Not `Texts` (48-byte entries on Windows), not `backlog`.
 - `rest-lsp`: +8.41 MB. Rests rose 575 to 586 MB over four bursts, then about 0.3 MB a burst,
-  with the live heap flat near 83 MB.
-- `rest-serve-linux`: +2.71 MB (69.5 to 77.6 MB) with 0 live bytes of trend. The session before
-  read +0.41 MB on the same code, so its spread is about the bound.
+  with the live heap flat near 83 MB. The `MIMALLOC_PURGE_DELAY=0` run of session 5 died at
+  walk 0 when its session ended, so it named nothing.
+- `rest-serve-linux`: +2.71 MB (rests 69.5 to 72.9 MB, one at 77.6) with 0 live bytes of
+  trend. mimalloc keeps about 64 MB resident at each rest beside 3.7 MB live. The session
+  before read +0.41 MB on the same code, so its spread is about the bound.
 
-A blocks-feature test build can hang with no CPU outside every bounded wait: run its exe under
-`timeout`. Dump totals differ between processes by scratch path lengths, so compare one process.
+Dump totals differ between processes by scratch path lengths, so compare one process.
 
 ### Next
 
-1. Read `.agent-tmp/rest-lsp-pd0.txt`, then delete it. It is `rest-lsp` run with
-   `MIMALLOC_PURGE_DELAY=0`, started at 18:41 outside the harness (about 100 min). Flat rests
-   there name waiting purges, as on the server. A rise there too names pages pinned by
-   live blocks, and the fix is where the long idle remakes what it keeps.
-2. Name the owner of the 928- and 544-byte tables of `a_disk_change_grows_nothing`. Tracing
-   hides the flip, so trace by thread and size alone: dump after run 2 and after each later run
-   in one process (blocks build, no `NVS_BLOCKS_TRACE`) until a dump differs. Then trace only
-   allocations made after the dump that differs, of size 928 and 544.
+1. Name the owner of the 928- and 544-byte blocks of `a_disk_change_grows_nothing` where
+   backtraces resolve: in WSL (`bun nv linux-test`), `cargo test --test lsp_zero_growth
+   --features nvs-lsp/blocks` with `NVS_BLOCKS_DIR` set and `NVS_BLOCKS_TRACE=928,544`. The
+   suite dumps before the server starts and at every run's rest
+   (`crates/nvs-lsp/tests/lsp_zero_growth.rs`, `dump_blocks`). On Linux the sizes may differ
+   (a `SystemTime` is 16 bytes there), so diff the two dumps around a flip first. If inotify
+   never splits the write, stay on Windows and name the owner by freeing one candidate table
+   at the pool's stop at a time (`crates/nvs-lsp/src/index.rs`, `advance`).
+2. Run `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, started outside the call's process tree (the
+   playbook's `Invoke-CimMethod` bullet). Flat rests name waiting purges. A rise there too names
+   pages pinned by live blocks.
 3. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
    blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
    at the long idle means less spread.
@@ -708,7 +715,9 @@ test that reads the publish's kept folders after a refresh (`a7a1941b33`, `13cb3
 `nvs-host` test that calls `skip_idle` in a process that set `expect_serving_cores` above the
 cores it registers (it waits its whole bound), and a test that expects the exporters' watcher
 to restart core 0's quiet clock (`b26d42a3b2`), and a test that times a thread's
-`return_freed_memory` while other threads collect (the forced collects now run one at a time).
+`return_freed_memory` while other threads collect (the forced collects now run one at a time), and an `nvs-lsp`
+test that expects the pins a job shared to stay shared across two indexing runs
+(`267b2707f6`).
 
 ### Backlog
 
