@@ -90,8 +90,8 @@
 // until two readings 700 ms apart are equal. A rest line that says "no long-idle pass seen" was read
 // without that wait. On Windows it also prints where the committed private bytes are: mimalloc's
 // arenas, the thread stacks, or elsewhere. A scheduled job that fires during the rest compiles its program, so the rest first waits
-// until the reply's `compiling` is 0, and is taken again, up to three times, while a unit is mapped or
-// a compile runs. It prints the live heap and the private bytes then, each with its change since the rest after the
+// until the reply's `compiling` is 0, and is taken again, up to five times, while a unit is mapped, a
+// compile runs, or a core did not rest at a second skip after the reading (a job ran during it). It prints the live heap and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
 // says what a process frees at rest. `--max-trend <MB>` exits 1 when the median private bytes of the last
 // three rests are more than <MB> above the median of the first three (`restTrend`). A burst runs many reloads and requests, so a kilobyte kept
@@ -328,7 +328,7 @@ async function idlePassEnded(data: string, before: number): Promise<boolean> {
 }
 
 /** How many times a rest moves the idle clock before it reads the server with a unit still mapped. */
-const REST_TRIES = 3;
+const REST_TRIES = 5;
 
 /** The server's long idle, in seconds (`LONG_IDLE` in `nvs_host::quiet`), which a rest skips. */
 const LONG_IDLE_SECONDS = 600;
@@ -1025,8 +1025,9 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
     quiet.set(round, rest);
     console.log(`       after ${QUIET_MS / 1000} s quiet: ${mb(rest)} MB, ${mb(rest - (quiet.get(0) ?? rest))} since start`);
     if (a.rest) {
-      // A scheduled job that fires during the rest compiles its program, so the rest waits for every
-      // compile to end and is taken again until no unit is mapped, and the reading is not of a fire.
+      // A scheduled job that fires during the rest compiles its program and runs, so the rest waits for
+      // every compile to end and is taken again until no unit is mapped and no core ran work during the
+      // reading, and the reading is not of a fire.
       let resting = "";
       let live = NaN;
       let passed = false;
@@ -1037,7 +1038,12 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
         passed = await idlePassEnded(join(dir, ".data"), before);
         live = await restingHeap(join(dir, ".data"));
         const after = await liveCode(join(dir, ".data"));
-        if (after.units === "0" && after.compiling === "0") break;
+        if (after.units !== "0" || after.compiling !== "0") continue;
+        // A job that fired during the reading runs on a core and the blocking pool, and holds its state with
+        // no compile and no unit counted. A core that ran it does not rest at a second skip.
+        const still = await longIdle(join(dir, ".data"));
+        const [rested, cores] = still.split("/");
+        if (rested === cores && (await liveHeap(join(dir, ".data"))) === live) break;
       }
       const priv = privateBytes(pid);
       const first = rests.get(1) ?? { priv, live };

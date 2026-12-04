@@ -51,9 +51,10 @@ export function folderBytes(dir: string): number {
  */
 export function restTrend(rests: Map<number, { priv: number }>, bursts: number): { mb: number; label: string } {
   const span = Math.max(1, Math.min(3, Math.floor(bursts / 2)));
-  const median = (from: number) => {
+  const median = (from: number): number => {
     const sorted = Array.from({ length: span }, (_, i) => rests.get(from + i)!.priv).sort((a, b) => a - b);
-    return span % 2 === 1 ? sorted[(span - 1) / 2] : (sorted[span / 2 - 1] + sorted[span / 2]) / 2;
+    const at = (i: number) => sorted[i] ?? NaN;
+    return span % 2 === 1 ? at((span - 1) / 2) : (at(span / 2 - 1) + at(span / 2)) / 2;
   };
   const mb = (median(bursts - span + 1) - median(1)) / 1048576;
   return { mb, label: `the median rest of bursts ${bursts - span + 1}-${bursts} against the median of bursts 1-${span}` };
