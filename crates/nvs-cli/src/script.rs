@@ -931,12 +931,6 @@ pub(crate) struct Compiler {
     /// ([`Self::unload_unused`]). A development server sets the long idle
     /// ([`watch_with_events`]). Every other host unloads after [`UNLOAD_IN_PRODUCTION`].
     unload_after: OnceLock<Duration>,
-    /// The paths [`Self::unload_unused`] unloaded and no request compiled again yet. The request
-    /// that compiles one again writes `program loaded` for it.
-    ///
-    /// **What it spends:** one path per unloaded program, until its next request. A path is in
-    /// it only if it compiled once, so it is bounded by the files on disk, never by requests.
-    unloaded: Mutex<HashSet<PathBuf>>,
 }
 
 /// How long a program of a production server, or of `nvs run`, goes with no request before it is
@@ -996,7 +990,6 @@ impl Compiler {
             evented: Arc::new(Mutex::new(None)),
             swapped: nvs_stdlib::queue::Bell::detached(),
             unload_after: OnceLock::new(),
-            unloaded: Mutex::new(HashSet::new()),
         }
     }
 
@@ -1508,10 +1501,6 @@ impl Compiler {
             .unwrap_or_else(PoisonError::into_inner)
             .read
             .shrink_to_fit();
-        self.unloaded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .shrink_to_fit();
         used.shrink_to_fit();
     }
 
@@ -1540,10 +1529,6 @@ impl Compiler {
             .unwrap_or_else(PoisonError::into_inner)
             .read
             .remove(path);
-        self.unloaded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(path.to_path_buf());
         self.swapped.ring();
         if let Some(reports) = self.reports.get() {
             let (interner, ..) = self.front_counts();
@@ -1557,16 +1542,16 @@ impl Compiler {
         true
     }
 
-    /// Writes `program loaded` for `written`, where an earlier pass unloaded it and this compile
-    /// loaded it again, and this compiler reports.
-    fn report_reloaded(&self, written: &Path) {
-        let was_unloaded = self
-            .unloaded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(written);
-        if was_unloaded
-            && let Some(reports) = self.reports.get()
+    /// Writes `program loaded` for `written`, which a request just compiled with no pointer,
+    /// where this compiler reports. That is a program the long idle unloaded, a job's program
+    /// at its first run, and a mount that did not compile at the start.
+    ///
+    /// No set of the unloaded paths is kept to tell these apart. Such a set kept one path for
+    /// each program that ran once and was unloaded, so the resting heap depended on which
+    /// programs ran before. Measured with
+    /// `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`: 12 paths kept 744 bytes.
+    fn report_loaded(&self, written: &Path) {
+        if let Some(reports) = self.reports.get()
             && let Some(found) = self.loaded(written)
         {
             reports.loaded(&found);
@@ -1712,9 +1697,8 @@ impl Compiler {
         match self.look(path, &written, known) {
             Ok(observed) => {
                 let answer = self.take(path, &written, known, &observed, None);
-                // Only a path with no pointer can be one an earlier pass unloaded.
                 if known.is_none() && answer.is_ok() {
-                    self.report_reloaded(&written);
+                    self.report_loaded(&written);
                 }
                 answer
             }
@@ -3298,6 +3282,10 @@ impl Compiler {
             // After the unload, so each table has room for the paths still loaded alone.
             self.shrink_tables(&mut quiet.used);
             if let Some(events) = self.events.get() {
+                // The watches follow the unload first, so the renewal reads the directories
+                // the loaded programs still need. Without it, the renewal read the directories
+                // of the programs just unloaded and kept the watcher's room for them.
+                self.rewatch();
                 events.renew(self.revalidation().freq);
             }
         }

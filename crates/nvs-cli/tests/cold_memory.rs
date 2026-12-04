@@ -437,7 +437,11 @@ impl Served {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("the case's directory is created");
         for (name, text) in files {
-            std::fs::write(dir.join(name), text).expect("the program is written");
+            let path = dir.join(name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).expect("the program's directory is created");
+            }
+            std::fs::write(path, text).expect("the program is written");
         }
         if let Some(config) = config {
             std::fs::write(dir.join("nvs.toml"), config).expect("the configuration is written");
@@ -871,6 +875,65 @@ fn a_first_request_after_an_unload_grows_nothing_on_any_core() {
     );
 }
 
+/// The program [`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`] serves. `/few`
+/// runs two job programs and `/many` runs twelve, each with `spawn script`, and both print how
+/// many ended well.
+fn spawning() -> String {
+    let mut program = String::from("<?nvs\nint $ok = 0;\n");
+    for (route, jobs) in [("few", 2), ("many", 12)] {
+        program.push_str(&format!("if (Core\\Request::path() == \"/{route}\") {{\n"));
+        for job in 1..=jobs {
+            program.push_str(&format!(
+                "    var ${route}{job} = await spawn script 'jobs/j{job}.nvs' with(output: 'capture');\n    \
+                 if (${route}{job}->ok) {{\n        $ok = $ok + 1;\n    }}\n"
+            ));
+        }
+        program.push_str("}\n");
+    }
+    program.push_str("echo $ok;\n");
+    program
+}
+
+/// The long idle keeps nothing of the programs it unloaded: no room in the tables of loaded
+/// programs, no path, and no file watch. The server runs two job programs, rests, then runs
+/// twelve at once and rests again. Each rest unloads every program, so both rests have the
+/// same live heap. Before the fix, the second rest kept 2881 bytes: the room of the tables and
+/// of the watcher's sets, and one path per unloaded program. The server serves on one core,
+/// because a core's first compile makes 48 bytes of per-thread state there.
+#[test]
+fn a_long_idle_after_many_programs_leaves_the_rest_of_a_few() {
+    let program = spawning();
+    let jobs: Vec<(String, &str)> = (1..=12)
+        .map(|job| (format!("jobs/j{job}.nvs"), "<?nvs\nreturn 1;\n"))
+        .collect();
+    let mut files: Vec<(&str, &str)> = vec![("app.nvs", program.as_str())];
+    files.extend(jobs.iter().map(|(name, text)| (name.as_str(), *text)));
+    let served = Served::start_with_files(
+        "many-programs",
+        Some(
+            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+             [capabilities.script]\nspawn = [\"jobs/\"]\n\n\
+             [server]\ndevelopment_hosts = [\"example.com\"]\nworkers = 1\n",
+        ),
+        &files,
+    );
+    // The first two rounds make what the process keeps once, such as the store's files.
+    for _ in 0..2 {
+        assert_eq!(served.get("/few"), "2", "{}", served.said());
+        unload(&served);
+    }
+    let few = live_once_steady(&served);
+    assert_eq!(served.get("/many"), "12", "{}", served.said());
+    unload(&served);
+    let many = live_once_steady(&served);
+    assert_eq!(
+        many - few,
+        0,
+        "the rest after twelve programs kept more than the rest after two: {}",
+        served.said()
+    );
+}
+
 /// After the long idle unloaded a program of two files, an edit to one of them lowers that
 /// file alone: the other file's lowered part and the program's own come from the store.
 #[test]
@@ -884,7 +947,10 @@ fn an_edit_after_an_unload_lowers_only_the_edited_file() {
              [server]\ndevelopment_hosts = [\"example.com\"]\n",
         ),
         &[
-            ("app.nvs", "<?nvs\nrequire 'lib.nvs';\necho Greeting::text();\n"),
+            (
+                "app.nvs",
+                "<?nvs\nrequire 'lib.nvs';\necho Greeting::text();\n",
+            ),
             ("lib.nvs", lib),
         ],
     );
