@@ -640,30 +640,29 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The DONE sweep after retry session 7 was red in the same three checks.
-The nightly reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`,
-`b366c0bc31`, `ac287f70b1`) wait for the next full gate's push. Retry session 9 landed
-`6fae79551b`:
-- `zero-growth-lsp`, Linux disk case: fixed. The 285 bytes were a stale index, not a whole
-  re-index. A worker kept its parse of `Helper.nvs` from a job that read the text before the
-  write back. Its next job found the server's parse of the new text and left its own old one,
-  and `ParseCache::hashes` took the old one first. So the job filed the old rows, and its
-  check saw no text change. `entry` now drops a parse of an old text. Linux: 15 passes in 15,
-  where it failed 4 in 15. Windows: the suite passes 4 of 4. The unit test
-  `a_worker_reads_the_hash_of_the_text_it_loaded_after_a_change` pins it.
-- `rest-lsp` with `MIMALLOC_PURGE_DELAY=0`, 2 bursts (20 min; it ran in the foreground with no
-  trouble): rests 225.7 then 253.3 MB private (+27.6 MB), live heap 75.1 then 75.5 MB
-  (+368771 bytes). A default run rests near 575 MB, so about 350 MB of it is waiting
-  purges. The live heap rose between the two rests too, which purges do not explain.
-- `rest-serve-linux`: +2.71 MB at its last run (rests 69.5 to 72.9 MB) with 0 live bytes of
-  trend. mimalloc keeps about 64 MB resident at each rest beside 3.7 MB live. Not run again.
+Every stage is done. The sweep's three red logs (`zero-growth-lsp`, `rest-lsp`,
+`rest-serve-linux`) predate `6fae79551b`. The nightly reds are on the pushed head `9967a08c26`
+(checked: the run's head), and their fixes (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for
+the next full gate's push. Retry session 10 landed `a9787bd47b`:
+- `zero-growth-lsp`, Windows disk case (2 fails in 6, tenth rest 413 to 1336 bytes *below* the
+  second): fixed. A change of the lenders through `Arc::make_mut` while a job shared the list
+  cloned every lender tight, and the loose originals went for good. `Lender::walk` returns its
+  clone, and each change shrinks the list. Windows 10 of 10; Linux 14 of 15, one whole-suite
+  run read +422 bytes on the disk case. Pinned by
+  `a_resurvey_while_a_job_shares_the_lenders_holds_the_same_bytes`.
+- `rest-lsp`, not run again: with `MIMALLOC_PURGE_DELAY=0`, 2 bursts rested at 225.7 then
+  253.3 MB private, live heap +368771 bytes; a default run rests near 575 MB.
+- `rest-serve-linux`, not run again: +2.71 MB (rests 69.5 to 72.9 MB), 0 live bytes of trend.
 
 Dump totals differ between processes by scratch path lengths, so compare one process.
 
 ### Next
 
-1. Run `zero-growth-lsp` and `rest-lsp` as the checks run them (`looper check --name
-   zero-growth-lsp`, then `rest-lsp`) on the head, to see where they stand after `6fae79551b`.
+1. Name the Linux disk case's rare +422 bytes (1 run in 15, in a whole-suite run of
+   `bun nv linux-test --test lsp_zero_growth grows_nothing`). Run the suite in WSL until it
+   fails, with the reading printed at every rest. If the step is a rest read too early, the
+   tenth rest is lower at once after it; if it stays, trace its sizes under `--features
+   nvs-lsp/blocks` as the playbook says. Then run `looper check --name rest-lsp` on the head.
 2. Name the `rest-lsp` live-heap rise from burst 1 to burst 2 (+368771 bytes, with
    `MIMALLOC_PURGE_DELAY=0` in `bun nv lsp-start`'s environment). Run 3 bursts and see whether
    the live heap rises again after burst 2. A rise that stops is warm-up the baseline should
@@ -719,7 +718,8 @@ test that expects the pins a job shared to stay shared across two indexing runs
 it to take a kept text, or that expects a worker's text read before a change to be filed
 (`831c95218b`), and one that expects a worker's text of a marked file to be filed
 (`903422aec5`), and an `nvs-lsp` test that counts a worker's parses when the server parsed
-a changed file first (`6fae79551b`).
+a changed file first (`6fae79551b`), and an `nvs-lsp` or `nvs-hir` test that counts a
+lender walk's allocations or reads the lenders' capacity after a change (`a9787bd47b`).
 
 ### Backlog
 
