@@ -444,6 +444,8 @@ impl Process {
         )
         .map_err(|refusal| rendered(&refusal, &sources))?;
         capacity_of(&incoming, &origins).map_err(|refusal| rendered(&refusal, &sources))?;
+        // Its entry snapshots share `next`, which the publish below takes by value.
+        drop(incoming);
         nvs_config::debug::refuse_serving(&next.config, &origins)
             .map_err(|refusal| rendered(&refusal, &sources))?;
         nvs_config::debug::refuse_switch(self.compiler.counts(), &next.config, &origins)
@@ -554,6 +556,11 @@ impl Process {
             nvs_host::tls::install(client);
         }
         self.compiler.reconfigure(&serving.config);
+        // The mount rescan on the watch thread holds the tree it last folded. Its pass now reads
+        // the new tree's `[server] root`, `[[server.mount]]` and `[[app]] origin`, and frees the
+        // replaced tree. Without the wake both wait up to `revalidate_freq`. Cost: one pass of
+        // that thread per reload.
+        self.compiler.wake_watch();
         // `rule:http-server/admission-is-arithmetic-not-a-number` over the set
         // now serving: `limits.memory` reloads in every entry's snapshot, and
         // `[server] max_in_flight` is whatever the publish carried. Requests
