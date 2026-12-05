@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { ALL_SECONDS, allTargets, fuzzLine, parsed, savedLine } from "../cmd/fuzz.ts";
+import { bash } from "./bash.ts";
 
 describe("bun nv fuzz", () => {
   test("a target and a number of runs or seconds is taken", () => {
@@ -57,7 +58,7 @@ describe("bun nv fuzz", () => {
     const jobs = (cores: number, freeKib: number): string => {
       const shell = fuzzLine("/c", "x", "-runs=1", "", "").split("mkdir -p")[0]!
         .replace("$(nproc)", String(cores)).replace(/\$\(awk [^)]*\)/, String(freeKib));
-      const out = Bun.spawnSync(["bash", "-c", shell]);
+      const out = Bun.spawnSync([bash(), "-c", shell]);
       return out.stdout.toString().trim();
     };
     expect(jobs(16, 64 * 1048576)).toBe("fuzz: 8 job(s)");

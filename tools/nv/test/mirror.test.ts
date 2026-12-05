@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CARRIED, carryLine, headLine, headOf, mirrorPath, q, targetLine, wslBuildLine, wslPath } from "../accept/mirror.ts";
 import { ROOT } from "../lib/paths.ts";
+import { bash } from "./bash.ts";
 
 describe("the WSL copy's helpers", () => {
   test("wslPath maps a Windows drive path to its mount", () => {
@@ -65,7 +66,7 @@ describe("the WSL copy's helpers", () => {
       expect(head!.sha).toBe(git(from, "rev-parse", "HEAD"));
       const line = `true${headLine(head!)}`;
       for (const _ of [1, 2]) {
-        const r = Bun.spawnSync(["bash", "-c", line], { cwd: to });
+        const r = Bun.spawnSync([bash(), "-c", line], { cwd: to });
         expect(r.stderr.toString()).toBe("");
         expect(r.exitCode).toBe(0);
       }
