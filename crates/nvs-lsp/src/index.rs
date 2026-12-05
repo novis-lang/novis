@@ -639,6 +639,89 @@ pub(crate) struct LookedUp {
     pub(crate) missed: Vec<String>,
 }
 
+impl Indexed {
+    /// Frees the room every list and string of the record has beyond its
+    /// length. A record the index file read back has none, and one an
+    /// analysis built keeps what its pushes and `format!` calls grew, about
+    /// 7 KB per file on the walk of `bun nv lsp-start --copies 16`. After
+    /// this the record's bytes depend on what it holds alone, whichever way
+    /// it was made. [`SymbolIndex::compact`] calls it at the long idle.
+    fn shrink_to_fit(&mut self) {
+        for declared in &mut self.decls {
+            declared.symbol.shrink_to_fit();
+            shrink_site(&mut declared.site);
+            shrink_strings(&mut declared.supertypes);
+            declared.parameters.shrink_to_fit();
+            for parameter in &mut declared.parameters {
+                parameter.name.shrink_to_fit();
+            }
+            shrink_strings(&mut declared.routes);
+        }
+        self.decls.shrink_to_fit();
+        self.places.shrink_to_fit();
+        self.names.shrink_to_fit();
+        shrink_occurrences(&mut self.occurrences);
+        for import in &mut self.imports {
+            import.symbol.shrink_to_fit();
+            shrink_site(&mut import.site);
+        }
+        self.imports.shrink_to_fit();
+        for mention in &mut self.mentions {
+            mention.symbol.shrink_to_fit();
+            shrink_site(&mut mention.site);
+        }
+        self.mentions.shrink_to_fit();
+        for linked in &mut self.linked {
+            linked.target.shrink_to_fit();
+            shrink_site(&mut linked.site);
+        }
+        self.linked.shrink_to_fit();
+        shrink_occurrences(&mut self.requests);
+        shrink_strings(&mut self.unfollowed);
+        shrink_strings(&mut self.written);
+        self.queries.shrink_to_fit();
+        if let Some(code) = self.first_error.as_mut().and_then(|first| first.code.as_mut()) {
+            code.shrink_to_fit();
+        }
+        for (kind, _) in &mut self.error_counts {
+            kind.shrink_to_fit();
+        }
+        self.error_counts.shrink_to_fit();
+        self.rows.shrink_to_fit();
+        if let Some(uses) = &mut self.uses {
+            shrink_strings(&mut uses.used);
+            shrink_strings(&mut uses.missed);
+        }
+        self.entry.shrink_to_fit();
+    }
+}
+
+/// Frees the room of `site`'s path beyond its length.
+fn shrink_site(site: &mut Site) {
+    site.path.shrink_to_fit();
+}
+
+/// Frees the room of `strings` and of each string beyond its length.
+fn shrink_strings(strings: &mut Vec<String>) {
+    strings.shrink_to_fit();
+    for string in strings {
+        string.shrink_to_fit();
+    }
+}
+
+/// Frees the room of `occurrences` and of each one's strings and path beyond
+/// their length.
+fn shrink_occurrences(occurrences: &mut Vec<Occurrence>) {
+    occurrences.shrink_to_fit();
+    for used in occurrences {
+        used.symbol.shrink_to_fit();
+        shrink_site(&mut used.site);
+        if let Some(caller) = &mut used.caller {
+            caller.shrink_to_fit();
+        }
+    }
+}
+
 impl LookedUp {
     /// The names `uses` recorded, or `None` when it recorded nothing.
     fn of(uses: &nvs_hir::Uses) -> Option<Self> {
@@ -1185,8 +1268,13 @@ impl SymbolIndex {
     /// A map that gained and lost entries keeps a layout that depends on the
     /// order of those changes: a hash map keeps its capacity, a B-tree keeps
     /// the nodes its inserts split, and each post makes a path handle of its
-    /// own. After this the index holds the same bytes as any index with the
-    /// same contents, so the resting heap is a function of the tree. Changes
+    /// own. A record an analysis built keeps the room its lists and strings
+    /// grew, and one the index file read back keeps none, so each record is
+    /// shrunk to its length ([`Indexed::shrink_to_fit`]). Without that, a
+    /// warm start's resting heap rose by about 7 KB for each file opened
+    /// since the start. After this the index holds the same bytes as any
+    /// index with the same contents, so the resting heap is a function of
+    /// the tree. Changes
     /// nothing a reader sees, and leaves [`generation`](Self::generation) as
     /// it was. Costs one pass over the index, once per long idle.
     pub fn compact(&mut self) {
@@ -1235,15 +1323,33 @@ impl SymbolIndex {
         rebuild(&mut self.marked);
         rebuild(&mut self.rows_before);
         rebuild(&mut self.inputs);
-        self.pending = std::mem::take(&mut self.pending).into_iter().collect();
-        self.panicked = std::mem::take(&mut self.panicked).into_iter().collect();
+        rebuild_set(&mut self.pending);
+        rebuild_set(&mut self.panicked);
         self.changed.shrink_to_fit();
         self.panic_log.shrink_to_fit();
+        // A record an analysis built keeps the room its lists grew, and one
+        // the index file read back has none.
+        for indexed in self.files.values_mut() {
+            indexed.shrink_to_fit();
+        }
         for read in self.reads.values_mut() {
-            read.shrink_to_fit();
+            shrink_paths(read);
         }
         for folders in self.programs.values_mut() {
             folders.shrink_to_fit();
+            for (folder, _) in folders.iter_mut() {
+                folder.shrink_to_fit();
+            }
+        }
+        for files in self.partial.values_mut() {
+            rebuild_set(files);
+        }
+        for rows in self.marked.values_mut() {
+            rows.shrink_to_fit();
+        }
+        for (entry, rows) in self.rows_before.values_mut() {
+            entry.shrink_to_fit();
+            rows.shrink_to_fit();
         }
     }
 
@@ -3624,9 +3730,35 @@ fn written_words(file: &SourceFile) -> Vec<String> {
 }
 
 /// Builds `map` again from its own entries, so its nodes depend on its
-/// contents alone and not on the order they came in.
-fn rebuild<K: Ord, V>(map: &mut BTreeMap<K, V>) {
-    *map = std::mem::take(map).into_iter().collect();
+/// contents alone and not on the order they came in. Each key path keeps no
+/// room beyond its length.
+fn rebuild<V>(map: &mut BTreeMap<PathBuf, V>) {
+    *map = std::mem::take(map)
+        .into_iter()
+        .map(|(mut path, value)| {
+            path.shrink_to_fit();
+            (path, value)
+        })
+        .collect();
+}
+
+/// [`rebuild`] for a set of paths.
+fn rebuild_set(set: &mut BTreeSet<PathBuf>) {
+    *set = std::mem::take(set)
+        .into_iter()
+        .map(|mut path| {
+            path.shrink_to_fit();
+            path
+        })
+        .collect();
+}
+
+/// Frees the room of `paths` and of each path beyond its length.
+fn shrink_paths(paths: &mut Vec<PathBuf>) {
+    paths.shrink_to_fit();
+    for path in paths {
+        path.shrink_to_fit();
+    }
 }
 
 /// Files `posting` under `symbol`.

@@ -175,6 +175,16 @@ impl Rows {
         self.rows.iter()
     }
 
+    /// Frees the room the rows and their symbols have beyond their length,
+    /// so their bytes depend on what they hold alone, as rows the index file
+    /// read back do. `crate::index::SymbolIndex::compact` calls it.
+    pub(crate) fn shrink_to_fit(&mut self) {
+        self.rows.shrink_to_fit();
+        for row in &mut self.rows {
+            row.symbol.shrink_to_fit();
+        }
+    }
+
     /// The rows `rows` and the hash of them all, or `None` when they are not
     /// sorted by symbol and kind, each once, or one has [`Kind::Attributes`].
     /// The index file reads its rows back through this.
