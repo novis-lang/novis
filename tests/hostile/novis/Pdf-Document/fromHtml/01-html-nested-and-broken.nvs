@@ -1,6 +1,7 @@
 <?nvs
 // Attack: a request renders HTML that is nested far too deep, broken, or full of tags that load
 // or run something. Each render should finish or throw an error. The server keeps running.
+// hostile: timeout-ms 30000
 use Novis\Pdf\Document;
 
 class Attack
