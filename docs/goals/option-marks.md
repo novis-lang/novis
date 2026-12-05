@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-types/src/expr/quals.rs, tests/conformance/core/]
   - id: 3
     title: the help, the changelog and the website
-    status: open
+    status: done
     context: [website/src/data/changes.json, docs/agent/prose.md]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -98,11 +98,11 @@ The session's calls, each with its fallback:
   § *Text an end user reads*.
   - [x] Mail `cc`, `bcc`, `replyTo` and `to` say a `tainted` address compiles, and what `tainted` is.
   - [x] No other non-sink option's desc says it refuses a `tainted` value (36 rows read).
-- [ ] A `website/src/data/changes.json` entry, and `bun nv site --check stale changes review` green.
+- [x] A `website/src/data/changes.json` entry, and `bun nv site --check stale changes review` green.
   - [x] The `Core\Mail::send` entry, reviewed and stamped; `site --check changes` is green.
   - [x] `docs/examples/core/Mail/send/about.md` and `sending-mail.mdx` reread and stamped.
-  - [ ] The newcomer review's findings on the 12 help cards fixed, and each stamped.
-  - [ ] `bun nv close --goal option-marks` green.
+  - [x] The newcomer review's findings on the 12 help cards fixed, and each stamped.
+  - [x] `bun nv close --goal option-marks` green.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -113,50 +113,32 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is half done (3006c7704d): the Mail help, `about.md` and the
-`changes.json` entry are written, reviewed and stamped, and `site --check changes` is green.
-`site --check stale review` is red on 12 help cards: `help:Core\Mail::send`, the nine
-`help:Core\Http\Client::*` methods (`get`, `post`, `put`, `patch`, `delete`, `head`, `request`,
-`openStream`, `openSocket`) and `help:Core\Process::run` and `::spawn`. Their text did not change.
-Stage 1's mark edits moved each card's hash, so each needs a newcomer review and a stamp. Both
-reviews ran this session, and their findings are below. None of them is about a mark.
+Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green.
 
-The nightly reds (run 47514315830 on 9967a08c26, 285 commits behind HEAD) were checked again:
-the supply-chain advisories are fixed by 4dd94ddd91 (wasmtime 50.0.4), the yanked
-`pin-project-lite` by a49dedda78, and the nvs-lsp and Pdf reds by later commits.
+Stage 3's last session fixed every newcomer-review finding on the 12 help cards. The 9 Http
+Client cards, Process `run` and `spawn`, and Mail `send` were reread and stamped. Their pages and
+question lists were stamped too. The Process `$path` text said `PATH` is not searched. The runtime
+does search it for a bare name (`nvs_config::capability::bare_program`), so the text now says so.
+`openSocket` now lists the `TimeoutError` and `IOError` that `transport::upgrade` throws. The 38
+stale perf records (Process, Http, Http Client, Response, TlsInfo, Part and Identity members) were
+measured again with `bun nv proofs --record-perf --group <class>`. That took about 25 minutes.
+
+The nightly reds (run 47514315830 on 9967a08c26) predate their fixes: wasmtime 50.0.4
+(4dd94ddd91), the yanked `pin-project-lite` (a49dedda78), and later nvs-lsp and Pdf commits.
 
 ### Next
 
-Fix the review findings, then stamp with `bun nv site --review --stamp <key>...` and
-`bun nv site --stamp <key>...`, then run `bun nv site --check stale changes review` and
-`bun nv close --goal option-marks`. The Http descs are shared, so most fixes are one edit in
-`crates/nvs-stdlib/src/http.rs` (`grep -n 'name: "<option>"'`). The findings:
-
-- Http, every method: `$url` "It is not allowed here" reads as if every URL is refused, so name
-  the `tainted` URL. "outbound policy" and "the deployment's address policy" are never defined,
-  and neither is "grant". Say once where `[http.client]`, `[tls.client]`, `capabilities.tls` and
-  `net.*` live (`nvs.toml`). Define "full jitter" in `$retryBackoff`, and say which delay it uses.
-  `$retryIdempotencyKey`: "Every other method also accepts it" is unclear. `$body` and `$json`
-  say "a call to `get` or `head` ... does not compile", and these cards list the options. Check
-  whether `get` and `head` really take them. `$contentType` says "compile error", and the house
-  word is "does not compile". `$redirectToHttp` starts with "So". The `returns` text
-  "is returned here" is unclear. In the RuntimeError paragraph, split the 12 "Or" cases and
-  explain `net.internal` and `net.connect`. IOError's "approved address" is undefined.
-- `openSocket`: the throws list has no TimeoutError and no IOError. Check what the member throws.
-- `Process::run` and `spawn`: "The program cannot write to this program's own output" has two
-  programs; name them. Say what happens to a `secret` value that is not revealed. `spawn`'s
-  `$timeout` names `TimeoutError`, and its throws list does not. Explain `process.exec`.
-- `Mail::send`: `$body` starts with CSS inlining before it says what the body is, and puts
-  `preview` in it too. The `cid:` sentence comes after its use. Explain `capture = true` once.
+Stage 4: the goal's gate. Run the check the pack names for this stage. At a close, that is the
+build, clippy, and the goal's own case by name:
+`bun nv suite tests/conformance/ --case tests/conformance/core/an-option-carries-the-mark-its-row-declares.nvst`.
+At a full gate, start `looper verify` in the background.
 
 Tests that may go red at stage 4:
 - `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, which now sees the new Http sinks.
 - Any conformance or hostile case that passes a tainted value to a neutral, launder or contagious
   option and expects a refusal.
+- A help or `nvs agent show` snapshot test that holds the old text of an Http, Process or Mail card.
 
 ### Backlog
 
-- `bun nv proofs --owed --goal option-marks` lists 39 features. Most owe `perf` (Process,
-  Http Client, Response and TlsInfo members), because stage 1's mark edits reached them. The
-  close's `goal proofs` part decides whether a marks-only change owes a bench. If it does, that
-  is a stage of its own. Hand it to writing subagents, one class each.
+Nothing.
