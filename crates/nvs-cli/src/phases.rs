@@ -1,11 +1,12 @@
 //! The work each phase of one start did, counted and never timed, in a debug build only.
 //!
 //! `nvs check --count` and `nvs run --count` print one `phases:` line after the `compile:` line.
-//! It names the six phases [`crate::front_end_in`] runs before a program can be compiled, in order:
+//! It names the seven phases [`crate::front_end_in`] runs before a program can be compiled, in order:
 //!
 //! | phase | what it is |
 //! |---|---|
 //! | `configuration` | the configuration tree read, merged and turned into grants (`config::grants`) |
+//! | `store` | the store the tree places opened, with the check of its folder's owner (`cache::from_config`) |
 //! | `built_in` | the built-in extension set added and its classes made (`extensions::with_built_in`) |
 //! | `grants` | the namespace grant table read from the nearest `package.toml` |
 //! | `core` | the `Core` signature base and its roster, built once per process |
@@ -24,13 +25,14 @@
 //!
 //! # What it costs
 //!
-//! In a debug build, three thread-local reads at each phase boundary and six records of seven words
+//! In a debug build, three thread-local reads at each phase boundary and seven records of seven words
 //! per thread. Nothing in a release build.
 
 /// One phase of a start, in the order a start runs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Phase {
     Configuration,
+    Store,
     BuiltIn,
     Grants,
     Core,
@@ -39,8 +41,9 @@ pub(crate) enum Phase {
 }
 
 impl Phase {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Configuration,
+        Self::Store,
         Self::BuiltIn,
         Self::Grants,
         Self::Core,
@@ -52,6 +55,7 @@ impl Phase {
     const fn name(self) -> &'static str {
         match self {
             Self::Configuration => "configuration",
+            Self::Store => "store",
             Self::BuiltIn => "built_in",
             Self::Grants => "grants",
             Self::Core => "core",
@@ -86,11 +90,11 @@ mod counted {
     }
 
     thread_local! {
-        pub(super) static TOTALS: Cell<[Work; 6]> = const { Cell::new([Work {
+        pub(super) static TOTALS: Cell<[Work; 7]> = const { Cell::new([Work {
             allocations: 0,
             bytes: 0,
             files: FileWork::ZERO,
-        }; 6]) };
+        }; 7]) };
     }
 }
 
@@ -197,6 +201,7 @@ mod tests {
             order,
             [
                 "configuration",
+                "store",
                 "built_in",
                 "grants",
                 "core",

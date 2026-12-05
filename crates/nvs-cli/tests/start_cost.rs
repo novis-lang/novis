@@ -10,10 +10,12 @@
 use std::process::Command;
 
 /// Each phase's allocation bound, in the order the line prints them. The measured figures on
-/// Windows are 476, 5,811, 27, 6,853, 1,197 and 9,751. `core` reads every `Core` class's
-/// signatures, so each class added to `Core` adds to it, and its bound is measured again then.
-const ALLOCATIONS: [(&str, u64); 6] = [
+/// Windows are 482, 63, 5,811, 27, 6,853, 1,197 and 9,751. `store` opens the store `--data`
+/// places and checks the owner of its folder. `core` reads every `Core` class's signatures, so
+/// each class added to `Core` adds to it, and its bound is measured again then.
+const ALLOCATIONS: [(&str, u64); 7] = [
     ("configuration", 500),
+    ("store", 100),
     ("built_in", 6_300),
     ("grants", 60),
     ("core", 7_600),

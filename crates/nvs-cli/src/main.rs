@@ -1430,12 +1430,20 @@ fn front_end_in(
     // A `config` list reads `[regex] backtracking` from the same tree as the grants. Without
     // one, the caller read the tree and passed the policy in.
     let mark = phases::start();
-    let (grants, extensions, backtracking, placed) = match config {
+    let (grants, extensions, backtracking, tree) = match config {
         Some(config) => config::grants(config, configured, init)?,
         None => (None, extensions, backtracking, None),
     };
-    let store = placed.or_else(|| looked.as_deref_mut().and_then(|l| l.store.take()));
     mark.end(phases::Phase::Configuration);
+    // The store the tree places is opened on its own, since opening it checks
+    // the owner of its folder.
+    let mark = phases::start();
+    let store = tree
+        .as_ref()
+        .and_then(|tree| cache::from_config(&tree.config))
+        .or_else(|| looked.as_deref_mut().and_then(|l| l.store.take()));
+    drop(tree);
+    mark.end(phases::Phase::Store);
     let mark = phases::start();
     let extensions = extensions::with_built_in(extensions);
     let classes = nvs_types::ext_lib::hir_classes(&extensions);

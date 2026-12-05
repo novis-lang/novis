@@ -1160,8 +1160,10 @@ fn resolved_in(
 ///
 /// The second half is the manifests of the tree's extension set
 /// ([`crate::extensions::manifests`]), which the program's extension calls are
-/// typed against. The last is the store the tree places
-/// ([`crate::cache::from_config`]), where the check keeps each file's record.
+/// typed against. The last is the resolved configuration itself. The caller
+/// opens the store it places ([`crate::cache::from_config`]) after this phase,
+/// because opening the store checks the folder's owner, which is not the
+/// tree's work.
 ///
 /// # Errors
 ///
@@ -1187,21 +1189,19 @@ pub(crate) fn grants(config: &[PathBuf], entry: &Path, init: Init) -> Result<Gra
         .map_err(|diagnostic| refuse(diagnostic, &sources))?;
     let manifests = crate::extensions::manifests(&snapshot.config, &origins, &sources)
         .map_err(|diagnostic| refuse(diagnostic, &sources))?;
-    Ok((
-        found_a_tree.then(|| snapshot.config.capabilities.clone().unwrap_or_default()),
-        manifests,
-        nvs_config::regex::Backtracking::of_config(&snapshot.config),
-        crate::cache::from_config(&snapshot.config),
-    ))
+    let capabilities =
+        found_a_tree.then(|| snapshot.config.capabilities.clone().unwrap_or_default());
+    let backtracking = nvs_config::regex::Backtracking::of_config(&snapshot.config);
+    Ok((capabilities, manifests, backtracking, Some(snapshot)))
 }
 
 /// What [`grants`] reads from the tree: its grants, its extensions' manifests, its
-/// backtracking policy and the store it places.
+/// backtracking policy and the snapshot, whose configuration places the store.
 pub(crate) type Granted = (
     Option<nvs_config::tree::Capabilities>,
     Vec<nvs_ext::manifest::Manifest>,
     nvs_config::regex::Backtracking,
-    Option<crate::cache::Cache>,
+    Option<Arc<nvs_config::Snapshot>>,
 );
 
 /// The `[capabilities]` the working directory's tree writes, for a command that
