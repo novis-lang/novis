@@ -640,43 +640,45 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The nightly reds are on the pushed head `9967a08c26`, and their fixes
-(`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next full gate's push.
+Every stage is done. The nightly reds of run 47261883542 are on the pushed head `9967a08c26`,
+and each has its fix waiting for the next full gate's push: `supply chain` (yanked
+`pin-project-lite`, `c5293170b9`), the `nvs-lsp` `walk` and `incremental` cases (`b366c0bc31`,
+`ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
+run a production server with no watcher).
 
-On head `88f356cada` (the sweep's logs predated `1e46e846c1` and `850561885e`):
+The sweep's `zero-growth-lsp` and `rest-lsp` logs are from 2026-12-04, before `850561885e`, and
+both were green on `88f356cada`. Only `rest-serve-linux` is red. Session 24 (this one) ran two
+diagnostics in WSL:
 
-- **`zero-growth-lsp` is green.** **`rest-lsp` is green:** a private trend of -1.97 MB. Its live
-  heap reads -152 bytes against rest 1 at rests 2 to 9 (the first-rest step), and -129 at 10.
-- **`rest-serve-linux` is red at 1.11 MB, bound 1, with 0 live bytes of trend.** mimalloc's
-  resident memory is about 0.8 MB of it, and two glibc arenas about 0.3 MB. Two diagnostic
-  runs in the WSL copy:
-  - `MALLOC_ARENA_MAX=1`: glibc's `[heap]` still gained 0.2 MB, and mimalloc's median rose
-    1.5 MB (64.6 to 66.1 MB). Trend 1.77 MB. So glibc is not the main cause, and a single
-    arena is not worth its lock contention on the request path.
-  - `MIMALLOC_PURGE_DELAY=0`: mimalloc alternated 62.7 / 64.0 MB with the bursts and had no
-    drift. Trend -1.00 MB. So the rise is purges still waiting at rest, as the playbook's purge
-    bullet says.
-  - The cores (at rest and at each `collect_everywhere`), the main thread (`collect_until`),
-    the watch thread and `nvs-reload-check` (`on_collect`) all collect. A forced collect purges
-    only the calling thread's segments, the abandoned ones and the arenas, so the owner is
-    either a thread that never collects or an arena purge that the force misses.
+- **`MIMALLOC_ARENA_PURGE_MULT=0`** (arena purges at once): trend 1.25 MB, the same drift. So
+  the owner is not an arena purge.
+- **The watchdog, the slice thread, the configuration check and the reload accept thread
+  collecting at each long idle** (a `quiet::Collects` each thread read on every wake, the wake
+  registered with `on_collect`): trend 2.44 MB. Rests 2 to 4 read 72.6 MB, then rose about
+  0.2 MB per burst to 75.3 MB, and mimalloc's resident memory went 66.0 to 68.6 MB, with 0 live
+  bytes of trend. So none of these threads is the owner. The change was reverted, uncommitted.
+- In every run, one rest near burst 5 or 6 reads 7.6 MB above rest 1, and the later rests stay
+  higher. With `MIMALLOC_PURGE_DELAY=0` (session 23) there was no drift.
+
+In mimalloc v2 (`libmimalloc-sys` 0.1.49, `v2/src/heap.c:102`), a forced collect purges a
+segment only through a page the collecting heap owns. Segments of a thread that never collects
+keep their waiting purges. Abandoned segments are purged by any forced collect.
 
 ### Next
 
-1. Split segment purges from arena purges for `rest-serve-linux`. In the WSL copy, after `bun
-   nv serve-mem --linux` has synced and built it, run
-   `wsl.exe -d novis-test --exec bash -lc "cd /var/tmp/nvs-target-wsl-src/mnt-e-mwl &&
-   MIMALLOC_ARENA_PURGE_MULT=0 bun tools/nv/main.ts serve-mem --copies 16 --mode development
-   --bursts 10 --rest --max-trend 1 2>&1 | grep -E 'at rest|resident:|trend'"` (about 20
-   minutes). In mimalloc v2 (`libmimalloc-sys` 0.1.49, `v2/src/arena.c`
-   `mi_arenas_try_purge`), only one thread purges arenas at a time. If this run has no drift,
-   the owner is arena purges: then find which purge the forced collect skips. Without that
-   result, the owner is a segment of a thread that never collects. Candidates are `nvs-reload`
-   (the endpoint that reads each `idle 1` and `heap 1` line), `nvs-slice`, `nvs-watchdog`,
-   `nvs-config-check`, `nvs-join` and notify's thread. Register each of our own threads with
-   `nvs_host::quiet::on_collect`, as `Checker::start` does in `reload_endpoint.rs`, and run
-   again. A thread that allocates nothing during a burst costs one wake per long idle and
-   nothing else.
+1. Test notify's thread as the owner of `rest-serve-linux`'s drift. It is the one thread left
+   that allocates during a burst (each edit's events and each new program's watches) and never
+   collects. For one diagnostic run, make `Events::renew` (`crates/nvs-cli/src/watcher.rs:177`)
+   renew the watcher at every long idle, not only below its peak. The old thread then ends, and
+   its segments are abandoned and purged by the forced collects. Run the WSL copy as session 24
+   did: after `bun nv serve-mem --linux` synced and built it, `wsl.exe -d novis-test --exec bash
+   -lc "cd /var/tmp/nvs-target-wsl-src/mnt-e-mwl && bun tools/nv/main.ts serve-mem --copies 16
+   --mode development --bursts 10 --rest --max-trend 1 2>&1 | grep -E 'at rest|resident:|trend'"`
+   (about 20 minutes, grep buffers until the end). The renewal's thread drop must come before
+   `collect_everywhere` in `CompileQuiet::pass`. If the drift goes, keep the renewal at every
+   long idle and weigh its cost (one thread start and one watch per directory per long idle).
+   If it stays, the owner is a core's own segment that its forced collect misses: count the
+   segments with `mi_stats_print` at rest 4 and rest 10 under a scratch `heap 1` field.
 2. Name the language server's first-rest step (808 bytes on 3 copies, 152 on 16). The method is
    the last session's: `bun nv lsp-start --copies 3 --walk 100 --rest --bursts 3 --blocks
    376,280,552`, then net `blocks-0.txt` against `blocks-1.txt` under
