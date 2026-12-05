@@ -6,7 +6,7 @@ context: [crates/nvs-types/src/expr/args.rs, crates/nvs-stdlib/src/registry.rs, 
 stages:
   - id: 1
     title: every option row's mark is audited, and the ones that must refuse are sinks
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/]
   - id: 2
     title: the checker reads an option's mark
@@ -56,6 +56,11 @@ The session's calls, each with its fallback:
 - **A contagious option** (`Uri`, `Math`, `Str`, `Cli` rows) is admitted only if the result carries the
   contagion back, as a contagious parameter's does. Where the result cannot carry it, the option is a
   sink.
+- **The audit (c06558480c) kept three named rows neutral, because the member checks them.** Storage
+  `prefix` stays neutral: `get` and `delete` already take a tainted `key`, and a prefix reaches less.
+  The Queue limits stay neutral: `[limits.hard]`, which only an operator writes, bounds each one.
+  Http `tlsMinVersion` stays neutral: it can only raise the floor. `Program`'s `class` and the Db
+  and Ldap `tlsCa` are not options.
 - **The rule is written once**: `rule:security/unclassified-parameter-refuses-tainted`'s options sentence
   ("A mark inside an options bag is not read at all") becomes the rule that an option's mark is read as a
   parameter's.
@@ -67,8 +72,8 @@ The session's calls, each with its fallback:
 **Split:** a read-only subagent lists every `CoreOption` with a text-carrying type and its mark, as
 `file.rs:NN member option mark`. The session decides each row.
 
-- [ ] The list, with a decision per row, in the commit body.
-- [ ] Each row that must refuse is written `Sink` in its registry row, with a one-line reason.
+- [x] The list, with a decision per row, in the commit body.
+- [x] Each row that must refuse is written `Sink` in its registry row, with a one-line reason.
 
 ### 2. the checker reads an option's mark
 
@@ -94,11 +99,30 @@ The session's calls, each with its fallback:
 
 ### State
 
-Nothing is built. The array half of the same bug landed in 0d03adfe95: an `array<…>` parameter carries
-its element's neutral mark, so `Core\Mail::send`'s `to` takes a tainted address.
+Stage 1 is done (c06558480c). Its commit body is the audit, with one decision per row. Http
+`headers`, `tlsCa`, `tlsPin`, `connectTo`, `retryIdempotencyKey` and the request `contentType`
+became sinks, and so did Process `env`. Every other row keeps its mark. The checker still reads no
+option mark, so nothing a program sees has changed.
+
+The nightly reds of 9967a08c26 are fixed or already green on this head (8df7841423). Only the Pdf
+`fromHtml` attack needed a fix: it now states a 30 s bound.
 
 ### Next
 
-Stage 1: the audit list, then the sink rows.
+Stage 2, at `check_options_arg` (`crates/nvs-types/src/expr/args.rs:1093`):
+- Read the option's mark through the positional path (`Admitted`, `check_arg_admitting_quals`). A
+  contagious option must carry contagion into the result, as a positional one does.
+- `sink_site`/`sink_help` (`args.rs:1313`) already give help for a `Sink` option. Check that their
+  advice fits the new Http sinks.
+- The comments that say an options bag's mark is never read must be rewritten. The Http `form`/`body`
+  comment near `crates/nvs-stdlib/src/http.rs:1014` says this, and so may `nvs_types::core_lib`'s
+  `qual_of`.
+- Write the conformance case `tests/conformance/core/an-option-carries-the-mark-its-row-declares.nvst`
+  and rewrite the rule's options sentence.
+
+Tests that may go red at stage 4:
+- `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, which now sees the new Http sinks.
+- Any conformance or hostile case that passes a tainted value to a neutral option and expects a
+  refusal.
 
 ### Backlog
