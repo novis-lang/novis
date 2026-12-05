@@ -123,7 +123,7 @@
 // of requests, so a kilobyte kept per request shows as megabytes after ten bursts. The private bytes are
 // not exact: their rests move by a few MB with where the allocator's pages fall, at one live heap.
 // `--warn-trend <MB>` prints a warning when their median of the last three rests is more than <MB> above
-// the median of the first three (`restTrend`), and `--max-trend <MB>` exits 1. So a check gives the
+// the median of three early ones, bursts 4-6 on ten (`restTrend`), and `--max-trend <MB>` exits 1. So a check gives the
 // private bytes two bounds, the hard one about ten times the soft one (`rule:testing/perf-two-mechanisms`).
 //
 // `--blocks <sizes>` finds the blocks behind a step of the resting live heap. It needs `--rest` and

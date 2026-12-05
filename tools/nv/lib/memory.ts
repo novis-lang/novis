@@ -48,9 +48,14 @@ export function folderBytes(dir: string): number {
  * rest against the first reads the swing, and the lowest against the lowest read one low rest among the first
  * as the baseline (97.1 MB under rests of about 115 MB on Windows). The median of three drops one outlier at
  * either end.
+ *
+ * On nine bursts or more the base is bursts 4 to 6, so bursts 4-6 against 8-10 on ten (the user's d33).
+ * A language server started warm from its index file rose 16 MB over bursts 1 to 4 and then stayed flat
+ * within 6 MB, with its live heap flat to the byte: the heap's pages settle toward one layout over the first
+ * bursts. A leak still lifts every rest after that, and the live heap's 0-byte bound is unchanged.
  */
 export function restTrend(rests: Map<number, { priv: number }>, bursts: number): { mb: number; label: string } {
-  const t = medianTrend(rests, bursts, 1, (r) => r.priv);
+  const t = medianTrend(rests, bursts, bursts >= 9 ? 4 : 1, (r) => r.priv);
   return { mb: t.delta / 1048576, label: t.label };
 }
 

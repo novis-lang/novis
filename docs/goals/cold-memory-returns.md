@@ -77,12 +77,12 @@ checks:
     floor: true
   - id: rest-lsp
     stage: 8
-    name: "ten bursts of walks leave the language server's resting live heap without a trend, and its private bytes within 10 MB, on Windows"
+    name: "ten bursts of walks leave the language server's resting live heap without a trend, and its private bytes within 10 MB from bursts 4-6 to 8-10, on Windows"
     run: [bun, nv, lsp-start, --copies, "16", --walk, "100", --rest, --bursts, "10", --max-live-trend, "0", --warn-trend, "1", --max-trend, "10"]
     timeout: 9000
   - id: rest-serve
     stage: 8
-    name: "ten bursts of reloads and heavy requests leave a development server's resting live heap without a trend, and its private bytes within 10 MB, on Windows"
+    name: "ten bursts of reloads and heavy requests leave a development server's resting live heap without a trend, and its private bytes within 10 MB from bursts 4-6 to 8-10, on Windows"
     run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "10", --rest, --max-live-trend, "0", --warn-trend, "1", --max-trend, "10"]
     timeout: 3600
   - id: rest-serve-linux
@@ -147,6 +147,10 @@ kilobytes. What exists to build on:
    above 1 MB and fail above 10 MB. After stage 10 the sweep went red 4 times in 17 sessions. Each
    time the cause was the private bytes' swing, with no live byte behind it (0.26, 4.09 and
    -0.17 MB on the same code), so the 1 MB bound failed the same code at random.
+7. (d33, 2026-12-05) The private bytes' trend is read from bursts 4-6 to bursts 8-10, after a warm
+   start's layout has settled. A language server started warm from its index file rose 16 MB over
+   bursts 1 to 4 and then stayed flat, with its live heap flat to the byte. The 10 MB bound and the
+   live heap's 0-byte bound stay.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
@@ -402,7 +406,8 @@ kilobytes. What exists to build on:
   the request that crosses the peak pay for the growth, and keeps the larger table.
 - **`--max-trend` reads the median late rest against the median early one** (d37, changed in
   session 14). `restTrend` in `tools/nv/lib/memory.ts` compares the median private bytes of the
-  last three rests with the median of the first three, after burst 1. At one live heap the rests
+  last three rests with the median of three early ones: bursts 4-6 on ten bursts (the user's
+  call 7), and the first three on fewer than nine. At one live heap the rests
   swung by up to 64 MB: 67.8 to 132.4 MB on Linux, 90.0 to 161.4 MB on Windows. That is pages
   the allocator keeps or returns, and a leak lifts every rest. The last rest against the first
   read the swing: `rest-serve-linux` read +48.5 MB at a burst-10 spike, with nothing live behind
