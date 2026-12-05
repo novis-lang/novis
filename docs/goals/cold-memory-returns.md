@@ -676,11 +676,17 @@ Session 27 ran both reds of the last sweep on the head (their logs were from bef
 
 `909deff2c5` has its test (`4959b81b6a`). `close_sessions` is 20, one for the crashed session.
 
+Session 29 (the last) found the sweep's two reds stale: `rest-lsp.log` (07:39) and
+`rest-serve-linux.log` (07:51) under `.looper/loops/main/checks/` ran with `--max-trend 1`,
+before `efaa43baab` (09:21), `909deff2c5` and `17b076a72b` (12:16). It ran nothing and claimed
+`DONE`, so the driver's sweep judges the head with the call-7 window.
+
 ### Next
 
-1. This is the last session. Claim `DONE` at once: the driver's sweep runs every check with the
-   new window and decides. Do not run `rest-lsp` yourself first. If the sweep is red, the loop
-   holds for the user, and the reds are in `.loop/last-sweep.md`.
+1. If the driver's sweep is red on the head, the loop holds for the user, and the reds are in
+   `.loop/last-sweep.md`. Read each log's date and flags first. If `rest-lsp` is red on the
+   private bytes alone with a live trend of 0 bytes, the recommendation is to name the owner of
+   the warm start's layout (Backlog, mimalloc's resident pages). Do not raise the bound.
 2. The next full gate (after one more goal) pushes the nightly fixes.
 
 Could go red at the next full gate: a watcher test that expects a long idle to keep a watcher
