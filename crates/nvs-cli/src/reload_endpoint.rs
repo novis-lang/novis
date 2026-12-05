@@ -87,12 +87,17 @@
 //! Cost: two threads per process, one blocked in its accept and one waiting for a check, one
 //! socket or pipe instance, and two short threads per connection while it is answered: the
 //! answer and its deadline. Nothing on the request path. Each short thread hands its allocator's
-//! cached blocks back before it ends (`nvs_runtime::budget::run_then_release_pooled_blocks`).
+//! cached blocks back before it ends (`nvs_runtime::budget::run_then_release_pooled_blocks`). The
+//! accept thread keeps the handle of each answer thread until it ends, room for [`CONNECTIONS`]
+//! made at the start, and an answer ends only once its deadline's thread ended. A `heap 1` line
+//! waits for every other answer thread to end before it reads, so a reading never includes the
+//! threads of the connection before it.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use nvs_host::endpoint::{self, Breaker, Connection, Endpoint};
@@ -195,6 +200,7 @@ fn bind(run: &Path, process: &Arc<Process>) -> std::io::Result<Arc<Endpoint>> {
         checker: Checker::start(Arc::clone(process))?,
         rounds: Rounds::default(),
         open: AtomicUsize::new(0),
+        answering: Mutex::new(Vec::with_capacity(CONNECTIONS)),
     });
     std::thread::Builder::new()
         .name("nvs-reload".to_owned())
@@ -210,6 +216,9 @@ struct Server {
     rounds: Rounds,
     /// The connections being answered now.
     open: AtomicUsize,
+    /// The handles of the answer threads that may not have ended yet. The accept drops the ended
+    /// ones before it adds one, and a `heap 1` line joins every other one ([`others_ended`]).
+    answering: Mutex<Vec<JoinHandle<()>>>,
 }
 
 /// Accepts for as long as the process runs, and answers each connection on a thread of its own.
@@ -249,8 +258,18 @@ fn accept(endpoint: &Endpoint, server: &Arc<Server>) {
                     answering.open.fetch_sub(1, Ordering::AcqRel);
                 });
             });
-        if spawned.is_err() {
-            server.open.fetch_sub(1, Ordering::AcqRel);
+        match spawned {
+            Ok(handle) => {
+                let mut answering = server
+                    .answering
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                answering.retain(|thread| !thread.is_finished());
+                answering.push(handle);
+            }
+            Err(_) => {
+                server.open.fetch_sub(1, Ordering::AcqRel);
+            }
         }
     }
 }
@@ -273,6 +292,7 @@ fn answer(server: &Server, mut connection: Connection) {
         server.process.compiler().want();
         server.rounds.shared(|| server.checker.check())
     } else if line == HEAP {
+        others_ended(server);
         Arc::from(heap())
     } else if cfg!(feature = "blocks") && line == BLOCKS {
         // Resolving the traced blocks' backtraces can take longer than the peer deadline.
@@ -299,10 +319,32 @@ fn answer(server: &Server, mut connection: Connection) {
     );
 }
 
+/// Waits until every answer thread but this one has ended. A thread that ended frees its own
+/// memory, such as its handle and its name, so a reading taken after this one counts no thread
+/// of an earlier connection. The list keeps its room, so two readings count the same list.
+fn others_ended(server: &Server) {
+    let me = std::thread::current().id();
+    loop {
+        let other = {
+            let mut answering = server
+                .answering
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let found = answering.iter().position(|thread| thread.thread().id() != me);
+            found.map(|at| answering.swap_remove(at))
+        };
+        let Some(other) = other else {
+            return;
+        };
+        drop(other.join());
+    }
+}
+
 /// The deadline of one connection: a thread that cuts the connection once the time set passes,
-/// and again every [`RECUT`] until the answer ends. Dropping it ends the thread.
+/// and again every [`RECUT`] until the answer ends. Dropping it ends the thread and waits for it.
 struct Deadline {
     shared: Arc<(Mutex<Watch>, Condvar)>,
+    thread: Option<JoinHandle<()>>,
 }
 
 /// What the deadline's thread waits for.
@@ -320,13 +362,16 @@ impl Deadline {
     fn start(breaker: Breaker) -> Option<Self> {
         let shared = Arc::new((Mutex::new(Watch::Paused), Condvar::new()));
         let watching = Arc::clone(&shared);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("nvs-reload-deadline".to_owned())
             .spawn(move || {
                 nvs_runtime::budget::run_then_release_pooled_blocks(|| watch(&watching, &breaker));
             })
             .ok()?;
-        Some(Self { shared })
+        Some(Self {
+            shared,
+            thread: Some(thread),
+        })
     }
 
     /// Cuts the connection at `at`, or never with `None`.
@@ -343,6 +388,11 @@ impl Drop for Deadline {
         let (state, changed) = &*self.shared;
         *state.lock().unwrap_or_else(PoisonError::into_inner) = Watch::Done;
         changed.notify_one();
+        // The answer's thread ends after this one, so joining the answer's thread waits for
+        // both.
+        if let Some(thread) = self.thread.take() {
+            drop(thread.join());
+        }
     }
 }
 
@@ -404,9 +454,10 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
 /// memory, such as a scheduled job's program compiled as the job fires. A reader that moved the
 /// idle clock waits until `R` moves before it reads the process's memory.
 ///
-/// The reading is taken while this answer runs, so it includes this connection's own buffers and
-/// its deadline thread. Those are the same size at every reading, so two readings of a process at
-/// rest differ by exactly what the process gained or freed in between.
+/// The reading is taken while this answer runs, once every other connection's threads ended
+/// ([`others_ended`]). It includes this connection's own buffers and its deadline thread. Those
+/// are the same size at every reading, so two readings of a process at rest differ by exactly
+/// what the process gained or freed in between.
 fn heap() -> String {
     format!(
         "{{\"live\":{},\"code\":{},\"units\":{},\"compiling\":{},\"rests\":{}}}\n",
