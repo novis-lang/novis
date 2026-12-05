@@ -113,25 +113,20 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green.
+Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green. Stage 4's full gate
+`looper verify` was started over every goal since the last full gate. Its report starts the
+next turn.
 
-Stage 3's last session fixed every newcomer-review finding on the 12 help cards. The 9 Http
-Client cards, Process `run` and `spawn`, and Mail `send` were reread and stamped. Their pages and
-question lists were stamped too. The Process `$path` text said `PATH` is not searched. The runtime
-does search it for a bare name (`nvs_config::capability::bare_program`), so the text now says so.
-`openSocket` now lists the `TimeoutError` and `IOError` that `transport::upgrade` throws. The 38
-stale perf records (Process, Http, Http Client, Response, TlsInfo, Part and Identity members) were
-measured again with `bun nv proofs --record-perf --group <class>`. That took about 25 minutes.
-
-The nightly reds (run 47514315830 on 9967a08c26) predate their fixes: wasmtime 50.0.4
-(4dd94ddd91), the yanked `pin-project-lite` (a49dedda78), and later nvs-lsp and Pdf commits.
+The nightly reds (run 47514315830 on 9967a08c26) predate their fixes, each checked with
+`git merge-base --is-ancestor`: wasmtime 50.0.4 (4dd94ddd91), `pin-project-lite` 0.2.19
+(c5293170b9), the Pdf `fromHtml` attack's bound (8df7841423), and the nvs-lsp fixes after it
+(`crates/nvs-lsp/tests/incremental.rs` and `walk.rs` failed there). The full gate reruns those tests.
 
 ### Next
 
-Stage 4: the goal's gate. Run the check the pack names for this stage. At a close, that is the
-build, clippy, and the goal's own case by name:
-`bun nv suite tests/conformance/ --case tests/conformance/core/an-option-carries-the-mark-its-row-declares.nvst`.
-At a full gate, start `looper verify` in the background.
+Stage 4: read the `looper verify` report. If it is green, run `bun nv verify --doc` and
+`bun nv ci --check`, fix each red, and claim `DONE`. If it is red, fix every failure in one pass
+and run it once more.
 
 Tests that may go red at stage 4:
 - `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, which now sees the new Http sinks.
