@@ -225,8 +225,8 @@ fn report(args: &[&str], path: &Path) -> (Value, bool) {
     (document, ok)
 }
 
-/// `loads-a-package/AppTest.nvs` requires `Client.nvs` of the package
-/// `Acme\Http` and autoloads its `Cases` folder. The package's failing test and
+/// `loads-a-package/AppTest.nvs` autoloads the package `Acme\Http` with one
+/// code-only line, as `nvs pkg fetch` writes it. The package's failing test and
 /// its base class's own test do not run. `AppClientTest`, which extends the
 /// package's `ClientCase`, runs the test it inherits under its own name.
 #[test]
