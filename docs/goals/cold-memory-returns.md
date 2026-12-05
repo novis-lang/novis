@@ -652,26 +652,23 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The nightly reds of run 47261883542 are on the pushed head `9967a08c26`,
-and each has its fix waiting for the next full gate's push: `supply chain` (yanked
-`pin-project-lite`, `c5293170b9`), the `nvs-lsp` `walk` and `incremental` cases (`b366c0bc31`,
-`ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
-run a production server with no watcher).
+Every stage is done. Session 30 (the last) found the sweep's `close` log (14:27) older than
+the rustfmt fix (`65aa96daaa`, 15:19). `bun nv close --goal cold-memory-returns` is green on
+the head. `close_sessions` is 21.
 
-On the head (session 27): `rest-serve-linux` is green (0 bytes live, 3.20 MB private trend).
-`rest-lsp`'s live heap is flat to the byte (74.3 MB). Started warm, its rests rose 322 to
-355 MB over bursts 1-4 and then stayed at 352 to 358 MB. Bursts 8-10 against 1-3 read 16.25 MB.
-Not the cause: purges (`MIMALLOC_PURGE_DELAY=0`) and the records' placement (reverted). The
-user's call 7 moved the window to bursts 4-6 (`17b076a72b`). `909deff2c5` has its test
-(`4959b81b6a`). `close_sessions` is 21.
-
-Session 29 found the sweep's two reds stale: both logs under
-`.looper/loops/main/checks/` (07:39, 07:51) ran with `--max-trend 1`, before `efaa43baab`,
-`909deff2c5` and `17b076a72b` (12:16). It ran nothing and claimed `DONE` for the sweep.
-
-The DONE sweep after it was red on `close` alone, by rustfmt on `index.rs:680` from `909deff2c5`.
-The user had it fixed (`65aa96daaa`) and gave one session more. Session 30 (the last) runs
-`bun nv close --goal cold-memory-returns`, fixes what it names, and claims `DONE`.
+Nightly run 47514315830 ran on `9967a08c26`, which is older than every fix below:
+- `supply chain`: fifteen new wasmtime advisories (RUSTSEC-2026-0633 to -0648). wasmtime is
+  50.0.4 and cranelift 0.137.4 (`4dd94ddd91`), in both locks. The third-party notice was
+  behind the lock and is generated again. `cargo deny check` is ok locally.
+- Linux and macOS tests: `walk`'s `a_request_on_a_settled_tree_stats_no_file` and
+  `incremental`'s `every_way_a_change_arrives_...` are the cases `b366c0bc31` and
+  `ac287f70b1` fix. Both are on `origin/main` now, so the next nightly runs them.
+- Windows `tests 2/3`: `an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`
+  failed once. The same commit passed it on 12-04. It passed 70 local runs, 40 of them 8 at
+  a time. It is in ### Backlog.
+- Windows `proofs part 2/2`: `tests/hostile/novis/Pdf-Document/fromHtml/01-html-nested-and-broken.nvs`
+  passed its 10 s bound on a loaded runner. The same commit passed it on 12-04. Locally the
+  whole file runs in 3.3 s. It is in ### Backlog.
 
 ### Next
 
@@ -679,7 +676,8 @@ The user had it fixed (`65aa96daaa`) and gave one session more. Session 30 (the 
    `.loop/last-sweep.md`. Read each log's date and flags first. If `rest-lsp` is red on the
    private bytes alone with a live trend of 0 bytes, the recommendation is to name the owner of
    the warm start's layout (Backlog, mimalloc's resident pages). Do not raise the bound.
-2. The next full gate (after one more goal) pushes the nightly fixes.
+2. The next full gate pushes the wasmtime update (`4dd94ddd91`). The next nightly then runs
+   every fix above. A Windows flake listed in ### Backlog is traced if it shows again.
 
 Could go red at the next full gate: a watcher test that expects a long idle to keep a watcher
 that is at its peak, or counts `notify`'s thread starts across one (`8192c660ba`), a test that expects a reload to wait for the watch thread's
@@ -735,6 +733,13 @@ the live heap across `SymbolIndex::compact` (`909deff2c5`).
 
 ### Backlog
 
+- Windows flake: `an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`
+  (`crates/nvs-lsp/tests/incremental.rs:2022`) filed a different index from the serial one
+  once, in nightly 47514315830. The log cuts the diff off. Suspect a worker result from before
+  the edit filed after `refresh`. If it shows again, print both `indexed` lists whole.
+- Windows flake: the hostile `Pdf-Document/fromHtml/01-html-nested-and-broken.nvs` passed its
+  10 s bound at step 8 (100000 nested `div` elements), two files at a time on CI. It runs in
+  3.3 s locally. Find what step 8 does per nested element before any bound moves.
 - Not a check since the user's call 6: mimalloc keeps 62 to 66 MB resident at a development
   server's rest for a live heap of 3.7 MB on Linux. To make that smaller, find which
   long-lived blocks pin those pages, for example with `MIMALLOC_SHOW_STATS=1` at exit.
