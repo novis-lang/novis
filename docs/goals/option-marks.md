@@ -1,19 +1,19 @@
 ---
 looper: 1
-title: An option's mark is read like a parameter's
+title: "An option's mark is read like a parameter's"
 summary: "Reached when a Core member's option checks a tainted value by the mark its CoreOption row declares, exactly as a positional parameter does, so Core\\Mail::send's cc, bcc and replyTo take a tainted address; every option row's mark is audited, each option whose value must stay untainted is a sink and still refuses, no contagious option admits a tainted value its result does not carry, and the rule says so."
 context: [crates/nvs-types/src/expr/args.rs, crates/nvs-stdlib/src/registry.rs, docs/rules/security/unclassified-parameter-refuses-tainted.md]
 stages:
   - id: 1
-    title: every option row's mark is audited, and the ones that must refuse are sinks
+    title: "every option row's mark is audited, and the ones that must refuse are sinks"
     status: done
     context: [crates/nvs-stdlib/src/]
   - id: 2
-    title: the checker reads an option's mark
+    title: "the checker reads an option's mark"
     status: done
     context: [crates/nvs-types/src/expr/quals.rs, tests/conformance/core/]
   - id: 3
-    title: the help, the changelog and the website
+    title: "the help, the changelog and the website"
     status: done
     context: [website/src/data/changes.json, docs/agent/prose.md]
   - id: 4
@@ -117,13 +117,20 @@ The session's calls, each with its fallback:
 
 ### State
 
-Every stage is done. The full gate is green: `looper verify`, `bun nv verify --doc`,
-`bun nv ci --check` and `bun nv close --goal option-marks`. The goal is reached.
+Every stage is done, and the goal is reached. The full gate was green on 4ccace483b.
 
-The gate's last reds were two memory tests that compared rests while a core had not rested
-(ff71411e67, f136019bd6), the yanked pin-project-lite and calamine's advisory in the extension
-and fuzz lockfiles (c54d7d770d), and the website records of features whose tests alone moved
-(4d59f02edd). The nightly run 47514315830 ran on 9967a08c26, before these fixes.
+The refused DONE named `floor-debt` red: `nvtest:tools/nv/test/fuzz.test.ts` and
+`mirror.test.ts` ran red under the driver and green in a Git Bash shell. Both spawned a bare
+`bash`, and the driver's PATH resolves it to WSL's launcher, which changes a quoted `-c` line.
+2584e77dca runs both in Git for Windows' bash (`tools/nv/test/bash.ts`). Both pass with WSL's
+`bash` first on PATH, and `bun nv verify` recorded them green. `looper check --name floor-debt`
+is green.
+
+`bun nv debt` pays owed atoms and red proofs only, so a red `nvtest` atom stays red until a
+verify run's `nv` step runs it again (`tools/nv/cmd/debt.ts`, `debtOf`).
+
+The nightly run 47514315830 ran on 9967a08c26, before the gate's fixes (c54d7d770d and the heap
+tests), so its supply chain and test reds are not on the head.
 
 ### Next
 
