@@ -462,6 +462,10 @@ impl Served {
             .arg(data.path())
             .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
             .current_dir(&dir)
+            // A recorded run of this test binary sets the footprint log. The server's recorder
+            // keeps each distinct line it wrote, so a run that reads more paths keeps more
+            // bytes, and two rests would differ by the recorder's set: 5,034 bytes at a gate.
+            .env_remove("NVS_FOOTPRINT_LOG")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
