@@ -878,16 +878,14 @@ macro_rules! connection_options {
         ty: DURATION,
         default: Const::Null,
     },
-    // `secret` on one axis and unqualified on the other, which is the type
-    // saying what this position is: `rule:security/secret-sinks-refuse` names an
-    // outbound request's headers as one of the three places a credential has to
-    // be able to reach, and an `Authorization` header is why. A `tainted` value
-    // is still refused, by assignability rather than by a check — a header value
-    // is copied verbatim into the request, and one from outside chooses what is
-    // sent alongside it.
+    // `secret` on one axis and a sink on the other: `rule:security/secret-sinks-refuse`
+    // names an outbound request's headers as one of the three places a credential
+    // has to be able to reach, and an `Authorization` header is why. A `tainted`
+    // value is refused because a header value is copied verbatim into the request,
+    // and one from outside chooses what is sent alongside it.
     CoreOption {
         name: "headers",
-        ty: CoreTy::Array(&CoreTy::SecretText(Qual::Neutral)),
+        ty: CoreTy::Array(&CoreTy::SecretText(Qual::Sink)),
         default: Const::EmptyArray,
     },
     $($exchange,)*
@@ -909,23 +907,22 @@ macro_rules! connection_options {
     // name, whether to look at all — and a bag nested inside a bag has nothing
     // to flatten into (`rule:core-api/shape-rules` R2).
     //
-    // Unqualified, which is what refuses a `tainted` blob here: an options bag's
-    // member carries no mark for `nvs_types::core_lib`'s `qual_of` to read, and
-    // what has no mark refuses a qualified argument. Trust anchors chosen by
-    // whoever is being verified are the whole of what this key must not admit.
+    // A sink: trust anchors chosen by whoever is being verified are the whole of
+    // what this key must not admit.
     CoreOption {
         name: TLS_CA_OPTION,
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Const::Null,
     },
     // One pin or a list of them: a key being rotated is two live pins for as
     // long as the rotation takes, and a program that could name only one would
-    // have to stop pinning to get through it.
+    // have to stop pinning to get through it. A sink for the CA key's reason: a
+    // pin is the key the far end is trusted by.
     CoreOption {
         name: TLS_PIN_OPTION,
         ty: CoreTy::Union(&[
-            CoreTy::Text(Qual::Neutral),
-            CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+            CoreTy::Text(Qual::Sink),
+            CoreTy::Array(&CoreTy::Text(Qual::Sink)),
         ]),
         default: Const::Null,
     },
@@ -944,7 +941,8 @@ macro_rules! connection_options {
     },
     // The key of the group that needs no grant, because it can only tighten: a
     // floor under `[tls.client] min_version` throws rather than lowering
-    // what the deployment set.
+    // what the deployment set. Neutral for the same reason: a `tainted` floor can
+    // make the call fail, and never makes it less safe.
     CoreOption {
         name: TLS_MIN_VERSION_OPTION,
         ty: CoreTy::Text(Qual::Neutral),
@@ -952,13 +950,13 @@ macro_rules! connection_options {
     },
     // `rule:http-server/an-outbound-call-names-its-address-only-under-a-grant`'s
     // key: the address this call connects to, instead of the one the URL's host
-    // resolves to. Last of the shared keys, and unqualified like the URL beside
-    // it for `rule:security/outbound-url-is-a-sink`'s reason — the address a
+    // resolves to. Last of the shared keys, and a sink like the URL beside it
+    // for `rule:security/outbound-url-is-a-sink`'s reason — the address a
     // connect is made to is a sink, and an address that came from outside is
     // the whole of what it must not admit.
     CoreOption {
         name: CONNECT_TO_OPTION,
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Const::Null,
     },
     $($trailing,)*
@@ -993,9 +991,11 @@ macro_rules! request_options {
         ty: DURATION,
         default: Const::Null,
     },
+    // A sink: the key is sent verbatim as a header, and a request that chose it
+    // could make a retry match another request's earlier attempt.
     CoreOption {
         name: RETRY_KEY_OPTION,
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Const::Null,
     },
     // `rule:http-server/an-outbound-request-carries-one-body`'s four body keys, and the fifth that types a raw
@@ -1039,12 +1039,13 @@ macro_rules! request_options {
         ]),
         default: Const::Null,
     },
-    // Unqualified, as a header value is and for the same reason: this text is
-    // copied verbatim into a header line, and it names a media type the program
-    // itself knows rather than anything a reply or a user supplied.
+    // A sink, as a header value is and for the same reason: this text is copied
+    // verbatim into a header line, and it names a media type the program itself
+    // knows rather than anything a reply or a user supplied. A part's own type is
+    // checked by `quotable` before it is written, so that row stays neutral.
     CoreOption {
         name: CONTENT_TYPE_OPTION,
-        ty: CoreTy::Text(Qual::Neutral),
+        ty: CoreTy::Text(Qual::Sink),
         default: Const::Null,
     },
     // Every field is a value or a part, which is the same union `body` takes

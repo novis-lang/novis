@@ -237,7 +237,8 @@ const OPTIONS: &[CoreOption] = &[
     },
     CoreOption {
         name: "env",
-        ty: CoreTy::Array(&CoreTy::Text(Qual::Neutral)),
+        // A sink: a variable such as `PATH` or `LD_PRELOAD` chooses what the child runs.
+        ty: CoreTy::Array(&CoreTy::Text(Qual::Sink)),
         default: Const::Null,
     },
     CoreOption {
