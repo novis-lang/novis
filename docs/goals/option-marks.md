@@ -20,6 +20,7 @@ stages:
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
+    sessions: 4
 checks:
   - id: option-marks
     stage: 2
@@ -72,6 +73,10 @@ The session's calls, each with its fallback:
 - **An option's mark needs the call's signature.** A bag checked with none (any `check_arg` caller
   but `check_args` and the generic path) keeps the declared-type check, which refuses `tainted`. The
   fallback fails closed.
+- **`start_cost` `collection` is measured again, to 1,500 (Next item 1, option a).** The rise to
+  1,303 is the lean session the store seeds the warm start from: O(files), never O(requests).
+  `start_cost.rs`'s doc comment records the 1,303 figure and the reason. The loop takes this call
+  itself, as it takes every design call. Stage 4 takes four sessions, its gate stage's share.
 
 ## Stages
 
@@ -114,8 +119,8 @@ The session's calls, each with its fallback:
 ### State
 
 Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green. Stage 4's full gate ran
-twice, and its second run was red in 9 binaries, none in this goal's code. Stage 4 has taken both
-of its sessions, so the loop holds for the person. Two reds are left.
+twice, and its second run was red in 9 binaries, none in this goal's code. Stage 4 takes four sessions.
+Two reds are left.
 
 Fixed and committed, each test rerun green:
 - `compile_cache` (4), `live_config` (2): the `NVSC` code records were counted (ab47cb5dfd).
@@ -136,7 +141,8 @@ the previous handoff: 4dd94ddd91, c5293170b9, 8df7841423 and the nvs-lsp fixes).
 
 ### Next
 
-The person decides 1. Then a session fixes 2 and runs `looper verify` once more in the background.
+Item 1 is decided under `## Standing decisions`: apply it. Then fix 2 and run `looper verify`
+once more in the background.
 
 1. **`start_cost` `collection`: 1,303 allocations against a bound of 1,300.** A bisect over
    eec653ca0e..HEAD put the whole rise on 5c08d38f1b: 1,195 before it, 1,319 at it. With `--data`,
