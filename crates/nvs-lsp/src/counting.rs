@@ -156,18 +156,20 @@ pub const RESTED: &str = "at rest: freed memory returned";
 impl Counting {
     /// Logs [`RESTED`], so a client that measures memory reads it after the
     /// server gave its freed pages back, and the bytes the process's heap
-    /// holds live then ([`nvs_runtime::budget::held_outside_cores`]), and
+    /// holds live then, and
     /// what the heap holds from the system
     /// ([`nvs_runtime::budget::heap_committed`]).
     ///
     /// The live bytes tell what the server keeps from what the allocator
     /// keeps: a walk of `bun nv lsp-start` held them flat while the resident
-    /// memory rose by mimalloc's kept pages. The server has no core, so the
-    /// sum is the whole heap, stale by under a mebibyte for each other
-    /// thread that runs.
+    /// memory rose by mimalloc's kept pages. The figure is
+    /// [`nvs_runtime::budget::process_live_bytes`], the sum of every thread's
+    /// balance, exact once no thread allocates. The published gauges were
+    /// stale by up to a step for each thread that runs, and the stdio threads
+    /// never publish at rest, so two rests with the same live blocks read up
+    /// to 0.8 MB apart.
     pub(crate) fn rested(&self, connection: &Connection) -> Result<(), crate::ServerError> {
-        nvs_runtime::budget::publish_held();
-        let live = nvs_runtime::budget::held_outside_cores();
+        let live = nvs_runtime::budget::process_live_bytes();
         let committed = nvs_runtime::budget::heap_committed()
             .map(|bytes| format!("; committed {bytes}"))
             .unwrap_or_default();
@@ -183,8 +185,7 @@ impl Counting {
         files: usize,
         workers: usize,
     ) -> Result<(), crate::ServerError> {
-        nvs_runtime::budget::publish_held();
-        let live = nvs_runtime::budget::held_outside_cores();
+        let live = nvs_runtime::budget::process_live_bytes();
         log(
             connection,
             format!("{SHORT_IDLE}; files {files}; workers {workers}; live {live}"),
@@ -200,8 +201,7 @@ impl Counting {
         index: &SymbolIndex,
     ) -> Result<(), crate::ServerError> {
         self.close(connection, index)?;
-        nvs_runtime::budget::publish_held();
-        let live = nvs_runtime::budget::held_outside_cores();
+        let live = nvs_runtime::budget::process_live_bytes();
         log(connection, format!("{LONG_IDLE}; live {live}"))
     }
 }
