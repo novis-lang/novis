@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Before you trace a step of a live-heap figure, check that the figure is exact.** In
+  `cold-memory-returns`, sessions chased a 1.8 MB swing of `rest-lsp`'s resting live heap. One
+  `lsp-start --blocks 0` run showed the dumps flat to 23 bytes, while the rest line read the
+  published gauges (`held_outside_cores`), stale by up to a step per running thread. The probe's
+  odd and even bursts also walk different files, so the swing looked like history. Compare the
+  rest line with a dump's total first. See `crates/nvs-lsp/src/counting.rs`.
 - **Trace only the rare sizes of a step, and judge a traced run by its dumps.** In
   `cold-memory-returns`'s twelfth retry, tracing 4-, 24- and 96-byte blocks slowed every small
   allocation, and the step stopped showing (0 in 80). Tracing two or four sizes kept it. A

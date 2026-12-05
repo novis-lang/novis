@@ -640,43 +640,43 @@ process, are this stage's work.
 
 ### State
 
-Every stage is done. The sweep's red logs predate `6fae79551b` and `a9787bd47b`. The nightly
-reds are on the pushed head `9967a08c26`, and their fixes (`c5293170b9`, `b366c0bc31`,
-`ac287f70b1`) wait for the next full gate's push.
+Every stage is done. The nightly reds are on the pushed head `9967a08c26`, and their fixes
+(`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next full gate's push.
 
-- **The disk case's ±421 bytes are fixed (`d75660e5f2`).** A partial check gave the program's
-  table a walked file's output, with spare room in its lists, or a cached file's clone, with
-  none. Under `--features nvs-lsp/blocks` the case failed 1 run in 6 before and 1 in 32 after.
-- **A second owner, -100 bytes, is named and not fixed: `Graph::recomputed`**
-  (`crates/nvs-lsp/src/graph.rs:136`). It keeps the last check's re-checked files, each with a
-  path (77 bytes) and an owned `Read` (23 bytes), until the next check, and which files those
-  are depends on timing. An atomic write in the test did not change the failure rate.
-- **`rest-lsp`'s live heap at the long idle moves by up to 1.8 MB between rests of one
-  process** on `--copies 16`, both ways, under either purge setting (session 11). The default
-  run's private bytes rose 32 MB in 3 bursts; `MIMALLOC_PURGE_DELAY=0` showed no trend. A
-  private trend is judged once the live heap returns to one figure.
+- **`zero-growth-lsp` is green.** `Graph::settled` frees the last check's lists
+  (`1e46e846c1`, pinned by `a_settle_frees_the_last_checks_lists` in `tests/graph.rs`). The
+  suite passed 12 runs in a row on Windows, and the disk case 60 of 60 on the Linux `blocks`
+  build, where it failed about 1 run in 32 before.
+- **`rest-lsp`'s 1.8 MB swing of the live heap was the figure, not the heap.** The rest lines
+  read `held_outside_cores`, stale by up to a step per running thread, and the stdio threads
+  never publish. They now read `process_live_bytes` (`850561885e`). The 200 walked files are
+  two sets of 100, so the odd and even bursts walked different files, which made it look like
+  history.
+- **`lsp-start --blocks <sizes>` dumps every live block at each long idle** (`acf2acbcf4`,
+  `04aa3ac16c`), as `serve-mem --blocks` does.
+- **On `--copies 3 --walk 100 --bursts 4 --blocks 0` the resting live heap reads -808, -808,
+  -808 bytes against rest 1**, and the private bytes' trend is -14.1 MB. The dumps agree:
+  rest 1 has one more 552, 376, 280, 32, 13, 17 and 5-byte block, and three tables have 24
+  bytes more room (2064 against 2040, 2160 against 2136). That is one index entry or one
+  file's record that rest 1 has and no later rest has. It is the one step left on that tree.
+- `rest-lsp` before `850561885e`: a private trend of 10.74 MB, bound 1. Not run on the head.
 - `rest-serve-linux`, not run again: +2.71 MB (rests 69.5 to 72.9 MB), 0 live bytes of trend.
 
 ### Next
 
-1. Free `Graph::recomputed` so the resting heap does not hold the last check's list. Its
-   readers are `Documents::rebuild`'s count (`document.rs:385`, read right after
-   `analyse_through`) and `Documents::recomputed` (tests in `crates/nvs-lsp/tests/graph.rs`).
-   The server's own path (`SymbolIndex::absorb` → `analyse_through`) never reads it. Options:
-   free it with `Vec::new()` in `Graph::settled` and at the end of the server's analysis of an
-   open document, or record it only while a reader asked for it. Pin it with a unit test that
-   reads the graph's live bytes after a check that re-checked a file and after one that did
-   not, then settled. Check with the disk case on the `blocks` build in WSL, looping its test
-   binary under `/var/tmp/nvs-target-wsl/debug/deps/` (a step showed about 1 run in 30). Then
-   run `looper check --name zero-growth-lsp` and `looper check --name rest-lsp` on the head.
-2. Name what moves the language server's resting live heap by up to 1.8 MB between rests of
-   one process on `--copies 16` (State's table). Run `lsp-start --linux --copies 16 --walk 20
-   --rest --bursts 3` with a `blocks 1` dump at each rest, and diff the dumps' sizes by site
-   within that process. Suspects: what a walk leaves in the index, the parse cache or the
-   store's in-memory state that depends on which files it opened last. Pin the owner with a
-   test at two small sizes, as the suite's other owners are pinned.
-3. Once the live heap returns to one figure, run `looper check --name rest-lsp`. If the
-   private bytes still trend, weigh the IO threads. `mi_collect(true)` purges only the
+1. Name the 808 bytes rest 1 has and later rests do not. Run `bun nv lsp-start --copies 3
+   --walk 100 --rest --bursts 3 --blocks 376,280,552` (about 15 minutes with the build). A
+   traced run's live column counts the backtraces, so read only the dumps under
+   `.agent-tmp/lsp-start/blocks/`: net `blocks-0.txt` against `blocks-1.txt` by size and
+   stack, with the traced blocks grouped by stack (the playbook's first Tooling bullet). The
+   step is between the first long idle and the second, so suspect what the first burst left:
+   the first file opened, an index entry filed before the first idle, or a key the first walk
+   resolved. Pin the owner with a two-round walk in `crates/nvs-cli/tests/cold_memory.rs`
+   (`walk_rests`), whose first rest must equal the second.
+2. Run `looper check --name rest-lsp` on the head (about an hour). The live column is now
+   exact, so read it first. If the private bytes still trend above 1 MB while the live heap
+   stays at one figure, go to item 3.
+3. If the private bytes trend, weigh the IO threads. `mi_collect(true)` purges only the
    calling thread's segments, the abandoned ones and the arenas (mimalloc 2.3.2, `heap.c`
    `mi_heap_collect_ex`), so a live thread that never collects keeps its scheduled purges:
    `lsp-server` 0.10's reader, writer and dropper threads (`stdio.rs`). Either `nvs lsp` makes
@@ -733,7 +733,10 @@ it to take a kept text, or that expects a worker's text read before a change to 
 a changed file first (`6fae79551b`), and an `nvs-lsp` or `nvs-hir` test that counts a
 lender walk's allocations or reads the lenders' capacity after a change (`a9787bd47b`), and
 an `nvs-types` test that reads the bytes of a partial check's cache entry or of a walked
-file's output in the program's table (`d75660e5f2`).
+file's output in the program's table (`d75660e5f2`), an `nvs-lsp` test that reads
+`Graph::rechecked` or `recomputed` after a settle (`1e46e846c1`), and a test that parses the
+`live` figure of a rest, short idle or long idle line and expects the published gauges'
+figure (`850561885e`).
 
 ### Backlog
 
