@@ -658,28 +658,16 @@ and each has its fix waiting for the next full gate's push: `supply chain` (yank
 `ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
 run a production server with no watcher).
 
-Session 27 ran both reds of the last sweep on the head (their logs were from before
-`909deff2c5` and `efaa43baab`):
+On the head (session 27): `rest-serve-linux` is green (0 bytes live, 3.20 MB private trend).
+`rest-lsp`'s live heap is flat to the byte (74.3 MB). Started warm, its rests rose 322 to
+355 MB over bursts 1-4 and then stayed at 352 to 358 MB. Bursts 8-10 against 1-3 read 16.25 MB.
+Not the cause: purges (`MIMALLOC_PURGE_DELAY=0`) and the records' placement (reverted). The
+user's call 7 moved the window to bursts 4-6 (`17b076a72b`). `909deff2c5` has its test
+(`4959b81b6a`). `close_sessions` is 20.
 
-- `rest-serve-linux` is green: 0 bytes of live trend, 3.20 MB of private trend (warning only).
-- `rest-lsp` is red on the private bytes alone. Its live heap is flat to the byte (74.3 MB,
-  0 bytes of trend, 23 bytes from burst 1 to 10), so `909deff2c5` holds. It started warm, and
-  its rests went 322, 340, 346, 355 MB and then stayed at 352 to 358 MB. The check compares
-  bursts 8-10 with bursts 1-3: 16.25 MB against the 10 MB bound.
-- On a 4-copy walk of 8 bursts, the rests move toward one steady layout: warm 155 to 173 MB,
-  cold 245 to 206 MB. Not the cause: waiting purges (`MIMALLOC_PURGE_DELAY=0`, warm 115 to
-  144 MB) and the records' placement (copying each record at the long idle, 132 to 146 MB,
-  reverted).
-- The user took d33's option 2 (call 7). Session 28 landed it (`17b076a72b`): both probes read
-  the private bytes from bursts 4-6 to 8-10. Its worker then died with no log while its
-  `looper check --name rest-lsp` ran, so that run has no result.
-
-`909deff2c5` has its test (`4959b81b6a`). `close_sessions` is 20, one for the crashed session.
-
-Session 29 (the last) found the sweep's two reds stale: `rest-lsp.log` (07:39) and
-`rest-serve-linux.log` (07:51) under `.looper/loops/main/checks/` ran with `--max-trend 1`,
-before `efaa43baab` (09:21), `909deff2c5` and `17b076a72b` (12:16). It ran nothing and claimed
-`DONE`, so the driver's sweep judges the head with the call-7 window.
+Session 29 (the last) found the sweep's two reds stale: both logs under
+`.looper/loops/main/checks/` (07:39, 07:51) ran with `--max-trend 1`, before `efaa43baab`,
+`909deff2c5` and `17b076a72b` (12:16). It ran nothing and claimed `DONE` for the sweep.
 
 ### Next
 
