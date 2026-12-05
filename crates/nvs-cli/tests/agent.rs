@@ -968,7 +968,10 @@ fn show_json_gives_each_part_of_the_card_by_kind() {
     let (section, _) = shown("programs#autoload-find-a-class-by-its-namespace");
     assert_eq!(section["kind"], "section");
     let body = section["text"].as_str().unwrap_or_default();
-    assert!(body.contains("autoload('./src', { prefix: 'App', code: true });"), "{body}");
+    assert!(
+        body.contains("autoload('./src', { prefix: 'App', code: true });"),
+        "{body}"
+    );
 
     let (chapter, _) = shown("programs");
     assert_eq!(chapter["kind"], "chapter");

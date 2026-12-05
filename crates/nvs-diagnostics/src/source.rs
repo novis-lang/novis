@@ -553,7 +553,8 @@ pub fn folder_key(path: &Path) -> PathBuf {
 /// key alone does not tell the two apart.
 #[must_use]
 pub fn resolved_key(path: &Path) -> Option<PathBuf> {
-    crate::work::count(crate::work::Kind::Resolved);    path.canonicalize().ok()
+    crate::work::count(crate::work::Kind::Resolved);
+    path.canonicalize().ok()
 }
 
 /// `path` without the verbatim `\\?\` prefix a canonical Windows path carries,
