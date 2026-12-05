@@ -10,16 +10,19 @@
 use std::process::Command;
 
 /// Each phase's allocation bound, in the order the line prints them. The measured figures on
-/// Windows are 482, 63, 5,811, 27, 6,853, 1,197 and 9,751. `store` opens the store `--data`
+/// Windows are 482, 63, 5,811, 27, 6,853, 1,303 and 9,751. `store` opens the store `--data`
 /// places and checks the owner of its folder. `core` reads every `Core` class's signatures, so
-/// each class added to `Core` adds to it, and its bound is measured again then.
+/// each class added to `Core` adds to it, and its bound is measured again then. `collection`
+/// resolves the entry through a lean language-server session, which keys the file, copies its
+/// text and keeps its parse and rows. The store seeds the next warm start from that session, so
+/// its cost is O(files), never O(requests).
 const ALLOCATIONS: [(&str, u64); 7] = [
     ("configuration", 500),
     ("store", 100),
     ("built_in", 6_300),
     ("grants", 60),
     ("core", 7_600),
-    ("collection", 1_300),
+    ("collection", 1_500),
     ("check", 10_500),
 ];
 
