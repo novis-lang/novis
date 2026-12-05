@@ -22,7 +22,13 @@
 //    `[loop] stage_sessions`, where 0 is no cap. `stageSessions` counts the work sessions under
 //    `sessions/` that ran it. The last one it takes is told so in its prompt, and a work turn on a stage
 //    that took them all holds instead of starting a session. A retry of a refused `DONE` and a repair
-//    are not counted and not held: `done_retries` and `repairs_per_goal` bound them.
+//    are not counted and not held: `done_retries` and `repairs_per_goal` bound them. Once every stage is
+//    done, a goal takes at most its cap of sessions: its own `close_sessions`, or else
+//    `[loop] close_sessions`, where 0 is no cap. `closeSessions` counts the work, retry and repair
+//    sessions under `sessions/` that ran it with no stage, whatever their status line. The count is read
+//    from disk, so it outlives a worker's restart, which resets `done_retries` and `repairs_per_goal`. The
+//    last session is told so in its prompt, and a turn past the cap holds, naming `.loop/last-sweep.md`
+//    when it is there.
 // 3. **Open.** The opening is the prompt for the mode (`Driver.prompt`) with the orientation pack behind
 //    it, or, to rejoin a dropped stream, `RESUME_PROMPT` alone. A skipped stage is named in the prompt,
 //    and the pack shows the stage taken as the live one. The pack's project sections run with the
@@ -119,7 +125,7 @@
 // start deletes the older ones (`evictSessions`). The newest stays, so the next number never repeats.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { dir as claimDir, release } from "../claims/claims.ts";
 import { goalVars, extra as packExtra } from "../cli/orient.ts";
 import { type Config, defaultConfig, loadConfig, type Prompts as Named } from "../goal/config.ts";
@@ -133,7 +139,7 @@ import { catchUp, type Side } from "./catch-up.ts";
 import { block, packSection, readDecisions, standing } from "./decisions.ts";
 import { type HookEvent, runHooks } from "./hooks.ts";
 import { type Controls, type Limits, type Live, limitsFrom, NOTES_MAX, type Served, type Stats, serve, sessionEnd, WRITTEN_MAX } from "./session.ts";
-import { git, interrupted, lastSweep, notReached, retire, sweep, WRITTEN_LIST, wrapped } from "./turn.ts";
+import { git, interrupted, lastSweep, lastSweepPath, notReached, retire, sweep, WRITTEN_LIST, wrapped } from "./turn.ts";
 import { clearsAt, Walls } from "./wall.ts";
 
 /** The opening of a session that rejoins a dropped stream. */
@@ -786,6 +792,18 @@ export class Driver {
         if (used + 1 === cap) lastOf = cap;
       }
     }
+    let closeLast = 0;
+    if (dropped === null && stage === undefined) {
+      const cap = goal.front.close_sessions ?? this.cfg.loop.close_sessions;
+      if (cap > 0) {
+        const used = closeSessions(this.dir, slug);
+        if (used >= cap) {
+          const reds = lastSweepPath(this.root);
+          return this.hold(closeCapHold(slug, used, cap, existsSync(reds) ? relative(this.root, reds).replaceAll("\\", "/") : null));
+        }
+        if (used + 1 === cap) closeLast = cap;
+      }
+    }
 
     // 3. Open.
     let opening: string;
@@ -794,6 +812,7 @@ export class Driver {
     } else {
       let prompt = this.prompt();
       if (stage !== undefined && lastOf > 0) prompt += `\n${stageCapLast(stage.id, lastOf)}\n`;
+      if (closeLast > 0) prompt += `\n${closeCapLast(slug, closeLast)}\n`;
       if (live !== undefined && stage !== undefined && live.id !== stage.id) {
         prompt += `\nThe operator skipped stage ${live.id} for this session: take stage ${stage.id}, which the pack below shows as the live stage, and leave stage ${live.id}'s status as it is.\n`;
       }
@@ -1236,6 +1255,44 @@ export function stageCapHold(goal: string, stage: number, used: number, cap: num
 /** What the last session stage `stage` takes is told, after its prompt. */
 export function stageCapLast(stage: number, cap: number): string {
   return `This is the last session stage ${stage} takes (${cap} of ${cap}). If the stage is not done when you stop, write in the handoff what is left, what each item costs and your recommendation. The loop then holds for the person.`;
+}
+
+/** The kinds of session `closeSessions` counts: every kind a turn on a live goal starts. */
+const CLOSE_KINDS = new Set(["work", "retry", "repair"]);
+
+/**
+ * How many sessions under the loop folder `dir`'s `sessions/` ran `goal` with every stage done, which
+ * the record shows as no stage. A work, retry or repair session counts, whatever its status line. A
+ * rejoined stream continues a session already counted, and a landing session follows the goal's retirement.
+ */
+export function closeSessions(dir: string, goal: string): number {
+  const root = join(dir, "sessions");
+  if (!existsSync(root)) return 0;
+  let n = 0;
+  for (const name of readdirSync(root)) {
+    let r: SessionRecord;
+    try {
+      r = JSON.parse(readFileSync(join(root, name, SESSION_FILE), "utf8")) as SessionRecord;
+    } catch {
+      continue;
+    }
+    if (r.goal === goal && r.stage === null && CLOSE_KINDS.has(r.kind)) n++;
+  }
+  return n;
+}
+
+/**
+ * The reason of the hold on `goal`, which ran `used` sessions of the `cap` it takes once every stage is
+ * done. `reds` is the last sweep's report, relative to the root, when there is one.
+ */
+export function closeCapHold(goal: string, used: number, cap: number, reds: string | null): string {
+  const sweep = reds === null ? "" : ` \`${reds}\` lists the checks the last sweep found red.`;
+  return `close-sessions: ${goal} ran ${used} sessions with every stage done, and it takes ${cap}.${sweep} Read its handoff, then fix the checks that stay red, or give the goal more with \`close_sessions\` in its front matter, and resume.`;
+}
+
+/** What the last session `goal` takes once every stage is done is told, after its prompt. */
+export function closeCapLast(goal: string, cap: number): string {
+  return `This is the last session ${goal} takes once every stage is done (${cap} of ${cap}). If a check is still red when you stop, write in the handoff which ones, what you tried and your recommendation. The loop then holds for the person.`;
 }
 
 /** The reason of the hold after a session that ended inside a merge, outside a catch-up. */

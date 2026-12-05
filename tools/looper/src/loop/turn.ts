@@ -266,13 +266,18 @@ export function wrapped(root: string): void {
   remove(join(runDir(root), INTERRUPTED));
 }
 
+/** The path of `.loop/last-sweep.md` under the worktree `root`, in the run directory `runDir` names. */
+export function lastSweepPath(root: string): string {
+  return join(runDir(root), LAST_SWEEP);
+}
+
 /**
  * Writes the red `verdicts` to `.loop/last-sweep.md`, one line each with its reason and its log, or
  * deletes the file when none is red. It holds at most `LAST_SWEEP_MAX` bytes, and a last line counts the
  * checks it left out.
  */
 export function lastSweep(root: string, verdicts: Verdict[]): void {
-  const path = join(runDir(root), LAST_SWEEP);
+  const path = lastSweepPath(root);
   const red = verdicts.filter((v) => !v.green);
   if (red.length === 0) {
     remove(path);

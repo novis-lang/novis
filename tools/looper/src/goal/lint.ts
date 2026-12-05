@@ -104,6 +104,7 @@ function lintFront(g: Goal, at: At): void {
     if (s.title === "") at(undefined, `stage ${s.id} has no title`);
     if (s.sessions === 0) at(undefined, `stage ${s.id} has \`sessions: 0\`; it takes at least 1`);
   }
+  if (f.close_sessions === 0) at(undefined, "front matter has `close_sessions: 0`; it takes at least 1");
   if (!neverReached(g)) {
     const last = f.stages.at(-1);
     for (const s of f.stages) {

@@ -142,6 +142,12 @@ export interface LoopSettings {
    * and holds the loop before one more starts.
    */
   stage_sessions: number;
+  /**
+   * The most sessions a goal takes once every stage is done, of any kind and whatever their status line.
+   * 0 turns the cap off. The goal's own `close_sessions` replaces it for that goal. The driver counts them
+   * from the session records, tells the last one so, and holds the loop before one more starts.
+   */
+  close_sessions: number;
   /** The worktrees side loops take turns in, at least 1. */
   lanes: number;
 }
@@ -378,6 +384,7 @@ export function defaultConfig(): Config {
       gate: "goal",
       gate_every: 5,
       stage_sessions: 0,
+      close_sessions: 0,
       lanes: 2,
     },
     verify: { run: [], step: [] },
@@ -654,6 +661,7 @@ const loopSettings = table<LoopSettings>(
     gate: variants<GateAt>(["goal", "chain"]),
     gate_every: u32,
     stage_sessions: u32,
+    close_sessions: u32,
     lanes: u32,
   },
   () => defaultConfig().loop,

@@ -180,6 +180,7 @@ export function goalFrontNode(f: GoalFront): Node {
     ["context", strsNode(f.context)],
     ["stages", { list: f.stages.map(stageNode) }],
     ["checks", { list: f.checks.map(checkNode) }],
+    ["close_sessions", optRaw(f.close_sessions)],
     ["settings", f.settings === undefined ? undefined : valueNode(f.settings)],
     ["extra", f.extra === undefined ? undefined : valueNode(f.extra)],
   ]);

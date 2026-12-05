@@ -195,6 +195,7 @@ function goal(slug: string, g: GoalJson, handoff: HandoffJson | undefined, notes
       context: [],
       stages,
       checks,
+      close_sessions: undefined,
       settings: undefined,
       extra: undefined,
     },

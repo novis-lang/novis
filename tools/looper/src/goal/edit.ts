@@ -277,6 +277,7 @@ export function newGoal(goalsDir: string, slug: string, title: string, summary: 
       context: [],
       stages: [{ id: 1, title: stage, status: "open", gate: undefined, sessions: undefined, context: undefined, extra: undefined }],
       checks: [],
+      close_sessions: undefined,
       settings: undefined,
       extra: undefined,
     },

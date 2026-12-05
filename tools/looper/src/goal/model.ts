@@ -122,6 +122,11 @@ export interface GoalFront {
   context: string[];
   stages: Stage[];
   checks: Check[];
+  /**
+   * The most sessions this goal takes once every stage is done, in place of `[loop] close_sessions`. A
+   * person raises it to give one goal more sessions to turn its checks green.
+   */
+  close_sessions: number | undefined;
   /** Per-goal overrides of `looper.toml`'s `[agent]`, `[budget]` and `[loop]`, kept in their order. */
   settings: Mapping | undefined;
   /** Project data looper never reads inside. It reaches every project command as `LOOPER_EXTRA`. */
@@ -299,6 +304,7 @@ const goalFront = table<GoalFront>(
     context: texts,
     stages: list(stage),
     checks: list(check),
+    close_sessions: opt(u32),
     settings: opt(mapping),
     extra: opt(mapping),
   },
@@ -309,6 +315,7 @@ const goalFront = table<GoalFront>(
     context: [],
     stages: [],
     checks: [],
+    close_sessions: undefined,
     settings: undefined,
     extra: undefined,
   }),

@@ -420,6 +420,7 @@ export function goalOf(slug: string, g: GoalRecord, handoff: HandoffJson | undef
       context: g.context,
       stages,
       checks: g.checks,
+      close_sessions: undefined,
       settings: undefined,
       extra: g.extra,
     },

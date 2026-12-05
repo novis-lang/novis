@@ -211,6 +211,7 @@ function goal(g: GoalJson, notes: string[]): Goal {
       context: g.context,
       stages,
       checks,
+      close_sessions: undefined,
       settings: undefined,
       extra: undefined,
     },
