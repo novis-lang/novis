@@ -397,8 +397,8 @@ method. So the result has no method. It lists headings and a flag instead, in tw
   reference. The second line is the flag `--autoload-map` of `nvs check`.
 - After them come the sections of this reference that contain the word as code in their text.
 
-The agent wants the section on the first line. Each line of a section starts with its id, such as
-`programs#autoload-find-a-class-by-its-namespace`. The agent passes that id to `nvs agent show`,
+The agent wants the section on the first line. A result line that names a section starts with the
+section's id, such as `programs#autoload-find-a-class-by-its-namespace`. The agent passes that id to `nvs agent show`,
 which prints the section:
 
 ```text

@@ -428,8 +428,8 @@
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
     "Core\\Debug::recordIfArmed": {
-      "hash": "0b900f282771a1e6",
-      "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+      "hash": "07eaafe04e355a8d",
+      "why": "The tests now wait until every core rests and the live heap reads the same twice. What they check is the same."
     },
     "Core\\Html::join": {
       "hash": "d249fb2429fefee7",
@@ -820,8 +820,8 @@
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
     "directive:debug.remote": {
-      "hash": "79acd7e8dc8f435e",
-      "why": "A new test reads the live heap from the endpoint. The setting works as before."
+      "hash": "b2656d1dc375d11a",
+      "why": "The tests now wait until every core rests and the live heap reads the same twice. What they check is the same."
     },
     "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
       "hash": "1f90996409b01a2d",
@@ -832,8 +832,8 @@
       "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
     },
     "tools:agents/nvs-agent": {
-      "hash": "3d06cd661223d6a0",
-      "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+      "hash": "174eb195850a5f9a",
+      "why": "The tests read the shorter autoload line the reference now shows, and rustfmt formatted one of them. What they check is the same."
     },
     "tools:agents/nvs-agent-init": {
       "hash": "7cc66b9dd3a43b63",

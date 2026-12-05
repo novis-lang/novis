@@ -30,7 +30,7 @@
     "directive:debug.mode": "e50c4738d2cd8d20"
   },
   "docs/examples/config/debug-remote/about.md": {
-    "directive:debug.remote": "f70407621c945c8e"
+    "directive:debug.remote": "6af7f55cdd13dd79"
   },
   "docs/examples/config/debug-remote-listen/about.md": {
     "directive:debug.remote.listen": "9ce40fbedaabf8ad"
@@ -930,7 +930,7 @@
     "Core\\Debug::dump": "9765a5f85a45a3d4"
   },
   "docs/examples/core/Debug/recordIfArmed/about.md": {
-    "Core\\Debug::recordIfArmed": "5d3461f4d8bac607"
+    "Core\\Debug::recordIfArmed": "1b9e47d7ad179bf6"
   },
   "docs/examples/core/Debug/render/about.md": {
     "Core\\Debug::render": "3e1cc6a46a136e9f"
@@ -4779,10 +4779,10 @@
     "Novis\\Rest\\Token": "008e114c586cba49"
   },
   "docs/examples/tools/agents/a-worked-session/about.md": {
-    "tools:agents/a-worked-session": "09b4f67eb0ecfdec"
+    "tools:agents/a-worked-session": "2670c4d6bb73b1a7"
   },
   "docs/examples/tools/agents/nvs-agent/about.md": {
-    "tools:agents/nvs-agent": "757127582eed9548"
+    "tools:agents/nvs-agent": "594a439f5725eaa3"
   },
   "docs/examples/tools/agents/nvs-agent-changes/about.md": {
     "tools:agents/nvs-agent-changes": "8611a6fd729be0d4"
@@ -6221,7 +6221,7 @@
     "Core\\Debug::dump": "6937fb8f231b7278"
   },
   "help:Core\\Debug::recordIfArmed": {
-    "Core\\Debug::recordIfArmed": "a4994e192f34b6d1"
+    "Core\\Debug::recordIfArmed": "8d6892a0f8a98c2d"
   },
   "help:Core\\Debug::render": {
     "Core\\Debug::render": "d19db7bacfce724f"
@@ -9314,7 +9314,7 @@
     "directive:debug.mode": "e11a4c26518256fa"
   },
   "help:directive:debug.remote": {
-    "directive:debug.remote": "4525346e456d0cac"
+    "directive:debug.remote": "96e0575d70c12b05"
   },
   "help:directive:debug.remote.listen": {
     "directive:debug.remote.listen": "c7f21ff8a3519be5"
@@ -10106,7 +10106,7 @@
     "tools:agents/a-worked-session": "e31695857b7a7a35"
   },
   "help:tools:agents/nvs-agent": {
-    "tools:agents/nvs-agent": "02800586de814bf0"
+    "tools:agents/nvs-agent": "d245d48244157857"
   },
   "help:tools:agents/nvs-agent-changes": {
     "tools:agents/nvs-agent-changes": "e21977ed01940ac6"
