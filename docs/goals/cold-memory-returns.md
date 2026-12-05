@@ -100,7 +100,7 @@ checks:
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, cold-memory-returns]
     timeout: 900
-close_sessions: 20
+close_sessions: 21
 ---
 
 # memory comes back to where it started, and no operation leaves a byte behind
@@ -663,11 +663,15 @@ On the head (session 27): `rest-serve-linux` is green (0 bytes live, 3.20 MB pri
 355 MB over bursts 1-4 and then stayed at 352 to 358 MB. Bursts 8-10 against 1-3 read 16.25 MB.
 Not the cause: purges (`MIMALLOC_PURGE_DELAY=0`) and the records' placement (reverted). The
 user's call 7 moved the window to bursts 4-6 (`17b076a72b`). `909deff2c5` has its test
-(`4959b81b6a`). `close_sessions` is 20.
+(`4959b81b6a`). `close_sessions` is 21.
 
-Session 29 (the last) found the sweep's two reds stale: both logs under
+Session 29 found the sweep's two reds stale: both logs under
 `.looper/loops/main/checks/` (07:39, 07:51) ran with `--max-trend 1`, before `efaa43baab`,
 `909deff2c5` and `17b076a72b` (12:16). It ran nothing and claimed `DONE` for the sweep.
+
+The DONE sweep after it was red on `close` alone, by rustfmt on `index.rs:680` from `909deff2c5`.
+The user had it fixed (`65aa96daaa`) and gave one session more. Session 30 (the last) runs
+`bun nv close --goal cold-memory-returns`, fixes what it names, and claims `DONE`.
 
 ### Next
 
