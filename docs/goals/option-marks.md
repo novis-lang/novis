@@ -118,16 +118,9 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green. Stage 4's full gate ran
-twice, and its second run was red in 9 binaries, none in this goal's code. Every red it named is
-now fixed and committed, each rerun green. The third `looper verify` was started in the
-background by this session.
-
-Fixed in earlier sessions: `compile_cache`, `live_config` (ab47cb5dfd), `nvs-ir`
-`lower::tests` (89d6b46ec4), `nvs-lsp` `index` (837a4476dd), `agent` (e29e5a946b), `test_dir`
-(6bbd82fa79), `check_command` (f7d1bc9c8e), `start_cost` `configuration` (449ec68ed3).
-
-Fixed in this session:
+Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Every red of stage
+4's second gate is fixed and committed, each rerun green. This session started the third
+`looper verify` in the background. Fixed in this session:
 - `start_cost` `collection`: bounded at 1,500, the standing decision applied, with the 1,303
   figure and its reason in the doc comment (2c3f759dfb).
 - The memory tests red under load. The cause was proved in code, not a timing: a `heap 1` reading
