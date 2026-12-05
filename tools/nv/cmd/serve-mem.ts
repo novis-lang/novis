@@ -15,7 +15,9 @@
 //                      [--bursts <n>]             n rounds of --burst-edits edits, each with an `nvs reload`
 //                      [--burst-edits <k>]        the edits of one burst, 5 by default
 //                      [--rest]                   sample the server at rest after every burst, live heap included
-//                      [--max-trend <MB>]         exit 1 when the median late rest is that far above the median early one
+//                      [--warn-trend <MB>]        print a warning when the median late rest is that far above the median early one
+//                      [--max-trend <MB>]         exit 1 when it is
+//                      [--max-live-trend <bytes>] exit 1 when the median late live heap is that far above the median from burst 2
 //                      [--blocks <sizes>]         dump every live block at each rest and print what each rest added;
 //                                                 the sizes (comma-separated, 0 for none) also keep a backtrace
 //                      [--deploys <n>]            n deploys of a new version into eight files, under load
@@ -93,9 +95,14 @@
 // until the reply's `compiling` is 0, and is taken again, up to five times, while a unit is mapped, a
 // compile runs, or a core did not rest at a second skip after the reading (a job ran during it). It prints the live heap and the private bytes then, each with its change since the rest after the
 // first burst, and how many cores rest. `rule:programs/memory-comes-back-to-its-baseline`
-// says what a process frees at rest. `--max-trend <MB>` exits 1 when the median private bytes of the last
-// three rests are more than <MB> above the median of the first three (`restTrend`). A burst runs many reloads and requests, so a kilobyte kept
-// per operation shows as megabytes after ten bursts.
+// says what a process frees at rest. `--max-live-trend <bytes>` exits 1 when the median live heap of the
+// last three rests is more than <bytes> above the median of bursts 2 to 4 (`liveTrend`). The live heap is
+// exact, so this is the bound that holds the rule, and a leak's checks give it 0. A burst runs many
+// reloads and requests, so a kilobyte kept per operation shows as megabytes after ten bursts. The private
+// bytes are not exact: their rests move by a few MB with where the allocator's pages fall, at one live
+// heap. `--warn-trend <MB>` prints a warning when their median of the last three rests is more than <MB>
+// above the median of the first three (`restTrend`), and `--max-trend <MB>` exits 1. So a check gives the
+// private bytes two bounds, the hard one about ten times the soft one (`rule:testing/perf-two-mechanisms`).
 //
 // `--blocks <sizes>` finds the blocks behind a live-heap step. It builds the binary with `nvs-cli`'s
 // `blocks` feature, which keeps a table of every live block (`crates/nvs-runtime/src/blocks.rs`), and
@@ -145,11 +152,11 @@ import { linked, RELEASE_ARGV, releaseCli } from "../lib/relink.ts";
 import { blockLines } from "../lib/blocks.ts";
 import { run as runProc } from "../lib/proc.ts";
 import { cargoLines } from "../lib/progress.ts";
-import { folderBytes, privateBytes, restTrend } from "../lib/memory.ts";
+import { folderBytes, liveTrend, privateBytes, restTrend } from "../lib/memory.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--rest] [--max-trend MB] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
+  "measure nvs serve's memory per recompile and its answers under edits: nv serve-mem [--app html|registry] [--copies n] [--fails n] [--oks n] [--load conns] [--edits n] [--memory size] [--mode development|production] [--reloads n] [--edit method|body] [--bursts n] [--burst-edits k] [--rest] [--warn-trend MB] [--max-trend MB] [--max-live-trend bytes] [--blocks sizes] [--deploys n] [--warm n] [--max-growth MB] [--max-rise MB] [--incremental true|false] [--workers n] [--exe path] [--linux]";
 
 const WORK = join(ROOT, ".agent-tmp", "serve-mem");
 
@@ -520,8 +527,12 @@ interface Args {
   burstEdits: number;
   /** Whether the burst phase samples the server at rest after every burst. */
   rest: boolean;
-  /** The most the last rest's private bytes may be above the first rest's, in MB. */
+  /** The private bytes' trend over the rests (`restTrend`) that prints a warning, in MB. */
+  warnTrend: number;
+  /** The private bytes' trend over the rests (`restTrend`) that fails the run, in MB. */
   maxTrend: number;
+  /** The live heap's trend over the rests (`liveTrend`) that fails the run, in bytes. */
+  maxLiveTrend: number;
   /** With `--blocks`, the sizes whose blocks keep a backtrace, comma-separated; "" without it. */
   blocks: string;
   deploys: number;
@@ -550,7 +561,9 @@ export function parse(args: string[]): Args | string {
     bursts: 0,
     burstEdits: 5,
     rest: false,
+    warnTrend: NaN,
     maxTrend: NaN,
+    maxLiveTrend: NaN,
     blocks: "",
     deploys: 0,
     warm: 0,
@@ -613,7 +626,8 @@ export function parse(args: string[]): Args | string {
   if (out.burstEdits < 1) return "--burst-edits needs at least 1";
   if (out.rest && out.bursts === 0) return "--rest needs --bursts";
   if (out.blocks !== "" && !out.rest) return "--blocks needs --rest";
-  if (!Number.isNaN(out.maxTrend) && (!out.rest || out.bursts < 2)) return "--max-trend needs --rest and --bursts 2 or more";
+  const trendBounded = !Number.isNaN(out.warnTrend) || !Number.isNaN(out.maxTrend) || !Number.isNaN(out.maxLiveTrend);
+  if (trendBounded && (!out.rest || out.bursts < 2)) return "--warn-trend, --max-trend and --max-live-trend need --rest and --bursts 2 or more";
   if (out.memory && APPS[out.app]!.config) return "--memory needs an app with no configuration file of its own";
   const rounds = out.reloads + out.bursts;
   if (rounds > 0 && out.warm >= rounds) return "--warm must be below --reloads or --bursts";
@@ -1155,12 +1169,19 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
   let trendOk = true;
   if (a.rest && rounds > 1) {
     const { mb: trend, label } = restTrend(rests, rounds);
+    const live = liveTrend(rests, rounds);
     const first = rests.get(1)!;
     const last = rests.get(rounds)!;
-    const trendBound = Number.isNaN(a.maxTrend) ? "" : `, bound ${a.maxTrend} MB`;
-    console.log(`trend of the resting private bytes, ${label}: ${trend.toFixed(2)} MB${trendBound}`);
-    console.log(`trend of the resting live heap from burst 1 to burst ${rounds}: ${last.live - first.live} bytes`);
-    trendOk = Number.isNaN(a.maxTrend) || trend <= a.maxTrend;
+    const bounds = [Number.isNaN(a.warnTrend) ? "" : `warning at ${a.warnTrend} MB`, Number.isNaN(a.maxTrend) ? "" : `bound ${a.maxTrend} MB`].filter((x) => x !== "");
+    console.log(`trend of the resting private bytes, ${label}: ${trend.toFixed(2)} MB${bounds.length > 0 ? `, ${bounds.join(", ")}` : ""}`);
+    console.log(`trend of the resting live heap, ${live.label}: ${live.bytes} bytes${Number.isNaN(a.maxLiveTrend) ? "" : `, bound ${a.maxLiveTrend} bytes`}`);
+    console.log(`the resting live heap from burst 1 to burst ${rounds}: ${last.live - first.live} bytes`);
+    if (!Number.isNaN(a.warnTrend) && trend > a.warnTrend) {
+      console.log(`warning: the private bytes' trend is above --warn-trend ${a.warnTrend}; the live heap's trend says whether it is a leak`);
+    }
+    const liveOk = Number.isNaN(a.maxLiveTrend) || live.bytes <= a.maxLiveTrend;
+    if (!liveOk) console.log(`the live heap's trend is above --max-live-trend ${a.maxLiveTrend}`);
+    trendOk = (Number.isNaN(a.maxTrend) || trend <= a.maxTrend) && liveOk;
   }
   return roundsOk && growthOk && riseOk && trendOk;
 }

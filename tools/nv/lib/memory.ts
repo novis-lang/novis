@@ -42,7 +42,7 @@ export function folderBytes(dir: string): number {
 }
 
 /**
- * The trend of the resting private bytes over bursts 1 to `bursts`, which `--max-trend` bounds: the median
+ * The trend of the resting private bytes over bursts 1 to `bursts`, which `--warn-trend` and `--max-trend` bound: the median
  * rest of the last bursts against the median of the first, each over up to three bursts. The rests swing by
  * tens of MB at one live heap, as the allocator keeps or returns pages, and a leak lifts every rest. The last
  * rest against the first reads the swing, and the lowest against the lowest read one low rest among the first
@@ -50,12 +50,33 @@ export function folderBytes(dir: string): number {
  * either end.
  */
 export function restTrend(rests: Map<number, { priv: number }>, bursts: number): { mb: number; label: string } {
-  const span = Math.max(1, Math.min(3, Math.floor(bursts / 2)));
-  const median = (from: number): number => {
-    const sorted = Array.from({ length: span }, (_, i) => rests.get(from + i)!.priv).sort((a, b) => a - b);
+  const t = medianTrend(rests, bursts, 1, (r) => r.priv);
+  return { mb: t.delta / 1048576, label: t.label };
+}
+
+/**
+ * The trend of the resting live heap, which `--max-live-trend` bounds in bytes: the median rest of the last
+ * bursts against the median of bursts 2 on. The live heap is exact, so this is the check that fails on a
+ * leak. The rest pages move with the allocator, so `restTrend` alone fails runs of the same code: three
+ * runs of one development server on Linux read 0.26, 4.09 and -0.17 MB with a flat live heap. The rule
+ * holds the tenth run to where the second left the heap, so the first rest, which still holds what a
+ * first walk or first request makes once, is not part of the baseline. A step at one late rest moves no
+ * median, and a leak lifts every rest. `NaN` when a rest has no live heap.
+ */
+export function liveTrend(rests: Map<number, { live: number }>, bursts: number): { bytes: number; label: string } {
+  const from = bursts > 2 ? 2 : 1;
+  const t = medianTrend(rests, bursts, from, (r) => r.live);
+  return { bytes: t.delta, label: t.label };
+}
+
+/** The median of `pick` over the last up to three rests against the median over the first up to three from `from`. */
+function medianTrend<T>(rests: Map<number, T>, bursts: number, from: number, pick: (r: T) => number): { delta: number; label: string } {
+  const span = Math.max(1, Math.min(3, Math.floor((bursts - from + 1) / 2)));
+  const median = (start: number): number => {
+    const sorted = Array.from({ length: span }, (_, i) => pick(rests.get(start + i)!)).sort((a, b) => a - b);
     const at = (i: number) => sorted[i] ?? NaN;
     return span % 2 === 1 ? at((span - 1) / 2) : (at(span / 2 - 1) + at(span / 2)) / 2;
   };
-  const mb = (median(bursts - span + 1) - median(1)) / 1048576;
-  return { mb, label: `the median rest of bursts ${bursts - span + 1}-${bursts} against the median of bursts 1-${span}` };
+  const delta = median(bursts - span + 1) - median(from);
+  return { delta, label: `the median rest of bursts ${bursts - span + 1}-${bursts} against the median of bursts ${from}-${from + span - 1}` };
 }

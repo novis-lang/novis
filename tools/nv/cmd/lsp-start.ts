@@ -13,8 +13,11 @@
 //                                              method's latency percentiles and work counts
 //     ... --walk <w> --bursts <b> --rest       walk <w> files <b> times, and sample the server at rest
 //                                              after each burst
-//     ... --rest --bursts <b> --max-trend <MB> exit 1 when the median late rest is that far above the
-//                                              median early one
+//     ... --rest --bursts <b> --warn-trend <MB>  print a warning when the median late rest is that far
+//                                              above the median early one
+//     ... --rest --bursts <b> --max-trend <MB> exit 1 when it is
+//     ... --rest --bursts <b> --max-live-trend <bytes>  exit 1 when the median late live heap is that
+//                                              far above the median from burst 2
 //     ... --rest --blocks <sizes>              dump every live block at each rest and print what each
 //                                              rest added
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
@@ -114,9 +117,14 @@
 // idle and its long idle (`LONG_IDLE` in `nvs_lsp::server`). It prints the private bytes and the live heap
 // once the server logs that the long idle dropped its analysis state (`LONG_IDLE` in
 // `nvs_lsp::counting`), and each one's change since the rest after the first burst. `rule:programs/memory-comes-back-to-its-baseline` says
-// what a process frees at each idle. `--max-trend <MB>` exits 1 when the median private bytes of the last
-// three rests are more than <MB> above the median of the first three (`restTrend`). That is the trend of the resting memory: a burst runs hundreds of
-// requests, so a kilobyte kept per request shows as megabytes after ten bursts.
+// what a process frees at each idle. `--max-live-trend <bytes>` exits 1 when the median live heap of the
+// last three rests is more than <bytes> above the median of bursts 2 to 4 (`liveTrend`). The live heap is
+// exact, so this is the bound that holds the rule, and a leak's checks give it 0. A burst runs hundreds
+// of requests, so a kilobyte kept per request shows as megabytes after ten bursts. The private bytes are
+// not exact: their rests move by a few MB with where the allocator's pages fall, at one live heap.
+// `--warn-trend <MB>` prints a warning when their median of the last three rests is more than <MB> above
+// the median of the first three (`restTrend`), and `--max-trend <MB>` exits 1. So a check gives the
+// private bytes two bounds, the hard one about ten times the soft one (`rule:testing/perf-two-mechanisms`).
 //
 // `--blocks <sizes>` finds the blocks behind a step of the resting live heap. It needs `--rest` and
 // builds the binary with `nvs-cli`'s `blocks` feature, which keeps a table of every live block
@@ -130,7 +138,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeCopies } from "./serve-mem.ts";
-import { folderBytes, privateBytes, restTrend } from "../lib/memory.ts";
+import { folderBytes, liveTrend, privateBytes, restTrend } from "../lib/memory.ts";
 import { ROOT, rel } from "../lib/paths.ts";
 import { blockLines } from "../lib/blocks.ts";
 import { linked, RELEASE_ARGV, releaseCli } from "../lib/relink.ts";
@@ -139,7 +147,7 @@ import { cargoLines } from "../lib/progress.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--max-trend <MB>] [--blocks <sizes>] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--warn-trend <MB>] [--max-trend <MB>] [--max-live-trend <bytes>] [--blocks <sizes>] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -172,8 +180,12 @@ interface Args {
   every: number;
   maxGrowth: number;
   maxRise: number;
-  /** The most the last rest's private bytes may be above the first rest's, in MB. */
+  /** The private bytes' trend over the rests (`restTrend`) that prints a warning, in MB. */
+  warnTrend: number;
+  /** The private bytes' trend over the rests (`restTrend`) that fails the run, in MB. */
   maxTrend: number;
+  /** The live heap's trend over the rests (`liveTrend`) that fails the run, in bytes. */
+  maxLiveTrend: number;
   exe: string | null;
   /** With `--blocks`, the sizes whose blocks keep a backtrace, comma-separated; "" without it. */
   blocks: string;
@@ -201,7 +213,9 @@ function parse(args: string[]): Args | string {
   let every = 50;
   let maxGrowth = NaN;
   let maxRise = NaN;
+  let warnTrend = NaN;
   let maxTrend = NaN;
+  let maxLiveTrend = NaN;
   let exe: string | null = null;
   let blocks = "";
   for (let i = 0; i < args.length; i++) {
@@ -226,12 +240,17 @@ function parse(args: string[]): Args | string {
       const next = args[++i];
       if (next === undefined) return "--open needs a file";
       open = resolve(next);
-    } else if (arg === "--max-growth" || arg === "--max-rise" || arg === "--max-trend") {
+    } else if (arg === "--max-growth" || arg === "--max-rise" || arg === "--warn-trend" || arg === "--max-trend") {
       const next = Number(args[++i]);
       if (!Number.isFinite(next) || next < 0) return `${arg} needs a number of megabytes`;
       if (arg === "--max-growth") maxGrowth = next;
       else if (arg === "--max-rise") maxRise = next;
+      else if (arg === "--warn-trend") warnTrend = next;
       else maxTrend = next;
+    } else if (arg === "--max-live-trend") {
+      const next = Number(args[++i]);
+      if (!Number.isFinite(next) || next < 0) return `${arg} needs a number of bytes`;
+      maxLiveTrend = next;
     } else if (arg === "--warm") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
@@ -266,7 +285,8 @@ function parse(args: string[]): Args | string {
   if ((bursts > 1 || rest) && walk === 0) return "--bursts and --rest need --walk";
   if (blocks !== "" && !rest) return "--blocks needs --rest";
   if (blocks !== "" && exe !== null) return "--blocks builds its own binary, so it takes no --exe";
-  if (!Number.isNaN(maxTrend) && (!rest || bursts < 2)) return "--max-trend needs --rest and --bursts 2 or more";
+  const trendBounded = !Number.isNaN(warnTrend) || !Number.isNaN(maxTrend) || !Number.isNaN(maxLiveTrend);
+  if (trendBounded && (!rest || bursts < 2)) return "--warn-trend, --max-trend and --max-live-trend need --rest and --bursts 2 or more";
   const steps = walk > 0 ? walk * bursts : edits;
   if (warm >= steps && warm > 0) return `--warm must be below ${walk > 0 ? "every walk" : "--edits"}`;
   return {
@@ -285,7 +305,9 @@ function parse(args: string[]): Args | string {
     every,
     maxGrowth,
     maxRise,
+    warnTrend,
     maxTrend,
+    maxLiveTrend,
     exe,
     blocks,
   };
@@ -716,12 +738,22 @@ async function measure(exe: string, args: Args): Promise<number> {
     const first = rests.get(1)!;
     const last = rests.get(args.bursts)!;
     const { mb: priv, label } = restTrend(rests, args.bursts);
+    const lt = liveTrend(rests, args.bursts);
     const live = last.live - first.live;
-    const bound = Number.isNaN(args.maxTrend) ? "" : `, bound ${args.maxTrend} MB`;
-    report.push(`trend of the resting private bytes, ${label}: ${priv.toFixed(2)} MB${bound}`);
-    report.push(`trend of the resting live heap from burst 1 to burst ${args.bursts}: ${Number.isNaN(live) ? "?" : live} bytes`);
+    const bounds = [Number.isNaN(args.warnTrend) ? "" : `warning at ${args.warnTrend} MB`, Number.isNaN(args.maxTrend) ? "" : `bound ${args.maxTrend} MB`].filter((x) => x !== "");
+    report.push(`trend of the resting private bytes, ${label}: ${priv.toFixed(2)} MB${bounds.length > 0 ? `, ${bounds.join(", ")}` : ""}`);
+    report.push(`trend of the resting live heap, ${lt.label}: ${Number.isNaN(lt.bytes) ? "?" : lt.bytes} bytes${Number.isNaN(args.maxLiveTrend) ? "" : `, bound ${args.maxLiveTrend} bytes`}`);
+    report.push(`the resting live heap from burst 1 to burst ${args.bursts}: ${Number.isNaN(live) ? "?" : live} bytes`);
+    if (!Number.isNaN(args.warnTrend) && priv > args.warnTrend) {
+      report.push(`warning: the private bytes' trend is above --warn-trend ${args.warnTrend}; the live heap's trend says whether it is a leak`);
+    }
     if (!Number.isNaN(args.maxTrend) && priv > args.maxTrend) {
       report.push(`the trend is above --max-trend ${args.maxTrend}`);
+      boundsOk = false;
+    }
+    // A rest with no live heap read cannot show the rule holds, so a live bound fails it.
+    if (!Number.isNaN(args.maxLiveTrend) && !(lt.bytes <= args.maxLiveTrend)) {
+      report.push(`the live heap's trend is above --max-live-trend ${args.maxLiveTrend}, or a rest had no live heap`);
       boundsOk = false;
     }
   };
