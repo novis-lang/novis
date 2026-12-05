@@ -1,5 +1,6 @@
 ---
-source: crates/nvs-ir/src/lower/mod.rs
+source: crates/nvs-ir/src/lower/tests.rs
+assertion_line: 1201
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object, object) -> tagged {
@@ -9,7 +10,6 @@ fn m(object, object) -> tagged {
     safepoint
     ; stmt s0 @4:5-4:18
     v2 = slot.get v1, x @0 ! bb2  ; tagged
-    retain v2
     release v1
     release v0
     return v2
