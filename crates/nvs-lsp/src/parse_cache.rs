@@ -565,7 +565,11 @@ impl ParseCache {
         // gave the old text's rows and hash. A worker that kept its parse from
         // a job that read the text before a change then filed the old rows,
         // and checked nothing again.
-        if self.files.get(key.as_path()).is_some_and(|own| own.hash != hash) {
+        if self
+            .files
+            .get(key.as_path())
+            .is_some_and(|own| own.hash != hash)
+        {
             Arc::make_mut(&mut self.files).remove(key.as_path());
         }
         if self.find(&key, src.id(), Some(&hash)).is_none() {
@@ -634,8 +638,10 @@ impl Parses for ParseCache {
 mod tests {
     use super::*;
 
-    const BEFORE: &str = "class Helper {\n    public function twice(int $n): int { return $n * 2; }\n}\n";
-    const AFTER: &str = "class Helper {\n    public function thrice(int $n): int { return $n * 2; }\n}\n";
+    const BEFORE: &str =
+        "class Helper {\n    public function twice(int $n): int { return $n * 2; }\n}\n";
+    const AFTER: &str =
+        "class Helper {\n    public function thrice(int $n): int { return $n * 2; }\n}\n";
 
     /// A map with one file, `Helper.nvs`, of `text`, at the first id.
     fn one_file(text: &str) -> (SourceMap, SourceId) {
@@ -660,7 +666,11 @@ mod tests {
         worker.adopt(server.share());
         let misses = worker.misses();
         worker.entry(after.file(at), &mut Diagnostics::new());
-        assert_eq!(worker.misses(), misses, "the worker takes the server's parse");
+        assert_eq!(
+            worker.misses(),
+            misses,
+            "the worker takes the server's parse"
+        );
 
         let (hash, rows) = worker
             .hashes(after.file(at))
