@@ -118,41 +118,39 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Stage 4's third
-gate is red in two binaries, both memory tests and neither in this goal's code. Everything else
-is green, including `zero_growth`, `start_cost` and every test the second gate named.
+Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Stage 4's gate
+is still red in `cold_memory`, in an occasional rest-to-rest difference under load. No
+`looper verify` ran this session. The nightly reds are all fixed on HEAD: the three LSP tests
+pass on Windows and in WSL, and wasmtime and the Pdf attack were fixed earlier.
 
-This session fixed: the `start_cost` `collection` bound (2c3f759dfb); a `heap 1` reading that
-counted the previous endpoint connection's unjoined threads (`reload_endpoint.rs`
-`others_ended`, dd194d6da2); `cold_memory`'s `unload` now waits for `rests` to move,
-`zero_growth`'s watched run writes each edit in one step, and `capture_window`'s heap test no
-longer shares the `window` folder (8ef5aed64a). Every nightly red is fixed by a later commit:
-4dd94ddd91, c5293170b9, 8df7841423 and the fixes above.
+This session fixed:
+- `capture_window`'s heap test reads only after the long idle's pass (4357476e3c).
+- The gate's fixed +5,034 and +475 were the footprint recorder. The verify runner sets
+  `NVS_FOOTPRINT_LOG`, and the server kept a set of every line it wrote. The cold-memory server
+  no longer inherits it (4e38ac2ef2).
+- A blocking pool busy at its core's rest now ends once its job ends (9adc60e6d2, test
+  `a_pool_busy_at_the_rest_pokes_its_core_and_ends_once_its_job_ends`). It held 357 bytes
+  (the `nvs-blocking` thread) at one rest and not the next.
 
-The third gate's reds:
-- `cold_memory` `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (5,034 bytes) and
-  `the_first_connection_and_job_leave_nothing_at_the_long_idle` (475), the same figures as the
-  second gate. The covws binary alone passes 3 of 3, and from the crate folder 2 of 2. Eight
-  copies at once failed once in 8, with -357: the *few* rest read high. The records in that run
-  were in order, every program unloaded.
-- `capture_window` `the_heap_line_reads_the_same_live_heap_twice_at_rest`: 2,772,675 then
-  2,861,540, beside other binaries only. The server had just started.
+Still red: 36 copies of the covws binary, six at once, failed 6 times. The figures were +336 in
+`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`, and +477 and +365 in
+`the_first_connection_and_job_leave_nothing_at_the_long_idle`. The 357 family no longer appears.
 
 ### Next
 
-1. **`capture_window`'s heap test reads a server that is still starting.** 89 KB between two
-   readings is start work, not a thread. Wait on an event that ends the start before the first
-   reading (the watch thread's first pass, or the store's open), never on a clock.
-2. **`cold_memory`: find what a rest still runs after `rests` moved.** Reproduce with eight
-   copies of `target/covws/x86_64-pc-windows-msvc/debug/deps/cold_memory-*.exe` at once, run
-   from `crates/nvs-cli` with `LLVM_PROFILE_FILE` under `.agent-tmp/`. Print `live` and `rests` at
-   each reading of `live_once_steady` (`cold_memory.rs` ~950). Suspects: the watcher's
-   `Events::renew` thread at the long idle (`crates/nvs-cli/src/watcher.rs`), and a store write
-   still running. The fixed 5,034 at the gate may be a second cause: compare a gate-load run.
-3. Run `looper verify` once more in the background. If green, `bun nv verify --doc` and
+1. **Name the +336 and the +477/+365 owners with block dumps.** Rebuild the covws test binary
+   with `CARGO_TARGET_DIR=E:/mwl/target/covws RUSTC_WORKSPACE_WRAPPER=E:/mwl/tools/covwrap/target/release/covwrap.exe
+   cargo test --no-run --target x86_64-pc-windows-msvc --features nvs-cli/blocks --test cold_memory`.
+   Add `served.line("blocks 1")` at the end of `live_once_steady` (`cold_memory.rs` ~945). Run
+   six copies at once from `crates/nvs-cli` with `NVS_BLOCKS_DIR` per copy and
+   `NVS_BLOCKS_TRACE=336,<a rare size>`. Diff the dumps by address, net by size and thread.
+   In an earlier run the +336 was one 336-byte block on thread 8, which starts early. Each
+   extra stays for 3 s or more and is freed at the next rest, so look for a holder that a rest
+   does not end when work is still running. The pool case (9adc60e6d2) is the model.
+2. Run `looper verify` in the background. If green, run `bun nv verify --doc` and
    `bun nv ci --check`, tick stage 4, and claim `DONE`.
 
-Tests that may go red at the gate: the three above, until fixed.
+Tests that may go red at the gate: the two `cold_memory` tests above, until item 1 lands.
 
 ### Backlog
 

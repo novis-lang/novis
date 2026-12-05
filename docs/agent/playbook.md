@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A memory test red only at the gate runs under the verify runner's environment, so run it
+  with that environment first.** In `option-marks`'s stage 4, `cold_memory` read a fixed +5,034
+  at three gates and never alone. The runner sets `NVS_FOOTPRINT_LOG` (`tools/nv/select/record.ts`,
+  `env`), and the server's footprint recorder keeps every distinct line. One run with the variable
+  set reproduced it. See `crates/nvs-cli/tests/cold_memory.rs`, `start_with_files`.
 - **A probe run after a new `--copies` count or a new binary starts cold, whatever its flags
   say.** In `cold-memory-returns`'s session 27, a 4-copy run after a 16-copy one read
   `parsed=321` and was taken for warm. Read the `index work:` line of every run before you
