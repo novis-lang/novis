@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/]
   - id: 2
     title: the checker reads an option's mark
-    status: open
+    status: done
     context: [crates/nvs-types/src/expr/quals.rs, tests/conformance/core/]
   - id: 3
     title: the help, the changelog and the website
@@ -64,6 +64,14 @@ The session's calls, each with its fallback:
 - **The rule is written once**: `rule:security/unclassified-parameter-refuses-tainted`'s options sentence
   ("A mark inside an options bag is not read at all") becomes the rule that an option's mark is read as a
   parameter's.
+- **Only a bag's options are read, not a shape parameter's fields.** `Db\Settings`, the Ldap settings
+  and `Program`'s rows carry `Neutral` field marks stage 1 never audited, so reading them would open
+  them unaudited. A shape keeps the declared-type check, and its mark names the fix only. The checker
+  tells the two apart by `CoreShape::is_options_bag` (one arm, no required field), and the registry
+  test `every_shape_arm_requires_a_field` holds that every shape arm has a required field.
+- **An option's mark needs the call's signature.** A bag checked with none (any `check_arg` caller
+  but `check_args` and the generic path) keeps the declared-type check, which refuses `tainted`. The
+  fallback fails closed.
 
 ## Stages
 
@@ -77,12 +85,12 @@ The session's calls, each with its fallback:
 
 ### 2. the checker reads an option's mark
 
-- [ ] `check_options_arg` at `crates/nvs-types/src/expr/args.rs:1093` checks an option's value by its
+- [x] `check_options_arg` at `crates/nvs-types/src/expr/args.rs:1093` checks an option's value by its
   row's mark through the same path a positional parameter takes (`Admitted`, `check_arg_admitting_quals`).
   `CoreOption` is at `crates/nvs-stdlib/src/registry.rs:1076`.
-- [ ] The conformance case the check names: tainted `cc`, `bcc` and `replyTo` compile, and a tainted
+- [x] The conformance case the check names: tainted `cc`, `bcc` and `replyTo` compile, and a tainted
   `connectTo` does not.
-- [ ] The rule fragment's options sentence is rewritten.
+- [x] The rule fragment's options sentence is rewritten.
 
 ### 3. the help, the changelog and the website
 
@@ -99,30 +107,29 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stage 1 is done (c06558480c). Its commit body is the audit, with one decision per row. Http
-`headers`, `tlsCa`, `tlsPin`, `connectTo`, `retryIdempotencyKey` and the request `contentType`
-became sinks, and so did Process `env`. Every other row keeps its mark. The checker still reads no
-option mark, so nothing a program sees has changed.
+Stages 1 and 2 are done. The checker reads each option's mark: `option_admitted` and
+`check_options_arg` in `crates/nvs-types/src/expr/args.rs` take the positional path
+(`check_arg_admitting_quals`). A contagious option that took a tainted value puts its bag in
+`Env::contagious_bags`, and `bag_carries_contagion` taints the call's answer at all four sites that ask
+`carries_contagion`. The acceptance case passes: tainted `cc`, `bcc` and `replyTo` compile,
+`Str::wrap`'s `breakWith` taints the result, and `connectTo` refuses. A sink option keeps
+`check_shape_field`'s help, which names `Core\Taint::assertTrusted` and fits every new Http sink.
 
-The nightly reds of 9967a08c26 are fixed or already green on this head (8df7841423). Only the Pdf
-`fromHtml` attack needed a fix: it now states a 30 s bound.
+The nightly reds the sweep named are run 47514315830 on 9967a08c26, older than origin/main. Its
+supply-chain and nvs-lsp reds were fixed by later commits, and the Pdf case by 8df7841423.
 
 ### Next
 
-Stage 2, at `check_options_arg` (`crates/nvs-types/src/expr/args.rs:1093`):
-- Read the option's mark through the positional path (`Admitted`, `check_arg_admitting_quals`). A
-  contagious option must carry contagion into the result, as a positional one does.
-- `sink_site`/`sink_help` (`args.rs:1313`) already give help for a `Sink` option. Check that their
-  advice fits the new Http sinks.
-- The comments that say an options bag's mark is never read must be rewritten. The Http `form`/`body`
-  comment near `crates/nvs-stdlib/src/http.rs:1014` says this, and so may `nvs_types::core_lib`'s
-  `qual_of`.
-- Write the conformance case `tests/conformance/core/an-option-carries-the-mark-its-row-declares.nvst`
-  and rewrite the rule's options sentence.
+Stage 3:
+- The help of each option whose behaviour changed: Mail `cc`, `bcc`, `replyTo` descs at
+  `crates/nvs-stdlib/src/mail/mod.rs:556`, and any neutral option whose desc says it refuses a
+  tainted value. A sink option's help needs no change.
+- A `website/src/data/changes.json` entry for `Core\Mail` and the options rule, then `bun nv site
+  --check stale changes review` and `bun nv close --goal option-marks`.
 
 Tests that may go red at stage 4:
 - `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, which now sees the new Http sinks.
-- Any conformance or hostile case that passes a tainted value to a neutral option and expects a
-  refusal.
+- Any conformance or hostile case that passes a tainted value to a neutral, launder or contagious
+  option and expects a refusal.
 
 ### Backlog
