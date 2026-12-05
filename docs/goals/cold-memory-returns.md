@@ -100,7 +100,7 @@ checks:
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, cold-memory-returns]
     timeout: 900
-close_sessions: 19
+close_sessions: 20
 ---
 
 # memory comes back to where it started, and no operation leaves a byte behind
@@ -670,23 +670,18 @@ Session 27 ran both reds of the last sweep on the head (their logs were from bef
   cold 245 to 206 MB. Not the cause: waiting purges (`MIMALLOC_PURGE_DELAY=0`, warm 115 to
   144 MB) and the records' placement (copying each record at the long idle, 132 to 146 MB,
   reverted).
-- Decision d33 asks which window the private bytes are read on. Built on option 1 (no
-  change), recommends option 2 (bursts 4-6 against 8-10).
+- The user took d33's option 2 (call 7). Session 28 landed it (`17b076a72b`): both probes read
+  the private bytes from bursts 4-6 to 8-10. Its worker then died with no log while its
+  `looper check --name rest-lsp` ran, so that run has no result.
 
-`909deff2c5` has its test (`4959b81b6a`). The goal takes 19 sessions after its last stage (`close_sessions`), so one remains.
+`909deff2c5` has its test (`4959b81b6a`). `close_sessions` is 20, one for the crashed session.
 
 ### Next
 
-1. If d33 is answered with option 2, change `restTrend`'s private-bytes base in
-   `tools/nv/lib/memory.ts` from bursts 1-3 to bursts 4-6 for both probes. Then change the
-   standing decision on `--max-trend` and the `rest-lsp` check's name. Run
-   `looper check --name rest-lsp`, about 95 minutes.
-2. If d33 stays open or option 1 is taken, look for the owner of a warm start's rise.
-   Untried: the Windows process heap and the thread stacks of the workers each burst starts.
-   Compare `MIMALLOC_SHOW_STATS=1`'s committed bytes at exit with the private bytes of a warm
-   4-copy run of 2 bursts against one of 8.
-3. The goal is reached once the driver's acceptance sweep is green. The next full gate (after
-   one more goal) pushes the nightly fixes.
+1. This is the last session. Claim `DONE` at once: the driver's sweep runs every check with the
+   new window and decides. Do not run `rest-lsp` yourself first. If the sweep is red, the loop
+   holds for the user, and the reds are in `.loop/last-sweep.md`.
+2. The next full gate (after one more goal) pushes the nightly fixes.
 
 Could go red at the next full gate: a watcher test that expects a long idle to keep a watcher
 that is at its peak, or counts `notify`'s thread starts across one (`8192c660ba`), a test that expects a reload to wait for the watch thread's
