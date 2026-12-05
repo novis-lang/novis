@@ -113,9 +113,20 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green. Stage 4's full gate
-`looper verify` was started over every goal since the last full gate. Its report starts the
-next turn.
+Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green. Stage 4's full gate ran
+twice. The first run stopped at the build: Windows denied access to
+`target/covws/.../debug/nvs.exe`, held for a moment by another job. The second run reached the
+tests and was red in 9 binaries. None of the failures is in this goal's code. They come from
+warm-start, autoload-features and cold-memory-returns.
+
+Fixed and committed, each test rerun green:
+- `compile_cache` (4) and `live_config` (2): the unit counters counted the `NVSC` code records
+  that a8d6fa059b stores beside each program list (ab47cb5dfd).
+- `nvs-ir` `lower::tests` (2): 185233c88d made a shape and plain-object read return an owned
+  reference, so the snapshots lose a `retain` (89d6b46ec4).
+- `nvs-lsp` `index`: 909deff2c5's `impl Indexed {` was counted as a construction site, and the
+  file's `CARGO_MANIFEST_DIR` reads beside a `../../Shop` literal made the binary wide. Both
+  reads now go through `nvs_repo::path` (837a4476dd).
 
 The nightly reds (run 47514315830 on 9967a08c26) predate their fixes, each checked with
 `git merge-base --is-ancestor`: wasmtime 50.0.4 (4dd94ddd91), `pin-project-lite` 0.2.19
@@ -124,9 +135,44 @@ The nightly reds (run 47514315830 on 9967a08c26) predate their fixes, each check
 
 ### Next
 
-Stage 4: read the `looper verify` report. If it is green, run `bun nv verify --doc` and
-`bun nv ci --check`, fix each red, and claim `DONE`. If it is red, fix every failure in one pass
-and run it once more.
+Stage 4's fix pass goes on. The rest of the second run's reds, each with its diagnosed cause.
+Fix them all, then run `looper verify` once more in the background:
+
+1. **`check_command` `count_reports_file_system_work` and `an_autoloaded_file_is_resolved_once`:**
+   each file now resolves its path about 4 times, where once is right. This is extra work, so fix
+   the code, not the bound. 5c08d38f1b's store records call `ParseCache::key_of`
+   (`crates/nvs-lsp/src/parse_cache.rs:616`). It runs `canonical_key` whenever `keys` has no entry:
+   from `records::seed` (`crates/nvs-lsp/src/records.rs:153`, before any parse), from `entry()`
+   (parse_cache.rs:530) and from `Surfaces` (`crates/nvs-lsp/src/file_key.rs:194`). Fix: store the
+   canonical key the walk already made (`nvs_hir::requires`, requires.rs:549 and 592) on
+   `SourceFile` (`crates/nvs-diagnostics/src/source.rs:73`, a `load_keyed`), and have `key_of`
+   read it first. Then add `"checked"` to `count_reports_file_system_work`'s expected list, since
+   74bb22c703 added that counter.
+2. **`start_cost` `a_small_program_starts_within_its_counted_work`:** `configuration` made 545
+   allocations against a bound of 500. 5c08d38f1b ends `config.rs`'s `grants()` with
+   `cache::from_config`. With `--data`, that opens the store, and its `trust::check` runs inside
+   the configuration phase. Move the store opening out of that phase, after
+   `mark.end(Phase::Configuration)` in `front_end_in` (main.rs ~1425), and count it on its own.
+3. **`agent` (3 tests):** docs/reference/tools/50-agents.md's `$ nvs agent find autoload`
+   transcript is missing two lines that the binary prints, in this order. The first is
+   `attributes#core-route-and-core-access-the-route-table` after the `statements#` line. The second
+   is `server#links-between-modules` after `cli#nvs-build-compile`. Check its
+   `docs/examples/tools/agents/a-worked-session/about.md` copy too. In `crates/nvs-cli/tests/agent.rs`
+   at :475 and :971, the expected section text is now `autoload('./src', { prefix: 'App', code: true });`.
+   :971 has doubled braces that never match.
+4. **`test_dir` `a_package_class_the_program_loads_runs_no_test`:** the fixture
+   `crates/nvs-cli/tests/fixtures/test-dir/loads-a-package/AppTest.nvs` gives the package
+   `tests: true` and `require`s `Client.nvs`. Under 1bddcd4e01's rule, a required file keeps every
+   feature. Load the package the way `nvs pkg fetch` writes it, with one code-only autoload line:
+   `autoload('vendor/acme/http/src', { prefix: 'Acme\Http', code: true });`. Then fix the doc
+   comment at test_dir.rs:229.
+5. **`cold_memory` (2), `capture_window` and `zero_growth`:** the gate said all but zero_growth
+   failed alone too, but a reader's runs alone passed all four. The suspected cause is the tests'
+   rest detection. A 700 ms steady window (`cold_memory.rs:941`, `zero_growth.rs:42`) can close
+   before the watch thread's pass frees memory (`script.rs:3025-3066`), and `capture_window.rs:476`
+   reads twice with no wait at all. Before changing any wait, prove the cause: print `rests` and
+   `live` at each reading under load. Then wait on `rests` (an event), never on a longer clock.
+   If a step comes with no `rests` move, something is really kept.
 
 Tests that may go red at stage 4:
 - `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, which now sees the new Http sinks.
