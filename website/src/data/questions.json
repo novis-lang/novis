@@ -8811,12 +8811,11 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "420fceba5cec9c7e",
+    "hash": "920dabb3827c6045",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
       "Add hidden copy recipients to an email",
-      "Change the sender name shown in the inbox for one email",
       "Make my reply show in the same conversation as the first email",
       "Get the message id of an email to match its replies later",
       "Send a copy to an address a user typed into a form"

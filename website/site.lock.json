@@ -7169,7 +7169,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "ef2c06060dd0a5e9"
+    "Core\\Mail::send": "5b78f8b6fcdd7766"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
