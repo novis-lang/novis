@@ -1,0 +1,40 @@
+--TEST--
+An option is checked by the mark its row declares, as a positional parameter is: `Core\Mail::send` takes a `tainted` cc, bcc and reply-to address, a contagious option's `tainted` value reaches the result, and a sink option such as `Core\Http`'s `connectTo` still refuses one — `rule:security/unclassified-parameter-refuses-tainted`
+--FILE--
+<?nvs
+// covers: Core\Mail::send
+// `cc`, `bcc` and `replyTo` are neutral, because `send` checks every address
+// itself. An environment value is `tainted`, and it compiles in all three.
+var $who = Core\Env::get("WHO") ?? "ada@example.com";
+Core\Mail::send("site", ["ada@example.com"], "Welcome", "Hello.", {
+    cc: [$who],
+    bcc: [Core\Mail\Address::of("archive@example.com", $who)],
+    replyTo: $who,
+});
+
+// `breakWith` is contagious. Its text is in the result, so the result is
+// `tainted` and does not fit a plain `string` variable. A literal keeps it plain.
+string $plain = Core\Str::wrap("one two", 3, {breakWith: "|"});
+string $wrapped = Core\Str::wrap("one two", 3, {breakWith: $who});
+
+// `connectTo` is the address the request connects to. It is a sink.
+var $response = Core\Http\Client::get("https://example.com/",{connectTo: $who});
+--FILE nvs.toml--
+[mail.site]
+capture = true
+from = "hello@example.com"
+
+[capabilities.mail]
+send = ["site"]
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:15:19
+%A
+error[E0401]: expected `string`, found `string|tainted string`
+   --> case.nvs:18:%d
+%A
+   = help: `connectTo` is a sink and no `Core` member launders one for it: %A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

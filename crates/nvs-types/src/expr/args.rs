@@ -226,7 +226,7 @@ fn check_arg_list(
                     let site = sink_site(&sig, slot);
                     check_carrier_arg(&arg.value, want, site, live, scope, ctx, env)
                 }
-                _ => check_arg(&arg.value, expected, live, scope, ctx, env),
+                _ => check_arg_of(&arg.value, expected, Some(&sig), live, scope, ctx, env),
             }
         };
         env.dispatched_literal = false;
@@ -297,7 +297,9 @@ fn check_key_marks(
     types: &[TypeId],
     env: &mut Env<'_>,
 ) {
-    let answer = match carries_contagion(sig, slots, types, env.interner) {
+    let contagious = carries_contagion(sig, slots, types, env.interner)
+        || bag_carries_contagion(sig, slots, list, env);
+    let answer = match contagious {
         true => super::quals::contagious_result(Some(sig), sig.return_ty, env.interner),
         false => sig.return_ty,
     };
@@ -766,11 +768,26 @@ pub(crate) fn check_arg(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> TypeId {
+    check_arg_of(value, expected, None, live, scope, ctx, env)
+}
+
+/// [`check_arg`] with the signature of the call the argument is written in.
+/// An options bag reads each option's mark against it ([`check_options_arg`]),
+/// and with no signature every option is checked against its declared type
+/// alone, which refuses a `tainted` value.
+fn check_arg_of(
+    value: &Expr,
+    expected: Option<TypeId>,
+    sig: Option<&MethodSig>,
+    live: &mut Live,
+    scope: &LocalScope,
+    ctx: &Ctx<'_>,
+    env: &mut Env<'_>,
+) -> TypeId {
     if let Some(id) = expected
-        && let Ty::CoreShape(shape) = env.interner.get(id)
+        && matches!(env.interner.get(id), Ty::CoreShape(_))
     {
-        let shape = shape.clone();
-        return check_options_arg(value, id, &shape, live, scope, ctx, env);
+        return check_options_arg(value, id, sig, live, scope, ctx, env);
     }
     check_expr(value, expected, live, scope, ctx, env)
 }
@@ -1058,6 +1075,52 @@ pub(crate) fn carries_contagion(
     })
 }
 
+/// Whether a contagious option of this call's bag took a `tainted` value, so
+/// the call's answer carries `tainted` as it does for a contagious parameter
+/// ([`carries_contagion`]). [`check_options_arg`] records the bag in
+/// [`Env::contagious_bags`] when it types the option.
+pub(crate) fn bag_carries_contagion(
+    sig: &MethodSig,
+    slots: &[ArgSlot],
+    args: &[Arg],
+    env: &Env<'_>,
+) -> bool {
+    let Some(options) = options_param(sig, env.interner) else {
+        return false;
+    };
+    slots.iter().zip(args).any(|(slot, arg)| {
+        *slot == ArgSlot::Param(options) && env.contagious_bags.contains(&arg.value.span)
+    })
+}
+
+/// The arguments of a call, and none for a method reference.
+pub(crate) fn call_list(args: &CallArgs) -> &[Arg] {
+    match args {
+        CallArgs::List(list) => list,
+        CallArgs::MethodRef => &[],
+    }
+}
+
+/// What an option marked `qual` admits, asked as [`check_args`] asks it of a
+/// positional parameter. A [`Qual::Contagious`] option admits `tainted` only
+/// where the call's answer can carry it back, which is
+/// [`admits_tainted_argument_at`]'s rule for a parameter.
+fn option_admitted(qual: Option<Qual>, sig: &MethodSig, interner: &mut TypeInterner) -> Admitted {
+    let tainted = match (qual, sig.contagious_return) {
+        (Some(Qual::Contagious), Some(_)) => true,
+        (qual, _) => super::quals::admits_tainted_argument(qual, sig.return_ty, interner),
+    };
+    Admitted {
+        tainted,
+        secret: admits_secret_argument(qual),
+        core: !sig.param_quals.is_empty(),
+        everywhere: sig.reads_whole_arguments(),
+        launders: qual == Some(Qual::Launder),
+        neutral: qual == Some(Qual::Neutral),
+        contagious: qual == Some(Qual::Contagious),
+    }
+}
+
 /// `rule:core-api/shape-rules` R2's options bag at a call site: it must be written out as an
 /// anonymous object (or omitted, which never reaches here), every field must be
 /// an option the member declares, and each field's value must be assignable to
@@ -1079,6 +1142,14 @@ pub(crate) fn carries_contagion(
 /// the merged list itself, so the second pass is exactly the refusal the first
 /// one used to make and nothing about either changed.
 ///
+/// **A bag's option is checked by its mark, as a positional parameter is**
+/// (`rule:security/unclassified-parameter-refuses-tainted`). `sig` is the call's
+/// signature, and [`option_admitted`] asks it what each mark admits. A
+/// contagious option that took a `tainted` value puts the bag in
+/// [`Env::contagious_bags`], so the answer carries `tainted`. With no `sig`,
+/// and for a shape parameter's field, the declared type alone decides, and a
+/// `tainted` value is refused.
+///
 /// Returns the bag's own type either way, so one malformed bag never also
 /// produces an `E_TYPE_MISMATCH` for the same span.
 ///
@@ -1092,13 +1163,18 @@ pub(crate) fn carries_contagion(
 pub(crate) fn check_options_arg(
     value: &Expr,
     options_ty: TypeId,
-    shape: &crate::ty::CoreShape,
+    sig: Option<&MethodSig>,
     live: &mut Live,
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> TypeId {
+    let Ty::CoreShape(shape) = env.interner.get(options_ty).clone() else {
+        return check_expr(value, Some(options_ty), live, scope, ctx, env);
+    };
+    let shape = &shape;
     let options = &shape.fields;
+    let bag_sig = sig.filter(|_| shape.is_options_bag());
     let ExprKind::AnonObject(fields) = &value.kind else {
         // Walked anyway, so a local it reads is still marked live and its own
         // errors are still reported — the argument is wrong, not unwritten.
@@ -1123,11 +1199,34 @@ pub(crate) fn check_options_arg(
         let name = span_text(env.src, field.name);
         let slot = options.iter().find(|option| option.name == name);
         let declared = slot.map(|option| option.ty);
+        let admitted = match (slot, bag_sig) {
+            (Some(option), Some(sig)) => option_admitted(option.qual, sig, env.interner),
+            _ => Admitted::NONE,
+        };
         let ty = match slot {
             // `rule:core-api/shape-flattens-at-the-abi`'s classification, which is on the field: a sink key
             // is checked here so that its refusal can say what to do about it.
             Some(option) if option.qual == Some(Qual::Sink) => {
                 check_shape_field(&field.value, option, live, scope, ctx, env)
+            }
+            // The option's mark admits a qualifier its declared type does not
+            // write, as a positional parameter's does.
+            Some(option) if admitted.tainted || admitted.secret => {
+                let ty = check_arg_admitting_quals(
+                    &field.value,
+                    option.ty,
+                    admitted,
+                    live,
+                    scope,
+                    ctx,
+                    env,
+                );
+                if matches!(option.qual, Some(Qual::Contagious | Qual::Reveal))
+                    && carries_tainted(ty, env.interner)
+                {
+                    env.contagious_bags.insert(value.span);
+                }
+                ty
             }
             // A `Core` option declared `mixed` takes a `secret` value, as a
             // `Core` `mixed` parameter does (`mixed_admitting_secret` says
@@ -2267,7 +2366,15 @@ pub(crate) fn check_generic_args(
             continue;
         };
         if deferred == Some(slots[index]) {
-            arg_types[index] = check_arg(&arg.value, Some(declared), live, scope, ctx, env);
+            arg_types[index] = check_arg_of(
+                &arg.value,
+                Some(declared),
+                Some(&sig),
+                live,
+                scope,
+                ctx,
+                env,
+            );
             continue;
         }
         // `rule:types/conversion`'s untyped literal, finally placeable: the bindings
@@ -2278,7 +2385,15 @@ pub(crate) fn check_generic_args(
         // unbound is the one case where there is still nothing to place
         // against, and the ordinary path handles it.
         if unplaced[index] && !crate::generics::mentions_type_var(declared, env.interner) {
-            arg_types[index] = check_arg(&arg.value, Some(declared), live, scope, ctx, env);
+            arg_types[index] = check_arg_of(
+                &arg.value,
+                Some(declared),
+                Some(&sig),
+                live,
+                scope,
+                ctx,
+                env,
+            );
             continue;
         }
         let actual = arg_types[index];

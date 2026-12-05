@@ -121,10 +121,12 @@ pub struct MethodSig {
     ///
     /// A parallel `Vec` for [`Self::inout`]'s reason, and read through
     /// [`Self::qual_at`] so the variadic rule stays in one place. The checker
-    /// asks this question of a whole argument, so a mark nested in an options
-    /// bag is not carried, and one on an `array<…>` element is carried only
-    /// when it is `Contagious`, `Launder` or `Neutral` — the registry's
-    /// `classification` owns why.
+    /// asks this question of a whole argument, so an options bag's entry is
+    /// `None`, and one on an `array<…>` element is carried only when it is
+    /// `Contagious`, `Launder` or `Neutral` — the registry's `classification`
+    /// owns why. Each option's own mark is on its
+    /// [`CoreShapeField::qual`](crate::ty::CoreShapeField::qual), and
+    /// `crate::expr::args::check_options_arg` reads it.
     pub param_quals: Vec<Option<Qual>>,
     /// What each parameter's text names, positionally — `rule:programs/relative-paths-resolve-from-their-file`'s
     /// mark, read through [`Self::text_at`]. **Empty** means every parameter is
@@ -1408,6 +1410,7 @@ pub(crate) fn collect_file(
         dispatched_literal: false,
         key_options: Vec::new(),
         secret_options: FxHashSet::default(),
+        contagious_bags: FxHashSet::default(),
         deprecated_uses: None,
         in_production_body: false,
         attribute_static: crate::lower::AttributeStatic::Declaration,

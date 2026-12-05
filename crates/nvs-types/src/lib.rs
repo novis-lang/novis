@@ -745,6 +745,13 @@ pub(crate) struct Env<'a> {
     /// Nothing clears it, since a span identifies its own call site, as
     /// [`Self::method_name_args`] does.
     pub secret_options: FxHashSet<Span>,
+    /// The span of each options bag written at a call in which a
+    /// [`Qual::Contagious`](nvs_stdlib::registry::Qual::Contagious) or
+    /// `Reveal` option took a value carrying `tainted`. The call's answer then
+    /// carries `tainted`, as it does for a contagious parameter
+    /// (`crate::expr::args::bag_carries_contagion`). Nothing clears it, for
+    /// [`Self::secret_options`]' reason.
+    pub contagious_bags: FxHashSet<Span>,
     /// The uses of deprecated code already warned about in the body being
     /// checked, or `None` where nothing warns: outside a body, and inside a
     /// deprecated declaration or a member of a deprecated class. Opened by

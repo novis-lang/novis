@@ -1016,8 +1016,8 @@ macro_rules! request_options {
         default: Const::NeverWritten,
     },
     // Every body position admits both qualifiers, and the *type* is what says
-    // so: `nvs_types::core_lib`'s `qual_of` reads no mark through an options
-    // bag, so a `Qual` here would be documentation the checker never consults.
+    // so. A mark could not: `Neutral` admits `tainted` alone, and only
+    // `Reveal`, which removes `secret`, admits a `secret` value.
     // `secret tainted string` is what `nvs_types::expr::assign` widens a plain,
     // a `tainted` and a `secret` argument onto alike, which is the admission
     // `rule:security/secret-sinks-refuse` grants an outbound request and `rule:http-server/an-outbound-request-carries-one-body` grants a body

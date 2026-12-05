@@ -5614,6 +5614,32 @@ mod tests {
         }
     }
 
+    /// Every arm of a shape parameter requires a field. The checker tells a
+    /// shape from an options bag by that alone (`nvs_types::ty::CoreShape`'s
+    /// `is_options_bag`), and it reads an option's mark but not a shape
+    /// field's, so a shape with no required field would have its marks read
+    /// as a bag's.
+    #[test]
+    fn every_shape_arm_requires_a_field() {
+        for class in CLASSES {
+            for method in class.members() {
+                for param in method.params {
+                    let CoreTy::Shape(arms) = param else {
+                        continue;
+                    };
+                    for arm in *arms {
+                        assert!(
+                            arm.iter().any(|field| field.default.is_none()),
+                            "{}::{} declares a shape arm with no required field",
+                            class.name,
+                            method.name
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// `rule:core-api/shape-arms-are-disjoint`: checking a written anonymous object is "exactly
     /// one arm accepts it", so two arms that could both accept one is a **registry** bug and
     /// is refused here rather than at a call site. A pair is proved disjoint

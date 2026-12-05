@@ -215,9 +215,10 @@ pub(crate) fn infer_method_call(
     // `rule:security/unclassified-parameter-refuses-tainted`'s contagion, decided here because `resolved_call` below
     // takes `slots` by value and it is the slots that say which parameter each
     // tainted argument filled. See [`carries_contagion`].
-    let contagious = sig
-        .as_ref()
-        .is_some_and(|s| carries_contagion(s, &slots, &arg_types, env.interner));
+    let contagious = sig.as_ref().is_some_and(|s| {
+        carries_contagion(s, &slots, &arg_types, env.interner)
+            || super::args::bag_carries_contagion(s, &slots, super::args::call_list(args), env)
+    });
     // `rule:expressions/intrinsic-list-is-closed`'s closed list, at the one point in an instance call where
     // the target is resolved and the arguments are typed — `$when->format("y")`
     // is the shape that reaches it here. See [`crate::intrinsics`], which
@@ -561,7 +562,9 @@ fn infer_union_method_call(
         env.exprs.record_callable_value(expr.span, held);
         return held;
     }
-    match carries_contagion(&sig, &slots, &arg_types, env.interner) {
+    match carries_contagion(&sig, &slots, &arg_types, env.interner)
+        || super::args::bag_carries_contagion(&sig, &slots, super::args::call_list(args), env)
+    {
         true => contagious_result(Some(&sig), sig.return_ty, env.interner),
         false => sig.return_ty,
     }
@@ -887,12 +890,12 @@ pub(crate) fn infer_static_call(
     // An encoder's result — `Core\Json::encode`'s or `Core\Serialize::encode`'s
     // — carries the outside text of the value it walks too. See
     // [`encodes_outside_text`].
-    let contagious = sig
-        .as_ref()
-        .is_some_and(|s| carries_contagion(s, &slots, &arg_types, env.interner))
-        || resolved.as_ref().is_some_and(|(owner, name, _)| {
-            encodes_outside_text(owner, name, args, &slots, &arg_types, scope, env)
-        });
+    let contagious = sig.as_ref().is_some_and(|s| {
+        carries_contagion(s, &slots, &arg_types, env.interner)
+            || super::args::bag_carries_contagion(s, &slots, super::args::call_list(args), env)
+    }) || resolved.as_ref().is_some_and(|(owner, name, _)| {
+        encodes_outside_text(owner, name, args, &slots, &arg_types, scope, env)
+    });
     // `rule:security/secret-sinks-refuse`'s debug-dump sink, at the one end where the qualifier is
     // still visible — both members declare `mixed`, so nothing below this
     // point can tell. See [`reject_secret_debug_argument`].

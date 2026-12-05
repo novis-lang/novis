@@ -942,10 +942,11 @@ fn qual_of(ty: &CoreTy) -> Option<Qual> {
         // union's arms into the parameter's mark and reads a contagious array
         // element through the array, so this reads a declared classification
         // whatever the parameter's type. What this adds is the variadic rule
-        // above, which the registry has no reason to know. An options bag's
-        // members are unclassified for the reason `MethodSig::param_quals`
+        // above, which the registry has no reason to know. An options bag as a
+        // whole is unclassified, for the reason `MethodSig::param_quals`
         // records, and a `None` refuses a qualified argument exactly as `Sink`
-        // does.
+        // does. Each option's own mark is read here too, one option at a time,
+        // and lands on its `CoreShapeField`.
         _ => ty.classification(),
     }
 }

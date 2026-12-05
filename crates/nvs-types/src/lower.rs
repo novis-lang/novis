@@ -1425,6 +1425,7 @@ mod tests {
             dispatched_literal: false,
             key_options: Vec::new(),
             secret_options: rustc_hash::FxHashSet::default(),
+            contagious_bags: rustc_hash::FxHashSet::default(),
             deprecated_uses: None,
             in_production_body: false,
             attribute_static: crate::lower::AttributeStatic::Declaration,

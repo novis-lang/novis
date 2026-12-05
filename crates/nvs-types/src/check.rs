@@ -682,6 +682,7 @@ fn file_env<'a>(
         dispatched_literal: false,
         key_options: Vec::new(),
         secret_options: FxHashSet::default(),
+        contagious_bags: FxHashSet::default(),
         deprecated_uses: None,
         in_production_body: false,
         attribute_static: crate::lower::AttributeStatic::Declaration,

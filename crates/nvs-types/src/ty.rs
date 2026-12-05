@@ -478,6 +478,17 @@ pub struct CoreShape {
     pub arms: Vec<Vec<CoreShapeField>>,
 }
 
+impl CoreShape {
+    /// Whether this is `rule:core-api/shape-rules` R2's options bag rather
+    /// than a shape parameter: one arm, and no field a call must write. Every
+    /// arm of a shape parameter requires a field, which
+    /// `nvs_stdlib::registry`'s `every_shape_arm_requires_a_field` holds.
+    #[must_use]
+    pub fn is_options_bag(&self) -> bool {
+        self.arms.len() == 1 && self.fields.iter().all(|field| !field.required)
+    }
+}
+
 /// One `name: T` field of a [`Ty::Shape`] — `rule:types/shape-type`.
 ///
 /// A named struct rather than the pair this replaced, for the reason
@@ -550,12 +561,14 @@ pub struct CoreShapeField {
     /// field whose type is not one of the qualifiable atoms, and every option
     /// of a bag [`crate::error_lib`] seeds rather than a registry row.
     ///
-    /// It is here for the *diagnostic* and not for the check: the declared
-    /// [`ty`](Self::ty) already refuses a qualified value at a
-    /// [`Qual::Sink`], and what the mark adds is that
-    /// `crate::expr::args::check_shape_field` can say what the way through is
-    /// rather than leaving a reader with a bare `expected string, found
-    /// tainted string`.
+    /// **An option of a bag is checked by it** exactly as a positional
+    /// parameter is by its mark (`rule:security/unclassified-parameter-refuses-tainted`):
+    /// a `Neutral`, `Launder` or `Reveal` option admits a `tainted` value, and a
+    /// `Contagious` one admits it where the call's answer carries it back.
+    /// A field of a shape parameter keeps the declared type's check alone, and
+    /// there the mark is for the *diagnostic*: the declared [`ty`](Self::ty)
+    /// already refuses a qualified value at a [`Qual::Sink`], and the mark lets
+    /// `crate::expr::args::check_shape_field` say what the way through is.
     pub qual: Option<Qual>,
     /// What the field's text names — `nvs_stdlib::registry::CoreTy::param_text`
     /// of the row's own type. `Db\Settings`' `path` is
