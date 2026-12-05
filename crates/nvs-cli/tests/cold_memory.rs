@@ -861,12 +861,29 @@ fn recorded(record: &str, field: &str) -> usize {
 }
 
 /// Moves the server's idle clock past the long idle, and returns its `program unloaded`
-/// record and where that record ends on standard error.
+/// record and where that record ends on standard error. It returns once the pass that unloaded
+/// the program ended its collect, which the `rests` count of a `heap 1` reading shows.
 fn unload(served: &Served) -> (String, usize) {
     let from = served.said().len();
+    let rests = || {
+        served.line("heap 1")["rests"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("the reply has the rests: {}", served.said()))
+    };
+    let before = rests();
     let (cores, answered, _) = served.skip(630);
     assert_eq!(answered, cores, "{}", served.said());
-    served.logged("program unloaded", from)
+    let unloaded = served.logged("program unloaded", from);
+    let start = Instant::now();
+    while rests() == before {
+        assert!(
+            start.elapsed() < BOUND,
+            "the pass that unloaded the program did not end: {}",
+            served.said()
+        );
+        std::thread::sleep(POLL);
+    }
+    unloaded
 }
 
 /// A program no request used for the long idle leaves the unit table, and the long idle freed
@@ -939,6 +956,9 @@ fn live_once_steady(served: &Served) -> i64 {
 
 /// How long the live heap stays the same for [`live_once_steady`].
 const STEADY: Duration = Duration::from_millis(700);
+
+/// The time between two readings of the `rests` count in [`unload`].
+const POLL: Duration = Duration::from_millis(20);
 
 /// The first request after an unload compiles the program on the core that takes it, and that
 /// core keeps nothing of it. The server serves on two cores, and each round sends requests at

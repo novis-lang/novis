@@ -737,10 +737,14 @@ fn a_watched_test_run_grows_nothing() {
         })
     };
     // The first pass starts with the watch. Each later one is an edit that changes a comment.
+    // Each edit is written beside the tree and moved over the library in one step. A write in
+    // place empties the file first, and a pass that reads the empty file is one more pass.
+    let staged = nvs_repo::scratch("zero-growth-watch-staged");
     let mut heaps = vec![next()];
     for run in 1..RUNS {
-        std::fs::write(dir.join("shop.nvs"), shop(&format!("edit {}", run % 2)))
-            .expect("the library is written");
+        let edit = staged.join("shop.nvs");
+        std::fs::write(&edit, shop(&format!("edit {}", run % 2))).expect("the edit is written");
+        std::fs::rename(&edit, dir.join("shop.nvs")).expect("the library is replaced");
         heaps.push(next());
     }
     let _ = child.kill();
