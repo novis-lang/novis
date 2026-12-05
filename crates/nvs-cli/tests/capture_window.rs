@@ -470,7 +470,12 @@ fn capture_window_records_the_requests_it_matches_and_no_other() {
 ///
 /// The server first reaches the long idle, and the test waits until the compile check's pass
 /// that unloaded the program ended its collect. A server that has just started still runs its
-/// start work, which read 89 KB between two readings under load.
+/// start work, which read 89 KB between two readings under load. Then the test moves the clock
+/// past the short idle until every core rests. A core whose last turn of work landed as the
+/// clock moved does not rest at that move, and two readings then differed by 24 bytes. A rest
+/// ends its core's blocking threads, and a thread frees its last blocks after the move is
+/// answered. So the test reads until two readings in a row are equal, and fails if they never
+/// are.
 #[test]
 fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
     let served = Served::start("heap");
@@ -487,14 +492,29 @@ fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
         || rests() != before,
         || served.said(),
     );
-    let first = served.line("heap 1")["live"]
-        .as_i64()
-        .expect("the reply has the live bytes");
-    let second = served.line("heap 1")["live"]
-        .as_i64()
-        .expect("the reply has the live bytes");
-    assert!(first > 0, "a served program holds memory: {first}");
-    assert_eq!(first, second, "nothing ran between the two readings");
+    let mut resting = moved["resting"].clone();
+    for _ in 0..2 {
+        if resting == moved["cores"] {
+            break;
+        }
+        resting = served.line("idle 1 30")["resting"].clone();
+    }
+    assert_eq!(resting, moved["cores"], "every core rests: {}", served.said());
+    let live = || {
+        served.line("heap 1")["live"]
+            .as_i64()
+            .expect("the reply has the live bytes")
+    };
+    let mut last = live();
+    wait(
+        "two equal readings of the resting heap",
+        || {
+            let now = live();
+            std::mem::replace(&mut last, now) == now
+        },
+        || served.said(),
+    );
+    assert!(last > 0, "a served program holds memory: {last}");
 }
 
 /// A capture records nothing once its window passed, and a point records only while armed.
