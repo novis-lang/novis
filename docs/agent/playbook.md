@@ -27,6 +27,15 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Check a sweep's red log's date before you fix what it names.** In `cold-memory-returns`'s
+  session 22, the sweep named `zero-growth-lsp` and `rest-lsp` red, from logs under
+  `.looper/loops/main/checks/` written before the fixes landed. Both were green on the head. A
+  `looper check --name` run writes its log to `.looper/checks/`. See `looper.toml`.
+- **Split a resting private-memory drift by owner with one environment variable per run.** In
+  `cold-memory-returns`'s session 22, `MALLOC_ARENA_MAX=1` left the drift, and
+  `MIMALLOC_PURGE_DELAY=0` removed it. That named the owner in two runs. Run the measuring
+  command in the WSL copy directly, because `--linux` passes no environment. See
+  `tools/nv/lib/wsl-run.ts`.
 - **Before you trace a step of a live-heap figure, check that the figure is exact.** In
   `cold-memory-returns`, sessions chased a 1.8 MB swing of `rest-lsp`'s resting live heap. One
   `lsp-start --blocks 0` run showed the dumps flat to 23 bytes, while the rest line read the

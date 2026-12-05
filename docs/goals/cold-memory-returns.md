@@ -643,48 +643,50 @@ process, are this stage's work.
 Every stage is done. The nightly reds are on the pushed head `9967a08c26`, and their fixes
 (`c5293170b9`, `b366c0bc31`, `ac287f70b1`) wait for the next full gate's push.
 
-- **`zero-growth-lsp` is green.** `Graph::settled` frees the last check's lists
-  (`1e46e846c1`, pinned by `a_settle_frees_the_last_checks_lists` in `tests/graph.rs`). The
-  suite passed 12 runs in a row on Windows, and the disk case 60 of 60 on the Linux `blocks`
-  build, where it failed about 1 run in 32 before.
-- **`rest-lsp`'s 1.8 MB swing of the live heap was the figure, not the heap.** The rest lines
-  read `held_outside_cores`, stale by up to a step per running thread, and the stdio threads
-  never publish. They now read `process_live_bytes` (`850561885e`). The 200 walked files are
-  two sets of 100, so the odd and even bursts walked different files, which made it look like
-  history.
-- **`lsp-start --blocks <sizes>` dumps every live block at each long idle** (`acf2acbcf4`,
-  `04aa3ac16c`), as `serve-mem --blocks` does.
-- **On `--copies 3 --walk 100 --bursts 4 --blocks 0` the resting live heap reads -808, -808,
-  -808 bytes against rest 1**, and the private bytes' trend is -14.1 MB. The dumps agree:
-  rest 1 has one more 552, 376, 280, 32, 13, 17 and 5-byte block, and three tables have 24
-  bytes more room (2064 against 2040, 2160 against 2136). That is one index entry or one
-  file's record that rest 1 has and no later rest has. It is the one step left on that tree.
-- `rest-lsp` before `850561885e`: a private trend of 10.74 MB, bound 1. Not run on the head.
-- `rest-serve-linux`, not run again: +2.71 MB (rests 69.5 to 72.9 MB), 0 live bytes of trend.
+On head `88f356cada` (the sweep's logs predated `1e46e846c1` and `850561885e`):
+
+- **`zero-growth-lsp` is green.** **`rest-lsp` is green:** a private trend of -1.97 MB. Its live
+  heap reads -152 bytes against rest 1 at rests 2 to 9 (the first-rest step), and -129 at 10.
+- **`rest-serve-linux` is red at 1.11 MB, bound 1, with 0 live bytes of trend.** mimalloc's
+  resident memory is about 0.8 MB of it, and two glibc arenas about 0.3 MB. Two diagnostic
+  runs in the WSL copy:
+  - `MALLOC_ARENA_MAX=1`: glibc's `[heap]` still gained 0.2 MB, and mimalloc's median rose
+    1.5 MB (64.6 to 66.1 MB). Trend 1.77 MB. So glibc is not the main cause, and a single
+    arena is not worth its lock contention on the request path.
+  - `MIMALLOC_PURGE_DELAY=0`: mimalloc alternated 62.7 / 64.0 MB with the bursts and had no
+    drift. Trend -1.00 MB. So the rise is purges still waiting at rest, as the playbook's purge
+    bullet says.
+  - The cores (at rest and at each `collect_everywhere`), the main thread (`collect_until`),
+    the watch thread and `nvs-reload-check` (`on_collect`) all collect. A forced collect purges
+    only the calling thread's segments, the abandoned ones and the arenas, so the owner is
+    either a thread that never collects or an arena purge that the force misses.
 
 ### Next
 
-1. Name the 808 bytes rest 1 has and later rests do not. Run `bun nv lsp-start --copies 3
-   --walk 100 --rest --bursts 3 --blocks 376,280,552` (about 15 minutes with the build). A
-   traced run's live column counts the backtraces, so read only the dumps under
-   `.agent-tmp/lsp-start/blocks/`: net `blocks-0.txt` against `blocks-1.txt` by size and
-   stack, with the traced blocks grouped by stack (the playbook's first Tooling bullet). The
-   step is between the first long idle and the second, so suspect what the first burst left:
-   the first file opened, an index entry filed before the first idle, or a key the first walk
-   resolved. Pin the owner with a two-round walk in `crates/nvs-cli/tests/cold_memory.rs`
-   (`walk_rests`), whose first rest must equal the second.
-2. Run `looper check --name rest-lsp` on the head (about an hour). The live column is now
-   exact, so read it first. If the private bytes still trend above 1 MB while the live heap
-   stays at one figure, go to item 3.
-3. If the private bytes trend, weigh the IO threads. `mi_collect(true)` purges only the
-   calling thread's segments, the abandoned ones and the arenas (mimalloc 2.3.2, `heap.c`
-   `mi_heap_collect_ex`), so a live thread that never collects keeps its scheduled purges:
-   `lsp-server` 0.10's reader, writer and dropper threads (`stdio.rs`). Either `nvs lsp` makes
-   its own stdio threads that collect when they go idle, or the probe sets
-   `MIMALLOC_PURGE_DELAY=0`. The first fixes the product, and is preferred.
-4. For `rest-serve-linux`, run `serve-mem --linux --blocks 0` for 4 bursts and count the
-   blocks each rest made anew at one live heap. Those blocks pin pages, so fewer remade blocks
-   at the long idle means less spread.
+1. Split segment purges from arena purges for `rest-serve-linux`. In the WSL copy, after `bun
+   nv serve-mem --linux` has synced and built it, run
+   `wsl.exe -d novis-test --exec bash -lc "cd /var/tmp/nvs-target-wsl-src/mnt-e-mwl &&
+   MIMALLOC_ARENA_PURGE_MULT=0 bun tools/nv/main.ts serve-mem --copies 16 --mode development
+   --bursts 10 --rest --max-trend 1 2>&1 | grep -E 'at rest|resident:|trend'"` (about 20
+   minutes). In mimalloc v2 (`libmimalloc-sys` 0.1.49, `v2/src/arena.c`
+   `mi_arenas_try_purge`), only one thread purges arenas at a time. If this run has no drift,
+   the owner is arena purges: then find which purge the forced collect skips. Without that
+   result, the owner is a segment of a thread that never collects. Candidates are `nvs-reload`
+   (the endpoint that reads each `idle 1` and `heap 1` line), `nvs-slice`, `nvs-watchdog`,
+   `nvs-config-check`, `nvs-join` and notify's thread. Register each of our own threads with
+   `nvs_host::quiet::on_collect`, as `Checker::start` does in `reload_endpoint.rs`, and run
+   again. A thread that allocates nothing during a burst costs one wake per long idle and
+   nothing else.
+2. Name the language server's first-rest step (808 bytes on 3 copies, 152 on 16). The method is
+   the last session's: `bun nv lsp-start --copies 3 --walk 100 --rest --bursts 3 --blocks
+   376,280,552`, then net `blocks-0.txt` against `blocks-1.txt` under
+   `.agent-tmp/lsp-start/blocks/` by size and stack. Suspect what the first burst left: the
+   first file opened, an index entry filed before the first idle, or a key the first walk
+   resolved. Pin it with a two-round walk in `crates/nvs-cli/tests/cold_memory.rs`
+   (`walk_rests`). The 23-byte step at rest 10 of `rest-lsp` comes after that.
+3. The `lsp-server` stdio threads (reader, writer, dropper in `lsp-server` 0.10 `stdio.rs`)
+   never collect either. `rest-lsp` passes now. If it drifts again, give `nvs lsp` stdio
+   threads of its own that collect, with the cause found in item 1.
 
 The next full gate (after one more goal) pushes the nightly fixes.
 
