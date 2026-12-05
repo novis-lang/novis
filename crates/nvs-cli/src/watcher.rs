@@ -23,13 +23,13 @@
 //! `notify` starts, and two sets of paths: the files the loaded programs read and the directories
 //! they listed. All of it is O(the loaded programs' files), never O(edits) or O(requests).
 //!
-//! **The long idle renews a watcher that once watched more directories than it watches now**
-//! ([`Events::renew`]). A hash table keeps its room after a
-//! remove, and so does the table of watches `notify` keeps on its own thread. Both would stay as
-//! large as the most directories ever watched at once, such as while a scheduled job's program
-//! was loaded beside the others. So the resting heap would depend on what ran. A new watcher,
-//! with every directory still wanted, has room for those alone. Cost: one thread start and one
-//! watch per directory, at most once per long idle. An event that arrives while the watcher changes is
+//! **Every long idle renews the watcher** ([`Events::renew`]). A hash table keeps its room after
+//! a remove, and so does the table of watches `notify` keeps on its own thread. Both would stay
+//! as large as the most directories ever watched at once, such as while a scheduled job's program
+//! was loaded beside the others. `notify`'s thread also never collects its heap, so the pages it
+//! freed stayed with the process. A new watcher, with every directory still wanted, has room for
+//! those alone, and the old thread's heap is purged once it ends. Cost: one thread start and one
+//! watch per directory, once per long idle. An event that arrives while the watcher changes is
 //! lost, and the timed check finds the change.
 
 use std::collections::HashSet;
@@ -119,8 +119,6 @@ struct Watching {
     /// The wanted directories on a file system that sends no events, which the timed check
     /// covers. Kept so that each is tested once while it stays wanted.
     unwatched: HashSet<PathBuf>,
-    /// The most directories this watcher watched at once, which its tables have room for.
-    peak: usize,
 }
 
 /// One development server's file watcher. Dropping it ends every watch.
@@ -154,7 +152,6 @@ impl Events {
                     watcher,
                     dirs: HashSet::new(),
                     unwatched: HashSet::new(),
-                    peak: 0,
                 })),
                 hit,
             }),
@@ -166,20 +163,20 @@ impl Events {
     }
 
     /// Replaces the watcher with a new one that watches the same directories, and the sets of
-    /// directories with sets that have room for those alone, when it once watched more than it
-    /// watches now. The long idle calls it, so neither keeps the room of the most directories
-    /// watched at once. A watcher or a watch that cannot start ends every watch and is
+    /// directories with sets that have room for those alone. The long idle calls it, so no
+    /// table keeps the room of the most directories watched at once, and the old thread's
+    /// heap is freed. A watcher or a watch that cannot start ends every watch and is
     /// [`fallback`]'s line.
     ///
-    /// A watcher at its peak is kept. Its thread shuts its block cache at its first event, and a
-    /// thread that ends with no event leaves the blocks it cached, so a renewal is made only
-    /// where it frees room.
+    /// Every long idle renews, not only one after a peak. `notify`'s thread allocates for each
+    /// event and each new watch, and never collects its heap, so on Linux mimalloc kept that
+    /// heap's waiting purges, and `bun nv serve-mem --linux --copies 16 --bursts 10 --rest`
+    /// rose about 0.2 MB per burst at one live heap. A thread that ends abandons its heap, and
+    /// the forced collects after the renewal (`nvs_host::quiet::collect_everywhere`) purge it:
+    /// the same run read a trend of 0.26 MB, from 2.4 MB.
     pub(crate) fn renew(&self, freq: Duration) {
         let mut held = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
-        if held
-            .as_ref()
-            .is_none_or(|watching| watching.peak <= watching.dirs.len() + watching.unwatched.len())
-        {
+        if held.is_none() {
             return;
         }
         let Some(old) = held.take() else {
@@ -199,7 +196,6 @@ impl Events {
         let mut fresh = Watching {
             watcher,
             dirs: HashSet::with_capacity(dirs.len()),
-            peak: dirs.len() + unwatched.len(),
             unwatched,
         };
         for dir in dirs {
@@ -319,9 +315,6 @@ impl Events {
                 }
             }
         }
-        watching.peak = watching
-            .peak
-            .max(watching.dirs.len() + watching.unwatched.len());
         *self.filter.write().unwrap_or_else(PoisonError::into_inner) = Filter {
             files,
             listed,
