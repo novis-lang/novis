@@ -137,9 +137,10 @@ export interface LoopSettings {
   /** With `gate = "chain"`, the most goals one full gate covers. 0 leaves the gate to the chain's last goal. */
   gate_every: number;
   /**
-   * The most work sessions one stage of a goal takes. 0 turns the cap off. A stage's own `sessions`
-   * replaces it for that stage. The driver counts the sessions that ran the stage, tells the last one so,
-   * and holds the loop before one more starts.
+   * The most work sessions one stage of a goal takes, and twice that for the gate stage. 0 turns the cap
+   * off. A stage's own `sessions` replaces it for that stage. The driver counts the sessions that ran the
+   * stage, tells the last one to finish the stage and take every open call itself, and holds the loop
+   * before one more starts.
    */
   stage_sessions: number;
   /**

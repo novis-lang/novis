@@ -18,17 +18,18 @@
 //    once its goal file is gone. The run's `Mode` says whether the session is ordinary work, the retry of a refused `DONE`, or a repair.
 //    A dropped stream left to rejoin outranks all three. After a `skip-stage`, the next fresh session
 //    takes the open stage after the live one, or the live one when there is none after it. No goal file
-//    changes. A stage takes at most its cap of work sessions: its own `sessions`, or else
-//    `[loop] stage_sessions`, where 0 is no cap. `stageSessions` counts the work sessions under
-//    `sessions/` that ran it. The last one it takes is told so in its prompt, and a work turn on a stage
-//    that took them all holds instead of starting a session. A retry of a refused `DONE` and a repair
+//    changes. A stage takes at most its cap of work sessions (`stageCap`): its own `sessions`, or else
+//    `[loop] stage_sessions`, twice over for a gate stage, where 0 is no cap. `stageSessions` counts
+//    the work sessions under `sessions/` that ran it. The last one it takes is told to finish the stage
+//    and take every open call itself, and a work turn on a stage that took them all holds instead of
+//    starting a session. A retry of a refused `DONE` and a repair
 //    are not counted and not held: `done_retries` and `repairs_per_goal` bound them. Once every stage is
 //    done, a goal takes at most its cap of sessions: its own `close_sessions`, or else
 //    `[loop] close_sessions`, where 0 is no cap. `closeSessions` counts the work, retry and repair
 //    sessions under `sessions/` that ran it with no stage, whatever their status line. The count is read
 //    from disk, so it outlives a worker's restart, which resets `done_retries` and `repairs_per_goal`. The
-//    last session is told so in its prompt, and a turn past the cap holds, naming `.loop/last-sweep.md`
-//    when it is there.
+//    last session is told to finish the goal the same way, and a turn past the cap holds, naming
+//    `.loop/last-sweep.md` when it is there.
 // 3. **Open.** The opening is the prompt for the mode (`Driver.prompt`) with the orientation pack behind
 //    it, or, to rejoin a dropped stream, `RESUME_PROMPT` alone. A skipped stage is named in the prompt,
 //    and the pack shows the stage taken as the live one. The pack's project sections run with the
@@ -785,7 +786,7 @@ export class Driver {
     const stage = skip ? (open[1] ?? live) : live;
     let lastOf = 0;
     if (dropped === null && stage !== undefined && this.state.mode === "work") {
-      const cap = stage.sessions ?? this.cfg.loop.stage_sessions;
+      const cap = stageCap(stage.sessions, stage.gate === true, this.cfg.loop.stage_sessions);
       if (cap > 0) {
         const used = stageSessions(this.dir, slug, stage.id);
         if (used >= cap) return this.hold(stageCapHold(slug, stage.id, used, cap));
@@ -811,7 +812,7 @@ export class Driver {
       opening = this.adapter.inject(RESUME_PROMPT);
     } else {
       let prompt = this.prompt();
-      if (stage !== undefined && lastOf > 0) prompt += `\n${stageCapLast(stage.id, lastOf)}\n`;
+      if (stage !== undefined && lastOf > 0) prompt += `\n${stageCapLast(stage.id, lastOf, stage.gate === true)}\n`;
       if (closeLast > 0) prompt += `\n${closeCapLast(slug, closeLast)}\n`;
       if (live !== undefined && stage !== undefined && live.id !== stage.id) {
         prompt += `\nThe operator skipped stage ${live.id} for this session: take stage ${stage.id}, which the pack below shows as the live stage, and leave stage ${live.id}'s status as it is.\n`;
@@ -1252,9 +1253,28 @@ export function stageCapHold(goal: string, stage: number, used: number, cap: num
   return `stage-sessions: stage ${stage} of ${goal} ran ${used} sessions, and it takes ${cap}. Read its handoff, then give the stage more with its \`sessions\` field in the goal file, or move what is left out of it, and resume.`;
 }
 
-/** What the last session stage `stage` takes is told, after its prompt. */
-export function stageCapLast(stage: number, cap: number): string {
-  return `This is the last session stage ${stage} takes (${cap} of ${cap}). If the stage is not done when you stop, write in the handoff what is left, what each item costs and your recommendation. The loop then holds for the person.`;
+/**
+ * The most work sessions a stage takes: its own `sessions`, or else `[loop] stage_sessions`, twice over
+ * for a gate stage. A gate stage fixes every red the gate finds, and a chain gate finds the reds of every
+ * goal since the last one. 0 is no cap.
+ */
+export function stageCap(own: number | undefined, gate: boolean, loop: number): number {
+  return own ?? (gate ? loop * 2 : loop);
+}
+
+/** What a last session is told about a red check, which no session moves out of a goal. */
+const RED_STAYS = "A red check is never moved out: fix it, or take the call that settles it, such as measuring a bound again.";
+
+/** What a last session is told about the calls it meets: it takes each one, and leaves none for the person. */
+const TAKE_CALLS = "Take every open call yourself, as a design call is always the loop's, and record it under `## Standing decisions`.";
+
+/**
+ * What the last session stage `stage` takes is told, after its prompt. It finishes the stage itself and
+ * leaves no call for the person, so the loop holds only on a stage the last session could not close.
+ */
+export function stageCapLast(stage: number, cap: number, gate: boolean): string {
+  const left = gate ? RED_STAYS : "Move each item you cannot finish to the goal's `### Backlog`, with what it costs, and mark the stage done.";
+  return `This is the last session stage ${stage} takes (${cap} of ${cap}). Finish the stage in this session. ${TAKE_CALLS} ${left} The loop holds for the person only when the stage is still open after this session.`;
 }
 
 /** The kinds of session `closeSessions` counts: every kind a turn on a live goal starts. */
@@ -1292,7 +1312,7 @@ export function closeCapHold(goal: string, used: number, cap: number, reds: stri
 
 /** What the last session `goal` takes once every stage is done is told, after its prompt. */
 export function closeCapLast(goal: string, cap: number): string {
-  return `This is the last session ${goal} takes once every stage is done (${cap} of ${cap}). If a check is still red when you stop, write in the handoff which ones, what you tried and your recommendation. The loop then holds for the person.`;
+  return `This is the last session ${goal} takes once every stage is done (${cap} of ${cap}). Finish the goal in this session. ${TAKE_CALLS} ${RED_STAYS} The loop holds for the person only when a check is still red after this session.`;
 }
 
 /** The reason of the hold after a session that ended inside a merge, outside a catch-up. */
