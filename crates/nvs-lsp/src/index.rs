@@ -680,7 +680,11 @@ impl Indexed {
         shrink_strings(&mut self.unfollowed);
         shrink_strings(&mut self.written);
         self.queries.shrink_to_fit();
-        if let Some(code) = self.first_error.as_mut().and_then(|first| first.code.as_mut()) {
+        if let Some(code) = self
+            .first_error
+            .as_mut()
+            .and_then(|first| first.code.as_mut())
+        {
             code.shrink_to_fit();
         }
         for (kind, _) in &mut self.error_counts {
