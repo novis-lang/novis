@@ -472,7 +472,7 @@ fn a_keyword_no_member_is_named_for_is_found_by_its_heading_and_shown_as_its_sec
     let (card, _, ok) = agent(&["show", symbol_of(line)]);
     assert!(ok, "the section's symbol resolves");
     assert!(
-        card.contains("autoload('./src', {prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});"),
+        card.contains("autoload('./src', { prefix: 'App', code: true });"),
         "the section is printed as the chapter has it: {card}"
     );
     assert!(
@@ -968,7 +968,7 @@ fn show_json_gives_each_part_of_the_card_by_kind() {
     let (section, _) = shown("programs#autoload-find-a-class-by-its-namespace");
     assert_eq!(section["kind"], "section");
     let body = section["text"].as_str().unwrap_or_default();
-    assert!(body.contains("autoload('./src', {{prefix: 'App', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}});"), "{body}");
+    assert!(body.contains("autoload('./src', { prefix: 'App', code: true });"), "{body}");
 
     let (chapter, _) = shown("programs");
     assert_eq!(chapter["kind"], "chapter");

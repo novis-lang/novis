@@ -407,11 +407,13 @@ programs#autoload-find-a-class-by-its-namespace  section: `autoload`: find a cla
 flag: nvs check --autoload-map
 programs#require-run-another-file-in-this-frame  section: `require`: run another file in this frame
 statements#statement-forms-that-do-not-parse  section: Statement forms that do not parse
+attributes#core-route-and-core-access-the-route-table  section: `#[Core\Route]` and `#[Core\Access]`: the route table
 attributes#core-program-implementing-i-every-class-that-is-an-i  section: `Core\Program::implementing<I>()`: every class that is an `I`
 testing#running-tests-nvs-test  section: Running tests: `nvs test`
 cli#nvs-check  section: nvs check
 cli#nvs-test  section: nvs test
 cli#nvs-build-compile  section: nvs build --compile
+server#links-between-modules  section: Links between modules
 packages#the-rules-for-a-package-s-files  section: The rules for a package's files
 packages#nvs-pkg-fetch-and-nvs-pkg-vendor  section: nvs pkg fetch and nvs pkg vendor
 editor#what-it-answers  section: What it answers
