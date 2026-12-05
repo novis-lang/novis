@@ -499,7 +499,12 @@ fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
         }
         resting = served.line("idle 1 30")["resting"].clone();
     }
-    assert_eq!(resting, moved["cores"], "every core rests: {}", served.said());
+    assert_eq!(
+        resting,
+        moved["cores"],
+        "every core rests: {}",
+        served.said()
+    );
     let live = || {
         served.line("heap 1")["live"]
             .as_i64()
