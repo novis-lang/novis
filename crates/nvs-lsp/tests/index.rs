@@ -1445,4 +1445,52 @@ mod never_stale {
             "a call that analysed nothing does not write the index again"
         );
     }
+
+    /// The live bytes `index` frees when it is dropped, after the long
+    /// idle's compact.
+    fn compacted_bytes(mut index: SymbolIndex) -> isize {
+        index.compact();
+        let before = nvs_runtime::budget::live_bytes();
+        drop(index);
+        before - nvs_runtime::budget::live_bytes()
+    }
+
+    /// An index whose records an analysis built and the same index read back
+    /// from its file hold the same live bytes once compacted. A built record
+    /// keeps the room its lists grew, and a decoded one keeps none, so before
+    /// the compact shrank each record a warm start rested higher for every
+    /// file it opened.
+    #[test]
+    fn a_built_and_a_loaded_index_hold_the_same_bytes_once_compacted() {
+        let dir = tree("never-stale-compacted");
+        let documents = Documents::new();
+        let built = SymbolIndex::build(&documents, CheckScope::Workspace, Some(dir.root()));
+        assert!(built.work().checked > 0, "the build analyses the tree");
+        fs::create_dir_all(dir.at("index")).expect("the index folder is made");
+        built
+            .save_to(&index_file(&dir), dir.root())
+            .expect("the index file is written");
+        let loaded = SymbolIndex::load_from(
+            &documents,
+            CheckScope::Workspace,
+            Some(dir.root()),
+            &index_file(&dir),
+        );
+        assert_eq!(
+            rendered(&loaded),
+            rendered(&built),
+            "the loaded index holds what the built one holds"
+        );
+        assert_eq!(
+            (loaded.work().parsed, loaded.work().checked),
+            (0, 0),
+            "every record of the loaded index was read from its file"
+        );
+        let built = compacted_bytes(built);
+        let loaded = compacted_bytes(loaded);
+        assert_eq!(
+            built, loaded,
+            "a built index holds {built} bytes and a loaded one {loaded} once compacted"
+        );
+    }
 }
