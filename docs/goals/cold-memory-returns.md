@@ -646,53 +646,30 @@ and each has its fix waiting for the next full gate's push: `supply chain` (yank
 `ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
 run a production server with no watcher).
 
-The sweep's `zero-growth-lsp` and `rest-lsp` logs are from 2026-12-04, before `850561885e`, and
-both were green on `88f356cada`. Only `rest-serve-linux` is red. Session 24 (this one) ran two
-diagnostics in WSL:
+Every acceptance check is green on the head. The sweep's `zero-growth-lsp` and `rest-lsp`
+logs were from 2026-12-04, before `850561885e`. Both were green on `88f356cada`, and only docs
+and the watcher changed since.
 
-- **`MIMALLOC_ARENA_PURGE_MULT=0`** (arena purges at once): trend 1.25 MB, the same drift. So
-  the owner is not an arena purge.
-- **The watchdog, the slice thread, the configuration check and the reload accept thread
-  collecting at each long idle** (a `quiet::Collects` each thread read on every wake, the wake
-  registered with `on_collect`): trend 2.44 MB. Rests 2 to 4 read 72.6 MB, then rose about
-  0.2 MB per burst to 75.3 MB, and mimalloc's resident memory went 66.0 to 68.6 MB, with 0 live
-  bytes of trend. So none of these threads is the owner. The change was reverted, uncommitted.
-- In every run, one rest near burst 5 or 6 reads 7.6 MB above rest 1, and the later rests stay
-  higher. With `MIMALLOC_PURGE_DELAY=0` (session 23) there was no drift.
+`rest-serve-linux` is green (session 25, `8192c660ba`). The owner of its drift was `notify`'s
+thread: it allocates for each event and each new watch, and never collects its mimalloc heap,
+so that heap kept its waiting purges. Every long idle now renews the watcher
+(`Events::renew`, `crates/nvs-cli/src/watcher.rs`). The old thread ends, and the forced
+collects after it purge its abandoned heap. The run read a trend of 0.26 MB (from 2.44 MB),
+rests flat from 70.6 to 72.4 MB, and 0 live bytes of trend. Cost: one thread start and one
+watch per directory, once per long idle.
 
-In mimalloc v2 (`libmimalloc-sys` 0.1.49, `v2/src/heap.c:102`), a forced collect purges a
-segment only through a page the collecting heap owns. Segments of a thread that never collects
-keep their waiting purges. Abandoned segments are purged by any forced collect.
+The diagnostics before it ruled out arena purges (`MIMALLOC_ARENA_PURGE_MULT=0`, trend
+1.25 MB) and the watchdog, slice, configuration check and reload accept threads (trend
+2.44 MB). In mimalloc v2 a forced collect purges only the segments of the collecting heap and
+abandoned ones, so a thread that never collects keeps its waiting purges.
 
 ### Next
 
-1. Test notify's thread as the owner of `rest-serve-linux`'s drift. It is the one thread left
-   that allocates during a burst (each edit's events and each new program's watches) and never
-   collects. For one diagnostic run, make `Events::renew` (`crates/nvs-cli/src/watcher.rs:177`)
-   renew the watcher at every long idle, not only below its peak. The old thread then ends, and
-   its segments are abandoned and purged by the forced collects. Run the WSL copy as session 24
-   did: after `bun nv serve-mem --linux` synced and built it, `wsl.exe -d novis-test --exec bash
-   -lc "cd /var/tmp/nvs-target-wsl-src/mnt-e-mwl && bun tools/nv/main.ts serve-mem --copies 16
-   --mode development --bursts 10 --rest --max-trend 1 2>&1 | grep -E 'at rest|resident:|trend'"`
-   (about 20 minutes, grep buffers until the end). The renewal's thread drop must come before
-   `collect_everywhere` in `CompileQuiet::pass`. If the drift goes, keep the renewal at every
-   long idle and weigh its cost (one thread start and one watch per directory per long idle).
-   If it stays, the owner is a core's own segment that its forced collect misses: count the
-   segments with `mi_stats_print` at rest 4 and rest 10 under a scratch `heap 1` field.
-2. Name the language server's first-rest step (808 bytes on 3 copies, 152 on 16). The method is
-   the last session's: `bun nv lsp-start --copies 3 --walk 100 --rest --bursts 3 --blocks
-   376,280,552`, then net `blocks-0.txt` against `blocks-1.txt` under
-   `.agent-tmp/lsp-start/blocks/` by size and stack. Suspect what the first burst left: the
-   first file opened, an index entry filed before the first idle, or a key the first walk
-   resolved. Pin it with a two-round walk in `crates/nvs-cli/tests/cold_memory.rs`
-   (`walk_rests`). The 23-byte step at rest 10 of `rest-lsp` comes after that.
-3. The `lsp-server` stdio threads (reader, writer, dropper in `lsp-server` 0.10 `stdio.rs`)
-   never collect either. `rest-lsp` passes now. If it drifts again, give `nvs lsp` stdio
-   threads of its own that collect, with the cause found in item 1.
+1. The goal is reached once the driver's acceptance sweep is green. The next full gate (after
+   one more goal) pushes the nightly fixes.
 
-The next full gate (after one more goal) pushes the nightly fixes.
-
-Could go red at the next full gate: a test that expects a reload to wait for the watch thread's
+Could go red at the next full gate: a watcher test that expects a long idle to keep a watcher
+that is at its peak, or counts `notify`'s thread starts across one (`8192c660ba`), a test that expects a reload to wait for the watch thread's
 timed pass before the mounts move (`4103386ae2`), a test that reads a core's live heap
 around its first request (the scratch and the task tables' room are now made at the core's
 start), a test that reads a fresh reactor's or watchdog registration's live bytes (the timers
@@ -743,6 +720,17 @@ file's output in the program's table (`d75660e5f2`), an `nvs-lsp` test that read
 figure (`850561885e`).
 
 ### Backlog
+
+- Name the language server's first-rest step (808 bytes on 3 copies, 152 on 16), under
+  `rest-lsp`'s bound. Method: `bun nv lsp-start --copies 3 --walk 100 --rest --bursts 3
+  --blocks 376,280,552`, then net `blocks-0.txt` against `blocks-1.txt` under
+  `.agent-tmp/lsp-start/blocks/` by size and stack. Suspect the first file opened, an index
+  entry filed before the first idle, or a key the first walk resolved. Pin it with a two-round
+  walk in `crates/nvs-cli/tests/cold_memory.rs` (`walk_rests`). The 23-byte step at rest 10 of
+  `rest-lsp` comes after that.
+- The `lsp-server` stdio threads (reader, writer, dropper in `lsp-server` 0.10 `stdio.rs`)
+  never collect their heaps, as `notify`'s thread did not. If `rest-lsp` drifts on Linux, give
+  `nvs lsp` stdio threads of its own that collect.
 
 - The schedule ticker wakes core 0 every second (`SCHEDULE_POLL`), also with no schedule and no
   reload. It is no longer work, but an idle server still wakes once a second, where the design
