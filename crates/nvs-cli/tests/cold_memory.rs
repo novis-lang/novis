@@ -866,7 +866,13 @@ fn recorded(record: &str, field: &str) -> usize {
 
 /// Moves the server's idle clock past the long idle, and returns its `program unloaded`
 /// record and where that record ends on standard error. It returns once the pass that unloaded
-/// the program ended its collect, which the `rests` count of a `heap 1` reading shows.
+/// the program ended its collect, which the `rests` count of a `heap 1` reading shows, and
+/// every serving core rests.
+///
+/// A core that ran a turn of work as the clock moved does not rest at that move, and its
+/// blocking pool and the pool's thread stay until it rests. A test that compares two rests read
+/// 365 bytes more at one of them, about once in twenty runs of six copies at once. So the last
+/// step moves the clock past the short idle until every core rests ([`Served::rest_every_core`]).
 fn unload(served: &Served) -> (String, usize) {
     let from = served.said().len();
     let rests = || {
@@ -887,6 +893,7 @@ fn unload(served: &Served) -> (String, usize) {
         );
         std::thread::sleep(POLL);
     }
+    served.rest_every_core();
     unloaded
 }
 
