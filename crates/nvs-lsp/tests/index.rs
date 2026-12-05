@@ -86,10 +86,7 @@ fn rust_sources(dir: &Path, found: &mut Vec<PathBuf>) {
 /// This crate's own source files.
 fn crate_sources() -> Vec<PathBuf> {
     let mut found = Vec::new();
-    rust_sources(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut found,
-    );
+    rust_sources(&nvs_repo::path("crates/nvs-lsp/src"), &mut found);
     assert!(found.len() > 5, "the crate's source was not found");
     found
 }
@@ -103,12 +100,15 @@ fn code_hits(needle: &str) -> Vec<(String, usize)> {
         let text =
             fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
         // A function that returns the type ends its signature with the same
-        // text, and it builds nothing.
+        // text, and so does an `impl` block of the type. Neither builds anything.
         let returns = format!("-> {needle}");
+        let implements = format!("impl {needle}");
         let hits = text
             .lines()
             .filter(|line| !line.trim_start().starts_with("//"))
-            .filter(|line| line.contains(needle) && !line.contains(&returns))
+            .filter(|line| {
+                line.contains(needle) && !line.contains(&returns) && !line.contains(&implements)
+            })
             .count();
         if hits > 0 {
             found.push((name_of(&path), hits));
@@ -312,12 +312,8 @@ fn every_reader_queries_the_one_index() {
     // Every read-only method the index offers. `build`, `planned`, `refresh`
     // and `settle` are not among them: they make or take the index mutably, and holding
     // one that way is the construction site's business rather than a feature's.
-    let source = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src")
-            .join("index.rs"),
-    )
-    .expect("the index's own source");
+    let source = fs::read_to_string(nvs_repo::path("crates/nvs-lsp/src/index.rs"))
+        .expect("the index's own source");
     let offered: BTreeSet<&str> = source
         .lines()
         .filter_map(|line| line.trim_start().strip_prefix("pub fn "))
