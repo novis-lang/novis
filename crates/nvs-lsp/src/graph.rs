@@ -707,9 +707,11 @@ impl Graph {
     }
 
     /// The entry file's statements, parsed only when its text moved, with its
-    /// parse and declaration diagnostics reported into `diags`.
+    /// parse and declaration diagnostics reported into `diags`. It reads the
+    /// cached statements alone, so a lean cache does not parse the file again
+    /// for a trivia and index this caller never reads.
     pub fn parse_entry(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> Arc<Vec<Stmt>> {
-        self.parses.parse_entry(src, diags).stmts
+        nvs_hir::Parses::parse(&mut self.parses, src, diags)
     }
 
     /// How many times the graph moved to a new interner for its size.
