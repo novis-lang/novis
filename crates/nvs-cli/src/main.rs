@@ -1337,7 +1337,7 @@ impl Looked {
             // Keyed as the session keys a file: by its canonical path.
             let program: std::collections::HashSet<std::path::PathBuf> = map
                 .files()
-                .filter_map(|file| file.path().map(nvs_diagnostics::canonical_key))
+                .filter_map(|file| Some(file.canonical()?.into_owned()))
                 .collect();
             let others = &self.others;
             session.settled(|file| program.contains(file) || others.contains(file));

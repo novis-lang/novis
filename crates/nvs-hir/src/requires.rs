@@ -589,7 +589,7 @@ fn walk(
                         continue;
                     }
                     done.insert(canonical.clone());
-                    let Ok(new_id) = map.load(&canonical) else {
+                    let Ok(new_id) = map.load_keyed(&canonical) else {
                         diags.report(
                             Diagnostic::error(
                                 code::E_REQUIRE_TARGET_NOT_FOUND,
@@ -646,7 +646,7 @@ fn walk(
                 if !done.insert(path.clone()) {
                     continue;
                 }
-                let Ok(new_id) = map.load(&path) else {
+                let Ok(new_id) = map.load_keyed(&path) else {
                     continue;
                 };
                 by_path.insert(path.clone(), new_id);
@@ -693,7 +693,7 @@ fn walk(
             if let Some(path) = built.resolve_link_recording(&name).hit {
                 let new_id = match by_path.get(&path) {
                     Some(&id) => Some(id),
-                    None => map.load(&path).ok(),
+                    None => map.load_keyed(&path).ok(),
                 };
                 let Some(new_id) = new_id else {
                     continue;
@@ -713,7 +713,7 @@ fn walk(
         // An entry that canonicalized but will not load is not valid UTF-8; the
         // name then stays undeclared and the checker reports it as any other
         // unknown class, which is a better place to say so than here.
-        let Ok(new_id) = map.load(&path) else {
+        let Ok(new_id) = map.load_keyed(&path) else {
             continue;
         };
         // An autoloaded file is reachable by a written `require` too, and such
@@ -824,7 +824,14 @@ fn record_component(name: &QName, components: &[(&[String], &str)]) {
     }
 }
 
+/// `src`'s canonical path. A file the map read from the disk keeps the key it
+/// was loaded under, which is this path, so it is not resolved again.
 fn canonical_path(src: &SourceFile) -> Option<PathBuf> {
+    if let Some(key) = src.disk_key()
+        && !nvs_diagnostics::embedded::is_active()
+    {
+        return Some(key.to_path_buf());
+    }
     src.path().and_then(canonicalize)
 }
 

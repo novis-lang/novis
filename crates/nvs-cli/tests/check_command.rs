@@ -366,7 +366,8 @@ fn count_reports_file_system_work() {
             ("settings", 1),
             ("programs", 0),
             ("loaded", 2),
-            ("visited", 0)
+            ("visited", 0),
+            ("checked", 2)
         ],
         "{stderr}"
     );

@@ -81,6 +81,15 @@ pub struct SourceFile {
     /// The file's stamp just before its text was read, in a map that keeps
     /// texts ([`SourceMap::know`]). `None` for every other file.
     stamp: Option<Stamp>,
+    /// The file's [`canonical_key`], where the map was given it or resolved it
+    /// while it loaded the file ([`SourceMap::load_keyed`]). A reader that keys
+    /// files by path reads this before it resolves the path again. It costs
+    /// one path per file loaded with a key.
+    key: Option<PathBuf>,
+    /// Whether the text was read from the disk, directly or as a text the
+    /// caller kept ([`SourceMap::know`]). Then the file exists, and its
+    /// [`key`](Self::key) is the path the disk resolves it to.
+    on_disk: bool,
 }
 
 impl SourceFile {
@@ -107,6 +116,8 @@ impl SourceFile {
             text,
             line_starts,
             stamp: None,
+            key: None,
+            on_disk: false,
         }
     }
 
@@ -138,6 +149,32 @@ impl SourceFile {
     #[must_use]
     pub const fn stamp(&self) -> Option<Stamp> {
         self.stamp
+    }
+
+    /// The file's [`canonical_key`], where the map that loaded it already had
+    /// it. `None` means the key was never resolved, not that it has none.
+    #[must_use]
+    pub fn key(&self) -> Option<&Path> {
+        self.key.as_deref()
+    }
+
+    /// The kept [`key`](Self::key) of a file read from the disk. It is the
+    /// path `std::fs::canonicalize` gives for the file. `None` for a file
+    /// whose text came from an editor's buffer, a bundle or the caller.
+    #[must_use]
+    pub fn disk_key(&self) -> Option<&Path> {
+        self.key.as_deref().filter(|_| self.on_disk)
+    }
+
+    /// The file's [`canonical_key`]: the kept [`key`](Self::key), else its
+    /// path resolved now. `None` for a file with no path.
+    #[must_use]
+    pub fn canonical(&self) -> Option<std::borrow::Cow<'_, Path>> {
+        match (&self.key, &self.path) {
+            (Some(key), _) => Some(std::borrow::Cow::Borrowed(key)),
+            (None, Some(path)) => Some(std::borrow::Cow::Owned(canonical_key(path))),
+            (None, None) => None,
+        }
     }
 
     /// Number of lines. A file always has at least one line, even when empty.
@@ -516,8 +553,7 @@ pub fn folder_key(path: &Path) -> PathBuf {
 /// key alone does not tell the two apart.
 #[must_use]
 pub fn resolved_key(path: &Path) -> Option<PathBuf> {
-    crate::work::count(crate::work::Kind::Resolved);
-    path.canonicalize().ok()
+    crate::work::count(crate::work::Kind::Resolved);    path.canonicalize().ok()
 }
 
 /// `path` without the verbatim `\\?\` prefix a canonical Windows path carries,
@@ -613,9 +649,10 @@ impl SourceMap {
     /// already, so one read resolves its path once.
     fn place(&mut self, name: String, path: &Path, key: Option<PathBuf>, text: String) -> SourceId {
         let len = u32::try_from(self.files.len()).expect("too many source files");
+        let mut key = key;
         let pinned = self.pins.as_mut().map(|pins| {
-            let key = key.unwrap_or_else(|| canonical_key(path));
-            if let Some(&id) = pins.ids.get(&key) {
+            let key = key.get_or_insert_with(|| canonical_key(path));
+            if let Some(&id) = pins.ids.get(key.as_path()) {
                 return id;
             }
             let id = pins.free.pop().unwrap_or_else(|| {
@@ -623,7 +660,7 @@ impl SourceMap {
                 pins.next = at + 1;
                 SourceId(at)
             });
-            pins.ids.insert(key, id);
+            pins.ids.insert(key.clone(), id);
             id
         });
         if let Some(id) = pinned {
@@ -633,13 +670,16 @@ impl SourceMap {
                     .push(SourceFile::new(at, String::new(), None, String::new()));
             }
             if self.files[id.index()].path().is_none() {
-                self.files[id.index()] = SourceFile::new(id, name, Some(path.to_path_buf()), text);
+                let mut file = SourceFile::new(id, name, Some(path.to_path_buf()), text);
+                file.key = key;
+                self.files[id.index()] = file;
                 return id;
             }
         }
         let id = self.next_id();
-        self.files
-            .push(SourceFile::new(id, name, Some(path.to_path_buf()), text));
+        let mut file = SourceFile::new(id, name, Some(path.to_path_buf()), text);
+        file.key = key;
+        self.files.push(file);
         id
     }
 
@@ -759,14 +799,34 @@ impl SourceMap {
     /// [`io::ErrorKind::InvalidData`] if the file is not valid UTF-8 or exceeds
     /// [`MAX_SOURCE_LEN`].
     pub fn load(&mut self, path: impl AsRef<Path>) -> io::Result<SourceId> {
-        let path = path.as_ref();
+        self.load_with(path.as_ref(), None)
+    }
+
+    /// [`load`](Self::load) of a path that is already its own
+    /// [`canonical_key`], such as one the `require` walk resolved. The file
+    /// keeps the path as its [`SourceFile::key`], so no reader resolves it
+    /// again.
+    ///
+    /// # Errors
+    ///
+    /// As [`load`](Self::load).
+    pub fn load_keyed(&mut self, canonical: &Path) -> io::Result<SourceId> {
+        self.load_with(canonical, Some(canonical.to_path_buf()))
+    }
+
+    /// [`load`](Self::load), with the path's key where the caller has it.
+    fn load_with(&mut self, path: &Path, key: Option<PathBuf>) -> io::Result<SourceId> {
         let Some(once) = &self.once else {
-            return self.read(path);
+            return self.read(path, key);
         };
         if let Some(&id) = once.get(path) {
+            let file = &mut self.files[id.index()];
+            if file.key.is_none() {
+                file.key = key;
+            }
             return Ok(id);
         }
-        let id = self.read(path)?;
+        let id = self.read(path, key)?;
         if let Some(once) = &mut self.once {
             once.insert(path.to_path_buf(), id);
         }
@@ -774,13 +834,16 @@ impl SourceMap {
     }
 
     /// [`load`](Self::load) without the check for a path read before.
-    fn read(&mut self, path: &Path) -> io::Result<SourceId> {
+    fn read(&mut self, path: &Path, key: Option<PathBuf>) -> io::Result<SourceId> {
         // An open buffer stands in for the file's bytes, and stands in front of
         // the embedded payload because the two can never answer for one path: a
         // bundled executable has no editor attached to it.
         // The key the overlay is looked up by is the key the file is pinned
-        // under, so it is resolved once for both.
-        let key = (!self.overlays.is_empty() || self.known.is_some()).then(|| canonical_key(path));
+        // under, so it is resolved once for both, and not at all where the
+        // caller gave it.
+        let key = key.or_else(|| {
+            (!self.overlays.is_empty() || self.known.is_some()).then(|| canonical_key(path))
+        });
         if let Some(key) = &key
             && let Some(text) = self.overlays.get(key).cloned()
         {
@@ -794,7 +857,9 @@ impl SourceMap {
         {
             let name = plain_path(path).display().to_string();
             let id = self.place(name, path, Some(key.clone()), text);
-            self.files[id.index()].stamp = Some(stamp);
+            let file = &mut self.files[id.index()];
+            file.stamp = Some(stamp);
+            file.on_disk = true;
             return Ok(id);
         }
         // `rule:packaging/a-bundle-is-found-by-its-footer-before-argv-is-read`: inside a bundled executable the payload is the byte
@@ -822,7 +887,9 @@ impl SourceMap {
         }
         let name = plain_path(path).display().to_string();
         let id = self.place(name, path, key, text);
-        self.files[id.index()].stamp = stamp;
+        let file = &mut self.files[id.index()];
+        file.stamp = stamp;
+        file.on_disk = true;
         Ok(id)
     }
 

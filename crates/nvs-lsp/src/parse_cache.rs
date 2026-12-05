@@ -611,9 +611,13 @@ impl ParseCache {
 
     /// The cache's key for `src`: its canonical path, or its name for a file
     /// with no path. A NUL is in no real path, so a file with no path never
-    /// takes the key of one that has one. A path [`entry`](Self::entry)
-    /// already resolved is not resolved again.
-    pub(crate) fn key_of(&self, src: &SourceFile) -> Cow<'_, Path> {
+    /// takes the key of one that has one. A path is not resolved again where
+    /// the map that loaded `src` kept its key ([`SourceFile::key`]) or
+    /// [`entry`](Self::entry) already resolved it.
+    pub(crate) fn key_of<'a>(&'a self, src: &'a SourceFile) -> Cow<'a, Path> {
+        if let Some(key) = src.key() {
+            return Cow::Borrowed(key);
+        }
         match src.path() {
             Some(path) => self.keys.get(path).map_or_else(
                 || Cow::Owned(canonical_key(path)),
