@@ -467,9 +467,22 @@ fn capture_window_records_the_requests_it_matches_and_no_other() {
 
 /// The endpoint's `heap 1` line reads the process's live heap. Two readings of a server with no
 /// work between them are the same to the byte.
+///
+/// The server first reaches the long idle, and the test waits until the compile check's pass
+/// that unloaded the program ended its collect. A server that has just started still runs its
+/// start work, which read 89 KB between two readings under load.
 #[test]
 fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
     let served = Served::start("heap");
+    let rests = || {
+        served.line("heap 1")["rests"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("the reply has the rests: {}", served.said()))
+    };
+    let before = rests();
+    let moved = served.line("idle 1 630");
+    assert_eq!(moved["answered"], moved["cores"], "{}", served.said());
+    wait("the long idle's pass", || rests() != before, || served.said());
     let first = served.line("heap 1")["live"]
         .as_i64()
         .expect("the reply has the live bytes");
