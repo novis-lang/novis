@@ -118,38 +118,41 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Every red of stage
-4's second gate is fixed and committed, each rerun green. This session started the third
-`looper verify` in the background. Fixed in this session:
-- `start_cost` `collection`: bounded at 1,500, the standing decision applied, with the 1,303
-  figure and its reason in the doc comment (2c3f759dfb).
-- The memory tests red under load. The cause was proved in code, not a timing: a `heap 1` reading
-  could count the previous endpoint connection's answer and deadline threads, which nobody
-  joined. The accept thread now keeps each answer's handle, a `Deadline` joins its thread on drop,
-  and a `heap 1` line joins every other answer thread first (`reload_endpoint.rs`,
-  `others_ended`, dd194d6da2). `cold_memory`'s `unload` waits for the `rests` count to move.
-  The watched test run moves each edit over the library in one step, so no pass reads an emptied
-  file. `capture_window`'s heap test shared the `window` scratch folder with the window test, so
-  each removed the other's: it is `heap` now, and the misplaced `covers:` doc moved to its test
-  (8ef5aed64a). The three binaries passed 12 copies at once.
+Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Stage 4's third
+gate is red in two binaries, both memory tests and neither in this goal's code. Everything else
+is green, including `zero_growth`, `start_cost` and every test the second gate named.
 
-The nightly reds (run 47514315830 on 9967a08c26) are each fixed by a later commit: supply chain by
-4dd94ddd91 and c5293170b9 (`cargo deny check advisories` is ok here), the Pdf `fromHtml` hostile
-timeout by 8df7841423, and the test jobs by the fixes above.
+This session fixed: the `start_cost` `collection` bound (2c3f759dfb); a `heap 1` reading that
+counted the previous endpoint connection's unjoined threads (`reload_endpoint.rs`
+`others_ended`, dd194d6da2); `cold_memory`'s `unload` now waits for `rests` to move,
+`zero_growth`'s watched run writes each edit in one step, and `capture_window`'s heap test no
+longer shares the `window` folder (8ef5aed64a). Every nightly red is fixed by a later commit:
+4dd94ddd91, c5293170b9, 8df7841423 and the fixes above.
+
+The third gate's reds:
+- `cold_memory` `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (5,034 bytes) and
+  `the_first_connection_and_job_leave_nothing_at_the_long_idle` (475), the same figures as the
+  second gate. The covws binary alone passes 3 of 3, and from the crate folder 2 of 2. Eight
+  copies at once failed once in 8, with -357: the *few* rest read high. The records in that run
+  were in order, every program unloaded.
+- `capture_window` `the_heap_line_reads_the_same_live_heap_twice_at_rest`: 2,772,675 then
+  2,861,540, beside other binaries only. The server had just started.
 
 ### Next
 
-1. Read the background `looper verify` report. If green, run `bun nv verify --doc` and
-   `bun nv ci --check`, fix each red, tick stage 4, and claim `DONE`.
-2. If red, fix every failure it names in one pass and run it once more.
+1. **`capture_window`'s heap test reads a server that is still starting.** 89 KB between two
+   readings is start work, not a thread. Wait on an event that ends the start before the first
+   reading (the watch thread's first pass, or the store's open), never on a clock.
+2. **`cold_memory`: find what a rest still runs after `rests` moved.** Reproduce with eight
+   copies of `target/covws/x86_64-pc-windows-msvc/debug/deps/cold_memory-*.exe` at once, run
+   from `crates/nvs-cli` with `LLVM_PROFILE_FILE` under `.agent-tmp/`. Print `live` and `rests` at
+   each reading of `live_once_steady` (`cold_memory.rs` ~950). Suspects: the watcher's
+   `Events::renew` thread at the long idle (`crates/nvs-cli/src/watcher.rs`), and a store write
+   still running. The fixed 5,034 at the gate may be a second cause: compare a gate-load run.
+3. Run `looper verify` once more in the background. If green, `bun nv verify --doc` and
+   `bun nv ci --check`, tick stage 4, and claim `DONE`.
 
-Tests that may go red at the gate:
-- `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, a conformance or hostile case
-  that expects a tainted value refused at a neutral option, and a help or `nvs agent show`
-  snapshot with the old Http, Process or Mail card text.
-- `zero_growth`'s `a_watched_test_run_grows_nothing` under load: the emptied-file pass is the
-  likely cause, but it was not seen in a log. If it is red again, print each pass's heap line
-  with its `Checked` line.
+Tests that may go red at the gate: the three above, until fixed.
 
 ### Backlog
 
