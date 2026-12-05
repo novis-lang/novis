@@ -201,6 +201,7 @@ impl Counting {
         index: &SymbolIndex,
     ) -> Result<(), crate::ServerError> {
         self.close(connection, index)?;
+        crate::server::dump_blocks();
         let live = nvs_runtime::budget::process_live_bytes();
         log(connection, format!("{LONG_IDLE}; live {live}"))
     }

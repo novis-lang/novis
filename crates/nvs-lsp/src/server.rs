@@ -513,9 +513,11 @@ pub fn serve_with(
                                     nvs_runtime::long_idle::free_caches();
                                     nvs_runtime::budget::return_freed_memory();
                                     rest = Rest::LongIdle;
-                                    dump_blocks();
-                                    if let Some(counting) = counting.as_mut() {
-                                        counting.long_idle(connection, &index)?;
+                                    // The work counter frees the last message's
+                                    // name first, so it dumps the blocks itself.
+                                    match counting.as_mut() {
+                                        Some(counting) => counting.long_idle(connection, &index)?,
+                                        None => dump_blocks(),
                                     }
                                     continue;
                                 }
@@ -1598,7 +1600,7 @@ const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
 /// block to the next `blocks-<n>.txt` there, from 0, at each long idle and
 /// before its rest line. `bun nv lsp-start --blocks` diffs two of them, to name
 /// the owner of a step between two rests. Otherwise nothing.
-fn dump_blocks() {
+pub(crate) fn dump_blocks() {
     #[cfg(feature = "blocks")]
     if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
