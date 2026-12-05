@@ -18,7 +18,7 @@ stages:
     context: [website/src/data/changes.json, docs/agent/prose.md]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: option-marks
@@ -110,29 +110,24 @@ The session's calls, each with its fallback:
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Stage 4's
-`looper verify` was started this session over ff71411e67. The nightly run 47514315830 reds are
-all fixed on HEAD: it ran on 9967a08c26, 316 commits back. `cargo deny check advisories` is
-green, and wasmtime, the Pdf attack and the three LSP tests were fixed after that commit.
+Every stage is done. The full gate is green: `looper verify`, `bun nv verify --doc`,
+`bun nv ci --check` and `bun nv close --goal option-marks`. The goal is reached.
 
-The last `cold_memory` red is fixed (ff71411e67). Block dumps put the +365 on the single
-core's thread: the `nvs-blocking` thread's name (13 bytes) and its handles. `unload`'s one
-`skip(630)` left the core unrested (`0/1`) whenever its last turn of work landed as the clock
-moved, so its pool stayed until the next rest. `unload` now ends with `rest_every_core`. 36
-copies of the covws binary, six at once, went from 6 red to 0 red.
+The gate's last reds were two memory tests that compared rests while a core had not rested
+(ff71411e67, f136019bd6), the yanked pin-project-lite and calamine's advisory in the extension
+and fuzz lockfiles (c54d7d770d), and the website records of features whose tests alone moved
+(4d59f02edd). The nightly run 47514315830 ran on 9967a08c26, before these fixes.
 
 ### Next
 
-1. Read the `looper verify` report. If green, run `bun nv verify --doc` and `bun nv ci --check`,
-   fix each red, tick stage 4, and claim `DONE`. If red, fix every failure in one pass and run
-   it once more.
+Nothing. The driver retires the goal.
 
 Tests that may go red at the gate: none expected.
 
