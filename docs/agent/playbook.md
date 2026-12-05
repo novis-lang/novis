@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A probe run after a new `--copies` count or a new binary starts cold, whatever its flags
+  say.** In `cold-memory-returns`'s session 27, a 4-copy run after a 16-copy one read
+  `parsed=321` and was taken for warm. Read the `index work:` line of every run before you
+  compare two. A warm start's resting private bytes rise toward the steady layout, and a cold
+  start's fall toward it. See `tools/nv/cmd/lsp-start.ts`.
 - **Read whether a language server run started warm or cold before you compare it.** In
   `cold-memory-returns`'s session 26, `rest-lsp` was green cold and red warm: a record decoded
   from the index file is exact, and an analysed one keeps its slack. The `index work:` line

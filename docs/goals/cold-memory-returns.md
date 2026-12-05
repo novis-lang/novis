@@ -653,20 +653,34 @@ and each has its fix waiting for the next full gate's push: `supply chain` (yank
 `ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
 run a production server with no watcher).
 
-The last sweep's two reds have their causes. `rest-lsp` started warm from an index file, and
-each analysed index record kept its spare room. The long idle's `SymbolIndex::compact` now
-shrinks every record (`909deff2c5`). Session 26 was stopped by the operator before its warm
-`rest-lsp` run ended, so that fix has no full run yet. `rest-serve-linux` is a swing of the
-private bytes with 0 live bytes of trend (0.26, 4.09 and -0.17 MB on the same code). The rest
-checks now fail on the live heap's trend and bound the private bytes at 10 MB (the user's
-call 6, `efaa43baab`). The goal takes 19 sessions after its last stage (`close_sessions`),
-so two remain.
+Session 27 ran both reds of the last sweep on the head (their logs were from before
+`909deff2c5` and `efaa43baab`):
+
+- `rest-serve-linux` is green: 0 bytes of live trend, 3.20 MB of private trend (warning only).
+- `rest-lsp` is red on the private bytes alone. Its live heap is flat to the byte (74.3 MB,
+  0 bytes of trend, 23 bytes from burst 1 to 10), so `909deff2c5` holds. It started warm, and
+  its rests went 322, 340, 346, 355 MB and then stayed at 352 to 358 MB. The check compares
+  bursts 8-10 with bursts 1-3: 16.25 MB against the 10 MB bound.
+- On a 4-copy walk of 8 bursts, the rests move toward one steady layout: warm 155 to 173 MB,
+  cold 245 to 206 MB. Not the cause: waiting purges (`MIMALLOC_PURGE_DELAY=0`, warm 115 to
+  144 MB) and the records' placement (copying each record at the long idle, 132 to 146 MB,
+  reverted).
+- Decision d33 asks which window the private bytes are read on. Built on option 1 (no
+  change), recommends option 2 (bursts 4-6 against 8-10).
+
+`909deff2c5` has its test (`4959b81b6a`). The goal takes 19 sessions after its last stage (`close_sessions`), so one remains.
 
 ### Next
 
-1. The goal is reached once the driver's acceptance sweep is green. The rest checks now fail on
-   the live heap's trend and bound the private bytes at 10 MB (the user's call 6, `efaa43baab`),
-   so a private-bytes swing with 0 live bytes of trend is not chased. The next full gate (after
+1. If d33 is answered with option 2, change `restTrend`'s private-bytes base in
+   `tools/nv/lib/memory.ts` from bursts 1-3 to bursts 4-6 for both probes. Then change the
+   standing decision on `--max-trend` and the `rest-lsp` check's name. Run
+   `looper check --name rest-lsp`, about 95 minutes.
+2. If d33 stays open or option 1 is taken, look for the owner of a warm start's rise.
+   Untried: the Windows process heap and the thread stacks of the workers each burst starts.
+   Compare `MIMALLOC_SHOW_STATS=1`'s committed bytes at exit with the private bytes of a warm
+   4-copy run of 2 bursts against one of 8.
+3. The goal is reached once the driver's acceptance sweep is green. The next full gate (after
    one more goal) pushes the nightly fixes.
 
 Could go red at the next full gate: a watcher test that expects a long idle to keep a watcher
@@ -723,9 +737,6 @@ the live heap across `SymbolIndex::compact` (`909deff2c5`).
 
 ### Backlog
 
-- Pin `909deff2c5` with a test: a record `index::record` built and the same record encoded
-  and decoded by `disk_index` hold the same live bytes after `SymbolIndex::compact`. Place
-  it beside the `disk_index` round-trip tests in `crates/nvs-lsp`.
 - Not a check since the user's call 6: mimalloc keeps 62 to 66 MB resident at a development
   server's rest for a live heap of 3.7 MB on Linux. To make that smaller, find which
   long-lived blocks pin those pages, for example with `MIMALLOC_SHOW_STATS=1` at exit.
