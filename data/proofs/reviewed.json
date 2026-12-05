@@ -958,7 +958,7 @@
   "docs/examples/core/Mail/send/02-an-address-with-a-line-break.nvs": "2d8f8d66030fb80a",
   "docs/examples/core/Mail/send/03-a-contact-form.nvs": "68518209c551a2e8",
   "docs/examples/core/Mail/send/04-a-mail-sent-by-a-queued-job.nvs": "9a2d57ac19c4a836",
-  "docs/examples/core/Mail/send/about.md": "d8428ebd9d5ff340",
+  "docs/examples/core/Mail/send/about.md": "de91c7b17e8ba585",
   "docs/examples/core/Mail/send/jobs/send-receipt.nvs": "a5812bc1894108df",
   "docs/examples/core/Markdown/toHtml/about.md": "bcbe4a63a8f47795",
   "docs/examples/core/Math/divide/01-a-few-divisions.nvs": "3281f79e72cc2059",
@@ -2899,5 +2899,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "bb10c9621056bc16",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "77735028aeeb5f7d"
+  "website/src/data/changes.json": "0cf58a76a2d56da2"
 }

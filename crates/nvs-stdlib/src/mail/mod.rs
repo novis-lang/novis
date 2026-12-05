@@ -528,10 +528,10 @@ const SEND_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "to",
             desc: "The recipients, one per array entry. Each is an address string, or a \
-                   `Core\\Mail\\Address` to show a name with the address. A `tainted` address, \
-                   such as one from a form, compiles here, because `send` checks every address \
-                   and throws on one that is not correct. A domain that is not ASCII \
-                   is sent in its `xn--` form.",
+                   `Core\\Mail\\Address` to show a name with the address. A value from outside \
+                   the program, such as a form field, is `tainted`. A `tainted` address compiles \
+                   here. `send` checks every address and throws an error if one is not correct. \
+                   A domain that is not ASCII is sent in its `xn--` form.",
             shape: &[],
         },
         ParamDoc {
@@ -555,20 +555,22 @@ const SEND_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "cc",
             desc: "More recipients, as strings or `Core\\Mail\\Address` values. Their addresses \
-                   are shown in the message.",
+                   are shown in the message. A `tainted` address compiles here, as it does in \
+                   `to`. `send` checks every address and throws on one that is not correct.",
             shape: &[],
         },
         ParamDoc {
             name: "bcc",
             desc: "More recipients, as strings or `Core\\Mail\\Address` values. Their addresses \
                    are not shown in the message. They are sent to the server only, and no \
-                   header contains them.",
+                   header contains them. A `tainted` address compiles here, as it does in `to`.",
             shape: &[],
         },
         ParamDoc {
             name: "replyTo",
             desc: "The address that replies go to, when it is not the sender in the settings. A \
-                   string or a `Core\\Mail\\Address`.",
+                   string or a `Core\\Mail\\Address`. A `tainted` address compiles here, such as \
+                   one from a form. `send` checks it and throws if it is not correct.",
             shape: &[],
         },
         ParamDoc {

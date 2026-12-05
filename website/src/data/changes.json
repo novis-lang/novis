@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "`Core\\Mail::send` accepts a `tainted` address, such as one from a form, in its `cc`, `bcc` and `replyTo` options. `send` checks every address and throws a `RuntimeError` if one is not correct. The options of every `Core` function now follow the same `tainted` rules as its parameters."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [
