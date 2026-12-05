@@ -958,6 +958,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A test that asserts several bounds in a loop stops at the first, so the gate names one red
+  where there are more.** In `option-marks` stage 4, `start_cost` failed on `configuration`. Once
+  that was fixed, it failed on `collection`, which had been over since the same commit. Before you
+  fix one bound, print the whole `phases:` line and compare every figure with its bound. See
+  `crates/nvs-cli/tests/start_cost.rs`.
 - **A `.lspt` case's own `case.nvs` can never be an autoloaded class file.** A scan and a probe
   name a file by its stem, and `case` is no class name. In `autoload-features` stage 7, a lens on a
   route in an autoloaded folder showed no program at all until the case asked another file with
