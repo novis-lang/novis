@@ -61,7 +61,9 @@
 // after round `--warm`, the rise from the start to the last round, and the wall time of the first
 // `nvs reload` and the median and maximum of the rest. With `--max-growth` or
 // `--max-rise` it exits 1 when that figure is above the bound. A heap that grows fast and then stops
-// passes a bound on growth alone, so a regression check takes both.
+// passes a bound on growth alone, so a regression check takes both. Before the sample at round `--warm`,
+// it waits until the app's every-minute scheduled jobs have run once (`firstScheduledRun`), because
+// their first run's compile is a one-time step that would otherwise read as growth.
 //
 // The reload and burst phases sample each round twice: once right after the round, and once more after
 // the server was quiet for `QUIET_MS`, which its two figures and its bounds read. mimalloc gives a
@@ -312,6 +314,27 @@ async function noCompile(data: string): Promise<void> {
     if (compiling === undefined || compiling === "0") return;
     await Bun.sleep(HEAP_STEADY_MS);
   }
+}
+
+/**
+ * Waits until the app's every-minute scheduled jobs have run once, when its configuration has one, so
+ * the sample at `--warm` counts what their first run keeps. A job's first run compiles its script on a
+ * core, and the core keeps that heap until it rests: about 60 MB on a core of `--app registry`. The
+ * first run comes at the first full minute after the server answered, so with no wait it fell before
+ * round `--warm` in some runs and after it in others, and the growth per reload read the one step as
+ * growth. The wait is at most a minute, once per run.
+ */
+async function firstScheduledRun(dir: string, config: string | null, server: Server): Promise<void> {
+  const path = config === null ? "" : join(dir, config);
+  const text = path !== "" && existsSync(path) ? readFileSync(path, "utf8") : "";
+  if (!/^cron\s*=\s*"\* \* \* \* \*"/m.test(text) || Number.isNaN(server.ready)) return;
+  const fire = Math.ceil((server.ready + 1) / 60_000) * 60_000;
+  const left = fire + 1_000 - Date.now();
+  if (left > 0) {
+    console.log(`       waiting ${(left / 1000).toFixed(0)} s for the scheduled jobs' first run`);
+    await Bun.sleep(left);
+  }
+  await noCompile(join(dir, ".data"));
 }
 
 /** How many passes of the server's compile check freed state and ended their last collect, from `heap 1`. `NaN` when the reply has no count. */
@@ -886,6 +909,8 @@ class Server {
   traces: string = "-";
   /** The last record's `interner`, `settled` and `rebuilds`, as `size/settled/rebuilds`. */
   interner: string = "-";
+  /** The wall clock in ms when the server first answered, which `firstScheduledRun` counts from. */
+  ready = NaN;
   constructor(exe: string, dir: string, app: App, port: number, config: string | null) {
     const log = join(dir, "server.log");
     const data = join(dir, ".data");
@@ -917,6 +942,7 @@ class Server {
       if (this.child.exitCode !== null) return false;
       try {
         await (await fetch(this.base + path, { signal: AbortSignal.timeout(30_000) })).arrayBuffer();
+        this.ready = Date.now();
         return true;
       } catch {
         await Bun.sleep(200);
@@ -1142,6 +1168,7 @@ async function roundsPhase(exe: string, dir: string, config: string | null, serv
       if (a.bursts === 0) return false;
       roundsOk = false;
     }
+    if (n === a.warm) await firstScheduledRun(dir, config, server);
     if (n % 5 === 0 || n === a.warm || n === rounds || a.rest) await sample(n);
     // A new thread is described in the round it appears, because a step in memory has followed one.
     const now = threads(pid);
