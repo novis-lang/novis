@@ -100,6 +100,7 @@ checks:
     name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
     run: [bun, nv, close, --goal, cold-memory-returns]
     timeout: 900
+close_sessions: 19
 ---
 
 # memory comes back to where it started, and no operation leaves a byte behind
@@ -652,37 +653,14 @@ and each has its fix waiting for the next full gate's push: `supply chain` (yank
 `ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
 run a production server with no watcher).
 
-Session 26 fixed the two reds of the DONE sweep on `b1204c74c1`:
-
-- `rest-lsp` (`909deff2c5`). The sweep's run started warm, from an index file. Its resting
-  live heap stepped by 719 KB at burst 2 and then stayed flat, and the private bytes trended
-  15.4 MB. Owner: an index record an analysis built keeps the room its pushes and `format!`
-  calls grew (`index::record`, `occurrences`, `member_symbol`), and a record the index file
-  decodes keeps none. So every file the walk opened since the start rested about 7 KB higher.
-  The cold runs before were green because every record there was analysed. The long idle's
-  `SymbolIndex::compact` now shrinks each record, row list and key path to its length
-  (`Indexed::shrink_to_fit`). A warm `lsp-start --copies 3 --walk 20 --rest --bursts 3
-  --blocks 0` stepped 154 KB and 191 KB before the fix, and 2878 bytes once, at burst 2, after
-  it. RESULT_LSP
-- `rest-serve-linux` is a swing, not a leak. Three runs of the same server code read trends of
-  0.26 MB (session 25), 4.09 MB (the sweep) and -0.17 MB (session 26, green), with 0 live
-  bytes of trend in each. The rests of the red run stepped from 68 to 72 MB at burst 4 and
-  stayed there. mimalloc held 62 to 66 MB resident at rest for a live heap of 3.7 MB, so the
-  rests move with where the few long-lived blocks pin pages. The operator's `efaa43baab` and
-  the user's call 6 now bound the live heap's trend at 0 and the private bytes at 10 MB.
-
-`rest-serve-linux`'s last fix (session 25, `8192c660ba`): the owner of its drift was `notify`'s
-thread: it allocates for each event and each new watch, and never collects its mimalloc heap,
-so that heap kept its waiting purges. Every long idle now renews the watcher
-(`Events::renew`, `crates/nvs-cli/src/watcher.rs`). The old thread ends, and the forced
-collects after it purge its abandoned heap. The run read a trend of 0.26 MB (from 2.44 MB),
-rests flat from 70.6 to 72.4 MB, and 0 live bytes of trend. Cost: one thread start and one
-watch per directory, once per long idle.
-
-The diagnostics before it ruled out arena purges (`MIMALLOC_ARENA_PURGE_MULT=0`, trend
-1.25 MB) and the watchdog, slice, configuration check and reload accept threads (trend
-2.44 MB). In mimalloc v2 a forced collect purges only the segments of the collecting heap and
-abandoned ones, so a thread that never collects keeps its waiting purges.
+The last sweep's two reds have their causes. `rest-lsp` started warm from an index file, and
+each analysed index record kept its spare room. The long idle's `SymbolIndex::compact` now
+shrinks every record (`909deff2c5`). Session 26 was stopped by the operator before its warm
+`rest-lsp` run ended, so that fix has no full run yet. `rest-serve-linux` is a swing of the
+private bytes with 0 live bytes of trend (0.26, 4.09 and -0.17 MB on the same code). The rest
+checks now fail on the live heap's trend and bound the private bytes at 10 MB (the user's
+call 6, `efaa43baab`). The goal takes 19 sessions after its last stage (`close_sessions`),
+so two remain.
 
 ### Next
 
