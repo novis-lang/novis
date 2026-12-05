@@ -32,6 +32,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   at three gates and never alone. The runner sets `NVS_FOOTPRINT_LOG` (`tools/nv/select/record.ts`,
   `env`), and the server's footprint recorder keeps every distinct line. One run with the variable
   set reproduced it. See `crates/nvs-cli/tests/cold_memory.rs`, `start_with_files`.
+- **Before you trace an occasional rest-to-rest step, check that every core rested.** In
+  `option-marks`'s stage 4, three sessions chased +336 and +365 that block dumps put on a core's
+  `nvs-blocking` thread. The skip reply's `resting` count was `0/1`: the core's last turn of
+  work landed as the clock moved, so its pool stayed. Tracing hid the race, and one `eprintln`
+  of `resting` named it. See `crates/nvs-cli/tests/cold_memory.rs`, `unload`.
 - **A probe run after a new `--copies` count or a new binary starts cold, whatever its flags
   say.** In `cold-memory-returns`'s session 27, a 4-copy run after a 16-copy one read
   `parsed=321` and was taken for warm. Read the `index work:` line of every run before you

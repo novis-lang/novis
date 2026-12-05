@@ -117,39 +117,24 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Stage 4's gate
-is still red in `cold_memory`, in an occasional rest-to-rest difference under load. No
-`looper verify` ran this session. The nightly reds are all fixed on HEAD: the three LSP tests
-pass on Windows and in WSL, and wasmtime and the Pdf attack were fixed earlier.
+Stages 1, 2 and 3 are done, and `bun nv close --goal option-marks` is green. Stage 4's
+`looper verify` was started this session over ff71411e67. The nightly run 47514315830 reds are
+all fixed on HEAD: it ran on 9967a08c26, 316 commits back. `cargo deny check advisories` is
+green, and wasmtime, the Pdf attack and the three LSP tests were fixed after that commit.
 
-This session fixed:
-- `capture_window`'s heap test reads only after the long idle's pass (4357476e3c).
-- The gate's fixed +5,034 and +475 were the footprint recorder. The verify runner sets
-  `NVS_FOOTPRINT_LOG`, and the server kept a set of every line it wrote. The cold-memory server
-  no longer inherits it (4e38ac2ef2).
-- A blocking pool busy at its core's rest now ends once its job ends (9adc60e6d2, test
-  `a_pool_busy_at_the_rest_pokes_its_core_and_ends_once_its_job_ends`). It held 357 bytes
-  (the `nvs-blocking` thread) at one rest and not the next.
-
-Still red: 36 copies of the covws binary, six at once, failed 6 times. The figures were +336 in
-`a_long_idle_after_many_programs_leaves_the_rest_of_a_few`, and +477 and +365 in
-`the_first_connection_and_job_leave_nothing_at_the_long_idle`. The 357 family no longer appears.
+The last `cold_memory` red is fixed (ff71411e67). Block dumps put the +365 on the single
+core's thread: the `nvs-blocking` thread's name (13 bytes) and its handles. `unload`'s one
+`skip(630)` left the core unrested (`0/1`) whenever its last turn of work landed as the clock
+moved, so its pool stayed until the next rest. `unload` now ends with `rest_every_core`. 36
+copies of the covws binary, six at once, went from 6 red to 0 red.
 
 ### Next
 
-1. **Name the +336 and the +477/+365 owners with block dumps.** Rebuild the covws test binary
-   with `CARGO_TARGET_DIR=E:/mwl/target/covws RUSTC_WORKSPACE_WRAPPER=E:/mwl/tools/covwrap/target/release/covwrap.exe
-   cargo test --no-run --target x86_64-pc-windows-msvc --features nvs-cli/blocks --test cold_memory`.
-   Add `served.line("blocks 1")` at the end of `live_once_steady` (`cold_memory.rs` ~945). Run
-   six copies at once from `crates/nvs-cli` with `NVS_BLOCKS_DIR` per copy and
-   `NVS_BLOCKS_TRACE=336,<a rare size>`. Diff the dumps by address, net by size and thread.
-   In an earlier run the +336 was one 336-byte block on thread 8, which starts early. Each
-   extra stays for 3 s or more and is freed at the next rest, so look for a holder that a rest
-   does not end when work is still running. The pool case (9adc60e6d2) is the model.
-2. Run `looper verify` in the background. If green, run `bun nv verify --doc` and
-   `bun nv ci --check`, tick stage 4, and claim `DONE`.
+1. Read the `looper verify` report. If green, run `bun nv verify --doc` and `bun nv ci --check`,
+   fix each red, tick stage 4, and claim `DONE`. If red, fix every failure in one pass and run
+   it once more.
 
-Tests that may go red at the gate: the two `cold_memory` tests above, until item 1 lands.
+Tests that may go red at the gate: none expected.
 
 ### Backlog
 
