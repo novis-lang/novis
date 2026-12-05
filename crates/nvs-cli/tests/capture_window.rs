@@ -482,7 +482,11 @@ fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
     let before = rests();
     let moved = served.line("idle 1 630");
     assert_eq!(moved["answered"], moved["cores"], "{}", served.said());
-    wait("the long idle's pass", || rests() != before, || served.said());
+    wait(
+        "the long idle's pass",
+        || rests() != before,
+        || served.said(),
+    );
     let first = served.line("heap 1")["live"]
         .as_i64()
         .expect("the reply has the live bytes");

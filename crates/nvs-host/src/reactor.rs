@@ -1028,6 +1028,39 @@ pub fn wake_this_task() -> Option<RemoteWake> {
     with_current(|reactor| reactor.remote_wake(id))
 }
 
+/// Ends one core's poll from another thread and wakes no task.
+///
+/// A core blocked in its wait comes back with nothing ready, calls
+/// [`crate::Scheduler::idle_wait`] again and waits again. That is all the poke
+/// does. No task runs, so it is no turn of work (`crate::quiet`). It counts as no
+/// outstanding wake either: the poll it ends is one the core was already in for
+/// another reason. A poke after the reactor is gone is inert, as a late
+/// [`RemoteWake`] is. Cost: the `Arc` it carries, and one syscall per poke.
+#[derive(Debug, Clone)]
+pub(crate) struct Poke(Arc<Remote>);
+
+impl Poke {
+    /// Ends the core's poll. A failed poke is dropped: the core's next poll for
+    /// any other reason reads the same state.
+    pub(crate) fn poke(&self) {
+        let _ = self.0.waker.wake();
+    }
+}
+
+/// A [`Poke`] for this thread's reactor, or `None` with no reactor installed or
+/// with its borrow already taken.
+pub(crate) fn poke_this_core() -> Option<Poke> {
+    INSTALLED
+        .try_with(|slot| {
+            let reactor = slot.try_borrow().ok()?;
+            reactor
+                .as_ref()
+                .map(|reactor| Poke(Arc::clone(&reactor.remote)))
+        })
+        .ok()
+        .flatten()
+}
+
 /// Runs `sched` under this thread's reactor until neither has anything left to
 /// do.
 ///

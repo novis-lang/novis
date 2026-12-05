@@ -245,6 +245,11 @@ pub(crate) struct Quiet {
     rested: bool,
     /// [`COLLECTS`] as this core last collected.
     collected: u64,
+    /// Whether the core's blocking pool ran a job when the core last rested or
+    /// collected, so the core ends the pool at a later wait, once its jobs ended.
+    /// The pool's last job pokes the core for that wait
+    /// ([`crate::blocking::end_pool_when_idle`]).
+    pool: bool,
 }
 
 impl Quiet {
@@ -284,7 +289,7 @@ impl Quiet {
             if left.is_zero() {
                 self.collected = COLLECTS.load(Ordering::SeqCst);
                 nvs_runtime::budget::release_pooled_blocks();
-                crate::blocking::collect_idle_threads();
+                self.pool = crate::blocking::collect_idle_threads();
                 self.rested = true;
                 None
             } else {
@@ -296,7 +301,9 @@ impl Quiet {
             if asked != self.collected {
                 self.collected = asked;
                 nvs_runtime::budget::return_freed_memory();
-                crate::blocking::collect_idle_threads();
+                self.pool = crate::blocking::collect_idle_threads();
+            } else if self.pool {
+                self.pool = crate::blocking::end_pool_when_idle();
             }
         }
         // A core that has not rested has collected nothing yet, and collects when it rests.

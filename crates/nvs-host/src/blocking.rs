@@ -51,7 +51,9 @@
 //! and spends nothing beyond it: it is held for the life of one walk instead of
 //! one call, which is O(walks open at once) and so still O(in-flight).
 //! A pool with nothing to do ends at its core's rest, threads and all
-//! ([`collect_idle_threads`]), so a rested core holds no pool.
+//! ([`collect_idle_threads`]). A pool that runs a job at the rest ends when it
+//! has nothing to do, and its last job's thread wakes the core to end it
+//! ([`end_pool_when_idle`]). So a rested core holds no pool once its jobs end.
 //!
 //! A pool is **per worker** and its threads are its own. That is
 //! `rule:http-server/a-core-is-never-blocked-on-a-syscall`'s word,
@@ -104,6 +106,31 @@ struct Shared {
     queue: Mutex<Queue>,
     /// Signalled for each job pushed and broadcast once at shutdown.
     work: Condvar,
+    /// Ends the poll of the core that built the pool, so the core ends a pool
+    /// that was running a job at its rest once the pool is idle
+    /// ([`Queue::end_when_idle`]). `None` for a pool built with no reactor on
+    /// its thread.
+    core: Option<reactor::Poke>,
+}
+
+impl Shared {
+    /// Called with the lock held after a job freed its thread. Takes
+    /// [`Queue::end_when_idle`] and returns whether the core is to be poked,
+    /// which is when the pool now has nothing to do.
+    fn ends_now(queue: &mut Queue) -> bool {
+        if queue.end_when_idle && queue.busy == 0 && queue.jobs.is_empty() {
+            queue.end_when_idle = false;
+            return true;
+        }
+        false
+    }
+
+    /// Pokes the pool's core, so its next wait ends the pool.
+    fn poke_core(&self) {
+        if let Some(core) = &self.core {
+            core.poke();
+        }
+    }
 }
 
 /// The queue itself, and the state that decides whether a new thread is started
@@ -131,6 +158,11 @@ struct Queue {
     /// memory back ([`collect_idle_threads`]). Each thread keeps the count it
     /// last acted on.
     collects: u64,
+    /// Set by a rest of the pool's core that found a job running
+    /// ([`end_pool_when_idle`]). The thread that leaves the pool with nothing to
+    /// do clears it and pokes the core ([`Shared::core`]), and the core ends the
+    /// pool at its next wait.
+    end_when_idle: bool,
 }
 
 /// One worker's supply of threads for calls that cannot be waited on.
@@ -168,7 +200,8 @@ impl BlockingPool {
     /// No thread is started here: the first one arrives with the first job, so
     /// a worker that never blocks never pays for this at all. `bound` is
     /// clamped up to one, because a pool that may start no threads is a queue
-    /// nothing drains.
+    /// nothing drains. The pool keeps a [`reactor::Poke`] for the reactor of the
+    /// thread that builds it, if it has one.
     #[must_use]
     pub fn new(bound: usize) -> Self {
         Self {
@@ -178,8 +211,10 @@ impl BlockingPool {
                     busy: 0,
                     shutdown: false,
                     collects: 0,
+                    end_when_idle: false,
                 }),
                 work: Condvar::new(),
+                core: reactor::poke_this_core(),
             }),
             threads: Vec::new(),
             bound: bound.max(1),
@@ -305,7 +340,14 @@ impl Release<'_> {
     /// Counts this thread as free. A second call does nothing.
     fn release(&self) {
         if !self.released.replace(true) {
-            lock(&self.shared.queue).busy -= 1;
+            let ends = {
+                let mut queue = lock(&self.shared.queue);
+                queue.busy -= 1;
+                Shared::ends_now(&mut queue)
+            };
+            if ends {
+                self.shared.poke_core();
+            }
         }
     }
 }
@@ -320,6 +362,11 @@ fn run_jobs(shared: &Shared) {
         let mut queue = lock(&shared.queue);
         if std::mem::take(&mut owed) {
             queue.busy -= 1;
+            if Shared::ends_now(&mut queue) {
+                drop(queue);
+                shared.poke_core();
+                queue = lock(&shared.queue);
+            }
         }
         let job = loop {
             if let Some(job) = queue.jobs.pop_front() {
@@ -378,6 +425,8 @@ thread_local! {
 /// waits. Otherwise asks every idle thread to hand its allocator's cached
 /// blocks back and give its heap's empty pages to the system, once, and a
 /// thread running a job does it when the job ends and the queue is empty.
+/// A pool that runs a job is ended once it has nothing to do, as
+/// [`end_pool_when_idle`] says. Returns whether the core still has a pool.
 ///
 /// A core calls it when it rests and when it collects ([`crate::quiet`]).
 /// **An idle pool ends whole, its threads with it.** Each thread the pool
@@ -388,26 +437,58 @@ thread_local! {
 /// An ended thread releases its allocator's cached blocks as it ends
 /// ([`start_thread`](BlockingPool::start_thread)). Cost: the first blocking
 /// call after a rest starts a thread again, at most once per short idle.
-pub(crate) fn collect_idle_threads() {
-    let _ = POOL.try_with(|slot| {
+pub(crate) fn collect_idle_threads() -> bool {
+    end_pool(true)
+}
+
+/// Ends the calling core's pool when it has nothing to do, and returns whether
+/// the core still has a pool.
+///
+/// **A pool that runs a job at the core's rest ends when the job ends.** The
+/// call records that in the pool ([`Queue::end_when_idle`]). The pool thread
+/// that leaves the pool with nothing to do pokes the core's reactor
+/// ([`reactor::Poke`]), which wakes no task and so is no turn of work. The
+/// resting core calls this again at that wait and ends the pool. A pool thread
+/// cannot end the pool itself, because the pool lives in the core's
+/// thread-local ([`BlockingPool::drop`]). Cost: one poke per rest that found a
+/// job running, and nothing on the job path but a flag read under the lock
+/// the job's end already takes.
+pub(crate) fn end_pool_when_idle() -> bool {
+    end_pool(false)
+}
+
+/// [`collect_idle_threads`] when `collect` is set, and [`end_pool_when_idle`]
+/// when it is not.
+fn end_pool(collect: bool) -> bool {
+    POOL.try_with(|slot| {
         let Ok(mut slot) = slot.try_borrow_mut() else {
-            return;
+            return false;
         };
         let Some(pool) = slot.as_ref() else {
-            return;
+            return false;
         };
         let idle = {
-            let queue = lock(&pool.shared.queue);
-            queue.busy == 0 && queue.jobs.is_empty()
+            let mut queue = lock(&pool.shared.queue);
+            let idle = queue.busy == 0 && queue.jobs.is_empty();
+            if !idle {
+                queue.end_when_idle = true;
+                if collect {
+                    queue.collects += 1;
+                }
+            }
+            idle
         };
         if idle {
             // The pool's drop tells every thread to end.
             drop(slot.take());
-        } else {
-            lock(&pool.shared.queue).collects += 1;
+            return false;
+        }
+        if collect {
             pool.shared.work.notify_all();
         }
-    });
+        true
+    })
+    .unwrap_or(false)
 }
 
 /// The CPU time the job running on this thread has spent so far, or `None`
@@ -988,6 +1069,59 @@ mod tests {
         assert_eq!(pool_size().0, 1, "a rest ended a pool that runs a job");
         release.send(()).expect("the job went away");
         POOL.with_borrow_mut(|slot| *slot = None);
+    }
+
+    /// `rule:programs/memory-comes-back-to-its-baseline`: a pool that runs a job
+    /// at its core's rest pokes the core when the job ends, and the core's next
+    /// wait ends the pool and its thread.
+    #[test]
+    fn a_pool_busy_at_the_rest_pokes_its_core_and_ends_once_its_job_ends() {
+        let _reactor = install(Reactor::new().expect("no reactor"));
+        POOL.with_borrow_mut(|slot| *slot = Some(BlockingPool::new(2)));
+        let (ended_tx, ended) = mpsc::channel();
+        let (started, running) = mpsc::channel();
+        let (release, wait) = mpsc::channel::<()>();
+        with_pool(|pool| {
+            pool.submit(move || {
+                ENDS.with_borrow_mut(|ends| *ends = Some(SaysItEnded(ended_tx)));
+                started.send(()).expect("the receiver went away");
+                wait.recv().expect("the sender went away");
+            });
+        });
+        running
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the job never started");
+        assert!(
+            collect_idle_threads(),
+            "a rest ended a pool that runs a job"
+        );
+        assert!(end_pool_when_idle(), "a wait ended a pool that runs a job");
+
+        // The job ends, and its thread pokes the core's reactor. The poll ends
+        // on that poke, which wakes no task.
+        release.send(()).expect("the job went away");
+        let ready = crate::reactor::with_current(|reactor| {
+            reactor
+                .poll(Some(Duration::from_secs(30)))
+                .map(<[_]>::len)
+                .expect("the poll failed")
+        })
+        .expect("no reactor installed");
+        assert_eq!(ready, 0, "the poke woke a task");
+        POOL.with_borrow(|slot| {
+            let queue = lock(&slot.as_ref().expect("the pool ended early").shared.queue);
+            assert_eq!(queue.busy, 0, "the poll ended before the job did");
+            assert!(
+                !queue.end_when_idle,
+                "the job's end did not take the request to end the pool"
+            );
+        });
+
+        assert!(!end_pool_when_idle(), "the core kept an idle pool");
+        assert!(POOL.with_borrow(Option::is_none));
+        ended
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the ended pool's thread did not end");
     }
 
     #[test]
