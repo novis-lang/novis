@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Read whether a language server run started warm or cold before you compare it.** In
+  `cold-memory-returns`'s session 26, `rest-lsp` was green cold and red warm: a record decoded
+  from the index file is exact, and an analysed one keeps its slack. The `index work:` line
+  says `parsed=0` on a warm start. A `--blocks` build changes the binary's stamp, so its first
+  run is cold, and the warm one is the second. See `tools/nv/cmd/lsp-start.ts`.
 - **Check a sweep's red log's date before you fix what it names.** In `cold-memory-returns`'s
   session 22, the sweep named `zero-growth-lsp` and `rest-lsp` red, from logs under
   `.looper/loops/main/checks/` written before the fixes landed. Both were green on the head. A

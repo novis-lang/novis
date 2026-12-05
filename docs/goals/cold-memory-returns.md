@@ -77,18 +77,18 @@ checks:
     floor: true
   - id: rest-lsp
     stage: 8
-    name: "ten bursts of walks leave the language server's resting memory without a trend, on Windows"
-    run: [bun, nv, lsp-start, --copies, "16", --walk, "100", --rest, --bursts, "10", --max-trend, "1"]
+    name: "ten bursts of walks leave the language server's resting live heap without a trend, and its private bytes within 10 MB, on Windows"
+    run: [bun, nv, lsp-start, --copies, "16", --walk, "100", --rest, --bursts, "10", --max-live-trend, "0", --warn-trend, "1", --max-trend, "10"]
     timeout: 9000
   - id: rest-serve
     stage: 8
-    name: "ten bursts of reloads and heavy requests leave a development server's resting memory without a trend, on Windows"
-    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "10", --rest, --max-trend, "1"]
+    name: "ten bursts of reloads and heavy requests leave a development server's resting live heap without a trend, and its private bytes within 10 MB, on Windows"
+    run: [bun, nv, serve-mem, --copies, "16", --mode, development, --bursts, "10", --rest, --max-live-trend, "0", --warn-trend, "1", --max-trend, "10"]
     timeout: 3600
   - id: rest-serve-linux
     stage: 8
     name: "the same, on Linux"
-    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "10", --rest, --max-trend, "1"]
+    run: [bun, nv, serve-mem, --linux, --copies, "16", --mode, development, --bursts, "10", --rest, --max-live-trend, "0", --warn-trend, "1", --max-trend, "10"]
     timeout: 3600
   - id: proofs
     stage: 9
@@ -142,6 +142,10 @@ kilobytes. What exists to build on:
    suppressed. Then `detect_leaks` is turned on in CI.
 5. (d38, 2026-12-04) Stage 8 ends at session 19. The file-set history steps and mimalloc's resting
    swing on Linux move to ### Backlog. Stages 9 and 10 hold to the two-session stop.
+6. (2026-12-05) The rest checks fail on the live heap's trend, at 0 bytes. The private bytes warn
+   above 1 MB and fail above 10 MB. After stage 10 the sweep went red 4 times in 17 sessions. Each
+   time the cause was the private bytes' swing, with no live byte behind it (0.26, 4.09 and
+   -0.17 MB on the same code), so the 1 MB bound failed the same code at random.
 
 **The session's calls, unconfirmed by the user, each with its fallback:**
 
@@ -211,10 +215,12 @@ kilobytes. What exists to build on:
 - **Every connection pool closes an idle connection.** A `reader` subagent lists every pool: the
   database, the HTTP client, mail and file transfer. Each closes a connection idle past its idle time,
   and a pool without one gets one of 60 s. An idle pool holds no connection.
-- **The system's figure shows no trend.** `bun nv lsp-start --rest --bursts 10` and `bun nv serve-mem
+- **The rests show no trend of the live heap.** `bun nv lsp-start --rest --bursts 10` and `bun nv serve-mem
   --rest --bursts 10` run ten bursts, each followed by the long idle through the test hook, and sample
-  the resting private memory after each. `--max-trend 1` fails when the tenth rest is more than 1 MB
-  above the first. A burst runs hundreds of operations, so a kilobyte per operation shows as megabytes.
+  the resting live heap and private memory after each. `--max-live-trend 0` fails when the median live
+  heap of the last three rests is above the median of bursts 2 to 4. The private bytes warn above 1 MB
+  (`--warn-trend 1`) and fail above 10 MB (`--max-trend 10`), as the user's call 6 says. A burst runs
+  hundreds of operations, so a kilobyte per operation shows as megabytes.
   The other goals' per-reload and per-edit figures stay as they are: the live-heap suite is the exact
   check.
 - **Tests wait on events.** A test-only hook moves the process's idle clock, so no test sleeps.
@@ -646,11 +652,26 @@ and each has its fix waiting for the next full gate's push: `supply chain` (yank
 `ac287f70b1`), and macOS's `incremental_reload` counts (`eec832b5d9`, the reload-count cases
 run a production server with no watcher).
 
-Every acceptance check is green on the head. The sweep's `zero-growth-lsp` and `rest-lsp`
-logs were from 2026-12-04, before `850561885e`. Both were green on `88f356cada`, and only docs
-and the watcher changed since.
+Session 26 fixed the two reds of the DONE sweep on `b1204c74c1`:
 
-`rest-serve-linux` is green (session 25, `8192c660ba`). The owner of its drift was `notify`'s
+- `rest-lsp` (`909deff2c5`). The sweep's run started warm, from an index file. Its resting
+  live heap stepped by 719 KB at burst 2 and then stayed flat, and the private bytes trended
+  15.4 MB. Owner: an index record an analysis built keeps the room its pushes and `format!`
+  calls grew (`index::record`, `occurrences`, `member_symbol`), and a record the index file
+  decodes keeps none. So every file the walk opened since the start rested about 7 KB higher.
+  The cold runs before were green because every record there was analysed. The long idle's
+  `SymbolIndex::compact` now shrinks each record, row list and key path to its length
+  (`Indexed::shrink_to_fit`). A warm `lsp-start --copies 3 --walk 20 --rest --bursts 3
+  --blocks 0` stepped 154 KB and 191 KB before the fix, and 2878 bytes once, at burst 2, after
+  it. RESULT_LSP
+- `rest-serve-linux` is a swing, not a leak. Three runs of the same server code read trends of
+  0.26 MB (session 25), 4.09 MB (the sweep) and -0.17 MB (session 26, green), with 0 live
+  bytes of trend in each. The rests of the red run stepped from 68 to 72 MB at burst 4 and
+  stayed there. mimalloc held 62 to 66 MB resident at rest for a live heap of 3.7 MB, so the
+  rests move with where the few long-lived blocks pin pages. The operator's `efaa43baab` and
+  the user's call 6 now bound the live heap's trend at 0 and the private bytes at 10 MB.
+
+`rest-serve-linux`'s last fix (session 25, `8192c660ba`): the owner of its drift was `notify`'s
 thread: it allocates for each event and each new watch, and never collects its mimalloc heap,
 so that heap kept its waiting purges. Every long idle now renews the watcher
 (`Events::renew`, `crates/nvs-cli/src/watcher.rs`). The old thread ends, and the forced
@@ -665,7 +686,9 @@ abandoned ones, so a thread that never collects keeps its waiting purges.
 
 ### Next
 
-1. The goal is reached once the driver's acceptance sweep is green. The next full gate (after
+1. The goal is reached once the driver's acceptance sweep is green. The rest checks now fail on
+   the live heap's trend and bound the private bytes at 10 MB (the user's call 6, `efaa43baab`),
+   so a private-bytes swing with 0 live bytes of trend is not chased. The next full gate (after
    one more goal) pushes the nightly fixes.
 
 Could go red at the next full gate: a watcher test that expects a long idle to keep a watcher
@@ -717,11 +740,19 @@ an `nvs-types` test that reads the bytes of a partial check's cache entry or of 
 file's output in the program's table (`d75660e5f2`), an `nvs-lsp` test that reads
 `Graph::rechecked` or `recomputed` after a settle (`1e46e846c1`), and a test that parses the
 `live` figure of a rest, short idle or long idle line and expects the published gauges'
-figure (`850561885e`).
+figure (`850561885e`), and an `nvs-lsp` test that reads an index record's capacity, or
+the live heap across `SymbolIndex::compact` (`909deff2c5`).
 
 ### Backlog
 
-- Name the language server's first-rest step (808 bytes on 3 copies, 152 on 16), under
+- Pin `909deff2c5` with a test: a record `index::record` built and the same record encoded
+  and decoded by `disk_index` hold the same live bytes after `SymbolIndex::compact`. Place
+  it beside the `disk_index` round-trip tests in `crates/nvs-lsp`.
+- Not a check since the user's call 6: mimalloc keeps 62 to 66 MB resident at a development
+  server's rest for a live heap of 3.7 MB on Linux. To make that smaller, find which
+  long-lived blocks pin those pages, for example with `MIMALLOC_SHOW_STATS=1` at exit.
+- Name the language server's first-rest step (808 bytes on 3 copies, 152 on 16, 2878 on a
+  warm start of 3 copies after `909deff2c5`), under
   `rest-lsp`'s bound. Method: `bun nv lsp-start --copies 3 --walk 100 --rest --bursts 3
   --blocks 376,280,552`, then net `blocks-0.txt` against `blocks-1.txt` under
   `.agent-tmp/lsp-start/blocks/` by size and stack. Suspect the first file opened, an index
