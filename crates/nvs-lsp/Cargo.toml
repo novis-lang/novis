@@ -17,7 +17,8 @@ doctest = false
 
 [features]
 # The live-block table `nvs-runtime`'s `src/blocks.rs` keeps. Under it,
-# `tests/lsp_zero_growth.rs` writes a dump at each rest to `NVS_BLOCKS_DIR`.
+# `tests/lsp_zero_growth.rs` writes a dump at each rest to `NVS_BLOCKS_DIR`, and the
+# server writes one at each long idle (`server.rs`, `dump_blocks`).
 blocks = ["nvs-runtime/blocks"]
 
 [dependencies]

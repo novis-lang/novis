@@ -513,6 +513,7 @@ pub fn serve_with(
                                     nvs_runtime::long_idle::free_caches();
                                     nvs_runtime::budget::return_freed_memory();
                                     rest = Rest::LongIdle;
+                                    dump_blocks();
                                     if let Some(counting) = counting.as_mut() {
                                         counting.long_idle(connection, &index)?;
                                     }
@@ -1592,6 +1593,22 @@ const SHORT_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 /// before. **Cost:** one more wake per quiet period, and the next analysis
 /// parses and checks each file it reads again.
 const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live
+/// block to the next `blocks-<n>.txt` there, from 0, at each long idle and
+/// before its rest line. `bun nv lsp-start --blocks` diffs two of them, to name
+/// the owner of a step between two rests. Otherwise nothing.
+fn dump_blocks() {
+    #[cfg(feature = "blocks")]
+    if let Some(dir) = std::env::var_os("NVS_BLOCKS_DIR") {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::path::PathBuf::from(dir).join(format!("blocks-{n}.txt"));
+        if let Err(error) = nvs_runtime::blocks::dump(&path) {
+            eprintln!("nvs lsp: no block dump at {}: {error}", path.display());
+        }
+    }
+}
 
 /// The notification that moves the server's idle clock forward by
 /// `{"seconds": N}`, so a test or a probe reaches an idle time without

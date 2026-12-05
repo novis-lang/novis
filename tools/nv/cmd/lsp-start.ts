@@ -15,6 +15,8 @@
 //                                              after each burst
 //     ... --rest --bursts <b> --max-trend <MB> exit 1 when the median late rest is that far above the
 //                                              median early one
+//     ... --rest --blocks <sizes>              dump every live block at each rest and print what each
+//                                              rest added
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -115,6 +117,14 @@
 // what a process frees at each idle. `--max-trend <MB>` exits 1 when the median private bytes of the last
 // three rests are more than <MB> above the median of the first three (`restTrend`). That is the trend of the resting memory: a burst runs hundreds of
 // requests, so a kilobyte kept per request shows as megabytes after ten bursts.
+//
+// `--blocks <sizes>` finds the blocks behind a step of the resting live heap. It needs `--rest` and
+// builds the binary with `nvs-cli`'s `blocks` feature, which keeps a table of every live block
+// (`crates/nvs-runtime/src/blocks.rs`). The server writes a dump at each long idle (`dump_blocks` in
+// `nvs_lsp::server`), and each rest prints, per block size, the blocks it has that the rest before did
+// not and the ones it lost (`lib/blocks.ts`). A block of a size in <sizes> also keeps its backtrace, and
+// `0` traces none. The dumps are under `.agent-tmp/lsp-start/blocks/`. The feature build replaces
+// `target/release/nvs`, so `bun nv relink --build` puts the default build back.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -122,12 +132,14 @@ import { pathToFileURL } from "node:url";
 import { writeCopies } from "./serve-mem.ts";
 import { folderBytes, privateBytes, restTrend } from "../lib/memory.ts";
 import { ROOT, rel } from "../lib/paths.ts";
-import { releaseCli } from "../lib/relink.ts";
+import { blockLines } from "../lib/blocks.ts";
+import { linked, RELEASE_ARGV, releaseCli } from "../lib/relink.ts";
 import { run as runProc } from "../lib/proc.ts";
+import { cargoLines } from "../lib/progress.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--max-trend <MB>] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--max-trend <MB>] [--blocks <sizes>] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -135,6 +147,8 @@ type Kind = (typeof KINDS)[number];
 
 const DATA = join(ROOT, ".agent-tmp", "lsp-start", "data");
 const TREE = join(ROOT, ".agent-tmp", "lsp-start", "tree");
+/** Where the server writes its block dumps under `--blocks`. */
+const BLOCKS = join(ROOT, ".agent-tmp", "lsp-start", "blocks");
 /** Longer than a cold index of this repository takes on a slow runner. */
 const TIMEOUT_MS = 20 * 60 * 1000;
 /** Added to the cap per walk, edit or close. A walk takes about 6 s on `--copies 16`, and the WSL run's cap is 2 h. */
@@ -161,6 +175,8 @@ interface Args {
   /** The most the last rest's private bytes may be above the first rest's, in MB. */
   maxTrend: number;
   exe: string | null;
+  /** With `--blocks`, the sizes whose blocks keep a backtrace, comma-separated; "" without it. */
+  blocks: string;
 }
 
 function count(flag: string, value: string | undefined): number | string {
@@ -187,6 +203,7 @@ function parse(args: string[]): Args | string {
   let maxRise = NaN;
   let maxTrend = NaN;
   let exe: string | null = null;
+  let blocks = "";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--cold") cold = true;
@@ -200,6 +217,10 @@ function parse(args: string[]): Args | string {
       const next = args[++i];
       if (next === undefined) return "--exe needs a file";
       exe = resolve(next);
+    } else if (arg === "--blocks") {
+      const next = args[++i];
+      if (next === undefined || !/^\d+(,\d+)*$/.test(next)) return "--blocks needs sizes in bytes, such as 96,544 or 0";
+      blocks = next;
     }
     else if (arg === "--open") {
       const next = args[++i];
@@ -243,6 +264,8 @@ function parse(args: string[]): Args | string {
     return "--warm, --max-growth and --max-rise need --walk, or --edits without --burst";
   }
   if ((bursts > 1 || rest) && walk === 0) return "--bursts and --rest need --walk";
+  if (blocks !== "" && !rest) return "--blocks needs --rest";
+  if (blocks !== "" && exe !== null) return "--blocks builds its own binary, so it takes no --exe";
   if (!Number.isNaN(maxTrend) && (!rest || bursts < 2)) return "--max-trend needs --rest and --bursts 2 or more";
   const steps = walk > 0 ? walk * bursts : edits;
   if (warm >= steps && warm > 0) return `--warm must be below ${walk > 0 ? "every walk" : "--edits"}`;
@@ -264,6 +287,7 @@ function parse(args: string[]): Args | string {
     maxRise,
     maxTrend,
     exe,
+    blocks,
   };
 }
 
@@ -327,6 +351,21 @@ export async function run(args: string[]): Promise<number> {
   // The tree and the index file stay in the copy, so a warm start follows a `--cold` run there too.
   if (onLinux !== null) return await runOnLinux("lsp-start", onLinux, ["/.agent-tmp/lsp-start/"]);
   const exe = parsed.exe ?? releaseCli();
+  if (parsed.blocks !== "") {
+    // The live-block table is in no default build.
+    const build = [...RELEASE_ARGV, "--features", "blocks"];
+    const r = await linked(exe, () => runProc(build, { timeoutMs: 60 * 60 * 1000, onLine: cargoLines("nv lsp-start") }), (r) => r.stderr);
+    if (r.code !== 0) {
+      const tail = r.stderr.trimEnd().split("\n").slice(-15).join("\n");
+      console.error(`nv lsp-start: \`${build.join(" ")}\` failed (exit ${r.code}):\n${tail}`);
+      return 1;
+    }
+    // The server reads both when it starts, and its first dump starts the backtraces.
+    rmSync(BLOCKS, { recursive: true, force: true });
+    mkdirSync(BLOCKS, { recursive: true });
+    process.env.NVS_BLOCKS_DIR = BLOCKS;
+    process.env.NVS_BLOCKS_TRACE = parsed.blocks;
+  }
   if (!existsSync(exe)) {
     const fix = parsed.exe === null ? "; run `bun nv relink --build` first" : "";
     console.error(`nv lsp-start: ${rel(exe)} does not exist${fix}`);
@@ -665,6 +704,12 @@ async function measure(exe: string, args: Args): Promise<number> {
       `${String(burst).padStart(5)}${fixed(priv).padStart(16)}${signed(priv - first.priv).padStart(15)}` +
         `${fixed(live).padStart(10)}${(Number.isNaN(live) ? "?" : String(live - first.live)).padStart(26)}`,
     );
+    // The server wrote dump `burst - 1` at this long idle, before its rest line.
+    if (args.blocks !== "" && burst > 1) {
+      const dump = (n: number) => join(BLOCKS, `blocks-${n}.txt`);
+      if (existsSync(dump(burst - 1))) for (const line of blockLines(dump(burst - 2), dump(burst - 1))) console.log(line);
+      else console.log(`       blocks: no dump at ${rel(dump(burst - 1))}`);
+    }
   };
   /** The trend of the resting memory from the first burst to the last, which `--max-trend` bounds. */
   const trend = () => {

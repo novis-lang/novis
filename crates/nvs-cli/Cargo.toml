@@ -31,8 +31,9 @@ path = "src/main.rs"
 [features]
 default = ["exporter"]
 exporter = ["nvs-server/exporter"]
-# The live-block table `bun nv serve-mem --blocks` reads: `nvs-runtime`'s `src/blocks.rs`.
-blocks = ["nvs-runtime/blocks"]
+# The live-block table `bun nv serve-mem --blocks` and `bun nv lsp-start --blocks` read:
+# `nvs-runtime`'s `src/blocks.rs`.
+blocks = ["nvs-runtime/blocks", "nvs-lsp/blocks"]
 
 [dependencies]
 # `rule:config/include-takes-a-path-or-a-dir`'s tree and `rule:config/the-config-is-an-immutable-snapshot`: `nvs run` is the first caller
