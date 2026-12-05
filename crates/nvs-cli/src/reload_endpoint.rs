@@ -330,7 +330,9 @@ fn others_ended(server: &Server) {
                 .answering
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            let found = answering.iter().position(|thread| thread.thread().id() != me);
+            let found = answering
+                .iter()
+                .position(|thread| thread.thread().id() != me);
             found.map(|at| answering.swap_remove(at))
         };
         let Some(other) = other else {
