@@ -6048,7 +6048,7 @@
   },
   "/reference/core/http-client/delete/": {
     "feature": "Core\\Http\\Client::delete",
-    "hash": "3a0e3fa881990708",
+    "hash": "493473a1bc0953e0",
     "questions": [
       "How do I send a DELETE request?",
       "Remove a record through a REST API",
@@ -6058,7 +6058,7 @@
   },
   "/reference/core/http-client/get/": {
     "feature": "Core\\Http\\Client::get",
-    "hash": "179a781c7e05cf84",
+    "hash": "0a6c1fad4453c05a",
     "questions": [
       "How do I fetch a URL?",
       "Download data from an API",
@@ -6070,7 +6070,7 @@
   },
   "/reference/core/http-client/head/": {
     "feature": "Core\\Http\\Client::head",
-    "hash": "34e22e6ceeacc308",
+    "hash": "660e19184cad205c",
     "questions": [
       "Check if a URL exists without downloading it",
       "How do I get the size of a remote file?",
@@ -6081,7 +6081,7 @@
   },
   "/reference/core/http-client/opensocket/": {
     "feature": "Core\\Http\\Client::openSocket",
-    "hash": "62a3cb90c8a7d17f",
+    "hash": "e2d8f224a74f08f5",
     "questions": [
       "How do I connect to a WebSocket server?",
       "Receive live messages from another server",
@@ -6092,7 +6092,7 @@
   },
   "/reference/core/http-client/openstream/": {
     "feature": "Core\\Http\\Client::openStream",
-    "hash": "c5957edf2fb50063",
+    "hash": "de9a85fbd0909d9e",
     "questions": [
       "Read a large response while it is still downloading",
       "How do I receive server-sent events?",
@@ -6103,7 +6103,7 @@
   },
   "/reference/core/http-client/patch/": {
     "feature": "Core\\Http\\Client::patch",
-    "hash": "657b07b725f60721",
+    "hash": "c0dd6a1bee25dbe8",
     "questions": [
       "How do I update only some fields of a record?",
       "Send a PATCH request with JSON",
@@ -6113,7 +6113,7 @@
   },
   "/reference/core/http-client/post/": {
     "feature": "Core\\Http\\Client::post",
-    "hash": "62f0aa1302f58a31",
+    "hash": "b6d7fe40e4d260ad",
     "questions": [
       "How do I send JSON to an API?",
       "Submit form data to another server",
@@ -6125,7 +6125,7 @@
   },
   "/reference/core/http-client/put/": {
     "feature": "Core\\Http\\Client::put",
-    "hash": "37d416f96ba7c645",
+    "hash": "c4a62bf7ee774dd5",
     "questions": [
       "How do I replace a whole record with an API call?",
       "Send a PUT request",
@@ -6135,7 +6135,7 @@
   },
   "/reference/core/http-client/request/": {
     "feature": "Core\\Http\\Client::request",
-    "hash": "bf6cd2f834219599",
+    "hash": "b1c65d789e0af18b",
     "questions": [
       "Send a request with a method chosen at runtime",
       "How do I send an OPTIONS request?",
@@ -8811,14 +8811,15 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "d6730b162001fdb3",
+    "hash": "420fceba5cec9c7e",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
       "Add hidden copy recipients to an email",
       "Change the sender name shown in the inbox for one email",
       "Make my reply show in the same conversation as the first email",
-      "Get the message id of an email to match its replies later"
+      "Get the message id of an email to match its replies later",
+      "Send a copy to an address a user typed into a form"
     ]
   },
   "/reference/core/mail-address/": {
@@ -12680,7 +12681,7 @@
   },
   "/reference/core/process/run/": {
     "feature": "Core\\Process::run",
-    "hash": "07697d95991f1510",
+    "hash": "ce54e8611c47e5e5",
     "questions": [
       "How do I run another program and read its output?",
       "Run a command and wait until it finishes",
@@ -12692,7 +12693,7 @@
   },
   "/reference/core/process/spawn/": {
     "feature": "Core\\Process::spawn",
-    "hash": "934d46b498389f66",
+    "hash": "44430e45e0114959",
     "questions": [
       "How do I start a program in the background and keep going?",
       "Read a program's output while it is still running",

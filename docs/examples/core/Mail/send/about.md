@@ -10,19 +10,15 @@ plain-text version made from it. Text from outside the program, such as a form f
 Options add `cc`, `bcc`, `replyTo`, `attachments` and more.
 
 A `tainted` address compiles in `to`, `cc`, `bcc` and `replyTo`. `send` checks every address.
-An address with a line break, a space or a second `@` throws a `RuntimeError`. A line break in the
-subject or a name cannot add a header line. A server that cannot be reached throws an
-`IOError`. See [TLS connections](/guides/how-to-use/tls-connections/) for TLS errors.
+An address with a line break, a space or a second `@` throws a `RuntimeError`. A server that
+cannot be reached throws an `IOError`.
 
-Save the Message-ID. A reply contains it in its `In-Reply-To` header. So you can find the message
-that a reply answers.
+A reply has the Message-ID in its `In-Reply-To` header. Save the ID to match replies to messages.
 
 ## Styling a mail
 
 The CSS of a `<style>` element is copied into the `style` attribute of each element it matches.
 `Core\Mail::preview` shows the result.
-
-Under `nvs test`, nothing is sent, and `Core\Test::sentMail` returns each message.
 
 ## Sending from a queued job
 

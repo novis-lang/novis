@@ -2370,8 +2370,8 @@ macro_rules! connection_params {
         name: "connectTo",
         desc: "The IP address to connect to. The URL's host is not looked up, but the \
                certificate is still checked against that host. The host must be in the \
-               `net.connect_to` grant. The deployment's address policy checks this address like \
-               a looked-up one. With a `Core\\Http\\Target` as the URL, this option throws an \
+               `net.connect_to` grant. A private or loopback address must also be listed in \
+               `net.internal`, as for a looked-up address. With a `Core\\Http\\Target` as the URL, this option throws an \
                error, because the target already has its approved addresses.",
         shape: &[],
     },
@@ -2390,8 +2390,8 @@ macro_rules! request_params {
     ParamDoc {
         name: "followRedirects",
         desc: "How many redirects to follow. If it is not given, the runtime's `[http.client] \
-               max_redirects` is used, and its default is `0`. Each redirect is checked against \
-               the outbound policy again, and its address is approved again.",
+               max_redirects` is used, and its default is `0`. Each redirect is checked again, in \
+               the same way as `$url`.",
         shape: &[],
     },
     ParamDoc {
@@ -2403,16 +2403,17 @@ macro_rules! request_params {
     },
     ParamDoc {
         name: "retryBackoff",
-        desc: "The base delay between retries. The delay doubles after each retry. Each wait is \
-               a random time up to that delay, which is called full jitter. If it is not given, \
-               it is `100ms`.",
+        desc: "The base delay between retries. If it is not given, it is `100ms`. The delay \
+               doubles after each retry: `100ms`, then `200ms`, then `400ms`. Each wait is a \
+               random time between zero and the current delay. This spreads out the retries of \
+               many clients.",
         shape: &[],
     },
     ParamDoc {
         name: "retryIdempotencyKey",
         desc: "Sent as the `Idempotency-Key` header, with the same value on every attempt. It is \
-               required for `post` and `patch` when `retryAttempts` is given. Every other method \
-               also accepts it.",
+               required for `post` and `patch` when `retryAttempts` is given. You may also give \
+               it to `get`, `put`, `delete`, `head` and `request`.",
         shape: &[],
     },
     ParamDoc {
@@ -2431,14 +2432,14 @@ macro_rules! request_params {
         name: "body",
         desc: "The bytes to send exactly as given, with the media type in `contentType`. Only \
                one of `json`, `form`, `body` and `multipart` may be given. A call that gives \
-               two of them does not compile. A call to `get` or `head` that gives one of them \
-               does not compile either.",
+               two of them does not compile. `get` and `head` list these options too, but they \
+               send no body. A call to `get` or `head` that gives one of them does not compile.",
         shape: &[],
     },
     ParamDoc {
         name: "contentType",
-        desc: "The media type of `body`. It has no effect without `body`, so giving it alone is \
-               a compile error.",
+        desc: "The media type of `body`. It has no effect without `body`. A call that gives it \
+               without `body` does not compile.",
         shape: &[],
     },
     ParamDoc {
@@ -2451,8 +2452,8 @@ macro_rules! request_params {
         name: "redirectToHttp",
         desc: "If it is `true`, a redirect from `https` to plain `http` may be followed. The \
                redirect's host must also be in the `net.downgrade` grant. If it is not given, \
-               such a redirect throws an error. So a server cannot turn off a call's TLS with \
-               one `Location` header. This option does not affect a plain `http` URL that you \
+               such a redirect throws an error. A server cannot turn off a call's TLS with one \
+               `Location` header. This option does not affect a plain `http` URL that you \
                request directly.",
         shape: &[],
     },
@@ -2489,8 +2490,10 @@ const URL_PARAM: ParamDoc = ParamDoc {
     name: "url",
     desc: "Where the request goes. It is a URL that the program wrote, or a `Core\\Http\\Target` \
            from `Core\\Http::allowUrl`. A `tainted` URL comes from outside the program, such \
-           as from a request. It is not allowed here. Check it with `Core\\Http::allowUrl` \
-           first.",
+           as from a request. A call with a `tainted` URL does not compile. Check the URL with \
+           `Core\\Http::allowUrl` first. The settings this page names, such as `[http.client]`, \
+           `[tls.client]`, `capabilities.tls` and `net.connect`, are in `nvs.toml`. A grant is \
+           a list there of the hosts that may use a feature.",
     shape: &[],
 };
 
@@ -2519,7 +2522,10 @@ const SOCKET_URL_PARAM: ParamDoc = ParamDoc {
     desc: "The server to open the socket to. It is a `ws` or `wss` URL that the program wrote, \
            or a `Core\\Http\\Target` from `Core\\Http::allowUrl`. An `http` or `https` URL is not \
            allowed here. A `tainted` URL comes from outside the program, such as from a \
-           request. Check it with `Core\\Http::allowUrl` first.",
+           request. A call with a `tainted` URL does not compile. Check the URL with \
+           `Core\\Http::allowUrl` first. The settings this page names, such as \
+           `[http.client]`, `capabilities.tls` and `net.connect`, are in `nvs.toml`. A grant \
+           is a list there of the hosts that may use a feature.",
     shape: &[],
 };
 
@@ -2623,8 +2629,8 @@ const METHOD_PARAM: ParamDoc = ParamDoc {
 /// [`REQUEST_RET`] and [`HEAD_RET`]. A macro, so `concat!` can join it.
 macro_rules! request_ret_tail {
     () => {
-        " A `404` or a `500` is a normal reply and is returned here. Only a request that gets no \
-         reply at all throws an error. An `https` URL is fetched over TLS. The certificate is \
+        " A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only \
+         a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is \
          checked against the certificate authorities in `[tls.client] roots`."
     };
 }
@@ -2648,16 +2654,18 @@ macro_rules! request_errors {
     ErrorDoc {
         error: "RuntimeError",
         desc: concat!(
-            "The URL is not allowed. It is not a URL, its scheme is not `http` or `https`, or \
-             it has no host. Or `net.connect` does not grant the host. Or the host resolves to \
-             a loopback, private, link-local or unspecified address that `net.internal` does \
-             not list. An option is out of range. A `deadline`, `connectTimeout` or \
-             `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. A header \
-             name or value contains a control byte, which would end the line early. An `https` \
-             server sent a certificate that does not verify against `[tls.client] roots`, or \
-             against `tlsCa` when it is given. Or the certificate is not valid for that name. \
-             For these two cases, the message says which setting fixes it. Or the reply is not \
-             HTTP, or it is larger than the limit for one request.",
+            "This error has several causes, one in each sentence below. The URL is not a URL, \
+             its scheme is not `http` or `https`, or it has no host. `net.connect` does not \
+             list the host. `net.connect` is the list of hosts a program may call. The host \
+             resolves to a loopback, private, link-local or unspecified address, and \
+             `net.internal` does not list it. `net.internal` is the list of private addresses \
+             a program may call. A `deadline`, `connectTimeout` or `retryBackoff` is not a \
+             positive duration. `retryAttempts` is zero. A header name or value contains a \
+             control byte, which would end the line early. An `https` server sent a \
+             certificate that does not verify against `[tls.client] roots`, or against `tlsCa` \
+             when it is given. The certificate is not valid for the host name. For these two \
+             certificate errors, the message says which setting fixes it. The reply is not \
+             HTTP. The reply is larger than the limit for one request.",
             $($runtime)*
         ),
     },
@@ -2667,8 +2675,9 @@ macro_rules! request_errors {
     },
     ErrorDoc {
         error: "IOError",
-        desc: "The last attempt could not connect to the approved address. Or the connection \
-               failed while the request was sent or the reply was read.",
+        desc: "The last attempt could not connect to any address of the host that passed \
+               these checks. Or the connection failed while the request was sent or the reply \
+               was read.",
     },
     ] };
 }
@@ -2712,7 +2721,7 @@ const STREAM_ERRORS: &[ErrorDoc] = request_errors!(
 /// `Core\Http\Client::get`'s reference card — `rule:core-api/reference-card`.
 const GET_DOC: MethodDoc = MethodDoc {
     short: "Sends a `GET` request to `$url`, with a time limit. It connects only to an address \
-            that the outbound policy approved.",
+            that `net.connect` and `net.internal` allow.",
     params: REQUEST_PARAMS,
     ret: REQUEST_RET,
     errors: REQUEST_ERRORS,
@@ -2794,18 +2803,29 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
           `send()` and `sendBytes()` send the two kinds of message, and `close()` ends the \
           conversation. The socket belongs to the task that opened it. It is closed with code \
           `1001` when that task ends, so it never lives longer than its request, command or job.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "The URL is not allowed. It is not a URL, its scheme is not `ws` or `wss`, or it \
+    errors: &[
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The URL is not allowed. It is not a URL, its scheme is not `ws` or `wss`, or it \
                has no host. This method does not accept `http` or `https`, and the other methods \
-               do not accept `ws` or `wss`. Or `net.connect` does not grant the host, or the host \
-               resolves to an address the deployment's policy denies. An option is out of range. \
-               A `deadline`, `connectTimeout`, `idle`, `maxDuration`, `sendTimeout` or `ping` is \
+               do not accept `ws` or `wss`. Or `net.connect` does not list the host. Or the host \
+               resolves to a private or loopback address that `net.internal` does not list. A \
+               `deadline`, `connectTimeout`, `idle`, `maxDuration`, `sendTimeout` or `ping` is \
                not a positive duration. Or a `protocols` entry is not one word. Or the server did \
                not open a socket. It sent a redirect, which is never followed, and the message \
                names its `Location`. Or it sent a status other than `101`. Or it chose a \
                subprotocol that `protocols` did not offer.",
-    }],
+        },
+        ErrorDoc {
+            error: "TimeoutError",
+            desc: "The `deadline` passed before the server's `101` reply arrived.",
+        },
+        ErrorDoc {
+            error: "IOError",
+            desc: "The program could not connect to the server. Or the connection failed during the \
+               opening handshake.",
+        },
+    ],
 };
 
 /// One of `rule:http-server/no-spelling-for-an-unbounded-wait`'s time bounds,

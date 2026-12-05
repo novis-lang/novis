@@ -257,7 +257,7 @@ const WORKING_DIRECTORY_DOC: ParamDoc = ParamDoc {
     name: "workingDirectory",
     desc: "The folder the program starts in, as an absolute path. A relative path must be \
            written directly in the code, and is joined to the folder of this file. Without \
-           it, the program starts in the same folder as this program.",
+           it, the program starts in the folder that your Novis program runs in.",
     shape: &[],
 };
 
@@ -267,9 +267,10 @@ const ENV_DOC: ParamDoc = ParamDoc {
     desc: "The environment variables of the program, as name => value. This replaces all of \
            them, so a variable that is not in the array is not set. Without it, the program \
            gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, \
-           `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `secret` value is a value the \
-           program must keep hidden, such as a password. Call `Core\\Secret::reveal` on it \
-           first.",
+           `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value comes from \
+           outside the program, such as from a request. It does not compile here. A `secret` \
+           value is a value the program must keep hidden, such as a password. It does not \
+           compile here either. Call `Core\\Secret::reveal` on it first.",
     shape: &[],
 };
 
@@ -285,7 +286,8 @@ const RUN_TIMEOUT_DOC: ParamDoc = ParamDoc {
 const SPAWN_TIMEOUT_DOC: ParamDoc = ParamDoc {
     name: "timeout",
     desc: "The longest time the program may run, counted from the start. When it passes, the \
-           program is stopped, and the next call on the handle throws a `TimeoutError`.",
+           program is stopped. The next call on the handle, such as `wait`, then throws a \
+           `TimeoutError`. `spawn` itself does not throw it.",
     shape: &[],
 };
 
@@ -301,14 +303,13 @@ const CARD: ClassDoc = ClassDoc {
 const RUN_DOC: MethodDoc = MethodDoc {
     short: "Runs the program at `$path` with the arguments in `$argv`, and waits until it ends. \
             The program is started directly, never through a shell, so nothing needs escaping. \
-            Needs the `process.exec` capability for the program.",
+            On a server, `process.exec` in `nvs.toml` must list the program or its folder.",
     params: &[
         ParamDoc {
             name: "path",
-            desc: "The program to start, as an absolute path. A relative path must be a string \
-                   written directly in the code. It is joined to the folder of the file that \
-                   contains it. `PATH` is \
-                   not searched, so `ls` means a file named `ls` in that folder.",
+            desc: "The program to start. A name with no folder in it, such as `git`, is looked \
+                   up in the folders of `PATH`. Any other relative path must be a string written \
+                   directly in the code. It is joined to the folder of the file that contains it.",
             shape: &[],
         },
         ParamDoc {
@@ -322,8 +323,8 @@ const RUN_DOC: MethodDoc = MethodDoc {
         RUN_TIMEOUT_DOC,
     ],
     ret: "A `Core\\Process\\Result` with the exit code and everything the program wrote to its \
-          output and to its error output. The program cannot write to this program's own \
-          output, so the two never mix.",
+          output and to its error output. The program you start does not write to the output of \
+          your Novis program, so the two outputs never mix.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -352,14 +353,14 @@ const RUN_DOC: MethodDoc = MethodDoc {
 const SPAWN_DOC: MethodDoc = MethodDoc {
     short: "Starts the program at `$path` with the arguments in `$argv`, and returns at once while \
             the program runs. The handle it returns reads the program's output and writes to its \
-            input. The program is started directly, never through a shell. Needs the \
-            `process.exec` capability for the program.",
+            input. The program is started directly, never through a shell. On a server, \
+            `process.exec` in `nvs.toml` must list the program or its folder.",
     params: &[
         ParamDoc {
             name: "path",
-            desc: "The program to start, as an absolute path. A relative path must be a string \
-                   written directly in the code. It is joined to the folder of the file that \
-                   contains it. `PATH` is not searched.",
+            desc: "The program to start. A name with no folder in it, such as `git`, is looked \
+                   up in the folders of `PATH`. Any other relative path must be a string written \
+                   directly in the code. It is joined to the folder of the file that contains it.",
             shape: &[],
         },
         ParamDoc {

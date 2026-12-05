@@ -1806,9 +1806,16 @@ has a cell for it, and the refusing default still covers everything nobody class
 An **`array<…>` parameter** carries its element's mark where that mark admits a tainted scalar —
 contagious, laundered or neutral — so `Core\Mail::send`'s `array<string|Core\Mail\Address>` takes a
 tainted address because its text arm is neutral. An element whose entries must stay untainted is
-written a sink, as `Core\Process::run`'s words are, and the array then carries no mark. A mark
-inside an **options bag** is not read at all: an option's value is checked against its declared type
-alone.
+written a sink, as `Core\Process::run`'s words are, and the array then carries no mark.
+
+An **option** of a trailing options bag carries the mark its row declares, and is checked by it
+exactly as a positional parameter is. `Core\Mail::send`'s `cc`, `bcc` and `replyTo` are neutral, so
+each takes a tainted address. A contagious option, such as `Core\Str::wrap`'s `breakWith`, admits a
+tainted value only where the result can carry it, and then the result is tainted. An option whose
+value must stay untainted is written a sink and refuses, as `Core\Http`'s `connectTo`, `headers` and
+`tlsCa` and `Core\Process`'s `env` do. A field of a required **shape parameter**, such as
+`Core\Db::open`'s settings, is still checked against its declared type alone: its mark only names the
+fix in the diagnostic (`tests/conformance/core/an-option-carries-the-mark-its-row-declares.nvst`).
 
 A mark that admits `tainted` admits a union carrying it, arm by arm, and the contagion is read back
 out with at least that reach. `Core\Env::get` returns `?tainted string`, so `$name ?? "default"` is a

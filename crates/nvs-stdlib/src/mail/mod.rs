@@ -543,13 +543,12 @@ const SEND_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "body",
-            desc: "The message. In a `Core\\Html\\Markup` body, each CSS rule of a `<style>` \
+            desc: "The message. A `string` is sent as plain text. A `Core\\Html\\Markup` is sent \
+                   as HTML, together with a plain-text version made from it. A `tainted` \
+                   string, such as text from the request, is always sent as plain text. It \
+                   cannot add HTML to a message. In an HTML body, each CSS rule of a `<style>` \
                    element is copied into the `style` attribute of each element it matches. \
-                   Most mail programs ignore a `<style>` element. A `string` is sent as \
-                   plain text. A `Core\\Html\\Markup` is sent as HTML, together with a \
-                   plain-text version made from it. A `tainted` string, such as text from the \
-                   request, is always sent as plain text. So it cannot add HTML to a message. `preview` returns the \
-                   result without sending it.",
+                   This is done because most mail programs ignore a `<style>` element.",
             shape: &[],
         },
         ParamDoc {
@@ -627,8 +626,9 @@ const SEND_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "The message id, such as `3f2a…@example.com`, without angle brackets. The call returns \
-          when the mail server has accepted the message, or when a `capture = true` block or \
-          `nvs test` has kept it. Store the id to match a reply or a bounce to the message, or to \
+          when the mail server has accepted the message. A `[mail.<name>]` block with \
+          `capture = true` keeps each message and sends nothing, as `nvs test` does. Then the \
+          call returns at once. Store the id to match a reply or a bounce to the message, or to \
           pass it to `inReplyTo` later.",
     errors: &[
         ErrorDoc {
@@ -643,8 +643,8 @@ const SEND_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "The body or its attachments are wrong, and nothing is sent. `text` is given \
-                   with a `string` body. The HTML uses a `cid:` URL that no inline attachment \
-                   has. A `cid:` URL points at an image inside the same mail. An inline \
+                   with a `string` body. A `cid:` URL points at an image inside the same mail. \
+                   The HTML uses a `cid:` URL that no inline attachment has. An inline \
                    attachment is not used in the HTML. The HTML has a \
                    `<link rel=\"stylesheet\">`. A mail cannot load a stylesheet, so put the CSS \
                    in a `<style>` element. An attachment of a received message has no file \

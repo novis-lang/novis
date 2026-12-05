@@ -1173,31 +1173,31 @@
     "Core\\Http::methodName": "f81a84dd36fcc295"
   },
   "docs/examples/core/Http-Client/delete/about.md": {
-    "Core\\Http\\Client::delete": "bc1abff6075ace7b"
+    "Core\\Http\\Client::delete": "84f0f7ea6c18b45f"
   },
   "docs/examples/core/Http-Client/get/about.md": {
-    "Core\\Http\\Client::get": "f6177c752a3c5a07"
+    "Core\\Http\\Client::get": "8b3a9788ab8f56ae"
   },
   "docs/examples/core/Http-Client/head/about.md": {
-    "Core\\Http\\Client::head": "34d31f14418c123c"
+    "Core\\Http\\Client::head": "6a3dbb54e926da8f"
   },
   "docs/examples/core/Http-Client/openSocket/about.md": {
-    "Core\\Http\\Client::openSocket": "a5fef7ae5ce0ed8e"
+    "Core\\Http\\Client::openSocket": "e62d327fea74a6a8"
   },
   "docs/examples/core/Http-Client/openStream/about.md": {
-    "Core\\Http\\Client::openStream": "a49746371925ec4d"
+    "Core\\Http\\Client::openStream": "2d6d9ff60a1570c0"
   },
   "docs/examples/core/Http-Client/patch/about.md": {
-    "Core\\Http\\Client::patch": "88b273e7eb75ac5d"
+    "Core\\Http\\Client::patch": "5fdc42fe2a6fa888"
   },
   "docs/examples/core/Http-Client/post/about.md": {
-    "Core\\Http\\Client::post": "7222d53f4866faf5"
+    "Core\\Http\\Client::post": "fe1686248803835f"
   },
   "docs/examples/core/Http-Client/put/about.md": {
-    "Core\\Http\\Client::put": "35aaf9ef6860ae60"
+    "Core\\Http\\Client::put": "80a01a8bb9733e2f"
   },
   "docs/examples/core/Http-Client/request/about.md": {
-    "Core\\Http\\Client::request": "66e001646b7ad5d0"
+    "Core\\Http\\Client::request": "e33ffbf4729841b7"
   },
   "docs/examples/core/Http-Event/data/about.md": {
     "Core\\Http\\Event::data": "ce64f29c6e94e6bf"
@@ -1839,7 +1839,7 @@
     "Core\\Mail::preview": "34ec930d664e7332"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "bafd4c07c9bdd368"
+    "Core\\Mail::send": "4e45d3b17411fc62"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -2328,10 +2328,10 @@
     "Core\\Path::withExtension": "a9283beb03bc06bc"
   },
   "docs/examples/core/Process/run/about.md": {
-    "Core\\Process::run": "9afb101c73aecb20"
+    "Core\\Process::run": "f969cb3aa97ef002"
   },
   "docs/examples/core/Process/spawn/about.md": {
-    "Core\\Process::spawn": "cbaccaae7f664284"
+    "Core\\Process::spawn": "1295b4f1bbe31c60"
   },
   "docs/examples/core/Process-Handle/kill/about.md": {
     "Core\\Process\\Handle::kill": "62a17bf052b5dedc"
@@ -5391,7 +5391,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "8872bea943ecf61f",
+    "Core\\Mail::send": "9bbcb04887ff53d2",
     "Core\\Mail\\Address::of": "fddfdb42321ebbc0",
     "Core\\Mail\\Attachment::fromBytes": "e66e04c2e9b3562d",
     "Core\\Mail\\Attachment::fromFile": "6d36b14e34ba1d3b",
@@ -7169,7 +7169,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "fd87fcd8b61559f5"
+    "Core\\Mail::send": "ef2c06060dd0a5e9"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"

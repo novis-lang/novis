@@ -14943,11 +14943,11 @@
           ],
           "returnType": "Core\\Http\\Response",
           "doc": {
-            "shortHtml": "Sends a <code>GET</code> request to <code>$url</code>, with a time limit. It connects only to an address that the outbound policy approved.",
+            "shortHtml": "Sends a <code>GET</code> request to <code>$url</code>, with a time limit. It connects only to an address that <code>net.connect</code> and <code>net.internal</code> allow.",
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -14963,7 +14963,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -14971,11 +14971,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -14987,11 +14987,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -15023,18 +15023,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request."
               },
               {
                 "error": "TimeoutError",
@@ -15042,7 +15042,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -15155,7 +15155,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -15171,7 +15171,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -15179,11 +15179,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -15195,11 +15195,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -15231,18 +15231,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request."
               },
               {
                 "error": "TimeoutError",
@@ -15250,7 +15250,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -15363,7 +15363,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -15379,7 +15379,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -15387,11 +15387,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -15403,11 +15403,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -15439,18 +15439,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request."
               },
               {
                 "error": "TimeoutError",
@@ -15458,7 +15458,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -15571,7 +15571,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -15587,7 +15587,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -15595,11 +15595,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -15611,11 +15611,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -15647,18 +15647,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request."
               },
               {
                 "error": "TimeoutError",
@@ -15666,7 +15666,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -15779,7 +15779,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -15795,7 +15795,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -15803,11 +15803,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -15819,11 +15819,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -15855,18 +15855,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request."
               },
               {
                 "error": "TimeoutError",
@@ -15874,7 +15874,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -15987,7 +15987,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -16003,7 +16003,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -16011,11 +16011,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -16027,11 +16027,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -16063,18 +16063,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request."
               },
               {
                 "error": "TimeoutError",
@@ -16082,7 +16082,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -16207,7 +16207,7 @@
               },
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -16223,7 +16223,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -16231,11 +16231,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -16247,11 +16247,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -16283,18 +16283,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error."
               },
               {
                 "error": "TimeoutError",
@@ -16302,7 +16302,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -16435,7 +16435,7 @@
               },
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. It is not allowed here. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -16451,7 +16451,7 @@
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked against the outbound policy again, and its address is approved again."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
               },
               {
                 "name": "retryAttempts",
@@ -16459,11 +16459,11 @@
               },
               {
                 "name": "retryBackoff",
-                "descHtml": "The base delay between retries. The delay doubles after each retry. Each wait is a random time up to that delay, which is called full jitter. If it is not given, it is <code>100ms</code>."
+                "descHtml": "The base delay between retries. If it is not given, it is <code>100ms</code>. The delay doubles after each retry: <code>100ms</code>, then <code>200ms</code>, then <code>400ms</code>. Each wait is a random time between zero and the current delay. This spreads out the retries of many clients."
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. Every other method also accepts it."
+                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
@@ -16475,11 +16475,11 @@
               },
               {
                 "name": "body",
-                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. A call to <code>get</code> or <code>head</code> that gives one of them does not compile either."
+                "descHtml": "The bytes to send exactly as given, with the media type in <code>contentType</code>. Only one of <code>json</code>, <code>form</code>, <code>body</code> and <code>multipart</code> may be given. A call that gives two of them does not compile. <code>get</code> and <code>head</code> list these options too, but they send no body. A call to <code>get</code> or <code>head</code> that gives one of them does not compile."
               },
               {
                 "name": "contentType",
-                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>, so giving it alone is a compile error."
+                "descHtml": "The media type of <code>body</code>. It has no effect without <code>body</code>. A call that gives it without <code>body</code> does not compile."
               },
               {
                 "name": "multipart",
@@ -16511,11 +16511,11 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
-                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. So a server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
+                "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one <code>Location</code> header. This option does not affect a plain <code>http</code> URL that you request directly."
               },
               {
                 "name": "idle",
@@ -16530,7 +16530,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not grant the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for that name. For these two cases, the message says which setting fixes it. Or the reply is not HTTP, or it is larger than the limit for one request. An <code>idle</code> or <code>maxDuration</code> is not a positive duration. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request. An <code>idle</code> or <code>maxDuration</code> is not a positive duration. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error."
               },
               {
                 "error": "TimeoutError",
@@ -16538,7 +16538,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The last attempt could not connect to the approved address. Or the connection failed while the request was sent or the reply was read."
+                "descHtml": "The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read."
               }
             ]
           },
@@ -16635,7 +16635,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "The server to open the socket to. It is a <code>ws</code> or <code>wss</code> URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. An <code>http</code> or <code>https</code> URL is not allowed here. A <code>tainted</code> URL comes from outside the program, such as from a request. Check it with <code>Core\\Http::allowUrl</code> first."
+                "descHtml": "The server to open the socket to. It is a <code>ws</code> or <code>wss</code> URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. An <code>http</code> or <code>https</code> URL is not allowed here. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature."
               },
               {
                 "name": "deadline",
@@ -16675,7 +16675,7 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. The deployment's address policy checks this address like a looked-up one. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the <code>net.connect_to</code> grant. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error, because the target already has its approved addresses."
               },
               {
                 "name": "protocols",
@@ -16706,7 +16706,15 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. This method does not accept <code>http</code> or <code>https</code>, and the other methods do not accept <code>ws</code> or <code>wss</code>. Or <code>net.connect</code> does not grant the host, or the host resolves to an address the deployment's policy denies. An option is out of range. A <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maxDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. Or the server did not open a socket. It sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
+                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. This method does not accept <code>http</code> or <code>https</code>, and the other methods do not accept <code>ws</code> or <code>wss</code>. Or <code>net.connect</code> does not list the host. Or the host resolves to a private or loopback address that <code>net.internal</code> does not list. A <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maxDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. Or the server did not open a socket. It sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
+              },
+              {
+                "error": "TimeoutError",
+                "descHtml": "The <code>deadline</code> passed before the server's <code>101</code> reply arrived."
+              },
+              {
+                "error": "IOError",
+                "descHtml": "The program could not connect to the server. Or the connection failed during the opening handshake."
               }
             ]
           },
@@ -25934,7 +25942,7 @@
               },
               {
                 "name": "to",
-                "descHtml": "The recipients, one per array entry. Each is an address string, or a <code>Core\\Mail\\Address</code> to show a name with the address. A <code>tainted</code> address, such as one from a form, compiles here, because <code>send</code> checks every address and throws on one that is not correct. A domain that is not ASCII is sent in its <code>xn--</code> form."
+                "descHtml": "The recipients, one per array entry. Each is an address string, or a <code>Core\\Mail\\Address</code> to show a name with the address. A value from outside the program, such as a form field, is <code>tainted</code>. A <code>tainted</code> address compiles here. <code>send</code> checks every address and throws an error if one is not correct. A domain that is not ASCII is sent in its <code>xn--</code> form."
               },
               {
                 "name": "subject",
@@ -25942,19 +25950,19 @@
               },
               {
                 "name": "body",
-                "descHtml": "The message. In a <code>Core\\Html\\Markup</code> body, each CSS rule of a <code>&lt;style&gt;</code> element is copied into the <code>style</code> attribute of each element it matches. Most mail programs ignore a <code>&lt;style&gt;</code> element. A <code>string</code> is sent as plain text. A <code>Core\\Html\\Markup</code> is sent as HTML, together with a plain-text version made from it. A <code>tainted</code> string, such as text from the request, is always sent as plain text. So it cannot add HTML to a message. <code>preview</code> returns the result without sending it."
+                "descHtml": "The message. A <code>string</code> is sent as plain text. A <code>Core\\Html\\Markup</code> is sent as HTML, together with a plain-text version made from it. A <code>tainted</code> string, such as text from the request, is always sent as plain text. It cannot add HTML to a message. In an HTML body, each CSS rule of a <code>&lt;style&gt;</code> element is copied into the <code>style</code> attribute of each element it matches. This is done because most mail programs ignore a <code>&lt;style&gt;</code> element."
               },
               {
                 "name": "cc",
-                "descHtml": "More recipients, as strings or <code>Core\\Mail\\Address</code> values. Their addresses are shown in the message."
+                "descHtml": "More recipients, as strings or <code>Core\\Mail\\Address</code> values. Their addresses are shown in the message. A <code>tainted</code> address compiles here, as it does in <code>to</code>. <code>send</code> checks every address and throws on one that is not correct."
               },
               {
                 "name": "bcc",
-                "descHtml": "More recipients, as strings or <code>Core\\Mail\\Address</code> values. Their addresses are not shown in the message. They are sent to the server only, and no header contains them."
+                "descHtml": "More recipients, as strings or <code>Core\\Mail\\Address</code> values. Their addresses are not shown in the message. They are sent to the server only, and no header contains them. A <code>tainted</code> address compiles here, as it does in <code>to</code>."
               },
               {
                 "name": "replyTo",
-                "descHtml": "The address that replies go to, when it is not the sender in the settings. A string or a <code>Core\\Mail\\Address</code>."
+                "descHtml": "The address that replies go to, when it is not the sender in the settings. A string or a <code>Core\\Mail\\Address</code>. A <code>tainted</code> address compiles here, such as one from a form. <code>send</code> checks it and throws if it is not correct."
               },
               {
                 "name": "text",
@@ -25989,7 +25997,7 @@
                 "descHtml": "A short tag, such as an order number, that is added to the bounce address. With <code>return_path = &quot;bounces@example.com&quot;</code> and the tag <code>order-42</code>, a bounce goes to <code>bounces+order-42@example.com</code>. The tag has 1 to 64 letters, digits, dots, underscores or hyphens."
               }
             ],
-            "returnHtml": "The message id, such as <code>3f2a…@example.com</code>, without angle brackets. The call returns when the mail server has accepted the message, or when a <code>capture = true</code> block or <code>nvs test</code> has kept it. Store the id to match a reply or a bounce to the message, or to pass it to <code>inReplyTo</code> later.",
+            "returnHtml": "The message id, such as <code>3f2a…@example.com</code>, without angle brackets. The call returns when the mail server has accepted the message. A <code>[mail.&lt;name&gt;]</code> block with <code>capture = true</code> keeps each message and sends nothing, as <code>nvs test</code> does. Then the call returns at once. Store the id to match a reply or a bounce to the message, or to pass it to <code>inReplyTo</code> later.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -25997,7 +26005,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The body or its attachments are wrong, and nothing is sent. <code>text</code> is given with a <code>string</code> body. The HTML uses a <code>cid:</code> URL that no inline attachment has. A <code>cid:</code> URL points at an image inside the same mail. An inline attachment is not used in the HTML. The HTML has a <code>&lt;link rel=&quot;stylesheet&quot;&gt;</code>. A mail cannot load a stylesheet, so put the CSS in a <code>&lt;style&gt;</code> element. An attachment of a received message has no file name."
+                "descHtml": "The body or its attachments are wrong, and nothing is sent. <code>text</code> is given with a <code>string</code> body. A <code>cid:</code> URL points at an image inside the same mail. The HTML uses a <code>cid:</code> URL that no inline attachment has. An inline attachment is not used in the HTML. The HTML has a <code>&lt;link rel=&quot;stylesheet&quot;&gt;</code>. A mail cannot load a stylesheet, so put the CSS in a <code>&lt;style&gt;</code> element. An attachment of a received message has no file name."
               },
               {
                 "error": "IOError",
@@ -38955,11 +38963,11 @@
           ],
           "returnType": "Core\\Process\\Result",
           "doc": {
-            "shortHtml": "Runs the program at <code>$path</code> with the arguments in <code>$argv</code>, and waits until it ends. The program is started directly, never through a shell, so nothing needs escaping. Needs the <code>process.exec</code> capability for the program.",
+            "shortHtml": "Runs the program at <code>$path</code> with the arguments in <code>$argv</code>, and waits until it ends. The program is started directly, never through a shell, so nothing needs escaping. On a server, <code>process.exec</code> in <code>nvs.toml</code> must list the program or its folder.",
             "params": [
               {
                 "name": "path",
-                "descHtml": "The program to start, as an absolute path. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. <code>PATH</code> is not searched, so <code>ls</code> means a file named <code>ls</code> in that folder."
+                "descHtml": "The program to start. A name with no folder in it, such as <code>git</code>, is looked up in the folders of <code>PATH</code>. Any other relative path must be a string written directly in the code. It is joined to the folder of the file that contains it."
               },
               {
                 "name": "argv",
@@ -38967,18 +38975,18 @@
               },
               {
                 "name": "workingDirectory",
-                "descHtml": "The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the same folder as this program."
+                "descHtml": "The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the folder that your Novis program runs in."
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>secret</code> value is a value the program must keep hidden, such as a password. Call <code>Core\\Secret::reveal</code> on it first."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value comes from outside the program, such as from a request. It does not compile here. A <code>secret</code> value is a value the program must keep hidden, such as a password. It does not compile here either. Call <code>Core\\Secret::reveal</code> on it first."
               },
               {
                 "name": "timeout",
                 "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped, and this call throws a <code>TimeoutError</code>."
               }
             ],
-            "returnHtml": "A <code>Core\\Process\\Result</code> with the exit code and everything the program wrote to its output and to its error output. The program cannot write to this program's own output, so the two never mix.",
+            "returnHtml": "A <code>Core\\Process\\Result</code> with the exit code and everything the program wrote to its output and to its error output. The program you start does not write to the output of your Novis program, so the two outputs never mix.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -39039,11 +39047,11 @@
           ],
           "returnType": "Core\\Process\\Handle",
           "doc": {
-            "shortHtml": "Starts the program at <code>$path</code> with the arguments in <code>$argv</code>, and returns at once while the program runs. The handle it returns reads the program's output and writes to its input. The program is started directly, never through a shell. Needs the <code>process.exec</code> capability for the program.",
+            "shortHtml": "Starts the program at <code>$path</code> with the arguments in <code>$argv</code>, and returns at once while the program runs. The handle it returns reads the program's output and writes to its input. The program is started directly, never through a shell. On a server, <code>process.exec</code> in <code>nvs.toml</code> must list the program or its folder.",
             "params": [
               {
                 "name": "path",
-                "descHtml": "The program to start, as an absolute path. A relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. <code>PATH</code> is not searched."
+                "descHtml": "The program to start. A name with no folder in it, such as <code>git</code>, is looked up in the folders of <code>PATH</code>. Any other relative path must be a string written directly in the code. It is joined to the folder of the file that contains it."
               },
               {
                 "name": "argv",
@@ -39051,15 +39059,15 @@
               },
               {
                 "name": "workingDirectory",
-                "descHtml": "The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the same folder as this program."
+                "descHtml": "The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the folder that your Novis program runs in."
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>secret</code> value is a value the program must keep hidden, such as a password. Call <code>Core\\Secret::reveal</code> on it first."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value comes from outside the program, such as from a request. It does not compile here. A <code>secret</code> value is a value the program must keep hidden, such as a password. It does not compile here either. Call <code>Core\\Secret::reveal</code> on it first."
               },
               {
                 "name": "timeout",
-                "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped, and the next call on the handle throws a <code>TimeoutError</code>."
+                "descHtml": "The longest time the program may run, counted from the start. When it passes, the program is stopped. The next call on the handle, such as <code>wait</code>, then throws a <code>TimeoutError</code>. <code>spawn</code> itself does not throw it."
               }
             ],
             "returnHtml": "A <code>Core\\Process\\Handle</code> for the running program. Other requests keep running while this one waits on the handle. Call <code>wait</code> or <code>kill</code> on it before your script or request ends. If the program is still running when the script or request ends, it is stopped and Novis reports an error.",
