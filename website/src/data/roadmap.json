@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Memory goes back to the system",
-      "text": "`nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work. No request, reload or edit leaves memory behind.",
-      "goals": [
-        "cold-memory-returns"
-      ]
-    },
-    {
       "title": "Options checked like arguments",
       "text": "An option, such as `headers` in `Core\\Http\\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.",
       "goals": [

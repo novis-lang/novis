@@ -130,12 +130,11 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Memory goes back to the system.** *Working on it now.* `nvs serve` in development gives freed memory back to the operating system. A server that reloads many times does not keep growing. When the editor or a server has had no work for a while, it frees the memory it used for that work. No request, reload or edit leaves memory behind.
-2. **Options checked like arguments.** An option, such as `headers` in `Core\Http\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.
-3. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
-4. **A faster `Core\Arr::contains`.** `Core\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.
-5. **Compare text without case.** `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
-6. **Mail that is retried later.** When a mail server says to try again later, `Core\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.
+1. **Options checked like arguments.** *Working on it now.* An option, such as `headers` in `Core\Http\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.
+2. **Output after the response.** On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.
+3. **A faster `Core\Arr::contains`.** `Core\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.
+4. **Compare text without case.** `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
+5. **Mail that is retried later.** When a mail server says to try again later, `Core\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.
 <!-- roadmap:end -->
 
 ## Contributing
