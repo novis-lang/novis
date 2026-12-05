@@ -28,14 +28,11 @@ sweep = "done"           # a goal is verified once, at its end, so its checks ru
 # A red one goal caused is found up to four goals later, and one CI run covers up to five goals.
 gate = "chain"
 gate_every = 5
-# A stage takes at most two work sessions, the stop every goal states, and the gate stage four. The
-# driver tells the last one to finish the stage and take every open call itself. It holds the loop only
-# when the stage is still open after that. A stage's own `sessions` in its goal file gives it more.
-stage_sessions = 2
-# A goal whose stages are all done takes at most four more sessions: a DONE claim and its retries. The
-# driver tells the last one to finish the goal the same way, and holds the loop only when a check is still
-# red after it. A goal's own `close_sessions` gives it more.
-close_sessions = 4
+# No count of sessions holds the loop: a stage and a finished goal take as many as their work needs.
+# A count cannot tell a session that fixes one more real cause from one that chases a dead end, since
+# both land a fix. The loop holds on a stall (`max_stalls`), a blocked call or a usage wall.
+stage_sessions = 0
+close_sessions = 0
 
 [verify]
 run = [["bun", "nv", "verify"]]

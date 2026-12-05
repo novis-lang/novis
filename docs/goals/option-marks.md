@@ -20,7 +20,6 @@ stages:
     title: "the goal is verified once, and every failure is fixed"
     status: open
     gate: true
-    sessions: 8
 checks:
   - id: option-marks
     stage: 2
