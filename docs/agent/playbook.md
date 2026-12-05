@@ -958,6 +958,15 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **Two tests in one binary that pass the same case name to a scratch helper keyed by the process
+  id share one folder.** In `option-marks` stage 4, `capture_window`'s heap test and window test
+  both started a server named `window`. Each deleted the other's folder and configuration, and the
+  red looked like a load problem for two sessions. Before you call a red "under load", check the
+  case names its binary passes to its folder helper. See `crates/nvs-cli/tests/capture_window.rs`.
+- **A `heap 1` reading at rest must not count the endpoint's own earlier connection.** In
+  `option-marks` stage 4, the answer and deadline threads of the connection before were still
+  alive under load, so two readings differed by about 170 bytes. A reading now joins them first.
+  See `crates/nvs-cli/src/reload_endpoint.rs`, `others_ended`.
 - **A test that asserts several bounds in a loop stops at the first, so the gate names one red
   where there are more.** In `option-marks` stage 4, `start_cost` failed on `configuration`. Once
   that was fixed, it failed on `collection`, which had been over since the same commit. Before you

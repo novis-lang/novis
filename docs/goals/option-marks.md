@@ -119,58 +119,44 @@ The session's calls, each with its fallback:
 ### State
 
 Stages 1, 2 and 3 are done. `bun nv close --goal option-marks` is green. Stage 4's full gate ran
-twice, and its second run was red in 9 binaries, none in this goal's code. Stage 4 takes four sessions.
-Two reds are left.
+twice, and its second run was red in 9 binaries, none in this goal's code. Every red it named is
+now fixed and committed, each rerun green. The third `looper verify` was started in the
+background by this session.
 
-Fixed and committed, each test rerun green:
-- `compile_cache` (4), `live_config` (2): the `NVSC` code records were counted (ab47cb5dfd).
-- `nvs-ir` `lower::tests` (2): a shape read retains nothing (89d6b46ec4).
-- `nvs-lsp` `index`: one construction site, and reads through `nvs_repo` (837a4476dd).
-- `agent` (3): the `nvs agent find autoload` transcript and the code-only autoload line (e29e5a946b).
-- `test_dir`: the fixture loads its package with one code-only autoload line (6bbd82fa79).
-- `check_command` (2): a `SourceFile` keeps the canonical key its map was given or resolved
-  (`SourceMap::load_keyed`, `SourceFile::key`, `disk_key`, `canonical`). `key_of`, `Looked::take`,
-  `script.rs`'s lowering keys and the walk's `canonical_path` read it first. One resolve per file
-  again (f7d1bc9c8e).
-- `start_cost` `configuration`: the store opens in a new `store` phase after the configuration
-  mark. Configuration is 482, store 63 (449ec68ed3).
-- `start_cost` `collection`: a lean session parsed the entry twice (7f348c97a6). 1,319 became 1,303.
+Fixed in earlier sessions: `compile_cache`, `live_config` (ab47cb5dfd), `nvs-ir`
+`lower::tests` (89d6b46ec4), `nvs-lsp` `index` (837a4476dd), `agent` (e29e5a946b), `test_dir`
+(6bbd82fa79), `check_command` (f7d1bc9c8e), `start_cost` `configuration` (449ec68ed3).
 
-The nightly reds (run 47514315830 on 9967a08c26) predate their fixes (see the commits named in
-the previous handoff: 4dd94ddd91, c5293170b9, 8df7841423 and the nvs-lsp fixes).
+Fixed in this session:
+- `start_cost` `collection`: bounded at 1,500, the standing decision applied, with the 1,303
+  figure and its reason in the doc comment (2c3f759dfb).
+- The memory tests red under load. The cause was proved in code, not a timing: a `heap 1` reading
+  could count the previous endpoint connection's answer and deadline threads, which nobody
+  joined. The accept thread now keeps each answer's handle, a `Deadline` joins its thread on drop,
+  and a `heap 1` line joins every other answer thread first (`reload_endpoint.rs`,
+  `others_ended`, dd194d6da2). `cold_memory`'s `unload` waits for the `rests` count to move.
+  The watched test run moves each edit over the library in one step, so no pass reads an emptied
+  file. `capture_window`'s heap test shared the `window` scratch folder with the window test, so
+  each removed the other's: it is `heap` now, and the misplaced `covers:` doc moved to its test
+  (8ef5aed64a). The three binaries passed 12 copies at once.
+
+The nightly reds (run 47514315830 on 9967a08c26) are each fixed by a later commit: supply chain by
+4dd94ddd91 and c5293170b9 (`cargo deny check advisories` is ok here), the Pdf `fromHtml` hostile
+timeout by 8df7841423, and the test jobs by the fixes above.
 
 ### Next
 
-Item 1 is decided under `## Standing decisions`: apply it. Then fix 2 and run `looper verify`
-once more in the background.
-
-1. **`start_cost` `collection`: 1,303 allocations against a bound of 1,300.** A bisect over
-   eec653ca0e..HEAD put the whole rise on 5c08d38f1b: 1,195 before it, 1,319 at it. With `--data`,
-   `front_end_granted` (main.rs ~1215) now makes a lean `nvs_lsp::Session`, so `resolve_entry`
-   (main.rs:1738) goes through `ParseCache::entry` (`crates/nvs-lsp/src/parse_cache.rs:534-605`).
-   That keys the file, copies its text into an `Arc`, builds its rows and keeps the parse.
-   That is the session the store seeds on the next start, so it is the feature's intended cost.
-   Options: (a) measure the bound again, as `core`'s was after Core classes were added: 1,303
-   plus 10% gives 1,500. Cost: nothing at run time. (b) Skip `surface::rows` and the text copy
-   for a start that writes no record. Cost: a second path through `entry()`, about 100 fewer
-   allocations. Recommendation: (a). The work buys the warm start, and it is O(files), not
-   O(requests). Record that in `start_cost.rs`'s doc comment, with the 1,303 figure.
-2. **`cold_memory` (2), `capture_window`, `zero_growth`: red only under load.** `cold_memory`
-   alone on the head: 16 of 16 passed (this session). The gate's numbers: cold_memory.rs:1030 kept
-   5,034 bytes, :1070 kept 475, zero_growth.rs:371 kept 132, and capture_window.rs:482 read
-   2,417,801 then 2,417,973. The suspected cause is the rest detection. A 700 ms steady window
-   (`cold_memory.rs:941`, `zero_growth.rs:42`) can close before the watch thread's pass frees
-   memory (`script.rs:3025-3066`). `capture_window.rs:476` reads twice with no wait at all. Prove
-   it first: print `rests` and `live` at each reading, run beside a load such as `bun nv verify`.
-   Then wait on `rests` moving (an event), never on a longer clock. A step with no `rests` move
-   means something is really kept. Cost: about one session.
+1. Read the background `looper verify` report. If green, run `bun nv verify --doc` and
+   `bun nv ci --check`, fix each red, tick stage 4, and claim `DONE`.
+2. If red, fix every failure it names in one pass and run it once more.
 
 Tests that may go red at the gate:
-- `start_cost` until 1 is decided.
-- The four memory tests in 2, under load.
 - `nvs-types` `a_sink_names_the_launderers_of_its_own_class`, a conformance or hostile case
   that expects a tainted value refused at a neutral option, and a help or `nvs agent show`
   snapshot with the old Http, Process or Mail card text.
+- `zero_growth`'s `a_watched_test_run_grows_nothing` under load: the emptied-file pass is the
+  likely cause, but it was not seen in a log. If it is red again, print each pass's heap line
+  with its `Checked` line.
 
 ### Backlog
 
