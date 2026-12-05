@@ -36,6 +36,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `MIMALLOC_PURGE_DELAY=0` removed it. That named the owner in two runs. Run the measuring
   command in the WSL copy directly, because `--linux` passes no environment. See
   `tools/nv/lib/wsl-run.ts`.
+- **A drift that `MIMALLOC_PURGE_DELAY=0` removes is a thread that never collects, so look at
+  the threads a library starts.** In `cold-memory-returns`'s sessions 23 to 25, the owner was
+  `notify`'s thread, not one of ours: a forced collect purges only its own heap's segments and
+  abandoned ones. Ending that thread at the long idle fixed it in one run. See
+  `crates/nvs-cli/src/watcher.rs`, `Events::renew`.
 - **Before you trace a step of a live-heap figure, check that the figure is exact.** In
   `cold-memory-returns`, sessions chased a 1.8 MB swing of `rest-lsp`'s resting live heap. One
   `lsp-start --blocks 0` run showed the dumps flat to 23 bytes, while the rest line read the
