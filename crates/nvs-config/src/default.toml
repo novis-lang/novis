@@ -1020,7 +1020,9 @@
 # The sending limits of your mail provider. Check each value against your own account. Novis keeps
 # to them, so the provider does not block the account. A block with `capture = true` has no limits.
 # Two blocks with the same `host` and `user` are one account, and they share one count. Without a
-# `user`, the account is `host` and `from`. Each server process counts alone.
+# `user`, the account is `host` and `from`. With `[cache.shared] url` set, every server shares one
+# count in that store. Without it, each server process counts alone. The server's log says which
+# one each block uses when the server starts.
 # A `messages_per_` key counts messages. A `recipients_per_` key counts each address in `to`, `cc`
 # and `bcc`. Each count covers the last whole second, minute, hour or day. When a limit is full, a
 # send waits up to the pool's `acquire` for the next free place. A longer wait throws a
@@ -1033,8 +1035,9 @@
 #recipients_per_minute = 500          # default: no limit
 #recipients_per_hour = 5000           # default: no limit
 #recipients_per_day = 10000           # default: no limit
-# The most connections the account has open at once in one server process, across all its cores.
-# A kept connection counts while it waits for the next send.
+# The most connections the account has open at once, across all cores. A kept connection counts
+# while it waits for the next send. A value you write here counts across every server when
+# `[cache.shared] url` is set. The default of 4 is for each server process.
 #connections = 4                      # default
 
 

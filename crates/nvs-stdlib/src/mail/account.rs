@@ -1,5 +1,8 @@
 //! A mail account's `[mail.<name>.limits]`, counted in this server process: the windows each
-//! limit counts over, and the connections the account has open across all cores.
+//! limit counts over, and the connections the account has open across all cores. Where
+//! `[cache.shared]` is configured, [`super::shared`] counts the windows and a written
+//! `connections` in the store instead, with the same arithmetic, and this table keeps only the
+//! default cap of 4 per process.
 //!
 //! **An account is the mailbox the provider counts, not the block.** It is `host` and `user`, or
 //! `host` and `from` for a block with no sign-in ([`key`]). Two blocks on one mailbox share one
@@ -66,6 +69,8 @@ pub(super) enum Take {
     Taken,
     /// A limit is full. The send has room at `at`, and `limit` is the latest one to free.
     Full { at: Instant, limit: Limit },
+    /// The account is paused until `at`, and the send opens no connection.
+    Paused { at: Instant },
 }
 
 /// What a send does about a full limit.
@@ -271,8 +276,10 @@ impl Accounts {
         }
         entry.open += 1;
         Some(Connection {
-            accounts: Arc::clone(self),
-            account: key,
+            place: Place::Process {
+                accounts: Arc::clone(self),
+                account: key,
+            },
         })
     }
 
@@ -286,19 +293,47 @@ impl Accounts {
 /// One open connection of an account. Dropping it frees the place.
 #[derive(Debug)]
 pub(super) struct Connection {
-    accounts: Arc<Accounts>,
-    account: Arc<str>,
+    place: Place,
+}
+
+/// Where a connection's place is counted.
+#[derive(Debug)]
+enum Place {
+    /// In this process's table.
+    Process {
+        accounts: Arc<Accounts>,
+        account: Arc<str>,
+    },
+    /// As lease `id` of the account's hash `key` in `[cache.shared]` ([`super::shared`]).
+    Shared { key: Vec<u8>, id: String },
+}
+
+impl Connection {
+    /// The connection of lease `id`, which [`super::shared::connect`] took under `key`.
+    pub(super) fn leased(key: Vec<u8>, id: String) -> Self {
+        Self {
+            place: Place::Shared { key, id },
+        }
+    }
 }
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        let mut table = self
-            .accounts
-            .table
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = table.get_mut(&self.account) {
-            entry.open = entry.open.saturating_sub(1);
+        match &mut self.place {
+            Place::Process { accounts, account } => {
+                let mut table = accounts
+                    .table
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if let Some(entry) = table.get_mut(&**account) {
+                    entry.open = entry.open.saturating_sub(1);
+                }
+            }
+            // A drop may run inside the runtime's pool, where nothing may park, so the lease's
+            // end goes to the core's next store call.
+            Place::Shared { key, id } => {
+                super::shared::released(std::mem::take(key), std::mem::take(id));
+            }
         }
     }
 }

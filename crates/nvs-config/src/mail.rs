@@ -420,6 +420,9 @@ pub struct Limits {
     pub windows: Vec<Limit>,
     /// `connections`, or [`crate::defaults::MAIL_CONNECTIONS`].
     pub connections: u32,
+    /// Whether the table writes `connections`. Only a written cap is counted across the
+    /// deployment in `[cache.shared]`. The default stays a cap per server process.
+    pub connections_written: bool,
 }
 
 impl Default for Limits {
@@ -428,6 +431,7 @@ impl Default for Limits {
         Self {
             windows: Vec::new(),
             connections: crate::defaults::MAIL_CONNECTIONS,
+            connections_written: false,
         }
     }
 }
@@ -535,6 +539,7 @@ pub fn limits_for(
     Ok(Limits {
         windows,
         connections,
+        connections_written: table.connections.is_some(),
     })
 }
 

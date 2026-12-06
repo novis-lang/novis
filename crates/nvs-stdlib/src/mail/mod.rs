@@ -121,6 +121,7 @@ pub(crate) mod parts;
 mod pool;
 pub(crate) mod receive;
 mod send_error;
+mod shared;
 mod smtp;
 
 pub(crate) use send_error::SEND_ERROR_KIND;
@@ -1387,14 +1388,17 @@ fn send(
         configured_in(ctx, "mail", endpoint, "user").as_deref(),
         &configured.from,
     );
-    let acquire = acquire_of(ctx, endpoint);
+    let pool = pool_of(ctx, endpoint);
+    let store = shared_key(ctx, &account, endpoint, member)?;
     let slots = Slots {
         endpoint,
         account: &account,
         limits: &limits,
         recipients: u64::try_from(envelope.len()).unwrap_or(u64::MAX),
-        acquire,
+        acquire: pool.acquire,
         until,
+        store: store.as_deref(),
+        lease: pool.lifetime + configured.timeout,
     };
     take_slots(ctx, &slots, member)?;
     let address = resolve(&configured, member, lookup_until)?;
@@ -1426,19 +1430,87 @@ fn limits_of(ctx: &Ctx, endpoint: &str) -> nvs_config::mail::Limits {
         .unwrap_or_default()
 }
 
-/// The block's `[mail.<name>.pool] acquire`: how long a send waits for a connection, and for a
-/// free place under a limit.
-fn acquire_of(ctx: &Ctx, endpoint: &str) -> Duration {
+/// The block's `[mail.<name>.pool]`. Its `acquire` is how long a send waits for a connection, and
+/// for a free place under a limit. Its `lifetime` bounds a connection lease in `[cache.shared]`.
+fn pool_of(ctx: &Ctx, endpoint: &str) -> nvs_config::db::PoolBounds {
     let none = std::collections::BTreeMap::new();
     ctx.config()
         .and_then(|config| config.snapshot().config.mail.get(endpoint))
         .and_then(|block| nvs_config::mail::pool_for(endpoint, block, &none).ok())
         .unwrap_or(nvs_config::mail::POOL_DEFAULTS)
-        .acquire
 }
 
-/// What one send is counted against: its account, the block's limits, its recipients, and how
-/// long it may wait.
+/// The account's key in `[cache.shared]`, with this core's connection to the store open, or
+/// `None` where no store is configured and this process counts alone.
+///
+/// # Errors
+///
+/// [`unreachable_store`]'s `TryLater` for a store that cannot be reached.
+fn shared_key(
+    ctx: &Ctx,
+    account: &str,
+    endpoint: &str,
+    member: &str,
+) -> Result<Option<Vec<u8>>, Fault> {
+    match crate::cache::open_for_runtime(ctx, member) {
+        Ok(false) => Ok(None),
+        Ok(true) => Ok(Some(shared::key(crate::cache::application(ctx), account))),
+        Err(fault) => match fault.text() {
+            Some(why) if !matches!(fault, Fault::Fatal(_)) => {
+                Err(unreachable_store(member, endpoint, why))
+            }
+            _ => Err(fault),
+        },
+    }
+}
+
+/// One line for each block of `config` with a `[mail.<name>.limits]` table, which says where its
+/// account is counted. A server writes each to its log once, as it starts.
+#[must_use]
+pub fn limits_notes(config: &nvs_config::tree::Config) -> Vec<String> {
+    let shared = config
+        .cache
+        .as_ref()
+        .and_then(|cache| cache.shared.as_ref())
+        .and_then(|shared| shared.url.as_deref())
+        .is_some_and(|url| !url.trim().is_empty());
+    config
+        .mail
+        .iter()
+        .filter(|(_, block)| block.limits.is_some())
+        .map(|(name, _)| {
+            if shared {
+                format!(
+                    "The mail account of block `{name}` keeps to `[mail.{name}.limits]` across \
+                     every server. The count is in `[cache.shared]`."
+                )
+            } else {
+                format!(
+                    "The mail account of block `{name}` keeps to `[mail.{name}.limits]` in each \
+                     server process alone. Set `[cache.shared] url` to count across servers."
+                )
+            }
+        })
+        .collect()
+}
+
+/// How long a send waits after `[cache.shared]` did not answer: one minute.
+const STORE_WAIT: Duration = Duration::from_secs(60);
+
+/// The `TryLater` a send throws when `[cache.shared]` cannot be reached to count it. A limit that
+/// quietly stops limiting is worse than a delay
+/// (`rule:core-classes/ratelimit-unreachable-store-throws`).
+fn unreachable_store(member: &str, endpoint: &str, why: &str) -> Fault {
+    let mut error = SendError::of(Kind::TryLater);
+    error.wait = Some(STORE_WAIT);
+    error.fault(&format!(
+        "{member}: the limits of the account of block `{endpoint}` are counted in \
+         `[cache.shared]`, and the store did not answer ({why})."
+    ))
+}
+
+/// What one send is counted against: its account, the block's limits, its recipients, how long
+/// it may wait, and the store that counts it.
 struct Slots<'a> {
     endpoint: &'a str,
     account: &'a str,
@@ -1446,6 +1518,53 @@ struct Slots<'a> {
     recipients: u64,
     acquire: Duration,
     until: Instant,
+    /// The account's key in `[cache.shared]`, or `None` where this process counts alone.
+    store: Option<&'a [u8]>,
+    /// How long a connection lease in the store lasts: the pool's `lifetime` and the `timeout`.
+    lease: Duration,
+}
+
+impl Slots<'_> {
+    /// Takes the send's places in this process's table, or in the store, and ends first every
+    /// lease this core closed since its last store call.
+    fn take(&self, member: &str, now: Instant) -> Result<account::Take, Fault> {
+        let Some(key) = self.store else {
+            return Ok(account::process().take(self.account, self.limits, self.recipients, now));
+        };
+        let taken = crate::cache::on_shared(NAME, "send", |open| {
+            shared::drain(open);
+            shared::take(open, key, self.limits, self.recipients)
+        })
+        .map_err(|fault| self.unreachable(member, &fault))?;
+        Ok(match taken {
+            shared::Answer::Taken => account::Take::Taken,
+            shared::Answer::Full { wait, limit } => account::Take::Full {
+                at: now + wait,
+                limit,
+            },
+            shared::Answer::Paused { left } => account::Take::Paused { at: now + left },
+        })
+    }
+
+    /// A place for one more connection: a lease in the store for a written `connections`, and
+    /// this process's table for the default cap. `None` when the account has its cap open.
+    fn connect(&self, member: &str) -> Result<Option<account::Connection>, Fault> {
+        let cap = self.limits.connections;
+        let Some(key) = self.store.filter(|_| self.limits.connections_written) else {
+            return Ok(account::process().connect(self.account, cap));
+        };
+        let id = shared::lease_id();
+        let taken = crate::cache::on_shared(NAME, "send", |open| {
+            shared::drain(open);
+            shared::connect(open, key, cap, &id, self.lease)
+        })
+        .map_err(|fault| self.unreachable(member, &fault))?;
+        Ok(taken.then(|| account::Connection::leased(key.to_vec(), id)))
+    }
+
+    fn unreachable(&self, member: &str, fault: &Fault) -> Fault {
+        unreachable_store(member, self.endpoint, fault.text().unwrap_or("no reply"))
+    }
 }
 
 /// How often a send that waits for a connection of its account checks again. Another core
@@ -1470,16 +1589,22 @@ fn take_slots(ctx: &mut Ctx, slots: &Slots<'_>, member: &str) -> Result<(), Faul
     }
     loop {
         let now = Instant::now();
-        let account::Take::Full { at, limit } =
-            account::process().take(slots.account, slots.limits, slots.recipients, now)
-        else {
-            return Ok(());
+        let (at, limit) = match slots.take(member, now)? {
+            account::Take::Taken => return Ok(()),
+            account::Take::Full { at, limit } => (at, limit),
+            account::Take::Paused { at } => {
+                let mut error = SendError::of(Kind::TryLater);
+                error.wait = Some(at.saturating_duration_since(now));
+                return Err(error.fault(&format!(
+                    "{member}: the mail server asked the account of block `{endpoint}` to wait."
+                )));
+            }
         };
         let full = |wait: Duration| {
             let mut error = SendError::of(Kind::TryLater);
             error.wait = Some(wait);
             error.fault(&format!(
-                "{member}: the account of block `{endpoint}` reached `{} = {}`. Nothing was sent.",
+                "{member}: the account of block `{endpoint}` reached `{} = {}`.",
                 limit.key, limit.most
             ))
         };
@@ -1511,16 +1636,21 @@ fn connection_for(
     let cap = slots.limits.connections;
     let deadline = slots.until.min(Instant::now() + slots.acquire);
     loop {
-        if let Some(connection) = account::process().connect(slots.account, cap) {
+        if let Some(connection) = slots.connect(member)? {
             return Ok(connection);
         }
+        let place = if slots.store.is_some() && slots.limits.connections_written {
+            "across the servers that share `[cache.shared]`"
+        } else {
+            "in this server process"
+        };
         let full = || {
             let mut error = SendError::of(Kind::TryLater);
             error.wait = Some(NO_CONNECTION_WAIT);
             error.fault(&format!(
                 "{member}: the account of block `{endpoint}` already has {cap} connections open \
-                 in this server process, and none closed in time. Nothing was sent. Raise \
-                 `[mail.{endpoint}.limits] connections` if the provider allows more."
+                 {place}, and none closed in time. Raise `[mail.{endpoint}.limits] connections` \
+                 if the provider allows more."
             ))
         };
         let now = Instant::now();

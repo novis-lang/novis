@@ -45,18 +45,24 @@ debug viewer without writing code.
 
 **Across the deployment.** With `[cache.shared]` configured
 (`rule:config/cache-shared-is-the-grant-over-the-configured-store`), the limits, the connection count,
-the pause and the rate are kept in that store, the one `Core\RateLimit::consume` counts in. One script
-call per send reads the pause, checks every limit and takes the slots, on the store's clock, the way
-`rule:core-classes/ratelimit-gcra`'s script runs. A connection is a lease that ends when the session
-closes, or by itself after the pool's `lifetime` plus the block's `timeout`, so a crashed process frees
-its connections. The keys are scoped by app and hold a hash of the account, never the user name. An
-unreachable store throws `TryLater` with one minute
-(`rule:core-classes/ratelimit-unreachable-store-throws`): a limit that quietly stops limiting is worse
-than a delay. Without `[cache.shared]`, each server process counts alone, and the docs and the startup
-log say so. If one script cannot check every limit within the store's script limits, the pause and
-the limits take one call and the connection a second. What it spends: one store round trip per send
-where `[cache.shared]` is configured, and the counters above in the store, bounded by the accounts
-configured.
+the pause and the rate are kept in that store, the one `Core\RateLimit::consume` counts in. Every
+account is one hash under one key, so one script call per send reads the pause, checks every limit
+and takes the slots, on the store's clock, the way `rule:core-classes/ratelimit-gcra`'s script runs.
+The windows count as they do in a process: 61 counters, early but never over. Taking a connection is a
+second call of the same script, made only when a session is opened. A connection is a lease that ends
+when the session closes, or by itself after the pool's `lifetime` plus the block's `timeout`, so a
+crashed process frees its connections. A session closed inside the runtime's pool cannot wait on the
+store, so its lease ends with the core's next store call, or by itself. Only a `connections` the
+operator wrote is counted in the store: the default of 4 stays a cap per server process, because a
+fleet nobody configured must not share 4 connections. The keys are the SHA-256 of the application and
+the account, never the user name or the host. The count is the operator's, never the program's, so a
+send asks no `cache.shared` grant, as `[queue] connection` asks none. An unreachable store throws
+`TryLater` with one minute (`rule:core-classes/ratelimit-unreachable-store-throws`): a limit that
+quietly stops limiting is worse than a delay. Without `[cache.shared]`, each server process counts
+alone. `default.toml` says so, and the server writes one `info` record per block with limits at
+start, naming where its account is counted. What it spends: one store round trip per send where
+`[cache.shared]` is configured, one more per connection opened, and in the store one hash per account,
+which expires once its longest window, its pause and its leases are over.
 
 **Under `nvs test`**, the pause and the counts belong to the test and end with it. Captured mail
 counts nothing, because it opens no connection.

@@ -299,6 +299,10 @@ pub use cache::arm_memory_tier;
 /// owns, and it belongs beside that connection.
 pub use cache::Lease;
 
+/// The startup log's line for each `[mail.<name>.limits]`: whether the account is counted across
+/// the servers in `[cache.shared]` or in each server process alone. `nvs serve` is the one caller.
+pub use mail::limits_notes as mail_limits_notes;
+
 /// A publish with no program behind it, which `nvs run --events` is the one
 /// caller of. Re-exported rather than made public with its module, because the
 /// rest of `Core\Topic` is reached through [`registry`] like every other class.

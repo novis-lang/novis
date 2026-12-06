@@ -705,6 +705,7 @@ pub(crate) fn run(
     // replay to once they are, and a production one never is.
     let developing = started_in == nvs_config::mode::DEVELOPMENT;
     let remote = remote_debug(&snapshot);
+    mail_limits(&snapshot);
     let mut debug = ((developing && recording) || remote)
         .then(|| crate::debug::Child::start(config))
         .flatten();
@@ -3383,6 +3384,23 @@ fn remote_debug(snapshot: &Arc<nvs_config::Snapshot>) -> bool {
     drop(nvs_runtime::LogWriter::resolve(Some(&config)).write(&record));
     crate::server_log::recorded(LogSource::Start, &record);
     true
+}
+
+/// Writes one `Info` record to `[log] target` for each `[mail.<name>.limits]` table, saying whether
+/// its account is counted across the servers in `[cache.shared]` or in this process alone. A log
+/// write that fails is ignored, as the floor ignores it.
+fn mail_limits(snapshot: &Arc<nvs_config::Snapshot>) {
+    let notes = nvs_stdlib::mail_limits_notes(&snapshot.config);
+    if notes.is_empty() {
+        return;
+    }
+    let config = nvs_config::Request::new(Arc::clone(snapshot));
+    let mut writer = nvs_runtime::LogWriter::resolve(Some(&config));
+    for note in notes {
+        let record = nvs_runtime::floor::note(nvs_render::Level::Info, &note);
+        drop(writer.write(&record));
+        crate::server_log::recorded(LogSource::Start, &record);
+    }
 }
 
 /// Writes one `Error` record to `[log] target` saying that no request is recorded and why, with the

@@ -2534,6 +2534,32 @@ pub(crate) fn open_configured(ctx: &Ctx, member: &str, remedy: &str) -> Result<(
     )
 }
 
+/// Opens this core's connection to the configured shared store for a count the runtime keeps
+/// for the operator, and answers whether a store is configured: `Ok(false)` where no
+/// `[cache.shared] url` is set.
+///
+/// **No grant is asked.** `cache.shared` says that a *program* may reach the coherent tier. The
+/// caller here is `Core\Mail::send`'s count of `[mail.<name>.limits]`, which the operator wrote
+/// and the program never reads or names, under keys of the runtime's own prefix. That is
+/// `[queue] connection`'s shape: the connection is the operator's, so the program is asked for
+/// nothing about it.
+///
+/// # Errors
+///
+/// As [`open_configured`] for a URL this client cannot read and for a store that cannot be
+/// reached.
+pub(crate) fn open_for_runtime(ctx: &Ctx, member: &str) -> Result<bool, Fault> {
+    let Some(url) = configured(ctx, URL) else {
+        return Ok(false);
+    };
+    open_shared(
+        dial_of(ctx, endpoint(&url, member, ctx.off_core_deadline())?),
+        timeout_of(ctx),
+        member,
+    )?;
+    Ok(true)
+}
+
 /// The whole of what this deployment configured for the store at `target`.
 ///
 /// Settled here, where the URL is read, because that is what makes [`Dial`] one
