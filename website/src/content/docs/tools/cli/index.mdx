@@ -22,12 +22,13 @@ data folder, where Novis keeps its own files.
 ## Check a program
 
 `nvs check` finds the errors in a program and runs nothing. It also checks every file that the
-program loads with `require` and `autoload`.
+program loads. A program loads a file with `require`, and it loads class files with `autoload`.
 
 <Terminal src="tools/cli/check.term" />
 
 When there is no error, `nvs check` prints `no errors` and the exit code is `0`. Otherwise it prints
 every error and the exit code is `1`. Each error has a code, a message, and the file, line and column.
+
 A code is a letter and four digits: `E` for an error, `W` for a warning and `I` for an info. An info
 shows a clearer way to write a line. Warnings and infos do not change the exit code. A code never
 changes, so you can search for it. `nvs agent show E0401` prints what the error `E0401` means and how to fix it.
@@ -37,17 +38,23 @@ give it a folder. It then checks all the `.nvs` files in that folder as one prog
 
 `nvs check` saves what it found for each file in [the compile cache](#the-compile-cache). When you
 check a program again, it uses the saved results for every file that did not change. It prints the
-same errors as a full check. When you change the body of a function, only the file you changed is
-checked again.
+same errors as a full check. When you change only the body of a function, `nvs check` checks only the
+file you changed.
 
-You can also check one class file that a program loads with `autoload`. `nvs check` then searches the
-current folder for that program and uses its `autoload` lines. The class file can be in a smaller project
-inside that folder, with its own `nvs.toml` or `package.toml`. In that case, the search uses the
-folder of that smaller project. If it finds no such program, the first
-"not declared" error has a note with the folder it searched. `--root <folder>` searches another folder.
+You can also check one class file. A class file does not say which program loads it. So
+`nvs check` searches the current folder for a program that loads the class file with `autoload`. It
+then checks the class file with that program's `autoload` lines. `--root <folder>` searches another
+folder.
 
-The search skips the folders that `.gitignore` names, except the folder of the class file.
-[Which files the editor reads](/tools/editor/#which-files-the-editor-reads) has the details.
+A folder of your project can have its own `nvs.toml` or `package.toml` file. That folder is a
+smaller project. When the class file is inside a smaller project, `nvs check` searches only the
+folder of that smaller project. The search skips the folders that `.gitignore` names. It never skips
+the folder of the class file.
+
+When no program loads the class file, each class that the file uses from another file is unknown.
+`nvs check` then reports that the class is not declared. The first of these errors has a note that
+names the folder it searched. [Which files the editor reads](/tools/editor/#which-files-the-editor-reads)
+has the details.
 
 ### Diagnostics as JSON
 
@@ -56,14 +63,15 @@ an editor, a script or a build server:
 
 <Terminal src="tools/cli/check-json.term" />
 
-Each entry in `diagnostics` has the `code`, the `message` and the `severity`. `labels` gives the
-file, and the line and column where the error starts and ends. `span` is the same place as byte
-offsets in the file. The exit code is the same as without `--json`.
+Each entry in `diagnostics` has the `code`, the `message` and the `severity`. `labels` is a list of
+places in the source. Each place has the file, and the line and column where the error starts and
+ends. `span` gives the same place as two numbers: how many bytes from the start of the file the error
+starts and ends. The exit code is the same as without `--json`.
 
 ## Questions about your code
 
-`nvs code` prints information about the code of your project. It can also change the code, with the
-same refactorings as the editor. The project is the folder of the nearest `nvs.toml`.
+`nvs code` prints information about the code of your project. It can also change the code in the
+same ways as the editor, for example rename a class everywhere it is used. The project is the folder of the nearest `nvs.toml`.
 
 These commands only read:
 
@@ -101,8 +109,8 @@ nvs code rename 'Shop\Cart' 'Shop\Billing\Cart' --dry-run
 nvs code signature 'Shop\Cart::addItem' 'int $count, bool $gift = false'
 ```
 
-The second line shows what a move of `Cart` to the namespace `Shop\Billing` would change. Without
-`--dry-run`, it changes the files. The third line adds the parameter `$gift` to the method
+The second line has `--dry-run`, so it only prints what a move of `Cart` to the namespace
+`Shop\Billing` would change. Without `--dry-run`, it changes the files. The third line adds the parameter `$gift` to the method
 `addItem`. The calls do not change, because `$gift` has a default value.
 
 Each command that changes files takes `--dry-run` and `--json`. `--dry-run` prints each change and
@@ -125,7 +133,8 @@ compiled code, so the program starts faster. The output does not change:
 <Terminal src="tools/cli/cache.term" />
 
 `nvs run` and `nvs serve` both read and write the cache. It has one entry for each source file. The
-name of each entry is a hash of the code of the functions in it and of the build. A changed function
+name of each entry is made from the code of its functions and from the `nvs` program that compiled
+it. A changed function
 gives a new name, so an entry is never out of date. After an edit inside one function, only that function is
 compiled again.
 
@@ -133,7 +142,8 @@ The cache also has what the compiler found for each file. `nvs check`, `nvs test
 use it to skip checking the files that did not change.
 
 The cache is the `cache` folder in the data folder. The default data folder is `.nvsdata`, next to
-the `nvs` program. You can set another folder in `nvs.toml`:
+the `nvs` program. You can set another folder in the `[opcache]` section of `nvs.toml`. That
+section has the settings for compiled code:
 
 ```toml
 [opcache]
@@ -145,10 +155,12 @@ The folder and its parent folder must belong to the account that runs `nvs`. No 
 may write to them. If a folder that you set fails this check, `nvs` prints one warning. It then
 compiles the program at every start.
 
-Two commands change how much disk space the cache uses. `nvs cache gc` removes the entries that no
-compiled program uses. Then it removes the oldest entries when the cache is larger than
-`[opcache] file_cache_max_size`. The default limit is 256 MB. In the
-example above, the cache is smaller, so nothing is removed. `nvs cache clear` removes every entry:
+Two commands change how much disk space the cache uses. `nvs cache gc` cleans up the cache. First it
+removes the entries that no compiled program uses. Then it removes the oldest entries when the cache
+is larger than `[opcache] file_cache_max_size`. The default limit is 256 MB. The cache in the example
+above is much smaller than 256 MB, so `gc` removes no old entries there.
+
+`nvs cache clear` removes every entry:
 
 ```sh
 nvs cache clear

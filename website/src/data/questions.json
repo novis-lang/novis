@@ -1323,13 +1323,13 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "6464290b93a3515f",
+    "hash": "3c2186c1df5f63e5",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
       "Check a class file loaded by autoload from another folder",
       "See which features each autoload folder has",
-      "What do error codes like E0401 in compiler output mean?",
+      "What do codes like E0401, W1040 or I1001 in compiler output mean?",
       "Measure how much work the compiler does for a file"
     ]
   },
@@ -13612,7 +13612,7 @@
   },
   "/reference/core/reflect-constantinfo/name/": {
     "feature": "Core\\Reflect\\ConstantInfo::name",
-    "hash": "e2f279e0018d3730",
+    "hash": "0dddc86470e896ba",
     "questions": [
       "Print every constant name of a class",
       "Find a constant name typed with the wrong case",
@@ -15448,7 +15448,7 @@
   },
   "/reference/core/str/": {
     "feature": "Core\\Str",
-    "hash": "1dd00935c62d4888",
+    "hash": "9759ac277e40ebdb",
     "questions": [
       "How do I work with text and strings?",
       "Search, cut and change the case of text",
@@ -15535,7 +15535,7 @@
   },
   "/reference/core/str/compare/": {
     "feature": "Core\\Str::compare",
-    "hash": "3b884aad36d4d8ba",
+    "hash": "e29b16ba5e0e052b",
     "questions": [
       "How do I compare two strings for sorting?",
       "Which string comes first in alphabetical order?",
@@ -15577,14 +15577,26 @@
       "Why does endsWith not find \\n at the end of a Windows line?"
     ]
   },
-  "/reference/core/str/fold/": {
-    "feature": "Core\\Str::fold",
-    "hash": "af403d95ac560979",
+  "/reference/core/str/equals/": {
+    "feature": "Core\\Str::equals",
+    "hash": "415f90cd4a1bce5c",
     "questions": [
       "How do I compare two strings ignoring case?",
-      "Case insensitive comparison of text",
       "Check if two words are equal without caring about upper and lower case",
-      "Make a key for case insensitive lookup",
+      "Is straße equal to STRASSE when case is ignored?",
+      "Case insensitive string comparison without making a copy",
+      "Compare user input with a status in any case",
+      "Why are ß and SS different with ignoreCaseByLetter?"
+    ]
+  },
+  "/reference/core/str/fold/": {
+    "feature": "Core\\Str::fold",
+    "hash": "9db0174f11859490",
+    "questions": [
+      "How do I make a key for case insensitive lookup?",
+      "Store text so that upper and lower case give the same key",
+      "Why does fold change ß to ss?",
+      "What is the difference between fold and lower?",
       "Match an email address however it was typed"
     ]
   },
@@ -15632,7 +15644,7 @@
   },
   "/reference/core/str/indexof/": {
     "feature": "Core\\Str::indexOf",
-    "hash": "813a9cff29505cc9",
+    "hash": "961ece34a10d7853",
     "questions": [
       "How do I find the position of a word in a string?",
       "Where does a substring first appear in a text?",
@@ -15664,13 +15676,14 @@
   },
   "/reference/core/str/lastindexof/": {
     "feature": "Core\\Str::lastIndexOf",
-    "hash": "f68612dcb4c23984",
+    "hash": "cd2686ab35ed2c30",
     "questions": [
       "How do I find the last position of a word in a string?",
       "Where does a substring appear for the last time?",
       "Find the last occurrence of a character in a text",
       "Search a string from the end",
-      "Find the last slash in a file path"
+      "Find the last slash in a file path",
+      "Find the last match ignoring upper and lower case"
     ]
   },
   "/reference/core/str/length/": {
@@ -15696,12 +15709,13 @@
   },
   "/reference/core/str/lower/": {
     "feature": "Core\\Str::lower",
-    "hash": "09ae6d5286a216c5",
+    "hash": "932ee4676a904762",
     "questions": [
       "How do I convert a string to lowercase?",
       "Make all letters of a text small",
       "Change text to lower case with accents",
-      "Lowercase a string"
+      "Lowercase a string",
+      "Should I lowercase two strings to compare them ignoring case?"
     ]
   },
   "/reference/core/str/lowerfirst/": {
@@ -15767,7 +15781,7 @@
   },
   "/reference/core/str/replace/": {
     "feature": "Core\\Str::replace",
-    "hash": "2e1d555065570157",
+    "hash": "c849649b14fd7893",
     "questions": [
       "How do I replace text in a string?",
       "Find and replace a word in a text",
@@ -15778,7 +15792,7 @@
   },
   "/reference/core/str/replaceall/": {
     "feature": "Core\\Str::replaceAll",
-    "hash": "fd9ac66031f857d0",
+    "hash": "93907f4202e1ce33",
     "questions": [
       "How do I replace several different words at once?",
       "Replace many texts in one call with a map",
@@ -16158,7 +16172,7 @@
   },
   "/reference/core/test/assertnull/": {
     "feature": "Core\\Test::assertNull",
-    "hash": "78c3c58a5c470e3a",
+    "hash": "00e74e6d2f8aeabb",
     "questions": [
       "How do I check that a value is null in a test?",
       "Test that a search returns nothing",
@@ -18248,7 +18262,7 @@
   },
   "/reference/core/uri/host/": {
     "feature": "Core\\Uri::host",
-    "hash": "2f96ff2f8ba068d8",
+    "hash": "efe8ef257c5f38c6",
     "questions": [
       "How do I get the domain name from a URL?",
       "Read the server name of a web address",
@@ -18292,7 +18306,7 @@
   },
   "/reference/core/uri/port/": {
     "feature": "Core\\Uri::port",
-    "hash": "fe9030a973d57ed1",
+    "hash": "19afc7e340b70806",
     "questions": [
       "How do I get the port number from a URL?",
       "Read the number after the colon in a web address",
@@ -20960,7 +20974,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "d42ca1c8723d2f4d",
+    "hash": "497435735c6959d3",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
