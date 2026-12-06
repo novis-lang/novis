@@ -4,17 +4,19 @@ TCP stream, as `imap-codec` is driven, so every wait is the reactor's park and t
 loop (`rule:concurrency/one-scheduler`). It opens the `sftp` subsystem and nothing else, for
 `rule:core-classes/file-transfer`. The crate keeps the workspace's `unsafe_code = "forbid"`.
 
-**Every primitive comes from `ring` 0.17**, which rustls already links: X25519 and P-256/P-384 ECDH,
-`chacha20-poly1305@openssh.com`, AES-GCM, SHA-256/512 and HMAC, and verification and signing for
-Ed25519, ECDSA P-256/P-384 and RSA with SHA-256/512. **Keys are parsed with the `ssh-key` crate**,
-parsing only, with its `encryption` feature for passphrase-protected OpenSSH keys (bcrypt-pbkdf); every
+**Every primitive but one comes from `ring` 0.17**, which rustls already links: X25519 and
+P-256/P-384 ECDH, `chacha20-poly1305@openssh.com`, AES-GCM, SHA-256/512 and HMAC, and verification
+and signing for Ed25519, ECDSA P-256/P-384 and RSA with SHA-256/512. The one other is ML-KEM-768,
+the post-quantum half of the hybrid key exchange, from `libcrux-ml-kem`, which the TLS group already
+links (`rule:security/every-key-exchange-is-hybrid-post-quantum-first`). **Keys are parsed with the
+`ssh-key` crate**, parsing only, with its `encryption` feature for passphrase-protected OpenSSH keys (bcrypt-pbkdf); every
 signature is made and checked by `ring`. `ssh-key` 0.6 with `std`, `ecdsa` and `encryption` passes
 `deny.toml`. It is on the `digest 0.10` generation of RustCrypto, beside the tree's 0.11, so it brings
 older copies of `sha2`, `aes` and their siblings; the crate moves to `ssh-key` 0.7 once a release that
 is not a release candidate exists, and the copies leave with it.
 
-**What is offered, in this order.** Key exchange: `curve25519-sha256`, `curve25519-sha256@libssh.org`,
-`ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`. Host keys: `ssh-ed25519`, `ecdsa-sha2-nistp256`,
+**What is offered, in this order.** Key exchange: `mlkem768x25519-sha256`, `curve25519-sha256`,
+`curve25519-sha256@libssh.org`, `ecdh-sha2-nistp256`, `ecdh-sha2-nistp384`. Host keys: `ssh-ed25519`, `ecdsa-sha2-nistp256`,
 `ecdsa-sha2-nistp384`, `rsa-sha2-512`, `rsa-sha2-256`. Ciphers: `chacha20-poly1305@openssh.com`,
 `aes256-gcm@openssh.com`, `aes128-gcm@openssh.com`. No MAC is negotiated, since every cipher is an
 AEAD. The MAC lists still name `hmac-sha2-256-etm@openssh.com` and `hmac-sha2-256`, which are never
@@ -120,7 +122,6 @@ the layer above bounds. All of it is freed when the connection closes.
   connection and decides nothing a refusal does not also say.
 - **Compression, the CBC and CTR ciphers, `hmac-sha1`, `ssh-rsa` (SHA-1) signatures, `ssh-dss` and the
   Diffie-Hellman groups.** Each is weak or needs primitives `ring` does not expose.
-- **`mlkem768x25519-sha256` and `sntrup761x25519-sha512`.** `ring` has no ML-KEM, and every server that
-  offers them also offers `curve25519-sha256`. When the dependency gains ML-KEM, it goes first in the
-  list and no block changes.
+- **`sntrup761x25519-sha512`.** Every server that offers it also offers `mlkem768x25519-sha256`, and
+  Streamlined NTRU Prime is not a NIST standard.
 - **`exec`, a shell, port forwarding, agent forwarding and SCP.** `Core\Process` runs a real `ssh`.

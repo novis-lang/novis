@@ -338,8 +338,9 @@ jobs:
       # The servers `crates/nvs-cli/tests/file_transfer_interop.rs` runs `Core\FileTransfer`
       # against: OpenSSH's `sshd` and `vsftpd`. The test starts each one itself, unprivileged, one
       # process per connection. `crates/nvs-host/tests/tls_interop.rs` runs `openssl` 3.5, which
-      # the image ships, as a TLS server and client. `NVS_INTEROP` makes their cases fail when a
-      # program is missing, and not skip.
+      # the image ships, as a TLS server and client, and `crates/nvs-ssh/tests/ssh_interop.rs`
+      # agrees on the hybrid SSH key exchange with the same `sshd`. `NVS_INTEROP` makes their
+      # cases fail when a program is missing, and not skip.
       - name: The file transfer servers (Linux)
         if: runner.os == 'Linux' && matrix.part != 'conformance'
         run: |
