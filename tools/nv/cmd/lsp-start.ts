@@ -20,6 +20,9 @@
 //                                              far above the median from burst 2
 //     ... --rest --blocks <sizes>              dump every live block at each rest and print what each
 //                                              rest added
+//     ... --open <file> --tokens <t>           then ask `semanticTokens/full` of <file> <t> times, and print
+//                                              the answer's bytes and its median time
+//     ... --analysis                           run `nvs lsp --analysis`, the analysis process with no front
 //     ... --exe <path>                         run the server at <path>, such as a build of an earlier commit
 //     ... --linux                              run the same command on a Linux build inside WSL
 //                                              (`lib/wsl-run.ts`); paths are the tree's copy's there
@@ -74,6 +77,14 @@
 // a run without `--cold` is a warm start. `--cold` deletes that folder's `cache/lsp-index/`. The
 // binary is the release build an editor runs, so `bun nv relink --build` first when the tree changed.
 // `--exe` runs another binary, so one tree measures a build of an earlier commit and the current one.
+//
+// `--tokens <t>` measures what the front adds to the largest answer the server sends. After the indexing
+// `end` and the `documentSymbol` answer of `--open`, it asks `textDocument/semanticTokens/full` of that
+// file <t> times, one after the other. It prints the answer's bytes and the median, fastest and slowest
+// time to it. The first answer is left out, since it may compute what the next ones reuse. Run it once
+// as it is, and once with `--analysis`, which starts `nvs lsp --analysis --generation 1` with no front.
+// The difference between the two medians is one more pipe hop each way and the front's scan of each
+// message. With `--analysis` the memory and CPU lines name the one process.
 //
 // With `--edits`, it prints a memory sample before the first edit, every fifty edits or every `--every <n>`,
 // at edit `--warm` and at the last edit: the server's private bytes, the change since the sample before, the change since the
@@ -152,7 +163,7 @@ import { cargoLines } from "../lib/progress.ts";
 import { linuxArgs, runOnLinux } from "../lib/wsl-run.ts";
 
 export const summary =
-  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--warn-trend <MB>] [--max-trend <MB>] [--max-live-trend <bytes>] [--blocks <sizes>] [--exe <path>] [--linux]";
+  "time the language server's start on a tree and print its index's work counts and memory: nv lsp-start [<root>] [--open <file>] [--cold] [--copies <n>] [--edits <m>] [--kind member|private|public|comment] [--closes <c>] [--burst] [--walk <w>] [--bursts <b>] [--rest] [--warm <n>] [--every <n>] [--max-growth <MB>] [--max-rise <MB>] [--warn-trend <MB>] [--max-trend <MB>] [--max-live-trend <bytes>] [--blocks <sizes>] [--tokens <t>] [--analysis] [--exe <path>] [--linux]";
 
 /** What one edit of `--edits` changes in `src/C1/Publish.nvs`. */
 const KINDS = ["member", "private", "public", "comment"] as const;
@@ -192,6 +203,10 @@ interface Args {
   /** The live heap's trend over the rests (`liveTrend`) that fails the run, in bytes. */
   maxLiveTrend: number;
   exe: string | null;
+  /** How many `semanticTokens/full` requests `--tokens` sends, and 0 without it. */
+  tokens: number;
+  /** Whether the analysis process runs with no front. */
+  analysis: boolean;
   /** With `--blocks`, the sizes whose blocks keep a backtrace, comma-separated; "" without it. */
   blocks: string;
 }
@@ -222,12 +237,15 @@ function parse(args: string[]): Args | string {
   let maxTrend = NaN;
   let maxLiveTrend = NaN;
   let exe: string | null = null;
+  let tokens = 0;
+  let analysis = false;
   let blocks = "";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--cold") cold = true;
     else if (arg === "--burst") burst = true;
     else if (arg === "--rest") rest = true;
+    else if (arg === "--analysis") analysis = true;
     else if (arg === "--kind") {
       const next = args[++i];
       if (!KINDS.includes(next as Kind)) return `--kind needs one of ${KINDS.join(", ")}`;
@@ -264,6 +282,10 @@ function parse(args: string[]): Args | string {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
       every = n;
+    } else if (arg === "--tokens") {
+      const n = count(arg, args[++i]);
+      if (typeof n === "string") return n;
+      tokens = n;
     } else if (arg === "--copies" || arg === "--edits" || arg === "--closes" || arg === "--walk" || arg === "--bursts") {
       const n = count(arg, args[++i]);
       if (typeof n === "string") return n;
@@ -289,6 +311,8 @@ function parse(args: string[]): Args | string {
   }
   if ((bursts > 1 || rest) && walk === 0) return "--bursts and --rest need --walk";
   if (blocks !== "" && !rest) return "--blocks needs --rest";
+  if (tokens > 0 && open === null) return "--tokens needs --open";
+  if (tokens > 0 && (walk > 0 || edits > 0 || closes > 0)) return "--tokens takes no --walk, --edits or --closes";
   if (blocks !== "" && exe !== null) return "--blocks builds its own binary, so it takes no --exe";
   const trendBounded = !Number.isNaN(warnTrend) || !Number.isNaN(maxTrend) || !Number.isNaN(maxLiveTrend);
   if (trendBounded && (!rest || bursts < 2)) return "--warn-trend, --max-trend and --max-live-trend need --rest and --bursts 2 or more";
@@ -314,6 +338,8 @@ function parse(args: string[]): Args | string {
     maxTrend,
     maxLiveTrend,
     exe,
+    tokens,
+    analysis,
     blocks,
   };
 }
@@ -603,6 +629,8 @@ async function measure(exe: string, args: Args): Promise<number> {
     return 2;
   }
   let pending = Buffer.alloc(0);
+  // The bytes of the last message's body the server sent.
+  let lastBytes = 0;
   let stdin: { write(text: string): void; end(): void; pid: number } | null = null;
   // The analysis process: the front's child, from the last replacement's log line or else the system.
   let analysisPid = NaN;
@@ -614,6 +642,7 @@ async function measure(exe: string, args: Args): Promise<number> {
   let frontLive = NaN;
   /** `figure` of the front and of the analysis process, as one line. */
   const both = (figure: (pid: number) => string) => {
+    if (args.analysis) return `analysis ${figure(stdin!.pid)}`;
     const live = Number.isNaN(frontLive) ? "" : `, live heap ${frontLive} bytes`;
     return `front ${figure(stdin!.pid)}${live}; analysis ${figure(analysis())}`;
   };
@@ -924,6 +953,23 @@ async function measure(exe: string, args: Args): Promise<number> {
     if (args.rest && args.bursts > 1) trend();
     close();
   };
+  /** Asks `semanticTokens/full` of `--open` `--tokens` times, reports the answer's bytes and times, and shuts down. */
+  const tokens = async () => {
+    const textDocument = { uri: openUri! };
+    const times: number[] = [];
+    for (let n = 0; n <= args.tokens; n++) {
+      const sent = performance.now();
+      await ask("textDocument/semanticTokens/full", { textDocument });
+      if (n > 0) times.push(performance.now() - sent);
+    }
+    times.sort((a, b) => a - b);
+    const ms = (t: number) => `${t.toFixed(3)} ms`;
+    const median = times[Math.floor(times.length / 2)]!;
+    report.push(`semanticTokens/full answer: ${lastBytes} bytes`);
+    report.push(`semanticTokens/full over ${times.length} answers: median ${ms(median)}, fastest ${ms(times[0]!)}, slowest ${ms(times.at(-1)!)}`);
+    report.push(`memory after the tokens: ${both(memory)}`);
+    close();
+  };
   const step = () => {
     if (closing) return;
     if (round === 0) {
@@ -933,6 +979,11 @@ async function measure(exe: string, args: Args): Promise<number> {
       if (args.walk > 0) {
         round = 1;
         void walks();
+        return;
+      }
+      if (args.tokens > 0) {
+        round = 1;
+        void tokens();
         return;
       }
       if (args.edits > 0) {
@@ -1055,13 +1106,15 @@ async function measure(exe: string, args: Args): Promise<number> {
       if (pending.length < head + 4 + length) return;
       const body = pending.subarray(head + 4, head + 4 + length).toString("utf8");
       pending = pending.subarray(head + 4 + length);
+      lastBytes = length;
       handle(JSON.parse(body) as Json);
     }
   };
 
-  const result = await runProc([exe, "--data", DATA, "lsp"], {
+  const command = [exe, "--data", DATA, "lsp", ...(args.analysis ? ["--analysis", "--generation", "1"] : [])];
+  const result = await runProc(command, {
     cwd: args.root,
-    timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk * args.bursts + args.edits + args.closes),
+    timeoutMs: TIMEOUT_MS + STEP_MS * (args.walk * args.bursts + args.edits + args.closes) + 1000 * args.tokens,
     // The protocol is read as it arrives, and a long walk's answers would not fit in one string.
     keepStdout: false,
     onText: (text, stream) => {

@@ -121,7 +121,12 @@ memory of both processes.
   the mirror: the text of the open documents a second time (kilobytes to a few MB), the saved start
   messages and the registrations. All of it is O(open documents), and none of it grows with work.
 - **Latency:** one more pipe hop each way, and one scan of each message's bytes to read its `id` and
-  `method`, measured on the largest answer the server sends.
+  `method`. The largest answer the server sends is the semantic tokens of the largest file of the
+  16-copy tree, `src/C16/App.nvs` (57 KB): 25,966 bytes. Over 1000 requests on the release binary on
+  Windows, its median time to the answer is 0.916 ms through the front and 0.836 ms from
+  `nvs lsp --analysis` alone (`bun nv lsp-start --copies 16 --open <file> --tokens 1000`, with and
+  without `--analysis`). So the front adds 0.08 ms to that answer, both hops and both scans included,
+  about 3 ms per MB. The scan is one borrowed pass with no allocation (`Header::of`).
 - **A replacement:** one warm start. The child reads every record and the index back from the store, as
   the long idle's read-back does. It parses each open document once for its tree and checks no file
   the store has a record of (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`), the same
