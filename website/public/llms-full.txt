@@ -15325,7 +15325,8 @@ works only for a single value, not inside an anonymous function.
 `Limits::class` gives the name of a class as a string. `$order::class` gives the class a value
 really is.
 
-A constant list gives you a new list on every read.
+A constant list is built once, when the program starts. You can change a list that you read from a
+constant. Then you change your own copy, and the constant stays the same.
 
 **The examples below** show `self::` and `static::`, class names as text, a constant list, and
 `static::` with a list, which does not compile.
@@ -34365,9 +34366,9 @@ final class CsvLineBench
 ```output
   CsvLineBench
     ✓ byLoop
-      count: statements=1406 calls=2 allocations=422 bytes=35661 gc=0
+      count: statements=1406 calls=2 allocations=422 bytes=35677 gc=0
     ✓ byJoin
-      count: statements=406 calls=3 allocations=417 bytes=33584 gc=0
+      count: statements=406 calls=3 allocations=417 bytes=33600 gc=0
 
   0 failed, 2 passed, 0 skipped, 0 flaky
 ```
@@ -35548,10 +35549,10 @@ Checks whether some entry is identical to `$needle`. There is no loose compariso
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$haystack` | `array<T>` | The array to search. |
-| `$needle` | `T` | The value to look for, compared by identity; `int`, `uint`, `float` and `decimal` are one numeric domain, so `1` finds `1.0`. |
+| `$haystack` | `array<T>` | The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values. Every later search finds the value in one step, until the array is changed. |
+| `$needle` | `T` | The value to look for. An entry is found when it has the same type and the same value. `int`, `uint`, `float` and `decimal` count as one type, so `1` finds `1.0`. |
 
-**Returns** `bool` — `true` at the first identical entry; `false` over the empty array.
+**Returns** `bool` — `true` when an entry is identical to `$needle`. The empty array gives `false`.
 
 <a id="core-core-arr-keyof"></a>
 #### `Core\Arr::keyOf`
@@ -35564,8 +35565,8 @@ Returns the key of the first entry that is identical to `$needle`. There is no l
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$haystack` | `array<T>` | The array to search. |
-| `$needle` | `T` | The value to look for, compared as `contains` compares. |
+| `$haystack` | `array<T>` | The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values, as `contains` does. Every later search finds the value in one step. |
+| `$needle` | `T` | The value to look for. It is compared the same way as in `contains`. |
 
 **Returns** `?string` — The key as a `string`, or `null` when no entry is identical. It never returns `false`.
 

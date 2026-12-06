@@ -2116,13 +2116,13 @@
   },
   "/reference/core/arr/contains/": {
     "feature": "Core\\Arr::contains",
-    "hash": "377ea271cb7f69d8",
+    "hash": "622d45d28fd34394",
     "questions": [
       "How do I check if an array contains a value?",
       "Is this item in my list?",
       "Test whether a list includes a given element",
-      "Search an array for a value and get true or false",
-      "Check if a value exists in an array with strict comparison"
+      "Check if a value exists in an array with strict comparison",
+      "Is checking the same list many times slow?"
     ]
   },
   "/reference/core/arr/count/": {
@@ -2242,7 +2242,7 @@
   },
   "/reference/core/arr/flip/": {
     "feature": "Core\\Arr::flip",
-    "hash": "e417023d6dbcc491",
+    "hash": "0015a484e2cb60c2",
     "questions": [
       "How do I swap the keys and values of an array?",
       "Turn values into keys and keys into values",
@@ -2343,12 +2343,12 @@
   },
   "/reference/core/arr/keyof/": {
     "feature": "Core\\Arr::keyOf",
-    "hash": "b4fc13d2f6efb453",
+    "hash": "ef860163fcb4659a",
     "questions": [
       "How do I find the key of a value in an array?",
       "Get the index of an item in a list",
-      "Find the position of a value in an array",
       "Which key has this value?",
+      "Is finding a value in a long array slow when I search it again?",
       "Search a list for a value and return its index"
     ]
   },
@@ -2395,7 +2395,7 @@
   },
   "/reference/core/arr/mapkeys/": {
     "feature": "Core\\Arr::mapKeys",
-    "hash": "7692a2dcf689ed9c",
+    "hash": "397f119fb8fc158b",
     "questions": [
       "How do I change the keys of an array with a function?",
       "Index a list of records by their id",
@@ -20266,13 +20266,13 @@
   },
   "/syntax/basics/constants/": {
     "feature": "syntax/basics/constants.mdx",
-    "hash": "b423142019a46954",
+    "hash": "33cf7dd06f0b4eeb",
     "questions": [
       "How do I declare a value that never changes?",
       "Can I define a global constant?",
       "What is the difference between self:: and static:: for constants?",
       "Let a subclass give a constant its own value",
-      "Get the name of a class as a string"
+      "Keep a fixed list of allowed values in a constant"
     ]
   },
   "/syntax/basics/files-and-statements/": {

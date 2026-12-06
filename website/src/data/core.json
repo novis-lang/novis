@@ -588,14 +588,14 @@
             "params": [
               {
                 "name": "haystack",
-                "descHtml": "The array to search."
+                "descHtml": "The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values. Every later search finds the value in one step, until the array is changed."
               },
               {
                 "name": "needle",
-                "descHtml": "The value to look for, compared by identity; <code>int</code>, <code>uint</code>, <code>float</code> and <code>decimal</code> are one numeric domain, so <code>1</code> finds <code>1.0</code>."
+                "descHtml": "The value to look for. An entry is found when it has the same type and the same value. <code>int</code>, <code>uint</code>, <code>float</code> and <code>decimal</code> count as one type, so <code>1</code> finds <code>1.0</code>."
               }
             ],
-            "returnHtml": "<code>true</code> at the first identical entry; <code>false</code> over the empty array."
+            "returnHtml": "<code>true</code> when an entry is identical to <code>$needle</code>. The empty array gives <code>false</code>."
           },
           "slug": "contains",
           "url": "/reference/core/arr/contains/",
@@ -633,11 +633,11 @@
             "params": [
               {
                 "name": "haystack",
-                "descHtml": "The array to search."
+                "descHtml": "The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values, as <code>contains</code> does. Every later search finds the value in one step."
               },
               {
                 "name": "needle",
-                "descHtml": "The value to look for, compared as <code>contains</code> compares."
+                "descHtml": "The value to look for. It is compared the same way as in <code>contains</code>."
               }
             ],
             "returnHtml": "The key as a <code>string</code>, or <code>null</code> when no entry is identical. It never returns <code>false</code>."

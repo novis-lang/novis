@@ -919,7 +919,8 @@ works only for a single value, not inside an anonymous function.
 `Limits::class` gives the name of a class as a string. `$order::class` gives the class a value
 really is.
 
-A constant list gives you a new list on every read.
+A constant list is built once, when the program starts. You can change a list that you read from a
+constant. Then you change your own copy, and the constant stays the same.
 
 **The examples below** show `self::` and `static::`, class names as text, a constant list, and
 `static::` with a list, which does not compile.

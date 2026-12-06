@@ -4230,7 +4230,7 @@
     "lang:testing/assertions": "e3ba17af7dbc347b"
   },
   "docs/examples/lang/testing/bench-and-nvs-test-bench/about.md": {
-    "lang:testing/bench-and-nvs-test-bench": "e22ecdba62252438"
+    "lang:testing/bench-and-nvs-test-bench": "61d44cdfa77ffcc5"
   },
   "docs/examples/lang/testing/core-test-fixture-built-once-injected-by-type/about.md": {
     "lang:testing/core-test-fixture-built-once-injected-by-type": "9a80cf5952dd9c6d"
@@ -10614,7 +10614,7 @@
   },
   "syntax/testing/writing-tests.mdx": {
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
-    "lang:testing/bench-and-nvs-test-bench": "332d3c44e3541b39",
+    "lang:testing/bench-and-nvs-test-bench": "ef7def359b0a5e1d",
     "lang:testing/every-test-is-its-own-isolate-and-the-constructor-is-setup": "7dc527d1065301c7",
     "lang:testing/running-tests-nvs-test": "1d8ac6baee34806c",
     "lang:testing/test-options": "00bf91414a4976ef"
@@ -10777,7 +10777,7 @@
   },
   "tools/test-runner/index.mdx": {
     "lang:testing/a-test-is-a-method-marked-test": "368f1a80f39ee11b",
-    "lang:testing/bench-and-nvs-test-bench": "332d3c44e3541b39",
+    "lang:testing/bench-and-nvs-test-bench": "ef7def359b0a5e1d",
     "lang:testing/core-test-property-generated-inputs": "ac1715e807062536",
     "lang:testing/running-tests-nvs-test": "1d8ac6baee34806c",
     "lang:testing/test-options": "00bf91414a4976ef",
