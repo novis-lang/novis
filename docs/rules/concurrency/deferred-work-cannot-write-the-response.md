@@ -6,7 +6,10 @@ refused in it: a compile error, `E0857`, where the call is written inside the an
 to `Core\Task::runAfterResponse` or one nested in it, and a `LogicError` at run time otherwise — a callable
 held in a variable, a method it calls, and every task the work starts. `Core\Request` and `Core\Server`
 stay readable: it is still the same tree, and the request's own values are still there to read. `echo`
-in deferred work is the work's own output and is not a response write.
+in deferred work is the work's own output and is not a response write. Where that output goes is
+`rule:tooling/echo-always-has-a-sink`'s last row: on a server, one log record per registration on the
+request's trace id; under `nvs run`, stdout after the script's own output; under `Core\Test::request`
+and on a host with no scheduler, the answer's output, because there the caller waits for the work.
 
 **A session read compiles there and throws.** `Core\Session::get` and `getSecret` are not refused by the
 checker, because a read sends no header. But deferred work runs with no session: the request's session

@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/deferred.rs, crates/nvs-host/src/isolate.rs, do
 stages:
   - id: 1
     title: "the rules give after-response output a row"
-    status: open
+    status: done
     context: [docs/rules/concurrency/after-response-outlives-the-connection.md, docs/rules/security/isolate-output-is-captured.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "a served request's after-response output is logged, and a joined isolate's crosses"
@@ -48,9 +48,9 @@ checks:
 response body at `crates/nvs-host/src/isolate.rs:1560`. The deferred work runs later, at
 `crates/nvs-host/src/isolate.rs:1353`, and writes into a buffer that is freed with the context.
 Nothing reports it. That breaks `rule:tooling/echo-always-has-a-sink`'s promise that `echo` never has
-an undefined meaning. The same loss happens for a joined `spawn script` child
-(`crates/nvs-host/src/isolate.rs:1317`) and in `run_here` (`crates/nvs-host/src/isolate.rs:1404`),
-because each takes the output before the work runs. The mail guide's example showed this.
+an undefined meaning. The same loss happens where the joiner waits for the work, `Core\Test::request`
+(`crates/nvs-host/src/isolate.rs:1317`) and `run_here` on a host with no scheduler
+(`crates/nvs-host/src/isolate.rs:1404`), because each takes the output before the work runs. The mail guide's example showed this.
 `a98036446b`'s snippet tabs now show both results on the website.
 
 ## Standing decisions
@@ -96,13 +96,13 @@ The session's calls, each with its fallback:
 
 ### 1. the rules give after-response output a row
 
-- [ ] `docs/rules/tooling/echo-always-has-a-sink.md:1`'s table gets the row: after-response work of a
+- [x] `docs/rules/tooling/echo-always-has-a-sink.md:1`'s table gets the row: after-response work of a
   served request writes to one log record per registration, on the request's trace id, carrier
   `Cli\Text`. The row says a joined isolate's after-response output crosses with its completion. One
   sentence below the table says why this row is not the Declined routing to `Core\Log`.
-- [ ] `docs/rules/concurrency/deferred-work-cannot-write-the-response.md:8`'s "`echo` in deferred work is
+- [x] `docs/rules/concurrency/deferred-work-cannot-write-the-response.md:8`'s "`echo` in deferred work is
   the work's own output" names where that output goes on each host, and cites the table.
-- [ ] `docs/ground-rules.md`'s lines for both rules still match. `bun nv rules --check` is green.
+- [x] `docs/ground-rules.md`'s lines for both rules still match. `bun nv rules --check` is green.
 
 ### 2. a served request's after-response output is logged, and a joined isolate's crosses
 
@@ -150,12 +150,26 @@ The session's calls, each with its fallback:
 
 ### State
 
-Nothing is built yet. The decisions above are settled. The website side landed outside the goal:
-`471ccc843c` moved the mail guide's example to `Core\Log::write`, and `a98036446b` shows two different
-snippet outputs as tabs and marks a snippet `nvs serve` cannot run.
+Stage 1 is done. `rule:tooling/echo-always-has-a-sink` has the after-response row and two paragraphs
+under the table: where the output goes on each host, and why the row is not the Declined routing to
+`Core\Log`. `rule:concurrency/deferred-work-cannot-write-the-response` names each host's destination
+and cites the row. `rule:core-classes/env-context` says after-response work answers the case of the
+run that registered it, because the new row is the table's one row with no `Core\Env::Context` case.
+The rule names the waiting paths as `Core\Test::request` and an isolate on a host with no scheduler
+(`run_here`); every other isolate, a `spawn script` child included, runs its work detached, so its
+output is logged as a served request's is.
+
+The acceptance sweep's six nightly reds were stale. They tested `9967a08c26`, and each was fixed
+after it: wasmtime 50.0.4 (`4dd94ddd91`), the PDF attack's bound (`8df7841423`), and the two LSP
+failures (`b366c0bc31`, `ac287f70b1`). The three LSP tests pass on the head on Windows and in WSL.
 
 ### Next
 
-Stage 1: the two rule fragments at their anchors, then stage 2 in the next session.
+Stage 2, in one session, at the anchors its items name: the sink swap before
+`crates/nvs-host/src/isolate.rs:1353`, the record in `run_one`
+(`crates/nvs-runtime/src/deferred.rs:242`), the append on the awaited path (`isolate.rs:1317`) and in
+`run_here` (`isolate.rs:1404`), and the tests in `crates/nvs-host/tests/deferred.rs`. A test there
+that reads a served request's deferred `echo` from the body or the dropped buffer is expected to go
+red, and is updated to read the log record.
 
 ### Backlog

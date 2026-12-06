@@ -11,7 +11,8 @@ for each kind of run `rule:tooling/echo-always-has-a-sink`'s table names:
 | `Test` | a `#[Test]` method under `nvs test` |
 | `Connection` | a connection isolate, from either `upgrade` door |
 
-A `Core\Task` answers its parent's case, because a task is a second line of the same run. A
+A `Core\Task` answers its parent's case, because a task is a second line of the same run, and so
+does `Core\Task::runAfterResponse` work, which is the table's one row with no case. A
 spawned isolate answers `Isolate` even when a request spawned it, because it has no request of its
 own (`rule:security/request-state-throws-in-an-isolate`).
 
