@@ -107,6 +107,23 @@ and ordering one is refused with the other unordered types (`rule:types/ordering
 - **Memory:** a class reference is one word pointing at a descriptor that already exists for the life
   of the process, so holding one frees nothing. Nothing is spent per request or per instance.
 
+**At run time** a class reference is a value of its own, with a tag of its own (`Tag::Class`) wherever
+it is held as a tagged value: in a `mixed`, a `?class<T>`, an array element, a property and a static
+method's called-class slot. Its payload is the descriptor's address, which is never refcounted. So every
+reader that goes by the tag compares it by the class it names and by nothing else: `==` on a `mixed`,
+`Core\Arr`'s identity members, `Core\Test::assertSame`, and the hash an identity set keys on, which is
+the address. `??`, `isset` and `is null` see a class reference as present, a class reference is truthy,
+and a `null` `?class<T>` is the tag `null` with payload zero, so `as ?string` gives `null` for it. Where
+a class reference leaves the program, a text output writes the class's name, because `class<T> →
+string` is total: JSON, a `Core\Test` failure message, the debug viewer and a log. A store that reads
+a value back (`Core\Cache`, the session, `Core\Queue` and a database parameter) throws a `LogicError`
+whose message says to convert with `as string`, because reading the name back gives a `string`, not
+the class, and a descriptor's address is valid only inside its compiled unit.
+
+- **What it spends:** nothing per request. A non-nullable store writes a different tag constant, and a
+  nullable one selects its tag on the address being zero, one instruction where a `?class<T>` becomes
+  a tagged value.
+
 **Declined:**
 - **Keep the refusal and offer nothing.** It makes ordinary programs unwritable and pushes authors to a
   closure table, which checks less than the syntax it replaces.
@@ -124,5 +141,9 @@ and ordering one is refused with the other unordered types (`rule:types/ordering
 - **A string literal or a `string` variable accepted at a `class<T>` place without `as`.** Those are
   data: the literal looks like text, and a `string` variable may hold request input. Tracking where a
   variable's string came from would make the rule hard to predict, so the visible `as` stays.
+- **A class reference stored as its name, a `string`, wherever it is a tagged value.** A class in a
+  `mixed` would then equal the string `"Dog"`, which the equality domain above forbids.
+- **A compile-time warning where a class reference reaches a `mixed`, and no run-time tag.** `??`,
+  `isset` and a `mixed` comparison would stay wrong for every program the warning did not stop.
 - **A warning on an `as` that is no longer needed.** The `as` is harmless, and a warning would make
   every existing program noisy for no gain.

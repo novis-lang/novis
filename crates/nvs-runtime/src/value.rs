@@ -835,10 +835,10 @@ impl Value {
         Some(fields)
     }
 
-    /// A slot carrying `desc`, for the receiver position of a `static` method:
-    /// the encoding side of [`Self::as_class_desc`], and its whole convention
-    /// — the descriptor rides in the payload half of an otherwise-`null` slot,
-    /// so nothing sweeping a [`Value`] mistakes it for a heap reference.
+    /// The class value of `desc`: `Tag::Class` over the descriptor's address,
+    /// the encoding side of [`Self::as_class_desc`]
+    /// (`rule:types/class-reference`, *At run time*). A sweep treats the tag as
+    /// it treats an `int`, because a descriptor is never refcounted.
     ///
     /// A `static` method's slot 0 is the **called** class (`rule:statements/static-is-a-member-modifier`'s late
     /// static binding, `nvs_ir::lower`'s own docs), so a native caller of one —
@@ -849,19 +849,15 @@ impl Value {
         Self::new(Tag::Null, desc as usize as u64)
     }
 
-    /// The [`ClassDesc`] an argument slot carries, if it carries one.
+    /// The [`ClassDesc`] a class value names.
     ///
-    /// `nvs_ir::ty::Ty::ClassDesc` is not an Novis value: a descriptor rides in
-    /// the payload half of an otherwise-`null` slot, so nothing sweeping a
-    /// [`Value`] can mistake it for a heap reference (`nvs_codegen::ty::tag_of`
-    /// is the encoding side). This is the one read of that convention from
-    /// native code, and it is named for its single purpose rather than exposing
-    /// the raw payload: a by-reference parameter's staged slot address rides in
-    /// the same place, and a generic accessor would let one be read as the
-    /// other.
+    /// It reads `Tag::Class` alone (`nvs_codegen::ty::tag_of` is the encoding
+    /// side). A by-reference parameter's staged slot address rides in the
+    /// payload of a `Tag::Null` slot, so reading only this tag means a staged
+    /// slot is never read as a class.
     ///
-    /// `None` for a genuine `null` — a descriptor is never at address zero —
-    /// and for every other tag.
+    /// `None` for `null`, the zero word of a `?class<T>`, and for every other
+    /// tag.
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,

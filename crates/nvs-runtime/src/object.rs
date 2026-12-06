@@ -78,14 +78,14 @@
 //! callee, and a way to find that class's own method from it.
 //!
 //! **The called class travels in argument slot 0.** Every lowered method
-//! already has an implicit receiver there, and a static method's caller
-//! already fills it — with `null`, because a static method has no `$this`.
-//! That slot now carries the late-static-binding class instead: the tag byte
-//! stays [`Tag::Null`] (as an Novis *value* the slot still holds nothing, so
-//! nothing sweeping a `Value` ever sees a class descriptor) and the payload
-//! half carries the [`ClassDesc`] address. Compiled code reads the payload
-//! without consulting the tag, exactly as it already does for every other
-//! statically-typed slot. So late static binding costs **no new parameter, no
+//! already has an implicit receiver there, and a static method has no `$this`
+//! to put in it, so its caller fills it with the late-static-binding class: a
+//! class value, `Tag::Class` over the [`ClassDesc`] address, the one
+//! encoding every class value has (`rule:types/class-reference`, *At run
+//! time*). A sweep, a retain and a release treat that tag as they treat an
+//! `int`, because a descriptor is never refcounted. Compiled code reads the
+//! payload without consulting the tag, exactly as it already does for every
+//! other statically-typed slot. So late static binding costs **no new parameter, no
 //! second calling convention and not one extra instruction** at a call site
 //! that does not use it — the store was always there. Inside an *instance*
 //! method the called class is the receiver's own, one load at

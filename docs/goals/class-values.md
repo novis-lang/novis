@@ -6,7 +6,7 @@ context: [docs/rules/types/class-reference.md, crates/nvs-runtime/src/value.rs, 
 stages:
   - id: 1
     title: the rule and the module docs say a class value has a tag of its own
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-ir/src/ty.rs, docs/agent/doc-style.md]
   - id: 2
     title: a class value is stored under Tag::Class, and identity, hash, ?? and isset read it
@@ -110,10 +110,10 @@ The session's calls, each with its fallback:
 
 ### 1. the rule and the module docs say a class value has a tag of its own
 
-- [ ] `docs/rules/types/class-reference.md` gets the paragraph: a class value is a value of its own with
+- [x] `docs/rules/types/class-reference.md` gets the paragraph: a class value is a value of its own with
   its own tag, compares and hashes by its class everywhere, and where it leaves the program (text writes
   the name, a store throws naming `as string`). What it spends: nothing per request.
-- [ ] The decision at `crates/nvs-runtime/src/object.rs:73` is rewritten: the called class travels in
+- [x] The decision at `crates/nvs-runtime/src/object.rs:73` is rewritten: the called class travels in
   slot 0 as a `Tag::Class` value. `nvs_ir::Ty::ClassDesc`'s doc at `crates/nvs-ir/src/ty.rs:315`, and
   `Value::class_desc` / `as_class_desc` at `crates/nvs-runtime/src/value.rs:848`, say the same.
 

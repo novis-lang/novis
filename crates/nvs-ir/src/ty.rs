@@ -307,10 +307,11 @@ pub enum Ty {
     /// before it threw is dropped. The same sweep covers an argument staged for
     /// a call that a later argument's throw kept from running.
     ///
-    /// Materialized into a `nvs_runtime::Value` it takes the same shape
-    /// [`Self::ClassDesc`] does — a `Tag::Null` tag byte with the address in
-    /// the payload half — and for the same reason: it is not an Novis value at
-    /// all, so nothing sweeping a `Value` may mistake it for a heap reference.
+    /// Materialized into a `nvs_runtime::Value` it is a `Tag::Null` tag byte
+    /// with the address in the payload half, because it is not a Novis value
+    /// at all: nothing sweeping a `Value` may mistake it for a heap reference,
+    /// and `Value::as_class_desc` reads `Tag::Class` alone, so a staged slot is
+    /// never read as a class.
     Ref,
     /// A `nvs_runtime::ClassDesc` address — the *class* a frame was called on,
     /// and, per
@@ -342,11 +343,9 @@ pub enum Ty {
     /// that pair to this variant rather than tagging it: no class lives at
     /// address zero, so a descriptor already has a spare value meaning "no
     /// class", and [`crate::ir::InstKind::ClassDescIn`] already produces it on
-    /// a miss. Tagging instead is not available — a descriptor materializes as
-    /// a `Tag::Null` byte over its address, so a tagged `?class<T>` could not
-    /// tell its two answers apart without a `Tag` of its own, and a tag would
-    /// make a descriptor an Novis value, which the paragraph below says it is
-    /// not.
+    /// a miss. Where the word becomes a tagged value the zero word is
+    /// `Tag::Null` and every other word is `Tag::Class`, so the tagged form
+    /// tells its two answers apart by the tag alone.
     ///
     /// The cost is that a [`Self::Tagged`] operand is not the only one that
     /// can hold `null`, so every site that asks carries a row of
@@ -366,10 +365,10 @@ pub enum Ty {
     /// Not refcounted — a descriptor is owned by the compiled unit's class
     /// table for that unit's whole life (`nvs_runtime::object`), so there is
     /// nothing to retain and nothing to free. Materialized into a
-    /// `nvs_runtime::Value` it keeps a `Tag::Null` tag byte and carries the
-    /// address in the payload half, which is why nothing sweeping a `Value`
-    /// can ever mistake one for a heap reference — see
-    /// `nvs_runtime::object`'s own docs for that decision.
+    /// `nvs_runtime::Value` it is a class value of its own, `Tag::Class` over
+    /// the address, everywhere, the late-static-binding slot 0 included
+    /// (`rule:types/class-reference`, *At run time*). A sweep treats that tag
+    /// as it treats an `int`, so nothing mistakes one for a heap reference.
     ClassDesc,
 }
 
