@@ -22,7 +22,7 @@ stages:
     context: [docs/examples/core/Queue/status/]
   - id: 5
     title: "Core\\Test::answerMail makes the next send fail in a test"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/test/records.rs, crates/nvs-runtime/src/test_records.rs, crates/nvs-stdlib/src/mail/mod.rs]
   - id: 6
     title: "a mail account keeps to its [mail.<name>.limits] in one server process"
@@ -301,6 +301,16 @@ The user's calls (2026-12-03), not to be reopened:
   queue's `Counted` reader (`crates/nvs-stdlib/src/queue.rs`) now keeps text columns beside the
   integers, empty for every statement but `status`.
 
+- **Settled in stage 5.** The list is `nvs_runtime::test_records::MailAnswer` (`Reply(line)` or
+  `Lost`) in `TestRecords`, and the helper and card are in `crates/nvs-stdlib/src/test/records.rs`
+  beside `sentMail`; `test.rs` holds only the method row. `$reply` is one line starting with a 4xx
+  or 5xx code (`crate::mail::answer_code`); a 2xx, a line break or no code throws `LogicError` at
+  the call, because no send could meet it. With `lost: true`, `$reply` must be `''`. Outside
+  `nvs test` (no test records) the call throws `LogicError`. The thrown error is
+  `send_error::answered`, the same `SendError` and message as that reply after the final `.` in
+  `smtp.rs`. The answer is taken before the capture branch, so it fails a send on a
+  `capture = true` block in a test too. No `Core\Mail\SendError`'s `rejected` comes from an answer.
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -392,12 +402,12 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 ### 5. Core\Test::answerMail makes the next send fail in a test
 
-- [ ] `Core\Test::answerMail` in `crates/nvs-stdlib/src/test.rs` beside `answerHttp` (`:892`), with its
+- [x] `Core\Test::answerMail` in `crates/nvs-stdlib/src/test.rs` beside `answerHttp` (`:892`), with its
   card. The answer is kept per test in `crates/nvs-runtime/src/test_records.rs:98`'s store and is
   freed with the test.
-- [ ] `crates/nvs-stdlib/src/mail/mod.rs:1262`'s capture branch takes the answer, if there is one, and
+- [x] `crates/nvs-stdlib/src/mail/mod.rs:1262`'s capture branch takes the answer, if there is one, and
   throws the `SendError` stage 2's classifier builds from that reply. The mail is not kept.
-- [ ] The conformance case `tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst:1`:
+- [x] The conformance case `tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst:1`:
   `451 4.7.1` gives `TryLater` with five minutes, `550 5.1.1` gives `Rejected`, `lost: true` gives
   `Unknown`, and the send after them is captured as before.
 
@@ -481,23 +491,31 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1 to 4 are done. Stage 4: `Core\Queue\JobStatus` and `Core\Queue\AttemptError` are `Core`
-classes beside `Core\Queue\Stats` (`crates/nvs-stdlib/src/queue.rs`, grep `JOB_STATUS:`), listed in
-`crates/nvs-stdlib/src/classes.rs` and `instance.rs`'s `SLOT_TYPES`. The four `STATUS_*`
-statements read six columns (`STATUS_COLUMNS`), and `nvs_core_queue_status` builds the record,
-with `last_attempt_error` reading the last `errors` entry. Every caller of `status` now reads
-`->state()`: the examples, `docs/reference/core/Queue-Id.md`, the bench, the hostile files, the
-conformance cases and `crates/nvs-cli/tests/check_command.rs`. The new case
-`queue-status-shows-the-next-run-and-the-last-error.nvst` passes, and the whole conformance suite is
-green. The rule `attempts-are-finite-and-a-dead-letter-is-kept` now writes `{after: …}`, says only
-the three `Core` classes give a hint, and names `status`. Build and clippy are green.
+Stages 1 to 5 are done. Stage 5 (`27e503346a`): `Core\Test::answerMail` is in
+`crates/nvs-stdlib/src/test/records.rs` (grep `nvs_core_test_answer_mail`), its row in `test.rs`
+after `sentMail`. The answers are a `VecDeque<MailAnswer>` in `nvs_runtime::test_records`
+(`answer_mail`, `take_mail_answer`). `send` in `crates/nvs-stdlib/src/mail/mod.rs` takes one just
+before the capture branch and throws `send_error::answered`. The case
+`mail-an-answered-reply-throws-its-send-error.nvst` passes, and so does the unit test
+`an_answer_code_is_a_4xx_or_5xx_on_one_line`. The rule fragment
+`a-test-reads-its-logs-and-mail.md` names the `LogicError` cases. `bun nv rules --render` also
+wrote stage 3 and 4's queue wording into `docs/rules/concurrency.md`, which no session had
+rendered. Build and clippy are green.
+
+The sweep's nightly 47514315830 reds were checked: every fix the backlog names is an ancestor of
+HEAD, so nothing was done for them.
 
 ### Next
 
-Stage 5: `Core\Test::answerMail`. Start at `answerHttp` in `crates/nvs-stdlib/src/test.rs` (grep
-`answerHttp`), the store in `crates/nvs-runtime/src/test_records.rs`, and the capture branch in
-`crates/nvs-stdlib/src/mail/mod.rs` (grep `sentMail` or the capture). Stage 2's builder is
-`crates/nvs-stdlib/src/mail/send_error.rs`.
+Stage 6: `[mail.<name>.limits]` in one process. Start at `MailEndpoint`
+(`crates/nvs-config/src/tree.rs`, grep `struct MailEndpoint`), `judge` in
+`crates/nvs-config/src/mail.rs`, the new `crates/nvs-stdlib/src/mail/account.rs`, and the send path
+in `crates/nvs-stdlib/src/mail/mod.rs` after the answer branch (grep `take_mail_answer`) and before
+`pool::deliver`. Captured mail counts nothing, so the limits sit after the capture branch.
+
+For stage 8: an answered reply is a reply after the final `.`, so a 4xx answer must pause the
+account like a real one (the stage's last-but-one item). The answer branch runs after `configured`
+is resolved, so stage 8 can set the pause there.
 
 Still owed from stage 3: the rule's "the uncaught message says they change the retry only in a
 queued job" is not built. It is a user call, so build it where an uncaught throw is reported
@@ -512,6 +530,10 @@ the old wording "the endpoint refused {what} — {line}". From stage 4: any rost
 proofs checks for `JobStatus` and `AttemptError` (stage 9 pays them), `bun nv site --check changes`
 for `Core\Queue::status`'s card, and `crates/nvs-stdlib/tests/queue.rs`'s PostgreSQL, MySQL and
 SQL Server runs of the six-column `status` statements, which no local run reached (SQLite did).
+From stage 5: any roster test that counts `Core\Test` methods (one added), the reference-card and
+proofs checks for `Core\Test::answerMail` (stage 9 pays them), and `bun nv site --check changes`
+for the `Core\Test\SentMail` readers credited by `records.rs`'s tests (the playbook's card-edit
+bullet: record them with `bun nv site --changes --unseen`).
 
 ### Backlog
 
