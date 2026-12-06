@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/types/a-replaced-value-is-changed-in-place.md, docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md, docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md, docs/rules/programs/memory-priority.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "a second search of an unchanged array builds its value index"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/identity_store.rs]
   - id: 3
     title: "a constant array is built once per worker, with its index"
@@ -168,15 +168,15 @@ The session's calls, each with its fallback:
 
 **Split:** one session; every file is in the goal's `context`.
 
-- [ ] The write accessor and the index pointer in the header at `crates/nvs-runtime/src/array.rs:1750`;
+- [x] The write accessor and the index pointer in the header at `crates/nvs-runtime/src/array.rs:1750`;
   every `table.borrow_mut()` in the file goes through the accessor.
-- [ ] `NvsArray::find_value` in `crates/nvs-runtime/src/array.rs`: scan on the first search, build on the
+- [x] `NvsArray::find_value` in `crates/nvs-runtime/src/array.rs`: scan on the first search, build on the
   second, look up after; append at `crates/nvs-runtime/src/array.rs:2255` adds to the index.
-- [ ] `slot_of` at `crates/nvs-stdlib/src/arr.rs:6971` calls it, so `contains` (`:5961`) and `keyOf`
+- [x] `slot_of` at `crates/nvs-stdlib/src/arr.rs:6971` calls it, so `contains` (`:5961`) and `keyOf`
   (`:5980`) use the index.
-- [ ] The `value_index` module's tests the check `value-index` names. They count the entries a search
+- [x] The `value_index` module's tests the check `value-index` names. They count the entries a search
   compares, never a time (`rule:programs/less-work-is-taken`).
-- [ ] The conformance case the check `same-answers` names: every write kind (set, unset, append, sort,
+- [x] The conformance case the check `same-answers` names: every write kind (set, unset, append, sort,
   a nested write, `foreach` by reference, a copy then a write) followed by `contains` and `keyOf`, on an
   array of 8 or more entries searched twice before the write.
 
@@ -219,24 +219,27 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stage 1 is done. `rule:types/a-searched-array-keeps-a-value-index` is written as a `designed` rule that
-this goal owns. The constant rule says a constant array is built once per worker, and the cheaper-forms
-rule has the two `contains` rows and the Declined warning. `bun nv rules --check` is green. Nothing in
-`crates/` has changed yet.
+Stages 1 and 2 are done. The index is in `crates/nvs-runtime/src/array/value_index.rs` (`Search`:
+`Never`, `Once`, `Indexed`), kept in a `Cell` beside the table in `ArrayHeader`
+(`crates/nvs-runtime/src/array.rs:1753`). `ArrayHeader::table_mut` (`:1785`) is the one write borrow and
+drops it; `ArrayHeader::append` keeps it and enters the new value. `NvsArray::find_value` (`:2073`) is
+what `slot_of` in `crates/nvs-stdlib/src/arr.rs` now calls. An array under 8 entries never has its search
+state touched, so the shared empty singleton is only read. The budget ask uses `budget::headroom`, so a
+refused index records no breach. The ten `value_index` tests and the `same-answers` case pass, and the
+case is in the rule's `guardedBy`. The stage's "`foreach` by reference" is `foreach ($a as inout int $v)`;
+the case also covers an `inout` parameter.
 
-The nightly sweep's six reds (supply chain, the Pdf `fromHtml` attack, three `nvs-lsp` tests) ran on
-9967a08, an older commit. Each is fixed on `origin/main` (4dd94ddd91, c5293170b9, b366c0bc31,
-ac287f70b1, 8df7841423), and the three tests and `cargo deny check advisories` pass on the head.
+The nightly sweep's six reds ran on 9967a08, the commit the last handoff traced; each is fixed on the head.
 
 ### Next
 
-Stage 2: the write accessor and the index pointer in the header at `crates/nvs-runtime/src/array.rs:1750`,
-then `NvsArray::find_value`, the append at `crates/nvs-runtime/src/array.rs:2255`, and `slot_of` at
-`crates/nvs-stdlib/src/arr.rs:6971`. Once the conformance case
-`tests/conformance/core/arr-contains-gives-the-same-answer-after-every-kind-of-write.nvst` exists, add it to
-`guardedBy` in `data/rules/types/a-searched-array-keeps-a-value-index.json`. `rules --check` fails on a
-path not in the tree, so stage 1 left it out. When stage 3 lands, set that rule's `status` to `shipped`
-and drop its `goal`. Tests expected to go red in stage 2: the bench guard of
-`benches/members/core/Arr/contains.scale.nvs`.
+Stage 3: the per-worker table of constant arrays beside the empty singleton
+(`crates/nvs-runtime/src/array.rs:3321`, `EMPTY`), built at program load with its index for 8 or more
+entries. A constant array's header can be built in `Search::Indexed` state directly: add a
+`value_index` entry point that builds unconditionally (`ValueIndex::build` is private). Then the reads
+at `crates/nvs-ir/src/lower/expr.rs:503`, `crates/nvs-ir/src/lower/call.rs:814` and
+`crates/nvs-ir/src/lower/expr.rs:7489`. When stage 3 lands, set the rule's `status` to `shipped` and drop
+its `goal`. Tests expected to go red: the bench guard of `benches/members/core/Arr/contains.scale.nvs`,
+whose growth stage 5 rewrites.
 
 ### Backlog
