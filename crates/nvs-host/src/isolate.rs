@@ -1315,7 +1315,11 @@ fn start_as_task(
             // has it run here, before the answer is filed, on a tree nobody has let
             // go of. Nothing is detached and nothing yields to a connection.
             if deferred && let Some(awaited) = &awaited {
-                *awaited.borrow_mut() = nvs_runtime::deferred::run_deferred(child);
+                // The joiner is `Core\Test::request`, so this isolate answers a
+                // request, and its response is the same as on a server: the
+                // work's output is logged and never reaches the body
+                // (`rule:tooling/echo-always-has-a-sink`'s last row).
+                *awaited.borrow_mut() = nvs_runtime::deferred::run_deferred_logged(child);
                 *filed.borrow_mut() = Some(completion);
                 drop(ended);
                 return;
@@ -1350,7 +1354,11 @@ fn start_as_task(
                     // context a few lines from here.
                     return;
                 }
-                nvs_runtime::deferred::run_deferred(child);
+                // Nobody reads this isolate's output any more, so the work's
+                // output is logged, one record per registration. The sink
+                // becomes a plain buffer only here, so a request that defers
+                // nothing keeps its body sink and pays nothing.
+                nvs_runtime::deferred::run_deferred_logged(child);
             }
         },
     );
@@ -1402,7 +1410,19 @@ pub(crate) fn run_here(
     // one above, for the reason stated there: an `exit` crosses as an ordinary
     // answer and only the recorded status says it was one.
     if completion.ok && isolate_ctx.ending().is_ok() && isolate_ctx.has_deferred() {
-        let failed = nvs_runtime::deferred::run_deferred(&mut isolate_ctx);
+        // `rule:tooling/echo-always-has-a-sink`'s last row. A request's
+        // response is never changed, so a request logs the work's output. An
+        // isolate that answers no request is waited for here, so the work's
+        // output follows its own output on the answer handed back.
+        let failed = if isolate_ctx.inbound().is_some() {
+            nvs_runtime::deferred::run_deferred_logged(&mut isolate_ctx)
+        } else {
+            let failed = nvs_runtime::deferred::run_deferred(&mut isolate_ctx);
+            completion
+                .output
+                .append(isolate_ctx.take_buffered_output().unwrap_or_default());
+            failed
+        };
         if let Some(awaited) = awaited {
             *awaited.borrow_mut() = failed;
         }

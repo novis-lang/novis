@@ -109,8 +109,9 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use nvs_render::Level;
+use nvs_render::{Level, Record, Rendered};
 
+use crate::OutputSink;
 use crate::ctx::Ctx;
 use crate::host::{Bounds, Job, Outcome};
 use crate::value::Value;
@@ -166,6 +167,23 @@ pub(crate) fn give_back_tree_slot() {
     });
 }
 
+thread_local! {
+    /// How many logged drains this thread has run: [`run_deferred_logged`]'s
+    /// one write, read by [`logged_drains`].
+    static LOGGED: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many times this thread replaced a request's sink to log its
+/// after-response output.
+///
+/// A test reads it to show a request that defers nothing keeps its body sink.
+/// That is a count, so it holds on any machine. **What it spends:** one add per
+/// drain that has work, and nothing on any other path.
+#[must_use]
+pub fn logged_drains() -> u64 {
+    LOGGED.with(Cell::get)
+}
+
 /// How many trees this core is holding open for after-response work right now.
 ///
 /// The observable half of `rule:concurrency/deferred-is-bounded-by-two-directives`'s cap: the number an operator sizes
@@ -203,13 +221,59 @@ pub struct Deferred {
 /// floor either way. `Core\Test::request` is the one reader of the answer: an
 /// after-response task that fails there fails the test
 /// (`rule:testing/in-process-request`).
+///
+/// What the work echoes goes to `ctx`'s own sink, after everything the run
+/// wrote before it. That is stdout under `nvs run`, and the answer's output
+/// for an isolate that answers no request and whose caller waits for the
+/// work. Every other isolate calls [`run_deferred_logged`] instead.
 pub fn run_deferred(ctx: &mut Ctx) -> Option<String> {
+    drain(ctx, false)
+}
+
+/// [`run_deferred`] for an isolate that answers a request, and for one whose
+/// answer was handed back before the work runs. A request's response may not
+/// change, and nobody reads a detached isolate's output any more, so each
+/// registration's output becomes one log record when that registration ends
+/// (`rule:tooling/echo-always-has-a-sink`'s last row). A request made by
+/// `Core\Test::request` takes this path too, so its response is the one a
+/// server sends.
+///
+/// The record is at `info`, has the `origin` field the failures below have and
+/// the text in an `output` field, and carries the request's ids. A
+/// registration that wrote nothing writes no record. It is written with
+/// [`Ctx::write_log_record`], so it reaches `[log] target` and the debug
+/// spool. It does not pass the floor's coalescing window: two registrations
+/// that print the same line are two records, as two `Core\Log::write` calls
+/// would be.
+///
+/// Before the first registration, `ctx`'s sink becomes a plain buffer, so the
+/// carrier is `Cli\Text` and no HTML escaping reaches the log. `[limits]
+/// max_output` is lifted, because it counts response bytes and there is no
+/// response left.
+///
+/// **What it spends:** one buffer per registration while it runs, bounded by
+/// the tree's `[limits] memory` and freed when its record is written. A
+/// request that defers nothing never reaches this, so it keeps its body sink
+/// and pays nothing.
+pub fn run_deferred_logged(ctx: &mut Ctx) -> Option<String> {
+    LOGGED.with(|logged| logged.set(logged.get() + 1));
+    drop(ctx.replace_output(OutputSink::Buffer(Vec::new())));
+    ctx.set_output_limit(0);
+    drain(ctx, true)
+}
+
+/// The loop both drains share. With `logged`, each registration's output is
+/// taken off `ctx` as it ends and written as one record.
+fn drain(ctx: &mut Ctx, logged: bool) -> Option<String> {
     // `nvs run` reaches here without `crate::later::run_later`, and its main
     // script is over too.
     ctx.main_ended = true;
     let mut first = None;
     for work in ctx.take_deferred() {
         let failed = run_one(ctx, work);
+        if logged {
+            log_output(ctx);
+        }
         if first.is_none() {
             first = failed;
         }
@@ -219,6 +283,30 @@ pub fn run_deferred(ctx: &mut Ctx) -> Option<String> {
     // is sizing for is still held all the way through the loop.
     ctx.release_deferred_slot();
     first
+}
+
+/// Writes what one registration echoed as one log record, and frees the
+/// buffer. Writes nothing for a registration that echoed nothing.
+fn log_output(ctx: &mut Ctx) {
+    let Some(written) = ctx.take_buffered_output() else {
+        return;
+    };
+    if written.is_empty() {
+        return;
+    }
+    let text = String::from_utf8_lossy(&written);
+    let mut record = Record::at(Level::Info);
+    record.envelope.message = Some(Rendered::new(OUTPUT_MESSAGE));
+    record
+        .envelope
+        .fields
+        .push(("origin".to_owned(), crate::floor::text(ORIGIN)));
+    record
+        .envelope
+        .fields
+        .push(("output".to_owned(), crate::floor::text(&text)));
+    ctx.stamp_envelope(&mut record.envelope);
+    let _ = ctx.write_log_record(&record);
 }
 
 impl Ctx {
@@ -350,6 +438,10 @@ fn call_deferred(child: &mut Ctx, callable: Value) -> Value {
 /// cannot recover from the record otherwise: the throw happened after the
 /// response, in work the request registered rather than in the request.
 const ORIGIN: &str = "deferred work";
+
+/// The message of the record [`run_deferred_logged`] writes for one
+/// registration's output.
+pub const OUTPUT_MESSAGE: &str = "after-response output";
 
 #[cfg(test)]
 mod tests {

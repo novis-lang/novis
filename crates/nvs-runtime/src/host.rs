@@ -567,6 +567,22 @@ impl Written {
         std::borrow::Cow::Owned(self.clone().into_bytes())
     }
 
+    /// Adds `bytes` at the end of the body, as one more chunk. Nothing is
+    /// copied, and empty bytes add nothing.
+    ///
+    /// The caller is an isolate that ran its after-response work before its
+    /// answer was handed back: that work's output follows the body.
+    pub fn append(&mut self, bytes: Vec<u8>) {
+        if bytes.is_empty() {
+            return;
+        }
+        if self.head.is_empty() {
+            self.head = bytes;
+        } else {
+            self.rest.push(bytes);
+        }
+    }
+
     /// The first chunk and the chunks after it, in order and none of them
     /// empty. The first is empty only for an empty body.
     #[must_use]

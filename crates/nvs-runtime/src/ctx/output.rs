@@ -1281,6 +1281,19 @@ impl Ctx {
         }
     }
 
+    /// Replaces the sink `echo` writes to, and returns the one it replaced.
+    ///
+    /// The one caller is the after-response drain on a server
+    /// (`crate::deferred::run_deferred_logged`). The response is gone by then,
+    /// so the work's output goes to a plain buffer, and its carrier becomes
+    /// `Cli\Text` (`rule:tooling/echo-always-has-a-sink`'s last row). The
+    /// carrier is read off the sink at every write, so nothing compiled needs
+    /// to change with it.
+    pub(crate) fn replace_output(&mut self, sink: OutputSink) -> OutputSink {
+        self.body_chunks.clear();
+        std::mem::replace(&mut self.output, sink)
+    }
+
     /// Takes everything written so far, if this context buffers its output.
     ///
     /// The body as one buffer: a chunked body ([`Self::write_body_chunks`]) is

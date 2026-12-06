@@ -907,3 +907,215 @@ fn a_cancelled_request_runs_no_exit_hook() {
          on the way out of a cancellation"
     );
 }
+
+/// Echoes the carrier its context writes with, which is `Cli\Text` once the
+/// drain has made the sink a plain buffer.
+#[expect(
+    unsafe_code,
+    reason = "`call_callable` passes a live context, one live value this callee owes \
+              a release, and the address of a live `Value` for the result"
+)]
+unsafe extern "C" fn echoes_its_carrier(ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+    unsafe {
+        let line = format!("carrier {}\n", (*ctx).carrier());
+        (*ctx).write_output(line.as_bytes()).expect("a buffer");
+        (*args).release();
+        *out = Value::null();
+    }
+    nvs_runtime::OK
+}
+
+/// Echoes one line of text.
+#[expect(
+    unsafe_code,
+    reason = "`call_callable` passes a live context, one live value this callee owes \
+              a release, and the address of a live `Value` for the result"
+)]
+unsafe extern "C" fn echoes_a_line(ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+    unsafe {
+        (*ctx).write_output(b"receipt sent\n").expect("a buffer");
+        (*args).release();
+        *out = Value::null();
+    }
+    nvs_runtime::OK
+}
+
+/// How many times [`echoes_nothing`] ran, so a case that expects no record
+/// also knows the work ran.
+static SILENT_RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Runs, counts that it ran, and echoes nothing.
+#[expect(
+    unsafe_code,
+    reason = "`call_callable` passes one live value this callee owes a release, \
+              and the address of a live `Value` for the result"
+)]
+unsafe extern "C" fn echoes_nothing(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+    SILENT_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    unsafe {
+        (*args).release();
+        *out = Value::null();
+    }
+    nvs_runtime::OK
+}
+
+/// Serves one request on a connection of its own. Its log goes to `log`, its
+/// trace is `trace`, and before it answers `answered` it registers `work`.
+/// Returns the body the connection read.
+fn serve_one(
+    log: &std::path::Path,
+    trace: nvs_runtime::TraceContext,
+    work: &'static [nvs_runtime::NvsFn],
+) -> Vec<u8> {
+    let log = log.to_path_buf();
+    let body = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let read = std::rc::Rc::clone(&body);
+    let mut sched = Scheduler::new();
+    sched.spawn(
+        Ctx::new(OutputSink::Sink),
+        TaskRoot::Request,
+        move |connection: &mut Ctx| {
+            let program: Program = Box::new(move |request: &mut Ctx, _args| {
+                request.set_diagnostic_sink(OutputSink::File(nvs_runtime::logfile::LogFile::new(
+                    &log,
+                )));
+                for invoke in work {
+                    assert_eq!(request.defer(callable_of(*invoke), 0), Ok(()));
+                }
+                request.write_output(b"answered").expect("a buffer");
+                Value::null()
+            });
+            let mut inbound = nvs_runtime::Inbound::new("GET", "/orders/7", "");
+            inbound.set_trace_context(trace);
+            let running = Isolate::new(program, Value::null(), Output::Capture)
+                .answering(inbound)
+                .start(connection)
+                .expect("the isolate was refused before it started");
+            let completion = running.join(connection);
+            assert!(completion.ok, "the request did not return ordinarily");
+            *read.borrow_mut() = completion.output.into_bytes();
+        },
+    );
+    sched.run();
+    body.take()
+}
+
+/// `rule:tooling/echo-always-has-a-sink`'s last row on a server: each
+/// registration that echoes is one log record when it ends. The record is at
+/// `info`, carries the request's trace id, the `origin` field and the text in
+/// an `output` field, and the text is `Cli\Text`. The registration in the
+/// middle echoes nothing and writes no record, so two registrations that
+/// echo make two records, in registration order. The body the connection
+/// read has none of it.
+#[test]
+fn a_served_requests_after_response_output_is_one_log_record_per_registration() {
+    let dir = nvs_repo::scratch_private("deferred-output-served");
+    let log = dir.join("nvs.log");
+    let trace = nvs_runtime::TraceContext::rooted(1.0);
+    let body = serve_one(
+        &log,
+        trace,
+        &[echoes_its_carrier, echoes_nothing, echoes_a_line],
+    );
+    assert_eq!(
+        body, b"answered",
+        "after-response output reached the response"
+    );
+
+    let written = std::fs::read_to_string(&log).expect("the log was written");
+    let records: Vec<&str> = written.lines().collect();
+    assert_eq!(
+        records.len(),
+        2,
+        "not one record per echoing registration:\n{written}"
+    );
+    let trace_id = format!(r#""trace_id":"{}""#, trace.trace_id_hex());
+    for record in &records {
+        for part in [
+            r#""level":"info""#,
+            r#""msg":"after-response output""#,
+            r#""origin":"deferred work""#,
+            trace_id.as_str(),
+        ] {
+            assert!(record.contains(part), "{part} is missing from {record}");
+        }
+    }
+    assert!(
+        records[0].contains(r#""output":"carrier Core\\Cli\\Text\n""#),
+        "the first record is not the first registration's text: {}",
+        records[0]
+    );
+    assert!(
+        records[1].contains(r#""output":"receipt sent\n""#),
+        "the second record is not the third registration's text: {}",
+        records[1]
+    );
+}
+
+/// A registration that echoes nothing writes no record. The count shows the
+/// work ran, so an empty log is not a drain that never happened.
+#[test]
+fn a_registration_that_echoes_nothing_writes_no_record() {
+    let dir = nvs_repo::scratch_private("deferred-output-silent");
+    let log = dir.join("nvs.log");
+    let before = SILENT_RUNS.load(std::sync::atomic::Ordering::SeqCst);
+    let body = serve_one(
+        &log,
+        nvs_runtime::TraceContext::rooted(1.0),
+        &[echoes_nothing],
+    );
+    assert_eq!(body, b"answered");
+    assert!(
+        SILENT_RUNS.load(std::sync::atomic::Ordering::SeqCst) > before,
+        "the registration never ran"
+    );
+    let written = std::fs::read_to_string(&log).unwrap_or_default();
+    assert!(
+        written.is_empty(),
+        "a silent registration wrote a record:\n{written}"
+    );
+}
+
+/// An isolate that answers no request, on a host with no scheduler, runs its
+/// after-response work before it hands its answer back. That work's output
+/// follows the body on the answer its parent joins.
+#[test]
+fn a_joined_childs_after_response_output_follows_its_body() {
+    let mut parent = Ctx::new(OutputSink::Buffer(Vec::new()));
+    let program: Program = Box::new(|child: &mut Ctx, _args| {
+        assert_eq!(child.defer(callable_of(echoes_a_line), 0), Ok(()));
+        child.write_output(b"body\n").expect("a buffer");
+        Value::null()
+    });
+    let done = Isolate::new(program, Value::null(), Output::Capture)
+        .run(&mut parent)
+        .expect("the argument crosses");
+    assert!(done.ok, "the child did not return ordinarily");
+    assert_eq!(
+        done.output, b"body\nreceipt sent\n",
+        "the work's output is not after the body on the joined answer"
+    );
+}
+
+/// A request that defers nothing keeps its body sink: the drain that replaces
+/// the sink runs once, for the request that deferred, and not for the one
+/// that did not. A count, so it holds on every machine.
+#[test]
+fn a_request_that_defers_nothing_keeps_its_body_sink() {
+    let dir = nvs_repo::scratch_private("deferred-output-count");
+    let log = dir.join("nvs.log");
+    let before = nvs_runtime::deferred::logged_drains();
+    serve_one(
+        &log,
+        nvs_runtime::TraceContext::rooted(0.0),
+        &[echoes_a_line],
+    );
+    assert_eq!(nvs_runtime::deferred::logged_drains() - before, 1);
+    let body = serve_one(&log, nvs_runtime::TraceContext::rooted(0.0), &[]);
+    assert_eq!(body, b"answered");
+    assert_eq!(
+        nvs_runtime::deferred::logged_drains() - before,
+        1,
+        "a request that deferred nothing replaced its sink"
+    );
+}
