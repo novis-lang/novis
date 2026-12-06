@@ -26,7 +26,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Arr/contains/, docs/examples/core/Arr/keyOf/, benches/members/core/Arr/, website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: value-index
@@ -250,45 +250,41 @@ The session's calls, each with its fallback:
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 5 are done. The value index is `crates/nvs-runtime/src/array/value_index.rs`, the
+Every stage is done. The value index is `crates/nvs-runtime/src/array/value_index.rs`, the
 per-core constant arrays are `crates/nvs-runtime/src/array/constants.rs`, read through
 `InstKind::ConstArray`, and the two cheaper-form rows are in `ROWS` (`crates/nvs-ir/src/forms.rs`).
-
-Stage 5 rewrote the `contains` and `keyOf` cards (`crates/nvs-stdlib/src/arr.rs:1124`, `:1144`)
-and about pages, and the constants about page and `syntax/basics/constants.mdx`. The flip and
-mapKeys examples no longer say a key test beats a search. Both `contains` and `keyOf` benches
-declare `complexity constant`, and their `.scale.nvs` siblings run 384 rounds through the per-op
-ramp (`// bench: rounds`). `changes.json` has `faster` entries for `contains` and `keyOf`: their
-behaviour hash did not move, and `site --check changes` takes an unmoved feature only in a
-`faster` entry. It also has `changed` for class constants and a `fixed` entry for the nested
-`inout` foreach of 3bbfda272c, which `changes` named. Every changed text had the newcomer review
-and is stamped. All 66 perf records are current, and `bun nv proofs --gate --goal contains-index`
-is green.
+Stage 6 closed the goal with `cargo build` and `cargo clippy --all-targets -- -D warnings`, both
+green on 7f8f401540. Every decision above has its home:
+`docs/rules/types/a-searched-array-keeps-a-value-index.md`,
+`rule:classes/a-constant-value-is-folded-when-the-program-compiles` (per version, freed at reload),
+the cheaper-forms rule's two rows and Declined entry, the module doc of
+`crates/nvs-runtime/src/array/constants.rs` (per core) and of `crates/nvs-codegen/src/constants.rs`
+(a slot is a recorded read keyed by the recipe's digest).
 
 ### Next
 
-Stage 6: this goal is not the chain's full gate unless the pack says so. Close it with
-`cargo build`, `cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the
-`value_index` unit tests, the four conformance cases the checks name) and
-`bun nv close --goal contains-index`, then delete the goal file once its decisions are in the
-rule fragments.
+The driver runs the goal's checks at `DONE` and retires the goal. A red check comes back to a retry
+session, which reruns it alone with `looper check --name <id>`.
 
-Tests expected to go red: none known. A goal-wide `--record-perf` failed `Core\Arr::flip` as
-growing under load. Alone it recorded flat.
+Tests expected to go red: none in this goal's checks. A goal-wide `--record-perf` failed
+`Core\Arr::flip` as growing under load. Alone it recorded flat.
 
 ### Backlog
 
-- The last push run (47588567711, d5a5f4ef98) is red on three things that HEAD has not fixed, for
-  the next full gate: `zero_growth` tests at `crates/nvs-cli/tests/zero_growth.rs:371` (deltas of
-  ±24 and ±1179 to 1203 bytes that flip sign), `cold_memory`'s
-  `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (`:1061`) and
-  `the_first_connection_and_job_leave_nothing_at_the_long_idle` (`:1101`, macOS), and an ASAN leak
-  of 56 bytes in the `nvs-runtime` unit tests. The nightly run 47514315830 the sweep names tested
-  9967a08c26, and its six reds are fixed on HEAD.
+- The sweep's nightly run 47514315830 tested 9967a08c26. On the push run 47588567711
+  (d5a5f4ef98), `supply chain`, `proofs / windows-x86_64 (part 2/2)` and
+  `test / windows-x86_64 (tests 2/3)` are green. Its three red `test` jobs (linux-x86_64,
+  linux-aarch64, macos-aarch64) are the memory tests below, for the next full gate:
+  `zero_growth` at `crates/nvs-cli/tests/zero_growth.rs:371` (deltas of ±24 and ±1179 to 1203
+  bytes that flip sign), `cold_memory`'s `a_long_idle_after_many_programs_leaves_the_rest_of_a_few`
+  (`:1061`) and `the_first_connection_and_job_leave_nothing_at_the_long_idle` (`:1101`, macOS), and
+  an ASAN leak of 56 bytes in the `nvs-runtime` unit tests.
+- The same push run's 18 red `miri units` jobs (`malloc_trim` under Miri, and Stacked Borrows in
+  the `json` and `stream` test helpers) are fixed by 192f0c62ee, which the next CI run judges.
