@@ -143,6 +143,7 @@ mod tests {
     use nvs_config::mail::Tls;
     use nvs_runtime::pool::{Ticket, admit};
 
+    use super::super::send_error::{Kind, SendError};
     use super::super::smtp::tests::{Fake, MESSAGE, ada, block, serve_many};
     use super::*;
 
@@ -153,9 +154,16 @@ mod tests {
         Ticket::for_settings(format!("mail-test:{block}"), bounds)
     }
 
+    /// One message to `ada@example.com` through `ticket`'s pool, starting when it is called.
+    /// Each send has its own deadline, as a request's does, so a slow runner that spends the
+    /// whole timeout on one send does not start the next one already past its deadline.
+    fn send(ticket: &Ticket, address: SocketAddr) -> Result<(), Fault> {
+        send_at(ticket, address, Instant::now())
+    }
+
     /// One message to `ada@example.com` through `ticket`'s pool, starting at `now`, with a
     /// connection count of its own.
-    fn send(ticket: &Ticket, address: SocketAddr, now: Instant) -> Result<(), Fault> {
+    fn send_at(ticket: &Ticket, address: SocketAddr, now: Instant) -> Result<(), Fault> {
         let lease = admit(ticket.clone()).expect("a free slot");
         let recipients = ada();
         let accounts = std::sync::Arc::new(super::super::account::Accounts::new());
@@ -198,9 +206,8 @@ mod tests {
     fn a_second_send_reuses_the_connection() {
         let server = serve_many(Fake::default());
         let pool = ticket("reuse", nvs_config::mail::POOL_DEFAULTS);
-        let now = Instant::now();
-        send(&pool, server.address, now).expect("the first message");
-        send(&pool, server.address, now).expect("the second message");
+        send(&pool, server.address).expect("the first message");
+        send(&pool, server.address).expect("the second message");
         close(&pool);
         let sessions = server.stop();
         assert_eq!(sessions.len(), 1, "{sessions:?}");
@@ -218,17 +225,21 @@ mod tests {
 
     /// A kept connection the server closed fails its `RSET`, and the send opens one new
     /// connection and sends the message over it.
+    ///
+    /// The failed reset builds the process's first `SendError`, and that one also sets up the
+    /// classes its slots use. Under Miri the setup took 15 to 30 seconds, past the timeout the
+    /// new connection shares with the reset, so the test builds one error before it starts.
     // covers: Core\Mail::send
     #[test]
     fn a_connection_the_server_closed_is_replaced_once() {
+        drop(SendError::of(Kind::TryLater).fault("A first error, built before the sends."));
         let server = serve_many(Fake {
             close_after_message: true,
             ..Fake::default()
         });
         let pool = ticket("closed", nvs_config::mail::POOL_DEFAULTS);
-        let now = Instant::now();
-        send(&pool, server.address, now).expect("the first message");
-        send(&pool, server.address, now).expect("the message over a new connection");
+        send(&pool, server.address).expect("the first message");
+        send(&pool, server.address).expect("the message over a new connection");
         close(&pool);
         let sessions = server.stop();
         assert_eq!(sessions.len(), 2, "{sessions:?}");
@@ -245,12 +256,11 @@ mod tests {
     fn an_idle_connection_is_closed_after_its_idle_time() {
         let server = serve_many(Fake::default());
         let pool = ticket("idle", nvs_config::mail::POOL_DEFAULTS);
-        let now = Instant::now();
-        send(&pool, server.address, now).expect("the first message");
+        send(&pool, server.address).expect("the first message");
         // The session's last use is the end of the first send, which a slow runner reaches long
-        // after `now`. So the idle time is counted from the instant that send returned.
+        // after it started. So the idle time is counted from the instant that send returned.
         let later = Instant::now() + IDLE_TIME + Duration::from_secs(1);
-        send(&pool, server.address, later).expect("the second message");
+        send_at(&pool, server.address, later).expect("the second message");
         close(&pool);
         let sessions = server.stop();
         assert_eq!(sessions.len(), 2, "{sessions:?}");
@@ -271,9 +281,8 @@ mod tests {
             ..nvs_config::mail::POOL_DEFAULTS
         };
         let pool = ticket("off", off);
-        let now = Instant::now();
-        send(&pool, server.address, now).expect("the first message");
-        send(&pool, server.address, now).expect("the second message");
+        send(&pool, server.address).expect("the first message");
+        send(&pool, server.address).expect("the second message");
         let sessions = server.stop();
         assert_eq!(sessions.len(), 2, "{sessions:?}");
         assert!(
@@ -291,9 +300,8 @@ mod tests {
         let server = serve_many(Fake::default());
         let first = ticket("first", nvs_config::mail::POOL_DEFAULTS);
         let second = ticket("second", nvs_config::mail::POOL_DEFAULTS);
-        let now = Instant::now();
-        send(&first, server.address, now).expect("the first block's message");
-        send(&second, server.address, now).expect("the second block's message");
+        send(&first, server.address).expect("the first block's message");
+        send(&second, server.address).expect("the second block's message");
         close(&first);
         close(&second);
         let sessions = server.stop();
