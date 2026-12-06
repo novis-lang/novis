@@ -83,6 +83,7 @@
     "ide/the-debug-adapter-does-not-wait-for-an-editor",
     "ide/the-debugger-ui-is-as-deep-as-the-adapter",
     "ide/stdout-belongs-to-the-protocol",
+    "ide/the-analysis-runs-in-a-child-the-front-replaces",
     "ide/the-extension-refuses-a-binary-it-does-not-understand",
     "ide/the-extension-runs-a-copy-of-the-binary",
     "ide/dependencies-are-allowlisted",

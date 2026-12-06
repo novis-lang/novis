@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/lib.rs, crates/nvs-cli/src/lsp.rs, docs/rules/progr
 stages:
   - id: 1
     title: "the rules say what the front does and when it replaces the child"
-    status: open
+    status: done
     context: [docs/rules/ide/stdout-belongs-to-the-protocol.md, docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md, docs/rules/ide/one-server-two-thin-clients.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "nvs lsp is a front that runs the analysis in a child and can replace it"
@@ -238,18 +238,18 @@ Stage 5 is prose and can run as a side goal once stage 3 has landed.
 
 ### 1. the rules say what the front does and when it replaces the child
 
-- [ ] A new fragment `docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md:1`: the shape,
+- [x] A new fragment `docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md:1`: the shape,
   the mirror, the messages across a replacement, the three triggers with their constants and reasons,
   the costs, and the Declined list, all from § *Standing decisions*. `rule:ide/` is its topic.
-- [ ] `docs/rules/programs/memory-comes-back-to-its-baseline.md:91`: the long idle paragraph says that
+- [x] `docs/rules/programs/memory-comes-back-to-its-baseline.md:91`: the long idle paragraph says that
   `nvs lsp`'s analysis also ends at the long idle after editor work, and cites the new rule. The
   Declined list gains a replacement on a timer.
-- [ ] `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md:65`: the Declined item about `nvs lsp`
+- [x] `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md:65`: the Declined item about `nvs lsp`
   re-executing itself stays true (the front is the process the editor tracks). Add one sentence that the
   front's child runs the same copy.
-- [ ] `docs/rules/ide/stdout-belongs-to-the-protocol.md:1`: one sentence that the child's stdout is the
+- [x] `docs/rules/ide/stdout-belongs-to-the-protocol.md:1`: one sentence that the child's stdout is the
   pipe to the front, and its stderr is the front's.
-- [ ] `docs/ground-rules.md` has a line for the new rule.
+- [x] `docs/ground-rules.md` has a line for the new rule.
 
 ### 2. nvs lsp is a front that runs the analysis in a child and can replace it
 

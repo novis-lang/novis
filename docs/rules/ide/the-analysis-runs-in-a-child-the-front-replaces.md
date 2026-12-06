@@ -1,0 +1,134 @@
+`nvs lsp` is a front process that owns the editor's stdio and runs the analysis in a child of the same
+binary, and the front replaces that child at its long idle after editor work, over its memory ceiling
+at rest and after a crash, without the editor seeing a restart. The front keeps what the editor sent
+that is not on disk, replays it into each new child, and grows nothing with work. Only the language
+server is split this way: `nvs serve` and `nvs test --watch` stay one process.
+
+**Why.** The in-process drop at the long idle (`programs/memory-comes-back-to-its-baseline`) frees
+what the counters see. A new process also returns what the allocator kept and what no counter sees,
+and it is the one recovery from a crash that the editor does not have to notice. The editor tracks the
+front, so a child that ends is never a server that ends.
+
+**The shape.**
+
+- **The front is `nvs lsp`, and the child is `nvs lsp --analysis --generation <n>`.** Both flags are
+  hidden from the help, and `<n>` counts the children from 1. The child is the whole server. The front
+  spawns `std::env::current_exe()`, which is the extension's verified copy
+  (`ide/the-extension-runs-a-copy-of-the-binary`), so the child is always the same build as the front.
+- **No setting and no flag turns the front off.** `nvs lsp --analysis` run by hand is a whole server on
+  stdio, which is enough for debugging.
+- **The front lives in `crates/nvs-lsp/src/front.rs`**, with `front/wire.rs` (the framing) and
+  `front/mirror.rs` (the state it replays).
+- **The front forwards each message's bytes unchanged.** It has its own `Content-Length` framing and
+  does not use `lsp_server::Message`, which would parse every message into a tree and write it again.
+  For each message it reads only the top-level `id`, `method` and, for `$/progress`, the token, through
+  a borrowed struct that skips every other field (`serde::de::IgnoredAny`). It never builds a
+  `serde_json::Value` of a forwarded message. A message from the editor that the mirror needs
+  (`initialize`, `didOpen`, `didChange`, `didClose`, `didChangeConfiguration`,
+  `didChangeWorkspaceFolders`) is parsed in full.
+- **The child's stdout is the pipe to the front, and its stderr is the front's stderr**, so a panic
+  message still reaches the editor's output channel (`ide/stdout-belongs-to-the-protocol`).
+- **The child ends when its stdin closes, whatever it is doing.** `lsp-server`'s reader thread sees the
+  end, and every stop point in the loop that peeks the channel treats a closed channel as a stop. When
+  the front ends in any way, the system closes its pipe ends, so this one rule holds on every platform.
+  As a second net, the front kills a child that has not ended 2 s after its stdin was closed.
+
+**What the front keeps and replays** (the mirror). It is what the editor sent that is not on disk:
+
+- the raw `initialize` request, and the `initialized` notification;
+- the last `workspace/didChangeConfiguration`, and every `didChangeWorkspaceFolders` in order;
+- every open document's URI, language id, version and text. The front applies each `didChange` with
+  the server's own `change_range`, in the position encoding the child's first `initialize` answer named
+  (`ide/positions-have-one-home`);
+- the dynamic registrations the editor accepted, by registration id;
+- the progress tokens a child began and has not ended.
+
+A replacement gets the saved `initialize`, whose answer is not forwarded because the editor already has
+one from the same build, then `initialized`, the configuration, the folders, and one `didOpen` per open
+document with its current version. Then the front sends `workspace/semanticTokens/refresh`,
+`workspace/inlayHint/refresh` and `workspace/codeLens/refresh` to the editor, each only when the
+editor's capabilities allow it, so the editor asks again.
+
+**Messages across a replacement.**
+
+- **One child at a time.** The old child's stdin is closed first, and the new child starts once it has
+  ended. The peak is one analysis, never two.
+- **Ids and tokens never repeat across children.** The child puts its generation in every id and token
+  it makes: `nvs/indexing/<g>.<n>` and `nvs/apply-edit/<g>.<n>`. The front rewrites nothing.
+- **A registration the editor already accepted is answered by the front.** A replacement's
+  `client/registerCapability` for `nvs/watch-files` gets a success answer from the front and does not
+  reach the editor, because VS Code fails a second registration with the same id.
+- **A progress the ended child began is ended by the front** with a `$/progress` `end`, so the editor's
+  status bar keeps no spinner.
+- **The editor's reply to an ended child's request is dropped.**
+- **A message from the editor during a replacement waits**, in order, until the replay is done. A
+  request in flight when a child crashed gets `ContentModified` (-32801), and the editor asks again
+  where it matters. A planned replacement waits until no request from the editor is in flight, so it
+  has none.
+
+**When the front replaces the child.** Three triggers, and nothing else:
+
+1. **At the long idle, after editor work.** The child's long idle saves the records and the index and
+   does its own drop, as `programs/memory-comes-back-to-its-baseline` says, and then sends the front
+   `nvs/child/longIdle`. The front replaces the child only if the editor sent any message since this
+   child's replay ended; otherwise each replacement would start the next one ten minutes later,
+   forever. The in-process drop stays: it is tested, it is on the floor, it is the whole mechanism when
+   `nvs lsp --analysis` runs alone, and it costs milliseconds before the child ends. It replaces at
+   every long idle and not only when the heap grew, because the open documents change between two long
+   idles, so no exact baseline exists to compare against, and a replacement while the user is away
+   costs nothing they wait for.
+2. **Over the ceiling, at rest.** When the child comes to rest after work, it reads
+   `budget::process_live_bytes()`. The ceiling is the larger of 4 × the live heap at its first rest and
+   that heap + 1 GiB. Over it, the child sends `nvs/child/overCeiling` with both figures, and the front
+   replaces it once no request from the editor is in flight. The heap is read at rest only, never during
+   work, so a large check's real peak never triggers it. Before its first rest, a child has no ceiling.
+   After two ceiling replacements in one hour the front does not do a third: it logs an error with the
+   figures, because a project whose resting memory really is that large would otherwise be replaced in
+   a loop. Both numbers are constants with no setting, for the reason
+   `programs/memory-comes-back-to-its-baseline` declines a setting for its idle times.
+3. **After a crash.** The child's pipe closes, or it exits, with no `exit` from the editor. The front
+   starts a new child at once. After three crashes within three minutes it starts none until the editor
+   next sends `didChange`, `didSave` or `didChangeWatchedFiles`, because the input that crashes the
+   checker is usually still open. That edit starts one child, and the three-minute count goes on. While
+   no child runs, every request gets `RequestFailed` (-32803) with a message that says the next edit
+   starts the analysis again, and the editor gets one `window/showMessage` error.
+
+Every replacement is logged with its reason through `window/logMessage`.
+
+**Tests.** The front's tests start the real binary, wait on messages and never on time, and move the
+idle clock with the `nvs/idle` notification. Three test-only hooks are honoured only in a debug build
+(`cfg(debug_assertions)`), so the release binary has none: `nvs/test/replace` to the front replaces the
+child now, `nvs/test/crash` to the child aborts it, and `initializationOptions.test.ceiling` sets a
+ceiling in bytes in place of the computed one. The front's live heap is read as the child's is, through
+the counting line of `window/logMessage` when `initializationOptions.count.work` is on, under a prefix
+of its own.
+
+**What it costs.**
+
+- **Memory:** one more process. Its code pages are the same file's and are shared. Its private heap is
+  the mirror: the text of the open documents a second time (kilobytes to a few MB), the saved start
+  messages and the registrations. All of it is O(open documents), and none of it grows with work.
+- **Latency:** one more pipe hop each way, and one scan of each message's bytes to read its `id` and
+  `method`, measured on the largest answer the server sends.
+- **A replacement:** one warm start. The child reads every record and the index back from the store, as
+  the long idle's read-back does, and parses no file the store has. At the long idle the user is away.
+  Over the ceiling and after a crash, the next answer waits for that warm start.
+
+**Declined:**
+
+- **A replacement on a timer or after a number of requests.** A count of requests says nothing about
+  memory, and a timer replaces a healthy child while the user works.
+- **Detecting a hung child.** Any time bound would also end a long, real analysis. A hang is a bug in
+  the compiler, and **Novis: Restart Language Server** still works.
+- **The OS memory figure as a trigger.** It moves by pages and by the allocator's choices. The live heap
+  is exact, and the long-idle replacement covers what the OS figure would add.
+- **Starting the new child beside the old one.** It has no gap, but it doubles the peak, and the user is
+  away at the long idle.
+- **A child per workspace folder or per program.** The server reads only the first folder, and more
+  processes would duplicate the shared index.
+- **A Job Object or a parent-death signal to end the child.** Each differs per platform, and the closed
+  pipe covers every case they cover.
+- **Parsing every forwarded message with `lsp_server::Message`.** It builds a tree of each message and
+  writes it again, on every answer the editor waits for.
+- **A change to the VS Code extension.** The front is invisible to it, and its default restart stays as
+  the net for the front itself.

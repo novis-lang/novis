@@ -416,6 +416,12 @@ table once no request holds it (`config/a-request-keeps-the-unit-it-resolved`). 
 compiles it as a first request does, with the front end of every unchanged file skipped by the store.
 The open documents' results stay: the developer is looking at them.
 
+`nvs lsp`'s analysis also ends at the long idle after editor work. Once the drop above is done, the
+analysis process tells the language server's front, which replaces it with a new one that reads its
+state back from the store (`ide/the-analysis-runs-in-a-child-the-front-replaces`). The new process
+returns what the allocator kept and what no counter sees. The drop stays, and is the whole mechanism
+when the analysis runs alone.
+
 A development server unloads a program at the long idle. A production server, and `nvs run`'s
 `spawn script` children, unload one after an hour with no request: the next request compiles from the
 store, which always costs more than a warm hit's one lookup, so production pays it at most once an
@@ -536,6 +542,8 @@ example of each: `crates/nvs-runtime/src/ctx/trace.rs:31` `EPOCH`, `crates/nvs-c
 - **Freeing only on memory pressure.** The system's signal differs per platform, and a quiet process
   should be small anyway.
 - **Dropping the open documents' results at the long idle.** The developer is looking at them.
+- **Restarting a process on a timer.** A timer ends a healthy process while it works. `nvs lsp`'s
+  analysis is replaced at the long idle instead, when the user is away.
 
 <sub>See also [`programs/memory-priority`](programs.md#programs-memory-priority), [`programs/less-work-is-taken`](programs.md#programs-less-work-is-taken), [`config/a-request-keeps-the-unit-it-resolved`](config.md#config-a-request-keeps-the-unit-it-resolved).</sub>
 

@@ -63,7 +63,9 @@ one file the size of `nvs` for each binary in use, under the extension's storage
 - **Renaming the old binary aside when updating.** Windows allows renaming a running executable, but it
   does nothing for a `nvs.path` pointed into `target/`, where the linker writes the file.
 - **`nvs lsp` copying and re-executing itself.** The editor tracks the process it spawned, so the parent
-  stays alive, and the parent is the file that is held.
+  stays alive, and the parent is the file that is held. The front's analysis child
+  (`ide/the-analysis-runs-in-a-child-the-front-replaces`) is spawned from the front's own path, so it
+  runs the same verified copy.
 - **A command that stops the server.** It needs the user to remember the cause, which is what keeps not
   happening.
 - **Starting the new server beside the old one, and stopping the old one once the new one answers.**
