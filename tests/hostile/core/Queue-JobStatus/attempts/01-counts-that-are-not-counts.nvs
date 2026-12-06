@@ -65,15 +65,15 @@ echo '5: ', Show::attempts($job), "\n";
 $db->execute("update nvs_jobs set attempts = x'00ff00ff' where id = 1", []);
 echo '6: ', Show::attempts($job), "\n";
 
-// 7. The attempts are more than `maxAttempts`, the largest number of attempts.
+// 7. The attempts are more than `maximumAttempts`, the largest number of attempts.
 $db->execute('update nvs_jobs set attempts = 500, max_attempts = 5 where id = 1', []);
 var $status = Queue::status($job);
-echo '7: ', $status->attempts(), '/', $status->maxAttempts(), "\n";
+echo '7: ', $status->attempts(), '/', $status->maximumAttempts(), "\n";
 
-// 8. The program subtracts `attempts()` from `maxAttempts()`. The result is below zero,
+// 8. The program subtracts `attempts()` from `maximumAttempts()`. The result is below zero,
 // and a `uint` has no negative numbers.
 try {
-    echo '8: ', $status->maxAttempts() - $status->attempts(), "\n";
+    echo '8: ', $status->maximumAttempts() - $status->attempts(), "\n";
 } catch (Throwable $e) {
     echo "8: error\n";
 }

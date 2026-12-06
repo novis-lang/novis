@@ -12906,7 +12906,7 @@
   },
   "/reference/core/queue/push/": {
     "feature": "Core\\Queue::push",
-    "hash": "20b11dd323acc44f",
+    "hash": "0041740b807d8934",
     "questions": [
       "How do I add a job to a background queue?",
       "Schedule a task to run later",
@@ -12928,7 +12928,7 @@
   },
   "/reference/core/queue/status/": {
     "feature": "Core\\Queue::status",
-    "hash": "163a7065d4d5c678",
+    "hash": "b17450a30ee5f258",
     "questions": [
       "How do I check if a background job has finished?",
       "Is my job still waiting or running?",
@@ -13043,7 +13043,7 @@
   },
   "/reference/core/queue-jobstatus/": {
     "feature": "Core\\Queue\\JobStatus",
-    "hash": "eeb980b21016fa77",
+    "hash": "5374047f3b3b7671",
     "questions": [
       "Get the full status of one queued job",
       "Show the attempts and the next run of a job",
@@ -13053,7 +13053,7 @@
   },
   "/reference/core/queue-jobstatus/attempts/": {
     "feature": "Core\\Queue\\JobStatus::attempts",
-    "hash": "163ca5818024fdc6",
+    "hash": "420d43aab974447a",
     "questions": [
       "How many times did a background job run already?",
       "Count the failed tries of a queued job",
@@ -13063,7 +13063,7 @@
   },
   "/reference/core/queue-jobstatus/failedat/": {
     "feature": "Core\\Queue\\JobStatus::failedAt",
-    "hash": "614944c55635879a",
+    "hash": "a4ed5e16c90f6635",
     "questions": [
       "When did a job fail for the last time?",
       "Find the time a job moved to the dead-letter table",
@@ -13081,9 +13081,9 @@
       "Show the reason of a job failure to an admin"
     ]
   },
-  "/reference/core/queue-jobstatus/maxattempts/": {
-    "feature": "Core\\Queue\\JobStatus::maxAttempts",
-    "hash": "7015d08561b03427",
+  "/reference/core/queue-jobstatus/maximumattempts/": {
+    "feature": "Core\\Queue\\JobStatus::maximumAttempts",
+    "hash": "27f0db9a0cd34e0d",
     "questions": [
       "How many tries does a queued job get in total?",
       "How many retries are left for a job?",
@@ -13103,7 +13103,7 @@
   },
   "/reference/core/queue-jobstatus/state/": {
     "feature": "Core\\Queue\\JobStatus::state",
-    "hash": "3bec86ac62fb0b68",
+    "hash": "792fb7fd3c570442",
     "questions": [
       "Is a queued job pending, running, done or dead?",
       "Check if a job finished with one comparison",
@@ -13154,7 +13154,7 @@
   },
   "/reference/core/queue-stats/deadlettered/": {
     "feature": "Core\\Queue\\Stats::deadLettered",
-    "hash": "9902fe9fd6067e9b",
+    "hash": "4af72ead316c9996",
     "questions": [
       "How many jobs failed for good?",
       "Alert when background jobs fail",
@@ -20116,7 +20116,7 @@
   },
   "/reference/types/queue-trylater/": {
     "feature": "Core\\Queue\\TryLater",
-    "hash": "1d4d7c7914088c65",
+    "hash": "79672c34d4b9641c",
     "questions": [
       "Make a job retry after ten minutes",
       "Tell the queue that an outside API is busy",

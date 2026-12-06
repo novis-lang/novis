@@ -28,7 +28,7 @@ uint $errors = 0;
 uint $i = 0;
 while ($i < 300) {
     try {
-        Queue::push('jobs/missing.nvs', { queue: 'fail', maxAttempts: 1, arguments: ['n' => $i] });
+        Queue::push('jobs/missing.nvs', { queue: 'fail', maximumAttempts: 1, arguments: ['n' => $i] });
         $added = $added + 1;
     } catch (Throwable $e) {
         $errors = $errors + 1;
@@ -40,7 +40,7 @@ while ($i < 300) {
 uint $j = 0;
 while ($j < 300) {
     try {
-        Queue::push('jobs/missing.nvs', { queue: 'fail-' . $j, maxAttempts: 1 });
+        Queue::push('jobs/missing.nvs', { queue: 'fail-' . $j, maximumAttempts: 1 });
         $added = $added + 1;
     } catch (Throwable $e) {
         $errors = $errors + 1;

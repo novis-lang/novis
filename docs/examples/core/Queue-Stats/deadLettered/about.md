@@ -1,7 +1,7 @@
 Counts the jobs of one queue that failed for good.
 
 `Core\Queue::stats` returns a `Core\Queue\Stats`, and `deadLettered()` is one of its numbers. A job
-that fails more times than its `maxAttempts` allows moves to the dead-letter table (a table of jobs
+that fails more times than its `maximumAttempts` allows moves to the dead-letter table (a table of jobs
 that no worker runs again). `deadLettered()` counts the jobs of the queue in that table. A queue with
 no failed jobs returns `0`.
 

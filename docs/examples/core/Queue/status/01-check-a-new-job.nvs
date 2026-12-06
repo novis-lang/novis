@@ -35,5 +35,5 @@ var $status = Queue::status($job);
 echo $status->state() == State::Pending ? 'waiting' : 'not waiting', "\n";
 
 // The job has used none of its 5 attempts, so it has no error yet.
-echo 'attempts: ', $status->attempts(), ' of ', $status->maxAttempts(), "\n";
+echo 'attempts: ', $status->attempts(), ' of ', $status->maximumAttempts(), "\n";
 echo 'last error: ', $status->lastError()?->message() ?? 'none', "\n";

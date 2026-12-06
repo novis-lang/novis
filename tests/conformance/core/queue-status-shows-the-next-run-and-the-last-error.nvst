@@ -2,7 +2,7 @@
 `Core\Queue::status` returns a `Core\Queue\JobStatus` with the state, the attempts used and allowed, the next run while `Pending`, the time of death while `Dead`, and the last error with its retry wait — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
-// covers: Core\Queue::status, Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+// covers: Core\Queue::status, Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maximumAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
 // covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
 use Core\Queue;
 use Core\Queue\State;
@@ -54,16 +54,16 @@ create table nvs_dead_jobs (
 SQL, []);
 
 // A new job: no attempt yet, so no error, and it may run now.
-var $fresh = Queue::push("jobs/send.nvs", {queue: "fresh", maxAttempts: 4});
+var $fresh = Queue::push("jobs/send.nvs", {queue: "fresh", maximumAttempts: 4});
 var $status = Queue::status($fresh);
 echo "fresh: ", $status->state() == State::Pending ? "Pending" : "other",
-    " ", $status->attempts(), "/", $status->maxAttempts(), "\n";
+    " ", $status->attempts(), "/", $status->maximumAttempts(), "\n";
 echo "error: ", $status->lastError() == null ? "none" : "some", "\n";
 echo "failed: ", $status->failedAt() == null ? "null" : "set", "\n";
 
 // A job whose first attempt threw `TryLater` with five minutes. The worker
 // counts the attempt, moves `run_at` to after the wait and adds the error.
-var $later = Queue::push("jobs/send.nvs", {queue: "later", maxAttempts: 4});
+var $later = Queue::push("jobs/send.nvs", {queue: "later", maximumAttempts: 4});
 int $now = Core\Time::now()->toEpochMillis();
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"the server replied `451 4.7.1 try again later`.","retryAfter":300000}]
@@ -74,7 +74,7 @@ $db->execute(
 );
 var $waiting = Queue::status($later);
 echo "later: ", $waiting->state() == State::Pending ? "Pending" : "other",
-    " ", $waiting->attempts(), "/", $waiting->maxAttempts(), "\n";
+    " ", $waiting->attempts(), "/", $waiting->maximumAttempts(), "\n";
 int $next = $waiting->nextRunAt()?->toEpochMillis() ?? 0;
 echo "next run at least the wait away: ", $next >= $now + 300000 ? "yes" : "no", "\n";
 var $error = $waiting->lastError();
@@ -85,7 +85,7 @@ echo "retry after: ", $error?->retryAfter()?->toSeconds() ?? "none", "\n";
 
 // A dead job: it moved to the dead-letter table with every error. The last one
 // is a give-up, which has no wait.
-var $dead = Queue::push("jobs/send.nvs", {queue: "dead", maxAttempts: 4});
+var $dead = Queue::push("jobs/send.nvs", {queue: "dead", maximumAttempts: 4});
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
     run_at, created_at, failed_at, errors, token)
@@ -98,7 +98,7 @@ SQL, []);
 $db->execute("delete from nvs_jobs where queue = 'dead'", []);
 var $buried = Queue::status($dead);
 echo "dead: ", $buried->state() == State::Dead ? "Dead" : "other",
-    " ", $buried->attempts(), "/", $buried->maxAttempts(), "\n";
+    " ", $buried->attempts(), "/", $buried->maximumAttempts(), "\n";
 echo "next: ", $buried->nextRunAt() == null ? "null" : "set", "\n";
 echo "failed at: ", $buried->failedAt()?->toIso() ?? "none", "\n";
 echo "class: ", $buried->lastError()?->errorClass() ?? "none", "\n";

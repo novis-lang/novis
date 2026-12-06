@@ -25,7 +25,7 @@ SQL;
 $db->execute($jobs, []);
 $db->execute($dead, []);
 
-var $job = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maxAttempts: 2 });
+var $job = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maximumAttempts: 2 });
 
 // The first attempt fails. No worker runs in this example, so SQL writes the row the way
 // a worker does. The job has one attempt left, so it waits again.

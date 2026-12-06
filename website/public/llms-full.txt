@@ -59719,7 +59719,7 @@ Keywords: push, status, cancel, stats, delete, purge
 
 | Member | Signature |
 |---|---|
-| [`Core\Queue::push`](#core-core-queue-push) | `push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\Time\Instant, maxAttempts?: uint, backoff?: Core\Time\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\Queue\Id` |
+| [`Core\Queue::push`](#core-core-queue-push) | `push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\Time\Instant, maximumAttempts?: uint, backoff?: Core\Time\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\Queue\Id` |
 | [`Core\Queue::status`](#core-core-queue-status) | `status(Core\Queue\Id $job): Core\Queue\JobStatus` |
 | [`Core\Queue::cancel`](#core-core-queue-cancel) | `cancel(Core\Queue\Id $job): bool` |
 | [`Core\Queue::stats`](#core-core-queue-stats) | `stats(string $queue): Core\Queue\Stats` |
@@ -59730,7 +59730,7 @@ Keywords: push, status, cancel, stats, delete, purge
 #### `Core\Queue::push`
 
 ```nvs skip
-Core\Queue::push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\Time\Instant, maxAttempts?: uint, backoff?: Core\Time\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\Queue\Id
+Core\Queue::push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\Time\Instant, maximumAttempts?: uint, backoff?: Core\Time\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\Queue\Id
 ```
 
 Adds a job that runs `$script` in the background. The job is a row in the database set by `[queue] connection`. Inside a transaction on that connection, the job is saved only when the transaction commits. If the transaction rolls back, the job is not saved.
@@ -59741,7 +59741,7 @@ Adds a job that runs `$script` in the background. The job is a row in the databa
 | `{ arguments: … }` | `mixed` (default `(omitted)`) | The data the job receives. It is copied into the row and decoded into the types the job declares. It is never passed by reference, because the worker usually runs in another process. |
 | `{ queue: … }` | `string` (default `"default"`, neutral) | The name of the queue the job goes in. Each worker takes jobs from the queues it is configured for, so you can keep slow work and fast work apart. |
 | `{ runAt: … }` | `Core\Time\Instant` (default `null`) | The earliest time a worker may start the job. The default is now. |
-| `{ maxAttempts: … }` | `uint` (default `null`) | How many times the job may run before it moves to the dead-letter table (the table of jobs that failed too often). The default is `[queue] max_attempts`. The number is always finite, so a job cannot retry forever. |
+| `{ maximumAttempts: … }` | `uint` (default `null`) | How many times the job may run before it moves to the dead-letter table (the table of jobs that failed too often). The default is `[queue] max_attempts`. The number is always finite, so a job cannot retry forever. |
 | `{ backoff: … }` | `Core\Time\Duration` (default `null`) | The base wait between two attempts. The wait grows after each failed attempt, and the worker adds a small random amount. The default is one second. |
 | `{ key: … }` | `string` (default `null`, neutral) | A key that stops duplicate jobs. While a job with this key is still pending, a second `push` with the same key adds nothing. It returns the id of the pending job. |
 | `{ tag: … }` | `string` (default `null`, neutral) | A group name for the job. Many jobs can have the same tag. Only `purge` reads it, to delete one group of jobs. You cannot add a tag after the `push`. |
@@ -59753,7 +59753,7 @@ Adds a job that runs `$script` in the background. The job is a row in the databa
 
 **Returns** `Core\Queue\Id` — A `Core\Queue\Id` for the new job. You pass it to `status`, `cancel` and `delete`. When `key` finds a pending job, it is the id of that job.
 
-**Throws** `RuntimeError` — The configuration has no `[queue]` block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when `grants` contains a capability this request does not have.; `LogicError` — `maxAttempts` is `0`, or `backoff` is negative. It is also thrown when `grants` contains a name that is not a capability, or a limit is one this request may not set.; `IOError` — The connection to the database failed, or the database rejected the insert. The most common cause is that `nvs queue migrate` has not created the table yet.
+**Throws** `RuntimeError` — The configuration has no `[queue]` block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when `grants` contains a capability this request does not have.; `LogicError` — `maximumAttempts` is `0`, or `backoff` is negative. It is also thrown when `grants` contains a name that is not a capability, or a limit is one this request may not set.; `IOError` — The connection to the database failed, or the database rejected the insert. The most common cause is that `nvs queue migrate` has not created the table yet.
 
 <a id="core-core-queue-status"></a>
 #### `Core\Queue::status`
@@ -60089,13 +60089,13 @@ The number of jobs that `push` saved while a transaction was open on a different
 <a id="core-core-queue-jobstatus"></a>
 ### `Core\Queue\JobStatus`
 
-Keywords: state, attempts, maxAttempts, nextRunAt, failedAt, lastError
+Keywords: state, attempts, maximumAttempts, nextRunAt, failedAt, lastError
 
 | Member | Signature |
 |---|---|
 | [`Core\Queue\JobStatus->state`](#core-core-queue-jobstatus-state) | `state(): Core\Queue\State` |
 | [`Core\Queue\JobStatus->attempts`](#core-core-queue-jobstatus-attempts) | `attempts(): uint` |
-| [`Core\Queue\JobStatus->maxAttempts`](#core-core-queue-jobstatus-maxattempts) | `maxAttempts(): uint` |
+| [`Core\Queue\JobStatus->maximumAttempts`](#core-core-queue-jobstatus-maximumattempts) | `maximumAttempts(): uint` |
 | [`Core\Queue\JobStatus->nextRunAt`](#core-core-queue-jobstatus-nextrunat) | `nextRunAt(): ?Core\Time\Instant` |
 | [`Core\Queue\JobStatus->failedAt`](#core-core-queue-jobstatus-failedat) | `failedAt(): ?Core\Time\Instant` |
 | [`Core\Queue\JobStatus->lastError`](#core-core-queue-jobstatus-lasterror) | `lastError(): ?Core\Queue\AttemptError` |
@@ -60122,14 +60122,14 @@ The number of times a worker started the job.
 
 **Returns** `uint` — A `uint`. It is `0` for a job that no worker has started yet.
 
-<a id="core-core-queue-jobstatus-maxattempts"></a>
-#### `Core\Queue\JobStatus->maxAttempts`
+<a id="core-core-queue-jobstatus-maximumattempts"></a>
+#### `Core\Queue\JobStatus->maximumAttempts`
 
 ```nvs skip
-$jobStatus->maxAttempts(): uint
+$jobStatus->maximumAttempts(): uint
 ```
 
-The number of attempts the job may use, from `push`'s `maxAttempts` option or `[queue] max_attempts`.
+The number of attempts the job may use, from `push`'s `maximumAttempts` option or `[queue] max_attempts`.
 
 **Returns** `uint` — A `uint`. When `attempts()` reaches it after a failure, the job is `Dead`.
 

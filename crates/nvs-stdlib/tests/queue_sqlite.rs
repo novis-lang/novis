@@ -654,7 +654,7 @@ fn status_row(conn: &SqliteConn, id: i64) -> Vec<SqliteValue> {
 /// The row `Core\Queue\JobStatus` is built from: a waiting job has its next run and no time of
 /// death, and a dead one has its time of death and the `errors` document the move wrote, whose
 /// last entry `lastError` reads.
-// covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+// covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maximumAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
 #[test]
 fn a_sqlite_status_row_has_every_column_job_status_reads() {
     let (worker, reader) = two_connections("nvs-stdlib-queue-status-columns");

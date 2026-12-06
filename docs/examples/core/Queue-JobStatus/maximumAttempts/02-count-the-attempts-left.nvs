@@ -24,7 +24,7 @@ SQL;
 $db->execute($jobs, []);
 $db->execute($dead, []);
 
-var $job = Queue::push('jobs/sync-stock.nvs', { queue: 'sync', maxAttempts: 4 });
+var $job = Queue::push('jobs/sync-stock.nvs', { queue: 'sync', maximumAttempts: 4 });
 
 // The job fails two times. No worker runs in this example, so an SQL `update` writes
 // the row the way a worker does.
@@ -32,5 +32,5 @@ $db->execute('update nvs_jobs set attempts = 2 where id = 1', []);
 
 // This prints `used 2 of 4, 2 left`.
 var $status = Queue::status($job);
-echo 'used ', $status->attempts(), ' of ', $status->maxAttempts(), ', ',
-    $status->maxAttempts() - $status->attempts(), " left\n";
+echo 'used ', $status->attempts(), ' of ', $status->maximumAttempts(), ', ',
+    $status->maximumAttempts() - $status->attempts(), " left\n";

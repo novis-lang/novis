@@ -39504,7 +39504,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\\Time\\Instant, maxAttempts?: uint, backoff?: Core\\Time\\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\\Queue\\Id",
+          "signature": "push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\\Time\\Instant, maximumAttempts?: uint, backoff?: Core\\Time\\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\\Queue\\Id",
           "params": [
             {
               "kind": "param",
@@ -39529,7 +39529,7 @@
               "type": "Core\\Time\\Instant"
             },
             {
-              "name": "maxAttempts",
+              "name": "maximumAttempts",
               "type": "uint"
             },
             {
@@ -39586,7 +39586,7 @@
                 "descHtml": "The earliest time a worker may start the job. The default is now."
               },
               {
-                "name": "maxAttempts",
+                "name": "maximumAttempts",
                 "descHtml": "How many times the job may run before it moves to the dead-letter table (the table of jobs that failed too often). The default is <code>[queue] max_attempts</code>. The number is always finite, so a job cannot retry forever."
               },
               {
@@ -39630,7 +39630,7 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>maxAttempts</code> is <code>0</code>, or <code>backoff</code> is negative. It is also thrown when <code>grants</code> contains a name that is not a capability, or a limit is one this request may not set."
+                "descHtml": "<code>maximumAttempts</code> is <code>0</code>, or <code>backoff</code> is negative. It is also thrown when <code>grants</code> contains a name that is not a capability, or a limit is one this request may not set."
               },
               {
                 "error": "IOError",
@@ -40190,22 +40190,22 @@
           "examples": "core/Queue-JobStatus/attempts"
         },
         {
-          "id": "Queue.JobStatus.maxAttempts",
-          "name": "maxAttempts",
+          "id": "Queue.JobStatus.maximumAttempts",
+          "name": "maximumAttempts",
           "static": false,
           "receiver": "jobStatus",
           "generics": null,
-          "signature": "maxAttempts(): uint",
+          "signature": "maximumAttempts(): uint",
           "params": [],
           "options": [],
           "returnType": "uint",
           "doc": {
-            "shortHtml": "The number of attempts the job may use, from <code>push</code>'s <code>maxAttempts</code> option or <code>[queue] max_attempts</code>.",
+            "shortHtml": "The number of attempts the job may use, from <code>push</code>'s <code>maximumAttempts</code> option or <code>[queue] max_attempts</code>.",
             "returnHtml": "A <code>uint</code>. When <code>attempts()</code> reaches it after a failure, the job is <code>Dead</code>."
           },
-          "slug": "maxattempts",
-          "url": "/reference/core/queue-jobstatus/maxattempts/",
-          "examples": "core/Queue-JobStatus/maxAttempts"
+          "slug": "maximumattempts",
+          "url": "/reference/core/queue-jobstatus/maximumattempts/",
+          "examples": "core/Queue-JobStatus/maximumAttempts"
         },
         {
           "id": "Queue.JobStatus.nextRunAt",

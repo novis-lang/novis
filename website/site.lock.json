@@ -2379,25 +2379,25 @@
     "Core\\Queue::purge": "07fe1ec172f1730e"
   },
   "docs/examples/core/Queue/push/about.md": {
-    "Core\\Queue::push": "52e3cd1535c622b8"
+    "Core\\Queue::push": "351a22cd9b32aa50"
   },
   "docs/examples/core/Queue/stats/about.md": {
     "Core\\Queue::stats": "a1cbbd0b6de72a67"
   },
   "docs/examples/core/Queue/status/about.md": {
-    "Core\\Queue::status": "0d8b325bc7af6998"
+    "Core\\Queue::status": "58c897a4d52a9901"
   },
   "docs/examples/core/Queue-AttemptError/errorClass/about.md": {
-    "Core\\Queue\\AttemptError::errorClass": "f7dfb21ebde7568d"
+    "Core\\Queue\\AttemptError::errorClass": "20747a36625179a4"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "c2e13979f10e008e"
+    "Core\\Queue\\AttemptError::message": "84344fddf2af5c47"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
-    "Core\\Queue\\AttemptError::retryAfter": "6fc3a3e81c7b1fbb"
+    "Core\\Queue\\AttemptError::retryAfter": "79f0b8530fcc208c"
   },
   "docs/examples/core/Queue-AttemptError/startedAt/about.md": {
-    "Core\\Queue\\AttemptError::startedAt": "86d825f0ab58254e"
+    "Core\\Queue\\AttemptError::startedAt": "d46031e326123caf"
   },
   "docs/examples/core/Queue-Id/format/about.md": {
     "Core\\Queue\\Id::format": "aca4252509dfee3c"
@@ -2412,22 +2412,22 @@
     "Core\\Queue\\Id::tryParse": "8fcb0f6fc23f6eda"
   },
   "docs/examples/core/Queue-JobStatus/attempts/about.md": {
-    "Core\\Queue\\JobStatus::attempts": "b8a3b59379886903"
+    "Core\\Queue\\JobStatus::attempts": "dec3be4a6599d676"
   },
   "docs/examples/core/Queue-JobStatus/failedAt/about.md": {
-    "Core\\Queue\\JobStatus::failedAt": "700062f33f7aef8e"
+    "Core\\Queue\\JobStatus::failedAt": "0004d263c7074536"
   },
   "docs/examples/core/Queue-JobStatus/lastError/about.md": {
-    "Core\\Queue\\JobStatus::lastError": "ae25c6ac4ae39e43"
+    "Core\\Queue\\JobStatus::lastError": "26e6fc2a5b87b8f2"
   },
-  "docs/examples/core/Queue-JobStatus/maxAttempts/about.md": {
-    "Core\\Queue\\JobStatus::maxAttempts": "6c57b99a4c711675"
+  "docs/examples/core/Queue-JobStatus/maximumAttempts/about.md": {
+    "Core\\Queue\\JobStatus::maximumAttempts": "30c90d53bc98f065"
   },
   "docs/examples/core/Queue-JobStatus/nextRunAt/about.md": {
-    "Core\\Queue\\JobStatus::nextRunAt": "ca95e597f033c157"
+    "Core\\Queue\\JobStatus::nextRunAt": "ceb36e3fe9875b91"
   },
   "docs/examples/core/Queue-JobStatus/state/about.md": {
-    "Core\\Queue\\JobStatus::state": "d7c0ffe6affedea5"
+    "Core\\Queue\\JobStatus::state": "2e05cfa668d23fbb"
   },
   "docs/examples/core/Queue-Stats/attempts/about.md": {
     "Core\\Queue\\Stats::attempts": "ff6e231690dfe67c"
@@ -7778,25 +7778,25 @@
     "Core\\Queue::purge": "784eadb50bb4fd0e"
   },
   "help:Core\\Queue::push": {
-    "Core\\Queue::push": "80ed4eb71f292fb3"
+    "Core\\Queue::push": "62d61121f2fc0b5c"
   },
   "help:Core\\Queue::stats": {
     "Core\\Queue::stats": "e2f1914f664b7f8b"
   },
   "help:Core\\Queue::status": {
-    "Core\\Queue::status": "e298dd5ceb6b4432"
+    "Core\\Queue::status": "19ca3b8e1f553287"
   },
   "help:Core\\Queue\\AttemptError::errorClass": {
-    "Core\\Queue\\AttemptError::errorClass": "3e7bf24a2565a945"
+    "Core\\Queue\\AttemptError::errorClass": "3fc3291148b156d8"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "cb733e41e0901ae1"
+    "Core\\Queue\\AttemptError::message": "f403798bf9a4a4cb"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
-    "Core\\Queue\\AttemptError::retryAfter": "ea705451c43541aa"
+    "Core\\Queue\\AttemptError::retryAfter": "101018fed4bc1d73"
   },
   "help:Core\\Queue\\AttemptError::startedAt": {
-    "Core\\Queue\\AttemptError::startedAt": "0241b37d2853abe4"
+    "Core\\Queue\\AttemptError::startedAt": "159cc01083fea812"
   },
   "help:Core\\Queue\\GiveUp": {
     "Core\\Queue\\GiveUp": "bc6f691664f0d4ee"
@@ -7814,22 +7814,22 @@
     "Core\\Queue\\Id::tryParse": "4abd602b9b9e7948"
   },
   "help:Core\\Queue\\JobStatus::attempts": {
-    "Core\\Queue\\JobStatus::attempts": "61f25a6e7ce061a6"
+    "Core\\Queue\\JobStatus::attempts": "b22849c50aabed75"
   },
   "help:Core\\Queue\\JobStatus::failedAt": {
-    "Core\\Queue\\JobStatus::failedAt": "4fd1d91efff778bd"
+    "Core\\Queue\\JobStatus::failedAt": "1d02f989c9a6937b"
   },
   "help:Core\\Queue\\JobStatus::lastError": {
-    "Core\\Queue\\JobStatus::lastError": "391250f148719b92"
+    "Core\\Queue\\JobStatus::lastError": "798114ce618f6a12"
   },
-  "help:Core\\Queue\\JobStatus::maxAttempts": {
-    "Core\\Queue\\JobStatus::maxAttempts": "a020922c6bfd3982"
+  "help:Core\\Queue\\JobStatus::maximumAttempts": {
+    "Core\\Queue\\JobStatus::maximumAttempts": "4345e6180048737d"
   },
   "help:Core\\Queue\\JobStatus::nextRunAt": {
-    "Core\\Queue\\JobStatus::nextRunAt": "b28b7539eecc0254"
+    "Core\\Queue\\JobStatus::nextRunAt": "1338be74bcaae4b9"
   },
   "help:Core\\Queue\\JobStatus::state": {
-    "Core\\Queue\\JobStatus::state": "75fb0559192ceb6f"
+    "Core\\Queue\\JobStatus::state": "eb72157005e7103a"
   },
   "help:Core\\Queue\\State": {
     "Core\\Queue\\State": "c059aa1a551a48c1"
@@ -7844,7 +7844,7 @@
     "Core\\Queue\\Stats::deadAttempts": "cc2e3ed108998119"
   },
   "help:Core\\Queue\\Stats::deadLettered": {
-    "Core\\Queue\\Stats::deadLettered": "40a7b7fdea4a6d0a"
+    "Core\\Queue\\Stats::deadLettered": "8e97ef67b1584cde"
   },
   "help:Core\\Queue\\Stats::nonTransactional": {
     "Core\\Queue\\Stats::nonTransactional": "eaf33e488966a174"
@@ -7853,7 +7853,7 @@
     "Core\\Queue\\Stats::pending": "105528ad14086dff"
   },
   "help:Core\\Queue\\TryLater": {
-    "Core\\Queue\\TryLater": "06a5f3f3fe4cef3e"
+    "Core\\Queue\\TryLater": "d73e0caabfb5b0dc"
   },
   "help:Core\\Random::bytes": {
     "Core\\Random::bytes": "dab9e33cf9870a5b"
@@ -10630,7 +10630,7 @@
     "Core\\Mail\\SendError": "08b0fad20eea70b5",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",
     "Core\\Queue\\GiveUp": "96afa8fb522a0f36",
-    "Core\\Queue\\TryLater": "d6f093abc5be072f",
+    "Core\\Queue\\TryLater": "332258b1206681fa",
     "Core\\Script\\Finished": "65c6645029a4c605",
     "ExtensionError": "bd74754e37d48a28",
     "IOError": "ed4eb8be56c6aa15",

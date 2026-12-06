@@ -28,7 +28,7 @@ class MailJob
     public static function describe(Id $job): string
     {
         var $status = Queue::status($job);
-        string $line = 'tries: ' . $status->attempts() . ' of ' . $status->maxAttempts();
+        string $line = 'tries: ' . $status->attempts() . ' of ' . $status->maximumAttempts();
         var $next = $status->nextRunAt();
         if ($next != null) {
             $line .= ', next run: ' . $next->toIso();

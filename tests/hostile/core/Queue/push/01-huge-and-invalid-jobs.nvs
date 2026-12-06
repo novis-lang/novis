@@ -37,7 +37,7 @@ try {
 
 // 3. A job that may run zero times.
 try {
-    Queue::push('jobs/a.nvs', { queue: 'big', maxAttempts: 0 });
+    Queue::push('jobs/a.nvs', { queue: 'big', maximumAttempts: 0 });
 } catch (Throwable $e) {
     echo "3: error\n";
 }

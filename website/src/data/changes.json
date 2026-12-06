@@ -4,6 +4,15 @@
       "kind": "changed",
       "breaking": true,
       "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "The option of `Core\\Queue::push` that sets how many times a job may run is now `maximumAttempts`. `Core\\Queue\\JobStatus::maximumAttempts` returns the same number.",
+      "instead": "Write `{ maximumAttempts: 3 }` where you wrote `{ maxAttempts: 3 }`."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
         "Core\\Queue::State",
         "Core\\Queue\\State"
       ],
@@ -67,7 +76,7 @@
       "features": [
         "Core\\Queue\\JobStatus::state",
         "Core\\Queue\\JobStatus::attempts",
-        "Core\\Queue\\JobStatus::maxAttempts",
+        "Core\\Queue\\JobStatus::maximumAttempts",
         "Core\\Queue\\JobStatus::nextRunAt",
         "Core\\Queue\\JobStatus::failedAt",
         "Core\\Queue\\JobStatus::lastError"

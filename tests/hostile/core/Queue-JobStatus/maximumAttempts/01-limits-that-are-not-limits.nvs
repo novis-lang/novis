@@ -1,7 +1,7 @@
 <?nvs
-// Attack: a job is pushed with a `maxAttempts` of 0 or a very large number. Then the
+// Attack: a job is pushed with a `maximumAttempts` of 0 or a very large number. Then the
 // `max_attempts` column of its row is changed to values that are not a number of attempts.
-// `maxAttempts()` should return a whole number or throw an error. The program must not crash.
+// `maximumAttempts()` should return a whole number or throw an error. The program must not crash.
 use Core\Queue;
 use Core\Queue\Id;
 
@@ -29,7 +29,7 @@ class Show
     public static function limit(Id $job): string
     {
         try {
-            return Queue::status($job)->maxAttempts() as string;
+            return Queue::status($job)->maximumAttempts() as string;
         } catch (Throwable $e) {
             return 'error';
         }
@@ -38,7 +38,7 @@ class Show
 
 // 1. The job is pushed with a limit of 0 attempts.
 try {
-    var $none = Queue::push('jobs/a.nvs', { queue: 'q', maxAttempts: 0 });
+    var $none = Queue::push('jobs/a.nvs', { queue: 'q', maximumAttempts: 0 });
     echo '1: ', Show::limit($none), "\n";
 } catch (Throwable $e) {
     echo "1: error\n";
@@ -46,7 +46,7 @@ try {
 
 // 2. The job is pushed with the largest `uint` as its limit, which does not fit in the column.
 try {
-    var $huge = Queue::push('jobs/a.nvs', { queue: 'q', maxAttempts: 18446744073709551615 });
+    var $huge = Queue::push('jobs/a.nvs', { queue: 'q', maximumAttempts: 18446744073709551615 });
     echo '2: ', Show::limit($huge), "\n";
 } catch (Throwable $e) {
     echo "2: error\n";
@@ -86,12 +86,12 @@ SQL, [$id]);
 $db->execute('delete from nvs_jobs where id = ?', [$id]);
 echo '8: ', Show::limit($job), "\n";
 
-// 9. `maxAttempts()` is called 1000000 times on one result.
+// 9. `maximumAttempts()` is called 1000000 times on one result.
 var $status = Queue::status($job);
 uint $total = 0;
 int $i = 0;
 while ($i < 1000000) {
-    $total = ($total + $status->maxAttempts()) % 1000003;
+    $total = ($total + $status->maximumAttempts()) % 1000003;
     $i = $i + 1;
 }
 echo '9: ', $total, "\n";

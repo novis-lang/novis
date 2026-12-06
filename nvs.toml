@@ -1577,7 +1577,7 @@ tls_ca_file = "tests/db/ca.crt"
 #
 # `max_attempts` and `visibility` are deliberately unwritten, so both keep `QueueBounds::DEFAULTS` in
 # `nvs_config::queue`. The retry ladder the fixture measures is the one it writes
-# per push, as `maxAttempts: 2`, because that is a property of the job and not of the deployment.
+# per push, as `maximumAttempts: 2`, because that is a property of the job and not of the deployment.
 [queue]
 connection = "main"
 workers = 1

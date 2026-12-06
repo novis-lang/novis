@@ -1481,7 +1481,7 @@ then how deep the dead-letter table is and what the jobs in it attempted before 
 every attempt is in exactly one of the two sums, because a job's attempts move with its row.
 
 **`status` returns a `?Core\Queue\JobStatus`**, the whole situation of one job, read by one statement
-over both tables. Its members are `state(): Core\Queue\State`, `attempts(): int`, `maxAttempts():
+over both tables. Its members are `state(): Core\Queue\State`, `attempts(): int`, `maximumAttempts():
 int`, `nextRunAt(): ?Core\Time\Instant` (set only while `Pending`), `failedAt(): ?Core\Time\Instant`
 (set only while `Dead`) and `lastError(): ?Core\Queue\AttemptError`, the newest `errors` entry
 ([`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept)). `Core\Queue\AttemptError` has

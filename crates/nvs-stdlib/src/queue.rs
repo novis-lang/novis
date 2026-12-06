@@ -2235,7 +2235,7 @@ const QUEUE_ARG: usize = 2;
 /// `{ runAt: … }`'s. See [`ARGS_ARG`].
 const RUN_AT_ARG: usize = 3;
 
-/// `{ maxAttempts: … }`'s. See [`ARGS_ARG`].
+/// `{ maximumAttempts: … }`'s. See [`ARGS_ARG`].
 const MAX_ATTEMPTS_ARG: usize = 4;
 
 /// `{ backoff: … }`'s. See [`ARGS_ARG`].
@@ -2356,7 +2356,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
                         default: Const::Null,
                     },
                     CoreOption {
-                        name: "maxAttempts",
+                        name: "maximumAttempts",
                         ty: CoreTy::Uint,
                         // Not given is not zero: the bound falls back to `[queue] max_attempts`, which
                         // `nvs_config::queue` has already refused a `0` for.
@@ -2602,7 +2602,7 @@ const PUSH_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxAttempts",
+            name: "maximumAttempts",
             desc: "How many times the job may run before it moves to the dead-letter table (the \
                    table of jobs that failed too often). The default is `[queue] max_attempts`. \
                    The number is always finite, so a job cannot retry forever.",
@@ -2670,7 +2670,7 @@ const PUSH_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`maxAttempts` is `0`, or `backoff` is negative. It is also thrown when `grants` \
+            desc: "`maximumAttempts` is `0`, or `backoff` is negative. It is also thrown when `grants` \
                    contains a name that is not a capability, or a limit is one this request may not \
                    set.",
         },
@@ -3188,13 +3188,13 @@ pub(crate) const JOB_STATUS: CoreClass = CoreClass {
             doc: Some(&JOB_STATUS_ATTEMPTS_DOC),
         },
         CoreMethod {
-            name: "maxAttempts",
+            name: "maximumAttempts",
             names: &[],
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Uint,
             text: TextOrigin::Unmarked,
-            symbol: "nvs_core_queue_job_status_max_attempts",
+            symbol: "nvs_core_queue_job_status_maximum_attempts",
             doc: Some(&JOB_STATUS_MAX_ATTEMPTS_DOC),
         },
         CoreMethod {
@@ -3231,7 +3231,7 @@ pub(crate) const JOB_STATUS: CoreClass = CoreClass {
     slots: &[
         "state",
         "attempts",
-        "maxAttempts",
+        "maximumAttempts",
         "nextRunAt",
         "failedAt",
         "lastError",
@@ -3319,9 +3319,9 @@ const JOB_STATUS_ATTEMPTS_DOC: MethodDoc = MethodDoc {
     errors: &[],
 };
 
-/// `Core\Queue\JobStatus::maxAttempts`'s reference card.
+/// `Core\Queue\JobStatus::maximumAttempts`'s reference card.
 const JOB_STATUS_MAX_ATTEMPTS_DOC: MethodDoc = MethodDoc {
-    short: "The number of attempts the job may use, from `push`'s `maxAttempts` option or \
+    short: "The number of attempts the job may use, from `push`'s `maximumAttempts` option or \
             `[queue] max_attempts`.",
     params: &[],
     ret: "A `uint`. When `attempts()` reaches it after a failure, the job is `Dead`.",
@@ -3527,7 +3527,7 @@ fn run_at_of(args: &[Value]) -> Result<Option<i64>, Fault> {
 /// with jitter and a cap and names no number, and the `[queue]` block has no key for one — the
 /// base is a property of the *job*, which is why `rule:concurrency/queue-four-members` puts it on
 /// `push`'s options shape beside
-/// `maxAttempts` and not in the deployment's block. So the default lives here, and it is not
+/// `maximumAttempts` and not in the deployment's block. So the default lives here, and it is not
 /// nothing: [`schema`]'s `backoff_ms` is `not null`, so there is no row that means "retry at
 /// once", and a job whose first attempt failed against a database or an endpoint would otherwise
 /// make its second one at the same instant. One second is long enough for that not to be a second
@@ -3554,7 +3554,7 @@ fn backoff_of(args: &[Value]) -> Result<i64, Fault> {
     Ok(nanos / 1_000_000)
 }
 
-/// `{ maxAttempts: … }`, or the `[queue] max_attempts` the operator configured.
+/// `{ maximumAttempts: … }`, or the `[queue] max_attempts` the operator configured.
 ///
 /// # Errors
 ///
@@ -3566,7 +3566,7 @@ fn max_attempts_of(args: &[Value], configured: u32) -> Result<u32, Fault> {
     }
     let written = args[MAX_ATTEMPTS_ARG].as_uint().ok_or_else(|| {
         Fault::fatal(format!(
-            "{PUSH}: expected a `uint` for `maxAttempts`, got tag {}",
+            "{PUSH}: expected a `uint` for `maximumAttempts`, got tag {}",
             args[MAX_ATTEMPTS_ARG].tag_byte()
         ))
     })?;
@@ -3574,7 +3574,7 @@ fn max_attempts_of(args: &[Value], configured: u32) -> Result<u32, Fault> {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
             format!(
-                "{PUSH}: `maxAttempts` of 0 asks for a job that is dead-lettered by the enqueue \
+                "{PUSH}: `maximumAttempts` of 0 asks for a job that is dead-lettered by the enqueue \
                  that created it. A job needs at least one attempt"
             ),
         ));
@@ -4371,7 +4371,7 @@ nvs_runtime::nvs_helper! {
     /// `Core\Queue::push(string $script, {…}): Queue\Id` — `rule:concurrency/queue-four-members` and `rule:concurrency/enqueue-commits-with-your-write`.
     ///
     /// **The order of the work is the point, not an accident of writing.** Every argument is read
-    /// and judged before the connection is reached, so a call that wrote `maxAttempts: 0` refuses
+    /// and judged before the connection is reached, so a call that wrote `maximumAttempts: 0` refuses
     /// without opening anything — the same ordering `Core\Db::connect` states between its options
     /// and its grant, and for the same reason: a refusal about the caller's own arguments should
     /// not depend on whether a database was reachable.
@@ -5881,7 +5881,7 @@ fn instant_of_millis(millis: i64) -> Value {
 ///
 /// Every earlier entry is checked and skipped as a borrowed slice of `errors`, so no entry but
 /// the last is built. **What it spends:** no allocation per entry. The time still grows with the
-/// array, which is at most `maxAttempts` entries of at most [`MESSAGE_CAP`] characters each.
+/// array, which is at most `maximumAttempts` entries of at most [`MESSAGE_CAP`] characters each.
 fn last_entry(errors: &str) -> Option<&serde_json::value::RawValue> {
     use serde::de::{Deserializer as _, SeqAccess, Visitor};
     use serde_json::value::RawValue;
@@ -5959,9 +5959,9 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `$status->maxAttempts(): uint`.
-    fn nvs_core_queue_job_status_max_attempts(_ctx, args: [1]) {
-        crate::instance::read_slot(args, &JOB_STATUS, 2, "maxAttempts")
+    /// `$status->maximumAttempts(): uint`.
+    fn nvs_core_queue_job_status_maximum_attempts(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 2, "maximumAttempts")
     }
 }
 
@@ -6695,8 +6695,8 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_queue_job_status_attempts" => {
             (nvs_core_queue_job_status_attempts as *const ()).cast()
         }
-        "nvs_core_queue_job_status_max_attempts" => {
-            (nvs_core_queue_job_status_max_attempts as *const ()).cast()
+        "nvs_core_queue_job_status_maximum_attempts" => {
+            (nvs_core_queue_job_status_maximum_attempts as *const ()).cast()
         }
         "nvs_core_queue_job_status_next_run_at" => {
             (nvs_core_queue_job_status_next_run_at as *const ()).cast()
@@ -7514,7 +7514,7 @@ mod tests {
     ///
     /// Thrown rather than fatal, and `LogicError` rather than the bare `RuntimeError` a
     /// [`Fault::thrown`] would be: naming `Claimed` is a call site that asked for something the
-    /// runtime will not do, which is `push`'s `maxAttempts: 0` one member over.
+    /// runtime will not do, which is `push`'s `maximumAttempts: 0` one member over.
     #[test]
     fn purge_naming_the_claimed_state_throws_logic_error_and_names_the_case() {
         let claimed = STATE

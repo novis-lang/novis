@@ -25,7 +25,7 @@ SQL;
 $db->execute($jobs, []);
 $db->execute($dead, []);
 
-var $backup = Queue::push('jobs/backup.nvs', { queue: 'nightly', maxAttempts: 3 });
+var $backup = Queue::push('jobs/backup.nvs', { queue: 'nightly', maximumAttempts: 3 });
 var $cleanup = Queue::push('jobs/cleanup.nvs', { queue: 'nightly' });
 
 // The backup fails 3 times, and a worker moves it to the dead-letter table.

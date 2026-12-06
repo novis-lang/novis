@@ -48,8 +48,8 @@ class Bench
 
         // `$size` is the number of failed attempts, and it grows from one run of the bench to the next.
         // No worker runs here. An SQL `update` writes both jobs the way a worker does after `$size` failures.
-        Id $first = Queue::push('jobs/sync-stock.nvs', { queue: 'first', maxAttempts: $size + 1 });
-        Id $second = Queue::push('jobs/sync-stock.nvs', { queue: 'second', maxAttempts: $size + 1 });
+        Id $first = Queue::push('jobs/sync-stock.nvs', { queue: 'first', maximumAttempts: $size + 1 });
+        Id $second = Queue::push('jobs/sync-stock.nvs', { queue: 'second', maximumAttempts: $size + 1 });
         var $db = Core\Db::connect('jobs');
         $db->execute('update nvs_jobs set attempts = ?, errors = ?', [$size as int, $errors]);
 

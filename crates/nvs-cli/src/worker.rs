@@ -994,7 +994,7 @@ struct Job {
     /// Attempts made *including this one* — [`nvs_stdlib::queue::CLAIM_POSTGRES`] increments the column in
     /// the same statement it returns it from, so a job being run for the first time reads `1`.
     attempts: i64,
-    /// The bound on the above (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`), as `Core\Queue::push` recorded it from `{ maxAttempts: … }` or from
+    /// The bound on the above (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`), as `Core\Queue::push` recorded it from `{ maximumAttempts: … }` or from
     /// `[queue] max_attempts`.
     max_attempts: i64,
     /// The base delay of the retry ladder for this job, in milliseconds.

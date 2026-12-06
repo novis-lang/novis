@@ -2,6 +2,7 @@
 `push` refuses a job that can never be attempted, and it does so before it reaches the database — so the refusal does not depend on the server being up — `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
+// covers: Core\Queue::push
 // `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` makes
 // attempts finite, not optional: a job with no attempts is one the
 // enqueue that created it has already dead-lettered, which is a call site
@@ -15,7 +16,7 @@
 // rather than the `LogicError` about the argument, and it would say something
 // different on a machine that happened to have a server there.
 try {
-    var $id = Core\Queue::push("jobs/send-receipt.nvs", {maxAttempts: 0});
+    var $id = Core\Queue::push("jobs/send-receipt.nvs", {maximumAttempts: 0});
     echo "enqueued", "\n";
 } catch (LogicError $refused) {
     echo $refused->message, "\n";
@@ -34,5 +35,5 @@ driver = "postgres"
 host = "127.0.0.1"
 port = 1
 --EXPECT--
-Core\Queue::push: `maxAttempts` of 0 asks for a job that is dead-lettered by the enqueue that created it. A job needs at least one attempt
+Core\Queue::push: `maximumAttempts` of 0 asks for a job that is dead-lettered by the enqueue that created it. A job needs at least one attempt
 still running

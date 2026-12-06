@@ -102,7 +102,7 @@ echo 'ran', "\n";
 // the retry ladder rather than the operator's default depth.
 var $doomed = Queue::push('queue/flaky.nvs', {
     queue: $flaky,
-    maxAttempts: 2,
+    maximumAttempts: 2,
     backoff: 50ms,
 });
 

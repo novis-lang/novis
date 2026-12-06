@@ -51,7 +51,7 @@ create table nvs_dead_jobs (
 )
 SQL, []);
 
-var $id = Queue::push("jobs/send.nvs", {queue: "mail", maxAttempts: 5});
+var $id = Queue::push("jobs/send.nvs", {queue: "mail", maximumAttempts: 5});
 
 class Show
 {

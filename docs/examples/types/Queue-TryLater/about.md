@@ -8,7 +8,7 @@ attempt. The wait stops growing at one hour. When `after` is longer than one hou
 `after`. Without `after`, the queue uses its normal wait. This is the wait the queue uses for any
 other error that a job throws.
 
-Each run still counts as one of the job's attempts. A job runs at most `maxAttempts` times, and
+Each run still counts as one of the job's attempts. A job runs at most `maximumAttempts` times, and
 `TryLater` does not change that limit.
 
 `after` must be between 1 second and 1 day. Any other value throws a `RuntimeError` when the error

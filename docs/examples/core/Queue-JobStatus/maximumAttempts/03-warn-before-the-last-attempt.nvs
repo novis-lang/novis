@@ -35,7 +35,7 @@ class Check
         var $status = Queue::status($job);
         if (
             $status->state() == State::Pending
-            && $status->attempts() + 1 == $status->maxAttempts()
+            && $status->attempts() + 1 == $status->maximumAttempts()
         ) {
             return 'warning: the next attempt is the last one';
         }
@@ -43,8 +43,8 @@ class Check
     }
 }
 
-var $invoice = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maxAttempts: 3 });
-var $receipt = Queue::push('jobs/send-receipt.nvs', { queue: 'mail', maxAttempts: 3 });
+var $invoice = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maximumAttempts: 3 });
+var $receipt = Queue::push('jobs/send-receipt.nvs', { queue: 'mail', maximumAttempts: 3 });
 
 // The invoice failed two times. The receipt failed one time. No worker runs in this
 // example, so SQL changes the rows the way a worker does.

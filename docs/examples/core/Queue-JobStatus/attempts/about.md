@@ -6,7 +6,7 @@ is a `uint`. A new job returns `0`. Each time a worker starts the job, the numbe
 whether the attempt fails or succeeds. The number stays the same after the job is done or cancelled.
 It also stays the same in the dead-letter table (the table of jobs that will not run again).
 
-`maxAttempts()` minus `attempts()` is the number of attempts left.
+`maximumAttempts()` minus `attempts()` is the number of attempts left.
 
 **Good to know:** a job can succeed after one or more failed attempts. Then `attempts()` is more
 than `1`, and `lastError()` still returns the error of the last failed attempt.

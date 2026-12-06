@@ -109,7 +109,7 @@ echo 'purged-pending=', Queue::purge($batch, { state: State::Pending }), "\n";
 // The dead-letter half. One attempt and a job that throws every time, so the
 // row exhausts its attempts and moves to the table
 // `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` keeps.
-Queue::push('queue/flaky.nvs', { queue: $doomed, maxAttempts: 1 });
+Queue::push('queue/flaky.nvs', { queue: $doomed, maximumAttempts: 1 });
 if (!Poll::until(fn(): bool => { return Queue::stats($doomed)->deadLettered() > 0; })) {
     throw new RuntimeError('the flaky job never reached the dead-letter table');
 }

@@ -35,7 +35,7 @@ class Bench
         while ($i < $rounds) {
             // Each step adds the number it read to a total. The total decides which of the
             // two jobs the next step reads, so the program cannot skip a read.
-            $total = $total + $all[($total % 2) as int]->maxAttempts();
+            $total = $total + $all[($total % 2) as int]->maximumAttempts();
             $i = $i + 1;
         }
         return $total;
@@ -43,8 +43,8 @@ class Bench
 }
 
 // The first job may use 5 attempts and the second may use 3.
-var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail', maxAttempts: 5 });
-var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maxAttempts: 3 });
+var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
+var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maximumAttempts: 3 });
 
 // Both numbers are odd, so the steps read the two jobs in turn.
 // The program prints `4096`.

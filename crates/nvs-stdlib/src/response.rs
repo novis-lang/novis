@@ -532,7 +532,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
                     // every call site and the configured block would reach
                     // nothing. Null is "the call site said nothing", which is
                     // the only spelling that leaves `nvs_config::http::Cookies`
-                    // something to answer — `Core\Queue::push`'s `maxAttempts`
+                    // something to answer — `Core\Queue::push`'s `maximumAttempts`
                     // is the same arrangement over `[queue]`.
                     CoreOption {
                         name: "secure",

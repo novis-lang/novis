@@ -1,5 +1,5 @@
 <?nvs
-// Shows the limit of attempts of a job, with and without the `maxAttempts` option.
+// Shows the limit of attempts of a job, with and without the `maximumAttempts` option.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,10 +25,10 @@ $db->execute($dead, []);
 
 // A newsletter may be tried many times. A payment is tried once, so a card is never charged twice.
 var $newsletter = Queue::push('jobs/send-newsletter.nvs', { queue: 'mail' });
-var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maxAttempts: 1 });
+var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maximumAttempts: 1 });
 
 // The newsletter uses the default limit of the `[queue]` block. This prints `newsletter: 5`.
-echo 'newsletter: ', Queue::status($newsletter)->maxAttempts(), "\n";
+echo 'newsletter: ', Queue::status($newsletter)->maximumAttempts(), "\n";
 
-// The payment job is pushed with `maxAttempts: 1`, so this prints `payment: 1`.
-echo 'payment: ', Queue::status($payment)->maxAttempts(), "\n";
+// The payment job is pushed with `maximumAttempts: 1`, so this prints `payment: 1`.
+echo 'payment: ', Queue::status($payment)->maximumAttempts(), "\n";

@@ -50,7 +50,7 @@ array<string> $keys = [
     'queue.visibility',
     'QUEUE.MAX_ATTEMPTS',
     'queue.max_attempts ',
-    'queue.maxattempts',
+    'queue.maximumattempts',
     'queue.max-attempts',
     'app.0.queue.max_attempts',
 ];

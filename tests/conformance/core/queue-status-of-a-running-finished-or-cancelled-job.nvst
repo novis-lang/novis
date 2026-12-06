@@ -1,8 +1,8 @@
 --TEST--
-`Core\Queue\JobStatus` of a job that is `Claimed`, `Succeeded` or `Cancelled` has no next run and no time of death, keeps its attempts and its last error, takes `maxAttempts` from `[queue] max_attempts` when `push` gave none, and gives a `null` `lastError` for an `errors` document it cannot read — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+`Core\Queue\JobStatus` of a job that is `Claimed`, `Succeeded` or `Cancelled` has no next run and no time of death, keeps its attempts and its last error, takes `maximumAttempts` from `[queue] max_attempts` when `push` gave none, and gives a `null` `lastError` for an `errors` document it cannot read — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
-// covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+// covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maximumAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
 use Core\Queue;
 use Core\Queue\JobStatus;
 use Core\Queue\State;
@@ -68,20 +68,20 @@ class Show
     public static function line(string $label, JobStatus $status): string
     {
         return $label . ": " . Show::state($status->state())
-            . " " . $status->attempts() . "/" . $status->maxAttempts()
+            . " " . $status->attempts() . "/" . $status->maximumAttempts()
             . " next " . ($status->nextRunAt() == null ? "null" : "set")
             . " failed " . ($status->failedAt() == null ? "null" : "set")
             . " error " . ($status->lastError()?->errorClass() ?? "none");
     }
 }
 
-// No `maxAttempts` option, so the limit is `[queue] max_attempts`.
+// No `maximumAttempts` option, so the limit is `[queue] max_attempts`.
 var $plain = Queue::push("jobs/send.nvs", {queue: "plain"});
 echo Show::line("default", Queue::status($plain)), "\n";
 
 // A worker runs the job's second attempt. The first attempt failed. A running
 // job has no next run, and it keeps the error of the failed attempt.
-var $running = Queue::push("jobs/send.nvs", {queue: "running", maxAttempts: 4});
+var $running = Queue::push("jobs/send.nvs", {queue: "running", maximumAttempts: 4});
 $db->execute(<<<'SQL'
 update nvs_jobs set state = 1, attempts = 2, claimed_at = 1767225600000,
     errors = '[{"at":1767225000000,"class":"RuntimeError","message":"busy"}]'
@@ -100,7 +100,7 @@ echo Show::line("cancelled", Queue::status($cancelled)), "\n";
 
 // A waiting job whose `errors` document `status` cannot read: the state and
 // the counts are still read, and `lastError()` is `null`.
-var $odd = Queue::push("jobs/send.nvs", {queue: "odd", maxAttempts: 2});
+var $odd = Queue::push("jobs/send.nvs", {queue: "odd", maximumAttempts: 2});
 $db->execute(
     "update nvs_jobs set attempts = 1, errors = ? where queue = 'odd'",
     ['{"class":"RuntimeError"}'],
