@@ -3248,6 +3248,38 @@ and ordering one is refused with the other unordered types ([`types/ordering`](t
 - **Memory:** a class reference is one word pointing at a descriptor that already exists for the life
   of the process, so holding one frees nothing. Nothing is spent per request or per instance.
 
+**At run time** a class reference is a value of its own, with a tag of its own (`Tag::Class`) wherever
+it is held as a tagged value: in a `mixed`, a `?class<T>`, an array element, a property and a static
+method's called-class slot. Its payload is the descriptor's address, which is never refcounted. So every
+reader that goes by the tag compares it by the class it names and by nothing else: `==` on a `mixed`,
+`Core\Arr`'s identity members, `Core\Test::assertSame`, and the hash an identity set keys on, which is
+the address. `??`, `isset` and `is null` see a class reference as present, a class reference is truthy,
+and a `null` `?class<T>` is the tag `null` with payload zero, so `as ?string` gives `null` for it. Where
+a class reference leaves the program, a text output writes the class's name, because `class<T> →
+string` is total: JSON, a `Core\Test` failure message, the debug viewer and a log. A store that reads
+a value back (`Core\Cache`, the session, `Core\Queue` and a database parameter) throws a `LogicError`
+whose message says to convert with `as string`, because reading the name back gives a `string`, not
+the class, and a descriptor's address is valid only inside its compiled unit. A write the checker
+cannot see, through an `object` receiver or `Core\Reflect`, tests the class a `class<T>` slot is given
+against `T` and throws a `RuntimeError` for a class outside it. The tag alone admits every class
+reference, and a wrong one would reach `new $cls()`. That `RuntimeError` is the one every erased
+property write throws, so one write path has one error class.
+
+The rest of the run-time surface follows from the tag. Ordering a class reference throws, as ordering
+every other unordered value does. `Core\Reflect::TypeKind` has a `Class` case, because its roster is
+one case per tag. `mixed as class<T>` reads a class reference by identity and a string by name, as
+`string as class<T>` does. A diagnostic record renders one as `class(Circle)`, and in JSON as
+`{"$classValue":"Circle"}`, because `$class` is already an object's key. The debugger names its type
+`class<Circle>`. A class reference passed to an extension throws an `ExtensionError` whose message
+says to convert with `as string`, the class every other value an extension cannot take throws. The
+byte carrier behind `Core\Cache`, the session and `Core\Serialize::encode` refuses it in its one
+shared graph walk, and a signed payload refuses it too, because reading one back gives exact types.
+
+- **What it spends:** nothing per request. Where a class reference becomes a tagged value, its tag is
+  selected on the address being zero: a compare and a `select`. A `class<T>` and a `?class<T>` share
+  one representation below the checker, so both pay it, and a non-nullable address always takes the
+  first answer.
+
 **Declined:**
 - **Keep the refusal and offer nothing.** It makes ordinary programs unwritable and pushes authors to a
   closure table, which checks less than the syntax it replaces.
@@ -3265,6 +3297,14 @@ and ordering one is refused with the other unordered types ([`types/ordering`](t
 - **A string literal or a `string` variable accepted at a `class<T>` place without `as`.** Those are
   data: the literal looks like text, and a `string` variable may hold request input. Tracking where a
   variable's string came from would make the rule hard to predict, so the visible `as` stays.
+- **A class reference stored as its name, a `string`, wherever it is a tagged value.** A class in a
+  `mixed` would then equal the string `"Dog"`, which the equality domain above forbids.
+- **A compile-time warning where a class reference reaches a `mixed`, and no run-time tag.** `??`,
+  `isset` and a `mixed` comparison would stay wrong for every program the warning did not stop.
+- **A diagnostic record that shows a class reference as a text node.** `Core\Debug::render` would print
+  `string(6) "Circle"`, which shows a class as a string.
+- **A class reference's check reusing the object-class check with a descriptor branch.** A row of its
+  own keeps each check one test, and only the `class<T>` slot pays it.
 - **A warning on an `as` that is no longer needed.** The `as` is harmless, and a warning would make
   every existing program noisy for no gain.
 

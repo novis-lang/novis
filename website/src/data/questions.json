@@ -19950,11 +19950,11 @@
   },
   "/reference/types/reflect-typekind/": {
     "feature": "Core\\Reflect::TypeKind",
-    "hash": "c7a6de1ace71f4c0",
+    "hash": "641258069c07cd89",
     "questions": [
       "How do I check what type a mixed value has at runtime?",
       "Is this value an int, a string or an array?",
-      "Check if a value is null, bool or float",
+      "How do I tell a class value from a string in a mixed?",
       "Find the type of a value with a match over all kinds",
       "Is a callable its own type kind?"
     ]

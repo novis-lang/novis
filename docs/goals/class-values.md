@@ -22,7 +22,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, website/src/data/changes.json]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: compares-by-class
@@ -192,29 +192,21 @@ session's model. None of them builds; the session builds once they all end.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 4 is done (`292031e725` and the perf commit). `Core\Reflect::TypeKind`'s about.md, card and
-first example show the `Class` case. The `class<T>` details page
-(`docs/examples/lang/types/callable-classes-object-shapes/details.md`) says how a class value
-behaves in a `mixed` and where it leaves the program. `changes.json` has a breaking entry with
-`instead`, and the newcomer review is stamped. All 125 stale perf figures are recorded, so
-`bun nv proofs --owed --goal class-values` owes nothing and `site --check stale changes review` is
-green.
-
-Stages 1, 2 and 3 are done (`335a0e3867`, `a75457010e`, `415636de3b` and the slot-check commit).
-A `class<T>` slot's check is `SlotCheck::ClassRef(label)` (`crates/nvs-runtime/src/object.rs`,
-`SlotCheck::admits`; `nvs_ir::lower::slot_check` makes it from `CheckedTy::ClassRef`, and
-`deep_check` always keeps it). An erased or reflective write of a class outside `T` throws a
-`RuntimeError`, pinned by
-`tests/conformance/class/an-erased-write-to-a-class-reference-property-checks-the-class.nvst`, and
-the rule's *At run time* paragraph says so. The check `class-leaves` is green. `cargo build` and
-`cargo clippy --all-targets -- -D warnings` are clean.
+Stage 5 is done, and every stage is done. At the close, `cargo build` and `cargo clippy --all-targets
+-- -D warnings` were clean, and
+`tests/conformance/class/an-erased-write-to-a-class-reference-property-checks-the-class.nvst` passed.
+`bun nv close --goal class-values` was red twice, and both are fixed: `docs/rules/types.md` was not
+rendered after the rule edit, and `/reference/types/reflect-typekind/`'s questions were stale (one
+now asks about a class value, and the page is stamped). The standing decisions that only this file
+held are now in `rule:types/class-reference`: the *At run time* paragraph's second paragraph and two
+Declined bullets. The three checks run at `DONE`.
 
 The nightly CI reds the sweep named are not this goal's. The run (47514315830) tested `9967a08c26`,
 346 commits old. Its `supply chain` red is fixed by `4dd94ddd91` (wasmtime 50.0.4), and the Windows
@@ -223,20 +215,15 @@ memory suites (Backlog).
 
 ### Next
 
-1. **Stage 5.** Close the goal as the pack says: at a close, `cargo build`, `cargo clippy
-   --all-targets -- -D warnings`, this goal's tests by name (the three checks `compares-by-class`,
-   `class-tag`, `class-leaves`, and
-   `tests/conformance/class/an-erased-write-to-a-class-reference-property-checks-the-class.nvst`),
-   then `bun nv close --goal class-values`. Before deleting the goal file, move each standing
-   decision only its prose holds into `rule:types/class-reference` or a module doc.
+1. **`DONE` runs the checks.** If one comes back red, rerun it alone with `looper check --name <id>`
+   and fix the cause. Otherwise the goal file is deleted and the chain moves to `contains-index`.
 
-Tests that may go red at the gate: a Rust test that builds `Value::class_desc`, `shape_codec` or
-`source_const` and reads its tag as `Tag::Null`, and a test that pins `Core\Reflect::TypeKind`'s ten
-cases or its card text. Stage 3 adds: a `.out` or Rust test that pins `Core\Debug::render` or a
-log record of a class value as a string, and one that pins an ordering message naming a class as
-`` `class` against `class` `` (it now reads "cannot order a class"). The slot check adds: a Rust test
-that matches `nvs_ir::ir::SlotCheck` or `nvs_runtime::SlotCheck` exhaustively, or pins a
-`class<T>` slot's check as `Any` (`crates/nvs-ir/src/lower/tests.rs`).
+Tests that may go red at the next full gate: a Rust test that builds `Value::class_desc`,
+`shape_codec` or `source_const` and reads its tag as `Tag::Null`, a test that pins
+`Core\Reflect::TypeKind`'s ten cases or its card text, a `.out` or Rust test that pins
+`Core\Debug::render` or a log record of a class value as a string, one that pins an ordering message
+as `` `class` against `class` `` (it now reads "cannot order a class"), and a Rust test that matches
+`SlotCheck` exhaustively or pins a `class<T>` slot's check as `Any` (`crates/nvs-ir/src/lower/tests.rs`).
 
 ### Backlog
 
