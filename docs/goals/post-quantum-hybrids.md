@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug/remote.rs, crates/nvs-cli/tests/file_transfer_interop.rs]
   - id: 2
     title: "the SSH client and server offer mlkem768x25519-sha256 first"
-    status: open
+    status: done
     context: [crates/nvs-ssh/src/kex.rs, crates/nvs-ssh/src/lib.rs, crates/nvs-ssh/tests/ssh_transport.rs, docs/rules/core-classes/ssh-client.md, crates/nvs-cli/tests/file_transfer_interop.rs]
   - id: 3
     title: "a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both halves verify"
@@ -246,19 +246,19 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### 2. the SSH client and server offer mlkem768x25519-sha256 first
 
-- [ ] `crates/nvs-ssh/Cargo.toml:43`: takes `libcrux-ml-kem`. The comment above `ring` says the hybrid's
+- [x] `crates/nvs-ssh/Cargo.toml:43`: takes `libcrux-ml-kem`. The comment above `ring` says the hybrid's
   ML-KEM half is the one primitive not from `ring`.
-- [ ] `crates/nvs-ssh/src/kex.rs:13`: `mlkem768x25519-sha256` first in `KEY_EXCHANGES`, a new
+- [x] `crates/nvs-ssh/src/kex.rs:13`: `mlkem768x25519-sha256` first in `KEY_EXCHANGES`, a new
   `Exchange` case, both halves, `K` encoded as a `string` per § *SSH follows*. The module doc at
   `kex.rs:1` names the draft.
-- [ ] `crates/nvs-ssh/src/lib.rs:10`: the offer order says the hybrid comes first.
-- [ ] `crates/nvs-ssh/tests/ssh_transport.rs:75`: the existing loop covers the new exchange unchanged.
+- [x] `crates/nvs-ssh/src/lib.rs:10`: the offer order says the hybrid comes first.
+- [x] `crates/nvs-ssh/tests/ssh_transport.rs:75`: the existing loop covers the new exchange unchanged.
   Two new tests beside it, the ones the check `ssh-hybrid` names. Then `cargo test --test
   ssh_transport` once.
-- [ ] `crates/nvs-ssh/tests/ssh_interop.rs:1`: `sshd -i` started as `file_transfer_interop.rs` starts
+- [x] `crates/nvs-ssh/tests/ssh_interop.rs:1`: `sshd -i` started as `file_transfer_interop.rs` starts
   it, the Novis client connects, and `Algorithms::kex` is `mlkem768x25519-sha256`. Then `bun nv
   linux-test --test ssh_interop` once.
-- [ ] `docs/rules/core-classes/ssh-client.md:123`: the Declined bullet becomes the `sntrup761` bullet
+- [x] `docs/rules/core-classes/ssh-client.md:123`: the Declined bullet becomes the `sntrup761` bullet
   alone, per § *SSH follows*. The new security fragment gains its SSH half. `.github/workflows/ci.yml:338`'s
   comment names the two new interop files beside `file_transfer_interop.rs`. Then
   `bun nv rules --render`.
@@ -302,9 +302,17 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### State
 
-Stage 1 is done, and its two checks are green: `cargo test --test tls_hybrid` (4 passed) and
-`bun nv linux-test --test tls_interop` (2 passed, OpenSSL 3.5.5 in WSL).
+Stages 1 and 2 are done, and their checks are green: `cargo test --test tls_hybrid` (4 passed),
+`bun nv linux-test --test tls_interop` (2 passed, OpenSSL 3.5.5 in WSL), `cargo test --test
+ssh_transport` (14 passed) and `bun nv linux-test --test ssh_interop` (1 passed, OpenSSH 10.2p1 in
+WSL).
 
+- SSH: `crates/nvs-ssh/src/kex.rs` holds the hybrid. `Exchange::client_init`, `client_finish` and
+  `server_reply` (the last behind `test-server`) replace `ephemeral` and `agree`, and `Secret` keeps
+  `K` already encoded, `mpint` or `string`, for the exchange hash and `derive`. The interop case
+  offers the hybrid alone from `sshd`, and `sshd`'s `EXT_INFO` decrypts under the new keys, so the
+  `string` encoding of `K` matches OpenSSH's.
+- The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - `libcrux-ml-kem` 0.0.12 is in, `mlkem768` alone. Its `libcrux-sha3` and `libcrux-intrinsics` build
   scripts only set SIMD cfgs, and the `Cargo.toml` row says so. `libcrux-traits` pulls `rand` 0.10
   with `getrandom` regardless of features. Nothing calls it: every draw is `ring`'s `SystemRandom`.
@@ -313,15 +321,15 @@ Stage 1 is done, and its two checks are green: `cargo test --test tls_hybrid` (4
   edges, so `--check-c-deps` stays at 11 recorded. Stage 3's `libcrux-ml-dsa` likely needs the same.
 - `ring` is now a plain dependency of `nvs-host` on every platform, no longer Windows only.
 - CI's Linux test job installs `openssl` beside `openssh-server` and `vsftpd`, under `NVS_INTEROP`.
-- `tls_interop.rs` is `#[cfg(unix)]`, so Windows clippy does not lint it. CI's Linux clippy is its
-  first lint.
+- `tls_interop.rs` and `ssh_interop.rs` are `#[cfg(unix)]`, so Windows clippy does not lint them.
+  CI's Linux clippy is their first lint.
 
 ### Next
 
-Stage 2 from its first item (`crates/nvs-ssh/Cargo.toml:43`). The ML-KEM-768 calls to reuse are
-in `crates/nvs-host/src/tls/hybrid.rs`: `generate_key_pair`, `validate_public_key` before
-`encapsulate`, and `decapsulate`, with seeds from `ring`'s `SystemRandom`. No test is expected red
-from stage 1.
+Stage 3 from its first item (`Cargo.toml:954`, the `libcrux-ml-kem` row, where `libcrux-ml-dsa`
+goes beside it). Run `cargo deny check advisories` after the row, and `bun nv gen-attribution
+--check-c-deps`: a new `cfg(hax)` edge may need `NEVER_SET_CFGS`. Then `note.rs:37` onward. No
+test is expected red from stages 1 and 2.
 
 ### Backlog
 

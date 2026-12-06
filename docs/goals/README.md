@@ -64,7 +64,7 @@ The chain holds 1 goal(s). `post-quantum-hybrids` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
-| 1 | [`post-quantum-hybrids`](post-quantum-hybrids.md) **live** | Reached when every TLS session and SSH connection Novis opens offers a hybrid ML-KEM key exchange first and negotiates it with OpenSSL 3.5 and OpenSSH 10, and a registry key signs and verifies a note with Ed25519 and ML-DSA-65 together. | 1 ✓ every TLS session offers X25519MLKEM768 first, on both ends · **2 the SSH client and server offer mlkem768x25519-sha256 first** · 3 a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both halves verify · 4 the rules, the website and the feature proofs · 5 the goal is verified once, and every failure is fixed |
+| 1 | [`post-quantum-hybrids`](post-quantum-hybrids.md) **live** | Reached when every TLS session and SSH connection Novis opens offers a hybrid ML-KEM key exchange first and negotiates it with OpenSSL 3.5 and OpenSSH 10, and a registry key signs and verifies a note with Ed25519 and ML-DSA-65 together. | 1 ✓ every TLS session offers X25519MLKEM768 first, on both ends · 2 ✓ the SSH client and server offer mlkem768x25519-sha256 first · **3 a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both halves verify** · 4 the rules, the website and the feature proofs · 5 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
