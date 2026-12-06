@@ -21,6 +21,7 @@ use nvs_stdlib::registry::{CLASSES, Const, CoreEnum, CoreTy, ENUMS};
 const ERROR_PROPERTIES: &[(&str, &str, &str)] = &[
     (r"Core\Db\DbError", "kind", r"Core\Db\DbError::Kind"),
     (r"Core\Ldap\LdapError", "kind", r"Core\Ldap\LdapError::Kind"),
+    (r"Core\Mail\SendError", "kind", r"Core\Mail\SendError::Kind"),
 ];
 
 /// Every enum `ty` names, appended to `into`.

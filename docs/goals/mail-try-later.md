@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/concurrency/queue-four-members.md, docs/rules/concurrency/a-job-between-attempts-is-pending.md, docs/rules/testing/a-test-reads-its-logs-and-mail.md, docs/rules/core-classes/ldap-error.md, docs/rules/core-api/core-classes-are-sealed.md, docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "Core\\Mail::send throws a Core\\Mail\\SendError that says whether to retry"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs, crates/nvs-runtime/src/throwable.rs, crates/nvs-types/src/error_lib.rs]
   - id: 3
     title: "a queued job's retry follows the error's retryAfter, and a give-up dead-letters at once"
@@ -267,6 +267,19 @@ The user's calls (2026-12-03), not to be reopened:
   the token server, `TryLater` for a 5xx, a timeout or no connection. The two new rules are
   `designed` with this goal as owner; stage 9 sets them `shipped` and fills `guardedBy`.
 
+- **Settled in stage 2.** A `SendError` a program builds with `new` starts at kind `Unknown`, `code`
+  `0`, an empty `rejected` and a `null` `retryAfter` and `status`: it says nothing about a retry, and
+  `Unknown` is the kind with no wait. The ordinals are `TryLater` 0, `Rejected` 1, `Unknown` 2.
+  `status` is `?tainted string`, because a server wrote it. For a recipient list, `code` and
+  `status` come from the first 5xx refusal, or the first refusal when none is a 5xx, and `rejected`
+  holds the bare addresses (the message keeps each server reply). A failed name lookup of the relay
+  is `TryLater`. A full per-core pool (`[mail.<name>.pool] max`) is `TryLater` with 30 seconds, the
+  wait the rule gives a connection not given within `acquire`. Bytes after the `STARTTLS` 220 and a
+  reply that is not SMTP before the final `.` are `TryLater` by the fallback. A missing `SMTPUTF8`
+  is `Rejected`. A write failure on the body is `TryLater`, and from the first byte of the final
+  `.` it is `Unknown`. The builder is `crates/nvs-stdlib/src/mail/send_error.rs`, which every later
+  stage that throws a `SendError` uses (`SendError::of(kind)`, `.wait`, `.fault(text)`).
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -303,23 +316,23 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 **Split:** one session. Every file is in the goal's `context` and this stage's.
 
-- [ ] `crates/nvs-hir/src/errors.rs:105`'s `TREE` gains `("Core\\Mail\\SendError", Some("IOError"))`,
+- [x] `crates/nvs-hir/src/errors.rs:105`'s `TREE` gains `("Core\\Mail\\SendError", Some("IOError"))`,
   and `OWN_PROPERTIES` (`crates/nvs-hir/src/errors.rs:180`) its row in the decided order. The enum
   `Core\Mail\SendError::Kind` is registered the way `Core\Db\DbError::Kind` is.
   `crates/nvs-types/src/error_lib.rs:112` types the properties.
-- [ ] `crates/nvs-stdlib/src/mail/smtp.rs`: `expect` (`:339`) and `reply` (`:357`) keep the code, and
+- [x] `crates/nvs-stdlib/src/mail/smtp.rs`: `expect` (`:339`) and `reply` (`:357`) keep the code, and
   each failure builds a `SendError` of the kind the table says: the greeting (`:216`), `MAIL FROM`
   (`:798`), the recipients and their split into 4xx and 5xx (`:800`-`:822`), `DATA` (`:823`), the
   body write (`:826`) and the reply after the final `.` (`:835`). The TLS, `STARTTLS`, `AUTH` and
   `SIZE` failures are `Rejected`. A closed connection or timeout reading `:835` is `Unknown`.
-- [ ] The enhanced status is read from the reply's last line when it starts with `2.`, `4.` or `5.`
+- [x] The enhanced status is read from the reply's last line when it starts with `2.`, `4.` or `5.`
   and three numbers (RFC 3463). Otherwise `status` is `null`.
-- [ ] The message: what the server said, "Nothing was sent." or "The mail may have been delivered.",
+- [x] The message: what the server said, "Nothing was sent." or "The mail may have been delivered.",
   and for `TryLater` "A queued job tries again in 5 minutes." The words follow AGENTS.md § *Text an
   end user reads*.
-- [ ] `crates/nvs-stdlib/src/mail/mod.rs:651`'s `IOError` card becomes a `Core\Mail\SendError` card that
+- [x] `crates/nvs-stdlib/src/mail/mod.rs:651`'s `IOError` card becomes a `Core\Mail\SendError` card that
   names the three kinds and what the queue does with each.
-- [ ] The Rust tests the check `send-error` names, in a `mod send_error` beside the existing SMTP tests
+- [x] The Rust tests the check `send-error` names, in a `mod send_error` beside the existing SMTP tests
   (`crates/nvs-stdlib/src/mail/smtp.rs:840`).
 
 ### 3. a queued job's retry follows the error's retryAfter, and a give-up dead-letters at once
@@ -447,22 +460,35 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stage 1 is done: the rules are written and no code is built. New, both `designed` with this goal as
-owner: `docs/rules/core-classes/mail-send-error.md` and `mail-account-limits.md`, listed after
-`mail-transport` in `data/rules/core-classes.json`. Changed: `mail-transport` (TLS, token, `SIZE`
-and recipient errors are `SendError`s; the pool paragraph names the per-process cap),
-`attempts-are-finite-and-a-dead-letter-is-kept` (the hint, the wait formula, `TryLater`/`GiveUp`, the
-`errors` field), `queue-four-members` (`JobStatus`, `AttemptError`) and
-`a-test-reads-its-logs-and-mail` (`answerMail` as a list of answers). `bun nv rules --check` is green.
+Stages 1 and 2 are done. `Core\Mail\SendError` (extends `IOError`) is in the tree with its five
+properties: `crates/nvs-hir/src/errors.rs` (`TREE`, `OWN_PROPERTIES`, `SEND_ERROR_*_SLOT`),
+`crates/nvs-runtime/src/throwable.rs` (`ThrownClass::MailSendError`, the slot copies),
+`crates/nvs-types/src/error_lib.rs` (types), `crates/nvs-ir/src/lower/exception.rs` (constructor,
+new `ExtraInit::Int`). `Core\Mail\SendError::Kind` is registered from
+`crates/nvs-stdlib/src/mail/send_error.rs`, which also builds every `SendError` fault. Every throw
+site in `smtp.rs`, `oauth.rs` and `mod.rs` (`resolve`, `lease_for`) throws one, and the
+`Core\Mail::send` error card names it. The `send-error` check is green (nine tests, plus
+`send_error_s_own_slots_start_after_the_root_s` and
+`the_send_error_kind_property_names_a_registered_enum`). Build and clippy are green.
 The sweep's six reds are nightly 47514315830, already fixed on HEAD (see the backlog).
 
 ### Next
 
-Stage 2: `Core\Mail\SendError` and its `Kind` in `crates/nvs-hir/src/errors.rs` (registered like
-`Core\Db\DbError` at `:183`), its property signatures in `crates/nvs-types/src/error_lib.rs`, and the
-throw sites in `crates/nvs-stdlib/src/mail/smtp.rs`, `pool.rs` and `oauth.rs`, which today build
-`IOError`s. Then the nine `send_error` tests the acceptance check names. Tests expected to go red:
-any mail test that matches an `IOError` message for a rejected recipient, `SIZE` or a TLS failure.
+Stage 3: `Core\Queue\TryLater` and `Core\Queue\GiveUp` in `crates/nvs-hir/src/errors.rs`'s `TREE`
+(under `RuntimeError`; `TryLater` has an own `after` property, so it needs an `OWN_PROPERTIES` row,
+slots in `crates/nvs-runtime/src/throwable.rs`, a type in `crates/nvs-types/src/error_lib.rs`, a
+constructor in `crates/nvs-ir/src/lower/exception.rs` and the `after` range check). Then
+`nvs_runtime::host::Failure` (`crates/nvs-runtime/src/host.rs:400`) gains `retry`, read on the
+child's side from the thrown class: `Core\Mail\SendError` reads `SEND_ERROR_KIND_SLOT` and
+`SEND_ERROR_RETRY_AFTER_SLOT` (kind `Rejected`/`Unknown` → `GiveUp`). Then the worker's wait and
+dead-letter branch in `crates/nvs-cli/src/worker.rs` (`report` at `:1751`, `errors_after` at
+`:1715`) and the `retry_hint` tests.
+
+Tests expected to go red at the gate: the lowering test that lists every synthesized constructor
+(`crates/nvs-ir/src/lower/tests.rs:4767`, updated here), any mail test that matched an `IOError`
+class or the old wording "the endpoint refused {what} — {line}" (now "the server refused {what}
+and replied `{line}`."), and `bun nv site --check changes` for `Core\Mail::send`'s card and the new
+`Core\Mail\SendError::Kind` (stage 9 pays both).
 
 ### Backlog
 

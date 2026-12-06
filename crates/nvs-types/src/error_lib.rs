@@ -130,6 +130,28 @@ fn own_properties(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, 
                 "kind" if name == LDAP_ERROR => {
                     interner.enum_(QName::parse(LDAP_ERROR_KIND), EnumBacking::Int)
                 }
+                // `Core\Mail\SendError`'s five (`rule:core-classes/mail-send-error`):
+                // the kind, the wait, the reply code (`0` where no reply came, so
+                // `int` and not `?int`), the enhanced status and the refused
+                // addresses. `status` is a server's text, so it is `tainted`.
+                "kind" if name == SEND_ERROR => {
+                    interner.enum_(QName::parse(SEND_ERROR_KIND), EnumBacking::Int)
+                }
+                "retryAfter" => {
+                    let duration = interner.class(QName::parse(r"Core\Time\Duration"));
+                    let null = interner.null();
+                    interner.make_union([duration, null])
+                }
+                "code" if name == SEND_ERROR => interner.int(),
+                "status" => {
+                    let text = interner.tainted_string();
+                    let null = interner.null();
+                    interner.make_union([text, null])
+                }
+                "rejected" => {
+                    let text = interner.string();
+                    interner.array(text)
+                }
                 // `Core\Ldap\LdapError::$code` — the LDAP result code, `?int`
                 // because a failure the client found itself (a timeout, a server
                 // that never answered) has no code, and the unwritten slot reads
@@ -210,6 +232,14 @@ const LDAP_ERROR: &str = r"Core\Ldap\LdapError";
 /// `nvs_stdlib::ldap::ERROR_KIND_NAME`, for [`ERROR_KIND`]'s reason.
 /// `the_ldap_kind_property_names_a_registered_enum` holds the two together.
 const LDAP_ERROR_KIND: &str = r"Core\Ldap\LdapError::Kind";
+
+/// The class whose `kind` is [`SEND_ERROR_KIND`].
+const SEND_ERROR: &str = r"Core\Mail\SendError";
+
+/// `Core\Mail\SendError::$kind`'s enum, by name — a second copy of
+/// `nvs_stdlib::mail`'s `SEND_ERROR_KIND_NAME`, for [`ERROR_KIND`]'s reason.
+/// `the_send_error_kind_property_names_a_registered_enum` holds the two together.
+const SEND_ERROR_KIND: &str = r"Core\Mail\SendError::Kind";
 
 /// `type Core\Issue = { path: string, message: string }` —
 /// `rule:core-classes/derive-reports-every-field`'s one shape.
@@ -523,6 +553,42 @@ mod tests {
             db,
             interner.enum_(QName::parse(ERROR_KIND), EnumBacking::Int)
         );
+    }
+
+    #[test]
+    fn the_send_error_kind_property_names_a_registered_enum() {
+        // `SEND_ERROR_KIND` above, `nvs_stdlib::mail`'s `SEND_ERROR_KIND_NAME`, and
+        // `nvs_ir::lower::exception`'s `SEND_KIND_UNKNOWN` ordinal meet here.
+        let registered = nvs_stdlib::registry::ENUMS
+            .iter()
+            .find(|entry| entry.name == SEND_ERROR_KIND)
+            .expect("`Core\\Mail\\SendError::Kind` is a registered enum");
+        assert_eq!(
+            registered.cases,
+            &[("TryLater", 0), ("Rejected", 1), ("Unknown", 2)],
+            "`nvs_ir::lower::exception::SEND_KIND_UNKNOWN` restates the last ordinal"
+        );
+
+        let mut interner = TypeInterner::new();
+        let mut table = SignatureTable::new();
+        seed(&mut table, &mut interner);
+        let graph = tree_graph();
+        let class = QName::parse(SEND_ERROR);
+        let kind = resolve_property(&class, "kind", &table, &graph)
+            .expect("`kind` is SendError's own property");
+        assert_eq!(
+            kind,
+            interner.enum_(QName::parse(SEND_ERROR_KIND), EnumBacking::Int)
+        );
+        let code = resolve_property(&class, "code", &table, &graph)
+            .expect("`code` is SendError's own property");
+        assert_eq!(code, interner.int());
+        let rejected = resolve_property(&class, "rejected", &table, &graph)
+            .expect("`rejected` is SendError's own property");
+        let string = interner.string();
+        assert_eq!(rejected, interner.array(string));
+        // Inherited from `Throwable` through `IOError`.
+        assert!(resolve_property(&class, "message", &table, &graph).is_some());
     }
 
     #[test]

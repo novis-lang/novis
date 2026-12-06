@@ -75,6 +75,12 @@
 /// enum from `Core\Db\DbError`'s, which is why `nvs_types::error_lib` types a
 /// property by its class and not by its name alone.
 ///
+/// `Core\Mail\SendError` is every failure of `Core\Mail::send` a mail server or
+/// the network causes (`rule:core-classes/mail-send-error`). It extends
+/// `IOError`, so a `catch (IOError $e)` still catches it, and its `kind` says
+/// whether the same send works later. `IOError` declares nothing, so its own
+/// slots start right after the root's, like the others here.
+///
 /// `Core\DeprecatedError` is what a use of deprecated code throws under
 /// `[errors] deprecated = "throw"`
 /// (`rule:errors/a-use-of-deprecated-code-may-log-or-throw`). Its parent is
@@ -117,6 +123,7 @@ pub const TREE: &[(&str, Option<&str>)] = &[
     ("Core\\Db\\DbError", Some("RuntimeError")),
     ("Core\\Db\\RolledBack", Some("RuntimeError")),
     ("Core\\Ldap\\LdapError", Some("RuntimeError")),
+    ("Core\\Mail\\SendError", Some("IOError")),
     ("Core\\DeprecatedError", Some("LogicError")),
     ("RevokedObjectError", Some("LogicError")),
     (FINISH_MARKER, None),
@@ -183,6 +190,7 @@ pub const OWN_PROPERTIES: &[(&str, &[&str])] = &[
     ("Core\\Db\\DbError", KIND),
     ("Core\\Db\\RolledBack", REASON),
     ("Core\\Ldap\\LdapError", LDAP_KIND),
+    ("Core\\Mail\\SendError", SEND_ERROR_KIND),
 ];
 
 /// `ParseError`'s own row of [`OWN_PROPERTIES`].
@@ -207,6 +215,11 @@ const REASON: &[&str] = &["reason"];
 /// `Core\Ldap\LdapError`'s own row of [`OWN_PROPERTIES`]: the kind, then the
 /// result code. A property added later is appended, for [`KIND`]'s reason.
 const LDAP_KIND: &[&str] = &["kind", "code"];
+
+/// `Core\Mail\SendError`'s own row of [`OWN_PROPERTIES`], in
+/// `rule:core-classes/mail-send-error`'s order. A property added later is
+/// appended, for [`KIND`]'s reason.
+const SEND_ERROR_KIND: &[&str] = &["kind", "retryAfter", "code", "status", "rejected"];
 
 /// The slot `ParseError::$issues` occupies.
 ///
@@ -295,6 +308,33 @@ pub const LDAP_KIND_SLOT: usize = PROPERTIES.len();
 /// `null` where no server sent one. `nvs_runtime::LDAP_CODE_SLOT` is the
 /// runtime's copy.
 pub const LDAP_CODE_SLOT: usize = LDAP_KIND_SLOT + 1;
+
+/// The slot `Core\Mail\SendError::$kind` occupies.
+///
+/// Equal to [`KIND_SLOT`] for that constant's reason: `IOError` between the
+/// class and the root declares nothing, so its first own slot lands right after
+/// [`PROPERTIES`]. `send_error_s_own_slots_start_after_the_root_s` holds it, and
+/// `nvs_runtime::SEND_ERROR_KIND_SLOT` is the runtime's copy.
+pub const SEND_ERROR_KIND_SLOT: usize = PROPERTIES.len();
+
+/// The slot `Core\Mail\SendError::$retryAfter` occupies: how long to wait, or
+/// `null` where a retry does not help. `nvs_runtime::SEND_ERROR_RETRY_AFTER_SLOT`
+/// is the runtime's copy.
+pub const SEND_ERROR_RETRY_AFTER_SLOT: usize = SEND_ERROR_KIND_SLOT + 1;
+
+/// The slot `Core\Mail\SendError::$code` occupies: the reply code, or `0` where
+/// no reply came. `nvs_runtime::SEND_ERROR_CODE_SLOT` is the runtime's copy.
+pub const SEND_ERROR_CODE_SLOT: usize = SEND_ERROR_KIND_SLOT + 2;
+
+/// The slot `Core\Mail\SendError::$status` occupies: the enhanced status, such
+/// as `4.7.1`, or `null`. `nvs_runtime::SEND_ERROR_STATUS_SLOT` is the runtime's
+/// copy.
+pub const SEND_ERROR_STATUS_SLOT: usize = SEND_ERROR_KIND_SLOT + 3;
+
+/// The slot `Core\Mail\SendError::$rejected` occupies: the recipient addresses
+/// the server refused. `nvs_runtime::SEND_ERROR_REJECTED_SLOT` is the runtime's
+/// copy.
+pub const SEND_ERROR_REJECTED_SLOT: usize = SEND_ERROR_KIND_SLOT + 4;
 
 /// `name`'s own instance properties, in slot order — empty for a class that
 /// declares none, and for a name that is not in [`TREE`] at all.
@@ -453,13 +493,31 @@ mod tests {
     }
 
     #[test]
-    fn only_the_root_parse_error_and_the_db_and_ldap_errors_declare_anything_of_their_own() {
+    fn send_error_s_own_slots_start_after_the_root_s() {
+        // The sibling claim once more, through `IOError`, which declares nothing.
+        let above = conforms_to("Core\\Mail\\SendError").expect("SendError is in the tree");
+        let inherited: usize = above.iter().map(|name| own_properties(name).len()).sum();
+        assert_eq!(inherited, SEND_ERROR_KIND_SLOT);
+        assert_eq!(
+            own_properties("Core\\Mail\\SendError"),
+            &["kind", "retryAfter", "code", "status", "rejected"]
+        );
+        assert_eq!(inherited + 1, SEND_ERROR_RETRY_AFTER_SLOT);
+        assert_eq!(inherited + 2, SEND_ERROR_CODE_SLOT);
+        assert_eq!(inherited + 3, SEND_ERROR_STATUS_SLOT);
+        assert_eq!(inherited + 4, SEND_ERROR_REJECTED_SLOT);
+        assert_eq!(above, vec!["IOError", "RuntimeError", "Throwable"]);
+    }
+
+    #[test]
+    fn only_the_root_parse_error_and_the_db_ldap_and_mail_errors_declare_anything_of_their_own() {
         for (name, _) in TREE {
             let expected = *name == ROOT
                 || *name == "ParseError"
                 || *name == "Core\\Db\\DbError"
                 || *name == "Core\\Db\\RolledBack"
-                || *name == "Core\\Ldap\\LdapError";
+                || *name == "Core\\Ldap\\LdapError"
+                || *name == "Core\\Mail\\SendError";
             assert_eq!(declares_constructor(name), expected, "{name}");
         }
         for (name, _) in OWN_PROPERTIES {

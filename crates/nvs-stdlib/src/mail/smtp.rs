@@ -11,6 +11,13 @@
 //! advertised gets no `MAIL FROM`, and a rejected recipient ends the transaction with `RSET`
 //! before `DATA`, naming every address the server rejected. Sending to the rest is declined: a
 //! program that wants that sends one message per recipient.
+//!
+//! **Every failure here is a `Core\Mail\SendError`** ([`super::send_error`]), and each path picks
+//! the kind `rule:core-classes/mail-send-error`'s table gives it. A reply's code decides where
+//! there is one: a 4xx is `TryLater` and a 5xx `Rejected`. A TLS failure, a missing `STARTTLS`,
+//! `AUTH` or `SMTPUTF8`, and a message over `SIZE` are `Rejected`. A connection lost or a reply
+//! that is not SMTP is `TryLater` until the final `.` is written, and `Unknown` after it, which
+//! [`Session::after_dot`] tracks.
 
 use std::io::{Read, Write};
 use std::net::SocketAddr;
@@ -21,9 +28,10 @@ use base64::engine::general_purpose::STANDARD;
 use nvs_config::mail::{Auth, Tls};
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::NvsTls;
-use nvs_runtime::{Fault, ThrownClass};
+use nvs_runtime::Fault;
 
 use super::Endpoint;
+use super::send_error::{Kind, SendError};
 
 /// Who the message is from and to, as the server sees it: `MAIL FROM` and every `RCPT TO`.
 pub(super) struct Envelope<'a> {
@@ -89,6 +97,10 @@ pub(super) struct Session {
     held: Vec<u8>,
     /// The lines of the last `EHLO` reply, which [`advertised`] reads.
     extensions: Vec<String>,
+    /// Whether the final `.` of the message in flight may have reached the server. A connection
+    /// lost from then on is a `SendError` of kind `Unknown`, because the server may have accepted
+    /// the message.
+    after_dot: bool,
 }
 
 /// The stream is not printed: a pooled session is debugged by its place in the pool.
@@ -162,8 +174,8 @@ impl Write for Wire {
 ///
 /// # Errors
 ///
-/// A catchable `IOError` when the handshake does not complete, including a
-/// certificate that does not verify.
+/// A `SendError` of kind `Rejected` when the handshake does not complete, including a
+/// certificate that does not verify. A setting has to change before the same send works.
 fn handshake(stream: NvsTcp, endpoint: &Endpoint, member: &str) -> Result<NvsTls, Fault> {
     let name = endpoint.host.as_str();
     NvsTls::over_policy(stream, name, &endpoint.trust, None).map_err(|why| {
@@ -174,7 +186,7 @@ fn handshake(stream: NvsTcp, endpoint: &Endpoint, member: &str) -> Result<NvsTls
             mode: Some("tls"),
         };
         let message = crate::tls_fix::handshake_failed(member, name, endpoint.port, &why, fix);
-        Fault::thrown_as(ThrownClass::Io, message)
+        SendError::of(Kind::Rejected).fault(&message)
     })
 }
 
@@ -187,8 +199,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` for a socket that will not open, a handshake that
-    /// does not complete, and a banner that is not a 220.
+    /// A `SendError` for a socket that will not open (`TryLater`), a handshake that
+    /// does not complete (`Rejected`), and a banner that is not a 220 (by its code).
     fn open(
         address: SocketAddr,
         endpoint: &Endpoint,
@@ -197,10 +209,8 @@ impl Session {
     ) -> Result<Self, Fault> {
         let budget = until.saturating_duration_since(Instant::now());
         let mut stream = NvsTcp::connect_timeout(address, budget).map_err(|why| {
-            Fault::thrown_as(
-                ThrownClass::Io,
-                format!("{member} could not reach {address}: {why}"),
-            )
+            SendError::of(Kind::TryLater)
+                .fault(&format!("{member} could not reach {address}: {why}."))
         })?;
         stream.set_deadline(Some(until));
         let stream = if endpoint.tls == Tls::Implicit {
@@ -212,6 +222,7 @@ impl Session {
             stream,
             held: Vec::new(),
             extensions: Vec::new(),
+            after_dot: false,
         };
         session.expect(220, "the greeting", member)?;
         Ok(session)
@@ -245,9 +256,9 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` when the endpoint refuses `STARTTLS`, when it sends
-    /// anything between agreeing to it and the handshake, and when the handshake
-    /// does not complete — including a certificate that does not verify.
+    /// A `SendError` when the endpoint refuses `STARTTLS` (by the reply's code), when it sends
+    /// anything between agreeing to it and the handshake (`TryLater`), and when the handshake
+    /// does not complete, including a certificate that does not verify (`Rejected`).
     fn secure(mut self, endpoint: &Endpoint, member: &str) -> Result<Self, Fault> {
         self.command("STARTTLS", 220, "the upgrade", member)?;
         // The whole reason `held` is inspected anywhere. A man in the middle
@@ -258,25 +269,21 @@ impl Session {
         // refused rather than discarded — discarding is the same defence with
         // the evidence thrown away.
         if !self.held.is_empty() {
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{member}: the endpoint sent {} more byte(s) after agreeing to `STARTTLS`, \
-                     which is how a plaintext command is smuggled into a secured session",
-                    self.held.len()
-                ),
-            ));
+            return Err(SendError::of(Kind::TryLater).fault(&format!(
+                "{member}: the endpoint sent {} more byte(s) after agreeing to `STARTTLS`, \
+                 which is how a plaintext command is smuggled into a secured session.",
+                self.held.len()
+            )));
         }
         let Wire::Plain(stream) = self.stream else {
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                format!("{member}: the session is already secured"),
-            ));
+            return Err(SendError::of(Kind::TryLater)
+                .fault(&format!("{member}: the session is already secured.")));
         };
         Ok(Self {
             stream: Wire::Secured(handshake(stream, endpoint, member)?),
             held: Vec::new(),
             extensions: Vec::new(),
+            after_dot: false,
         })
     }
 
@@ -287,7 +294,7 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` when the write fails, when the connection ends
+    /// A `SendError` when the write fails, when the connection ends
     /// mid-reply, or when the code is not `want`.
     fn command(
         &mut self,
@@ -314,17 +321,26 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` when the write fails.
+    /// A `SendError` of kind `TryLater` when the write fails: a command is never the final `.`.
     fn send(&mut self, line: &str, what: &str, member: &str) -> Result<(), Fault> {
         self.stream
             .write_all(format!("{line}\r\n").as_bytes())
             .and_then(|()| self.stream.flush())
             .map_err(|why| {
-                Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!("{member} could not send {what}: {why}"),
-                )
+                SendError::of(Kind::TryLater)
+                    .fault(&format!("{member} could not send {what}: {why}."))
             })
+    }
+
+    /// The `SendError` for a connection lost, or a reply that is not SMTP, at this point of the
+    /// session: `TryLater` before the final `.`, and `Unknown` after it.
+    fn lost(&self, text: &str) -> Fault {
+        let kind = if self.after_dot {
+            Kind::Unknown
+        } else {
+            Kind::TryLater
+        };
+        SendError::of(kind).fault(text)
     }
 
     /// Reads one whole reply, holds it to `want`, and answers with its lines —
@@ -332,18 +348,16 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` for a closed connection, a reply that is not
-    /// three digits, or a code other than `want` — the last carrying the
+    /// A `SendError` for a closed connection, a reply that is not
+    /// three digits, or a code other than `want`. The last carries the
     /// server's own sentence, because that is the only part of the failure the
-    /// operator did not already write.
+    /// operator did not already write, and its kind follows the code.
     fn expect(&mut self, want: i64, what: &str, member: &str) -> Result<Vec<String>, Fault> {
         let (code, reply) = self.reply(what, member)?;
         if code != want {
             let line = reply.last().map_or("", String::as_str);
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                format!("{member}: the endpoint refused {what} — {line}"),
-            ));
+            return Err(SendError::of_reply(code, line, self.after_dot)
+                .fault(&format!("{member}: the server refused {what} and replied `{line}`.")));
         }
         Ok(reply)
     }
@@ -352,33 +366,24 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` for a closed connection, a reply that is not
+    /// [`Self::lost`]'s `SendError` for a closed connection, a reply that is not
     /// three digits, and a reply past [`REPLY_LINES`].
     fn reply(&mut self, what: &str, member: &str) -> Result<(i64, Vec<String>), Fault> {
         let mut reply = Vec::new();
         loop {
             if reply.len() == REPLY_LINES {
-                return Err(Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!(
-                        "{member}: the reply to {what} has more than the {REPLY_LINES} lines \
-                         an SMTP reply may have"
-                    ),
-                ));
+                return Err(self.lost(&format!(
+                    "{member}: the reply to {what} has more than the {REPLY_LINES} lines \
+                     an SMTP reply may have."
+                )));
             }
             let line = self.line(what, member)?;
-            let code = line
-                .get(..3)
-                .and_then(|digits| digits.parse::<i64>().ok())
-                .ok_or_else(|| {
-                    Fault::thrown_as(
-                        ThrownClass::Io,
-                        format!(
-                            "{member}: the endpoint answered {what} with `{line}`, which is \
-                                 not an SMTP reply"
-                        ),
-                    )
-                })?;
+            let Some(code) = line.get(..3).and_then(|digits| digits.parse::<i64>().ok()) else {
+                return Err(self.lost(&format!(
+                    "{member}: the endpoint answered {what} with `{line}`, which is not an SMTP \
+                     reply."
+                )));
+            };
             // A continuation line writes `250-`; the last one writes `250 `.
             if line.as_bytes().get(3) != Some(&b'-') {
                 reply.push(line);
@@ -392,18 +397,15 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A catchable `IOError` when the connection closes before one arrives.
+    /// [`Self::lost`]'s `SendError` when the connection closes before one arrives.
     fn line(&mut self, what: &str, member: &str) -> Result<String, Fault> {
         loop {
             let found = self.held.iter().position(|byte| *byte == b'\n');
             if found.unwrap_or(self.held.len()) > REPLY_LINE_CEILING {
-                return Err(Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!(
-                        "{member}: a line of the reply to {what} is longer than the \
-                         {REPLY_LINE_CEILING} bytes an SMTP reply line may be"
-                    ),
-                ));
+                return Err(self.lost(&format!(
+                    "{member}: a line of the reply to {what} is longer than the \
+                     {REPLY_LINE_CEILING} bytes an SMTP reply line may be."
+                )));
             }
             if let Some(end) = found {
                 let mut line: Vec<u8> = self.held.drain(..=end).collect();
@@ -416,17 +418,18 @@ impl Session {
                 return Ok(String::from_utf8_lossy(&line).into_owned());
             }
             let mut chunk = [0_u8; 512];
-            let read = self.stream.read(&mut chunk).map_err(|why| {
-                Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!("{member} could not read the reply to {what}: {why}"),
-                )
-            })?;
+            let read = match self.stream.read(&mut chunk) {
+                Ok(read) => read,
+                Err(why) => {
+                    return Err(self.lost(&format!(
+                        "{member} could not read the reply to {what}: {why}."
+                    )));
+                }
+            };
             if read == 0 {
-                return Err(Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!("{member}: the endpoint closed the connection during {what}"),
-                ));
+                return Err(self.lost(&format!(
+                    "{member}: the endpoint closed the connection during {what}."
+                )));
             }
             self.held.extend_from_slice(&chunk[..read]);
         }
@@ -482,8 +485,9 @@ fn offers(extensions: &[String], mechanism: &str) -> bool {
 ///
 /// # Errors
 ///
-/// A catchable `IOError` when the server does not offer the mechanism the block names, offers
-/// neither, or refuses the credential. The credential never reaches the message.
+/// A `SendError` of kind `Rejected` when the server does not offer the mechanism the block names
+/// or offers neither, and one of the reply's kind when it refuses the credential. The credential
+/// never reaches the message.
 fn authenticate(
     session: &mut Session,
     endpoint: &Endpoint,
@@ -497,24 +501,17 @@ fn authenticate(
         Some(Auth::Login) if offers(extensions, "LOGIN") => Auth::Login,
         Some(named) => {
             let word = named.word();
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{member}: `[mail]` sends the credential with `AUTH {word}`, and {host} does \
-                     not offer it. Nothing was sent."
-                ),
-            ));
+            return Err(SendError::of(Kind::Rejected).fault(&format!(
+                "{member}: `[mail]` sends the credential with `AUTH {word}`, and {host} does \
+                 not offer it."
+            )));
         }
         None if offers(extensions, "PLAIN") => Auth::Plain,
         None if offers(extensions, "LOGIN") => Auth::Login,
         None => {
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{member}: {host} offers neither `AUTH PLAIN` nor `AUTH LOGIN` over TLS. \
-                     Nothing was sent."
-                ),
-            ));
+            return Err(SendError::of(Kind::Rejected).fault(&format!(
+                "{member}: {host} offers neither `AUTH PLAIN` nor `AUTH LOGIN` over TLS."
+            )));
         }
     };
     match mechanism {
@@ -548,8 +545,8 @@ fn xoauth2(user: &str, token: &str) -> String {
 ///
 /// # Errors
 ///
-/// A catchable `IOError` when the server does not offer `XOAUTH2` or refuses the token. The token
-/// never reaches the message.
+/// A `SendError` of kind `Rejected` when the server does not offer `XOAUTH2`, and one of the
+/// reply's kind when it refuses the token. The token never reaches the message.
 fn bearer(
     session: &mut Session,
     endpoint: &Endpoint,
@@ -558,14 +555,10 @@ fn bearer(
     member: &str,
 ) -> Result<(), Fault> {
     if !offers(extensions, "XOAUTH2") {
-        return Err(Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: `[mail.{}]` signs in with `AUTH XOAUTH2`, and {} does not offer it. \
-                 Nothing was sent.",
-                endpoint.name, endpoint.host
-            ),
-        ));
+        return Err(SendError::of(Kind::Rejected).fault(&format!(
+            "{member}: `[mail.{}]` signs in with `AUTH XOAUTH2`, and {} does not offer it.",
+            endpoint.name, endpoint.host
+        )));
     }
     let line = format!("AUTH XOAUTH2 {}", xoauth2(user, token));
     session
@@ -592,7 +585,7 @@ fn size_limit(extensions: &[String]) -> Option<u64> {
 ///
 /// # Errors
 ///
-/// A catchable `IOError` naming the first such address when `host` does not advertise
+/// A `SendError` of kind `Rejected` naming the first such address when `host` does not advertise
 /// `SMTPUTF8`. Nothing has been sent but the greeting.
 fn envelope_sender(
     from: &str,
@@ -608,13 +601,10 @@ fn envelope_sender(
         return Ok(format!("MAIL FROM:<{from}>"));
     };
     if advertised(extensions, "SMTPUTF8").is_none() {
-        return Err(Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: the address {international} is not ASCII, and {host} does not offer \
-                 `SMTPUTF8`, which such an address needs. Nothing was sent."
-            ),
-        ));
+        return Err(SendError::of(Kind::Rejected).fault(&format!(
+            "{member}: the address {international} is not ASCII, and {host} does not offer \
+             `SMTPUTF8`, which such an address needs."
+        )));
     }
     Ok(format!("MAIL FROM:<{from}> SMTPUTF8"))
 }
@@ -644,8 +634,8 @@ pub(super) fn deliver(
 ///
 /// # Errors
 ///
-/// A catchable `IOError` for anything the endpoint said or did — see [`Session`] — and for an
-/// endpoint that cannot carry the TLS the block asks for.
+/// A `SendError` for anything the endpoint said or did — see [`Session`] — and one of kind
+/// `Rejected` for an endpoint that cannot carry the TLS the block asks for.
 pub(super) fn open(
     address: SocketAddr,
     endpoint: &Endpoint,
@@ -679,16 +669,15 @@ pub(super) fn open(
                 address: "host",
                 mode: Some("tls"),
             };
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                crate::tls_fix::upgrade_failed(
+            return Err(
+                SendError::of(Kind::Rejected).fault(&crate::tls_fix::upgrade_failed(
                     member,
                     &endpoint.host,
                     address.port(),
                     nvs_host::tls::Upgrade::Smtp,
                     fix,
-                ),
-            ));
+                )),
+            );
         }
         session = session.secure(endpoint, member)?;
         // A second `EHLO`, because the extension list belongs to the session and
@@ -701,14 +690,11 @@ pub(super) fn open(
         // `endpoint_of` refuses a credential with `tls = "none"`. This is the
         // second lock on the same door, at the place the password is written.
         if !session.secured() {
-            return Err(Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{member}: the session with {} is not secured, and a password is never sent \
-                     without TLS. Nothing was sent.",
-                    endpoint.host
-                ),
-            ));
+            return Err(SendError::of(Kind::Rejected).fault(&format!(
+                "{member}: the session with {} is not secured, and a password is never sent \
+                 without TLS.",
+                endpoint.host
+            )));
         }
     }
     if let Some((user, password)) = &endpoint.credential {
@@ -738,10 +724,11 @@ pub(super) fn open(
 ///
 /// # Errors
 ///
-/// A catchable `IOError` when the server closed the session or did not answer `250`. The caller
+/// A `SendError` when the server closed the session or did not answer `250`. The caller
 /// then opens a new one.
 pub(super) fn reset(session: &mut Session, until: Instant, member: &str) -> Result<(), Fault> {
     session.set_deadline(until);
+    session.after_dot = false;
     session.command("RSET", 250, "the reset", member).map(drop)
 }
 
@@ -749,9 +736,9 @@ pub(super) fn reset(session: &mut Session, until: Instant, member: &str) -> Resu
 ///
 /// # Errors
 ///
-/// A catchable `IOError` for anything the endpoint said or did, for a message over the advertised
-/// `SIZE`, and for a rejected recipient, naming every one. In each of these cases no `DATA` is
-/// sent.
+/// A `SendError` for anything the endpoint said or did, for a message over the advertised
+/// `SIZE`, and for a rejected recipient, naming every one. Only the reply after the final `.`, or
+/// a connection lost while waiting for it, comes after the message was sent.
 pub(super) fn transact(
     session: &mut Session,
     endpoint: &Endpoint,
@@ -760,6 +747,7 @@ pub(super) fn transact(
     member: &str,
 ) -> Result<(), Fault> {
     let extensions = std::mem::take(&mut session.extensions);
+    session.after_dot = false;
     let sent = transaction(session, endpoint, &extensions, envelope, message, member);
     session.extensions = extensions;
     sent
@@ -778,14 +766,10 @@ fn transaction(
     // `DATA` sends the message and the five bytes that end it.
     let size = u64::try_from(message.len() + 5).unwrap_or(u64::MAX);
     if let Some(limit) = size_limit(extensions).filter(|limit| size > *limit) {
-        return Err(Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: the message is {size} bytes, and {} accepts at most {limit}. Nothing \
-                 was sent.",
-                endpoint.host
-            ),
-        ));
+        return Err(SendError::of(Kind::Rejected).fault(&format!(
+            "{member}: the message is {size} bytes, and {} accepts at most {limit}.",
+            endpoint.host
+        )));
     }
 
     let mail_from = envelope_sender(
@@ -796,44 +780,98 @@ fn transaction(
         member,
     )?;
     session.command(&mail_from, 250, "the envelope sender", member)?;
-    let mut rejected = Vec::new();
-    for recipient in envelope.recipients {
-        let (code, reply) =
-            session.ask(&format!("RCPT TO:<{recipient}>"), "a recipient", member)?;
-        // 251 is "not local, will forward", which is an acceptance.
-        if code != 250 && code != 251 {
-            let said = reply.last().map_or("", String::as_str);
-            rejected.push(format!("{recipient} ({said})"));
-        }
-    }
-    if !rejected.is_empty() {
+    let refused = refusals(session, envelope.recipients, member)?;
+    if !refused.addresses.is_empty() {
         // The transaction ends here, so the server forgets the recipients it
         // did accept and nobody gets part of a message.
         let _ = session.command("RSET", 250, "the reset", member);
-        return Err(Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: {} rejected {} recipient(s): {}. Nothing was sent.",
-                endpoint.host,
-                rejected.len(),
-                rejected.join(", ")
-            ),
-        ));
+        return Err(refused.fault(&endpoint.host, member));
     }
     session.command("DATA", 354, "the body", member)?;
     session
         .stream
         .write_all(message.as_bytes())
-        .and_then(|()| session.stream.write_all(b"\r\n.\r\n"))
+        .map_err(|why| {
+            SendError::of(Kind::TryLater)
+                .fault(&format!("{member} could not send the message: {why}."))
+        })?;
+    // From the first byte of the final `.`, the server may take the message as sent.
+    session.after_dot = true;
+    session
+        .stream
+        .write_all(b"\r\n.\r\n")
         .and_then(|()| session.stream.flush())
         .map_err(|why| {
-            Fault::thrown_as(
-                ThrownClass::Io,
-                format!("{member} could not send the message: {why}"),
-            )
+            SendError::of(Kind::Unknown).fault(&format!(
+                "{member} could not finish sending the message: {why}."
+            ))
         })?;
     session.expect(250, "the message", member)?;
     Ok(())
+}
+
+/// The recipients a server refused, and the reply that decides the kind of the error.
+struct Refused {
+    /// Every refused address, in the order of the envelope.
+    addresses: Vec<String>,
+    /// Each refused address with the server's reply, for the message.
+    said: Vec<String>,
+    /// The first 5xx refusal, or the first refusal when none is a 5xx: its code and last line.
+    decides: Option<(i64, String)>,
+}
+
+impl Refused {
+    /// The `SendError` for the refusals: `Rejected` when any refusal is a 5xx, because the whole
+    /// message fails each time, and `TryLater` when all are 4xx.
+    fn fault(&self, host: &str, member: &str) -> Fault {
+        let (code, line) = self
+            .decides
+            .as_ref()
+            .map_or((0, ""), |(code, line)| (*code, line.as_str()));
+        let mut error = SendError::of_reply(code, line, false);
+        if error.kind != Kind::Rejected {
+            error.kind = Kind::TryLater;
+        }
+        error.rejected = &self.addresses;
+        error.fault(&format!(
+            "{member}: {host} refused {} recipient(s): {}.",
+            self.addresses.len(),
+            self.said.join(", ")
+        ))
+    }
+}
+
+/// One `RCPT TO` per recipient, and every refusal among the replies. `251` is "not local, will
+/// forward", which is an acceptance.
+///
+/// # Errors
+///
+/// [`Session::ask`]'s, for a connection lost between two recipients.
+fn refusals(session: &mut Session, recipients: &[String], member: &str) -> Result<Refused, Fault> {
+    let mut refused = Refused {
+        addresses: Vec::new(),
+        said: Vec::new(),
+        decides: None,
+    };
+    for recipient in recipients {
+        let (code, reply) =
+            session.ask(&format!("RCPT TO:<{recipient}>"), "a recipient", member)?;
+        if code == 250 || code == 251 {
+            continue;
+        }
+        let line = reply.last().map_or("", String::as_str);
+        refused.addresses.push(recipient.clone());
+        refused.said.push(format!("{recipient} ({line})"));
+        let hard = (500..=599).contains(&code);
+        let decided_hard = refused
+            .decides
+            .as_ref()
+            .is_some_and(|(code, _)| (500..=599).contains(code));
+        if refused.decides.is_none() || (hard && !decided_hard) {
+            refused.decides = Some((code, line.to_owned()));
+        }
+    }
+    Ok(refused)
 }
 
 #[cfg(test)]
@@ -1004,6 +1042,10 @@ pub(crate) mod tests {
     /// What the fake server does: TLS from the first byte or after `STARTTLS`, the extensions its
     /// `EHLO` reply lists, the recipients it rejects, and whether it closes the connection after
     /// the first message it accepts.
+    ///
+    /// `greeting` replaces the `220` banner, and `answers` gives the reply to each command that
+    /// starts with a prefix, written in upper case. `after_message` replaces the reply after the
+    /// final `.`, and `lose_after_message` closes the connection there with no reply at all.
     #[derive(Default)]
     pub(in crate::mail) struct Fake {
         pub(in crate::mail) implicit: bool,
@@ -1012,6 +1054,10 @@ pub(crate) mod tests {
         pub(in crate::mail) reject: &'static [&'static str],
         pub(in crate::mail) certificate: Option<Arc<rustls::ServerConfig>>,
         pub(in crate::mail) close_after_message: bool,
+        pub(in crate::mail) greeting: Option<&'static str>,
+        pub(in crate::mail) answers: &'static [(&'static str, &'static str)],
+        pub(in crate::mail) after_message: Option<&'static str>,
+        pub(in crate::mail) lose_after_message: bool,
     }
 
     /// A self-signed certificate for `localhost`, the server's configuration that presents it, and
@@ -1157,13 +1203,20 @@ pub(crate) mod tests {
                 Box::new(socket.try_clone().expect("a second handle"))
             };
             let mut secured = fake.implicit;
-            if say(&mut *wire, "220 fake.example ready").is_err() {
+            let greeting = fake.greeting.unwrap_or("220 fake.example ready");
+            if say(&mut *wire, greeting).is_err() {
                 return seen;
             }
             while let Some(line) = hear(&mut *wire) {
                 seen.push(line.clone());
                 let upper = line.to_ascii_uppercase();
-                let reply = if upper.starts_with("EHLO") {
+                let answer = fake
+                    .answers
+                    .iter()
+                    .find(|(prefix, _)| upper.starts_with(prefix));
+                let reply = if let Some((_, answer)) = answer {
+                    (*answer).to_owned()
+                } else if upper.starts_with("EHLO") {
                     let mut words = vec!["fake.example"];
                     if fake.starttls && !secured {
                         words.push("STARTTLS");
@@ -1218,11 +1271,15 @@ pub(crate) mod tests {
                     }
                     while hear(&mut *wire).is_some_and(|body| body != ".") {}
                     seen.push("<body>".to_owned());
-                    if fake.close_after_message {
-                        drop(say(&mut *wire, "250 queued"));
+                    if fake.lose_after_message {
                         break;
                     }
-                    "250 queued".to_owned()
+                    let queued = fake.after_message.unwrap_or("250 queued");
+                    if fake.close_after_message {
+                        drop(say(&mut *wire, queued));
+                        break;
+                    }
+                    queued.to_owned()
                 } else if upper == "QUIT" {
                     drop(say(&mut *wire, "221 bye"));
                     break;
@@ -1257,6 +1314,234 @@ pub(crate) mod tests {
 
     pub(in crate::mail) fn ada() -> Vec<String> {
         vec!["ada@example.com".to_owned()]
+    }
+
+    /// `rule:core-classes/mail-send-error`'s table, one path each: every failure of a send is a
+    /// `Core\Mail\SendError` whose kind says whether the same send works later.
+    mod send_error {
+        use super::super::super::send_error::Kind;
+        use super::super::super::send_error::tests::seen;
+        use super::*;
+
+        /// One send to `recipients` through a fake server set up as `fake`, which must fail.
+        fn failed(fake: Fake, recipients: &[String]) -> Fault {
+            let (address, server) = serve(fake);
+            let sent = send_to(address, &block(Tls::None), "noreply@example.com", recipients, MESSAGE);
+            let Err(fault) = sent else {
+                panic!("the send was accepted");
+            };
+            server.join().expect("the fake server");
+            fault
+        }
+
+        /// A `451` to `MAIL FROM` is `TryLater`, with five minutes to wait and the reply's code
+        /// and enhanced status.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_451_reply_is_try_later_for_five_minutes() {
+            let fault = failed(
+                Fake {
+                    answers: &[("MAIL FROM", "451 4.7.1 Try again later")],
+                    ..Fake::default()
+                },
+                &ada(),
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::TryLater);
+            assert_eq!(error.retry_after, Some(Duration::from_secs(300)));
+            assert_eq!(error.code, 451);
+            assert_eq!(error.status.as_deref(), Some("4.7.1"));
+            assert!(error.rejected.is_empty());
+        }
+
+        /// A `421` greeting is `TryLater`: the server is busy before the session starts.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_421_greeting_is_try_later() {
+            let fault = failed(
+                Fake {
+                    greeting: Some("421 4.3.2 Too many connections"),
+                    ..Fake::default()
+                },
+                &ada(),
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::TryLater);
+            assert_eq!(error.code, 421);
+            assert_eq!(error.status.as_deref(), Some("4.3.2"));
+            assert_eq!(error.retry_after, Some(Duration::from_secs(300)));
+        }
+
+        /// A port nobody listens on refuses the connection, which is `TryLater` with no reply
+        /// code.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_refused_connection_is_try_later() {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+            let address = listener.local_addr().expect("its address");
+            drop(listener);
+            let sent = send_to(address, &block(Tls::None), "noreply@example.com", &ada(), MESSAGE);
+            let Err(fault) = sent else {
+                panic!("a closed port accepted the mail");
+            };
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::TryLater);
+            assert_eq!(error.code, 0);
+            assert_eq!(error.status, None);
+            assert_eq!(error.retry_after, Some(Duration::from_secs(300)));
+        }
+
+        /// A `550` to `MAIL FROM` is `Rejected`, and `retryAfter` is `null`.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_550_reply_is_rejected_with_no_retry() {
+            let fault = failed(
+                Fake {
+                    answers: &[("MAIL FROM", "550 5.7.1 Sender not allowed")],
+                    ..Fake::default()
+                },
+                &ada(),
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::Rejected);
+            assert_eq!(error.retry_after, None);
+            assert_eq!(error.code, 550);
+            assert_eq!(error.status.as_deref(), Some("5.7.1"));
+            assert!(error.message.contains("Nothing was sent."), "{}", error.message);
+            assert!(!error.message.contains("queued"), "{}", error.message);
+        }
+
+        /// Two refused recipients, one with a 4xx and one with a 5xx: the whole message fails
+        /// each time, so the kind is `Rejected`, and `rejected` names both addresses.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_recipient_list_with_one_5xx_is_rejected() {
+            let recipients = vec![
+                "ada@example.com".to_owned(),
+                "bob@example.com".to_owned(),
+                "eve@example.com".to_owned(),
+            ];
+            let fault = failed(
+                Fake {
+                    answers: &[
+                        ("RCPT TO:<BOB@EXAMPLE.COM>", "450 4.2.1 Mailbox busy"),
+                        ("RCPT TO:<EVE@EXAMPLE.COM>", "550 5.1.1 No such user"),
+                    ],
+                    ..Fake::default()
+                },
+                &recipients,
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::Rejected);
+            assert_eq!(error.retry_after, None);
+            assert_eq!(error.code, 550);
+            assert_eq!(error.status.as_deref(), Some("5.1.1"));
+            assert_eq!(error.rejected, ["bob@example.com", "eve@example.com"]);
+        }
+
+        /// Refusals that are all 4xx are `TryLater`: each mailbox may accept the mail later.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_recipient_list_of_only_4xx_is_try_later() {
+            let recipients = vec!["ada@example.com".to_owned(), "bob@example.com".to_owned()];
+            let fault = failed(
+                Fake {
+                    answers: &[
+                        ("RCPT TO:<ADA@EXAMPLE.COM>", "452 4.2.2 Mailbox full"),
+                        ("RCPT TO:<BOB@EXAMPLE.COM>", "450 4.2.1 Mailbox busy"),
+                    ],
+                    ..Fake::default()
+                },
+                &recipients,
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::TryLater);
+            assert_eq!(error.retry_after, Some(Duration::from_secs(300)));
+            assert_eq!(error.code, 452);
+            assert_eq!(error.rejected, ["ada@example.com", "bob@example.com"]);
+        }
+
+        /// A certificate the block does not trust is `Rejected`: the same send fails until a
+        /// setting changes.
+        // covers: Core\Mail::send
+        #[cfg_attr(
+            miri,
+            ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+        )]
+        #[test]
+        fn a_failed_tls_check_is_rejected() {
+            let (certificate, _dir, _ca) = localhost();
+            let (address, server) = serve(Fake {
+                starttls: true,
+                certificate: Some(certificate),
+                ..Fake::default()
+            });
+            let sent = send_to(
+                address,
+                &block(Tls::StartTls),
+                "noreply@example.com",
+                &ada(),
+                MESSAGE,
+            );
+            let Err(fault) = sent else {
+                panic!("an untrusted certificate was accepted");
+            };
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::Rejected);
+            assert_eq!(error.retry_after, None);
+            assert_eq!(error.code, 0);
+            let lines = server.join().expect("the fake server");
+            assert!(
+                !lines.iter().any(|line| line.starts_with("MAIL FROM")),
+                "{lines:?}"
+            );
+        }
+
+        /// A connection that closes after the final `.` and before the reply is `Unknown`: the
+        /// mail may have been delivered.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_lost_connection_after_the_final_dot_is_unknown() {
+            let fault = failed(
+                Fake {
+                    lose_after_message: true,
+                    ..Fake::default()
+                },
+                &ada(),
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::Unknown);
+            assert_eq!(error.retry_after, None);
+            assert_eq!(error.code, 0);
+            assert!(
+                error.message.contains("The mail may have been delivered."),
+                "{}",
+                error.message
+            );
+        }
+
+        /// The message of a `TryLater` says what the server replied, that nothing was sent, and
+        /// when a queued job tries again.
+        // covers: Core\Mail::send
+        #[test]
+        fn an_uncaught_try_later_names_the_queue_and_the_wait() {
+            let fault = failed(
+                Fake {
+                    after_message: Some("451 4.7.1 Try again later"),
+                    ..Fake::default()
+                },
+                &ada(),
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::TryLater);
+            for part in [
+                "451 4.7.1 Try again later",
+                "Nothing was sent.",
+                "A queued job tries again in 5 minutes.",
+            ] {
+                assert!(error.message.contains(part), "{part}: {}", error.message);
+            }
+        }
     }
 
     pub(in crate::mail) const MESSAGE: &str = "Subject: hi\r\n\r\nhello";

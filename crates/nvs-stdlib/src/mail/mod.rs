@@ -108,6 +108,8 @@
 //! message, [`parts`] the attachments and the plain text, [`css`] the inlining and `preview`'s
 //! value, [`smtp`] is the session that delivers it, [`pool`] keeps that session open for the
 //! block's next send, and [`oauth`] fetches and keeps an `xoauth2` block's token.
+//! [`send_error`] builds the `Core\Mail\SendError` every failure of the server or the network
+//! throws.
 
 mod capture;
 mod compose;
@@ -117,7 +119,10 @@ pub(crate) mod oauth;
 pub(crate) mod parts;
 mod pool;
 pub(crate) mod receive;
+mod send_error;
 mod smtp;
+
+pub(crate) use send_error::SEND_ERROR_KIND;
 
 /// The self-signed `localhost` certificate the SMTP tests serve, for `Core\Imap`'s tests too.
 #[cfg(test)]
@@ -139,7 +144,8 @@ use compose::{Mailbox, address_of, compose};
 use nvs_config::mail::{Auth, Tls};
 use nvs_host::tls::CallPolicy;
 use nvs_runtime::spool::Outcome;
-use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, TraceKind, Value};
+use nvs_runtime::{Ctx, Fault, Tag, TraceKind, Value};
+use send_error::{Kind, SendError};
 use nvs_syntax::duration;
 
 use crate::registry::{
@@ -651,19 +657,28 @@ const SEND_DOC: MethodDoc = MethodDoc {
                    name.",
         },
         ErrorDoc {
-            error: "IOError",
-            desc: "The mail server could not be reached, closed the connection, or rejected a \
-                   command. In the last case, the message contains the SMTP reply. It is also \
-                   thrown when the block needs TLS and the server has no `STARTTLS`, or has a \
-                   certificate that does not verify. It is thrown when the server offers neither \
-                   `AUTH PLAIN` nor `AUTH LOGIN`, and when the message is larger than the server \
-                   accepts. In all these cases, nothing is sent. If the server rejects a \
-                   recipient, the error names every rejected address. Then nobody gets the \
-                   mail. An address with letters that are not ASCII before the `@` needs a \
-                   server that offers `SMTPUTF8`. With another server, nothing is sent.",
+            error: "Core\\Mail\\SendError",
+            desc: "The mail server or the network failed the send. The error is an `IOError`, so \
+                   `catch (IOError $e)` also catches it. `$kind` says if the same send can work \
+                   later. `TryLater` is a short problem, such as a reply that starts with 4 or a \
+                   server that cannot be reached. Nothing was sent, and `$retryAfter` is the time \
+                   to wait. A queued job waits at least that long and tries again. `Rejected` is \
+                   a reply that starts with 5, or a setting the server cannot use: TLS, a \
+                   certificate, `AUTH`, `SMTPUTF8` or the message size. Nothing was sent, and a \
+                   queued job does not try again. `Unknown` means the connection ended after the \
+                   whole message was sent. The mail may have been delivered, so a queued job \
+                   does not send it again. `$code` is the SMTP reply code, or `0` without a \
+                   reply. `$status` is a status such as `4.7.1`, or `null`. If the server \
+                   refuses a recipient, nobody gets the mail, and `$rejected` lists every \
+                   refused address.",
         },
     ],
 };
+
+/// The `retryAfter` of a send that got no connection within the pool's `acquire`
+/// (`rule:core-classes/mail-send-error`): a connection frees as soon as another send ends, so the
+/// wait is short.
+const NO_CONNECTION_WAIT: Duration = Duration::from_secs(30);
 
 /// The `Core` symbol table's arm for this module — see [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
@@ -925,13 +940,10 @@ fn resolve(endpoint: &Endpoint, member: &str, until: Instant) -> Result<SocketAd
     nvs_runtime::capability::resolve_host(&endpoint.host, member, Some(until))
         .map(|address| SocketAddr::new(address, endpoint.port))
         .map_err(|_| {
-            Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{member} could not resolve {}, which `[mail]` names as an endpoint",
-                    endpoint.host
-                ),
-            )
+            SendError::of(Kind::TryLater).fault(&format!(
+                "{member} could not resolve {}, which `[mail]` names as an endpoint.",
+                endpoint.host
+            ))
         })
 }
 
@@ -1376,8 +1388,8 @@ fn send(
 ///
 /// # Errors
 ///
-/// A catchable `IOError` when the block already has its `max` of sessions on this core and none
-/// frees within its `acquire`, or before `until`.
+/// A `SendError` of kind `TryLater` with a wait of [`NO_CONNECTION_WAIT`] when the block already
+/// has its `max` of sessions on this core and none frees within its `acquire`, or before `until`.
 fn lease_for(
     ctx: &mut Ctx,
     endpoint: &str,
@@ -1404,14 +1416,13 @@ fn lease_for(
     };
     let max = bounds.max;
     let full = |waited: &str| {
-        Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: `[mail.{endpoint}]` already has its `max` of {max} connections open on \
-                 this core, and {waited}. Raise `[mail.{endpoint}.pool] max`, or send fewer \
-                 messages at once."
-            ),
-        )
+        let mut error = SendError::of(Kind::TryLater);
+        error.wait = Some(NO_CONNECTION_WAIT);
+        error.fault(&format!(
+            "{member}: `[mail.{endpoint}]` already has its `max` of {max} connections open on \
+             this core, and {waited}. Raise `[mail.{endpoint}.pool] max`, or send fewer \
+             messages at once."
+        ))
     };
     match nvs_runtime::pool::admit(ticket.clone()) {
         Some(lease) => Ok(lease),

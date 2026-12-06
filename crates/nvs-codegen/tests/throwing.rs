@@ -151,6 +151,45 @@ class MyError extends IOError {
         .expect("Core\\Ldap\\LdapError should be in the class table");
     assert_eq!(ldap_error.fields[nvs_runtime::LDAP_KIND_SLOT], "kind");
     assert_eq!(ldap_error.fields[nvs_runtime::LDAP_CODE_SLOT], "code");
+    assert_eq!(
+        nvs_hir::errors::SEND_ERROR_KIND_SLOT,
+        nvs_runtime::SEND_ERROR_KIND_SLOT
+    );
+    assert_eq!(
+        nvs_hir::errors::SEND_ERROR_RETRY_AFTER_SLOT,
+        nvs_runtime::SEND_ERROR_RETRY_AFTER_SLOT
+    );
+    assert_eq!(
+        nvs_hir::errors::SEND_ERROR_CODE_SLOT,
+        nvs_runtime::SEND_ERROR_CODE_SLOT
+    );
+    assert_eq!(
+        nvs_hir::errors::SEND_ERROR_STATUS_SLOT,
+        nvs_runtime::SEND_ERROR_STATUS_SLOT
+    );
+    assert_eq!(
+        nvs_hir::errors::SEND_ERROR_REJECTED_SLOT,
+        nvs_runtime::SEND_ERROR_REJECTED_SLOT
+    );
+    let send_error = program
+        .classes
+        .iter()
+        .find(|c| c.label == "Core\\Mail\\SendError")
+        .expect("Core\\Mail\\SendError should be in the class table");
+    assert_eq!(send_error.fields[nvs_runtime::SEND_ERROR_KIND_SLOT], "kind");
+    assert_eq!(
+        send_error.fields[nvs_runtime::SEND_ERROR_RETRY_AFTER_SLOT],
+        "retryAfter"
+    );
+    assert_eq!(send_error.fields[nvs_runtime::SEND_ERROR_CODE_SLOT], "code");
+    assert_eq!(
+        send_error.fields[nvs_runtime::SEND_ERROR_STATUS_SLOT],
+        "status"
+    );
+    assert_eq!(
+        send_error.fields[nvs_runtime::SEND_ERROR_REJECTED_SLOT],
+        "rejected"
+    );
 }
 
 #[test]

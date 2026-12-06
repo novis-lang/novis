@@ -31,7 +31,9 @@ use std::time::{Duration, Instant};
 use nvs_config::mail::TokenUrl;
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
-use nvs_runtime::{Ctx, Fault, ThrownClass};
+use nvs_runtime::{Ctx, Fault};
+
+use super::send_error::{Kind, SendError};
 
 use super::configured_in;
 
@@ -294,9 +296,11 @@ fn anchors() -> Option<std::path::PathBuf> {
 ///
 /// # Errors
 ///
-/// A catchable `IOError` naming the block when the server cannot be reached, its certificate does
-/// not verify, it answers a status other than 200 (named, with the OAuth `error` code when it
-/// sends one), or its reply has no usable `access_token`. Nothing has been sent to the relay.
+/// A `Core\Mail\SendError` naming the block, and nothing has been sent to the relay. Its kind is
+/// `Rejected` when the certificate does not verify or the server answers a 4xx (named, with the
+/// OAuth `error` code when it sends one). It is `TryLater` when the server cannot be reached,
+/// answers any other status, or its reply has no usable `access_token`
+/// (`rule:core-classes/mail-transport`).
 fn fetch(
     grant: &Grant,
     block: &str,
@@ -305,13 +309,9 @@ fn fetch(
 ) -> Result<(String, Option<Duration>), Fault> {
     let server = &grant.url.host;
     let failed = |why: &str| {
-        Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: `[{block}]` could not fetch its token from {server}: {why}. \
-                 Nothing was sent."
-            ),
-        )
+        SendError::of(Kind::TryLater).fault(&format!(
+            "{member}: `[{block}]` could not fetch its token from {server}: {why}."
+        ))
     };
     let addresses: Vec<SocketAddr> =
         nvs_runtime::capability::resolve_addresses(server, member, Some(until))
@@ -334,13 +334,10 @@ fn fetch(
             address: "oauth_token_url",
             pin: false,
         };
-        Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: `[{block}]` could not fetch its token, because {} Nothing was sent.",
-                crate::tls_fix::connection_failed(server, port, &why, fix)
-            ),
-        )
+        SendError::of(Kind::Rejected).fault(&format!(
+            "{member}: `[{block}]` could not fetch its token, because {}",
+            crate::tls_fix::connection_failed(server, port, &why, fix)
+        ))
     })?;
     tls.write_all(request_of(grant).as_bytes())
         .and_then(|()| tls.flush())
@@ -360,13 +357,14 @@ fn fetch(
             })
             .map(|code| format!(" (`{code}`)"))
             .unwrap_or_default();
-        return Err(Fault::thrown_as(
-            ThrownClass::Io,
-            format!(
-                "{member}: the token server of `[{block}]` answered {status}{code}. Nothing \
-                 was sent."
-            ),
-        ));
+        let kind = if (400..=499).contains(&status) {
+            Kind::Rejected
+        } else {
+            Kind::TryLater
+        };
+        return Err(SendError::of(kind).fault(&format!(
+            "{member}: the token server of `[{block}]` answered {status}{code}."
+        )));
     }
     let json = json.ok_or_else(|| failed("its reply is not JSON"))?;
     let token = json

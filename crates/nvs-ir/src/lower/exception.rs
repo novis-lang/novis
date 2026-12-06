@@ -1179,6 +1179,22 @@ pub(crate) const LDAP_ERROR: &str = "Core\\Ldap\\LdapError";
 /// `the_ldap_kind_property_names_a_registered_enum` pins this copy against it.
 pub(crate) const LDAP_KIND_PROTOCOL: i64 = 20;
 
+/// `Core\Mail\SendError`, every failure a mail server or the network gives
+/// `Core\Mail::send` (`rule:core-classes/mail-send-error`). Restated here for
+/// [`PARSE_ERROR`]'s reason.
+pub(crate) const SEND_ERROR: &str = "Core\\Mail\\SendError";
+
+/// The `Core\Mail\SendError::Kind::Unknown` ordinal — `nvs_stdlib::mail`'s
+/// `SEND_ERROR_KIND` is that roster's home, and `nvs_types::error_lib`'s
+/// `the_send_error_kind_property_names_a_registered_enum` pins this copy against it.
+pub(crate) const SEND_KIND_UNKNOWN: i64 = 2;
+
+/// `Core\Mail\SendError::$code`.
+const CODE_FIELD: &str = "code";
+
+/// `Core\Mail\SendError::$rejected`.
+const REJECTED_FIELD: &str = "rejected";
+
 /// The Novis functions with no source text: one constructor per exception class
 /// that declares state of its own.
 ///
@@ -1221,6 +1237,12 @@ pub(crate) const LDAP_KIND_PROTOCOL: i64 = 20;
 /// `Core\Ldap\LdapError::$kind` starts at [`LDAP_KIND_PROTOCOL`] for the same
 /// reason: it is the kind `nvs_ldap` gives a result code it does not name.
 /// Its `code` is `?int` and is left unwritten, so it reads `null`.
+///
+/// `Core\Mail\SendError::$kind` starts at [`SEND_KIND_UNKNOWN`]: an error a
+/// program builds itself says nothing about whether a retry helps, and
+/// `Unknown` is the kind with no `retryAfter`. Its `code` starts at `0`, the
+/// value for "no reply came", and `rejected` starts empty. `retryAfter` and
+/// `status` are nullable and left unwritten.
 pub(crate) fn synthesized_exception_constructors() -> Vec<Function> {
     vec![
         exception_constructor(THROWABLE_ROOT, &[]),
@@ -1233,6 +1255,14 @@ pub(crate) fn synthesized_exception_constructors() -> Vec<Function> {
         exception_constructor(
             LDAP_ERROR,
             &[(KIND_FIELD, ExtraInit::EnumCase(LDAP_KIND_PROTOCOL))],
+        ),
+        exception_constructor(
+            SEND_ERROR,
+            &[
+                (KIND_FIELD, ExtraInit::EnumCase(SEND_KIND_UNKNOWN)),
+                (CODE_FIELD, ExtraInit::Int(0)),
+                (REJECTED_FIELD, ExtraInit::EmptyArray),
+            ],
         ),
     ]
 }
@@ -1256,6 +1286,8 @@ enum ExtraInit {
     /// backing integer and [`Ty::Enum`] is that representation, so there is
     /// nothing to retain and nothing to release: the slot owns a scalar.
     EnumCase(i64),
+    /// One `int`, a scalar like [`Self::EnumCase`].
+    Int(i64),
 }
 
 /// One such constructor: the root's own slots, then one per `(field, init)`
@@ -1349,6 +1381,11 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
                     Ty::Enum(EnumRepr::Int),
                     InstKind::ConstInt(ordinal),
                 ));
+                insts.push(store(field, value));
+            }
+            ExtraInit::Int(number) => {
+                let value = ids.next_value();
+                insts.push(defines(value, Ty::Int, InstKind::ConstInt(number)));
                 insts.push(store(field, value));
             }
         }

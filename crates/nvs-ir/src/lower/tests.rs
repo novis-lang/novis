@@ -4737,6 +4737,7 @@ fn a_file_with_no_class_still_carries_every_compiler_declared_class() {
             "Core\\Db\\RolledBack",
             "Core\\DeprecatedError",
             "Core\\Ldap\\LdapError",
+            "Core\\Mail\\SendError",
             // The table's other root, which is not an exception: a descriptor
             // for it has to exist for the same reason as the rest — a `catch`
             // tests against descriptors, and this is the one that answers no.
@@ -4772,7 +4773,8 @@ fn a_file_with_no_class_still_carries_every_compiler_declared_class() {
             "ParseError::constructor",
             "Core\\Db\\DbError::constructor",
             "Core\\Db\\RolledBack::constructor",
-            "Core\\Ldap\\LdapError::constructor"
+            "Core\\Ldap\\LdapError::constructor",
+            "Core\\Mail\\SendError::constructor"
         ]
     );
 }

@@ -268,6 +268,32 @@ pub const LDAP_KIND_SLOT: usize = SLOT_COUNT;
 /// failure itself. `nvs_hir::errors::LDAP_CODE_SLOT` is the compiler's copy.
 pub const LDAP_CODE_SLOT: usize = LDAP_KIND_SLOT + 1;
 
+/// The slot `Core\Mail\SendError::$kind` occupies — whether the same send works
+/// later (`rule:core-classes/mail-send-error`). `nvs_stdlib::mail`'s `send_error`
+/// fills it and the four after it.
+///
+/// Equal to [`KIND_SLOT`] for that constant's reason: `IOError` above the class
+/// declares nothing. `nvs_hir::errors::SEND_ERROR_KIND_SLOT` is the compiler's
+/// copy, held to this one by `nvs-codegen`'s
+/// `the_runtime_and_the_compiler_agree_on_every_throwable_slot`.
+pub const SEND_ERROR_KIND_SLOT: usize = SLOT_COUNT;
+
+/// The slot `Core\Mail\SendError::$retryAfter` occupies, a `?Core\Time\Duration`.
+/// `nvs_hir::errors::SEND_ERROR_RETRY_AFTER_SLOT` is the compiler's copy.
+pub const SEND_ERROR_RETRY_AFTER_SLOT: usize = SEND_ERROR_KIND_SLOT + 1;
+
+/// The slot `Core\Mail\SendError::$code` occupies, the reply code or `0`.
+/// `nvs_hir::errors::SEND_ERROR_CODE_SLOT` is the compiler's copy.
+pub const SEND_ERROR_CODE_SLOT: usize = SEND_ERROR_KIND_SLOT + 2;
+
+/// The slot `Core\Mail\SendError::$status` occupies, the enhanced status or
+/// `null`. `nvs_hir::errors::SEND_ERROR_STATUS_SLOT` is the compiler's copy.
+pub const SEND_ERROR_STATUS_SLOT: usize = SEND_ERROR_KIND_SLOT + 3;
+
+/// The slot `Core\Mail\SendError::$rejected` occupies, the refused addresses.
+/// `nvs_hir::errors::SEND_ERROR_REJECTED_SLOT` is the compiler's copy.
+pub const SEND_ERROR_REJECTED_SLOT: usize = SEND_ERROR_KIND_SLOT + 4;
+
 /// The slot `Core\Db\RolledBack::$reason` occupies —
 /// `rule:core-classes/db-transactions`'s abandoned transaction,
 /// worded by the program that abandoned it.
@@ -367,7 +393,8 @@ pub enum ThrownClass {
     /// intercept one by name.
     ///
     /// `Core\Test\Failure`, [`Self::CliNotInteractive`], [`Self::DbError`],
-    /// [`Self::DbRolledBack`] and [`Self::LdapError`] are the entries in this roster whose names
+    /// [`Self::DbRolledBack`], [`Self::LdapError`] and [`Self::MailSendError`] are the entries in
+    /// this roster whose names
     /// are namespaced; `nvs_hir::errors::TREE` says why they are classes in the
     /// tree rather than `nvs_stdlib::registry` rows, and nothing here has to
     /// care, the lookup below being by name either way.
@@ -407,6 +434,10 @@ pub enum ThrownClass {
     /// [`LDAP_KIND_SLOT`] and the result `code` at [`LDAP_CODE_SLOT`], for the
     /// reason [`Self::DbError`] is one class.
     LdapError,
+    /// `Core\Mail\SendError` — a mail server or the network failed a send
+    /// (`rule:core-classes/mail-send-error`). An `IOError`, with a `kind` at
+    /// [`SEND_ERROR_KIND_SLOT`] and the four properties after it.
+    MailSendError,
     /// `Core\DeprecatedError` — a use of deprecated code under
     /// `[errors] deprecated = "throw"`
     /// (`rule:errors/a-use-of-deprecated-code-may-log-or-throw`). A
@@ -439,6 +470,7 @@ impl ThrownClass {
             Self::DbError => "Core\\Db\\DbError",
             Self::DbRolledBack => "Core\\Db\\RolledBack",
             Self::LdapError => "Core\\Ldap\\LdapError",
+            Self::MailSendError => "Core\\Mail\\SendError",
             Self::Deprecated => "Core\\DeprecatedError",
             Self::Extension => "ExtensionError",
             Self::Revoked => "RevokedObjectError",
@@ -459,6 +491,7 @@ impl ThrownClass {
         Self::DbError,
         Self::DbRolledBack,
         Self::LdapError,
+        Self::MailSendError,
         Self::Deprecated,
         Self::Extension,
         Self::Revoked,
