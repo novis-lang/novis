@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/cache.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-runtime/src/descriptions.rs]
   - id: 4
     title: the feature proofs, the help and the website
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, website/src/data/changes.json]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -185,9 +185,9 @@ session's model. None of them builds; the session builds once they all end.
 
 ### 4. the feature proofs, the help and the website
 
-- [ ] `bun nv proofs --owed --goal class-values`, and every proof it names, held to AGENTS.md § *Text an
+- [x] `bun nv proofs --owed --goal class-values`, and every proof it names, held to AGENTS.md § *Text an
   end user reads*.
-- [ ] A `website/src/data/changes.json` entry for `class<T>`, and `bun nv site --check stale changes
+- [x] A `website/src/data/changes.json` entry for `class<T>`, and `bun nv site --check stale changes
   review` green.
 
 ### 5. the goal is verified once, and every failure is fixed
@@ -198,6 +198,14 @@ session's model. None of them builds; the session builds once they all end.
 ## Handoff
 
 ### State
+
+Stage 4 is done (`292031e725` and the perf commit). `Core\Reflect::TypeKind`'s about.md, card and
+first example show the `Class` case. The `class<T>` details page
+(`docs/examples/lang/types/callable-classes-object-shapes/details.md`) says how a class value
+behaves in a `mixed` and where it leaves the program. `changes.json` has a breaking entry with
+`instead`, and the newcomer review is stamped. All 125 stale perf figures are recorded, so
+`bun nv proofs --owed --goal class-values` owes nothing and `site --check stale changes review` is
+green.
 
 Stages 1, 2 and 3 are done (`335a0e3867`, `a75457010e`, `415636de3b` and the slot-check commit).
 A `class<T>` slot's check is `SlotCheck::ClassRef(label)` (`crates/nvs-runtime/src/object.rs`,
@@ -215,13 +223,12 @@ memory suites (Backlog).
 
 ### Next
 
-1. **Stage 4.** `bun nv proofs --owed --goal class-values`, then every proof it names, held to
-   AGENTS.md § *Text an end user reads*. Then a `changes.json` entry and `bun nv site --check stale
-   changes review`.
-
-Stage 4 owes, beyond the proofs: `Core\Reflect::TypeKind`'s new `Class` case on its `about.md`, its
-pages and the third example's text, a `changes.json` entry for it, and `website/public/llms-full.txt`
-regenerated.
+1. **Stage 5.** Close the goal as the pack says: at a close, `cargo build`, `cargo clippy
+   --all-targets -- -D warnings`, this goal's tests by name (the three checks `compares-by-class`,
+   `class-tag`, `class-leaves`, and
+   `tests/conformance/class/an-erased-write-to-a-class-reference-property-checks-the-class.nvst`),
+   then `bun nv close --goal class-values`. Before deleting the goal file, move each standing
+   decision only its prose holds into `rule:types/class-reference` or a module doc.
 
 Tests that may go red at the gate: a Rust test that builds `Value::class_desc`, `shape_codec` or
 `source_const` and reads its tag as `Tag::Null`, and a test that pins `Core\Reflect::TypeKind`'s ten
