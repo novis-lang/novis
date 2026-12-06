@@ -3,7 +3,7 @@
 // After the second search, a longer list does not make one search slower.
 // bench: start 256
 // bench: max 4096
-// bench: rounds 256
+// bench: rounds 384
 
 class Bench
 {
@@ -35,4 +35,4 @@ class Bench
     }
 }
 
-echo Bench::run(256, 256), "\n";
+echo Bench::run(256, 384), "\n";
