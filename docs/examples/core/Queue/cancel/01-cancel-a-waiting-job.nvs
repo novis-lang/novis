@@ -29,4 +29,4 @@ var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['
 echo 'cancelled: ', Queue::cancel($job) ? 'yes' : 'no', "\n";
 
 // The row is still in the database. This prints `state is Cancelled: yes`.
-echo 'state is Cancelled: ', Queue::status($job) == Queue::State::Cancelled ? 'yes' : 'no', "\n";
+echo 'state is Cancelled: ', Queue::status($job)->state() == Queue::State::Cancelled ? 'yes' : 'no', "\n";

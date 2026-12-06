@@ -31,7 +31,7 @@ string $text = $pushed->toString();
 Id $id = Id::parse($text);
 
 // No worker runs here, so the job is still waiting. This prints `waiting: yes`.
-echo 'waiting: ', Queue::status($id) == Queue::State::Pending ? 'yes' : 'no', "\n";
+echo 'waiting: ', Queue::status($id)->state() == Queue::State::Pending ? 'yes' : 'no', "\n";
 
 // `Queue::cancel` with the new Id cancels the job. This prints `cancelled: yes`.
 echo 'cancelled: ', Queue::cancel($id) ? 'yes' : 'no', "\n";

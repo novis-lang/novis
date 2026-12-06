@@ -218,4 +218,6 @@ pub const CLASSES: &[CoreClass] = &[
     crate::queue::CLASS,
     crate::queue::ID,
     crate::queue::STATS,
+    crate::queue::JOB_STATUS,
+    crate::queue::ATTEMPT_ERROR,
 ];

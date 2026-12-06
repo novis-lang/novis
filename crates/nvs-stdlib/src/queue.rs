@@ -94,6 +94,12 @@ pub(crate) const STATE_NAME: &str = r"Core\Queue::State";
 /// `Core\Queue\Stats`'s, as [`CoreTy::Instance`] spells it.
 pub(crate) const STATS_NAME: &str = r"Core\Queue\Stats";
 
+/// `Core\Queue\JobStatus`'s, as [`CoreTy::Instance`] spells it.
+pub(crate) const JOB_STATUS_NAME: &str = r"Core\Queue\JobStatus";
+
+/// `Core\Queue\AttemptError`'s, as [`CoreTy::Instance`] spells it.
+pub(crate) const ATTEMPT_ERROR_NAME: &str = r"Core\Queue\AttemptError";
+
 /// `push`'s name in a refusal, written once so every message spells it the same way.
 const PUSH: &str = r"Core\Queue::push";
 
@@ -1443,10 +1449,16 @@ fn jitter(id: i64, attempts: i64) -> u64 {
 /// over: nothing outside this module *runs* a `status` — [`crate::queue`]'s member is the only
 /// caller — but `crates/nvs-stdlib/tests/queue.rs` sends both spellings to a real server, and a
 /// statement no server has ever parsed is exactly what that target exists to catch.
-pub const STATUS_POSTGRES: &str = "select state from nvs_jobs \
+///
+/// **Six columns, in [`STATUS_COLUMNS`]' order**: the state, the attempts used and allowed, the
+/// next run, the time the job died, and the `errors` document `Core\Queue\JobStatus` reads its
+/// last entry from. A live job has no `failed_at`, so its arm answers `null` there, and the
+/// `errors` of a job that never failed is `null` too.
+pub const STATUS_POSTGRES: &str = "select state, attempts, max_attempts, run_at, \
+    cast(null as bigint) as failed_at, errors from nvs_jobs \
     where id = $1::bigint and queue = $2::text and token = $3::text \
     union all \
-    select 3 from nvs_dead_jobs \
+    select 3, attempts, max_attempts, run_at, failed_at, errors from nvs_dead_jobs \
     where id = $1::bigint and queue = $2::text and token = $3::text \
     limit 1";
 
@@ -1462,10 +1474,11 @@ pub const STATUS_POSTGRES: &str = "select state from nvs_jobs \
 /// and a `?` cannot, so the id and the queue each go out twice: the same two values bound twice,
 /// not two more arguments for a caller to get wrong. [`counted_row`] is where that pair is doubled,
 /// once, rather than in each of the two members that send it.
-pub const STATUS_MYSQL: &str = "select state from nvs_jobs \
+pub const STATUS_MYSQL: &str = "select state, attempts, max_attempts, run_at, \
+    null as failed_at, errors from nvs_jobs \
     where id = ? and queue = ? and token = ? \
     union all \
-    select 3 from nvs_dead_jobs \
+    select 3, attempts, max_attempts, run_at, failed_at, errors from nvs_dead_jobs \
     where id = ? and queue = ? and token = ? \
     limit 1";
 
@@ -1480,6 +1493,10 @@ pub const STATUS_MYSQL: &str = "select state from nvs_jobs \
 /// so the two arms never hold it at the same moment anyway.
 pub const STATUS_SQLITE: &str = STATUS_MYSQL;
 
+/// How many columns every `status` statement answers, in this order: `state`, `attempts`,
+/// `max_attempts`, `run_at`, `failed_at` and `errors`.
+const STATUS_COLUMNS: usize = 6;
+
 /// The same reader in T-SQL, with the bound of the union outside it.
 ///
 /// `select top 1 … union all …` bounds the first arm alone in this dialect, where `limit` after the
@@ -1487,11 +1504,13 @@ pub const STATUS_SQLITE: &str = STATUS_MYSQL;
 /// is over that. The arm over the dead-letter table answers the `Dead` ordinal as a literal for
 /// [`STATUS_POSTGRES`]'s reason: a row is dead by being in that table, and the union's first arm is
 /// what names the column both arms are read as.
-pub const STATUS_SQLSERVER: &str = "select top 1 state from (\
-     select state from nvs_jobs \
+pub const STATUS_SQLSERVER: &str = "select top 1 state, attempts, max_attempts, run_at, \
+     failed_at, errors from (\
+     select state, attempts, max_attempts, run_at, cast(null as bigint) as failed_at, \
+     errors from nvs_jobs \
      where id = cast(@p1 as bigint) and queue = @p2 and token = @p3 \
      union all \
-     select 3 from nvs_dead_jobs \
+     select 3, attempts, max_attempts, run_at, failed_at, errors from nvs_dead_jobs \
      where id = cast(@p1 as bigint) and queue = @p2 and token = @p3\
  ) as found";
 
@@ -2431,7 +2450,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             // `push` answers a class: `status` has to know the queue as well.
             params: &[CoreTy::Instance(ID_NAME)],
             defaults: &[],
-            return_ty: CoreTy::Enum(STATE_NAME),
+            return_ty: CoreTy::Instance(JOB_STATUS_NAME),
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_queue_status",
             doc: Some(&STATUS_DOC),
@@ -2665,16 +2684,17 @@ const PUSH_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue::status`'s reference card — `rule:core-api/reference-card`.
 const STATUS_DOC: MethodDoc = MethodDoc {
-    short: "Returns the current state of one job, as a `Core\\Queue::State` case. Every call reads \
-            the state from the database.",
+    short: "Returns what is known about one job: its state, its attempts, when it runs next and \
+            the error of its last failed attempt. Every call reads the job from the database.",
     params: &[ParamDoc {
         name: "job",
         desc: "The `Core\\Queue\\Id` that `push` returned. It identifies the job and its queue.",
         shape: &[],
     }],
-    ret: "`Pending` while the job waits, also while its `runAt` time or its backoff has not passed. \
-          `Claimed` while a worker runs it, `Succeeded` after it ran, `Dead` after it used all its \
-          attempts, and `Cancelled` after `cancel` stopped it.",
+    ret: "A `Core\\Queue\\JobStatus`. Its `state()` is `Pending` while the job waits, `Claimed` \
+          while a worker runs it, `Succeeded` after it ran, `Dead` after it used all its attempts, \
+          and `Cancelled` after `cancel` stopped it. `nextRunAt()` and `lastError()` say when a \
+          failed job tries again and why it failed.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -3131,6 +3151,246 @@ pub(crate) const STATS: CoreClass = CoreClass {
         STATS_NON_TRANSACTIONAL_SLOT,
     ],
     constants: &[],
+};
+
+/// What `Core\Queue::status` returns: one job's state, its attempts, the next run, the time it
+/// died and its last error, all read by one statement over both tables.
+///
+/// **A record of methods, for [`STATS`]' reason.** A `Core` instance's properties are not
+/// reachable, so each fact is a method.
+///
+/// **What it spends:** one object per `status` call, plus one [`ATTEMPT_ERROR`] built from the
+/// last `errors` entry, whose message [`MESSAGE_CAP`] bounds.
+// rank: 1751
+pub(crate) const JOB_STATUS: CoreClass = CoreClass {
+    name: JOB_STATUS_NAME,
+    doc: Some(&JOB_STATUS_CARD),
+    methods: &[],
+    instance: &[
+        CoreMethod {
+            name: "state",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Enum(STATE_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_state",
+            doc: Some(&JOB_STATUS_STATE_DOC),
+        },
+        CoreMethod {
+            name: "attempts",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Uint,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_attempts",
+            doc: Some(&JOB_STATUS_ATTEMPTS_DOC),
+        },
+        CoreMethod {
+            name: "maxAttempts",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Uint,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_max_attempts",
+            doc: Some(&JOB_STATUS_MAX_ATTEMPTS_DOC),
+        },
+        CoreMethod {
+            name: "nextRunAt",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Instance(crate::time::INSTANT_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_next_run_at",
+            doc: Some(&JOB_STATUS_NEXT_RUN_AT_DOC),
+        },
+        CoreMethod {
+            name: "failedAt",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Instance(crate::time::INSTANT_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_failed_at",
+            doc: Some(&JOB_STATUS_FAILED_AT_DOC),
+        },
+        CoreMethod {
+            name: "lastError",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Instance(ATTEMPT_ERROR_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_last_error",
+            doc: Some(&JOB_STATUS_LAST_ERROR_DOC),
+        },
+    ],
+    slots: &[
+        "state",
+        "attempts",
+        "maxAttempts",
+        "nextRunAt",
+        "failedAt",
+        "lastError",
+    ],
+    constants: &[],
+};
+
+/// One failed attempt of a job, as `Core\Queue\JobStatus::lastError` returns it: the last entry
+/// of the job's `errors` document.
+///
+/// **The message is `tainted`**, because a server or a client may have written part of it, as a
+/// `Core\Mail\SendError`'s reply text is.
+// rank: 1752
+pub(crate) const ATTEMPT_ERROR: CoreClass = CoreClass {
+    name: ATTEMPT_ERROR_NAME,
+    doc: Some(&ATTEMPT_ERROR_CARD),
+    methods: &[],
+    instance: &[
+        CoreMethod {
+            name: "errorClass",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Clean("the name of a class the program or `Core` declares"),
+            symbol: "nvs_core_queue_attempt_error_error_class",
+            doc: Some(&ATTEMPT_ERROR_CLASS_DOC),
+        },
+        CoreMethod {
+            name: "message",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Str,
+            text: TextOrigin::Source,
+            symbol: "nvs_core_queue_attempt_error_message",
+            doc: Some(&ATTEMPT_ERROR_MESSAGE_DOC),
+        },
+        CoreMethod {
+            name: "startedAt",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Instance(crate::time::INSTANT_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_attempt_error_started_at",
+            doc: Some(&ATTEMPT_ERROR_STARTED_AT_DOC),
+        },
+        CoreMethod {
+            name: "retryAfter",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Instance(crate::time::DURATION_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_attempt_error_retry_after",
+            doc: Some(&ATTEMPT_ERROR_RETRY_AFTER_DOC),
+        },
+    ],
+    slots: &["errorClass", "message", "startedAt", "retryAfter"],
+    constants: &[],
+};
+
+/// `Core\Queue\JobStatus`'s class card — `rule:core-api/reference-card`.
+const JOB_STATUS_CARD: ClassDoc = ClassDoc {
+    short: "What `Core\\Queue::status` returns for one job. All values are read at the same \
+            moment. Each value is a method, so you write `$status->state()`.",
+};
+
+/// `Core\Queue\JobStatus::state`'s reference card.
+const JOB_STATUS_STATE_DOC: MethodDoc = MethodDoc {
+    short: "The state of the job.",
+    params: &[],
+    ret: "A `Core\\Queue::State` case: `Pending`, `Claimed`, `Succeeded`, `Dead` or `Cancelled`.",
+    errors: &[],
+};
+
+/// `Core\Queue\JobStatus::attempts`'s reference card.
+const JOB_STATUS_ATTEMPTS_DOC: MethodDoc = MethodDoc {
+    short: "The number of times a worker started the job.",
+    params: &[],
+    ret: "A `uint`. It is `0` for a job that no worker has started yet.",
+    errors: &[],
+};
+
+/// `Core\Queue\JobStatus::maxAttempts`'s reference card.
+const JOB_STATUS_MAX_ATTEMPTS_DOC: MethodDoc = MethodDoc {
+    short: "The number of attempts the job may use, from `push`'s `maxAttempts` option or \
+            `[queue] max_attempts`.",
+    params: &[],
+    ret: "A `uint`. When `attempts()` reaches it after a failure, the job is `Dead`.",
+    errors: &[],
+};
+
+/// `Core\Queue\JobStatus::nextRunAt`'s reference card.
+const JOB_STATUS_NEXT_RUN_AT_DOC: MethodDoc = MethodDoc {
+    short: "The earliest time a worker may start the job.",
+    params: &[],
+    ret: "A `Core\\Time\\Instant` while the job is `Pending`. After a failed attempt, it is the \
+          time of the next try. In every other state, the result is `null`.",
+    errors: &[],
+};
+
+/// `Core\Queue\JobStatus::failedAt`'s reference card.
+const JOB_STATUS_FAILED_AT_DOC: MethodDoc = MethodDoc {
+    short: "The time the job moved to the dead-letter table.",
+    params: &[],
+    ret: "A `Core\\Time\\Instant` while the job is `Dead`. In every other state, the result is \
+          `null`.",
+    errors: &[],
+};
+
+/// `Core\Queue\JobStatus::lastError`'s reference card.
+const JOB_STATUS_LAST_ERROR_DOC: MethodDoc = MethodDoc {
+    short: "The error of the last failed attempt.",
+    params: &[],
+    ret: "A `Core\\Queue\\AttemptError`, or `null` when no attempt has failed yet.",
+    errors: &[],
+};
+
+/// `Core\Queue\AttemptError`'s class card — `rule:core-api/reference-card`.
+const ATTEMPT_ERROR_CARD: ClassDoc = ClassDoc {
+    short: "One failed attempt of a job, as `Core\\Queue\\JobStatus::lastError` returns it. It \
+            has the class and the message of the error, when the attempt started, and how long \
+            the queue waits before the next try.",
+};
+
+/// `Core\Queue\AttemptError::errorClass`'s reference card.
+const ATTEMPT_ERROR_CLASS_DOC: MethodDoc = MethodDoc {
+    short: "The name of the error class the job threw.",
+    params: &[],
+    ret: "A `string`, for example `Core\\Mail\\SendError`.",
+    errors: &[],
+};
+
+/// `Core\Queue\AttemptError::message`'s reference card.
+const ATTEMPT_ERROR_MESSAGE_DOC: MethodDoc = MethodDoc {
+    short: "The message of the error. The queue keeps the first 1024 characters.",
+    params: &[],
+    ret: "A `tainted string`. A server or a client may have written part of it, so escape it \
+          before you show it on a page.",
+    errors: &[],
+};
+
+/// `Core\Queue\AttemptError::startedAt`'s reference card.
+const ATTEMPT_ERROR_STARTED_AT_DOC: MethodDoc = MethodDoc {
+    short: "The time the failed attempt started.",
+    params: &[],
+    ret: "A `Core\\Time\\Instant`.",
+    errors: &[],
+};
+
+/// `Core\Queue\AttemptError::retryAfter`'s reference card.
+const ATTEMPT_ERROR_RETRY_AFTER_DOC: MethodDoc = MethodDoc {
+    short: "The shortest wait the error asked for before the next try. `Core\\Mail\\SendError` \
+            and `Core\\Queue\\TryLater` give one.",
+    params: &[],
+    ret: "A `Core\\Time\\Duration`, or `null` when the error gave no wait.",
+    errors: &[],
 };
 
 /// `rule:concurrency/claiming-is-one-statement` and
@@ -4985,18 +5245,21 @@ impl Spans {
     }
 }
 
-/// What one of the three reading members got back: its row, as the integers the queue's schema
-/// declares, and what the server said the statement touched.
+/// What one of the reading members got back: its row, as the integers and the text the queue's
+/// schema declares, and what the server said the statement touched.
 ///
-/// **All three read integers and nothing else** — a state ordinal, a cancel's yes-or-no, four
-/// counters — which is what lets [`counted_row`] answer for every one of them over both dialects.
-/// A reader that decoded the whole type map (`rule:core-classes/db-column-types`) would be
-/// `Core\Db`'s, and that class has one.
+/// **Integers, and text only where a column is text** — a state ordinal, a cancel's yes-or-no,
+/// the counters, and `status`'s `errors` document — which is what lets [`counted_row`] answer for
+/// every one of them over every dialect. A reader that decoded the whole type map
+/// (`rule:core-classes/db-column-types`) would be `Core\Db`'s, and that class has one.
 struct Counted {
     /// The first row's requested columns, or `None` for a statement that answered no row at all.
     /// The inner `Option` is "that column was an integer", judged after the drain rather than
     /// inside it, because the connection owes the caller a message boundary either way.
     row: Option<Vec<Option<i64>>>,
+    /// The first row's text columns, by column index. Empty for every statement but `status`, so
+    /// the readers of integers allocate nothing for it.
+    texts: Vec<(usize, String)>,
     /// `rule:core-classes/db-statement-members`'s affected count, which both drivers define as the rows a write changed or the
     /// rows a read answered with.
     affected: Option<u64>,
@@ -5071,6 +5334,7 @@ fn counted_row(
             // mutably.
             let described: Vec<nvs_db::PgColumn> = answered.columns().to_vec();
             let mut row: Option<Vec<Option<i64>>> = None;
+            let mut texts: Vec<(usize, String)> = Vec::new();
             // Every row is read before the answer is judged: the connection has to be back at a
             // message boundary before this returns, or the next statement on it — the caller's
             // own, inside the same transaction — meets a busy one. Each of the three statements
@@ -5086,6 +5350,10 @@ fn counted_row(
                     let scalar = column.scalar(body).map_err(|failed| refused(&failed))?;
                     read.push(match scalar {
                         nvs_db::PgScalar::Int(number) => Some(number),
+                        nvs_db::PgScalar::Text(text) => {
+                            texts.push((at, text.into_owned()));
+                            None
+                        }
                         _ => None,
                     });
                 }
@@ -5093,7 +5361,11 @@ fn counted_row(
             }
             let affected = answered.affected();
             spans.note(answered.span());
-            Ok(Counted { row, affected })
+            Ok(Counted {
+                row,
+                texts,
+                affected,
+            })
         }
         Queued::Framed(mut connection) => {
             let mut answered = connection
@@ -5105,6 +5377,7 @@ fn counted_row(
             // rows are read through.
             let described = answered.columns().to_vec();
             let mut row: Option<Vec<Option<i64>>> = None;
+            let mut texts: Vec<(usize, String)> = Vec::new();
             while let Some(reading) = answered.next_row().map_err(|failed| refused(&failed))? {
                 if row.is_some() {
                     continue;
@@ -5129,6 +5402,10 @@ fn counted_row(
                         // The type map's `uint` row: MySQL answers `count` as `bigint unsigned`, so
                         // the two counters that are not cast land here rather than above.
                         nvs_db::MySqlScalar::UInt(number) => i64::try_from(number).ok(),
+                        nvs_db::MySqlScalar::Text(text) => {
+                            texts.push((at, text.to_owned()));
+                            None
+                        }
                         _ => None,
                     });
                 }
@@ -5136,7 +5413,11 @@ fn counted_row(
             }
             let affected = answered.affected();
             spans.note(answered.span());
-            Ok(Counted { row, affected })
+            Ok(Counted {
+                row,
+                texts,
+                affected,
+            })
         }
     }
 }
@@ -5186,6 +5467,7 @@ fn tds_counted(
         Ok(head) => {
             tds_statement(tds, split.then, bound, 0, block, refused, spans).map(|tail| Counted {
                 row: None,
+                texts: Vec::new(),
                 affected: Some(
                     head.affected
                         .unwrap_or(0)
@@ -5232,6 +5514,7 @@ fn tds_statement(
     // are read through.
     let described: Vec<nvs_db::tds::TdsColumn> = answered.columns().to_vec();
     let mut row: Option<Vec<Option<i64>>> = None;
+    let mut texts: Vec<(usize, String)> = Vec::new();
     // Every row is read before the answer is judged, for the PostgreSQL arm's reason: the
     // connection has to be back at a message boundary before this returns, or the next statement on
     // it — the caller's own, or this member's second half — meets a busy one.
@@ -5252,6 +5535,10 @@ fn tds_statement(
             let scalar = nvs_db::tds::scalar(column, body).map_err(|failed| refused(&failed))?;
             read.push(match scalar {
                 nvs_db::tds::TdsScalar::Int(number) => Some(number),
+                nvs_db::tds::TdsScalar::Text(text) => {
+                    texts.push((at, text.into_owned()));
+                    None
+                }
                 _ => None,
             });
         }
@@ -5259,7 +5546,11 @@ fn tds_statement(
     }
     let affected = answered.affected();
     spans.note(answered.span());
-    Ok(Counted { row, affected })
+    Ok(Counted {
+        row,
+        texts,
+        affected,
+    })
 }
 
 /// The queue's statements as SQLite takes them: the text, and the values typed rather than
@@ -5327,6 +5618,7 @@ fn sqlite_counted(
             sqlite_statement(sqlite, split.then, then, 0, block, refused, spans).map(|tail| {
                 Counted {
                     row: None,
+                    texts: Vec::new(),
                     affected: Some(
                         head.affected
                             .unwrap_or(0)
@@ -5382,6 +5674,7 @@ fn sqlite_statement(
         .query(sql, values)
         .map_err(|failed| refused(&failed))?;
     let mut row: Option<Vec<Option<i64>>> = None;
+    let mut texts: Vec<(usize, String)> = Vec::new();
     // Every row is read for [`counted_row`]'s reason, and here the set is in hand before the first
     // one is looked at: this driver steps the whole result on the blocking pool.
     while let Some(reading) = answered.next_row() {
@@ -5393,8 +5686,13 @@ fn sqlite_statement(
             reading
                 .into_iter()
                 .take(columns)
-                .map(|cell| match cell {
+                .enumerate()
+                .map(|(at, cell)| match cell {
                     nvs_db::SqliteValue::Int(number) => Some(number),
+                    nvs_db::SqliteValue::Text(text) => {
+                        texts.push((at, text));
+                        None
+                    }
                     _ => None,
                 })
                 .collect(),
@@ -5403,7 +5701,11 @@ fn sqlite_statement(
     let affected = (columns == 0).then(|| answered.affected());
     span.finished(affected);
     spans.named(block, span);
-    Ok(Counted { row, affected })
+    Ok(Counted {
+        row,
+        texts,
+        affected,
+    })
 }
 
 nvs_runtime::nvs_helper! {
@@ -5473,7 +5775,7 @@ nvs_runtime::nvs_helper! {
                     ],
                 )
             },
-            1,
+            STATUS_COLUMNS,
             &block,
             &refused_by_server,
             &mut spans,
@@ -5482,30 +5784,35 @@ nvs_runtime::nvs_helper! {
         // statement ran either way, and a trace showing it is what
         // `rule:observability/a-query-is-a-trace-event` asks for.
         spans.file(ctx);
-        let ordinal = counted
-            .row
-            .and_then(|read| read.first().copied())
-            .ok_or_else(|| {
-                Fault::thrown(format!(
-                    "{STATUS_OF}: no job {id} is in the `{queue}` queue on `[db.{block}]`. The \
-                     job was deleted, or the id is not one that `push` returned on this database"
-                ))
-            })?
-            .ok_or_else(|| {
+        let Counted { row, texts, .. } = counted;
+        let row = row.ok_or_else(|| {
+            Fault::thrown(format!(
+                "{STATUS_OF}: no job {id} is in the `{queue}` queue on `[db.{block}]`. The job \
+                 was deleted, or the id is not one that `push` returned on this database"
+            ))
+        })?;
+        let column = |at: usize| row.get(at).copied().flatten();
+        // Every integer column is thrown about rather than fatal, for the reason the state's
+        // refusal below gives.
+        let whole = |at: usize| {
+            column(at).ok_or_else(|| {
                 Fault::thrown_as(
                     ThrownClass::Io,
                     format!(
-                        "{STATUS_OF}: job {id} has a `state` in `{JOBS_TABLE}` that is not a \
-                         whole number — the table was changed by something other than \
-                         `nvs queue migrate` and the workers"
+                        "{STATUS_OF}: job {id} has a `{}` in `{JOBS_TABLE}` or `{DEAD_TABLE}` \
+                         that is not a whole number — the table was changed by something other \
+                         than `nvs queue migrate` and the workers",
+                        STATUS_COLUMN_NAMES[at]
                     ),
                 )
-            })?;
+            })
+        };
+        let ordinal = whole(0)?;
         // Both refusals of what the column holds are thrown rather than fatal, because the column
         // is written by a worker and read here, and a program holding the connection can write it
         // too: a value no case names is a table this build does not understand, which is a
         // deployment's problem the program may catch and not an invariant of this module.
-        let (_, case) = STATE
+        let &(name, case) = STATE
             .cases
             .iter()
             .find(|(_, value)| *value == ordinal)
@@ -5518,7 +5825,156 @@ nvs_runtime::nvs_helper! {
                     ),
                 )
             })?;
-        Ok(Value::int(*case))
+        let count = |at: usize| whole(at).map(|held| Value::uint(u64::try_from(held).unwrap_or(0)));
+        let next_run_at = if name == "Pending" {
+            instant_of_millis(whole(3)?)
+        } else {
+            Value::null()
+        };
+        let failed_at = match (name, column(4)) {
+            ("Dead", Some(millis)) => instant_of_millis(millis),
+            _ => Value::null(),
+        };
+        let last_error = texts
+            .iter()
+            .find(|(at, _)| *at == STATUS_ERRORS_AT)
+            .and_then(|(_, errors)| last_attempt_error(errors))
+            .unwrap_or_else(Value::null);
+        Ok(crate::instance::build(
+            &JOB_STATUS,
+            [
+                Value::int(case),
+                count(1)?,
+                count(2)?,
+                next_run_at,
+                failed_at,
+                last_error,
+            ],
+        ))
+    }
+}
+
+/// The column of every `status` statement that holds the `errors` document.
+const STATUS_ERRORS_AT: usize = 5;
+
+/// Each `status` column's name, for a refusal that names the one it could not read.
+const STATUS_COLUMN_NAMES: [&str; STATUS_COLUMNS] = [
+    "state",
+    "attempts",
+    "max_attempts",
+    "run_at",
+    "failed_at",
+    "errors",
+];
+
+/// A `Core\Time\Instant` at `millis` since the epoch, or `null` for one past the range an
+/// `Instant` has, which only a hand-edited row can hold.
+fn instant_of_millis(millis: i64) -> Value {
+    crate::time::instant_at_nanos(i128::from(millis) * 1_000_000)
+        .map_or_else(Value::null, crate::time::instant_built)
+}
+
+/// The last entry of a job's `errors` document as a `Core\Queue\AttemptError`, or `None` when the
+/// document has no entry this reader understands.
+///
+/// **`None` and not a refusal for a document it cannot read.** The worker is the only writer
+/// ([`attempt_errors`]), and that function already replaces a document it cannot parse rather
+/// than failing on it. A status that threw over its error history would hide the state, which is
+/// the part a caller always needs.
+fn last_attempt_error(errors: &str) -> Option<Value> {
+    let parsed: serde_json::Value = serde_json::from_str(errors).ok()?;
+    let last = parsed.as_array()?.last()?.as_object()?;
+    let class = last.get("class")?.as_str()?;
+    let message = last.get("message")?.as_str()?;
+    let started_at = crate::time::instant_at_nanos(
+        i128::from(last.get("at")?.as_i64()?) * 1_000_000,
+    )?;
+    // Milliseconds, as [`attempt_errors`] writes them, and absent for an error with no hint and
+    // for a give-up, which has no wait.
+    let retry_after = last
+        .get("retryAfter")
+        .and_then(serde_json::Value::as_i64)
+        .map_or_else(Value::null, |millis| {
+            crate::time::duration_of(millis.saturating_mul(1_000_000))
+        });
+    Some(crate::instance::build(
+        &ATTEMPT_ERROR,
+        [
+            Value::text(class),
+            Value::text(message),
+            crate::time::instant_built(started_at),
+            retry_after,
+        ],
+    ))
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$status->state(): Core\Queue::State`.
+    fn nvs_core_queue_job_status_state(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 0, "state")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$status->attempts(): uint`.
+    fn nvs_core_queue_job_status_attempts(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 1, "attempts")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$status->maxAttempts(): uint`.
+    fn nvs_core_queue_job_status_max_attempts(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 2, "maxAttempts")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$status->nextRunAt(): ?Core\Time\Instant`.
+    fn nvs_core_queue_job_status_next_run_at(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 3, "nextRunAt")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$status->failedAt(): ?Core\Time\Instant`.
+    fn nvs_core_queue_job_status_failed_at(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 4, "failedAt")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$status->lastError(): ?Core\Queue\AttemptError`.
+    fn nvs_core_queue_job_status_last_error(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 5, "lastError")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$error->errorClass(): string`.
+    fn nvs_core_queue_attempt_error_error_class(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &ATTEMPT_ERROR, 0, "errorClass")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$error->message(): tainted string`.
+    fn nvs_core_queue_attempt_error_message(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &ATTEMPT_ERROR, 1, "message")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$error->startedAt(): Core\Time\Instant`.
+    fn nvs_core_queue_attempt_error_started_at(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &ATTEMPT_ERROR, 2, "startedAt")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `$error->retryAfter(): ?Core\Time\Duration`.
+    fn nvs_core_queue_attempt_error_retry_after(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &ATTEMPT_ERROR, 3, "retryAfter")
     }
 }
 
@@ -6199,6 +6655,34 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_queue_id_to_string" => (nvs_core_queue_id_to_string as *const ()).cast(),
         "nvs_core_queue_id_format" => (nvs_core_queue_id_format as *const ()).cast(),
         "nvs_core_queue_status" => (nvs_core_queue_status as *const ()).cast(),
+        "nvs_core_queue_job_status_state" => (nvs_core_queue_job_status_state as *const ()).cast(),
+        "nvs_core_queue_job_status_attempts" => {
+            (nvs_core_queue_job_status_attempts as *const ()).cast()
+        }
+        "nvs_core_queue_job_status_max_attempts" => {
+            (nvs_core_queue_job_status_max_attempts as *const ()).cast()
+        }
+        "nvs_core_queue_job_status_next_run_at" => {
+            (nvs_core_queue_job_status_next_run_at as *const ()).cast()
+        }
+        "nvs_core_queue_job_status_failed_at" => {
+            (nvs_core_queue_job_status_failed_at as *const ()).cast()
+        }
+        "nvs_core_queue_job_status_last_error" => {
+            (nvs_core_queue_job_status_last_error as *const ()).cast()
+        }
+        "nvs_core_queue_attempt_error_error_class" => {
+            (nvs_core_queue_attempt_error_error_class as *const ()).cast()
+        }
+        "nvs_core_queue_attempt_error_message" => {
+            (nvs_core_queue_attempt_error_message as *const ()).cast()
+        }
+        "nvs_core_queue_attempt_error_started_at" => {
+            (nvs_core_queue_attempt_error_started_at as *const ()).cast()
+        }
+        "nvs_core_queue_attempt_error_retry_after" => {
+            (nvs_core_queue_attempt_error_retry_after as *const ()).cast()
+        }
         "nvs_core_queue_cancel" => (nvs_core_queue_cancel as *const ()).cast(),
         "nvs_core_queue_delete" => (nvs_core_queue_delete as *const ()).cast(),
         "nvs_core_queue_purge" => (nvs_core_queue_purge as *const ()).cast(),

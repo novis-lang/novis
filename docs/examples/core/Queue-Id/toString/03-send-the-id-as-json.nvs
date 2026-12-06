@@ -35,7 +35,7 @@ if ($asked == null) {
     string $state = 'unknown';
     string $sql = 'select job from exports where job = ? and user_id = ?';
     foreach ($db->query($sql, [$asked->toString(), $user]) as Row $row) {
-        $state = Queue::status($asked) == Queue::State::Pending ? 'waiting' : 'started';
+        $state = Queue::status($asked)->state() == Queue::State::Pending ? 'waiting' : 'started';
     }
 
     // `toString` gives the id as JSON can send it, with no escaping.

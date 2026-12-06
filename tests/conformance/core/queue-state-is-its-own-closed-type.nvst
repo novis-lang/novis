@@ -8,7 +8,7 @@ What `status` answers and the case a program compares it against are one type, a
 // comparison a program may write and not a cast it has to spell.
 var $receipt = Core\Queue::push("jobs/send-receipt.nvs");
 
-Core\Queue::State $state = Core\Queue::status($receipt);
+Core\Queue::State $state = Core\Queue::status($receipt)->state();
 $state = Core\Queue::State::Succeeded;
 
 // And it is that enum and no other. `Core\Db\Isolation` is a `Core` enum too,

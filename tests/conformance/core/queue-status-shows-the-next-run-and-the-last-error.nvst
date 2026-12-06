@@ -1,0 +1,135 @@
+--TEST--
+`Core\Queue::status` returns a `Core\Queue\JobStatus` with the state, the attempts used and allowed, the next run while `Pending`, the time of death while `Dead`, and the last error with its retry wait — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+use Core\Queue;
+
+// `workers = 0`, so no worker runs a job. The case writes the rows the way the
+// worker writes them after a failed attempt. That the worker writes them so is
+// proven by the `retry_hint` tests in Rust.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text,
+    primary key (id)
+)
+SQL, []);
+
+// A new job: no attempt yet, so no error, and it may run now.
+var $fresh = Queue::push("jobs/send.nvs", {queue: "fresh", maxAttempts: 4});
+var $status = Queue::status($fresh);
+echo "fresh: ", $status->state() == Queue::State::Pending ? "Pending" : "other",
+    " ", $status->attempts(), "/", $status->maxAttempts(), "\n";
+echo "error: ", $status->lastError() == null ? "none" : "some", "\n";
+echo "failed: ", $status->failedAt() == null ? "null" : "set", "\n";
+
+// A job whose first attempt threw `TryLater` with five minutes. The worker
+// counts the attempt, moves `run_at` to after the wait and adds the error.
+var $later = Queue::push("jobs/send.nvs", {queue: "later", maxAttempts: 4});
+int $now = Core\Time::now()->toEpochMillis();
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"the server replied `451 4.7.1 try again later`.","retryAfter":300000}]
+JSON;
+$db->execute(
+    "update nvs_jobs set attempts = 1, run_at = ?, errors = ? where queue = 'later'",
+    [$now + 300000, $errors],
+);
+var $waiting = Queue::status($later);
+echo "later: ", $waiting->state() == Queue::State::Pending ? "Pending" : "other",
+    " ", $waiting->attempts(), "/", $waiting->maxAttempts(), "\n";
+int $next = $waiting->nextRunAt()?->toEpochMillis() ?? 0;
+echo "next run at least the wait away: ", $next >= $now + 300000 ? "yes" : "no", "\n";
+var $error = $waiting->lastError();
+echo "class: ", $error?->errorClass() ?? "none", "\n";
+echo "message: ", $error?->message() ?? "none", "\n";
+echo "started: ", $error?->startedAt()?->toIso() ?? "none", "\n";
+echo "retry after: ", $error?->retryAfter()?->toSeconds() ?? "none", "\n";
+
+// A dead job: it moved to the dead-letter table with every error. The last one
+// is a give-up, which has no wait.
+var $dead = Queue::push("jobs/send.nvs", {queue: "dead", maxAttempts: 4});
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, args, 2, max_attempts, backoff_ms, run_at, created_at,
+    1767225600000,
+    '[{"at":1767225000000,"class":"RuntimeError","message":"busy"},{"at":1767225500000,"class":"Core\\Queue\\GiveUp","message":"the account is gone","giveUp":true}]',
+    token
+from nvs_jobs where queue = 'dead'
+SQL, []);
+$db->execute("delete from nvs_jobs where queue = 'dead'", []);
+var $buried = Queue::status($dead);
+echo "dead: ", $buried->state() == Queue::State::Dead ? "Dead" : "other",
+    " ", $buried->attempts(), "/", $buried->maxAttempts(), "\n";
+echo "next: ", $buried->nextRunAt() == null ? "null" : "set", "\n";
+echo "failed at: ", $buried->failedAt()?->toIso() ?? "none", "\n";
+echo "class: ", $buried->lastError()?->errorClass() ?? "none", "\n";
+echo "message: ", $buried->lastError()?->message() ?? "none", "\n";
+echo "retry after: ", $buried->lastError()?->retryAfter()?->toSeconds() ?? "none", "\n";
+
+// The result is read once, so a later change of the row does not change it.
+$db->execute("delete from nvs_dead_jobs where queue = 'dead'", []);
+echo "kept: ", $buried->state() == Queue::State::Dead ? "Dead" : "other", "\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+fresh: Pending 0/4
+error: none
+failed: null
+later: Pending 1/4
+next run at least the wait away: yes
+class: Core\Mail\SendError
+message: the server replied `451 4.7.1 try again later`.
+started: 2025-12-31T23:50:00Z
+retry after: 300
+dead: Dead 2/4
+next: null
+failed at: 2026-01-01T00:00:00Z
+class: Core\Queue\GiveUp
+message: the account is gone
+retry after: none
+kept: Dead

@@ -9,7 +9,7 @@
 // a program writes and `0` is never something it has to know.
 var $receipt = Core\Queue::push("jobs/send-receipt.nvs");
 
-int $wrong = Core\Queue::status($receipt);
+int $wrong = Core\Queue::status($receipt)->state();
 --EXPECT--
 
 --EXPECTF-ERROR--

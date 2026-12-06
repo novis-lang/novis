@@ -48,7 +48,7 @@ $db->execute('insert into exports (job, user_id) values (?, ?)', [$text, 7]);
 
 // In a later request, user 7 sends the string back. The job is found, and this prints `Pending`.
 ?Id $mine = Exports::find($db, $text, 7);
-echo $mine != null && Queue::status($mine) == Queue::State::Pending ? 'Pending' : 'not found', "\n";
+echo $mine != null && Queue::status($mine)->state() == Queue::State::Pending ? 'Pending' : 'not found', "\n";
 
 // User 8 sends the same string. The program saved it for user 7, so this prints `not found`.
 ?Id $other = Exports::find($db, $text, 8);

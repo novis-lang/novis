@@ -1204,6 +1204,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 ## Splitting a file
 
 ## Writing Novis
+- **A `Core` getter returns `crate::instance::read_slot`, never `crate::instance::slot`.** `slot`
+  borrows, so a getter that returns it hands Novis a value with no reference of its own. A `uint`
+  slot hides this. In `mail-try-later` stage 4, the second `lastError()` call on one
+  `Core\Queue\JobStatus` ended the process with heap corruption (`-1073740940`). See
+  `crates/nvs-stdlib/src/instance.rs` `read_slot`.
 - **A `Core` reader that returns `CoreTy::Blob(Qual::…)` compiles to plain `bytes`, even with
   `TextOrigin::Source`.** `Blob` and `Text` are parameter types, and `has_plain_text` reads only
   `Str` and `Bytes`. In `mail-receive` stage 1, `Core\Mail\Attachment::bytes()` was untainted this

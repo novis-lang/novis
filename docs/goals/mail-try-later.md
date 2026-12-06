@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/host.rs, crates/nvs-stdlib/tests/queue.rs]
   - id: 4
     title: "Core\\Queue::status shows the next run and the last error"
-    status: open
+    status: done
     context: [docs/examples/core/Queue/status/]
   - id: 5
     title: "Core\\Test::answerMail makes the next send fail in a test"
@@ -291,6 +291,16 @@ The user's calls (2026-12-03), not to be reopened:
   `nvs_stdlib::queue::dead_errors` keeps its four arguments for its many callers, and
   `attempt_errors` is the same with the hint. The worker's choice is the pure `next_after`.
 
+- **Settled in stage 4.** `Core\Queue::status` returns a non-null `Core\Queue\JobStatus`. Today's
+  answer for a deleted or forged id is a `RuntimeError`, not `null`, so it stays an error, and a
+  `?` return would make every caller test for a `null` that never comes. `attempts()` and
+  `maxAttempts()` are `uint`, like `Core\Queue\Stats`' counts. `AttemptError::startedAt()` is a
+  non-null `Instant`. An `errors` document `status` cannot read (not an array, or a last entry
+  without `at`, `class` or `message`) gives `lastError()` `null` and no error, because the state is
+  the part a caller always needs. `errorClass()` is a clean `string`, `message()` is `tainted`. The
+  queue's `Counted` reader (`crates/nvs-stdlib/src/queue.rs`) now keeps text columns beside the
+  integers, empty for every statement but `status`.
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -365,18 +375,18 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 ### 4. Core\Queue::status shows the next run and the last error
 
-- [ ] `Core\Queue\JobStatus` and `Core\Queue\AttemptError` as `Core` classes, next to `Core\Queue\Stats`
+- [x] `Core\Queue\JobStatus` and `Core\Queue\AttemptError` as `Core` classes, next to `Core\Queue\Stats`
   in `crates/nvs-stdlib/src/queue.rs`.
-- [ ] `STATUS_POSTGRES`, `STATUS_MYSQL`, `STATUS_SQLITE` and `STATUS_SQLSERVER`
+- [x] `STATUS_POSTGRES`, `STATUS_MYSQL`, `STATUS_SQLITE` and `STATUS_SQLSERVER`
   (`crates/nvs-stdlib/src/queue.rs:2011`) select `attempts`, `max_attempts`, `run_at`, `failed_at` and
   `errors` beside the state, still in one statement over both tables.
-- [ ] `nvs_core_queue_status` (`crates/nvs-stdlib/src/queue.rs:5321`) builds the `JobStatus`, with the
+- [x] `nvs_core_queue_status` (`crates/nvs-stdlib/src/queue.rs:5321`) builds the `JobStatus`, with the
   last `errors` entry as `AttemptError` and its message `tainted`. The method entry (`:2370`) and its
   card `STATUS_DOC` (`:2609`) say the new return type.
-- [ ] Every caller of `status` in the tree compiles against the new type: the examples under
+- [x] Every caller of `status` in the tree compiles against the new type: the examples under
   `docs/examples/core/Queue/status/`, the conformance cases that call it, and the website snippets.
   An `Explore` subagent lists them first.
-- [ ] The conformance case `tests/conformance/core/queue-status-shows-the-next-run-and-the-last-error.nvst:1`:
+- [x] The conformance case `tests/conformance/core/queue-status-shows-the-next-run-and-the-last-error.nvst:1`:
   a job that threw `TryLater` shows `Pending`, one attempt, a `nextRunAt` at least the wait away, and the
   error. A dead job shows `failedAt` and its last error.
 
@@ -471,39 +481,37 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 3: `Core\Queue\TryLater` (own `retryAfter`, slot
-`TRY_LATER_RETRY_AFTER_SLOT` in `nvs-hir` and `nvs-runtime`) and `Core\Queue\GiveUp` are in
-`crates/nvs-hir/src/errors.rs`'s `TREE`. `crates/nvs-types/src/error_lib.rs`'s `constructor` gives
-`TryLater` an `after` option, and `crates/nvs-ir/src/lower/exception.rs`'s new
-`ExtraInit::CheckedOption` calls `nvs_stdlib::queue::TRY_LATER_AFTER_SYMBOL` (row-less, in
-`crates/nvs-stdlib/src/lib.rs`'s symbol list). `nvs_runtime::host::Retry` and `Failure::retry` are
-filled by `Thrown::retry` (`crates/nvs-runtime/src/throwable.rs`) in `nvs-host`'s isolate finish.
-The worker's `next_after` (`crates/nvs-cli/src/worker.rs`) picks the dead-letter or the wait, with
-`nvs_stdlib::queue::retry_after_hint`, and `attempt_errors` records the hint. The `retry-hint` check
-is green (seven in `nvs-stdlib`, five in the `nvs` binary, end to end over SQLite). Its `run` now
-adds `--bin nvs`, because `worker.rs` is in the binary and `--lib` never ran it. The
-`queue-try-later` case passes. Build and clippy are green.
-The sweep's six reds are nightly 47514315830, already fixed on HEAD (see the backlog).
+Stages 1 to 4 are done. Stage 4: `Core\Queue\JobStatus` and `Core\Queue\AttemptError` are `Core`
+classes beside `Core\Queue\Stats` (`crates/nvs-stdlib/src/queue.rs`, grep `JOB_STATUS:`), listed in
+`crates/nvs-stdlib/src/classes.rs` and `instance.rs`'s `SLOT_TYPES`. The four `STATUS_*`
+statements read six columns (`STATUS_COLUMNS`), and `nvs_core_queue_status` builds the record,
+with `last_attempt_error` reading the last `errors` entry. Every caller of `status` now reads
+`->state()`: the examples, `docs/reference/core/Queue-Id.md`, the bench, the hostile files, the
+conformance cases and `crates/nvs-cli/tests/check_command.rs`. The new case
+`queue-status-shows-the-next-run-and-the-last-error.nvst` passes, and the whole conformance suite is
+green. The rule `attempts-are-finite-and-a-dead-letter-is-kept` now writes `{after: …}`, says only
+the three `Core` classes give a hint, and names `status`. Build and clippy are green.
 
 ### Next
 
-Stage 4: `Core\Queue::status` returns `Core\Queue\JobStatus`. Start at `nvs_core_queue_status`
-(`crates/nvs-stdlib/src/queue.rs`, grep `fn nvs_core_queue_status`) and the `STATUS_*` statements
-(grep `STATUS_POSTGRES`). `AttemptError::retryAfter` reads the entry's `retryAfter` that
-`attempt_errors` now writes. Also still owed from stage 3, small:
-- `docs/rules/concurrency/attempts-are-finite-and-a-dead-letter-is-kept.md` writes `after:` without
-  the bag's braces and says "any thrown object with a `retryAfter`". Rewrite both to the stage 3
-  decision: `{after: …}`, and only the three `Core` classes give a hint.
-- The rule's "the uncaught message says they change the retry only in a queued job" is not built.
-  Do it where an uncaught throw is reported outside a job, or record a narrower decision.
+Stage 5: `Core\Test::answerMail`. Start at `answerHttp` in `crates/nvs-stdlib/src/test.rs` (grep
+`answerHttp`), the store in `crates/nvs-runtime/src/test_records.rs`, and the capture branch in
+`crates/nvs-stdlib/src/mail/mod.rs` (grep `sentMail` or the capture). Stage 2's builder is
+`crates/nvs-stdlib/src/mail/send_error.rs`.
+
+Still owed from stage 3: the rule's "the uncaught message says they change the retry only in a
+queued job" is not built. It is a user call, so build it where an uncaught throw is reported
+outside a job (stage 9 at the latest).
 
 Tests expected to go red at the gate: the lowering test that lists every synthesized constructor
-(`crates/nvs-ir/src/lower/tests.rs:4767`, updated for `TryLater` and `GiveUp`), the stdlib
-symbol-count test in `crates/nvs-stdlib/src/lib.rs` (`+ 1` added), `throwing.rs`'s slot agreement
-test, and `errors.rs`'s renamed constructor-roster test, all updated here. Also any mail test that matched an `IOError`
-class or the old wording "the endpoint refused {what} — {line}" (now "the server refused {what}
-and replied `{line}`."), and `bun nv site --check changes` for `Core\Mail::send`'s card and the new
-`Core\Mail\SendError::Kind` (stage 9 pays both).
+(`crates/nvs-ir/src/lower/tests.rs:4767`), the stdlib symbol-count test in
+`crates/nvs-stdlib/src/lib.rs`, `throwing.rs`'s slot agreement test and `errors.rs`'s
+constructor-roster test, all updated in stage 3. Any mail test that matched an `IOError` class or
+the old wording "the endpoint refused {what} — {line}". From stage 4: any roster test that counts
+`Core` classes or method rows (two classes and ten methods added), the reference-card and
+proofs checks for `JobStatus` and `AttemptError` (stage 9 pays them), `bun nv site --check changes`
+for `Core\Queue::status`'s card, and `crates/nvs-stdlib/tests/queue.rs`'s PostgreSQL, MySQL and
+SQL Server runs of the six-column `status` statements, which no local run reached (SQLite did).
 
 ### Backlog
 

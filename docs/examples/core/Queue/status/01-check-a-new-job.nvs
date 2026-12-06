@@ -28,4 +28,4 @@ var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['
 
 // `Queue::status` returns a `Core\Queue::State` case. No worker has started
 // the job yet, so the state is `Queue::State::Pending` and this prints `waiting`.
-echo Queue::status($job) == Queue::State::Pending ? 'waiting' : 'not waiting', "\n";
+echo Queue::status($job)->state() == Queue::State::Pending ? 'waiting' : 'not waiting', "\n";

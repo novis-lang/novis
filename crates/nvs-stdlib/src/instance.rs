@@ -799,6 +799,26 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
             CoreTy::Uint,
         ]),
     ),
+    (
+        &crate::queue::JOB_STATUS,
+        Slots::Typed(&[
+            CoreTy::Enum(crate::queue::STATE_NAME),
+            CoreTy::Uint,
+            CoreTy::Uint,
+            CoreTy::Nullable(&CoreTy::Instance(crate::time::INSTANT_NAME)),
+            CoreTy::Nullable(&CoreTy::Instance(crate::time::INSTANT_NAME)),
+            CoreTy::Nullable(&CoreTy::Instance(crate::queue::ATTEMPT_ERROR_NAME)),
+        ]),
+    ),
+    (
+        &crate::queue::ATTEMPT_ERROR,
+        Slots::Typed(&[
+            CoreTy::Str,
+            CoreTy::Str,
+            CoreTy::Instance(crate::time::INSTANT_NAME),
+            CoreTy::Nullable(&CoreTy::Instance(crate::time::DURATION_NAME)),
+        ]),
+    ),
 ];
 
 /// `ty` as a slot's stated type in run-time terms: its one tag, the classes an

@@ -36,4 +36,4 @@ echo $text == $job->toString() ? 'same' : 'different', "\n";
 
 // `Id::parse` reads the string back to the same job. This prints `Pending`.
 var $again = Id::parse($text);
-echo Queue::status($again) == Queue::State::Pending ? 'Pending' : 'not found', "\n";
+echo Queue::status($again)->state() == Queue::State::Pending ? 'Pending' : 'not found', "\n";

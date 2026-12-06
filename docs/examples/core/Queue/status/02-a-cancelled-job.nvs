@@ -34,7 +34,7 @@ class Reminder
     // Returns the name of the state, so the program can print it.
     public static function state(Id $job): string
     {
-        return match (Queue::status($job)) {
+        return match (Queue::status($job)->state()) {
             Queue::State::Pending => 'Pending',
             Queue::State::Claimed => 'Claimed',
             Queue::State::Succeeded => 'Succeeded',

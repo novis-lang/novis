@@ -64,13 +64,13 @@ echo "converted ", ($pushed as string) == $text ? "same" : "different", "\n";
 // `tryParse` gives the same one.
 Id $back = Core\Queue\Id::parse($text);
 echo "string ", $back->toString() == $text ? "same" : "different", "\n";
-echo "status ", Queue::status($back) == Queue::State::Pending ? "pending" : "not pending", "\n";
+echo "status ", Queue::status($back)->state() == Queue::State::Pending ? "pending" : "not pending", "\n";
 ?Id $tried = Core\Queue\Id::tryParse($text);
 echo "tried ", $tried?->toString() == $text ? "same" : "different", "\n";
 
 // Cancelling through the parsed Id cancels the job the first Id names.
 echo "cancelled ", Queue::cancel($back) ? "yes" : "no", "\n";
-echo "first ", Queue::status($pushed) == Queue::State::Cancelled ? "cancelled" : "not cancelled", "\n";
+echo "first ", Queue::status($pushed)->state() == Queue::State::Cancelled ? "cancelled" : "not cancelled", "\n";
 --FILE nvs.toml--
 [capabilities.db]
 connect = ["jobs"]

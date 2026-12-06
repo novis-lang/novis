@@ -10,7 +10,7 @@ Cancelling changes a job's state rather than removing its row, so the receipt st
 var $receipt = Core\Queue::push("jobs/send-receipt.nvs");
 
 bool $won = Core\Queue::cancel($receipt);
-Core\Queue::State $after = Core\Queue::status($receipt);
+Core\Queue::State $after = Core\Queue::status($receipt)->state();
 $after = Core\Queue::State::Cancelled;
 
 // And it is a state like the other four, not a second kind of answer sitting

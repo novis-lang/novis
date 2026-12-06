@@ -47,4 +47,4 @@ try {
 }
 
 // The job itself is not changed. This prints `waiting: yes`.
-echo 'waiting: ', Queue::status($pushed) == Queue::State::Pending ? 'yes' : 'no', "\n";
+echo 'waiting: ', Queue::status($pushed)->state() == Queue::State::Pending ? 'yes' : 'no', "\n";

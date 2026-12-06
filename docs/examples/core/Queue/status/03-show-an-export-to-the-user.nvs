@@ -30,7 +30,7 @@ class ExportPage
     // Each arm returns the text the user sees.
     public static function message(Id $export): string
     {
-        return match (Queue::status($export)) {
+        return match (Queue::status($export)->state()) {
             Queue::State::Pending => 'Your export is waiting to start.',
             Queue::State::Claimed => 'Your export is being built.',
             Queue::State::Succeeded => 'Your export is ready to download.',

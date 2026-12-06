@@ -18,11 +18,14 @@ An attempt ceiling of zero is refused at the call rather than accepted: it asks 
 by the enqueue that created it, and attempts are finite, not optional.
 
 **An error can carry a retry hint, and the queue reads it.** The hint belongs to the error, not to
-mail: any thrown object with a `retryAfter` gives one, as `Core\Mail\SendError` does
-(`rule:core-classes/mail-send-error`), and a job's own failure throws `Core\Queue\TryLater` or
-`Core\Queue\GiveUp`, both `RuntimeError`s and sealed like every `Core` class:
-`throw new Core\Queue\TryLater('the shop API is busy', after: Core\Time\Duration::minutes(10))` and
-`throw new Core\Queue\GiveUp('the account is gone')`. `after` is between one second and one day, and a
+mail. Three `Core` classes give one: `Core\Mail\SendError` (`rule:core-classes/mail-send-error`),
+and the two a job's own failure throws, `Core\Queue\TryLater` and `Core\Queue\GiveUp`, both
+`RuntimeError`s and sealed like every `Core` class:
+`throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)})` and
+`throw new Core\Queue\GiveUp('the account is gone')`. They are sealed, so the class name is the
+whole test. A program's own class with a `retryAfter` gives no hint, because reading a property by
+name on an arbitrary layout costs a lookup on every failed job. `after` is optional, and without it
+the job keeps the ladder below. It is between one second and one day, and a
 value outside throws a `RuntimeError` where the error is built, because an unbounded wait is the
 unbounded retry under another name. Thrown outside a queued job, both are ordinary errors, and the
 uncaught message says they change the retry only in a queued job. The hint crosses the isolate as
@@ -39,6 +42,8 @@ and its `retryAfter` and sends `After(ms)` or `GiveUp`, and a `SendError` of kin
 
 Each `errors` entry records the hint beside the class and the message: `retryAfter` in milliseconds,
 or `giveUp: true`, so a reader of a dead job sees why it waited or why it stopped.
+`Core\Queue::status` returns the last entry as a `Core\Queue\AttemptError` beside the job's state, its
+attempts and its next run, all read by one statement over both tables.
 
 **Memory:** a failing job's row grows by one capped entry per failed attempt, at most attempts × (the
 message cap plus the start time, the class and the hint field), and the dead-letter row carries the

@@ -42,7 +42,7 @@ class Exports
         foreach ($rows as Core\Db\Row $row) {
             // The row exists, so this user started the job. Only now does the code read the Id.
             Id $id = Id::parse($job);
-            return Queue::status($id) == Queue::State::Pending ? 'pending' : 'not pending';
+            return Queue::status($id)->state() == Queue::State::Pending ? 'pending' : 'not pending';
         }
         return 'not found';
     }
