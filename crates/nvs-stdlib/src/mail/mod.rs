@@ -145,8 +145,8 @@ use nvs_config::mail::{Auth, Tls};
 use nvs_host::tls::CallPolicy;
 use nvs_runtime::spool::Outcome;
 use nvs_runtime::{Ctx, Fault, Tag, TraceKind, Value};
-use send_error::{Kind, SendError};
 use nvs_syntax::duration;
+use send_error::{Kind, SendError};
 
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,

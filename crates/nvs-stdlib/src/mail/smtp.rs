@@ -356,8 +356,11 @@ impl Session {
         let (code, reply) = self.reply(what, member)?;
         if code != want {
             let line = reply.last().map_or("", String::as_str);
-            return Err(SendError::of_reply(code, line, self.after_dot)
-                .fault(&format!("{member}: the server refused {what} and replied `{line}`.")));
+            return Err(
+                SendError::of_reply(code, line, self.after_dot).fault(&format!(
+                    "{member}: the server refused {what} and replied `{line}`."
+                )),
+            );
         }
         Ok(reply)
     }
@@ -1326,7 +1329,13 @@ pub(crate) mod tests {
         /// One send to `recipients` through a fake server set up as `fake`, which must fail.
         fn failed(fake: Fake, recipients: &[String]) -> Fault {
             let (address, server) = serve(fake);
-            let sent = send_to(address, &block(Tls::None), "noreply@example.com", recipients, MESSAGE);
+            let sent = send_to(
+                address,
+                &block(Tls::None),
+                "noreply@example.com",
+                recipients,
+                MESSAGE,
+            );
             let Err(fault) = sent else {
                 panic!("the send was accepted");
             };
@@ -1380,7 +1389,13 @@ pub(crate) mod tests {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
             let address = listener.local_addr().expect("its address");
             drop(listener);
-            let sent = send_to(address, &block(Tls::None), "noreply@example.com", &ada(), MESSAGE);
+            let sent = send_to(
+                address,
+                &block(Tls::None),
+                "noreply@example.com",
+                &ada(),
+                MESSAGE,
+            );
             let Err(fault) = sent else {
                 panic!("a closed port accepted the mail");
             };
@@ -1407,7 +1422,11 @@ pub(crate) mod tests {
             assert_eq!(error.retry_after, None);
             assert_eq!(error.code, 550);
             assert_eq!(error.status.as_deref(), Some("5.7.1"));
-            assert!(error.message.contains("Nothing was sent."), "{}", error.message);
+            assert!(
+                error.message.contains("Nothing was sent."),
+                "{}",
+                error.message
+            );
             assert!(!error.message.contains("queued"), "{}", error.message);
         }
 

@@ -109,7 +109,8 @@ pub(super) fn enhanced_status(line: &str) -> Option<&str> {
     let class = parts.next()?;
     let subject = parts.next()?;
     let detail = parts.next()?;
-    let digits = |part: &str| (1..=3).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
+    let digits =
+        |part: &str| (1..=3).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
     let valid = matches!(class, "2" | "4" | "5")
         && digits(subject)
         && digits(detail)
@@ -203,7 +204,10 @@ impl<'a> SendError<'a> {
         for address in self.rejected {
             rejected.append(Value::text(address));
         }
-        slots.push((nvs_runtime::SEND_ERROR_REJECTED_SLOT, Value::array(rejected)));
+        slots.push((
+            nvs_runtime::SEND_ERROR_REJECTED_SLOT,
+            Value::array(rejected),
+        ));
         Fault::thrown_with_slots(ThrownClass::MailSendError, message, slots)
     }
 }
@@ -229,7 +233,9 @@ pub(super) mod tests {
             panic!("not a `Core\\Mail\\SendError`: {fault:?}");
         };
         let at = |slot: usize| slots.iter().find(|(at, _)| *at == slot).map(|(_, v)| *v);
-        let kind_bits = at(nvs_runtime::SEND_ERROR_KIND_SLOT).expect("a kind").bits();
+        let kind_bits = at(nvs_runtime::SEND_ERROR_KIND_SLOT)
+            .expect("a kind")
+            .bits();
         let kind = [Kind::TryLater, Kind::Rejected, Kind::Unknown]
             .into_iter()
             .find(|kind| Value::enum_int(*kind as i64).bits() == kind_bits)
