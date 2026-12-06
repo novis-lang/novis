@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-ir/src/forms.rs, docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md, tests/conformance/forms/calls/]
   - id: 5
     title: the feature proofs, the help and the website
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Arr/contains/, docs/examples/core/Arr/keyOf/, benches/members/core/Arr/, website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
@@ -237,16 +237,16 @@ The session's calls, each with its fallback:
 
 ### 5. the feature proofs, the help and the website
 
-- [ ] The reference cards of `contains` (`crates/nvs-stdlib/src/arr.rs:1124`) and `keyOf` (`:1144`) state
+- [x] The reference cards of `contains` (`crates/nvs-stdlib/src/arr.rs:1124`) and `keyOf` (`:1144`) state
   the rule in plain words: the first search reads the entries, and later searches of the same unchanged
   array find the value in one step.
-- [ ] `docs/examples/core/Arr/contains/about.md:1` and `docs/examples/core/Arr/keyOf/about.md:1` are
+- [x] `docs/examples/core/Arr/contains/about.md:1` and `docs/examples/core/Arr/keyOf/about.md:1` are
   rewritten to say so. `benches/members/core/Arr/contains.scale.nvs:1` gets the growth it now has.
-- [ ] An `Explore` subagent lists every website page and `about.md` that tells a reader to build a keyed
+- [x] An `Explore` subagent lists every website page and `about.md` that tells a reader to build a keyed
   array for lookups, or that calls `contains` again and again on one list. Each is reread.
-- [ ] `website/src/data/changes.json` entries: changed `Core\Arr::contains`, changed `Core\Arr::keyOf`,
+- [x] `website/src/data/changes.json` entries: changed `Core\Arr::contains`, changed `Core\Arr::keyOf`,
   and changed class constants. `bun nv site --check stale changes review` green.
-- [ ] `bun nv proofs --owed --goal contains-index` names nothing.
+- [x] `bun nv proofs --owed --goal contains-index` names nothing.
 
 ### 6. the goal is verified once, and every failure is fixed
 
@@ -257,40 +257,38 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1 to 4 are done. The value index is `crates/nvs-runtime/src/array/value_index.rs`, the
+Stages 1 to 5 are done. The value index is `crates/nvs-runtime/src/array/value_index.rs`, the
 per-core constant arrays are `crates/nvs-runtime/src/array/constants.rs`, read through
-`InstKind::ConstArray`, and `rule:types/a-searched-array-keeps-a-value-index` is `shipped`.
+`InstKind::ConstArray`, and the two cheaper-form rows are in `ROWS` (`crates/nvs-ir/src/forms.rs`).
 
-Stage 4 added the rows `contains-of-keys` and `contains-of-values` to `ROWS`
-(`crates/nvs-ir/src/forms.rs`). `forms::contains_over_keys_or_values` matches them, and
-`crates/nvs-ir/src/lower/expr.rs` applies them just before `over_keys_or_values`. The fast call's
-argument list is a clone of the two written arguments `m` and the needle. The `keys` row holds where
-the `keys` call returns `array<string>`. An `int` needle against string keys does not compile, so
-the case where the row does not hold is `contains-of-keys-enum-keys.nvst`, an `array<E, T>`. The
-rule's table row and the standing decision say so. `every_form_row_has_its_cases` and
-`a_contains_of_keys_or_values_reads_the_array_itself` pass. The check `forms` named a folder that
-`bun nv suite` does not take, so it now names the three cases under `tests/conformance/`. It is
-green. A `chore` commit also formatted `constants.rs` and `nvs-runtime/src/lib.rs`, which stage 3
-left unformatted.
+Stage 5 rewrote the `contains` and `keyOf` cards (`crates/nvs-stdlib/src/arr.rs:1124`, `:1144`)
+and about pages, and the constants about page and `syntax/basics/constants.mdx`. The flip and
+mapKeys examples no longer say a key test beats a search. Both `contains` and `keyOf` benches
+declare `complexity constant`, and their `.scale.nvs` siblings run 384 rounds through the per-op
+ramp (`// bench: rounds`). `changes.json` has `faster` entries for `contains` and `keyOf`: their
+behaviour hash did not move, and `site --check changes` takes an unmoved feature only in a
+`faster` entry. It also has `changed` for class constants and a `fixed` entry for the nested
+`inout` foreach of 3bbfda272c, which `changes` named. Every changed text had the newcomer review
+and is stamped. All 66 perf records are current, and `bun nv proofs --gate --goal contains-index`
+is green.
 
 ### Next
 
-Stage 5: the cards, `about.md` pages, the `contains.scale.nvs` growth, `changes.json` and the
-perf proofs. `bun nv proofs --owed --goal contains-index` lists 66 features, most of them `Core\Arr`
-perf records the reached `arr.rs` moved.
+Stage 6: this goal is not the chain's full gate unless the pack says so. Close it with
+`cargo build`, `cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the
+`value_index` unit tests, the four conformance cases the checks name) and
+`bun nv close --goal contains-index`, then delete the goal file once its decisions are in the
+rule fragments.
 
-Tests expected to go red: the bench guard of `benches/members/core/Arr/contains.scale.nvs`, whose
-growth stage 5 rewrites, and the perf record of `lang:classes/constants-and-class`, whose bench now
-measures a different operation.
+Tests expected to go red: none known. A goal-wide `--record-perf` failed `Core\Arr::flip` as
+growing under load. Alone it recorded flat.
 
 ### Backlog
 
-- The swept nightly CI reds (run 47514315830, swept again this session) tested 9967a08c26, which is
-  359 commits old. All six are fixed on HEAD:
-  wasmtime 50.0.4 (4dd94ddd91), the Pdf `fromHtml` attack's bound (8df7841423), and the three LSP
-  tests pass. The last push run (47588567711, d5a5f4ef98) is red on three things that HEAD has not
-  fixed, for the next full gate: `zero_growth` tests at `crates/nvs-cli/tests/zero_growth.rs:371`
-  (deltas of ±24 and ±1179 to 1203 bytes that flip sign), `cold_memory`'s
+- The last push run (47588567711, d5a5f4ef98) is red on three things that HEAD has not fixed, for
+  the next full gate: `zero_growth` tests at `crates/nvs-cli/tests/zero_growth.rs:371` (deltas of
+  ±24 and ±1179 to 1203 bytes that flip sign), `cold_memory`'s
   `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (`:1061`) and
   `the_first_connection_and_job_leave_nothing_at_the_long_idle` (`:1101`, macOS), and an ASAN leak
-  of 56 bytes in the `nvs-runtime` unit tests. Its Miri reds are fixed by 192f0c62ee.
+  of 56 bytes in the `nvs-runtime` unit tests. The nightly run 47514315830 the sweep names tested
+  9967a08c26, and its six reds are fixed on HEAD.
