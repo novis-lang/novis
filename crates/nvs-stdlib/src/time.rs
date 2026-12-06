@@ -7068,6 +7068,12 @@ mod tests {
     use super::*;
     use nvs_runtime::iso::parse_offset;
 
+    #[test]
+    fn the_runtime_reads_a_duration_at_its_nanos_slot() {
+        // `nvs_runtime::throwable` reads a retry hint's length at this slot.
+        assert_eq!(NANOS_SLOT, nvs_runtime::throwable::DURATION_NANOS_SLOT);
+    }
+
     /// Calls a `toIso` member on `value`, which this frame built, and returns
     /// the text. It releases both.
     fn to_iso_called(member: nvs_runtime::Helper, value: Value) -> String {

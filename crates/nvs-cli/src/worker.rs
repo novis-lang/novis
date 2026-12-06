@@ -1700,6 +1700,7 @@ fn refusal(message: String) -> nvs_host::Failure {
         limit: None,
         location: String::new(),
         stack: None,
+        retry: None,
     }
 }
 
@@ -1713,11 +1714,12 @@ fn refusal(message: String) -> nvs_host::Failure {
 /// that bound a fresh array would keep the count and lose the history, and the job would reach
 /// `nvs_dead_jobs` carrying its last failure alone.
 fn errors_after(job: &Job, held_at: i64, failure: &nvs_host::Failure) -> String {
-    nvs_stdlib::queue::dead_errors(
+    nvs_stdlib::queue::attempt_errors(
         job.errors.as_deref(),
         held_at,
         &failure.class,
         &failure.message,
+        failure.retry,
     )
 }
 
@@ -1728,11 +1730,49 @@ fn exhausted(job: &Job) -> bool {
     job.attempts >= job.max_attempts
 }
 
+/// What a failed attempt does to its job: move it to the dead-letter table, or make it due again
+/// at an instant in epoch milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    /// The dead-letter move.
+    DeadLetter,
+    /// The retry, due at this instant.
+    RetryAt(i64),
+}
+
+/// [`report`]'s choice for a failed attempt, as a pure function of the job, the failure and the
+/// instant the attempt ended
+/// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+///
+/// A give-up moves the job at once, whatever attempts are left. Otherwise a job with no attempt
+/// left moves too. A hint of `After` waits by [`nvs_stdlib::queue::retry_after_hint`], and an error
+/// with no hint keeps the ladder of [`nvs_stdlib::queue::retry_at`].
+fn next_after(job: &Job, failure: &nvs_host::Failure, now: i64) -> Next {
+    match failure.retry {
+        Some(nvs_host::Retry::GiveUp) => Next::DeadLetter,
+        _ if exhausted(job) => Next::DeadLetter,
+        Some(nvs_host::Retry::After(millis)) => Next::RetryAt(nvs_stdlib::queue::retry_after_hint(
+            now,
+            job.attempts,
+            job.backoff_ms,
+            millis,
+            job.id,
+        )),
+        None => Next::RetryAt(nvs_stdlib::queue::retry_at(
+            now,
+            job.attempts,
+            job.backoff_ms,
+            job.id,
+        )),
+    }
+}
+
 /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s write-back: the row the claim took, told what the attempt did.
 ///
 /// **A branch per outcome, and one lease.** An attempt that returned is `Succeeded`; one that
-/// failed with attempts still to come is armed for the next on the retry ladder; one that failed on the
-/// job's last attempt is moved into `nvs_dead_jobs` carrying what it threw. Each is one statement
+/// failed with attempts still to come is armed for the next, after the wait [`next_after`] gives;
+/// one that failed on the job's last attempt, or with an error that gave up, is moved into
+/// `nvs_dead_jobs` carrying what it threw. Each is one statement
 /// out of [`nvs_stdlib::queue`] — the move a pair inside one transaction where the dialect has no
 /// data-modifying CTE to say it in one — and that module owns each of them and every column they
 /// name.
@@ -1781,12 +1821,13 @@ fn report(
             ),
         };
     };
-    if exhausted(job) {
-        // The ladder's floor: the attempt was the job's last, so the row moves rather than being armed
-        // again — one statement, keyed on the same lease, which is where "never deleted by the
-        // runtime" is actually kept. `>=` and not `==` because `[queue] max_attempts` is
-        // configuration an operator can lower under a job that has already used more than the new
-        // bound, and such a row is exhausted rather than owed an attempt it can no longer have.
+    // The retry's `run_at` is measured from a fresh instant, for the reason this function's doc
+    // gives.
+    let next = next_after(job, failure, nvs_stdlib::queue::now_millis());
+    let Next::RetryAt(due_at) = next else {
+        // The attempt was the job's last, or its error said to give up, so the row moves rather
+        // than being armed again: one statement, keyed on the same lease, which is where "never
+        // deleted by the runtime" is actually kept.
         let errors = errors_after(job, held_at, failure);
         // The instant the attempt *ended*, read here rather than taken from the claim, for the
         // reason the retry's own `run_at` is: the attempt has just spent however long it spent.
@@ -1817,13 +1858,7 @@ fn report(
                 sqlite_dead_letter_in_two(sqlite, job.id, held_at, failed_at, &errors)
             }
         };
-    }
-    let due_at = nvs_stdlib::queue::retry_at(
-        nvs_stdlib::queue::now_millis(),
-        job.attempts,
-        job.backoff_ms,
-        job.id,
-    );
+    };
     let due = millis(due_at);
     // The array this attempt leaves on the row, which is what makes the dead-letter row that
     // eventually carries it carry every attempt: the write-back that arms a job again is the only
@@ -2471,6 +2506,7 @@ mod tests {
                     limit: None,
                     location: String::new(),
                     stack: None,
+                    retry: None,
                 },
             ));
         }
@@ -3632,5 +3668,219 @@ mod tests {
             "a job enqueued without a ring was claimed on turn {claimed_on:?}, where the turn \
              after one idle wait is the one that finds it"
         );
+    }
+
+    /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s retry hint: what a job's
+    /// error says about its retry, read by a real worker over a SQLite queue.
+    mod retry_hint {
+        use super::*;
+
+        /// A job built for [`super::super::next_after`], on its `attempts`th attempt of three.
+        fn job(attempts: i64) -> super::super::Job {
+            super::super::Job {
+                id: 11,
+                script: "queue/job.nvs".to_string(),
+                args: None,
+                attempts,
+                max_attempts: 3,
+                backoff_ms: 250,
+                errors: None,
+                grants: None,
+                limits: None,
+            }
+        }
+
+        /// A failure carrying `retry`.
+        fn failure(retry: Option<nvs_host::Retry>) -> nvs_host::Failure {
+            nvs_host::Failure {
+                class: "RuntimeError".to_string(),
+                message: "busy".to_string(),
+                limit: None,
+                location: String::new(),
+                stack: None,
+                retry,
+            }
+        }
+
+        /// `script` pushed to a fresh SQLite queue and run by one served worker until its first
+        /// attempt is written back, and what [`Attempted`] holds read back.
+        fn first_attempt(case: &str, script: &str) -> Attempted {
+            let (block, dir) = a_queue_file(case);
+            let seeded = converged(&block);
+            let pushed_at = nvs_stdlib::queue::now_millis();
+            let id = pushed(&seeded, &from_root(script));
+
+            let drain = nvs_server::Draining::detached();
+            let workers = super::super::Workers::draining(drain.clone());
+            let mut sched = nvs_host::Scheduler::new();
+            let current = Arc::new(nvs_config::Current::new(Arc::new(
+                crate::script::granting_snapshot(),
+            )));
+            super::super::start(&mut sched, &workers, &bounds(1), &block, &current);
+            let watching = opened(&block);
+            sched.spawn(
+                nvs_runtime::Ctx::stdout(),
+                nvs_runtime::TaskRoot::Request,
+                move |_| {
+                    let deadline = Instant::now() + WATCHING_FOR;
+                    while !written_back(&watching, id) && Instant::now() < deadline {
+                        super::super::pause(LOOKING_EVERY);
+                    }
+                    drain.begin();
+                },
+            );
+            let compiler = crate::script::Compiler::default();
+            nvs_runtime::script::scoped(&compiler, || served(&mut sched));
+
+            let live = ran(
+                &seeded,
+                "select run_at, errors from nvs_jobs where id = ?",
+                vec![nvs_db::SqliteValue::Int(id)],
+            );
+            let dead = ran(
+                &seeded,
+                "select attempts, errors from nvs_dead_jobs where id = ?",
+                vec![nvs_db::SqliteValue::Int(id)],
+            );
+            let text = |cell: &nvs_db::SqliteValue| match cell {
+                nvs_db::SqliteValue::Text(text) => text.clone(),
+                other => panic!("`errors` is text and answered {other:?}"),
+            };
+            let attempted = Attempted {
+                pushed_at,
+                live: live.first().map(|row| (int(&row[0]), text(&row[1]))),
+                dead: dead.first().map(|row| (int(&row[0]), text(&row[1]))),
+            };
+            drop(seeded);
+            drop(dir);
+            attempted
+        }
+
+        /// What [`first_attempt`] read back.
+        struct Attempted {
+            /// The instant before the push.
+            pushed_at: i64,
+            /// The `nvs_jobs` row's `run_at` and `errors`, or `None` once the row has moved.
+            live: Option<(i64, String)>,
+            /// The dead-letter row's `attempts` and `errors`, or `None` while it has not moved.
+            dead: Option<(i64, String)>,
+        }
+
+        /// Whether job `id`'s first attempt has been written back: its row carries an `errors`
+        /// array, or it has left `nvs_jobs`.
+        fn written_back(conn: &nvs_db::SqliteConn, id: i64) -> bool {
+            let read = ran(
+                conn,
+                "select errors is not null from nvs_jobs where id = ?",
+                vec![nvs_db::SqliteValue::Int(id)],
+            );
+            read.first().is_none_or(|row| int(&row[0]) == 1)
+        }
+
+        /// The last entry of an `errors` array.
+        fn last_entry(errors: &str) -> serde_json::Value {
+            let parsed: serde_json::Value =
+                serde_json::from_str(errors).expect("`errors` is a JSON document");
+            parsed
+                .as_array()
+                .and_then(|entries| entries.last().cloned())
+                .expect("`errors` has an entry")
+        }
+
+        #[test]
+        fn a_give_up_dead_letters_with_attempts_left() {
+            let attempted = first_attempt(
+                "a-give-up-dead-letters",
+                "crates/nvs-cli/tests/fixtures/queue/give-up.nvs",
+            );
+            assert!(
+                attempted.live.is_none(),
+                "a job that threw `GiveUp` is still in `nvs_jobs`"
+            );
+            let (attempts, errors) = attempted
+                .dead
+                .expect("a job that threw `GiveUp` is in the dead-letter table");
+            assert_eq!(attempts, 1, "the job had two attempts left and used one");
+            let entry = last_entry(&errors);
+            assert_eq!(entry["class"], "Core\\Queue\\GiveUp");
+            assert_eq!(
+                entry["giveUp"], true,
+                "the entry records the give-up: {errors}"
+            );
+
+            assert_eq!(
+                super::super::next_after(&job(1), &failure(Some(nvs_host::Retry::GiveUp)), 0),
+                super::super::Next::DeadLetter
+            );
+        }
+
+        #[test]
+        fn an_unknown_send_dead_letters_at_once() {
+            let attempted = first_attempt(
+                "an-unknown-send-dead-letters",
+                "crates/nvs-cli/tests/fixtures/queue/send-unknown.nvs",
+            );
+            let (attempts, errors) = attempted
+                .dead
+                .expect("a send that may have delivered is not tried again");
+            assert_eq!(attempts, 1);
+            let entry = last_entry(&errors);
+            assert_eq!(entry["class"], "Core\\Mail\\SendError");
+            assert_eq!(entry["giveUp"], true, "{errors}");
+        }
+
+        #[test]
+        fn the_errors_entry_records_the_retry_after() {
+            let attempted = first_attempt(
+                "the-entry-records-the-retry-after",
+                "crates/nvs-cli/tests/fixtures/queue/try-later.nvs",
+            );
+            assert!(
+                attempted.dead.is_none(),
+                "a `TryLater` job was dead-lettered"
+            );
+            let (run_at, errors) = attempted
+                .live
+                .expect("a `TryLater` job waits in `nvs_jobs`");
+            let entry = last_entry(&errors);
+            assert_eq!(entry["class"], "Core\\Queue\\TryLater");
+            assert_eq!(entry["retryAfter"], 600_000, "{errors}");
+            assert!(entry.get("giveUp").is_none(), "{errors}");
+            assert!(
+                run_at >= attempted.pushed_at + 600_000,
+                "the job is due {} ms after it was pushed, under its ten-minute hint",
+                run_at - attempted.pushed_at
+            );
+        }
+
+        #[test]
+        fn a_last_attempt_with_a_hint_still_dead_letters() {
+            assert_eq!(
+                super::super::next_after(
+                    &job(3),
+                    &failure(Some(nvs_host::Retry::After(60_000))),
+                    0
+                ),
+                super::super::Next::DeadLetter
+            );
+        }
+
+        #[test]
+        fn a_failure_with_no_hint_takes_the_ladder() {
+            assert_eq!(
+                super::super::next_after(&job(1), &failure(None), 1_000),
+                super::super::Next::RetryAt(nvs_stdlib::queue::retry_at(1_000, 1, 250, 11))
+            );
+            assert_eq!(
+                super::super::next_after(
+                    &job(1),
+                    &failure(Some(nvs_host::Retry::After(60_000))),
+                    1_000
+                ),
+                super::super::Next::RetryAt(nvs_stdlib::queue::retry_after_hint(
+                    1_000, 1, 250, 60_000, 11
+                ))
+            );
+        }
     }
 }

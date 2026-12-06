@@ -335,6 +335,7 @@ fn crossed_failure(message: &str) -> Crossed {
             limit: None,
             location: String::new(),
             stack: None,
+            retry: None,
         }),
         wall: None,
         coverage: None,

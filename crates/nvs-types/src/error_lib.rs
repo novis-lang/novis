@@ -98,7 +98,7 @@ pub(crate) fn seed(table: &mut SignatureTable, interner: &mut TypeInterner) {
             own_properties(name, interner)
         };
         let methods = if nvs_hir::errors::declares_constructor(name) {
-            constructor(interner)
+            constructor(name, interner)
         } else {
             FxHashMap::default()
         };
@@ -233,6 +233,9 @@ const LDAP_ERROR: &str = r"Core\Ldap\LdapError";
 /// `the_ldap_kind_property_names_a_registered_enum` holds the two together.
 const LDAP_ERROR_KIND: &str = r"Core\Ldap\LdapError::Kind";
 
+/// The class whose constructor takes an `after` option.
+const TRY_LATER: &str = r"Core\Queue\TryLater";
+
 /// The class whose `kind` is [`SEND_ERROR_KIND`].
 const SEND_ERROR: &str = r"Core\Mail\SendError";
 
@@ -313,18 +316,37 @@ fn root_properties(interner: &mut TypeInterner) -> FxHashMap<String, TypeId> {
 ///
 /// `$message` is `tainted string`, as the property it fills is, so a program
 /// can put another error's message in a new one.
-fn constructor(interner: &mut TypeInterner) -> FxHashMap<String, MethodSig> {
+///
+/// `Core\Queue\TryLater` is the one class whose bag has a second option:
+/// `after`, a `?Core\Time\Duration` that fills `retryAfter`
+/// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`). It comes
+/// after `previous`, so `previous` stays the flattened parameter 2 of every
+/// synthesized body.
+fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, MethodSig> {
     let string = interner.tainted_string();
     let void = interner.void();
     let throwable = interner.class(QName::parse(ROOT));
     let null = interner.null();
     let previous = interner.make_union([throwable, null]);
-    let options = interner.options(vec![(
+    let mut bag = vec![(
         "previous".to_owned(),
         previous,
         None,
         nvs_stdlib::registry::ParamText::Plain,
-    )]);
+    )];
+    let mut bag_defaults = vec![("previous".to_owned(), ConstArg::Null)];
+    if name == TRY_LATER {
+        let duration = interner.class(QName::parse(r"Core\Time\Duration"));
+        let after = interner.make_union([duration, null]);
+        bag.push((
+            "after".to_owned(),
+            after,
+            None,
+            nvs_stdlib::registry::ParamText::Plain,
+        ));
+        bag_defaults.push(("after".to_owned(), ConstArg::Null));
+    }
+    let options = interner.options(bag);
     [(
         "constructor".to_owned(),
         MethodSig {
@@ -352,13 +374,7 @@ fn constructor(interner: &mut TypeInterner) -> FxHashMap<String, MethodSig> {
             route_slots: None,
             core_class: None,
             variadic: false,
-            defaults: vec![
-                None,
-                Some(ConstArg::Options(vec![(
-                    "previous".to_owned(),
-                    ConstArg::Null,
-                )])),
-            ],
+            defaults: vec![None, Some(ConstArg::Options(bag_defaults))],
             type_params: Vec::new(),
             type_bounds: Vec::new(),
             return_ty: void,

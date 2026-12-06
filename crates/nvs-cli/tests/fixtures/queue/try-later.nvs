@@ -1,0 +1,3 @@
+<?nvs
+// A queued job that asks to run again in ten minutes.
+throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)});

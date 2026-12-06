@@ -1,0 +1,64 @@
+--TEST--
+`Core\Queue\TryLater` and `Core\Queue\GiveUp` are `RuntimeError`s a program builds with `new`, `TryLater`'s `after` fills its `retryAfter`, and an `after` outside one second to one day throws a `RuntimeError` — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// `after` is optional. Without it, `retryAfter` is `null`.
+try {
+    throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)});
+} catch (Core\Queue\TryLater $later) {
+    echo $later is RuntimeError ? "TryLater\n" : "other\n";
+    echo $later->message, "\n";
+    echo $later->retryAfter?->toSeconds() ?? "none", "\n";
+}
+
+var $plain = new Core\Queue\TryLater('busy');
+echo $plain->retryAfter?->toSeconds() ?? "none", "\n";
+
+// The two ends of the range are allowed.
+echo (new Core\Queue\TryLater('a', {after: Core\Time\Duration::seconds(1)}))->retryAfter?->toSeconds() ?? "none", "\n";
+echo (new Core\Queue\TryLater('b', {after: Core\Time\Duration::days(1)}))->retryAfter?->toSeconds() ?? "none", "\n";
+
+// A wait under one second or over one day throws a `RuntimeError` where the error is built.
+array<Core\Time\Duration> $outside = [
+    Core\Time\Duration::milliseconds(500),
+    Core\Time\Duration::days(2),
+    Core\Time\Duration::seconds(-5),
+];
+foreach ($outside as var $after) {
+    try {
+        var $never = new Core\Queue\TryLater('too far', {after: $after});
+        echo "built\n";
+    } catch (RuntimeError $e) {
+        echo $e is Core\Queue\TryLater ? "TryLater\n" : "RuntimeError\n";
+        echo $e->message, "\n";
+    }
+}
+
+// `GiveUp` has no wait. It keeps a `previous` like every error.
+try {
+    try {
+        throw new RuntimeError('404 from the shop API');
+    } catch (RuntimeError $cause) {
+        throw new Core\Queue\GiveUp('the account is gone', {previous: $cause});
+    }
+} catch (RuntimeError $e) {
+    echo $e is Core\Queue\GiveUp ? "GiveUp\n" : "other\n";
+    echo $e->message, "\n";
+    echo $e->previous?->message ?? "none", "\n";
+}
+--EXPECTF--
+TryLater
+the shop API is busy
+600
+none
+1
+86400
+RuntimeError
+`after` of `Core\Queue\TryLater` must be between 1 second and 1 day. It is %s.
+RuntimeError
+`after` of `Core\Queue\TryLater` must be between 1 second and 1 day. It is %s.
+RuntimeError
+`after` of `Core\Queue\TryLater` must be between 1 second and 1 day. It is %s.
+GiveUp
+the account is gone
+404 from the shop API

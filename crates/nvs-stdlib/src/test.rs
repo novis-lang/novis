@@ -7605,6 +7605,7 @@ mod tests {
             limit: None,
             location: String::new(),
             stack: None,
+            retry: None,
         };
         assert_eq!(
             error_of(

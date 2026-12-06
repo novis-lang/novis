@@ -421,6 +421,25 @@ pub struct Failure {
     /// (`rule:testing/a-recorded-exception-keeps-its-frames-and-never-a-value`). Boxed, so a
     /// failure nobody records carries one null word.
     pub stack: Option<Box<crate::spool::Stack>>,
+    /// The retry hint the thrown error gave, read on the child's side by
+    /// [`crate::Thrown::retry`], and `None` for an error with no hint and for
+    /// every failure that was not a throw. A queued job's worker is the reader
+    /// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+    pub retry: Option<Retry>,
+}
+
+/// What an error says about retrying the queued job that threw it: data that
+/// crosses the isolate in place of the object
+/// (`rule:security/isolate-shares-nothing`).
+///
+/// **What it spends:** one word and a tag on every [`Failure`], filled only
+/// for the three classes [`crate::Thrown::retry`] names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retry {
+    /// Wait at least this many milliseconds before the next attempt.
+    After(u64),
+    /// Move the job to the dead-letter table now, whatever attempts are left.
+    GiveUp,
 }
 
 impl Failure {

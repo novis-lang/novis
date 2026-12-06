@@ -1,0 +1,3 @@
+<?nvs
+// A queued job whose mail may have been sent. A `SendError` built with `new` has the kind `Unknown`.
+throw new Core\Mail\SendError('the connection closed after the message was sent');

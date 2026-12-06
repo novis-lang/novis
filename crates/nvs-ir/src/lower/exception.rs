@@ -1195,6 +1195,14 @@ const CODE_FIELD: &str = "code";
 /// `Core\Mail\SendError::$rejected`.
 const REJECTED_FIELD: &str = "rejected";
 
+/// `Core\Queue\TryLater`, what a queued job throws to set its own wait
+/// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`). Restated
+/// here for [`PARSE_ERROR`]'s reason.
+pub(crate) const TRY_LATER: &str = "Core\\Queue\\TryLater";
+
+/// `Core\Queue\TryLater::$retryAfter`.
+const RETRY_AFTER_FIELD: &str = "retryAfter";
+
 /// The Novis functions with no source text: one constructor per exception class
 /// that declares state of its own.
 ///
@@ -1243,6 +1251,11 @@ const REJECTED_FIELD: &str = "rejected";
 /// `Unknown` is the kind with no `retryAfter`. Its `code` starts at `0`, the
 /// value for "no reply came", and `rejected` starts empty. `retryAfter` and
 /// `status` are nullable and left unwritten.
+///
+/// `Core\Queue\TryLater::$retryAfter` is the bag's `after` option, which is
+/// `null` where the program did not write it. The constructor checks it first
+/// with `nvs_stdlib::queue::TRY_LATER_AFTER_SYMBOL`, which throws a
+/// `RuntimeError` for a wait outside one second to one day.
 pub(crate) fn synthesized_exception_constructors() -> Vec<Function> {
     vec![
         exception_constructor(THROWABLE_ROOT, &[]),
@@ -1263,6 +1276,13 @@ pub(crate) fn synthesized_exception_constructors() -> Vec<Function> {
                 (CODE_FIELD, ExtraInit::Int(0)),
                 (REJECTED_FIELD, ExtraInit::EmptyArray),
             ],
+        ),
+        exception_constructor(
+            TRY_LATER,
+            &[(
+                RETRY_AFTER_FIELD,
+                ExtraInit::CheckedOption(nvs_stdlib::queue::TRY_LATER_AFTER_SYMBOL),
+            )],
         ),
     ]
 }
@@ -1288,6 +1308,12 @@ enum ExtraInit {
     EnumCase(i64),
     /// One `int`, a scalar like [`Self::EnumCase`].
     Int(i64),
+    /// The option after `previous` in the class's bag, flattened into
+    /// parameter 3, passed first to the row-less `Core` helper at this symbol.
+    /// The helper throws where the value is out of range, and the constructor
+    /// then stops through its error block like a stop at the entry poll. The
+    /// slot takes its own reference, as [`Self::Message`]'s does.
+    CheckedOption(&'static str),
 }
 
 /// One such constructor: the root's own slots, then one per `(field, init)`
@@ -1338,10 +1364,29 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         entries: Vec::new(),
     };
 
+    // The one class with a second option binds it as parameter 3, before the
+    // entry poll, so every way out releases it with the other three.
+    let option = extra
+        .iter()
+        .any(|(_, init)| matches!(init, ExtraInit::CheckedOption(_)))
+        .then(|| ids.next_value());
+    let mut transferred = vec![message, previous];
+    transferred.extend(option);
+    transferred.push(this);
+    let releases = |values: &[ValueId]| -> Vec<Inst> {
+        values
+            .iter()
+            .map(|&operand| plain(InstKind::Release { operand }))
+            .collect()
+    };
+
     let mut insts = vec![
         defines(this, Ty::Object, InstKind::Param(0)),
         defines(message, Ty::Str, InstKind::Param(1)),
         defines(previous, Ty::Tagged, InstKind::Param(2)),
+    ];
+    insts.extend(option.map(|value| defines(value, Ty::Tagged, InstKind::Param(3))));
+    insts.extend([
         // The entry poll, once every parameter is bound, so a stop here
         // releases all three (`rule:errors/stack-depth`).
         Inst {
@@ -1351,6 +1396,28 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
             on_error: Some(stopped),
             raise_site: None,
         },
+    ]);
+    // The option's check runs before any slot is written, so a throw leaves
+    // nothing half built for the release of `this` to free.
+    for &(_, init) in extra {
+        if let (ExtraInit::CheckedOption(symbol), Some(value)) = (init, option) {
+            let checked = ids.next_value();
+            insts.push(Inst {
+                result: Some(checked),
+                ty: Some(Ty::Int),
+                kind: InstKind::CoreCall {
+                    symbol,
+                    args: vec![value],
+                    subject: None,
+                    proven: 0,
+                    plain: 0,
+                },
+                on_error: Some(stopped),
+                raise_site: None,
+            });
+        }
+    }
+    insts.extend([
         plain(InstKind::Retain { operand: message }),
         store(MESSAGE_FIELD, message),
         plain(InstKind::Retain { operand: previous }),
@@ -1359,7 +1426,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         store(BACKTRACE_FIELD, backtrace),
         defines(location, Ty::Str, InstKind::ConstStr(String::new())),
         store(LOCATION_FIELD, location),
-    ];
+    ]);
     for &(field, init) in extra {
         match init {
             ExtraInit::EmptyArray => {
@@ -1388,16 +1455,23 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
                 insts.push(defines(value, Ty::Int, InstKind::ConstInt(number)));
                 insts.push(store(field, value));
             }
+            // Checked above, before any slot was written.
+            ExtraInit::CheckedOption(_) => {
+                if let Some(value) = option {
+                    insts.push(plain(InstKind::Retain { operand: value }));
+                    insts.push(store(field, value));
+                }
+            }
         }
     }
-    insts.push(plain(InstKind::Release { operand: message }));
-    insts.push(plain(InstKind::Release { operand: previous }));
-    insts.push(plain(InstKind::Release { operand: this }));
+    insts.extend(releases(&transferred));
 
+    let mut params = vec![Ty::Object, Ty::Str, Ty::Tagged];
+    params.extend(option.map(|_| Ty::Tagged));
     let (stmt_spans, edge_spans) = ids.into_spans();
     Function {
         name: format!("{class}::constructor"),
-        params: vec![Ty::Object, Ty::Str, Ty::Tagged],
+        params,
         ret: Ty::Void,
         blocks: vec![
             BasicBlock {
@@ -1407,11 +1481,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
             },
             BasicBlock {
                 id: stopped,
-                insts: vec![
-                    plain(InstKind::Release { operand: message }),
-                    plain(InstKind::Release { operand: previous }),
-                    plain(InstKind::Release { operand: this }),
-                ],
+                insts: releases(&transferred),
                 term: Terminator::Propagate {
                     frame: format!("{class}::constructor()"),
                 },

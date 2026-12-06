@@ -166,7 +166,7 @@ pub use channel::{Receiver, RecvError, SendError, Sender, TryRecvError, TrySendE
 pub use corosensei::{CoroutineResult, Yielder};
 pub use cpuclock::ThreadClock;
 pub use group::SchedulerHost;
-pub use isolate::{Completion, Failure, Isolate, Output, Program, Running};
+pub use isolate::{Completion, Failure, Isolate, Output, Program, Retry, Running};
 pub use net::{
     Accepted, Accepting, NvsAcceptor, NvsConnection, NvsListener, NvsStream, NvsTcp, NvsUdp,
 };

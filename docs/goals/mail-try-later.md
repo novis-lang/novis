@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs, crates/nvs-runtime/src/throwable.rs, crates/nvs-types/src/error_lib.rs]
   - id: 3
     title: "a queued job's retry follows the error's retryAfter, and a give-up dead-letters at once"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/host.rs, crates/nvs-stdlib/tests/queue.rs]
   - id: 4
     title: "Core\\Queue::status shows the next run and the last error"
@@ -54,7 +54,7 @@ checks:
   - id: retry-hint
     stage: 3
     name: "a job's retry waits at least the error's retryAfter, doubles to one hour, and a give-up or an unknown send dead-letters with attempts left"
-    run: [cargo, test, --lib, retry_hint]
+    run: [cargo, test, --lib, --bin, nvs, retry_hint]
     tests: [a_try_later_waits_at_least_its_retry_after, a_try_later_wait_doubles_up_to_one_hour, a_retry_after_over_one_hour_is_the_wait_itself, a_longer_backoff_wins_over_retry_after, a_give_up_dead_letters_with_attempts_left, an_unknown_send_dead_letters_at_once, an_error_without_a_hint_keeps_the_ladder, the_errors_entry_records_the_retry_after]
     timeout: 1800
   - id: queue-try-later
@@ -280,6 +280,17 @@ The user's calls (2026-12-03), not to be reopened:
   `.` it is `Unknown`. The builder is `crates/nvs-stdlib/src/mail/send_error.rs`, which every later
   stage that throws a `SendError` uses (`SendError::of(kind)`, `.wait`, `.fault(text)`).
 
+- **Settled in stage 3.** `new` landed, so no `::of` fallback. `after` goes in the options bag like
+  `previous`: `new Core\Queue\TryLater('…', {after: Core\Time\Duration::minutes(10)})`. It is
+  optional. Without it, `retryAfter` is `null` and the job keeps the ordinary ladder. The synthesized
+  constructor calls the row-less helper `nvs_stdlib::queue::TRY_LATER_AFTER_SYMBOL` before any slot
+  is written, and the helper throws the `RuntimeError`. Only the three `Core` classes give a hint
+  (`nvs_runtime::Thrown::retry`): they are sealed, so the class name is the test. A program's own
+  class with a `retryAfter` gives none, because reading a property by name on an arbitrary layout
+  costs a lookup on every failed job. The hint crosses in milliseconds, rounded up.
+  `nvs_stdlib::queue::dead_errors` keeps its four arguments for its many callers, and
+  `attempt_errors` is the same with the hint. The worker's choice is the pure `next_after`.
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -337,20 +348,20 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 ### 3. a queued job's retry follows the error's retryAfter, and a give-up dead-letters at once
 
-- [ ] `crates/nvs-hir/src/errors.rs:105`: `Core\Queue\TryLater` and `Core\Queue\GiveUp` under
+- [x] `crates/nvs-hir/src/errors.rs:105`: `Core\Queue\TryLater` and `Core\Queue\GiveUp` under
   `RuntimeError`. `TryLater` has the property `retryAfter`, set from `after`. A program can build both,
   and `after` outside one second to one day throws a `RuntimeError`.
-- [ ] `crates/nvs-runtime/src/host.rs:400`'s `Failure` gains `retry`, filled on the child's side from a
+- [x] `crates/nvs-runtime/src/host.rs:400`'s `Failure` gains `retry`, filled on the child's side from a
   thrown `Core\Mail\SendError`, `Core\Queue\TryLater` or `Core\Queue\GiveUp`.
-- [ ] `crates/nvs-cli/src/worker.rs:1751`'s `report`: a `GiveUp` takes the dead-letter branch
+- [x] `crates/nvs-cli/src/worker.rs:1751`'s `report`: a `GiveUp` takes the dead-letter branch
   (`:1784`) whatever `exhausted` says. An `After` computes `due_at` (`:1821`) with a new
   `nvs_stdlib::queue::retry_after_hint` beside `retry_at` (`crates/nvs-stdlib/src/queue.rs:1334`), by
   the decided formula.
-- [ ] `errors_after` (`crates/nvs-cli/src/worker.rs:1715`) and `dead_errors`
+- [x] `errors_after` (`crates/nvs-cli/src/worker.rs:1715`) and `dead_errors`
   (`crates/nvs-stdlib/src/queue.rs:1274`) write `retryAfter` or `giveUp` into the entry.
-- [ ] The Rust tests the check `retry-hint` names, in a `mod retry_hint` in `worker.rs`'s tests
+- [x] The Rust tests the check `retry-hint` names, in a `mod retry_hint` in `worker.rs`'s tests
   (`crates/nvs-cli/src/worker.rs:2446`) and `queue.rs`'s (`crates/nvs-stdlib/src/queue.rs:6675`).
-- [ ] The conformance case `tests/conformance/core/queue-a-job-says-try-later-or-give-up.nvst:1`.
+- [x] The conformance case `tests/conformance/core/queue-a-job-says-try-later-or-give-up.nvst:1`.
 
 ### 4. Core\Queue::status shows the next run and the last error
 
@@ -460,32 +471,36 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1 and 2 are done. `Core\Mail\SendError` (extends `IOError`) is in the tree with its five
-properties: `crates/nvs-hir/src/errors.rs` (`TREE`, `OWN_PROPERTIES`, `SEND_ERROR_*_SLOT`),
-`crates/nvs-runtime/src/throwable.rs` (`ThrownClass::MailSendError`, the slot copies),
-`crates/nvs-types/src/error_lib.rs` (types), `crates/nvs-ir/src/lower/exception.rs` (constructor,
-new `ExtraInit::Int`). `Core\Mail\SendError::Kind` is registered from
-`crates/nvs-stdlib/src/mail/send_error.rs`, which also builds every `SendError` fault. Every throw
-site in `smtp.rs`, `oauth.rs` and `mod.rs` (`resolve`, `lease_for`) throws one, and the
-`Core\Mail::send` error card names it. The `send-error` check is green (nine tests, plus
-`send_error_s_own_slots_start_after_the_root_s` and
-`the_send_error_kind_property_names_a_registered_enum`). Build and clippy are green.
+Stages 1, 2 and 3 are done. Stage 3: `Core\Queue\TryLater` (own `retryAfter`, slot
+`TRY_LATER_RETRY_AFTER_SLOT` in `nvs-hir` and `nvs-runtime`) and `Core\Queue\GiveUp` are in
+`crates/nvs-hir/src/errors.rs`'s `TREE`. `crates/nvs-types/src/error_lib.rs`'s `constructor` gives
+`TryLater` an `after` option, and `crates/nvs-ir/src/lower/exception.rs`'s new
+`ExtraInit::CheckedOption` calls `nvs_stdlib::queue::TRY_LATER_AFTER_SYMBOL` (row-less, in
+`crates/nvs-stdlib/src/lib.rs`'s symbol list). `nvs_runtime::host::Retry` and `Failure::retry` are
+filled by `Thrown::retry` (`crates/nvs-runtime/src/throwable.rs`) in `nvs-host`'s isolate finish.
+The worker's `next_after` (`crates/nvs-cli/src/worker.rs`) picks the dead-letter or the wait, with
+`nvs_stdlib::queue::retry_after_hint`, and `attempt_errors` records the hint. The `retry-hint` check
+is green (seven in `nvs-stdlib`, five in the `nvs` binary, end to end over SQLite). Its `run` now
+adds `--bin nvs`, because `worker.rs` is in the binary and `--lib` never ran it. The
+`queue-try-later` case passes. Build and clippy are green.
 The sweep's six reds are nightly 47514315830, already fixed on HEAD (see the backlog).
 
 ### Next
 
-Stage 3: `Core\Queue\TryLater` and `Core\Queue\GiveUp` in `crates/nvs-hir/src/errors.rs`'s `TREE`
-(under `RuntimeError`; `TryLater` has an own `after` property, so it needs an `OWN_PROPERTIES` row,
-slots in `crates/nvs-runtime/src/throwable.rs`, a type in `crates/nvs-types/src/error_lib.rs`, a
-constructor in `crates/nvs-ir/src/lower/exception.rs` and the `after` range check). Then
-`nvs_runtime::host::Failure` (`crates/nvs-runtime/src/host.rs:400`) gains `retry`, read on the
-child's side from the thrown class: `Core\Mail\SendError` reads `SEND_ERROR_KIND_SLOT` and
-`SEND_ERROR_RETRY_AFTER_SLOT` (kind `Rejected`/`Unknown` → `GiveUp`). Then the worker's wait and
-dead-letter branch in `crates/nvs-cli/src/worker.rs` (`report` at `:1751`, `errors_after` at
-`:1715`) and the `retry_hint` tests.
+Stage 4: `Core\Queue::status` returns `Core\Queue\JobStatus`. Start at `nvs_core_queue_status`
+(`crates/nvs-stdlib/src/queue.rs`, grep `fn nvs_core_queue_status`) and the `STATUS_*` statements
+(grep `STATUS_POSTGRES`). `AttemptError::retryAfter` reads the entry's `retryAfter` that
+`attempt_errors` now writes. Also still owed from stage 3, small:
+- `docs/rules/concurrency/attempts-are-finite-and-a-dead-letter-is-kept.md` writes `after:` without
+  the bag's braces and says "any thrown object with a `retryAfter`". Rewrite both to the stage 3
+  decision: `{after: …}`, and only the three `Core` classes give a hint.
+- The rule's "the uncaught message says they change the retry only in a queued job" is not built.
+  Do it where an uncaught throw is reported outside a job, or record a narrower decision.
 
 Tests expected to go red at the gate: the lowering test that lists every synthesized constructor
-(`crates/nvs-ir/src/lower/tests.rs:4767`, updated here), any mail test that matched an `IOError`
+(`crates/nvs-ir/src/lower/tests.rs:4767`, updated for `TryLater` and `GiveUp`), the stdlib
+symbol-count test in `crates/nvs-stdlib/src/lib.rs` (`+ 1` added), `throwing.rs`'s slot agreement
+test, and `errors.rs`'s renamed constructor-roster test, all updated here. Also any mail test that matched an `IOError`
 class or the old wording "the endpoint refused {what} — {line}" (now "the server refused {what}
 and replied `{line}`."), and `bun nv site --check changes` for `Core\Mail::send`'s card and the new
 `Core\Mail\SendError::Kind` (stage 9 pays both).

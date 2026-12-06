@@ -69,6 +69,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub use nvs_runtime::host::Retry;
 use nvs_runtime::spool::Outcome;
 use nvs_runtime::{Fault, Tag, ThrownClass, TraceKind, Value};
 
@@ -1271,11 +1272,36 @@ pub const RETRY_SQLSERVER: &str = "update nvs_jobs set state = 0, run_at = cast(
 ///
 /// Built through `serde_json` rather than formatted, because a thrown message is arbitrary text and
 /// a hand-rolled array is one unescaped quote away from a column no reader can parse.
+///
+/// An entry with no retry hint, which is every caller but the worker's. [`attempt_errors`] is the
+/// same with the hint.
 pub fn dead_errors(prior: Option<&str>, at: i64, class: &str, message: &str) -> String {
+    attempt_errors(prior, at, class, message, None)
+}
+
+/// [`dead_errors`], with the retry hint the error gave recorded beside the class and the message:
+/// `retryAfter` in milliseconds for [`Retry::After`], `giveUp: true` for [`Retry::GiveUp`], and
+/// neither for an error with no hint. One fixed-size field, so an entry stays bounded.
+pub fn attempt_errors(
+    prior: Option<&str>,
+    at: i64,
+    class: &str,
+    message: &str,
+    retry: Option<Retry>,
+) -> String {
     let mut entry = serde_json::Map::new();
     entry.insert("at".to_string(), at.into());
     entry.insert("class".to_string(), class.into());
     entry.insert("message".to_string(), capped(message).into());
+    match retry {
+        Some(Retry::After(millis)) => {
+            entry.insert("retryAfter".to_string(), millis.into());
+        }
+        Some(Retry::GiveUp) => {
+            entry.insert("giveUp".to_string(), true.into());
+        }
+        None => {}
+    }
     let mut entries = prior
         .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
         .and_then(|parsed| match parsed {
@@ -1345,6 +1371,38 @@ pub fn retry_at(now: i64, attempts: i64, backoff_ms: i64, id: i64) -> i64 {
     let span = u64::try_from(half).unwrap_or(0).saturating_add(1);
     let spread = i64::try_from(jitter(id, attempts) % span).unwrap_or(0);
     now.saturating_add(half).saturating_add(spread)
+}
+
+/// The longest a hint's wait grows to by doubling: one hour. A hint longer than this is the wait
+/// itself (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+const HINT_CAP_MS: i64 = 3_600_000;
+
+/// When a job becomes due again after an error that gave a retry hint of `retry_after_ms`: the
+/// rule's formula, beside [`retry_at`]'s ladder for an error with none.
+///
+/// With `attempts` the column the claim incremented (1 for the first failure), `base` is the larger
+/// of the hint and `backoff_ms`, and the wait is `base × 2^(attempts-1)`, capped at the larger of
+/// one hour and the hint. The jitter is added on top, up to a quarter of that wait, so the wait is
+/// never shorter than the hint. The spread comes from the job's id for [`retry_at`]'s reason.
+pub fn retry_after_hint(
+    now: i64,
+    attempts: i64,
+    backoff_ms: i64,
+    retry_after_ms: u64,
+    id: i64,
+) -> i64 {
+    let hint = i64::try_from(retry_after_ms).unwrap_or(i64::MAX);
+    let base = hint.max(backoff_ms).max(0);
+    let rungs = u32::try_from(attempts.saturating_sub(1))
+        .unwrap_or(0)
+        .min(30);
+    let full = base
+        .saturating_mul(1_i64 << rungs)
+        .min(HINT_CAP_MS.max(hint));
+    let quarter = full / 4;
+    let span = u64::try_from(quarter).unwrap_or(0).saturating_add(1);
+    let spread = i64::try_from(jitter(id, attempts) % span).unwrap_or(0);
+    now.saturating_add(full).saturating_add(spread)
 }
 
 /// The spread [`retry_at`] takes off one job's id, as SplitMix64's finalizer.
@@ -6095,10 +6153,46 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// The symbol the synthesized constructor of `Core\Queue\TryLater` calls to check its `after`
+/// option (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+///
+/// Row-less for [`crate::format::PIECE_SYMBOL`]'s reason: that constructor's lowering is the only
+/// thing that reaches it, and a row would make it callable by name.
+pub const TRY_LATER_AFTER_SYMBOL: &str = "nvs_core_queue_try_later_after";
+
+/// The shortest `after` a `Core\Queue\TryLater` takes: one second.
+const AFTER_MIN_NANOS: i64 = 1_000_000_000;
+
+/// The longest `after` a `Core\Queue\TryLater` takes: one day. A longer wait is the unbounded retry
+/// the rule forbids, under another name.
+const AFTER_MAX_NANOS: i64 = 86_400 * AFTER_MIN_NANOS;
+
+nvs_runtime::nvs_helper! {
+    /// Checks the `after` of a `Core\Queue\TryLater` being built: `null`, or a `Duration` from one
+    /// second to one day. Anything else throws a `RuntimeError`. Returns `0`, which the caller does
+    /// not read.
+    fn nvs_core_queue_try_later_after(_ctx, args: [1]) {
+        if matches!(args[0].tag(), Some(Tag::Null)) {
+            return Ok(Value::int(0));
+        }
+        let nanos = crate::time::nanos_of(args, 0, "TryLater::constructor")?;
+        if (AFTER_MIN_NANOS..=AFTER_MAX_NANOS).contains(&nanos) {
+            return Ok(Value::int(0));
+        }
+        let written = crate::time::duration_text(args[0])
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| format!("{nanos} nanoseconds"));
+        Err(Fault::thrown(format!(
+            "`after` of `Core\\Queue\\TryLater` must be between 1 second and 1 day. It is {written}."
+        )))
+    }
+}
+
 /// The address of one of *this* module's symbols, or `None` for a symbol that belongs to another
 /// domain. See [`crate::address`].
 pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     Some(nvs_runtime::Entry::borrowed(match symbol {
+        TRY_LATER_AFTER_SYMBOL => (nvs_core_queue_try_later_after as *const ()).cast(),
         "nvs_core_queue_push" => (nvs_core_queue_push as *const ()).cast(),
         "nvs_core_queue_id_parse" => (nvs_core_queue_id_parse as *const ()).cast(),
         "nvs_core_queue_id_try_parse" => (nvs_core_queue_id_try_parse as *const ()).cast(),
@@ -8714,5 +8808,112 @@ mod tests {
             cases[1..].iter().all(|case| super::parse_id(case).is_err()),
             "every changed string throws"
         );
+    }
+
+    /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s wait after an error
+    /// with a retry hint, and the entry that records it.
+    mod retry_hint {
+        use super::super::{Retry, attempt_errors, retry_after_hint, retry_at};
+
+        const MINUTE: i64 = 60_000;
+        const HOUR: i64 = 60 * MINUTE;
+
+        /// The wait `retry_after_hint` gives, for every id in a spread of them, as `(least, most)`.
+        fn waits(attempts: i64, backoff: i64, hint: u64) -> (i64, i64) {
+            let all: Vec<i64> = (1..200)
+                .map(|id| retry_after_hint(0, attempts, backoff, hint, id))
+                .collect();
+            (
+                *all.iter().min().expect("a wait"),
+                *all.iter().max().expect("a wait"),
+            )
+        }
+
+        #[test]
+        fn a_try_later_waits_at_least_its_retry_after() {
+            let (least, most) = waits(1, 250, 5 * 60_000);
+            assert!(least >= 5 * MINUTE, "{least}");
+            assert!(most <= 5 * MINUTE + 5 * MINUTE / 4, "{most}");
+            assert!(least < most, "the jitter spreads the jobs");
+        }
+
+        #[test]
+        fn a_try_later_wait_doubles_up_to_one_hour() {
+            let five = 5 * 60_000;
+            assert!(waits(2, 250, five).0 >= 10 * MINUTE);
+            assert!(waits(3, 250, five).0 >= 20 * MINUTE);
+            assert!(waits(4, 250, five).0 >= 40 * MINUTE);
+            let (least, most) = waits(5, 250, five);
+            assert!(least >= HOUR, "{least}");
+            assert!(most <= HOUR + HOUR / 4, "{most}");
+            let (least, most) = waits(30, 250, five);
+            assert!(least >= HOUR && most <= HOUR + HOUR / 4, "{least}..{most}");
+        }
+
+        #[test]
+        fn a_retry_after_over_one_hour_is_the_wait_itself() {
+            let three_hours = 3 * HOUR;
+            let hint = u64::try_from(three_hours).expect("positive");
+            for attempts in [1, 2, 6] {
+                let (least, most) = waits(attempts, 250, hint);
+                assert!(least >= three_hours, "{least}");
+                assert!(most <= three_hours + three_hours / 4, "{most}");
+            }
+        }
+
+        #[test]
+        fn a_longer_backoff_wins_over_retry_after() {
+            let (least, _) = waits(1, 20 * MINUTE, 5 * 60_000);
+            assert!(least >= 20 * MINUTE, "{least}");
+        }
+
+        #[test]
+        fn an_error_without_a_hint_keeps_the_ladder() {
+            // The ladder is unchanged: half the rung at least, the five-minute cap at most.
+            for id in 1..200 {
+                let due = retry_at(0, 1, 1_000, id);
+                assert!((500..=1_000).contains(&due), "{due}");
+                let capped = retry_at(0, 30, 1_000, id);
+                assert!((150_000..=300_000).contains(&capped), "{capped}");
+            }
+            let entry = attempt_errors(None, 1, "RuntimeError", "busy", None);
+            assert!(
+                !entry.contains("retryAfter") && !entry.contains("giveUp"),
+                "{entry}"
+            );
+        }
+
+        #[test]
+        fn the_errors_entry_records_the_retry_after() {
+            let after = attempt_errors(
+                None,
+                1,
+                "Core\\Queue\\TryLater",
+                "busy",
+                Some(Retry::After(600_000)),
+            );
+            let parsed: serde_json::Value = serde_json::from_str(&after).expect("JSON");
+            assert_eq!(parsed[0]["retryAfter"], 600_000);
+            let gave_up = attempt_errors(
+                Some(&after),
+                2,
+                "Core\\Queue\\GiveUp",
+                "gone",
+                Some(Retry::GiveUp),
+            );
+            let parsed: serde_json::Value = serde_json::from_str(&gave_up).expect("JSON");
+            assert_eq!(parsed[1]["giveUp"], true);
+            assert_eq!(parsed.as_array().map(Vec::len), Some(2));
+        }
+
+        #[test]
+        fn the_runtime_reads_the_try_later_ordinal() {
+            let try_later = crate::mail::SEND_ERROR_KIND
+                .cases
+                .iter()
+                .find(|(name, _)| *name == "TryLater")
+                .map(|(_, ordinal)| *ordinal);
+            assert_eq!(try_later, Some(nvs_runtime::throwable::SEND_KIND_TRY_LATER));
+        }
     }
 }

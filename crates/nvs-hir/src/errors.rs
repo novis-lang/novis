@@ -81,6 +81,13 @@
 /// whether the same send works later. `IOError` declares nothing, so its own
 /// slots start right after the root's, like the others here.
 ///
+/// `Core\Queue\TryLater` and `Core\Queue\GiveUp` are what a queued job throws
+/// to change its own retry
+/// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+/// `TryLater` has a `retryAfter`, set from the constructor's `after` option,
+/// and `GiveUp` declares nothing. Both are `RuntimeError`s, so the slot of
+/// `retryAfter` lands right after the root's.
+///
 /// `Core\DeprecatedError` is what a use of deprecated code throws under
 /// `[errors] deprecated = "throw"`
 /// (`rule:errors/a-use-of-deprecated-code-may-log-or-throw`). Its parent is
@@ -124,6 +131,8 @@ pub const TREE: &[(&str, Option<&str>)] = &[
     ("Core\\Db\\RolledBack", Some("RuntimeError")),
     ("Core\\Ldap\\LdapError", Some("RuntimeError")),
     ("Core\\Mail\\SendError", Some("IOError")),
+    ("Core\\Queue\\TryLater", Some("RuntimeError")),
+    ("Core\\Queue\\GiveUp", Some("RuntimeError")),
     ("Core\\DeprecatedError", Some("LogicError")),
     ("RevokedObjectError", Some("LogicError")),
     (FINISH_MARKER, None),
@@ -191,6 +200,7 @@ pub const OWN_PROPERTIES: &[(&str, &[&str])] = &[
     ("Core\\Db\\RolledBack", REASON),
     ("Core\\Ldap\\LdapError", LDAP_KIND),
     ("Core\\Mail\\SendError", SEND_ERROR_KIND),
+    ("Core\\Queue\\TryLater", TRY_LATER),
 ];
 
 /// `ParseError`'s own row of [`OWN_PROPERTIES`].
@@ -220,6 +230,10 @@ const LDAP_KIND: &[&str] = &["kind", "code"];
 /// `rule:core-classes/mail-send-error`'s order. A property added later is
 /// appended, for [`KIND`]'s reason.
 const SEND_ERROR_KIND: &[&str] = &["kind", "retryAfter", "code", "status", "rejected"];
+
+/// `Core\Queue\TryLater`'s own row of [`OWN_PROPERTIES`]: the wait before the
+/// next attempt, or `null` for the queue's usual wait.
+const TRY_LATER: &[&str] = &["retryAfter"];
 
 /// The slot `ParseError::$issues` occupies.
 ///
@@ -335,6 +349,13 @@ pub const SEND_ERROR_STATUS_SLOT: usize = SEND_ERROR_KIND_SLOT + 3;
 /// the server refused. `nvs_runtime::SEND_ERROR_REJECTED_SLOT` is the runtime's
 /// copy.
 pub const SEND_ERROR_REJECTED_SLOT: usize = SEND_ERROR_KIND_SLOT + 4;
+
+/// The slot `Core\Queue\TryLater::$retryAfter` occupies.
+///
+/// Equal to [`KIND_SLOT`] for that constant's reason: `RuntimeError` between
+/// the class and the root declares nothing.
+/// `nvs_runtime::TRY_LATER_RETRY_AFTER_SLOT` is the runtime's copy.
+pub const TRY_LATER_RETRY_AFTER_SLOT: usize = PROPERTIES.len();
 
 /// `name`'s own instance properties, in slot order — empty for a class that
 /// declares none, and for a name that is not in [`TREE`] at all.
@@ -510,14 +531,30 @@ mod tests {
     }
 
     #[test]
-    fn only_the_root_parse_error_and_the_db_ldap_and_mail_errors_declare_anything_of_their_own() {
+    fn try_later_s_own_slot_starts_after_the_root_s() {
+        let above = conforms_to("Core\\Queue\\TryLater").expect("TryLater is in the tree");
+        let inherited: usize = above.iter().map(|name| own_properties(name).len()).sum();
+        assert_eq!(inherited, TRY_LATER_RETRY_AFTER_SLOT);
+        assert_eq!(own_properties("Core\\Queue\\TryLater"), &["retryAfter"]);
+        assert_eq!(above, vec!["RuntimeError", "Throwable"]);
+        assert_eq!(
+            conforms_to("Core\\Queue\\GiveUp"),
+            Some(vec!["RuntimeError", "Throwable"])
+        );
+        assert!(!declares_constructor("Core\\Queue\\GiveUp"));
+    }
+
+    #[test]
+    fn only_the_root_parse_error_and_the_db_ldap_mail_and_queue_errors_declare_anything_of_their_own()
+     {
         for (name, _) in TREE {
             let expected = *name == ROOT
                 || *name == "ParseError"
                 || *name == "Core\\Db\\DbError"
                 || *name == "Core\\Db\\RolledBack"
                 || *name == "Core\\Ldap\\LdapError"
-                || *name == "Core\\Mail\\SendError";
+                || *name == "Core\\Mail\\SendError"
+                || *name == "Core\\Queue\\TryLater";
             assert_eq!(declares_constructor(name), expected, "{name}");
         }
         for (name, _) in OWN_PROPERTIES {

@@ -134,7 +134,7 @@ pub use nvs_runtime::script::Program;
 // and a name written out in two crates is a name that can drift. They
 // are re-exported here because this module is where they *mean* something: the
 // seam fixes the shape, and everything below decides the behaviour.
-pub use nvs_runtime::host::{Completion, Failure, Narrowing, Output, Running};
+pub use nvs_runtime::host::{Completion, Failure, Narrowing, Output, Retry, Running};
 
 /// One isolate: a program, the argument crossing into it, and where its output
 /// goes.
@@ -1677,6 +1677,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
                 location: thrown.location(),
                 // Copied under the gate alone, so a throw nobody records copies no frame.
                 stack: store.map(|_| Box::new(thrown.stack())),
+                retry: thrown.retry(),
             }),
             // Filled by whoever ran the body, on every path out of here: this
             // one measures the child, and a throw is a way for a body to end
@@ -1750,6 +1751,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
                 limit: None,
                 location: String::new(),
                 stack: None,
+                retry: None,
             }),
             wall: None,
             trace,
@@ -1820,6 +1822,7 @@ pub(crate) fn refused_completion(message: &str) -> Completion {
             limit: None,
             location: String::new(),
             stack: None,
+            retry: None,
         }),
         // No body ran, so there is no child time for a split to subtract, and
         // nothing filed an event for a trace to be derived from.
@@ -1874,6 +1877,7 @@ pub(crate) fn cancelled_completion() -> Completion {
             limit: None,
             location: String::new(),
             stack: None,
+            retry: None,
         }),
         // The body never reported, so nothing measured it — the join that reads
         // this still closes the event, with the wall it observed alone.

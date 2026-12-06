@@ -415,6 +415,9 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
         // call's own lowering reaches — `format::PIECE_SYMBOL` owns why it has
         // no row.
         .chain([format::PIECE_SYMBOL])
+        // The check of `Core\Queue\TryLater`'s `after`, which only that class's
+        // synthesized constructor reaches — see `queue::TRY_LATER_AFTER_SYMBOL`.
+        .chain([queue::TRY_LATER_AFTER_SYMBOL])
         // A member written in `nvs_helper!`'s owning form has a second entry,
         // `<symbol>_owned`, which the JIT resolves beside the borrowed one.
         .flat_map(|symbol| {
@@ -696,6 +699,9 @@ mod tests {
                 + 10
                 // One placeholder of a literal `Core\Str::format` template —
                 // see `format::PIECE_SYMBOL`.
+                + 1
+                // The check of `Core\Queue\TryLater`'s `after` — see
+                // `queue::TRY_LATER_AFTER_SYMBOL`.
                 + 1
                 // The `<symbol>_owned` entry of each member written in
                 // `nvs_helper!`'s owning form.

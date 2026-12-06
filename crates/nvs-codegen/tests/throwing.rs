@@ -190,6 +190,19 @@ class MyError extends IOError {
         send_error.fields[nvs_runtime::SEND_ERROR_REJECTED_SLOT],
         "rejected"
     );
+    assert_eq!(
+        nvs_hir::errors::TRY_LATER_RETRY_AFTER_SLOT,
+        nvs_runtime::TRY_LATER_RETRY_AFTER_SLOT
+    );
+    let try_later = program
+        .classes
+        .iter()
+        .find(|c| c.label == "Core\\Queue\\TryLater")
+        .expect("Core\\Queue\\TryLater should be in the class table");
+    assert_eq!(
+        try_later.fields[nvs_runtime::TRY_LATER_RETRY_AFTER_SLOT],
+        "retryAfter"
+    );
 }
 
 #[test]

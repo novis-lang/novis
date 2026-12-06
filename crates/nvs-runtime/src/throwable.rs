@@ -294,6 +294,51 @@ pub const SEND_ERROR_STATUS_SLOT: usize = SEND_ERROR_KIND_SLOT + 3;
 /// `nvs_hir::errors::SEND_ERROR_REJECTED_SLOT` is the compiler's copy.
 pub const SEND_ERROR_REJECTED_SLOT: usize = SEND_ERROR_KIND_SLOT + 4;
 
+/// The slot `Core\Queue\TryLater::$retryAfter` occupies, a `?Core\Time\Duration`
+/// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+/// `RuntimeError` above the class declares nothing, so it is [`SLOT_COUNT`].
+/// `nvs_hir::errors::TRY_LATER_RETRY_AFTER_SLOT` is the compiler's copy.
+pub const TRY_LATER_RETRY_AFTER_SLOT: usize = SLOT_COUNT;
+
+/// The slot of a `Core\Time\Duration` that holds its nanoseconds.
+/// `nvs_stdlib::time`'s `NANOS_SLOT` is the home, and its test
+/// `the_runtime_reads_a_duration_at_its_nanos_slot` holds this copy to it.
+pub const DURATION_NANOS_SLOT: usize = 0;
+
+/// `Core\Mail\SendError`, by name, for [`Thrown::retry`].
+const SEND_ERROR_NAME: &str = "Core\\Mail\\SendError";
+
+/// `Core\Queue\TryLater`, by name, for [`Thrown::retry`].
+const TRY_LATER_NAME: &str = "Core\\Queue\\TryLater";
+
+/// `Core\Queue\GiveUp`, by name, for [`Thrown::retry`].
+const GIVE_UP_NAME: &str = "Core\\Queue\\GiveUp";
+
+/// The `Core\Mail\SendError::Kind::TryLater` ordinal. `nvs_stdlib::mail`'s
+/// `SEND_ERROR_KIND` is the home, and `nvs_stdlib`'s test
+/// `the_runtime_reads_the_try_later_ordinal` holds this copy to it.
+pub const SEND_KIND_TRY_LATER: i64 = 0;
+
+/// The length of the `Core\Time\Duration` in `value`, in whole milliseconds and
+/// rounded up so a wait is never shorter than the duration, or `None` for
+/// `null`, a value that is not a `Duration`, or a length that is not positive.
+fn duration_millis(value: Value) -> Option<u64> {
+    let ptr = value.obj_ptr()?;
+    #[expect(
+        unsafe_code,
+        reason = "the value is a slot of a live exception this caller borrows, so \
+                  the object it points at is live for the call; the handle is never \
+                  dropped, so no reference is released"
+    )]
+    // SAFETY: as the reason says.
+    let obj = std::mem::ManuallyDrop::new(unsafe { NvsObj::from_raw(ptr) });
+    if obj.class_name() != "Core\\Time\\Duration" || !(DURATION_NANOS_SLOT < obj.field_count()) {
+        return None;
+    }
+    let nanos = u64::try_from(obj.field(DURATION_NANOS_SLOT).as_int()?).ok()?;
+    (nanos > 0).then(|| nanos.div_ceil(1_000_000))
+}
+
 /// The slot `Core\Db\RolledBack::$reason` occupies —
 /// `rule:core-classes/db-transactions`'s abandoned transaction,
 /// worded by the program that abandoned it.
@@ -821,6 +866,43 @@ impl Thrown {
     pub fn field(&self, slot: usize) -> Option<Value> {
         let obj = self.borrow()?;
         (obj.field_count() > slot).then(|| obj.field(slot))
+    }
+
+    /// The retry hint this exception gives a queued job, or `None` where it
+    /// gives none (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+    ///
+    /// Read on the child's side, so the hint crosses the isolate as data and
+    /// the object never does (`rule:security/isolate-shares-nothing`). Three
+    /// classes give one, and each is sealed, so the name is the whole test:
+    ///
+    /// - `Core\Mail\SendError` of kind `TryLater` gives its `retryAfter`, and
+    ///   of kind `Rejected` or `Unknown` gives [`crate::host::Retry::GiveUp`].
+    /// - `Core\Queue\TryLater` gives its `retryAfter`, or nothing where it is
+    ///   `null`.
+    /// - `Core\Queue\GiveUp` gives [`crate::host::Retry::GiveUp`].
+    ///
+    /// A program's own class gives nothing: a job that wants a hint throws
+    /// one of the two queue errors.
+    #[must_use]
+    pub fn retry(&self) -> Option<crate::host::Retry> {
+        use crate::host::Retry;
+        match self.class_name().as_str() {
+            SEND_ERROR_NAME => {
+                let kind = self.field(SEND_ERROR_KIND_SLOT)?;
+                if kind.bits() != Value::enum_int(SEND_KIND_TRY_LATER).bits() {
+                    return Some(Retry::GiveUp);
+                }
+                self.field(SEND_ERROR_RETRY_AFTER_SLOT)
+                    .and_then(duration_millis)
+                    .map(Retry::After)
+            }
+            TRY_LATER_NAME => self
+                .field(TRY_LATER_RETRY_AFTER_SLOT)
+                .and_then(duration_millis)
+                .map(Retry::After),
+            GIVE_UP_NAME => Some(crate::host::Retry::GiveUp),
+            _ => None,
+        }
     }
 
     /// The `backtrace` property rendered `#0`-first, the form

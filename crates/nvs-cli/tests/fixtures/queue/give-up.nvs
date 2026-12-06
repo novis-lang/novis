@@ -1,0 +1,3 @@
+<?nvs
+// A queued job that gives up on its first attempt.
+throw new Core\Queue\GiveUp('the account is gone');
