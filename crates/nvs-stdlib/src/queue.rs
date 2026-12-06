@@ -5886,9 +5886,8 @@ fn last_attempt_error(errors: &str) -> Option<Value> {
     let last = parsed.as_array()?.last()?.as_object()?;
     let class = last.get("class")?.as_str()?;
     let message = last.get("message")?.as_str()?;
-    let started_at = crate::time::instant_at_nanos(
-        i128::from(last.get("at")?.as_i64()?) * 1_000_000,
-    )?;
+    let started_at =
+        crate::time::instant_at_nanos(i128::from(last.get("at")?.as_i64()?) * 1_000_000)?;
     // Milliseconds, as [`attempt_errors`] writes them, and absent for an error with no hint and
     // for a give-up, which has no wait.
     let retry_after = last

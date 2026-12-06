@@ -225,11 +225,9 @@ pub(crate) fn answer_code(line: &str) -> Option<i64> {
 /// [`super::smtp`], with the same message. `None` is a connection that closed before the reply.
 pub(super) fn answered(reply: Option<&str>, member: &str) -> Fault {
     match reply {
-        Some(line) => {
-            SendError::of_reply(answer_code(line).unwrap_or(0), line, true).fault(&format!(
-                "{member}: the server refused the message and replied `{line}`."
-            ))
-        }
+        Some(line) => SendError::of_reply(answer_code(line).unwrap_or(0), line, true).fault(
+            &format!("{member}: the server refused the message and replied `{line}`."),
+        ),
         None => SendError::of(Kind::Unknown).fault(&format!(
             "{member}: the endpoint closed the connection during the message."
         )),
