@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/ide/stdout-belongs-to-the-protocol.md, docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md, docs/rules/ide/one-server-two-thin-clients.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "nvs lsp is a front that runs the analysis in a child and can replace it"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/src/settings.rs, crates/nvs-cli/src/main.rs]
   - id: 3
     title: "the front replaces the child at the long idle, over its ceiling and after a crash"
@@ -256,20 +256,20 @@ Stage 5 is prose and can run as a side goal once stage 3 has landed.
 **Split:** one session. The test client (`crates/nvs-cli/tests/lsp_client/mod.rs`) can go to a writing
 subagent once the wire module's framing exists. It shares no file with the front.
 
-- [ ] `crates/nvs-cli/src/lsp.rs:31`'s `Args` gains the hidden `--analysis` and `--generation <n>`.
+- [x] `crates/nvs-cli/src/lsp.rs:31`'s `Args` gains the hidden `--analysis` and `--generation <n>`.
   Without `--analysis`, `run` calls `nvs_lsp::front::run`. With it, it calls today's `run_with`, which
   gains the generation.
-- [ ] `crates/nvs-lsp/src/front/wire.rs:1`: read and write one framed message as bytes, and the borrowed
+- [x] `crates/nvs-lsp/src/front/wire.rs:1`: read and write one framed message as bytes, and the borrowed
   header struct (`id`, `method`, the progress token).
-- [ ] `crates/nvs-lsp/src/front/mirror.rs:1`: the state of § *What the front keeps and replays*, the
+- [x] `crates/nvs-lsp/src/front/mirror.rs:1`: the state of § *What the front keeps and replays*, the
   replay as a list of messages, and the position encoding read from the first `initialize` answer.
-- [ ] `crates/nvs-lsp/src/front.rs:1`: spawn the child, two forwarding threads, the in-flight request
+- [x] `crates/nvs-lsp/src/front.rs:1`: spawn the child, two forwarding threads, the in-flight request
   set, the registration answer, the progress ends, the queue during a replacement, `shutdown` and `exit`,
   and the replace function every trigger calls. The `nvs/test/replace` hook.
-- [ ] The child side: the generation in `crates/nvs-lsp/src/progress.rs:69`'s token and
+- [x] The child side: the generation in `crates/nvs-lsp/src/progress.rs:69`'s token and
   `crates/nvs-lsp/src/server.rs:374`'s apply-edit ids, and a closed channel as a stop at every stop point
   (`crates/nvs-lsp/src/server.rs:990`).
-- [ ] `crates/nvs-cli/tests/lsp_client/mod.rs:1` and `crates/nvs-cli/tests/lsp_front.rs:1` with the
+- [x] `crates/nvs-cli/tests/lsp_client/mod.rs:1` and `crates/nvs-cli/tests/lsp_front.rs:1` with the
   tests the check `lsp-front` names. Run them once: `cargo test --test lsp_front`.
 
 ### 3. the front replaces the child at the long idle, over its ceiling and after a crash
@@ -329,30 +329,43 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### State
 
-Stage 1 is done: `docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md` (status
-`designed`, owner this goal), with the memory, stdout and binary-copy rules citing it. Nothing in
-`crates/` is built for this goal yet.
+Stages 1 and 2 are done. `nvs lsp` is now the front (`crates/nvs-lsp/src/front.rs`, with
+`front/wire.rs` and `front/mirror.rs`), and `nvs lsp --analysis --generation <n>` is the child
+(`crates/nvs-cli/src/lsp.rs`). The nine `lsp_front` tests pass, in under a second.
 
-The nightly sweep's `asan` red is fixed (`b157d6e824`): the foreign-stamp test in
-`crates/nvs-runtime/src/object.rs` frees its object after the guard's panic. Its `lsan.supp` entry
-is gone. The CI job now sets `ASAN_SYMBOLIZER_PATH`, because an entry matches by function name and
-CI's report had none. Before, cargo stopped at the runtime binary, so CI never ran the stdlib's asan
-tests. Watch the next push's `asan` for a stdlib report. The nightly Miri reds in `json.rs` and
-`malloc_trim` were already fixed by `192f0c62ee`.
+What stage 2 built that the standing decisions do not say:
+
+- **The front passes its resolved data folder to the child as `--data`** (`front.rs`, `spawn`), so
+  every child reads and writes the same store.
+- **A crash is already replaced at once, with no bound** (`front.rs`, `serve`, `Reason::Crash`).
+  Stage 3 adds the three-in-three-minutes count, the wait for the next edit and `RequestFailed`.
+- **Every replacement already sends one `window/logMessage`** at the `Log` level that ends
+  `It is generation <n>.` (`Front::start_next`). The tests wait on that line. Stage 3 adds the ended
+  child's last live heap to it.
+- **The front's refresh ids are `nvs/front/<method>/<generation>`**, and their answers are dropped.
+- **`didChange` uses one shared function now:** `crate::document::splice`, called by
+  `Documents::change_range` and by the mirror.
+- **A closed channel is a stop** through `server.rs`'s new `drain`, which `cancelled`,
+  `stop_request` and `outdated` all call.
+- **`crates/nvs-lsp/tests/stdout_policy.rs` exempts `stdout()` in `nvs-lsp`'s `front.rs` alone**
+  (`THE_FRONT`), because the front's thread is the editor's protocol writer.
 
 ### Next
 
-First the CI reds below (push run 47674895452 on `3d20d77296`), then stage 2:
-`crates/nvs-cli/src/lsp.rs:31`'s hidden flags, `crates/nvs-lsp/src/front/wire.rs` and
-`front/mirror.rs`, `crates/nvs-lsp/src/front.rs`, the generation in
-`crates/nvs-lsp/src/progress.rs:69` and `crates/nvs-lsp/src/server.rs:374`, and
-`crates/nvs-cli/tests/lsp_front.rs`. No test is expected to go red in stage 2: `nvs lsp` keeps its
-behaviour, and the child is the whole server.
+Stage 3. Start with the child side in `crates/nvs-lsp/src/server.rs`: `nvs/child/longIdle` after the
+long idle (`server.rs:502`, the `Rest::ShortIdle` timeout arm), the ceiling read at the
+`Rest::Returned` arm, `nvs/child/overCeiling`, the `initializationOptions.test.ceiling` hook and the
+`nvs/test/crash` hook. The child needs to know it runs under a front, so pass that in beside the
+generation in `serve_generation`. Then the front's triggers in `front.rs`: `Reason` gains `LongIdle`,
+`OverCeiling`, and the crash bound, and `Front::editor_sent` sets the editor-work flag. Tests go in
+`crates/nvs-cli/tests/lsp_replace.rs`, with the shared client in `crates/nvs-cli/tests/lsp_client/mod.rs`.
+
+No test is expected to go red. The progress token is now `nvs/indexing/<g>.<n>`, and no test outside
+`progress.rs` named the old form.
 
 ### Backlog
 
-CI reds on HEAD (push run 47674895452). Each also failed the nightly run, so they are not this
-goal's work:
+CI reds that are not this goal's work. Each also failed a nightly run before this goal began:
 
 - **Heap growth, Linux, aarch64 and macOS:** `crates/nvs-cli/tests/zero_growth.rs:371` and `:278`
   (every reload, request, failing-request, cancelled and scheduled-job kind) and
@@ -369,10 +382,19 @@ goal's work:
   ceiling. Find which commit raised it (the contains-index value index is a candidate) and fix the
   growth. Do not raise the ceiling.
 - **Miri `nvs-stdlib 16/18`:** `mail::pool::tests::a_connection_the_server_closed_is_replaced_once`
-  panics at `crates/nvs-stdlib/src/mail/pool.rs:231` after 70 s under Miri. It is the second `send`
-  over a new connection. `112fd194dd` (account limits) is the last change to the file.
+  panics at `crates/nvs-stdlib/src/mail/pool.rs:231` after 70 s under Miri, in push run
+  47674895452. It is the second `send` over a new connection. `112fd194dd` (account limits) is the
+  last change to the file. In nightly run 47642876237 the same shard instead timed out
+  `ext_record::tests::the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working` at
+  300 s, with no Miri error. Nothing has touched `crates/nvs-stdlib/src/ext_record.rs` since, so it may
+  come back.
 - **`proofs / windows-x86_64 (part 1/2)`, nightly only:**
   `tests/hostile/config/limits-fatal_reserve_time/01-...nvs` used 140 ms against 15 ms, 125 ms
   over, with 115.6 ms explained. This is the first red for this case. Look at whether `used` counts
   the `onLimit` handler's reserve time before `explainedMs` in `tools/nv/proofs/run.ts:414` is
   touched.
+
+Nightly run 47642876237 ran on `d5a5f4ef98`, from before this goal. A reader went through its
+Miri reds. Every other one is the `json.rs:8929` retag, the `malloc_trim` call or the
+`stream::tests::Consumer` retag, and `192f0c62ee` fixed all three. The `asan` red is fixed by
+`b157d6e824`.
