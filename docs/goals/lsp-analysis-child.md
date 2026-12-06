@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/counting.rs, crates/nvs-runtime/src/budget/registry.rs]
   - id: 4
     title: "a replacement costs a warm start, and the front grows nothing"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/counting.rs, crates/nvs-lsp/src/records.rs, tools/nv/cmd/lsp-start.ts, crates/nvs-lsp/tests/lsp_zero_growth.rs]
   - id: 5
     title: "the help, the feature proofs and the website"
@@ -316,8 +316,12 @@ subagent once the wire module's framing exists. It shares no file with the front
   - [x] the replacement line names `Its process id is <pid>.`
   - [x] before any replacement, the front's one child (`childOf`), since generation 1 has no line
   - [x] `--copies 16` on the release binary: front 11.5 MB private, analysis 873.2 MB
-- [ ] Measure the scan of the largest answer (§ *What it costs*) with `bun nv lsp-start --copies 16` on
+- [x] Measure the scan of the largest answer (§ *What it costs*) with `bun nv lsp-start --copies 16` on
   the release binary, and write the figure into the new rule's cost paragraph.
+  - [x] `lsp-start --tokens <t>` times `semanticTokens/full` of `--open`, and `--analysis` runs the
+    analysis process with no front
+  - [x] 1000 answers of 25,966 bytes: median 0.916 ms through the front, 0.836 ms without it
+  - [x] the figure is in the rule's *Latency* paragraph
 
 ### 5. the help, the feature proofs and the website
 
@@ -348,7 +352,12 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### State
 
-Stage 4's first three items are done (`c031c9608f`, `047895d419`); its scan measurement is left.
+Stage 4 is done. Its last item measured the front's latency: `bun nv lsp-start --copies 16 --open
+.agent-tmp/lsp-start/tree/src/C16/App.nvs --tokens 1000`, with and without `--analysis`. The
+semantic-tokens answer is 25,966 bytes, and its median is 0.916 ms through the front and 0.836 ms
+without it, so the front adds 0.08 ms (about 3 ms per MB). The rule's *Latency* paragraph has it.
+
+The sweep's reds are nightly run 47642876237's, on `d5a5f4ef98`: each is in § *Backlog* or fixed.
 
 - `front::AT_REST` (`crates/nvs-lsp/src/front.rs`, `Front::rest`): with `count.work`, the front logs
   its live heap once per replacement, when the new child rested, no message waits and `in_flight`,
@@ -369,16 +378,13 @@ decisions is in the rule fragment and the module docs.
 
 ### Next
 
-Stage 4's last item, then stage 5.
-
-- The scan of the largest answer: `Header::of` (`crates/nvs-lsp/src/front/wire.rs:160`) on the
-  semantic-tokens answer of the largest file of `.agent-tmp/lsp-start/tree/`. The crate has no bench
-  harness, and a debug test's timing means nothing. One way: `bun nv lsp-start --copies 16 --open
-  <largest file>` sends `textDocument/semanticTokens/full`, prints the answer's bytes, and times it
-  through the front and through `nvs lsp --analysis` (`--exe`-style switch). The scan is one borrowed
-  pass with no allocation, so the figure is bytes and a time per MB. Write it into the rule's
-  § *What it costs* (`docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md`, *Latency*).
-- Then set stage 4 `done` and take stage 5.
+Stage 5, in its order. The help text first (`crates/nvs-cli/src/lsp.rs:9`), then `about.md` and
+`details.md` (`docs/examples/tools/editor/nvs-lsp/`), then the attack and the bench, which its
+**Split:** line lets one writing subagent take. Run `bun nv proofs --id '<feature>'` for `nvs lsp`
+first, for the attack's and the bench's paths and shapes. For the bench, `lsp-start --tokens` shows a
+real figure (0.08 ms on 26 KB). The bench's growth is by message size, so it sends messages of
+several sizes through the front. Then the website page (`website/src/content/docs/tools/editor/index.mdx:372`)
+and its stamp, then `changes.json`, then `bun nv proofs --owed --goal lsp-analysis-child`.
 
 No test is expected to go red. `rest-lsp` and every `lsp-start` sample now read the analysis process's
 private bytes by its id, as they read the single server's before the front.
