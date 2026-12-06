@@ -1,6 +1,6 @@
 <?nvs
-// Turns a list of names into a lookup table. Each name becomes a key, so a
-// test for one name does not read the whole list.
+// Turns a list of names into a lookup table. Each name becomes a key, and
+// two entries with the same name become one key.
 
 array<string> $admins = ['ida', 'ben', 'sara', 'ben'];
 

@@ -13,5 +13,7 @@ constants.
 ## Do and don't
 
 - Do use a constant for a fixed limit or a fixed label, such as `MAX_ITEMS`.
+- Do use a constant list for a fixed list of allowed values, and check a value with
+  `Core\Arr::contains`. A list of 8 or more values finds a value in one step.
 - Do write constant names in `SCREAMING_SNAKE_CASE`.
 - Don't use a constant for a value that comes from configuration. Read it when the program runs.

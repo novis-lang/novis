@@ -1,20 +1,33 @@
 <?nvs
-// Measures `Core\Arr::contains` on one list of names that does not have the value, at growing list lengths.
+// Measures `Core\Arr::contains` on one list of names, at growing list lengths.
+// After the second search, a longer list does not make one search slower.
 // bench: start 256
 // bench: max 4096
+// bench: rounds 256
 
 class Bench
 {
-    public static function run(uint $size): uint
+    public static function run(uint $size, uint $rounds): uint
     {
         array<string> $allowed = Core\Arr::map(Core\Arr::range(1, $size as int), fn(int $n): string => 'role' . ($n as string));
+        string $last = 'role' . ($size as string);
         uint $total = 0;
         uint $i = 0;
-        while ($i < 64) {
-            if (Core\Arr::contains($allowed, 'guest')) {
-                $total = $total + 2;
+        while ($i < $rounds) {
+            // The rounds take turns. One looks for `$last`, the last entry, and the
+            // next looks for `'guest'`, which is not in the list.
+            if ($total % 2 == 0) {
+                if (Core\Arr::contains($allowed, $last)) {
+                    $total = $total + 1;
+                } else {
+                    $total = $total + 2;
+                }
             } else {
-                $total = $total + 1;
+                if (Core\Arr::contains($allowed, 'guest')) {
+                    $total = $total + 4;
+                } else {
+                    $total = $total + 3;
+                }
             }
             $i = $i + 1;
         }
@@ -22,4 +35,4 @@ class Bench
     }
 }
 
-echo Bench::run(256), "\n";
+echo Bench::run(256, 256), "\n";

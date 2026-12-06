@@ -2,6 +2,38 @@
   "entries": [
     {
       "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "lang:statements/foreach"
+      ],
+      "text": "A `foreach (... as inout $v)` loop inside another `inout` loop writes every value back to the outer array. Before, a write in the inner loop could change the wrong copy of the outer array."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "Core\\Arr::contains"
+      ],
+      "text": "`Core\\Arr::contains` builds an index of an array's values at the second search of the same unchanged array. Every later search finds the value in one step. This works for an array of 8 or more entries whose values are not arrays."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "Core\\Arr::keyOf"
+      ],
+      "text": "`Core\\Arr::keyOf` uses the same index as `Core\\Arr::contains`. From the second search of the same unchanged array, it finds the key in one step. It still returns the key of the first entry that has the value."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "lang:classes/constants-and-class"
+      ],
+      "text": "A class constant array, and an array written in the code with only fixed values, is built once when the program starts. Each read uses this same array. When it has 8 or more entries, `Core\\Arr::contains` finds a value in it in one step from the first search."
+    },
+    {
+      "kind": "fixed",
       "breaking": true,
       "features": [
         "Core\\Reflect::TypeKind"

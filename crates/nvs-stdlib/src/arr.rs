@@ -1126,17 +1126,20 @@ const CONTAINS_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "haystack",
-            desc: "The array to search.",
+            desc: "The array to search. The first search reads the entries one by one. A second \
+                   search of the same unchanged array builds an index of its values. Every later \
+                   search finds the value in one step, until the array is changed.",
             shape: &[],
         },
         ParamDoc {
             name: "needle",
-            desc: "The value to look for, compared by identity; `int`, `uint`, `float` and \
-                   `decimal` are one numeric domain, so `1` finds `1.0`.",
+            desc: "The value to look for. An entry is found when it has the same type and the \
+                   same value. `int`, `uint`, `float` and `decimal` count as one type, so `1` \
+                   finds `1.0`.",
             shape: &[],
         },
     ],
-    ret: "`true` at the first identical entry; `false` over the empty array.",
+    ret: "`true` when an entry is identical to `$needle`. The empty array gives `false`.",
     errors: &[],
 };
 
@@ -1147,12 +1150,14 @@ const KEY_OF_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "haystack",
-            desc: "The array to search.",
+            desc: "The array to search. The first search reads the entries one by one. A second \
+                   search of the same unchanged array builds an index of its values, as \
+                   `contains` does. Every later search finds the value in one step.",
             shape: &[],
         },
         ParamDoc {
             name: "needle",
-            desc: "The value to look for, compared as `contains` compares.",
+            desc: "The value to look for. It is compared the same way as in `contains`.",
             shape: &[],
         },
     ],

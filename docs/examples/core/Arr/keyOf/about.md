@@ -1,11 +1,13 @@
-Finds the key of the first entry that holds a value.
+Finds the key of the first entry that has a value.
 
-The key is returned as text, whatever the array uses. In a list the keys are the positions, so the
-first entry gives `"0"`. When no entry holds the value the result is `null`. There is no `false` to
-tell apart from a key of zero, which is the mistake `array_search` is known for.
+The key is returned as a `string`, also when the array is a list. In a list the keys are the
+positions, so the first entry gives `"0"`. When no entry has the value, the result is `null`. The
+result is never `false`, so you cannot confuse "not found" with the key `"0"`.
 
-Only the first entry is found. When two entries hold the same value, the one that was put in first
+Only the first entry is found. When two entries have the same value, the one that was put in first
 is the one you get.
 
-The value is compared exactly, the same way `Core\Arr::contains` compares it. `Core\Arr::contains`
-is the member to use when you only want to know whether the value is there at all.
+The value is compared exactly, the same way `Core\Arr::contains` compares it. The first search reads
+the entries one by one. From the second search of the same unchanged array, the value is found in
+one step, as with `Core\Arr::contains`. Use `Core\Arr::contains` when you only want to know whether
+the value is there at all.

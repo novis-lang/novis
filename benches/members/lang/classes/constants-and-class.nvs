@@ -1,6 +1,6 @@
 <?nvs
-// Reads a class constant list and checks if a role is in it, as a page does
-// before it shows anything.
+// Reads a class constant list and checks if a role is in it, as a web page does
+// before it shows its content.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 1

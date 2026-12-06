@@ -234,7 +234,7 @@
     "Core\\Arr::column": "c28909281c25ce91"
   },
   "docs/examples/core/Arr/contains/about.md": {
-    "Core\\Arr::contains": "dc763c4d2daaa9f5"
+    "Core\\Arr::contains": "70d4a7c8e7f8364c"
   },
   "docs/examples/core/Arr/count/about.md": {
     "Core\\Arr::count": "8152ce538c3e99ad"
@@ -270,7 +270,7 @@
     "Core\\Arr::flattenDeep": "772b6af1a70445a2"
   },
   "docs/examples/core/Arr/flip/about.md": {
-    "Core\\Arr::flip": "f190bd2ba4135996"
+    "Core\\Arr::flip": "c72638fe57899461"
   },
   "docs/examples/core/Arr/from/about.md": {
     "Core\\Arr::from": "163fa1f3fbc53fdf"
@@ -297,7 +297,7 @@
     "Core\\Arr::isList": "bd7d0770b58f6000"
   },
   "docs/examples/core/Arr/keyOf/about.md": {
-    "Core\\Arr::keyOf": "7be87d4ca30f31d3"
+    "Core\\Arr::keyOf": "ad31f65d730d376a"
   },
   "docs/examples/core/Arr/keys/about.md": {
     "Core\\Arr::keys": "2876424e985d0322"
@@ -312,7 +312,7 @@
     "Core\\Arr::map": "aa4e2eeda4c8c90d"
   },
   "docs/examples/core/Arr/mapKeys/about.md": {
-    "Core\\Arr::mapKeys": "294c92a7a26d994a"
+    "Core\\Arr::mapKeys": "39d02faa7d085dbf"
   },
   "docs/examples/core/Arr/max/about.md": {
     "Core\\Arr::max": "b4e60e6ab8e8493d"
@@ -3933,7 +3933,7 @@
     "lang:classes/comparable": "65c8d0b6763660b0"
   },
   "docs/examples/lang/classes/constants-and-class/about.md": {
-    "lang:classes/constants-and-class": "82e9ef3fd79cdb66"
+    "lang:classes/constants-and-class": "b0917314776ea259"
   },
   "docs/examples/lang/classes/covariant/about.md": {
     "lang:classes/covariant": "7b40b27ce9419968"
@@ -4206,7 +4206,7 @@
     "lang:statements/for": "b2e5623a13424dbb"
   },
   "docs/examples/lang/statements/foreach/about.md": {
-    "lang:statements/foreach": "b5a293ca06bb0d1e"
+    "lang:statements/foreach": "741a609b66091a14"
   },
   "docs/examples/lang/statements/if-elseif-else/about.md": {
     "lang:statements/if-elseif-else": "1940ed41841cacb1"
@@ -5462,7 +5462,7 @@
     "Core\\Arr::column": "d1f549ee4426adb8"
   },
   "help:Core\\Arr::contains": {
-    "Core\\Arr::contains": "cbf897f126f9787b"
+    "Core\\Arr::contains": "edcff3b1327a4499"
   },
   "help:Core\\Arr::count": {
     "Core\\Arr::count": "b05c7cbe69b3ef82"
@@ -5498,7 +5498,7 @@
     "Core\\Arr::flattenDeep": "d4c50ba28833fdd2"
   },
   "help:Core\\Arr::flip": {
-    "Core\\Arr::flip": "c0d6072497d5bdd0"
+    "Core\\Arr::flip": "debab2375a94ed09"
   },
   "help:Core\\Arr::from": {
     "Core\\Arr::from": "cb937d388a5e18ec"
@@ -5525,7 +5525,7 @@
     "Core\\Arr::isList": "7e5138b2c409a713"
   },
   "help:Core\\Arr::keyOf": {
-    "Core\\Arr::keyOf": "56a20608547b3022"
+    "Core\\Arr::keyOf": "fa8169ee4dcf3f4a"
   },
   "help:Core\\Arr::keys": {
     "Core\\Arr::keys": "9e8697544c328773"
@@ -5540,7 +5540,7 @@
     "Core\\Arr::map": "3f79078f39d17ed1"
   },
   "help:Core\\Arr::mapKeys": {
-    "Core\\Arr::mapKeys": "133c2a49c3092d03"
+    "Core\\Arr::mapKeys": "4ce823240a9ddaa6"
   },
   "help:Core\\Arr::max": {
     "Core\\Arr::max": "7426200d65a5b5f0"
@@ -10390,7 +10390,7 @@
     "lang:programs/doc-comments": "3ca10ef8ebbfbd4a"
   },
   "syntax/basics/constants.mdx": {
-    "lang:classes/constants-and-class": "798d0b87e518cc14"
+    "lang:classes/constants-and-class": "7cf26e42f3d2928d"
   },
   "syntax/basics/files-and-statements.mdx": {
     "lang:programs/a-program-is-a-file-of-top-level-statements": "0e8e36d2bb259a25",
@@ -10484,7 +10484,7 @@
     "lang:iteration/keys-and-values-from-a-map": "7eefd2f2a3b9dc40",
     "lang:iteration/materialising-a-sequence-core-arr-from": "209b18cd9c6aec12",
     "lang:iteration/what-foreach-walks": "8807d6e372d99adb",
-    "lang:statements/foreach": "c411470cd727e2ab"
+    "lang:statements/foreach": "51757aa2e3228b56"
   },
   "syntax/control-flow/if.mdx": {
     "lang:statements/expression-statements-blocks-and-declarations": "a370ecf5e8283a8e",

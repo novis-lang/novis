@@ -4,7 +4,7 @@
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 1
-// bench: complexity linear
+// bench: complexity constant
 
 class Bench
 {

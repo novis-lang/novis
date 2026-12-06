@@ -1,6 +1,6 @@
 <?nvs
-// Shows how to turn a list of allowed values into keys. Reading a key is
-// faster than searching the whole list for every value you check.
+// Shows how to turn a list of allowed values into keys. Then
+// `Core\Arr::hasKey` checks whether a value is allowed.
 
 array<string> $allowed = ['csv', 'json', 'xml'];
 

@@ -1,23 +1,36 @@
 <?nvs
-// Measures `Core\Arr::keyOf` on one keyed array that does not have the value, at growing array sizes.
+// Measures `Core\Arr::keyOf` on one keyed array, at growing array sizes.
+// After the second search, a larger array does not make one search slower.
 // bench: start 256
 // bench: max 4096
+// bench: rounds 256
 
 class Bench
 {
-    public static function run(uint $size): uint
+    public static function run(uint $size, uint $rounds): uint
     {
         array<int> $numbers = Core\Arr::range(1, $size as int);
         array<string> $names = Core\Arr::map($numbers, fn(int $n): string => 'r' . ($n as string));
         array<string> $paths = Core\Arr::map($numbers, fn(int $n): string => '/p' . ($n as string));
         array<string> $routes = Core\Arr::fromKeysAndValues($names, $paths);
+        string $last = '/p' . ($size as string);
         uint $total = 0;
         uint $i = 0;
-        while ($i < 64) {
-            if (Core\Arr::keyOf($routes, '/cart') == null) {
-                $total = $total + 1;
+        while ($i < $rounds) {
+            // The rounds take turns. One looks for `$last`, the last path, and the
+            // next looks for `'/cart'`, which is not in the array.
+            if ($total % 2 == 0) {
+                if (Core\Arr::keyOf($routes, $last) == null) {
+                    $total = $total + 2;
+                } else {
+                    $total = $total + 1;
+                }
             } else {
-                $total = $total + 2;
+                if (Core\Arr::keyOf($routes, '/cart') == null) {
+                    $total = $total + 3;
+                } else {
+                    $total = $total + 4;
+                }
             }
             $i = $i + 1;
         }
@@ -25,4 +38,4 @@ class Bench
     }
 }
 
-echo Bench::run(256), "\n";
+echo Bench::run(256, 256), "\n";
