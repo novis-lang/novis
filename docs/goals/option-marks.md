@@ -132,6 +132,14 @@ verify run's `nv` step runs it again (`tools/nv/cmd/debt.ts`, `debtOf`).
 The nightly run 47514315830 ran on 9967a08c26, before the gate's fixes (c54d7d770d and the heap
 tests), so its supply chain and test reds are not on the head.
 
+The second refused DONE named `flat-reloads` red: 1.5 MB of growth per reload against 0.75. The
+step was not growth. The registry's two every-minute jobs first run at the first full minute
+after the server starts, and that run compiles their scripts on `nvs-worker-0`. The core keeps
+about 60 MB until it rests. In some runs the step came after round `--warm`, and in others before
+it. e01e8e8645 makes the sample at `--warm` wait for that first run (`tools/nv/cmd/serve-mem.ts`,
+`firstScheduledRun`). `flat-reloads` is green at 0.03 MB per reload, and `floor-debt`,
+`ci-check`, `no-overshoot` and `no-probe-overshoot` are green.
+
 ### Next
 
 Nothing. The driver retires the goal.

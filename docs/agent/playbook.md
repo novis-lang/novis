@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `serve-mem` step that lands in a different round each run is a timed event, so read
+  which thread's CPU time moved before you bisect.** In `option-marks`'s refused DONE, a session
+  began a bisect of `flat-reloads`' 60 MB step. The step was the registry's every-minute jobs'
+  first compile on `nvs-worker-0`, at the first full minute, so its round depended on the start
+  time. A bisect over a timed step proves nothing. Also, a worktree's longer path overflows the
+  108-byte socket path, so `nvs reload` finds no server there. See `tools/nv/cmd/serve-mem.ts`,
+  `firstScheduledRun`.
 - **A memory test red only at the gate runs under the verify runner's environment, so run it
   with that environment first.** In `option-marks`'s stage 4, `cold_memory` read a fixed +5,034
   at three gates and never alone. The runner sets `NVS_FOOTPRINT_LOG` (`tools/nv/select/record.ts`,
