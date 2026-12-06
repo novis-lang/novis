@@ -17,9 +17,9 @@
 //!   in-process server's case (`crates/nvs-stdlib/src/file_transfer/ftp/tests.rs`).
 //!
 //! **Where it runs.** It needs Linux, `sshd`, `vsftpd` and `ssh-keygen`. On macOS each case
-//! prints why it did not run and passes, unless `NVS_INTEROP` is set, as CI's Linux job sets it:
-//! there a missing server fails the case. `bun nv linux-test --test file_transfer_interop` runs it
-//! in WSL. The file is compiled on Unix alone, since the servers take a socket as their
+//! prints why it did not run and passes, unless `NVS_INTEROP` is set, as CI's Linux x86_64 job
+//! sets it: there a missing server fails the case. `bun nv linux-test --test file_transfer_interop`
+//! runs it in WSL. The file is compiled on Unix alone, since the servers take a socket as their
 //! standard input.
 
 #![cfg(unix)]

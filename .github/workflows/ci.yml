@@ -179,6 +179,7 @@ jobs:
           - name: linux-x86_64
             os: ubuntu-26.04
             part: tests
+            interop: true
             nextest: x86_64-unknown-linux-gnu
             nextest-sha256: 223ba936714cc861a9cdedad5a8eb664dfdd69d6fbdf6cea6aa8184f523290dc
           - name: linux-x86_64
@@ -340,13 +341,16 @@ jobs:
       # process per connection. `crates/nvs-host/tests/tls_interop.rs` runs `openssl` 3.5, which
       # the image ships, as a TLS server and client, and `crates/nvs-ssh/tests/ssh_interop.rs`
       # agrees on the hybrid SSH key exchange with the same `sshd`. `NVS_INTEROP` makes their
-      # cases fail when a program is missing, and not skip.
+      # cases fail when a program is missing or too old, and not skip. Only the rows with
+      # `interop: true` set it. The `ubuntu-24.04-arm` image ships OpenSSL 3.0 and OpenSSH 9.6,
+      # which cannot do the hybrids, and no newer Arm image exists, so the aarch64 leg runs the
+      # file transfer cases and the hybrid cases print why they did not run.
       - name: The file transfer servers (Linux)
         if: runner.os == 'Linux' && matrix.part != 'conformance'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends openssh-server vsftpd openssl
-          echo "NVS_INTEROP=1" >> "$GITHUB_ENV"
+          if [ "${{ matrix.interop }}" = "true" ]; then echo "NVS_INTEROP=1" >> "$GITHUB_ENV"; fi
 
       - if: matrix.part != 'conformance'
         run: cargo build --workspace --all-targets

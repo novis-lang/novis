@@ -45,8 +45,9 @@ from `C_INIT` to the server's reply. Simplicity: one module per protocol and no 
 groups and key shares. `crates/nvs-host/tests/tls_interop.rs` negotiates the group with OpenSSL 3.5's
 `s_server` and `s_client`. `crates/nvs-ssh/tests/ssh_transport.rs` runs every SSH key exchange
 against the in-process server and refuses a hybrid value of the wrong length, and
-`crates/nvs-ssh/tests/ssh_interop.rs` agrees on the hybrid with OpenSSH's `sshd`. CI's Linux job
-runs both interop files with `NVS_INTEROP` set.
+`crates/nvs-ssh/tests/ssh_interop.rs` agrees on the hybrid with OpenSSH's `sshd`. CI's Linux
+x86_64 job runs both interop files with `NVS_INTEROP` set. The Linux aarch64 runner's image ships
+OpenSSL 3.0 and OpenSSH 9.6, so there both files print why they did not run.
 
 **Declined:**
 - **Switching `rustls` to `aws-lc-rs`**, which ships ML-KEM. It brings back the C and `cmake`

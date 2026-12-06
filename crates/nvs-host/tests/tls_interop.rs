@@ -8,8 +8,8 @@
 //! A server limited to the hybrid group cannot agree on any other, so a fallback fails the case.
 //!
 //! **Where it runs.** It needs `openssl` 3.5 or later. Without it each case prints why it did not
-//! run and passes, unless `NVS_INTEROP` is set, as CI's Linux job sets it: there a missing or older
-//! `openssl` fails the case. `bun nv linux-test --test tls_interop` runs it in WSL. `s_server`
+//! run and passes, unless `NVS_INTEROP` is set, as CI's Linux x86_64 job sets it: there a missing
+//! or older `openssl` fails the case. `bun nv linux-test --test tls_interop` runs it in WSL. `s_server`
 //! listens on a port the OS picks and prints it, so no port is guessed and the case waits for that
 //! line, not for a time.
 

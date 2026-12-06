@@ -8,8 +8,9 @@
 //! `NEWKEYS`, which takes a matching exchange hash and matching keys on both ends.
 //!
 //! **Where it runs.** It needs `sshd` 9.9 or later and `ssh-keygen`. Without them the case prints
-//! why it did not run and passes, unless `NVS_INTEROP` is set, as CI's Linux job sets it: there a
-//! missing or older `sshd` fails the case. `bun nv linux-test --test ssh_interop` runs it in WSL.
+//! why it did not run and passes, unless `NVS_INTEROP` is set, as CI's Linux x86_64 job sets it:
+//! there a missing or older `sshd` fails the case. `bun nv linux-test --test ssh_interop` runs it
+//! in WSL.
 //! The file is compiled on Unix alone, since `sshd` takes a socket as its standard input.
 
 #![cfg(unix)]
