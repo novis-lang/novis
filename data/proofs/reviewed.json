@@ -1872,6 +1872,7 @@
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/03-an-application-forbids-a-method-everywhere.nvs": "8af876a6f1f00f88",
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/about.md": "f1eb7f68f0aaee33",
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/details.md": "6f8e1a33c64cc213",
+  "docs/examples/tools/packages/the-transparency-log/about.md": "918efaa9d1efcf69",
   "docs/examples/tools/server/behind-a-proxy-trusted-proxies/about.md": "4001bedab0aa0881",
   "docs/examples/tools/server/links-between-modules/01-a-link-to-a-module-on-the-same-host.nvs": "e6f8393060ea3707",
   "docs/examples/tools/server/links-between-modules/about.md": "f25d4e96e899dbbe",
@@ -3056,5 +3057,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "b0c50ee8a33e21c3"
+  "website/src/data/changes.json": "3d065cef565639e8"
 }
