@@ -304,24 +304,29 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 Every stage is done. The full gate is green.
 
-- The first `looper verify` was red on one thing: verify's impact check refused `tls_interop` and
-  `ssh_interop` for starting programs with `Command::new`. `80e6c746a4` moves them to
-  `nvs_repo::spawn`, with `nvs-repo` as `nvs-ssh`'s dev-dependency, and syncs `fuzz/Cargo.lock`
-  with the `libcrux` rows. Both interop tests pass in WSL (3 cases), and the second verify is green.
-- `bun nv close --goal post-quantum-hybrids`, `bun nv verify --doc` and `bun nv ci --check` are green.
-- The registry suites ran their first hybrid-key run in that verify, and none went red.
+- The second verify, `bun nv close`, `bun nv verify --doc` and `bun nv ci --check` were green on
+  this goal's last commit, with both interop tests green in WSL.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
   are the user's steps, outside any session.
-- The refused DONE's `floor-debt` ran 5877 atoms with none red. 9382 were left owed because the tree
-  moved while it ran: `66e264c27d` landed, and uncommitted `nvs-stdlib` edits from work outside this
-  loop on the Backlog's Miri items (`mail/pool.rs`, `mail/account.rs`, `ext_record.rs`) and
-  `revocable.rs` were in the tree. A change under `nvs-stdlib` owes every proof and case again. This
-  session leaves those files untouched and claims DONE again, so looper pays the debt again.
+- The first refused DONE's `floor-debt` ran 5877 atoms with none red, and left 9382 owed because
+  uncommitted work outside this loop moved the tree while it ran.
+- The second refused DONE has the same cause, and none of its reds is this goal's code. Other
+  sessions were working in this tree at the same time, with uncommitted edits to `revocable.rs`
+  (a temporary `zz_temp_ceiling_sweep` test), `nvs-runtime/src/budget.rs`, `ctx/limits.rs`,
+  `nvs-db/src/sqlite.rs`, `session/sqlite.rs` and `nvs-stdlib/src/process.rs`. `zero-growth-serve`
+  and `note-hybrid` were void because those files changed during the run. `proofs` and `close` were
+  red only on the perf figures of ten `Core\Process` features. The reason is the one-line
+  `affords` → `affords_strictly` edit in `process.rs:1090`, which changed that file's impl hash.
+  This session left those files untouched and claims DONE again.
 
 ### Next
 
-Nothing: the goal is reached, and the chain has no goal after it. No test is expected red.
+Nothing for this goal's own work, and the chain has no goal after it. If `proofs` is still red on
+`Core\Process` once the `process.rs` edit is committed, run `bun nv proofs --record-perf --id
+'Core\Process::run'` for each feature it names, then commit the `data/perf/` records. That edit's own
+work owes those records, so they are not recorded while the edit is still uncommitted. No test is
+expected red.
 
 ### Backlog
 
