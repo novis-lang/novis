@@ -1,0 +1,83 @@
+--TEST--
+`ignoreCase` compares `Core\Str` text as `fold` maps it and `ignoreCaseByLetter` as `lower` maps it, on `equals`, `compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll`, a match never ends inside a character, and both options `true` throws -- `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+--FILE--
+<?nvs
+// Each line prints the result with no option, with `ignoreCase` and with
+// `ignoreCaseByLetter`. Folding makes `ß` equal `SS` and `ﬁ` equal `FI`.
+// Lowercasing keeps both apart.
+final class Show {
+    public static function flag(bool $b): string {
+        return $b ? "true" : "false";
+    }
+
+    public static function equals3(string $a, string $b): string {
+        return Show::flag(Core\Str::equals($a, $b)) . " "
+            . Show::flag(Core\Str::equals($a, $b, { ignoreCase: true })) . " "
+            . Show::flag(Core\Str::equals($a, $b, { ignoreCaseByLetter: true }));
+    }
+
+    public static function compare3(string $a, string $b): string {
+        return Core\Str::compare($a, $b) . " "
+            . Core\Str::compare($a, $b, { ignoreCase: true }) . " "
+            . Core\Str::compare($a, $b, { ignoreCaseByLetter: true });
+    }
+
+    public static function at(?uint $at): string {
+        return $at == null ? "null" : $at as string;
+    }
+}
+
+echo "equals ", Show::equals3("STRASSE", "straße"), "\n";
+echo "equals ", Show::equals3("FILE", "ﬁle"), "\n";
+echo "equals ", Show::equals3("Abc", "aBC"), "\n";
+// `lower` writes a `Σ` at the end of a word as `ς`, and `fold` writes every
+// sigma as `σ`.
+echo "equals ", Show::equals3("ΟΔΥΣΣΕΥΣ", "οδυσσευς"), "\n";
+echo "equals ", Show::equals3("ΟΔΥΣΣΕΥΣ", "οδυσσευσ"), "\n";
+
+echo "compare ", Show::compare3("STRASSE", "straße"), "\n";
+echo "compare ", Show::compare3("FILE", "ﬁle"), "\n";
+echo "compare ", Show::compare3("ΟΔΥΣΣΕΥΣ", "οδυσσευς"), "\n";
+echo "compare ", Core\Str::compare("img12 STRASSE", "img2 straße", { ignoreCase: true, natural: true }), "\n";
+
+// A search returns positions in the original text. `"F"` matches only half of
+// `ﬁ`, so it is not found.
+echo "indexOf ", Show::at(Core\Str::indexOf("Die Straße", "STRASSE", { ignoreCase: true })), " ",
+    Show::at(Core\Str::indexOf("Die Straße", "STRASSE", { ignoreCaseByLetter: true })), " ",
+    Show::at(Core\Str::indexOf("ﬁle", "FI", { ignoreCase: true })), " ",
+    Show::at(Core\Str::indexOf("ﬁle", "F", { ignoreCase: true })), " ",
+    Show::at(Core\Str::indexOf("straße", "s", { ignoreCase: true, from: 1 })), "\n";
+echo "lastIndexOf ", Show::at(Core\Str::lastIndexOf("straße STRASSE", "SS", { ignoreCase: true })), " ",
+    Show::at(Core\Str::lastIndexOf("straße strasse", "SS", { ignoreCase: true })), " ",
+    Show::at(Core\Str::lastIndexOf("straße", "SS", { ignoreCase: true })), " ",
+    Show::at(Core\Str::lastIndexOf("straße", "SS", { ignoreCaseByLetter: true })), "\n";
+
+echo "replace ", Core\Str::replace("Straße", "SS", "ss", { ignoreCase: true }), " ",
+    Core\Str::replace("Straße", "SS", "ss", { ignoreCaseByLetter: true }), " ",
+    Core\Str::replace("ΣΟΣ", "ς", "x", { ignoreCase: true }), " ",
+    Core\Str::replace("ΣΟΣ", "ς", "x", { ignoreCaseByLetter: true }), "\n";
+echo "replaceAll ", Core\Str::replaceAll("Straße FILE", ["SS" => "ss", "ﬁ" => "fi"], { ignoreCase: true }), " ",
+    Core\Str::replaceAll("Straße FILE", ["SS" => "ss", "ﬁ" => "fi"], { ignoreCaseByLetter: true }), "\n";
+
+// The two options together throw an error when either one is computed.
+bool $yes = Core\Str::length("a") == 1;
+try { echo Core\Str::equals("a", "A", { ignoreCase: $yes, ignoreCaseByLetter: true }), "\n"; }
+catch (Throwable $both) { echo $both->message, "\n"; }
+try { echo Core\Str::indexOf("a", "A", { ignoreCase: true, ignoreCaseByLetter: $yes }), "\n"; }
+catch (Throwable $bothSearch) { echo $bothSearch->message, "\n"; }
+--EXPECT--
+equals false true false
+equals false true false
+equals false true true
+equals false true true
+equals false true false
+compare -1 0 -1
+compare -1 0 -1
+compare -1 0 0
+compare 1
+indexOf 4 null 0 null null
+lastIndexOf 11 11 4 null
+replace Strasse Straße xΟx ΣΟx
+replaceAll Strasse fiLE Straße FILE
+Core\Str::equals(): `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`. Choose one of them.
+Core\Str::indexOf(): `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`. Choose one of them.

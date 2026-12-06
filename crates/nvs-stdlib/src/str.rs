@@ -1876,6 +1876,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_str_last_index_of" => (nvs_core_str_last_index_of as *const ()).cast(),
         "nvs_core_str_count_of" => (nvs_core_str_count_of as *const ()).cast(),
         "nvs_core_str_compare" => (nvs_core_str_compare as *const ()).cast(),
+        "nvs_core_str_equals" => (nvs_core_str_equals as *const ()).cast(),
         "nvs_core_str_before" => return Some(nvs_core_str_before::entry()),
         "nvs_core_str_after" => return Some(nvs_core_str_after::entry()),
         "nvs_core_str_after_prefix" => return Some(nvs_core_str_after_prefix::entry()),
@@ -2428,7 +2429,8 @@ fn split_pieces(
         // `count` is at least one, and the last piece is the remainder.
         let mut rest = 0usize;
         for _ in 1..count {
-            let Some((at, matched)) = find_from(&subject[rest..], separator, Case::Exact, walk)? else {
+            let Some((at, matched)) = find_from(&subject[rest..], separator, Case::Exact, walk)?
+            else {
                 break;
             };
             out.append(Value::text(&subject[rest..rest + at]));
@@ -3402,7 +3404,11 @@ fn rfind_in(
         walk.walked(1)?;
         let mapped = map_char(subject, at, found, case);
         for (i, &next) in mapped.as_slice().iter().rev().enumerate() {
-            ends[j % n] = if i == 0 { at + found.len_utf8() } else { INSIDE };
+            ends[j % n] = if i == 0 {
+                at + found.len_utf8()
+            } else {
+                INSIDE
+            };
             while q > 0 && next != wanted[q] {
                 q = fallback[q - 1];
             }
@@ -3622,7 +3628,7 @@ fn match_at(
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Str::replace(string $s, string $search, string $replacement, { caseInsensitive?: bool, limit?: uint }): string`
+    /// `Core\Str::replace(string $s, string $search, string $replacement, { ignoreCase?: bool, ignoreCaseByLetter?: bool, limit?: uint }): string`
     /// — replacing PHP's `str_replace` **and** `str_ireplace`, which are one
     /// member here because `rule:core-api/shape-rules` R13/R20 leave no room for a second
     /// spelling of one operation.
@@ -3685,7 +3691,7 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Str::replaceAll(string $s, array<string> $pairs, { caseInsensitive?: bool }): string`
+    /// `Core\Str::replaceAll(string $s, array<string> $pairs, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): string`
     /// — replacing PHP's `str_replace` with array arguments **and** its
     /// `strtr`, which are one member here because they are one operation:
     /// substituting a whole table in a single pass.
@@ -3708,8 +3714,8 @@ nvs_runtime::nvs_helper! {
     ///   pair. That makes the answer depend on the literal order of an array
     ///   whose order is otherwise never observable here, which is exactly the
     ///   silent-surprise shape `rule:core-api/shape-rules` R20 exists to keep out.
-    /// * A tie is therefore impossible without `caseInsensitive`: two distinct
-    ///   needles cannot match the same span exactly. With it they can, and the
+    /// * A tie is therefore impossible without a case option: two distinct
+    ///   needles cannot match the same span exactly. With one they can, and the
     ///   pair written first wins.
     ///
     /// **A match starts and ends on a grapheme boundary** ([`whole_clusters`]),
@@ -4002,7 +4008,7 @@ fn position(value: &Value, subject: &str, byte: usize) -> HelperResult {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Str::indexOf(string $haystack, string $needle, { from?: int, caseInsensitive?: bool }): ?uint`
+    /// `Core\Str::indexOf(string $haystack, string $needle, { from?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint`
     /// — replacing PHP's `strpos`, `stripos`, `mb_strpos` and `mb_stripos`, all
     /// four at once, because `rule:core-api/shape-rules` R13 makes the encoding question moot and
     /// R20 leaves no room for a second spelling of one operation.
@@ -4031,7 +4037,7 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Str::lastIndexOf(string $haystack, string $needle, { before?: int, caseInsensitive?: bool }): ?uint`
+    /// `Core\Str::lastIndexOf(string $haystack, string $needle, { before?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint`
     /// — replacing PHP's `strrpos`, `strripos` and `mb_strrpos`. See
     /// [`nvs_core_str_index_of`] for what the two members share.
     ///
@@ -4408,7 +4414,7 @@ fn natural_order(a: &str, b: &str, case: Case, walk: &mut Walk<'_>) -> Result<Or
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Str::compare(string $a, string $b, { caseInsensitive?: bool, natural?: bool }): int`
+    /// `Core\Str::compare(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool, natural?: bool }): int`
     /// — replacing all four of PHP's `strcmp`, `strcasecmp`, `strnatcmp` and
     /// `strnatcasecmp`, plus the comparator behind `natsort`/`natcasesort`,
     /// because `rule:core-api/shape-rules` R20 leaves no room for four spellings of one
@@ -4477,7 +4483,7 @@ nvs_runtime::nvs_helper! {
 /// Where the occurrence `before`/`after` cut at begins, and how many bytes it
 /// matched — the first one, or the last when `last` is set.
 ///
-/// Case-sensitive: neither member declares a `caseInsensitive` option, because
+/// Case-sensitive: neither member declares a case option, because
 /// their one option is `last`, and this function reads it.
 fn cut_at(
     subject: &str,
@@ -5191,10 +5197,8 @@ nvs_runtime::nvs_helper! {
     /// to leave a word looking like a word. So the answer is not text to show
     /// anyone — it is a key.
     ///
-    /// This is therefore the strict form of `compare`'s
-    /// `{ caseInsensitive: true }`, whose per-character simple mapping cannot
-    /// see `ß` and `SS` as the same: `compare(fold($a), fold($b)) == 0` is the
-    /// caseless test that does. Two members rather than a third option,
+    /// Every member's `{ ignoreCase: true }` compares by this mapping, one
+    /// character at a time and with no copy. `fold` is a member as well,
     /// because folding is a value a caller can hold on to — a lookup key
     /// folds once and is compared many times.
     ///
@@ -7596,9 +7600,12 @@ mod tests {
         let flags = |case: Case| [Value::bool(case == Fold), Value::bool(case == Letter)];
         let equals = |a: &str, b: &str, case: Case| {
             let [fold, letter] = flags(case);
-            run(super::nvs_core_str_equals::HELPER, &[s(a), s(b), fold, letter])
-                .expect("equals never fails")
-                .as_bool()
+            run(
+                super::nvs_core_str_equals::HELPER,
+                &[s(a), s(b), fold, letter],
+            )
+            .expect("equals never fails")
+            .as_bool()
         };
         let index_of = |hay: &str, needle: &str, case: Case| {
             let [fold, letter] = flags(case);
@@ -7647,8 +7654,14 @@ mod tests {
         assert_eq!(equals("\u{fb01}le", "FILE", Letter), Some(false));
         assert_eq!(equals("same", "same", Exact), Some(true));
         // A word-final `Σ` lowers to `ς`, and one inside a word to `σ`.
-        assert_eq!(equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c2}", Letter), Some(true));
-        assert_eq!(equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c3}", Letter), Some(false));
+        assert_eq!(
+            equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c2}", Letter),
+            Some(true)
+        );
+        assert_eq!(
+            equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c3}", Letter),
+            Some(false)
+        );
         assert_eq!(equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c3}", Fold), Some(true));
 
         assert_eq!(index_of("in der Stra\u{df}e", "STRASSE", Fold), Some(7));
@@ -7658,15 +7671,38 @@ mod tests {
         assert_eq!(index_of("\u{df}s", "s", Fold), Some(1));
         assert_eq!(index_of("\u{df}", "s", Fold), None);
         assert_eq!(index_of("\u{df}", "ss", Fold), Some(0));
-        assert_eq!(last_index_of("STRASSE stra\u{df}e", "strasse", Fold), Some(8));
-        assert_eq!(last_index_of("STRASSE stra\u{df}e", "strasse", Letter), Some(0));
+        assert_eq!(
+            last_index_of("STRASSE stra\u{df}e", "strasse", Fold),
+            Some(8)
+        );
+        assert_eq!(
+            last_index_of("STRASSE stra\u{df}e", "strasse", Letter),
+            Some(0)
+        );
         assert_eq!(last_index_of("s\u{df}", "s", Fold), Some(0));
 
         assert_eq!(replace("Stra\u{df}e!", "strasse", "Weg", Fold), "Weg!");
-        assert_eq!(replace("Stra\u{df}e!", "strasse", "Weg", Letter), "Stra\u{df}e!");
-        assert_eq!(replace("\u{39f}\u{3a3} \u{3bf}\u{3c3}", "\u{3bf}\u{3c2}", "x", Letter), "x \u{3bf}\u{3c3}");
-        assert_eq!(replace_all("\u{fb01}le FILE", &[("file", "doc")], Fold), "doc doc");
-        assert_eq!(replace_all("\u{fb01}le FILE", &[("file", "doc")], Letter), "\u{fb01}le doc");
+        assert_eq!(
+            replace("Stra\u{df}e!", "strasse", "Weg", Letter),
+            "Stra\u{df}e!"
+        );
+        assert_eq!(
+            replace(
+                "\u{39f}\u{3a3} \u{3bf}\u{3c3}",
+                "\u{3bf}\u{3c2}",
+                "x",
+                Letter
+            ),
+            "x \u{3bf}\u{3c3}"
+        );
+        assert_eq!(
+            replace_all("\u{fb01}le FILE", &[("file", "doc")], Fold),
+            "doc doc"
+        );
+        assert_eq!(
+            replace_all("\u{fb01}le FILE", &[("file", "doc")], Letter),
+            "\u{fb01}le doc"
+        );
 
         let both = run(
             super::nvs_core_str_equals::HELPER,
@@ -7878,15 +7914,11 @@ mod tests {
             (format!("{haystack}b"), Some((hay - near, near + 1))),
         ] {
             let mut steps = 0usize;
-            let found = super::find_counted(
-                &subject,
-                0,
-                &needle,
-                super::Case::Letter,
-                walk,
-                &mut || steps += 1,
-            )
-            .expect("the deadline has not passed");
+            let found =
+                super::find_counted(&subject, 0, &needle, super::Case::Letter, walk, &mut || {
+                    steps += 1
+                })
+                .expect("the deadline has not passed");
             assert_eq!(found, want);
             assert!(
                 steps <= bound,
@@ -7961,15 +7993,11 @@ mod tests {
         let haystack = "a".repeat(1 << 14);
         let needle = format!("{}B", "A".repeat(super::ASCII_NEEDLE - 1));
         let mut steps = 0usize;
-        let found = super::find_counted(
-            &haystack,
-            0,
-            &needle,
-            super::Case::Fold,
-            walk,
-            &mut || steps += 1,
-        )
-        .expect("the deadline has not passed");
+        let found =
+            super::find_counted(&haystack, 0, &needle, super::Case::Fold, walk, &mut || {
+                steps += 1
+            })
+            .expect("the deadline has not passed");
         assert_eq!(found, None);
         assert!(steps <= 2 * (haystack.len() + 1), "{steps} steps");
     }

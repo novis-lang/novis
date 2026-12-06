@@ -72,8 +72,8 @@ fn an_option_is_matched_by_name_not_by_the_order_it_was_written() {
 var $s = \"a-b-A-b\";
 echo Core\\Str::replace($s, \"-\", \"+\");
 echo \"|\", Core\\Str::replace($s, \"-\", \"+\", {limit: 2});
-echo \"|\", Core\\Str::replace($s, \"a\", \"z\", {caseInsensitive: true});
-echo \"|\", Core\\Str::replace($s, \"a\", \"z\", {limit: 1, caseInsensitive: true});
+echo \"|\", Core\\Str::replace($s, \"a\", \"z\", {ignoreCase: true});
+echo \"|\", Core\\Str::replace($s, \"a\", \"z\", {limit: 1, ignoreCase: true});
 ";
     assert_eq!(output_of(source), "a+b+A+b|a+b+A-b|z-b-z-b|z-b-A-b");
 }

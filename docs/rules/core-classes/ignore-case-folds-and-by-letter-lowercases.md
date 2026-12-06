@@ -24,8 +24,8 @@ is an offset in the original string. A match starts and ends on a whole original
 grapheme boundary, so the needle `"s"` never matches half of `ß`. `compare` orders the two mapped
 sequences character by character, and `natural` still applies to the digits within them.
 
-**Both options `true` is an error.** Where both are literals, the call does not compile, with the next
-free `E` code. Where either is computed, the member throws the error it throws for any option it
+**Both options `true` is an error.** Where both are literals, the call does not compile, with `E1025`.
+Where either is computed, the member throws the error it throws for any option it
 cannot use, before it reads the text.
 
 **`Core\Str::equals(a, b, { … })` is the clear comparison.** It returns a `bool`. With no case option it

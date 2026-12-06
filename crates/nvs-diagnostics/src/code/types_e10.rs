@@ -297,4 +297,16 @@ codes! {
          value. A visitor's `javascript:` link would run in the page. Leave the option out, \
          and `Core\\Html::attributes` leaves out every URL with an unsafe scheme.",
     );
+
+    /// A `Core\Str` call with both `ignoreCase: true` and
+    /// `ignoreCaseByLetter: true` written as literals
+    /// (`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`). The
+    /// two options name two different comparisons, so a call cannot use both.
+    /// Where either is computed, the member throws the same error at run time.
+    pub const E_BOTH_CASE_OPTIONS: Code = Code::new("E1025").card(
+        "`ignoreCase` and `ignoreCaseByLetter` cannot both be `true`. `ignoreCase: true` \
+         compares the text as `Core\\Str::fold` changes it, so `ß` and `SS` are equal. \
+         `ignoreCaseByLetter: true` compares it as `Core\\Str::lower` changes it, so `ß` and \
+         `SS` are different. Delete one of the two options.",
+    );
 }

@@ -58,8 +58,8 @@
 //!   so it is `Contagious`, and whoever implements propagation owes the
 //!   question of what a qualified `uint` is rather than inheriting a silent
 //!   launderer.
-//! - **`indexOf` takes `{ from?: int }` and no `caseInsensitive`.**
-//!   `Core\Str::indexOf`'s second option is a Unicode case folding, and there
+//! - **`indexOf` takes `{ from?: int }` and no case option.**
+//!   `Core\Str::indexOf`'s case options are Unicode case mappings, and there
 //!   is no case in a byte string — a `bytes` carries no charset, which is the
 //!   premise of the whole `Core\Encoding`/`Core\Bytes` split. An ASCII-only
 //!   folding would be that guess made silently, which `rule:types/conversion` removes

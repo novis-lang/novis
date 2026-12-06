@@ -8,6 +8,9 @@
     "security/secret-comparison-is-constant-time"
   ],
   "guardedBy": [
-    "crates/nvs-stdlib/src/str.rs"
+    "crates/nvs-stdlib/src/str.rs",
+    "crates/nvs-types/src/case_options.rs",
+    "tests/conformance/core/str-ignore-case-folds-and-by-letter-lowercases.nvst",
+    "tests/conformance/core/str-both-case-options-written-true-does-not-compile.nvst"
   ]
 }

@@ -1,0 +1,31 @@
+--TEST--
+A `Core\Str` call with `ignoreCase: true` and `ignoreCaseByLetter: true` both written in the code does not compile, on every member that has the two options -- `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+--FILE--
+<?nvs
+// Each call sets both case options to `true`, so none of them compiles.
+echo Core\Str::equals("a", "A", { ignoreCase: true, ignoreCaseByLetter: true });
+echo Core\Str::compare("a", "A", { ignoreCaseByLetter: true, ignoreCase: true });
+echo Core\Str::indexOf("a", "A", { ignoreCase: true, ignoreCaseByLetter: true });
+echo Core\Str::lastIndexOf("a", "A", { ignoreCase: true, ignoreCaseByLetter: true });
+echo Core\Str::replace("a", "A", "b", { ignoreCase: true, ignoreCaseByLetter: true });
+echo Core\Str::replaceAll("a", ["A" => "b"], { ignoreCase: true, ignoreCaseByLetter: true });
+
+// One option `true` and the other `false` compiles.
+echo Core\Str::equals("a", "A", { ignoreCase: true, ignoreCaseByLetter: false });
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E1025]: `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`
+%A
+error[E1025]: `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`
+%A
+error[E1025]: `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`
+%A
+error[E1025]: `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`
+%A
+error[E1025]: `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`
+%A
+error[E1025]: `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`
+%A
+error: aborting due to 6 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

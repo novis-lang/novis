@@ -164,6 +164,7 @@ pub(crate) mod attributes;
 pub mod autoload_features;
 pub(crate) mod callables;
 pub(crate) mod capability;
+pub(crate) mod case_options;
 pub mod check;
 // Public for [`routes`]'s reason: `rule:tooling/commands-are-compiled`'s finished table is read back
 // out of [`expr_table::ExprTypeTable::commands`] by whoever runs the program,

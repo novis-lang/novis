@@ -977,6 +977,9 @@ pub(crate) fn infer_static_call(
         // `rule:core-classes/html-attributes`: a literal entry that would
         // throw, and `allowAnyUrl`. See [`crate::html_attributes`].
         crate::html_attributes::check_call(owner, name, args, &arg_types, &slots, env);
+        // `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`: both
+        // case options written `true`. See [`crate::case_options`].
+        crate::case_options::check_call(owner, args, env);
         // `rule:testing/doubles`' structural check, at the one point where the
         // interface the call site wrote and the shape it answers with are both
         // typed. Static-only, like both members: a double declares no class, so
