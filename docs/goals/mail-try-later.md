@@ -449,3 +449,25 @@ on 2026-12-03 about mail servers that reply `451` and providers that penalize bu
 Stage 1: the new rule fragment and the four changed ones, then stage 2 in the next session.
 
 ### Backlog
+
+These came over from `ignore-case`, which is retired. None of them blocks this goal's stages.
+
+- Push run 47588567711 (`d5a5f4ef98`) has reds that HEAD does not fix yet. Its Miri reds are fixed by
+  `192f0c62ee`. Still open:
+  - `asan`: `cargo test -p nvs-runtime --lib` passes all 662 tests, then LeakSanitizer reports one
+    direct leak of 56 bytes at exit. The frames are unsymbolized. Reproduce it with ASAN in WSL and
+    symbolize it.
+  - `zero_growth` (`crates/nvs-cli/tests/zero_growth.rs:371`, `:504`) and `cold_memory`
+    (`cold_memory.rs:1061`, `:1101`) fail on Linux x86_64, aarch64 and macOS, a different set of
+    kinds on each. The deltas are +1203 in one kind and -1203 in the next, plus ±24, -19 and +64 bytes.
+    `every_request_kind_grows_nothing` passes alone in WSL on HEAD. One allocation that lands in a
+    different window each run looks like a timed or first-use event. Read the playbook's timed-event
+    bullet before bisecting.
+- The sweep names nightly run 47514315830 (sha `9967a08c26`) again and again. Its six reds were fixed
+  on HEAD before `ignore-case`'s stage 4: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests
+  (`b366c0bc31`, `ac287f70b1`) and the PDF hostile bound (`8df7841423`). A newer nightly replaces it.
+- Windows flake: `an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`
+  (`crates/nvs-lsp/tests/incremental.rs:2022`) filed a different index once, in nightly 47514315830.
+  If it shows again, print both `indexed` lists whole.
+- Windows: the hostile `Pdf-Document/fromHtml/01-html-nested-and-broken.nvs` got a 30 s bound in
+  `8df7841423`. Its step 8 (100000 nested `div` elements) is still unexplained under load.

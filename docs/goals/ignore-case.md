@@ -30,7 +30,7 @@ stages:
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Str/, benches/members/core/Str/, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: str-case
@@ -273,8 +273,8 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### 7. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
@@ -286,45 +286,28 @@ Stages 1 to 6 are done. `Core\Str::equals` is `nvs_core_str_equals` in
 and `W1040` by `check_mapped_literal`. The case rows are `lower-compared`, `fold-compared` and
 `literal-compared` in `crates/nvs-ir/src/forms.rs` (`84531630ea`).
 
-Stage 6 added `docs/examples/core/Str/equals/` (about, three examples), its attack under
-`tests/hostile/core/Str/equals/` and its bench under `benches/members/core/Str/`. Every example
-that wrote `lower(a) == lower(b)`, `fold(a) == fold(b)` or `lower(x) == 'literal'` now writes
-`Core\Str::equals`, so no published program raises `I1001`. `changes.json` has four entries, and
-ten `Str` members whose tests alone moved are `unseen`. The `Str` perf figures were recorded again,
-and the newcomer review ran over all 36 texts. `site --check stale changes review` and
-`proofs --gate --goal ignore-case` are green, and `website/src/data/core.json` is rendered on a
-fresh binary.
+`Core\Str::equals` has its proofs under `docs/examples/core/Str/equals/`, and no published program
+raises `I1001`.
 
-The sweep named nightly run 47514315830 (sha `9967a08c26`) a third time. Its six reds were fixed
-on HEAD before stage 4: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`,
-`ac287f70b1`) and the PDF hostile bound (`8df7841423`).
+Stage 7 closed the goal. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green,
+and so are `every_form_row_has_its_cases`, `crates/nvs-types/tests/mapped_literal.rs` and
+`ignore_case_folds_and_ignore_case_by_letter_lowercases_in_every_member`. The first
+`bun nv close --goal ignore-case` named rustfmt (`0b9e7b0a0e`) and the website stale guard: 15
+pages' search questions, `lsp-analysis-child` in no roadmap theme, and one long paragraph on
+`/tools/cli/`. The questions were reread and stamped, `equals` got its own, the roadmap has a theme
+for the language server, and the CLI page's newcomer review findings are fixed and stamped.
+
+The sweep's nightly run 47514315830 is the one stage 4 already fixed on HEAD. This goal's backlog
+moved to `mail-try-later`'s `### Backlog`, since this file is deleted at retirement.
 
 ### Next
 
-Stage 7, a close (the full gate runs at a later goal): `cargo build`, `cargo clippy --all-targets
--- -D warnings`, the goal's own tests by name (`every_form_row_has_its_cases`,
-`crates/nvs-types/tests/mapped_literal.rs`,
-`ignore_case_folds_and_ignore_case_by_letter_lowercases_in_every_member`), then
-`bun nv close --goal ignore-case` and every red it names. Then the goal file is deleted.
+Nothing: the goal is reached, and the driver retires it at `DONE`. The full gate runs at a later
+goal of the chain.
 
 Tests that may go red at the gate: none expected. A `.lspt` or `nvs check` snapshot that compares
 `lower(..)` with a capitalised literal would now show `warning[W1040]`.
 
 ### Backlog
 
-- Push run 47588567711 (`d5a5f4ef98`) has reds that HEAD does not fix yet. Its Miri reds are fixed by
-  `192f0c62ee`. Still open:
-  - `asan`: `cargo test -p nvs-runtime --lib` passes all 662 tests, then LeakSanitizer reports one
-    direct leak of 56 bytes at exit. The frames are unsymbolized. Reproduce it with ASAN in WSL and
-    symbolize it.
-  - `zero_growth` (`crates/nvs-cli/tests/zero_growth.rs:371`, `:504`) and `cold_memory`
-    (`cold_memory.rs:1061`, `:1101`) fail on Linux x86_64, aarch64 and macOS, a different set of
-    kinds on each. The deltas are +1203 in one kind and -1203 in the next, plus ±24, -19 and +64 bytes.
-    `every_request_kind_grows_nothing` passes alone in WSL on HEAD. One allocation that lands in a
-    different window each run looks like a timed or first-use event. Read the playbook's timed-event
-    bullet before bisecting.
-- Windows flake: `an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`
-  (`crates/nvs-lsp/tests/incremental.rs:2022`) filed a different index once, in nightly 47514315830.
-  If it shows again, print both `indexed` lists whole.
-- Windows: the hostile `Pdf-Document/fromHtml/01-html-nested-and-broken.nvs` got a 30 s bound in
-  `8df7841423`. Its step 8 (100000 nested `div` elements) is still unexplained under load.
+Moved to `mail-try-later`.
