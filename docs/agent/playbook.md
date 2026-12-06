@@ -1013,6 +1013,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **`openssl s_server` writes its connection report to standard error, and only in a mode such as
+  `-rev` that reads data.** In `post-quantum-hybrids`' stage 1, a case read stdout for `Peer Temp
+  Key:` and hung, then found only the session-cache totals there. `ACCEPT <address>` is on stdout
+  with `-accept 127.0.0.1:0`. The report is on stderr once a line is sent. See
+  `crates/nvs-host/tests/tls_interop.rs`.
 - **The language server rests only after work, so a test that waits for its first rest line before
   any edit hangs to the client's bound.** In `lsp-analysis-child`'s stage 3, three ceiling tests
   waited 120 s for `at rest: freed memory returned` right after `initialize`. `lsp_server`'s

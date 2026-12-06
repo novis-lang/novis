@@ -6,7 +6,7 @@ context: [docs/rules/security/one-tls-client.md, crates/nvs-host/src/tls.rs]
 stages:
   - id: 1
     title: "every TLS session offers X25519MLKEM768 first, on both ends"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/debug/secure.rs, crates/nvs-cli/src/debug/remote.rs, crates/nvs-cli/tests/file_transfer_interop.rs]
   - id: 2
     title: "the SSH client and server offer mlkem768x25519-sha256 first"
@@ -224,23 +224,23 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### 1. every TLS session offers X25519MLKEM768 first, on both ends
 
-- [ ] `Cargo.toml:933`: the `libcrux-ml-kem` row and its comment, per § *ML-KEM is `libcrux-ml-kem`*.
+- [x] `Cargo.toml:933`: the `libcrux-ml-kem` row and its comment, per § *ML-KEM is `libcrux-ml-kem`*.
   The `rustls` comment at `Cargo.toml:338` gains one sentence naming the hybrid group and where it
   lives. `crates/nvs-host/Cargo.toml:55` takes the dependency.
-- [ ] `crates/nvs-host/src/tls/hybrid.rs:1`: the group, both halves, per § *The TLS group*. It is
+- [x] `crates/nvs-host/src/tls/hybrid.rs:1`: the group, both halves, per § *The TLS group*. It is
   declared beside `mod diagnosis;` at `crates/nvs-host/src/tls.rs:171`.
-- [ ] `crates/nvs-host/src/tls.rs:1843`: `provider()` is `pub` and sets the four groups. The module doc
+- [x] `crates/nvs-host/src/tls.rs:1843`: `provider()` is `pub` and sets the four groups. The module doc
   says what a session offers and in what order.
-- [ ] `crates/nvs-cli/src/debug/secure.rs:249`, `:883` and `crates/nvs-cli/src/debug/remote.rs:534`
+- [x] `crates/nvs-cli/src/debug/secure.rs:249`, `:883` and `crates/nvs-cli/src/debug/remote.rs:534`
   call `nvs_host::tls::provider()`.
-- [ ] `crates/nvs-host/tests/tls_hybrid.rs:1`: the four tests the check `tls-hybrid` names. The retry
+- [x] `crates/nvs-host/tests/tls_hybrid.rs:1`: the four tests the check `tls-hybrid` names. The retry
   test reads `handshake_kind()` against a server built over `ring::default_provider()`, and it is
   `HandshakeKind::Full`. Then `cargo test --test tls_hybrid` once.
-- [ ] `crates/nvs-host/tests/tls_interop.rs:1`: `openssl s_server -groups X25519MLKEM768` on a loopback
+- [x] `crates/nvs-host/tests/tls_interop.rs:1`: `openssl s_server -groups X25519MLKEM768` on a loopback
   port the test picks, reached by the Novis client. Then an in-process Novis server reached by
   `openssl s_client -groups X25519MLKEM768`. Each case checks the negotiated group by name.
   Then `bun nv linux-test --test tls_interop` once.
-- [ ] `docs/rules/security/every-key-exchange-is-hybrid-post-quantum-first.md:1`: the fragment, TLS half,
+- [x] `docs/rules/security/every-key-exchange-is-hybrid-post-quantum-first.md:1`: the fragment, TLS half,
   per § *Where it is written down*. Then `bun nv rules --render` and `bun nv rules --check`, after
   staging the new file.
 
@@ -302,13 +302,26 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### State
 
-Written by an interactive session on 2026-12-06, after the user asked whether Novis supports
-post-quantum algorithms and agreed to this goal. Nothing of it is built. Every anchor above was read on
-that day, and the `ring` provider's groups were read from rustls 0.23.46's source.
+Stage 1 is done, and its two checks are green: `cargo test --test tls_hybrid` (4 passed) and
+`bun nv linux-test --test tls_interop` (2 passed, OpenSSL 3.5.5 in WSL).
+
+- `libcrux-ml-kem` 0.0.12 is in, `mlkem768` alone. Its `libcrux-sha3` and `libcrux-intrinsics` build
+  scripts only set SIMD cfgs, and the `Cargo.toml` row says so. `libcrux-traits` pulls `rand` 0.10
+  with `getrandom` regardless of features. Nothing calls it: every draw is `ring`'s `SystemRandom`.
+- The lock file lists `hax-lib`, `crabgrind` and `bindgen` behind `cfg(hax)` and
+  `cfg(valgrind_ct_test)`, which no build sets. `nv gen-attribution`'s `NEVER_SET_CFGS` skips those
+  edges, so `--check-c-deps` stays at 11 recorded. Stage 3's `libcrux-ml-dsa` likely needs the same.
+- `ring` is now a plain dependency of `nvs-host` on every platform, no longer Windows only.
+- CI's Linux test job installs `openssl` beside `openssh-server` and `vsftpd`, under `NVS_INTEROP`.
+- `tls_interop.rs` is `#[cfg(unix)]`, so Windows clippy does not lint it. CI's Linux clippy is its
+  first lint.
 
 ### Next
 
-Stage 1 from its first item. Every check is red until its tests exist.
+Stage 2 from its first item (`crates/nvs-ssh/Cargo.toml:43`). The ML-KEM-768 calls to reuse are
+in `crates/nvs-host/src/tls/hybrid.rs`: `generate_key_pair`, `validate_public_key` before
+`encapsulate`, and `decapsulate`, with seeds from `ring`'s `SystemRandom`. No test is expected red
+from stage 1.
 
 ### Backlog
 
