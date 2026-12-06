@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **`bun nv suite` names a red case but prints no diff, so run the suite's own binary on it to
+  see one.** In `mail-try-later`'s stage 9, a red `answerMail` case passed every test under
+  `nvs test`, and a session guessed at padding. Write the case's path to a list file under
+  `.agent-tmp/` and run `target/covws/x86_64-pc-windows-msvc/debug/nvs.exe test --cases <list>
+  tests/conformance`: the diff showed its `--EXPECTF--` summary still said `3 passed`. See
+  `tools/nv/cmd/suite.ts`.
 - **Git Bash rewrites an argument with two colons as a path list, and one that starts with `/` as
   a path under its install folder, so pass a `help:tools:` key or a page URL with
   `MSYS2_ARG_CONV_EXCL='*'`.** In `ignore-case`'s stage 6, `nv site --stamp

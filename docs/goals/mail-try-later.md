@@ -38,7 +38,7 @@ stages:
     context: [crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs]
   - id: 9
     title: the examples, the feature proofs and the website
-    status: open
+    status: done
     context: [docs/agent/prose.md, docs/examples/core/Mail/send/, docs/examples/core/Queue/push/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, website/src/content/docs/guides/testing/test-doubles.mdx, website/src/data/changes.json]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
@@ -546,17 +546,17 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 - [x] `website/src/content/docs/guides/how-to-use/sending-mail.mdx:159`'s background section says what
   a `451` does in a queued job and shows `status` with `nextRunAt`. Its "Do and don't" line (`:212`)
   is reread. `website/src/content/docs/guides/testing/test-doubles.mdx:50` shows `answerMail`.
-- [ ] `website/src/data/changes.json` entries: new `Core\Mail\SendError`, changed `Core\Mail::send`,
+- [x] `website/src/data/changes.json` entries: new `Core\Mail\SendError`, changed `Core\Mail::send`,
   new `Core\Queue\TryLater`, new `Core\Queue\GiveUp`, changed `Core\Queue::status`, new
   `Core\Queue\JobStatus`, new `Core\Queue\AttemptError`, new `Core\Test::answerMail`, new
   `[mail.<name>.limits]`, changed `[mail.<name>.pool]` (the per-process cap). `bun nv site --check
   stale changes review` is green.
   - [x] the ten entries are written, and `--check changes` is green
-  - [ ] every text `bun nv site --review` lists is read by a `reader`, fixed and stamped (prose.md § *A newcomer reads it*)
-  - [ ] `--check stale` and `--check review` are green
-- [ ] `bun nv proofs --owed --goal mail-try-later` names nothing.
+  - [x] every text `bun nv site --review` lists is read by a `reader`, fixed and stamped (prose.md § *A newcomer reads it*)
+  - [x] `--check stale` and `--check review` are green
+- [x] `bun nv proofs --owed --goal mail-try-later` names nothing.
   - [x] every example, attack, about, intro and test it named is written
-  - [ ] after the last text edit, `bun nv relink --build` and `bun nv proofs --record-perf --goal mail-try-later --nvs target/release/nvs.exe`, then `bun nv proofs --gate --limit 0` is green
+  - [x] after the last text edit, `bun nv relink --build` and `bun nv proofs --record-perf --goal mail-try-later --nvs target/release/nvs.exe`, then `bun nv proofs --gate --limit 0` is green
 
 ### 10. the goal is verified once, and every failure is fixed
 
@@ -567,44 +567,35 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1 to 8 are done, and stage 9's writing is done; its review and perf are left. Written this
-session: the examples, about.md, attacks and benches of `Core\Mail\SendError` and its `Kind`,
-`Core\Test::answerMail`, `Core\Queue\TryLater`, `GiveUp`, the six `JobStatus` and four
-`AttemptError` methods, `Core\Mail::send`'s example 05, `docs/examples/config/mail-limits/`, the
-reworked `docs/examples/core/Queue/status/` and `benches/members/core/Queue/status.scale.nvs`.
-`sending-mail.mdx` has the `SendError` kinds, the queue's retry with a `status` snippet
-(`website/snippets/guides/how-to-use/sending-mail/queue/`), a *Provider limits* section with the
-three providers, and `answerMail` under *Testing*; `test-doubles.mdx` names `answerMail`.
-`changes.json` has the ten entries, and `site --check changes` is green. Code: an uncaught
-`TryLater` or `GiveUp` adds its sentence (`Thrown::queue_note`, `floor::uncaught`), `status`
-builds only the last `errors` entry, and a test's answer is taken before its pause (the stage-5
-case is updated to match). New tests: `the_last_error_is_the_newest_entry_capped_and_checked`
-(`queue.rs`), `a_sqlite_status_row_has_every_column_job_status_reads` (`queue_sqlite.rs`), both
-green, and the conformance cases `error/an-uncaught-{try-later,give-up}-outside-a-job-*.nvst`,
-`core/queue-status-of-a-running-finished-or-cancelled-job.nvst` and
-`core/queue-attempt-error-reads-the-last-entry-of-the-errors.nvst`. Build and clippy are green.
+Stages 1 to 9 are done; stage 10 (the close) is left. This session:
+
+- `tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst` is green. Its
+  summary still said `3 passed` after the fourth test was added (`65ef53920b`).
+- The newcomer review ran over all 110 texts in nine reader batches, and four writing subagents
+  fixed every finding (`0a50eb699b`). The benches now say plainly how a step picks the next job,
+  each about.md calls a `JobStatus`/`AttemptError` method a method, and a worker and the
+  dead-letter table are explained at first use. The help cards of `AttemptError::retryAfter`,
+  `Queue::status` and `Test::answerMail` are reworded. The `SentMail` readers whose hash moved
+  with `records.rs` are recorded `unseen`. `site --check stale review changes` and `nv prose`
+  are green. The pause `warning`/`info` records and the `Slowed` message were reread and kept.
+- `benches/members/core/Queue/status.nvs` declares `calls 2` (status plus `state()`). The goal's
+  perf is recorded on the relinked release binary, and three about.md are cut under 200 words
+  (`818098266d`). `bun nv proofs --gate --limit 0` is green: nothing owed in the roster.
+
+The goal is **not** the chain's full gate unless the pack says so; its stage 10 is a close.
 
 **The store script is still unrun here** (no Redis). The first CI run is the first real run of the
 Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
 
 ### Next
 
-Stage 9's two open checkpoints, then stage 10. First, one red case:
-`tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst` (updated this session
-for the answer-before-pause order) is red under `bun nv suite`, yet its four tests pass under
-`nvs test` with the debug binary. Compare the suite's actual output with its `--EXPECTF--`
-(the new `aSendAfterTheLastAnswerIsKept` line's padding, or the suite's `covws` build) before the
-gate.
-
-1. The newcomer review (prose.md § *A newcomer reads it*): `bun nv site --review`, reader batches,
-   fix, stamp. `bun nv site --check stale` lists 66 texts: the new features' help and about.md,
-   `sending-mail.mdx`, `syntax/values/enums.mdx`, and the `Core\Test\SentMail` and
-   `Core\Test\Response::error` texts whose hashes moved with `test/records.rs`. Also reread the
-   `warning` and `info` records in `mail/mod.rs` (`pause`, `take_slots`) and the `Slowed` message.
-2. After the last text edit: `bun nv relink --build`, then `bun nv proofs --record-perf --goal
-   mail-try-later --nvs target/release/nvs.exe` (the `Core\Test`, `Core\Mail`, `Core\Cache` and
-   `Core\Queue` figures are stale from `records.rs`, `mail/` and `queue.rs`), then `bun nv proofs
-   --gate --limit 0` green.
+Stage 10, the check the pack names. At a close (the default for this goal): `cargo build`,
+`cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the acceptance list's
+`send_error`, `retry_hint`, `mail_limits`, `mail_limits_shared`, `mail_pause` filters and the four
+`.nvst` cases, each with `--case`), then `bun nv close --goal mail-try-later`, fixing each red it
+names. If the pack names this goal as the full gate instead: start `looper verify` in the
+background, then `bun nv verify --doc` and `bun nv ci --check` before `DONE`. Any text edit made
+while fixing a red is re-reviewed and restamped (`site --review --stamp`, `site --stamp`).
 
 Tests expected to go red at the gate: those listed by earlier stages (the lowering constructor
 list `crates/nvs-ir/src/lower/tests.rs:4767`, the stdlib symbol count, `throwing.rs`'s slot
@@ -620,6 +611,16 @@ message exactly.
 
 These came over from `ignore-case`, which is retired. None of them blocks this goal's stages.
 
+- Nightly 47642876237 ran on `d5a5f4ef98` again, because nothing has been pushed since, and the sweep
+  names its 21 reds. They are the same as push run 47588567711's: every Miri shard
+  (`json.rs` `kept`, `stream.rs` `Consumer`, `alloc.rs` `malloc_trim`) is fixed by `192f0c62ee`
+  on HEAD, and the rest are the two items below. The one new name is `proofs / windows-x86_64
+  (part 1/2)`: one hostile proof failed (905 ok), and the failed-log does not name the file.
+  Read its full log if a run on HEAD shows it again; the PDF bound below is the first suspect.
+- Every exception's help card (`nvs agent show 'Core\Db\DbError'`, `Core\Mail\SendError`,
+  `Core\Queue\TryLater`) lists its properties with no description. Two readers found the
+  `TryLater` and `GiveUp` cards teach nothing. That is the shape of every error card, so a goal
+  that gives the exception tree descriptions owns it, not this one.
 - Push run 47588567711 (`d5a5f4ef98`) has reds that HEAD does not fix yet. Its Miri reds are fixed by
   `192f0c62ee`. Still open:
   - `asan`: `cargo test -p nvs-runtime --lib` passes all 662 tests, then LeakSanitizer reports one
