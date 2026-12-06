@@ -91,7 +91,8 @@
 //! accept thread keeps the handle of each answer thread until it ends, room for [`CONNECTIONS`]
 //! made at the start, and an answer ends only once its deadline's thread ended. A `heap 1` line
 //! waits for every other answer thread to end before it reads, so a reading never includes the
-//! threads of the connection before it.
+//! threads of the connection before it. A deadline's thread has started before its answer goes
+//! on ([`Deadline::start`]), so a reading never runs beside a thread that is still starting.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -351,6 +352,8 @@ struct Deadline {
 
 /// What the deadline's thread waits for.
 enum Watch {
+    /// The thread has not run yet. It sets [`Watch::Paused`] once it runs.
+    Starting,
     /// The connection is cut at this moment.
     Until(Instant),
     /// The check runs, and nothing is cut.
@@ -360,9 +363,12 @@ enum Watch {
 }
 
 impl Deadline {
-    /// Starts the deadline's thread, paused, or `None` where the thread cannot start.
+    /// Starts the deadline's thread, paused, or `None` where the thread cannot start. It returns
+    /// once the thread runs, so what the platform and `std` make for a new thread exists by then.
+    /// A `heap 1` reading taken beside a thread still starting counted that state or not by
+    /// chance, 1203 bytes on Linux. Cost: one wake of the answer's thread per connection.
     fn start(breaker: Breaker) -> Option<Self> {
-        let shared = Arc::new((Mutex::new(Watch::Paused), Condvar::new()));
+        let shared = Arc::new((Mutex::new(Watch::Starting), Condvar::new()));
         let watching = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("nvs-reload-deadline".to_owned())
@@ -370,6 +376,12 @@ impl Deadline {
                 nvs_runtime::budget::run_then_release_pooled_blocks(|| watch(&watching, &breaker));
             })
             .ok()?;
+        let (state, changed) = &*shared;
+        let mut watch = state.lock().unwrap_or_else(PoisonError::into_inner);
+        while matches!(*watch, Watch::Starting) {
+            watch = changed.wait(watch).unwrap_or_else(PoisonError::into_inner);
+        }
+        drop(watch);
         Some(Self {
             shared,
             thread: Some(thread),
@@ -403,10 +415,14 @@ impl Drop for Deadline {
 fn watch(shared: &(Mutex<Watch>, Condvar), breaker: &Breaker) {
     let (state, changed) = shared;
     let mut watch = state.lock().unwrap_or_else(PoisonError::into_inner);
+    if matches!(*watch, Watch::Starting) {
+        *watch = Watch::Paused;
+        changed.notify_all();
+    }
     loop {
         let wait = match *watch {
             Watch::Done => return,
-            Watch::Paused => None,
+            Watch::Starting | Watch::Paused => None,
             Watch::Until(at) => {
                 let now = Instant::now();
                 if now >= at {
@@ -457,9 +473,17 @@ fn read_line(connection: &mut impl Read) -> Option<Vec<u8>> {
 /// idle clock waits until `R` moves before it reads the process's memory.
 ///
 /// The reading is taken while this answer runs, once every other connection's threads ended
-/// ([`others_ended`]). It includes this connection's own buffers and its deadline thread. Those
-/// are the same size at every reading, so two readings of a process at rest differ by exactly
-/// what the process gained or freed in between.
+/// ([`others_ended`]). It includes this connection's own buffers and its deadline thread, which
+/// has started already ([`Deadline::start`]). Those are the same size at every reading, so two
+/// readings of a process at rest differ by exactly what the process gained or freed in between.
+///
+/// **On Unix, `std` keeps one entry per live thread in a B-tree** (its stack-overflow handler's
+/// thread map, about 544 bytes a leaf and 640 bytes an inner node, with the thread's name). At
+/// up to 10 threads the tree is one leaf, and at 12 to 16 it is two leaves under one node. At 11,
+/// or at 17 and more, the node count depends on which thread ended last, and two readings of
+/// the same process at rest can differ by 1184 bytes. A reading here counts the process's
+/// threads, this answer and its deadline, so a server whose other threads number 10 to 14 reads
+/// 12 to 16.
 fn heap() -> String {
     format!(
         "{{\"live\":{},\"code\":{},\"units\":{},\"compiling\":{},\"rests\":{}}}\n",
