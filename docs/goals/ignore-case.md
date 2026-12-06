@@ -10,11 +10,11 @@ stages:
     context: [docs/rules/types/ordering.md, docs/rules/errors/diagnostic-record.md, docs/rules/ide/check-json-is-the-diagnostic-record-as-a-document.md, docs/rules/tooling/a-todo-is-a-comment-the-tools-list.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "Core\\Str::equals exists, and ignoreCase folds on every Core\\Str member that had caseInsensitive"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/registry.rs, crates/nvs-diagnostics/src/code/types.rs]
   - id: 3
     title: "every program in the tree writes the new options"
-    status: open
+    status: done
     context: [docs/examples/core/Str/, website/snippets/]
   - id: 4
     title: "the compiler raises an info, and every silent form with a clearer written form raises one"
@@ -34,7 +34,7 @@ stages:
     gate: true
 checks:
   - id: str-case
-    stage: 2
+    stage: 3
     name: "equals, compare, indexOf, lastIndexOf, replace and replaceAll give the fold and the lowercase answers, and both options together throw"
     run: [bun, nv, suite, tests/conformance/, --case, tests/conformance/core/str-ignore-case-folds-and-by-letter-lowercases.nvst]
     timeout: 1800
@@ -169,19 +169,19 @@ stage 2's `equals` and stage 4's info, so it runs after both.
 
 **Split:** one session; every file is in the goal's `context`.
 
-- [ ] `Core\Str::equals` registered beside `compare` at `crates/nvs-stdlib/src/str.rs:336`, with its
+- [x] `Core\Str::equals` registered beside `compare` at `crates/nvs-stdlib/src/str.rs:336`, with its
   reference card and `nvs_core_str_equals`. With no option it compares bytes. Both mappings stream both
   strings and stop at the first difference, with no copy. An all-ASCII pair compares by ASCII case.
-- [ ] `INDEX_OF_OPTIONS` (`crates/nvs-stdlib/src/str.rs:1740`), `LAST_INDEX_OF_OPTIONS` (`:1760`),
+- [x] `INDEX_OF_OPTIONS` (`crates/nvs-stdlib/src/str.rs:1740`), `LAST_INDEX_OF_OPTIONS` (`:1760`),
   `COMPARE_OPTIONS` (`:1781`), `REPLACE_OPTIONS` (`:1708`) and `REPLACE_ALL_OPTIONS` (`:1727`) take
   `ignoreCase` and `ignoreCaseByLetter` in place of `caseInsensitive`, and each card's option text says
   which mapping it uses in plain words, with `ß` and `SS` as the example.
-- [ ] The search key at `crates/nvs-stdlib/src/str.rs:3373` takes the mapping: `fold` for `ignoreCase`,
+- [x] The search key at `crates/nvs-stdlib/src/str.rs:3373` takes the mapping: `fold` for `ignoreCase`,
   `lower` with the word-final `Σ` context for `ignoreCaseByLetter`. `compare` (`:4190`), `indexOf`
   (`:3843`) and `replace` (`:3475`) read it.
-- [ ] Both options `true`: the checker's compile error with the next free `E` code, and the thrown error
+- [x] Both options `true`: the checker's compile error `E1025`, and the thrown error
   at run time.
-- [ ] The conformance case the check `str-case` names: each member with each option over `straße` and
+- [x] The conformance case the check `str-case` names: each member with each option over `straße` and
   `STRASSE`, `ﬁle` and `FILE`, a word-final `Σ`, and both options together.
 
 ### 3. every program in the tree writes the new options
@@ -190,9 +190,9 @@ stage 2's `equals` and stage 4's info, so it runs after both.
 On 2026-11-30, 36 files under `website/src/`, `docs/examples/`, `tests/conformance/` and `benches/`
 contain the word, and `Core\Regex` calls among them stay. Writing subagents take disjoint batches.
 
-- [ ] Each listed `Core\Str` call gets `ignoreCase` where the program means "any case", and
+- [x] Each listed `Core\Str` call gets `ignoreCase` where the program means "any case", and
   `ignoreCaseByLetter` only where its `.out` or its test depends on `ß` and `SS` differing.
-- [ ] Each changed example's `.out` is regenerated, and any output that changed is read: a change is the
+- [x] Each changed example's `.out` is regenerated, and any output that changed is read: a change is the
   folding this goal adds, or a bug.
 
 ### 4. the compiler raises an info, and every silent form with a clearer written form raises one
@@ -259,25 +259,34 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### State
 
-Stage 1 is done (`842fdccf7e`). `rule:core-classes/ignore-case-folds-and-by-letter-lowercases` holds
-the options, the members, both `true`, `equals`, `Regex` and the Declined list. Its `guardedBy` names
-only `crates/nvs-stdlib/src/str.rs`. Stage 2 adds the `str-case` conformance case to
-`data/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.json`. The cheaper-form rule has
-the five case rows, an `Info` column on both tables, the info paragraph and `W1040`. The rule says a
-search match starts and ends on a whole original character, so `"s"` never matches half of `ß`, and
-that `compare`'s `natural` still applies under either option. Stage 2 builds it that way.
+Stages 1, 2 and 3 are done. Stage 2 is `2794a12eed`, on top of session 1949's WIP `101a14759a`,
+which it finished and kept. `Core\Str::equals` is registered (`crates/nvs-stdlib/src/str.rs`, its
+`nvs_core_str_equals`), and every `Core\Str` member that had `caseInsensitive` takes `ignoreCase` and
+`ignoreCaseByLetter` through `Case` and `case_option`. Both options `true` throws at run time, and
+does not compile where both are literal `true`: `E1025` (`crates/nvs-types/src/case_options.rs`,
+hooked in `crates/nvs-types/src/expr/calls.rs` beside `html_attributes`). The `str-case` case and
+`str-both-case-options-written-true-does-not-compile.nvst` pass, and the rule's `guardedBy` names
+both. The `str-case` check moved to stage 3 in the front matter, because its `--case` run also
+selects the corpus cases stage 3 rewrote. It is green on HEAD.
 
-The nightly sweep's six reds (run 47514315830, sha `9967a08c26`) are all fixed or traced on HEAD.
-wasmtime is 50.0.4 (`4dd94ddd91`). The two LSP tests are fixed by `b366c0bc31` and `ac287f70b1`,
-and both pass in WSL on HEAD. The PDF hostile timeout is `8df7841423`. The Windows
-`an_edit_during_a_parallel_index_...` flake passes locally. All four fixes are in `origin/main`.
+Stage 3 is `4feabf1dc0`. Every example, conformance case and attack writes the new options, and no
+example's output changed. `str-fold-is-a-coarser-...` is now
+`str-ignore-case-is-fold-and-is-coarser-than-ignore-case-by-letter.nvst`: 15 pairs equal by letter,
+21 by fold. Each `about.md` names both mappings, with `ß` and `SS`. `Core\Regex` keeps
+`caseInsensitive`.
+
+The nightly sweep's six reds (run 47514315830, sha `9967a08c26`) are all fixed or traced on HEAD, as
+the last handoff said: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`, `ac287f70b1`)
+and the PDF hostile bound (`8df7841423`).
 
 ### Next
 
-Stage 2, at `crates/nvs-stdlib/src/str.rs:336` (`compare`'s registration), the option bags at
-`:1708`–`:1795`, the per-char search key at `:3373` and `folded_order` at `:4037`. Stage 4 may run
-as a side lane. Tests expected to go red in stage 2: every conformance case and example that passes
-`caseInsensitive` to a `Core\Str` member, until stage 3.
+Stage 4, the info level: `Severity` at `crates/nvs-diagnostics/src/diagnostic.rs:28`, the `I` code
+letter in `crates/nvs-diagnostics/src/code/`, and `nvs_ir::forms::warnings` in
+`crates/nvs-ir/src/forms.rs`. Then stage 5, which needs both. Stage 6 must run `bun nv render
+--website` on a fresh binary: `website/src/data/core.json` and `website/public/llms-full.txt` still
+print `caseInsensitive` for `Core\Str`, and `site --check changes` will name the six members and
+`equals`. No test is expected to go red.
 
 ### Backlog
 
