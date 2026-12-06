@@ -120,9 +120,10 @@ a value back (`Core\Cache`, the session, `Core\Queue` and a database parameter) 
 whose message says to convert with `as string`, because reading the name back gives a `string`, not
 the class, and a descriptor's address is valid only inside its compiled unit.
 
-- **What it spends:** nothing per request. A non-nullable store writes a different tag constant, and a
-  nullable one selects its tag on the address being zero, one instruction where a `?class<T>` becomes
-  a tagged value.
+- **What it spends:** nothing per request. Where a class reference becomes a tagged value, its tag is
+  selected on the address being zero: a compare and a `select`. A `class<T>` and a `?class<T>` share
+  one representation below the checker, so both pay it, and a non-nullable address always takes the
+  first answer.
 
 **Declined:**
 - **Keep the refusal and offer nothing.** It makes ordinary programs unwritable and pushes authors to a

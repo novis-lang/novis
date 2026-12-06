@@ -100,16 +100,16 @@ pub(crate) fn tag_of(ty: Ty) -> Result<Tag, CodegenError> {
         Ty::Enum(EnumRepr::Uint) => Tag::EnumUint,
         Ty::Array => Tag::Array,
         Ty::Object => Tag::Object,
-        // Not an Novis value at all: a class descriptor rides in the payload
-        // half of an otherwise-`null` slot, so nothing sweeping a `Value` can
-        // mistake it for a heap reference. `nvs_runtime::object`'s module docs
-        // own that decision; `nvs_ir::Ty::ClassDesc` restates the consequence.
-        Ty::ClassDesc => Tag::Null,
-        // Not an Novis value either, and for the same reason as `ClassDesc`
-        // above: a by-reference parameter's staged-slot address rides in the
-        // payload half of an otherwise-`null` slot, so nothing sweeping a
-        // `Value` can mistake it for a heap reference. `nvs_ir::Ty::Ref` owns
-        // the decision.
+        // A class value: the descriptor's address under a tag of its own
+        // (`rule:types/class-reference`, *At run time*). This is the tag of a
+        // non-zero word. The zero word of a `?class<T>` is `Tag::Null`, and
+        // `Emitter::store_value` selects between the two.
+        Ty::ClassDesc => Tag::Class,
+        // Not a Novis value: a by-reference parameter's staged-slot address
+        // rides in the payload half of an otherwise-`null` slot, so nothing
+        // sweeping a `Value` can mistake it for a heap reference, and
+        // `Value::as_class_desc` never reads it as a class. `nvs_ir::Ty::Ref`
+        // owns the decision.
         Ty::Ref => Tag::Null,
         Ty::Tagged => {
             return Err(CodegenError::Internal(

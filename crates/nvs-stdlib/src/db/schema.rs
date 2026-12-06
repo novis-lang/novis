@@ -82,6 +82,7 @@ fn node_of(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::Node,
         )),
         Some(Tag::Bytes) => Err(refused("`bytes`")),
         Some(Tag::Object) => Err(refused("an object")),
+        Some(Tag::Class) => Err(refused("a class. Convert it with `as string`")),
         None | Some(Tag::Null | Tag::Unset) => Err(refused(
             "`null`, where a key a schema does not set is left out instead",
         )),

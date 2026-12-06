@@ -255,6 +255,11 @@ fn shallow_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value
         (Some(Tag::Object), Some(Tag::Object)) => {
             left.bits() == right.bits() || value_slots_identical(left, right, worklist)
         }
+        // A class value is the class it names, and a descriptor's address is
+        // its identity (`rule:types/class-reference`, *At run time*). It is
+        // never identical to `null` or to the string of its name: those pairs
+        // fall to the arm below and differ on the tag byte.
+        (Some(Tag::Class), Some(Tag::Class)) => left.bits() == right.bits(),
         // Every remaining representation is an opaque handle: identical to
         // itself and to nothing else. That covers an object (this module's
         // docs say why pointer identity is the answer `rule:classes/comparable` leaves room
@@ -399,6 +404,11 @@ fn hash_shallow<H: Hasher>(value: Value, state: &mut H) -> Option<ManuallyDrop<N
             for &slot in object.value_slots() {
                 let _ = hash_shallow(object.field(slot), state);
             }
+        }
+        // A class value hashes as the descriptor address it compares by.
+        Some(Tag::Class) => {
+            state.write_u8(9);
+            state.write_u64(value.bits());
         }
         _ => {
             state.write_u8(6);
@@ -1220,5 +1230,58 @@ mod tests {
             Value::uint(u64::MAX)
         ));
         assert!(!numeric_identical(Value::decimal(large), Value::int(-1)));
+    }
+
+    /// `rule:types/class-reference`, *At run time*: a class value has a tag
+    /// of its own. The addresses below are never read, so they need no class.
+    mod class_value {
+        use super::*;
+        use crate::ClassDesc;
+
+        fn class_at(address: usize) -> Value {
+            Value::class_desc(std::ptr::without_provenance::<ClassDesc>(address))
+        }
+
+        #[test]
+        fn a_class_value_is_identical_only_to_the_same_class() {
+            assert!(identical(class_at(0x1000), class_at(0x1000)));
+            assert!(!identical(class_at(0x1000), class_at(0x2000)));
+            assert!(!identical(class_at(0x1000), Value::int(0x1000)));
+            let name = Value::text("Circle");
+            assert!(!identical(class_at(0x1000), name));
+            release_all(&[name]);
+        }
+
+        #[test]
+        fn a_class_value_hashes_by_its_class() {
+            assert_eq!(hashed(class_at(0x1000)), hashed(class_at(0x1000)));
+            assert_ne!(hashed(class_at(0x1000)), hashed(class_at(0x2000)));
+            assert_ne!(hashed(class_at(0x1000)), hashed(Value::int(0x1000)));
+        }
+
+        #[test]
+        fn a_class_value_is_never_null() {
+            let class = class_at(0x1000);
+            assert_eq!(class.tag(), Some(Tag::Class));
+            assert!(!identical(class, Value::null()));
+            assert!(crate::helpers::value_truthy(class));
+            // The zero word of a `?class<T>` is `null`, and a class slot takes it.
+            assert_eq!(class_at(0).tag(), Some(Tag::Null));
+            assert!(class_at(0).fits_tag(Tag::Class));
+            assert!(!Value::int(0).fits_tag(Tag::Class));
+        }
+
+        #[test]
+        fn a_by_reference_slot_is_never_read_as_a_class() {
+            // A staged by-reference slot is an address under `Tag::Null`.
+            #[expect(unsafe_code, reason = "building the slot a by-reference call stages")]
+            let staged = unsafe { Value::from_parts(Tag::Null, 0x1000) };
+            assert_eq!(staged.as_class_desc(), None);
+            assert!(!staged.fits_tag(Tag::Class));
+            assert_eq!(
+                class_at(0x1000).as_class_desc(),
+                Some(std::ptr::without_provenance::<ClassDesc>(0x1000))
+            );
+        }
     }
 }

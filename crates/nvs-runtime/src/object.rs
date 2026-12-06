@@ -80,14 +80,15 @@
 //! **The called class travels in argument slot 0.** Every lowered method
 //! already has an implicit receiver there, and a static method has no `$this`
 //! to put in it, so its caller fills it with the late-static-binding class: a
-//! class value, `Tag::Class` over the [`ClassDesc`] address, the one
+//! class value, [`crate::Tag::Class`] over the [`ClassDesc`] address, the one
 //! encoding every class value has (`rule:types/class-reference`, *At run
 //! time*). A sweep, a retain and a release treat that tag as they treat an
 //! `int`, because a descriptor is never refcounted. Compiled code reads the
 //! payload without consulting the tag, exactly as it already does for every
-//! other statically-typed slot. So late static binding costs **no new parameter, no
-//! second calling convention and not one extra instruction** at a call site
-//! that does not use it — the store was always there. Inside an *instance*
+//! other statically-typed slot. So late static binding costs **no new parameter
+//! and no second calling convention** at a call site that does not use it: the
+//! store was always there, and its tag is one compare and one `select` on the
+//! address being zero, the price the rule's *What it spends* names. Inside an *instance*
 //! method the called class is the receiver's own, one load at
 //! [`OBJ_CLASS_OFFSET`], so nothing is passed at all.
 //!
@@ -7685,7 +7686,7 @@ pub(crate) fn check_declared(
     value: Value,
 ) -> Result<(), Mismatch> {
     if let Some(declared) = tag
-        && value.exact_tag() != Some(declared)
+        && !value.fits_tag(declared)
     {
         return Err(Mismatch::Tag { declared });
     }
@@ -7796,7 +7797,7 @@ impl SlotCheck {
         match self {
             Self::Any => Ok(()),
             Self::Tag(tag) => {
-                if value.exact_tag() == Some(*tag) {
+                if value.fits_tag(*tag) {
                     Ok(())
                 } else {
                     Err(describe_written(value))

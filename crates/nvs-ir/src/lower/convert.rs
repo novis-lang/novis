@@ -713,6 +713,14 @@ impl<'a> Lowering<'a> {
                 // error, which `nvs_types` does not refuse yet, so it
                 // would panic where it now converts.
                 let (v, from) = self.lower_expr(inner, None, env, cur);
+                // `rule:types/class-reference`'s `?class<T> as ?string`: the
+                // zero word is `null`, and every other word is the class's name.
+                if from == Ty::ClassDesc
+                    && let NullableTarget::Node(node) = target
+                    && lower_decl_type(node, self.exprs, self.checked_types) == Ty::Str
+                {
+                    return self.lower_class_name_or_null(v, ty.span, env, cur);
+                }
                 // `rule:expressions/nullable-conversion-availability`'s one **available** row with no `?` helper of
                 // its own, and it needs none: the element walk is the same
                 // walk either way, so the `null` is an answer its shared
@@ -1197,6 +1205,17 @@ impl<'a> Lowering<'a> {
     ) -> ValueId {
         // A `string` operand is never quoted (`rule:types/conversion`): it may
         // be a secret or request text, and the run time cannot tell.
+        if subject_ty == Ty::Tagged {
+            let (message, _) = self.emit(
+                refused,
+                Ty::Str,
+                InstKind::ConstStr(format!(
+                    "cannot convert this value to `class<{base}>`: it does not name a class that \
+                     is a `{base}`"
+                )),
+            );
+            return message;
+        }
         if !matches!(subject_ty, Ty::ClassDesc) {
             let (message, _) = self.emit(
                 refused,
@@ -1422,6 +1441,70 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::Phi {
                 incoming: vec![(hit, answer), (miss, null_v)],
+            },
+        );
+        *cur = join;
+        (merged, Ty::Tagged)
+    }
+
+    /// `$cls as ?string` for a [`Ty::ClassDesc`] operand: `null` for the zero
+    /// word of a `?class<T>`, and the class's name otherwise, through
+    /// [`Helper::ClassDescName`]. The helper runs on the named edge alone, so
+    /// the `null` edge allocates nothing. A descriptor is not refcounted, so
+    /// neither edge retains or releases the operand.
+    fn lower_class_name_or_null(
+        &mut self,
+        v: ValueId,
+        span: Span,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> (ValueId, Ty) {
+        let word = self.class_desc_word(v, Ty::ClassDesc, *cur);
+        let (zero, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(0));
+        let (named, _) = self.emit(
+            *cur,
+            Ty::Bool,
+            InstKind::BinOp {
+                op: BinOp::NotEq,
+                lhs: word,
+                rhs: zero,
+            },
+        );
+        let hit = self.new_block();
+        let miss = self.new_block();
+        let join = self.new_block();
+        let hit_edge = self.ids.next_edge(span);
+        let miss_edge = self.ids.next_edge(span);
+        self.seal(
+            *cur,
+            Terminator::Branch {
+                cond: named,
+                then_block: hit,
+                then_edge: hit_edge,
+                else_block: miss,
+                else_edge: miss_edge,
+            },
+        );
+        let at = hit;
+        let (name, _) = self.emit_fallible(
+            at,
+            Ty::Str,
+            InstKind::HelperCall {
+                helper: Helper::ClassDescName,
+                args: vec![v],
+            },
+            env,
+        );
+        let name = self.coerce(at, name, Ty::Str, Ty::Tagged, env);
+        self.seal(at, Terminator::Jump(join));
+        let (null_v, _) = self.emit(miss, Ty::Null, InstKind::ConstNull);
+        let null_v = self.coerce(miss, null_v, Ty::Null, Ty::Tagged, env);
+        self.seal(miss, Terminator::Jump(join));
+        let (merged, _) = self.emit(
+            join,
+            Ty::Tagged,
+            InstKind::Phi {
+                incoming: vec![(at, name), (miss, null_v)],
             },
         );
         *cur = join;

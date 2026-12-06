@@ -343,7 +343,10 @@ fn walk<C: Carrier>(
         | Tag::EnumInt
         | Tag::EnumUint
         | Tag::Float
-        | Tag::Decimal => Ok(carrier.scalar(value)),
+        | Tag::Decimal
+        // A class value's descriptor lives as long as the compiled unit and is
+        // never refcounted, so it copies as a word.
+        | Tag::Class => Ok(carrier.scalar(value)),
         Tag::Str | Tag::Bytes => {
             let adopt = carrier.adopt(value);
             // The carrier reads the bytes in place. The walk's reference keeps

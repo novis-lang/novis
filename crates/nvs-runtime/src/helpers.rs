@@ -142,7 +142,7 @@ crate::nvs_helper! {
 crate::nvs_helper! {
     /// `nvs_ir::Helper::ClassDescName`.
     fn nvs_class_desc_name(_ctx, args: [1]) {
-        let desc = expect_tag!("nvs_class_desc_name", args[0], as_class_desc, Tag::Null);
+        let desc = expect_tag!("nvs_class_desc_name", args[0], as_class_desc, Tag::Class);
         // A descriptor is owned by the unit's `ClassTable` and outlives every
         // frame that can name one, so this read needs no lifetime beyond the
         // call — the same borrow `nvs_stdlib::reflect` takes of a receiver's
@@ -168,7 +168,7 @@ crate::nvs_helper! {
     /// class: `nvs_types` refuses both reads before lowering, so reaching
     /// either here is a checker that did not run.
     fn nvs_class_constant(_ctx, args: [2]) {
-        let desc = expect_tag!("nvs_class_constant", args[0], as_class_desc, Tag::Null);
+        let desc = expect_tag!("nvs_class_constant", args[0], as_class_desc, Tag::Class);
         let Some(name) = args[1].as_str_bytes() else {
             return Err(wrong_tag("nvs_class_constant", Tag::Str, args[1]));
         };
@@ -2172,6 +2172,11 @@ pub fn value_to_string(value: Value) -> Result<Value, Fault> {
     let refused = |what: &str| Fault::thrown(format!("cannot convert {what} to `string`"));
     match value.tag() {
         Some(Tag::Null) | None => Ok(Value::text("")),
+        // `rule:types/class-reference`'s `class<T> → string` row: the name.
+        Some(Tag::Class) => value
+            .named_class()
+            .map(Value::text)
+            .ok_or_else(|| refused("this value")),
         Some(Tag::Bool) => {
             let set = value.as_bool() == Some(true);
             Ok(Value::text(if set { "1" } else { "" }))
@@ -3923,7 +3928,8 @@ pub fn value_truthy(value: Value) -> bool {
             let count = unsafe { crate::array::nvs_array_count(array) };
             count != 0
         }),
-        Some(Tag::Object) => true,
+        // A class value names a class, and is never the zero word.
+        Some(Tag::Object | Tag::Class) => true,
         // `rule:classes/an-unwritten-property-read-throws`'s storage state, which is not a value and cannot be
         // tested for truth — see `value_to_string`'s own arm for why an
         // arrival is a compiler bug. This function has no error channel, so

@@ -1604,8 +1604,12 @@ impl Emitter<'_, '_> {
                     self.define(inst, value)?;
                     return Ok(cur);
                 }
-                let tag = tag_of(from)?;
-                let tag_word = self.b.ins().iconst(types::I64, i64::from(tag as u8));
+                let tag_word = if from == Ty::ClassDesc {
+                    self.class_tag_word(value)
+                } else {
+                    let tag = tag_of(from)?;
+                    self.b.ins().iconst(types::I64, i64::from(tag as u8))
+                };
                 let bits = match from {
                     // The payload is eight bytes; a `bool` occupies one of
                     // them, so the rest are zeroed rather than left as
@@ -4369,9 +4373,35 @@ impl Emitter<'_, '_> {
                     self.b.inst_results(call)[0]
                 }
                 Ty::ClassDesc => self.b.ins().icmp(IntCC::Equal, subject, candidate),
+                // A `mixed` subject reads its tag. A class value matches by
+                // its address, and a string by its content, as the two rows
+                // above do. A subject that is not a string passes the
+                // candidate's own name to `nvs_str_eq`, so the call never
+                // reads a payload of another type, and its answer is masked.
+                Ty::Tagged => {
+                    let (tag_word, bits) = self.split_tagged(subject);
+                    let tag = self.b.ins().band_imm_u(tag_word, 0xff);
+                    let is_class =
+                        self.b
+                            .ins()
+                            .icmp_imm_u(IntCC::Equal, tag, i64::from(Tag::Class as u8));
+                    let same = self.b.ins().icmp(IntCC::Equal, bits, candidate);
+                    let class_hit = self.b.ins().band(is_class, same);
+                    let is_str =
+                        self.b
+                            .ins()
+                            .icmp_imm_u(IntCC::Equal, tag, i64::from(Tag::Str as u8));
+                    let name = self.emit_immortal_str(label.as_bytes())?;
+                    let text = self.b.ins().select(is_str, bits, name);
+                    let callee = self.runtime_ref("nvs_str_eq", RuntimeSig::PtrEq)?;
+                    let call = self.b.ins().call(callee, &[text, name]);
+                    let equal = self.b.inst_results(call)[0];
+                    let str_hit = self.b.ins().band(is_str, equal);
+                    self.b.ins().bor(class_hit, str_hit)
+                }
                 _ => {
                     return Err(internal(
-                        "a class reference built from neither a string nor a descriptor",
+                        "a class reference built from neither a string, a descriptor nor a mixed",
                     ));
                 }
             };
@@ -4610,13 +4640,25 @@ impl Emitter<'_, '_> {
             Some(object) => (self.value(object)?.0, self.field_offset(class, name)?),
             None => (self.statics_base(), self.static_offset(class, name)?),
         };
+        let tag_offset =
+            offset + i32::try_from(NvsValue::TAG_OFFSET).map_err(|_| internal("a tag past i32"))?;
+        // A class value's tag depends on its word, so the restore reads the
+        // payload the slot kept and writes the tag that word has.
+        if !on && ty == Ty::ClassDesc {
+            let bits_offset = offset
+                + i32::try_from(NvsValue::BITS_OFFSET)
+                    .map_err(|_| internal("a payload past i32"))?;
+            let word = self.b.ins().load(types::I64, trusted(), base, bits_offset);
+            let tag_word = self.class_tag_word(word);
+            let value = self.b.ins().ireduce(types::I8, tag_word);
+            self.b.ins().store(trusted(), value, base, tag_offset);
+            return Ok(());
+        }
         let byte = if on {
             Tag::LENT_POISON
         } else {
             tag_of(ty)? as u8
         };
-        let tag_offset =
-            offset + i32::try_from(NvsValue::TAG_OFFSET).map_err(|_| internal("a tag past i32"))?;
         let value = self.b.ins().iconst(types::I8, i64::from(byte));
         self.b.ins().store(trusted(), value, base, tag_offset);
         Ok(())
@@ -5955,6 +5997,17 @@ impl Emitter<'_, '_> {
             self.b.ins().store(trusted(), bits, base, bits_offset);
             return Ok(());
         }
+        if ty == Ty::ClassDesc {
+            let tag_offset = offset
+                + i32::try_from(NvsValue::TAG_OFFSET).map_err(|_| internal("a tag past i32"))?;
+            let bits_offset = offset
+                + i32::try_from(NvsValue::BITS_OFFSET)
+                    .map_err(|_| internal("a payload past i32"))?;
+            let tag_word = self.class_tag_word(value);
+            self.b.ins().store(trusted(), tag_word, base, tag_offset);
+            self.b.ins().store(trusted(), value, base, bits_offset);
+            return Ok(());
+        }
         let tag = tag_of(ty)?;
         let bits = match ty {
             // The payload is a `u64`; a `bool` occupies one byte of it, so the
@@ -5967,6 +6020,17 @@ impl Emitter<'_, '_> {
             _ => Some(value),
         };
         self.store_tag_and_bits(base, offset, tag, bits)
+    }
+
+    /// The tag word of a [`Ty::ClassDesc`] word: `Tag::Class` for a
+    /// descriptor, and `Tag::Null` for the zero word of a `?class<T>`
+    /// (`rule:types/class-reference`, *At run time*). One compare and one
+    /// `select`; a non-nullable word is never zero, so it always takes the first.
+    fn class_tag_word(&mut self, word: Value) -> Value {
+        let is_zero = self.b.ins().icmp_imm_u(IntCC::Equal, word, 0);
+        let null = self.b.ins().iconst(types::I64, i64::from(Tag::Null as u8));
+        let class = self.b.ins().iconst(types::I64, i64::from(Tag::Class as u8));
+        self.b.ins().select(is_zero, null, class)
     }
 
     /// A [`Ty::Tagged`] value's two halves: the tag word and the payload.

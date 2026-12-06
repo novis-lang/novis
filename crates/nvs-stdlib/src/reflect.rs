@@ -528,13 +528,14 @@ pub(crate) const TYPE_KIND: CoreEnum = CoreEnum {
         ("Bytes", 7),
         ("Array", 8),
         ("Object", 9),
+        ("Class", 10),
     ],
     doc: Some(&TYPE_KIND_DOC),
 };
 
 /// [`TYPE_KIND`]'s reference card — `rule:core-api/reference-card`.
 const TYPE_KIND_DOC: EnumDoc = EnumDoc {
-    short: "The kind of a value while the program runs. There are ten cases, and every value \
+    short: "The kind of a value while the program runs. There are eleven cases, and every value \
             matches exactly one of them.",
     cases: &[
         CaseDoc {
@@ -579,6 +580,10 @@ const TYPE_KIND_DOC: EnumDoc = EnumDoc {
             name: "Object",
             desc: "A class instance. A callable is also an object here, so there is no \
                    `Callable` case.",
+        },
+        CaseDoc {
+            name: "Class",
+            desc: "A `class<T>` value. It names a class, not an instance of one.",
         },
     ],
 };
@@ -2543,6 +2548,7 @@ fn kind_of(tag: Tag) -> Option<i64> {
         Tag::Bytes => 7,
         Tag::Array => 8,
         Tag::Object => 9,
+        Tag::Class => 10,
         Tag::Unset => return None,
     })
 }

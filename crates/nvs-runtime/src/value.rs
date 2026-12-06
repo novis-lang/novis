@@ -124,6 +124,12 @@ pub enum Tag {
     /// (`rule:tooling/reflection-and-source-parsing-are-core-features`) is the other way to reach it, and it needs no new
     /// state — only the same stamp on every slot it does not fill.
     Unset = 12,
+    /// `class<T>`; the payload is a `ClassDesc` address
+    /// (`rule:types/class-reference`, *At run time*). A descriptor lives as
+    /// long as its compiled unit and is never refcounted, so a sweep, a retain
+    /// and a release treat this tag as they treat [`Self::Int`]. The zero word
+    /// of a `?class<T>` is [`Self::Null`], never this tag.
+    Class = 13,
 }
 
 impl Tag {
@@ -157,6 +163,7 @@ impl Tag {
             10 => Self::Decimal,
             11 => Self::Bytes,
             12 => Self::Unset,
+            13 => Self::Class,
             _ => return None,
         })
     }
@@ -183,6 +190,7 @@ impl Tag {
             Self::EnumInt | Self::EnumUint => "enum",
             Self::Decimal => "decimal",
             Self::Bytes => "bytes",
+            Self::Class => "class",
             // The one entry that is not a Novis type name, because the
             // state is not a value: nothing user code can hold has this
             // tag, so a message that reaches it is reporting a slot, not an
@@ -442,6 +450,20 @@ impl Value {
     #[must_use]
     pub const fn exact_tag(self) -> Option<Tag> {
         Tag::from_byte(self.tag)
+    }
+
+    /// Whether this value fits a slot whose representation carries the one
+    /// tag `declared`: its own tag is `declared`, or `declared` is
+    /// [`Tag::Class`] and this is the `null` zero word, which is a
+    /// `?class<T>`'s "no class" (`rule:types/class-reference`, *At run time*).
+    /// Every check of a declared tag reads this, so the two agree.
+    #[must_use]
+    pub const fn fits_tag(self, declared: Tag) -> bool {
+        match (Tag::from_byte(self.tag), declared) {
+            (Some(Tag::Null), Tag::Class) => self.bits == 0,
+            (Some(own), declared) => own as u8 == declared as u8,
+            (None, _) => false,
+        }
     }
 
     /// An enum case: `EnumInt` for an `int`-backed enum, `EnumUint` for a
@@ -835,10 +857,11 @@ impl Value {
         Some(fields)
     }
 
-    /// The class value of `desc`: `Tag::Class` over the descriptor's address,
+    /// The class value of `desc`: [`Tag::Class`] over the descriptor's address,
     /// the encoding side of [`Self::as_class_desc`]
     /// (`rule:types/class-reference`, *At run time*). A sweep treats the tag as
-    /// it treats an `int`, because a descriptor is never refcounted.
+    /// it treats an `int`, because a descriptor is never refcounted. A null
+    /// `desc` is the zero word of a `?class<T>`, which is `null`.
     ///
     /// A `static` method's slot 0 is the **called** class (`rule:statements/static-is-a-member-modifier`'s late
     /// static binding, `nvs_ir::lower`'s own docs), so a native caller of one —
@@ -846,12 +869,40 @@ impl Value {
     /// as a compiled call site does rather than leave it `null`.
     #[must_use]
     pub fn class_desc(desc: *const ClassDesc) -> Self {
-        Self::new(Tag::Null, desc as usize as u64)
+        Self::descriptor_word(desc as usize as u64)
+    }
+
+    /// One engine-owned address as compiled code stores it: [`Tag::Class`]
+    /// over a non-zero word, and `null` for the zero word. A `Ty::ClassDesc`
+    /// slot is stored this way by `nvs_codegen::Emitter::store_value`, whether
+    /// it carries a class or a shape codec.
+    const fn descriptor_word(bits: u64) -> Self {
+        if bits == 0 {
+            Self::null()
+        } else {
+            Self::new(Tag::Class, bits)
+        }
+    }
+
+    /// The name of the class this class value names, or `None` for every
+    /// other value. A text output writes a class value as this name
+    /// (`rule:types/class-reference`, *At run time*).
+    #[must_use]
+    pub fn named_class(&self) -> Option<&str> {
+        let desc = self.as_class_desc()?;
+        #[expect(
+            unsafe_code,
+            reason = "a `Tag::Class` payload is a descriptor address by construction \
+                      (`Self::class_desc`, `nvs_codegen::ty::tag_of`), and the \
+                      `ClassTable` that owns it outlives every value that names it"
+        )]
+        let name = unsafe { (*desc).name() };
+        Some(name)
     }
 
     /// The [`ClassDesc`] a class value names.
     ///
-    /// It reads `Tag::Class` alone (`nvs_codegen::ty::tag_of` is the encoding
+    /// It reads [`Tag::Class`] alone (`nvs_codegen::ty::tag_of` is the encoding
     /// side). A by-reference parameter's staged slot address rides in the
     /// payload of a `Tag::Null` slot, so reading only this tag means a staged
     /// slot is never read as a class.
@@ -865,7 +916,7 @@ impl Value {
     )]
     pub const fn as_class_desc(self) -> Option<*const ClassDesc> {
         match self.tag() {
-            Some(Tag::Null) if self.bits != 0 => Some(self.bits as usize as *const ClassDesc),
+            Some(Tag::Class) if self.bits != 0 => Some(self.bits as usize as *const ClassDesc),
             _ => None,
         }
     }
@@ -880,7 +931,7 @@ impl Value {
     /// spelling, and a generic accessor would let either be read as the other.
     #[must_use]
     pub fn shape_codec(codec: *const ShapeCodec) -> Self {
-        Self::new(Tag::Null, codec as usize as u64)
+        Self::descriptor_word(codec as usize as u64)
     }
 
     /// The [`ShapeCodec`] an argument slot carries, if it carries one —
@@ -892,7 +943,7 @@ impl Value {
     )]
     pub const fn as_shape_codec(self) -> Option<*const ShapeCodec> {
         match self.tag() {
-            Some(Tag::Null) if self.bits != 0 => Some(self.bits as usize as *const ShapeCodec),
+            Some(Tag::Class) if self.bits != 0 => Some(self.bits as usize as *const ShapeCodec),
             _ => None,
         }
     }
@@ -903,7 +954,7 @@ impl Value {
     /// exactly.
     #[must_use]
     pub fn source_const(blob: *const u8) -> Self {
-        Self::new(Tag::Null, blob as usize as u64)
+        Self::descriptor_word(blob as usize as u64)
     }
 
     /// The `rule:errors/a-record-names-where-it-was-produced` carrier a
@@ -921,7 +972,7 @@ impl Value {
     )]
     pub const fn as_source_const(self) -> Option<*const u8> {
         match self.tag() {
-            Some(Tag::Null) if self.bits != 0 => Some(self.bits as usize as *const u8),
+            Some(Tag::Class) if self.bits != 0 => Some(self.bits as usize as *const u8),
             _ => None,
         }
     }
@@ -1192,7 +1243,8 @@ mod tests {
         let bogus = unsafe { Value::from_parts(Tag::Null, 0) };
         assert_eq!(bogus.tag(), Some(Tag::Null));
         assert_eq!(Tag::from_byte(12), Some(Tag::Unset));
-        assert_eq!(Tag::from_byte(13), None);
+        assert_eq!(Tag::from_byte(13), Some(Tag::Class));
+        assert_eq!(Tag::from_byte(14), None);
         assert_eq!(Tag::from_byte(u8::MAX), None);
     }
 

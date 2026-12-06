@@ -4851,6 +4851,7 @@ fn shown(value: Value) -> String {
             || "an object".to_owned(),
             |ptr| format!("a `{}`", handle(ptr).class_name()),
         ),
+        Some(Tag::Class) => format!("class `{}`", value.named_class().unwrap_or_default()),
     }
 }
 

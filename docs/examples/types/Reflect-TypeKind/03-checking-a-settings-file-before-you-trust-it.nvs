@@ -18,6 +18,7 @@ class Settings
             Core\Reflect::TypeKind::Bytes => 'octets',
             Core\Reflect::TypeKind::Array => 'a list',
             Core\Reflect::TypeKind::Object => 'an object',
+            Core\Reflect::TypeKind::Class => 'a class',
         };
     }
 }

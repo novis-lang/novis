@@ -21,6 +21,7 @@ class Kind {
             Core\Reflect::TypeKind::Bytes => "bytes",
             Core\Reflect::TypeKind::Array => "array",
             Core\Reflect::TypeKind::Object => "object",
+            Core\Reflect::TypeKind::Class => "class",
         };
     }
 }
@@ -48,6 +49,8 @@ mixed $text = "novis";
 mixed $octets = $raw;
 mixed $list = $numbers;
 mixed $instance = new Point();
+class<Point> $pointClass = Point::class;
+mixed $named = $pointClass;
 
 echo Kind::of($nothing), "\n";
 echo Kind::of($flag), "\n";
@@ -59,6 +62,7 @@ echo Kind::of($text), "\n";
 echo Kind::of($octets), "\n";
 echo Kind::of($list), "\n";
 echo Kind::of($instance), "\n";
+echo Kind::of($named), "\n";
 
 // `rule:types/anonymous-function`: a callable is an ordinary object, which is why there is no
 // `Callable` case for this to disagree with. The pair that would drift is
@@ -83,6 +87,7 @@ text
 bytes
 array
 object
+class
 object
 distinct
 distinct

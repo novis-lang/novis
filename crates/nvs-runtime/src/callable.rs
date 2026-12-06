@@ -1049,7 +1049,9 @@ pub(crate) fn check_param_tags(
                 arg.tag_byte()
             ))
         })?;
-        if given != required {
+        // `fits_tag` also takes the `null` zero word at a class value's tag,
+        // which the callee reads as "no class".
+        if !arg.fits_tag(required) {
             // `rule:types/conversion`'s one implicit conversion, and there is no second:
             // an `int` or `uint` arriving at a `float` parameter widens under
             // that rule's 2^53 row instead of being refused. It is applied

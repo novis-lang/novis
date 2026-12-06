@@ -3131,11 +3131,13 @@ pub enum Helper {
     /// run-time half of `::class`, and the only way a name leaves a
     /// descriptor.
     ///
-    /// The operand needs no conversion to reach this: `nvs_codegen::ty::tag_of`
-    /// already spells a [`Ty::ClassDesc`] slot as a `Tag::Null` byte with the
+    /// The operand needs no conversion to reach this: `nvs_codegen` stores a
+    /// non-zero [`Ty::ClassDesc`] word as a `Tag::Class` value with the
     /// address in the payload, which is exactly what
     /// `nvs_runtime::Value::as_class_desc` reads. So the descriptor rides into
-    /// the helper in the representation it already had.
+    /// the helper in the representation it already had. The zero word of a
+    /// `?class<T>` never reaches it: every lowering that calls it tests the
+    /// word first.
     ///
     /// **What it costs:** one `NvsStr` allocation per evaluation, charged to
     /// the isolate that asked. A descriptor is process-wide and its name never

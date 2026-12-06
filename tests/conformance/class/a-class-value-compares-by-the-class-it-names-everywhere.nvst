@@ -1,0 +1,79 @@
+--TEST--
+A class value compares by the class it names in `Core\Arr`, `Core\Test::assertSame`, `??`, `isset`, `is null` and a `mixed`, and a null `?class<T>` converts to a null `?string` — `rule:types/class-reference`
+--FILE--
+<?nvs
+// `rule:types/class-reference`, *At run time*: a class value has a tag of its own,
+// so it is never `null` and never equal to the string of its name.
+use Core\Arr;
+use Core\Test;
+
+abstract class Shape {}
+final class Circle extends Shape {}
+final class Square extends Shape {}
+
+array<class<Shape>> $seen = [Circle::class, Square::class, Circle::class];
+
+// `Core\Arr` compares by identity, which for a class value is the class it names.
+class<Shape> $square = Square::class;
+echo "contains ", Arr::contains($seen, $square) ? "y" : "n", "\n";
+class<Shape> $circle = Circle::class;
+echo "keyOf ", Arr::keyOf($seen, $circle) ?? "none", "\n";
+echo "unique ", Arr::count(Arr::unique($seen)), "\n";
+
+// In a `mixed` the value is a class, not `null` and not a string.
+mixed $held = $circle;
+mixed $fallback = "fallback";
+echo "coalesce ", ($held ?? $fallback) == $held ? "class" : "fallback", "\n";
+echo "isset ", isset($held) ? "y" : "n", "\n";
+echo "is null ", $held is null ? "y" : "n", "\n";
+mixed $name = "Circle";
+echo "equal to its name ", $held == $name ? "y" : "n", "\n";
+mixed $same = Circle::class as class<Shape>;
+mixed $other = Square::class as class<Shape>;
+echo "mixed same ", $held == $same ? "y" : "n", ", other ", $held == $other ? "y" : "n", "\n";
+
+// `assertSame` passes for the same class and fails for another one.
+Test::assertSame($circle, Circle::class as class<Shape>);
+echo "assertSame same passed\n";
+try {
+    Test::assertSame($circle, Square::class as class<Shape>);
+    echo "assertSame other passed\n";
+} catch (Core\Test\Failure $failure) {
+    echo "assertSame other failed\n";
+}
+
+// A null `?class<T>` converts to a null `?string`, and a set one to its name.
+?class<Shape> $none = null;
+?class<Shape> $some = $circle;
+?string $noneName = $none as ?string;
+?string $someName = $some as ?string;
+echo "none as ?string ", $noneName ?? "null", "\n";
+echo "some as ?string ", $someName ?? "null", "\n";
+
+// `as class<T>` from a `mixed` gives the class back. A class outside `T` throws an error.
+class<Shape> $back = $held as class<Shape>;
+echo "back ", $back as string, "\n";
+final class Rock {}
+class<Rock> $rockClass = Rock::class;
+mixed $rock = $rockClass;
+try {
+    class<Shape> $wrong = $rock as class<Shape>;
+    echo "rock converted\n";
+} catch (RuntimeError $error) {
+    echo "rock: ", $error->message, "\n";
+}
+--EXPECT--
+contains y
+keyOf 0
+unique 2
+coalesce class
+isset y
+is null n
+equal to its name n
+mixed same y, other n
+assertSame same passed
+assertSame other failed
+none as ?string null
+some as ?string Circle
+back Circle
+rock: cannot convert this value to `class<Shape>`: it does not name a class that is a `Shape`

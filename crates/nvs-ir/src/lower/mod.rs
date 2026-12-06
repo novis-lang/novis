@@ -6416,10 +6416,9 @@ pub const FN_PARAM_TAG_ANY: u8 = 15;
 /// this word's tag step.
 pub fn param_tag_nibble(ty: Ty) -> u8 {
     match ty {
-        // `Ref` and `ClassDesc` ride in the payload of an otherwise-`null`
-        // slot, exactly as `tag_of` says; neither is writable as a parameter's
-        // declared type, and an `inout $x` parameter is refused before it gets here.
-        Ty::Null | Ty::Ref | Ty::ClassDesc => 0,
+        // `Ref` rides in the payload of an otherwise-`null` slot, exactly as
+        // `tag_of` says; an `inout $x` parameter is refused before it gets here.
+        Ty::Null | Ty::Ref => 0,
         Ty::Bool => 1,
         Ty::Int => 2,
         Ty::Uint => 3,
@@ -6436,6 +6435,10 @@ pub fn param_tag_nibble(ty: Ty) -> u8 {
         Ty::Enum(EnumRepr::Uint) => 9,
         Ty::Decimal => 10,
         Ty::Bytes => 11,
+        // A class value's tag (`rule:types/class-reference`, *At run time*).
+        // The zero word of a `?class<T>` arrives as `null`, and
+        // `nvs_runtime::callable`'s check admits that one `null` here.
+        Ty::ClassDesc => 13,
         // `Tagged` accepts every tag by construction. `Void` is not a value
         // and cannot be written in a parameter position at all, so it has no
         // argument to judge either.
