@@ -183,7 +183,7 @@ pub(crate) fn stop_on_heap_errors() {
 /// and the collects of resting threads run one after another. Neither is on
 /// a request's path.
 pub(crate) fn return_freed_memory() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[cfg(all(target_os = "linux", target_env = "gnu", not(miri)))]
     #[expect(
         unsafe_code,
         reason = "`malloc_trim` takes no pointer and only gives glibc's own \

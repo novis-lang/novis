@@ -8923,9 +8923,14 @@ pub(crate) mod tests {
                   each of which releases what it made from the table before it returns"
     )]
     fn kept(table: ClassTable) -> &'static ClassTable {
-        let table = Box::new(table);
-        let at = std::ptr::from_ref::<ClassTable>(&*table);
-        KEPT.with(|kept| kept.borrow_mut().push(table));
+        // The pointer is taken from the box once it is in `KEPT`, because
+        // moving a box makes every pointer taken before the move invalid.
+        let at = KEPT.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            kept.push(Box::new(table));
+            let last = kept.len() - 1;
+            std::ptr::from_ref::<ClassTable>(&*kept[last])
+        });
         unsafe { &*at }
     }
 

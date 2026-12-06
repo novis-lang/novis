@@ -795,8 +795,13 @@ mod tests {
                 taken: RefCell::new(Vec::new()),
                 parks: Cell::new(0),
             });
-            let at: *const Self = &raw const *consumer;
-            CONSUMERS.with_borrow_mut(|held| held.push(consumer));
+            // The pointer is taken from the box once it is in the list, because
+            // moving a box makes every pointer taken before the move invalid.
+            let at: *const Self = CONSUMERS.with_borrow_mut(|held| {
+                held.push(consumer);
+                let last = held.len() - 1;
+                &raw const *held[last]
+            });
             unsafe { &*at }
         }
     }
