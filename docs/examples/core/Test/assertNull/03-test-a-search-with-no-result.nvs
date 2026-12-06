@@ -13,7 +13,7 @@ final class Users
     public static function findByEmail(array<User> $users, string $email): ?User
     {
         foreach ($users as User $user) {
-            if (Core\Str::lower($user->email) == Core\Str::lower($email)) {
+            if (Core\Str::equals($user->email, $email, { ignoreCase: true })) {
                 return $user;
             }
         }

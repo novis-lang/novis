@@ -11,8 +11,8 @@ class Redirect
             // A link such as `javascript:alert(1)` has a scheme, so it is not allowed.
             return $uri->scheme() == null;
         }
-        // Upper-case letters stay in the host, so `lower` is used before the comparison.
-        return Core\Str::lower($uri->host() as string) == 'example.com';
+        // A host can have upper-case letters, such as `Example.com`. The comparison ignores case.
+        return Core\Str::equals($uri->host() as string, 'example.com', { ignoreCase: true });
     }
 }
 

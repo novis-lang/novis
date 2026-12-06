@@ -6,9 +6,10 @@ too: `"ÄRGER"` gives `"ärger"`, and the Greek `"ΟΔΟΣ"` gives `"οδος"`.
 not change.
 
 The result can have a different number of bytes than the text you give it. A few letters change
-into two symbols when they become lower case.
+into two characters when they become lower case.
 
 `Core\Str::upper` does the opposite. `Core\Str::lowerFirst` changes only the first letter. To
-check if two texts are equal while ignoring case, use `Core\Str::fold`.
+check if two strings are equal while ignoring case, use `Core\Str::equals` with
+`{ ignoreCase: true }`. It makes no copy of either string.
 
 **Good to know:** there is no version of this method that works on single bytes.

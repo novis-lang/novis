@@ -48461,7 +48461,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "indexOf(string $haystack, string $needle, { from?: int, caseInsensitive?: bool }): ?uint",
+          "signature": "indexOf(string $haystack, string $needle, { from?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint",
           "params": [
             {
               "kind": "param",
@@ -48486,7 +48486,11 @@
               "type": "int"
             },
             {
-              "name": "caseInsensitive",
+              "name": "ignoreCase",
+              "type": "bool"
+            },
+            {
+              "name": "ignoreCaseByLetter",
               "type": "bool"
             }
           ],
@@ -48507,11 +48511,21 @@
                 "descHtml": "The position where the search starts. A negative value counts from the end. The default is <code>0</code>."
               },
               {
-                "name": "caseInsensitive",
-                "descHtml": "When <code>true</code>, upper-case and lower-case letters match each other. Each character is compared by its lower-case form, so <code>ß</code> does not match <code>SS</code>. The default is <code>false</code>."
+                "name": "ignoreCase",
+                "descHtml": "When <code>true</code>, upper-case and lower-case letters are equal. The text is compared as <code>Core\\Str::fold</code> changes it, so <code>ß</code> and <code>SS</code> are equal. The default is <code>false</code>."
+              },
+              {
+                "name": "ignoreCaseByLetter",
+                "descHtml": "When <code>true</code>, each letter is compared by its lower-case form, as <code>Core\\Str::lower</code> changes it. <code>ß</code> and <code>SS</code> are different. Use it to match a system that compares lower-case text. The default is <code>false</code>."
               }
             ],
-            "returnHtml": "The position of the first match at or after <code>from</code>, counted in characters as <code>Core\\Str::length</code> counts them. You can pass it to <code>Core\\Str::slice</code>. The result is <code>null</code> when there is no match."
+            "returnHtml": "The position of the first match at or after <code>from</code>, counted in characters as <code>Core\\Str::length</code> counts them. You can pass it to <code>Core\\Str::slice</code>. The result is <code>null</code> when there is no match.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>ignoreCase</code> and <code>ignoreCaseByLetter</code> are both <code>true</code>."
+              }
+            ]
           },
           "slug": "indexof",
           "url": "/reference/core/str/indexof/",
@@ -48523,7 +48537,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "lastIndexOf(string $haystack, string $needle, { before?: int, caseInsensitive?: bool }): ?uint",
+          "signature": "lastIndexOf(string $haystack, string $needle, { before?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint",
           "params": [
             {
               "kind": "param",
@@ -48548,7 +48562,11 @@
               "type": "int"
             },
             {
-              "name": "caseInsensitive",
+              "name": "ignoreCase",
+              "type": "bool"
+            },
+            {
+              "name": "ignoreCaseByLetter",
               "type": "bool"
             }
           ],
@@ -48569,11 +48587,21 @@
                 "descHtml": "Searches only the characters in front of this position, so a match must end here or earlier. A negative position counts back from the end. The default is the whole string."
               },
               {
-                "name": "caseInsensitive",
-                "descHtml": "When <code>true</code>, upper-case and lower-case letters count as the same. The default is <code>false</code>."
+                "name": "ignoreCase",
+                "descHtml": "When <code>true</code>, upper-case and lower-case letters are equal. The text is compared as <code>Core\\Str::fold</code> changes it, so <code>ß</code> and <code>SS</code> are equal. The default is <code>false</code>."
+              },
+              {
+                "name": "ignoreCaseByLetter",
+                "descHtml": "When <code>true</code>, each letter is compared by its lower-case form, as <code>Core\\Str::lower</code> changes it. <code>ß</code> and <code>SS</code> are different. Use it to match a system that compares lower-case text. The default is <code>false</code>."
               }
             ],
-            "returnHtml": "The position of the last match, or <code>null</code> when there is none. Matches may overlap, so <code>lastIndexOf(&quot;aaa&quot;, &quot;aa&quot;)</code> returns <code>1</code>."
+            "returnHtml": "The position of the last match, or <code>null</code> when there is none. Matches may overlap, so <code>lastIndexOf(&quot;aaa&quot;, &quot;aa&quot;)</code> returns <code>1</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>ignoreCase</code> and <code>ignoreCaseByLetter</code> are both <code>true</code>."
+              }
+            ]
           },
           "slug": "lastindexof",
           "url": "/reference/core/str/lastindexof/",
@@ -48636,7 +48664,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "compare(string $a, string $b, { caseInsensitive?: bool, natural?: bool }): int",
+          "signature": "compare(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool, natural?: bool }): int",
           "params": [
             {
               "kind": "param",
@@ -48657,7 +48685,11 @@
           ],
           "options": [
             {
-              "name": "caseInsensitive",
+              "name": "ignoreCase",
+              "type": "bool"
+            },
+            {
+              "name": "ignoreCaseByLetter",
               "type": "bool"
             },
             {
@@ -48678,19 +48710,97 @@
                 "descHtml": "The second string."
               },
               {
-                "name": "caseInsensitive",
-                "descHtml": "When <code>true</code>, upper and lower case letters are equal. <code>ß</code> and <code>SS</code> are still different. The default is <code>false</code>."
+                "name": "ignoreCase",
+                "descHtml": "When <code>true</code>, upper-case and lower-case letters are equal. The text is compared as <code>Core\\Str::fold</code> changes it, so <code>ß</code> and <code>SS</code> are equal. The default is <code>false</code>."
+              },
+              {
+                "name": "ignoreCaseByLetter",
+                "descHtml": "When <code>true</code>, each letter is compared by its lower-case form, as <code>Core\\Str::lower</code> changes it. <code>ß</code> and <code>SS</code> are different. Use it to match a system that compares lower-case text. The default is <code>false</code>."
               },
               {
                 "name": "natural",
                 "descHtml": "When <code>true</code>, digits inside the strings are compared as numbers, so <code>&quot;img2&quot;</code> comes before <code>&quot;img12&quot;</code>. The default is <code>false</code>."
               }
             ],
-            "returnHtml": "<code>-1</code> when <code>$a</code> comes first, <code>0</code> when the two are equal, and <code>1</code> when <code>$b</code> comes first."
+            "returnHtml": "<code>-1</code> when <code>$a</code> comes first, <code>0</code> when the two are equal, and <code>1</code> when <code>$b</code> comes first.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>ignoreCase</code> and <code>ignoreCaseByLetter</code> are both <code>true</code>."
+              }
+            ]
           },
           "slug": "compare",
           "url": "/reference/core/str/compare/",
           "examples": "core/Str/compare"
+        },
+        {
+          "id": "Str.equals",
+          "name": "equals",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "equals(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): bool",
+          "params": [
+            {
+              "kind": "param",
+              "name": "a",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            },
+            {
+              "kind": "param",
+              "name": "b",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "ignoreCase",
+              "type": "bool"
+            },
+            {
+              "name": "ignoreCaseByLetter",
+              "type": "bool"
+            }
+          ],
+          "returnType": "bool",
+          "doc": {
+            "shortHtml": "Checks whether two strings are equal. With a case option, upper-case and lower-case letters can be equal too.",
+            "params": [
+              {
+                "name": "a",
+                "descHtml": "The first string. It must not be <code>secret</code>. Use <code>==</code> to compare secrets."
+              },
+              {
+                "name": "b",
+                "descHtml": "The second string. It must not be <code>secret</code>."
+              },
+              {
+                "name": "ignoreCase",
+                "descHtml": "When <code>true</code>, upper-case and lower-case letters are equal. The text is compared as <code>Core\\Str::fold</code> changes it, so <code>ß</code> and <code>SS</code> are equal. The default is <code>false</code>."
+              },
+              {
+                "name": "ignoreCaseByLetter",
+                "descHtml": "When <code>true</code>, each letter is compared by its lower-case form, as <code>Core\\Str::lower</code> changes it. <code>ß</code> and <code>SS</code> are different. Use it to match a system that compares lower-case text. The default is <code>false</code>."
+              }
+            ],
+            "returnHtml": "<code>true</code> when the two strings are equal, and <code>false</code> otherwise. With no option, this is the same as <code>$a == $b</code>.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>ignoreCase</code> and <code>ignoreCaseByLetter</code> are both <code>true</code>."
+              }
+            ]
+          },
+          "slug": "equals",
+          "url": "/reference/core/str/equals/",
+          "examples": "core/Str/equals"
         },
         {
           "id": "Str.before",
@@ -49184,7 +49294,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "replace(string $s, string $search, string $replacement, { caseInsensitive?: bool, limit?: uint }): string",
+          "signature": "replace(string $s, string $search, string $replacement, { ignoreCase?: bool, ignoreCaseByLetter?: bool, limit?: uint }): string",
           "params": [
             {
               "kind": "param",
@@ -49213,7 +49323,11 @@
           ],
           "options": [
             {
-              "name": "caseInsensitive",
+              "name": "ignoreCase",
+              "type": "bool"
+            },
+            {
+              "name": "ignoreCaseByLetter",
               "type": "bool"
             },
             {
@@ -49238,15 +49352,25 @@
                 "descHtml": "The text that replaces each match."
               },
               {
-                "name": "caseInsensitive",
-                "descHtml": "If <code>true</code>, upper-case and lower-case letters match each other, so <code>&quot;A&quot;</code> finds <code>&quot;a&quot;</code>. The default is <code>false</code>."
+                "name": "ignoreCase",
+                "descHtml": "When <code>true</code>, upper-case and lower-case letters are equal. The text is compared as <code>Core\\Str::fold</code> changes it, so <code>ß</code> and <code>SS</code> are equal. The default is <code>false</code>."
+              },
+              {
+                "name": "ignoreCaseByLetter",
+                "descHtml": "When <code>true</code>, each letter is compared by its lower-case form, as <code>Core\\Str::lower</code> changes it. <code>ß</code> and <code>SS</code> are different. Use it to match a system that compares lower-case text. The default is <code>false</code>."
               },
               {
                 "name": "limit",
                 "descHtml": "The most matches to replace, counted from the left. <code>0</code> replaces nothing. The default is every match."
               }
             ],
-            "returnHtml": "The changed string. If nothing matched, the result is <code>$s</code> unchanged."
+            "returnHtml": "The changed string. If nothing matched, the result is <code>$s</code> unchanged.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>ignoreCase</code> and <code>ignoreCaseByLetter</code> are both <code>true</code>."
+              }
+            ]
           },
           "slug": "replace",
           "url": "/reference/core/str/replace/",
@@ -49258,7 +49382,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "replaceAll(string $s, array<string> $pairs, { caseInsensitive?: bool }): string",
+          "signature": "replaceAll(string $s, array<string> $pairs, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): string",
           "params": [
             {
               "kind": "param",
@@ -49279,7 +49403,11 @@
           ],
           "options": [
             {
-              "name": "caseInsensitive",
+              "name": "ignoreCase",
+              "type": "bool"
+            },
+            {
+              "name": "ignoreCaseByLetter",
               "type": "bool"
             }
           ],
@@ -49293,14 +49421,24 @@
               },
               {
                 "name": "pairs",
-                "descHtml": "The replacements. Each key is the text to find, and its value is the text that replaces it. An empty key is ignored. A key matches only where it does not split a character, so <code>&quot;\\r&quot;</code> does not match inside <code>&quot;\\r\\n&quot;</code>."
+                "descHtml": "The replacements. Each key is the text to find, and its value is the text that replaces it. An empty key is ignored. A key matches only where it does not split a character, so <code>&quot;\\r&quot;</code> does not match inside <code>&quot;\\r\\n&quot;</code>. If two keys match the same text when case is ignored, the key written first is used."
               },
               {
-                "name": "caseInsensitive",
-                "descHtml": "If <code>true</code>, upper-case and lower-case letters match each other. If two keys then match the same text, the key written first is used. The default is <code>false</code>."
+                "name": "ignoreCase",
+                "descHtml": "When <code>true</code>, upper-case and lower-case letters are equal. The text is compared as <code>Core\\Str::fold</code> changes it, so <code>ß</code> and <code>SS</code> are equal. The default is <code>false</code>."
+              },
+              {
+                "name": "ignoreCaseByLetter",
+                "descHtml": "When <code>true</code>, each letter is compared by its lower-case form, as <code>Core\\Str::lower</code> changes it. <code>ß</code> and <code>SS</code> are different. Use it to match a system that compares lower-case text. The default is <code>false</code>."
               }
             ],
-            "returnHtml": "The changed string. If <code>$pairs</code> is empty or nothing matched, the result is <code>$s</code> unchanged."
+            "returnHtml": "The changed string. If <code>$pairs</code> is empty or nothing matched, the result is <code>$s</code> unchanged.",
+            "errors": [
+              {
+                "error": "RuntimeError",
+                "descHtml": "<code>ignoreCase</code> and <code>ignoreCaseByLetter</code> are both <code>true</code>."
+              }
+            ]
           },
           "slug": "replaceall",
           "url": "/reference/core/str/replaceall/",
@@ -50127,14 +50265,14 @@
       "url": "/reference/core/str/",
       "summaryBlocks": [
         {
-          "html": "<p>Functions for text: measure it, search it, cut it, change its case and build new strings. Every position and length counts characters the way a person sees them, so an accented letter or an emoji counts as one.</p>\n<p>Every member of <code>Core\\Str</code> is a static function over a <code>string</code> that answers a new value; none changes its argument. Every position, length and count is in <strong>graphemes</strong> — user-perceived characters — so <code>length(&quot;👍🏽&quot;)</code> is <code>1</code>, no <code>slice</code> or <code>chunk</code> ever splits a character, and a byte count is <code>Core\\Bytes::length</code>. A string has no <code>$s[0]</code> and no <code>&lt;</code>/<code>&gt;</code>: <code>Core\\Str::at</code>, <code>Core\\Str::slice</code> and <code>Core\\Str::compare</code> are those spellings. A position or a cut that does not exist is <code>null</code> — <code>indexOf</code>, <code>lastIndexOf</code>, <code>before</code>, <code>after</code> — never <code>false</code>. In the same way, <code>afterPrefix</code> and <code>beforeSuffix</code> remove a given start or end and return the rest, or <code>null</code> when the string does not start or end with it.</p>"
+          "html": "<p>Functions for text: measure it, search it, cut it, change its case and build new strings. Every position and length counts characters the way a person sees them, so an accented letter or an emoji counts as one.</p>\n<p>Every member of <code>Core\\Str</code> is a static function over a <code>string</code> that answers a new value; none changes its argument. Every position, length and count is in <strong>graphemes</strong> — user-perceived characters — so <code>length(&quot;👍🏽&quot;)</code> is <code>1</code>, no <code>slice</code> or <code>chunk</code> ever splits a character, and a byte count is <code>Core\\Bytes::length</code>. A string has no <code>$s[0]</code> and no <code>&lt;</code>/<code>&gt;</code>: <code>Core\\Str::at</code>, <code>Core\\Str::slice</code> and <code>Core\\Str::compare</code> are those spellings. A position or a cut that does not exist is <code>null</code> — <code>indexOf</code>, <code>lastIndexOf</code>, <code>before</code>, <code>after</code> — never <code>false</code>. In the same way, <code>afterPrefix</code> and <code>beforeSuffix</code> remove a given start or end and return the rest, or <code>null</code> when the string does not start or end with it. <code>Core\\Str::equals</code> checks whether two strings are equal, and its <code>ignoreCase</code> option makes upper and lower case letters equal.</p>"
         },
         {
-          "code": "<?nvs\nstring $s = Core\\Str::trim('  Grüße aus Köln  ');\necho Core\\Str::length($s), ' ', Core\\Str::upper($s), \"\\n\";\necho Core\\Str::slice($s, 0, 5), '|', Core\\Str::at($s, 2), '|', Core\\Str::reverse('café'), \"\\n\";\necho Core\\Str::indexOf($s, 'aus') ?? 'none', ' ', Core\\Str::indexOf($s, 'Bonn') ?? 'none', \"\\n\";\necho Core\\Str::contains($s, 'Köln') ? 'yes' : 'no', ' ', Core\\Str::countOf($s, 'ü'), \"\\n\";\narray<string> $words = Core\\Str::split($s, ' ');\necho Core\\Arr::count($words), ' ', Core\\Str::join(Core\\Arr::reverse($words), '-'), \"\\n\";\necho Core\\Str::replace($s, 'Köln', 'Bonn'), '|', Core\\Str::before($s, ' ') ?? 'none', \"\\n\";\necho Core\\Str::padStart('7', 3, '0'), ' ', Core\\Str::repeat('ab', 3), ' ', Core\\Str::upperFirst('ßig'), \"\\n\";\necho Core\\Str::format('%-6s|%05.1f|%x', 'id', 3.14159, 255), \"\\n\";\necho Core\\Str::compare('img10', 'img9'), ' ', Core\\Str::compare('img10', 'img9', { natural: true }), \"\\n\";",
+          "code": "<?nvs\nstring $s = Core\\Str::trim('  Grüße aus Köln  ');\necho Core\\Str::length($s), ' ', Core\\Str::upper($s), \"\\n\";\necho Core\\Str::slice($s, 0, 5), '|', Core\\Str::at($s, 2), '|', Core\\Str::reverse('café'), \"\\n\";\necho Core\\Str::indexOf($s, 'aus') ?? 'none', ' ', Core\\Str::indexOf($s, 'Bonn') ?? 'none', \"\\n\";\necho Core\\Str::contains($s, 'Köln') ? 'yes' : 'no', ' ', Core\\Str::countOf($s, 'ü'), \"\\n\";\narray<string> $words = Core\\Str::split($s, ' ');\necho Core\\Arr::count($words), ' ', Core\\Str::join(Core\\Arr::reverse($words), '-'), \"\\n\";\necho Core\\Str::replace($s, 'Köln', 'Bonn'), '|', Core\\Str::before($s, ' ') ?? 'none', \"\\n\";\necho Core\\Str::padStart('7', 3, '0'), ' ', Core\\Str::repeat('ab', 3), ' ', Core\\Str::upperFirst('ßig'), \"\\n\";\necho Core\\Str::format('%-6s|%05.1f|%x', 'id', 3.14159, 255), \"\\n\";\necho Core\\Str::compare('img10', 'img9'), ' ', Core\\Str::compare('img10', 'img9', { natural: true }), \"\\n\";\necho Core\\Str::equals('Straße', 'STRASSE', { ignoreCase: true }) ? 'yes' : 'no', \"\\n\";",
           "lang": "nvs"
         },
         {
-          "code": "14 GRÜSSE AUS KÖLN\nGrüße|ü|éfac\n6 none\nyes 1\n3 Köln-aus-Grüße\nGrüße aus Bonn|Grüße\n007 ababab SSig\nid    |003.1|ff\n-1 1",
+          "code": "14 GRÜSSE AUS KÖLN\nGrüße|ü|éfac\n6 none\nyes 1\n3 Köln-aus-Grüße\nGrüße aus Bonn|Grüße\n007 ababab SSig\nid    |003.1|ff\n-1 1\nyes",
           "lang": "output"
         }
       ],

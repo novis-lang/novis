@@ -10,7 +10,7 @@ class Target
             return $written as int;
         }
         // No port is written, so the default port of the scheme is used.
-        if (Core\Str::lower($uri->scheme() ?? '') == 'https') {
+        if (Core\Str::equals($uri->scheme() ?? '', 'https', { ignoreCase: true })) {
             return 443;
         }
         return 80;

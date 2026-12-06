@@ -1,0 +1,12 @@
+<?nvs
+// Shows how a German street name matches when it is written in capital letters.
+
+string $form = 'STRASSE';
+string $saved = 'straße';
+
+// In capital letters, "ß" is written "SS". With `ignoreCase`, "STRASSE" and "straße"
+// are equal. This prints `true`.
+echo Core\Str::equals($form, $saved, { ignoreCase: true }) ? 'true' : 'false', "\n";
+
+// Without the option, the two strings are different. This prints `false`.
+echo Core\Str::equals($form, $saved) ? 'true' : 'false', "\n";

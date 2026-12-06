@@ -1,0 +1,12 @@
+<?nvs
+// Shows `ignoreCaseByLetter`, which compares each letter in lower case.
+
+// "MAIN" in lower case is "main", so the two strings are equal. This prints `true`.
+echo Core\Str::equals('MAIN', 'main', { ignoreCaseByLetter: true }) ? 'true' : 'false', "\n";
+
+// "STRASSE" in lower case is "strasse". "straße" has "ß", so the two are different.
+// This prints `false`.
+echo Core\Str::equals('STRASSE', 'straße', { ignoreCaseByLetter: true }) ? 'true' : 'false', "\n";
+
+// `ignoreCase` makes the same two strings equal. This prints `true`.
+echo Core\Str::equals('STRASSE', 'straße', { ignoreCase: true }) ? 'true' : 'false', "\n";

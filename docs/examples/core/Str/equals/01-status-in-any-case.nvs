@@ -1,0 +1,14 @@
+<?nvs
+// Shows how to check a status label that a person may type in any case.
+
+array<string> $typed = ['Done', 'DONE', 'done', 'open'];
+
+// `{ ignoreCase: true }` makes "Done", "DONE" and "done" equal to "done".
+// This prints `true` three times and then `false`.
+foreach ($typed as string $status) {
+    bool $done = Core\Str::equals($status, 'done', { ignoreCase: true });
+    echo $status, ': ', $done ? 'true' : 'false', "\n";
+}
+
+// With no option, upper and lower case letters are different. This prints `false`.
+echo Core\Str::equals('Done', 'done') ? 'true' : 'false', "\n";

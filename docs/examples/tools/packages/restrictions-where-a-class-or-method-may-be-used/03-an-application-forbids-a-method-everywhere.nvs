@@ -4,10 +4,10 @@
 array<string> $customers = ['Anna Straße', 'Ben Weber', 'Clara Roth'];
 string $search = 'ANNA STRASSE';
 
-// `package.toml` does not allow `Core\Str::lower`, so this program uses `Core\Str::fold`.
-// `fold` gives the same result for `Straße` and `STRASSE`. This prints `Anna Straße`.
+// `package.toml` does not allow `Core\Str::lower`, so this program uses `Core\Str::equals`.
+// `{ ignoreCase: true }` makes `Straße` and `STRASSE` equal. This prints `Anna Straße`.
 foreach ($customers as string $customer) {
-    if (Core\Str::fold($customer) == Core\Str::fold($search)) {
+    if (Core\Str::equals($customer, $search, { ignoreCase: true })) {
         echo $customer, "\n";
     }
 }

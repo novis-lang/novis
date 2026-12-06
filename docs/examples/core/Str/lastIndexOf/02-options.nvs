@@ -1,5 +1,5 @@
 <?nvs
-// Shows the two options: `before` ends the search early, and `ignoreCase` ignores case.
+// Shows the options: `before` ends the search early, and `ignoreCase` ignores case.
 
 var $text = 'one-two-three-four';
 

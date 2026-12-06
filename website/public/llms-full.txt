@@ -34445,7 +34445,7 @@ Every function and constant in Novis is a member of a class under the reserved `
 <a id="core-core-str"></a>
 ### `Core\Str`
 
-Keywords: string, text, grapheme, unicode, length, substring, slice, search, index of, contains, starts with, ends with, count occurrences, compare, natural order, case-insensitive, split, join, replace, trim, pad, repeat, reverse, word wrap, lowercase, uppercase, capitalize, case conversion, normalize, character code, printf-style formatting, length, at, isEmpty, contains, startsWith, endsWith, slice, indexOf, lastIndexOf, countOf, compare, before, after, afterPrefix, beforeSuffix, join, split, parts, chunk, lines, graphemes, codePoints, replace, replaceAll, replaceRange, padStart, padEnd, trim, trimStart, trimEnd, repeat, reverse, wrap, lower, upper, upperFirst, lowerFirst, fold, normalize, fromCodePoint, fromCodePoints, format
+Keywords: string, text, grapheme, unicode, length, substring, slice, search, index of, contains, starts with, ends with, count occurrences, compare, natural order, case-insensitive, split, join, replace, trim, pad, repeat, reverse, word wrap, lowercase, uppercase, capitalize, case conversion, normalize, character code, printf-style formatting, length, at, isEmpty, contains, startsWith, endsWith, slice, indexOf, lastIndexOf, countOf, compare, equals, before, after, afterPrefix, beforeSuffix, join, split, parts, chunk, lines, graphemes, codePoints, replace, replaceAll, replaceRange, padStart, padEnd, trim, trimStart, trimEnd, repeat, reverse, wrap, lower, upper, upperFirst, lowerFirst, fold, normalize, fromCodePoint, fromCodePoints, format
 
 Every member of `Core\Str` is a static function over a `string` that answers a new value; none
 changes its argument. Every position, length and count is in **graphemes** — user-perceived
@@ -34454,7 +34454,8 @@ count is `Core\Bytes::length`. A string has no `$s[0]` and no `<`/`>`: `Core\Str
 `Core\Str::slice` and `Core\Str::compare` are those spellings. A position or a cut that does not
 exist is `null` — `indexOf`, `lastIndexOf`, `before`, `after` — never `false`. In the same way,
 `afterPrefix` and `beforeSuffix` remove a given start or end and return the rest, or `null` when the
-string does not start or end with it.
+string does not start or end with it. `Core\Str::equals` checks whether two strings are equal, and
+its `ignoreCase` option makes upper and lower case letters equal.
 
 ```nvs
 <?nvs
@@ -34469,6 +34470,7 @@ echo Core\Str::replace($s, 'Köln', 'Bonn'), '|', Core\Str::before($s, ' ') ?? '
 echo Core\Str::padStart('7', 3, '0'), ' ', Core\Str::repeat('ab', 3), ' ', Core\Str::upperFirst('ßig'), "\n";
 echo Core\Str::format('%-6s|%05.1f|%x', 'id', 3.14159, 255), "\n";
 echo Core\Str::compare('img10', 'img9'), ' ', Core\Str::compare('img10', 'img9', { natural: true }), "\n";
+echo Core\Str::equals('Straße', 'STRASSE', { ignoreCase: true }) ? 'yes' : 'no', "\n";
 ```
 ```output
 14 GRÜSSE AUS KÖLN
@@ -34480,6 +34482,7 @@ Grüße aus Bonn|Grüße
 007 ababab SSig
 id    |003.1|ff
 -1 1
+yes
 ```
 
 | Member | Signature |
@@ -34491,10 +34494,11 @@ id    |003.1|ff
 | [`Core\Str::startsWith`](#core-core-str-startswith) | `startsWith(string $s, string $prefix): bool` |
 | [`Core\Str::endsWith`](#core-core-str-endswith) | `endsWith(string $s, string $suffix): bool` |
 | [`Core\Str::slice`](#core-core-str-slice) | `slice(string $s, int $offset, ?int $length = null): string` |
-| [`Core\Str::indexOf`](#core-core-str-indexof) | `indexOf(string $haystack, string $needle, { from?: int, caseInsensitive?: bool }): ?uint` |
-| [`Core\Str::lastIndexOf`](#core-core-str-lastindexof) | `lastIndexOf(string $haystack, string $needle, { before?: int, caseInsensitive?: bool }): ?uint` |
+| [`Core\Str::indexOf`](#core-core-str-indexof) | `indexOf(string $haystack, string $needle, { from?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint` |
+| [`Core\Str::lastIndexOf`](#core-core-str-lastindexof) | `lastIndexOf(string $haystack, string $needle, { before?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint` |
 | [`Core\Str::countOf`](#core-core-str-countof) | `countOf(string $haystack, string $needle): uint` |
-| [`Core\Str::compare`](#core-core-str-compare) | `compare(string $a, string $b, { caseInsensitive?: bool, natural?: bool }): int` |
+| [`Core\Str::compare`](#core-core-str-compare) | `compare(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool, natural?: bool }): int` |
+| [`Core\Str::equals`](#core-core-str-equals) | `equals(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): bool` |
 | [`Core\Str::before`](#core-core-str-before) | `before(string $s, string $needle, { last?: bool }): ?string` |
 | [`Core\Str::after`](#core-core-str-after) | `after(string $s, string $needle, { last?: bool }): ?string` |
 | [`Core\Str::afterPrefix`](#core-core-str-afterprefix) | `afterPrefix(string $s, string $prefix): ?string` |
@@ -34506,8 +34510,8 @@ id    |003.1|ff
 | [`Core\Str::lines`](#core-core-str-lines) | `lines(string $s): array<string>` |
 | [`Core\Str::graphemes`](#core-core-str-graphemes) | `graphemes(string $s): array<string>` |
 | [`Core\Str::codePoints`](#core-core-str-codepoints) | `codePoints(string $s): array<uint>` |
-| [`Core\Str::replace`](#core-core-str-replace) | `replace(string $s, string $search, string $replacement, { caseInsensitive?: bool, limit?: uint }): string` |
-| [`Core\Str::replaceAll`](#core-core-str-replaceall) | `replaceAll(string $s, array<string> $pairs, { caseInsensitive?: bool }): string` |
+| [`Core\Str::replace`](#core-core-str-replace) | `replace(string $s, string $search, string $replacement, { ignoreCase?: bool, ignoreCaseByLetter?: bool, limit?: uint }): string` |
+| [`Core\Str::replaceAll`](#core-core-str-replaceall) | `replaceAll(string $s, array<string> $pairs, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): string` |
 | [`Core\Str::replaceRange`](#core-core-str-replacerange) | `replaceRange(string $s, int $offset, ?int $length, string $replacement): string` |
 | [`Core\Str::padStart`](#core-core-str-padstart) | `padStart(string $s, uint $length, string $padding = " "): string` |
 | [`Core\Str::padEnd`](#core-core-str-padend) | `padEnd(string $s, uint $length, string $padding = " "): string` |
@@ -34644,7 +34648,7 @@ Returns the part of `$s` that starts at `$offset` and has `$length` characters. 
 #### `Core\Str::indexOf`
 
 ```nvs skip
-Core\Str::indexOf(string $haystack, string $needle, { from?: int, caseInsensitive?: bool }): ?uint
+Core\Str::indexOf(string $haystack, string $needle, { from?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint
 ```
 
 Finds the first place where `$needle` appears in `$haystack` and returns its position. The first character is position `0`.
@@ -34654,15 +34658,18 @@ Finds the first place where `$needle` appears in `$haystack` and returns its pos
 | `$haystack` | `string` (neutral) | The string to search in. |
 | `$needle` | `string` (neutral) | The string to search for. An empty needle matches where the search starts. |
 | `{ from: … }` | `int` (default `0`) | The position where the search starts. A negative value counts from the end. The default is `0`. |
-| `{ caseInsensitive: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters match each other. Each character is compared by its lower-case form, so `ß` does not match `SS`. The default is `false`. |
+| `{ ignoreCase: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters are equal. The text is compared as `Core\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`. |
+| `{ ignoreCaseByLetter: … }` | `bool` (default `false`) | When `true`, each letter is compared by its lower-case form, as `Core\Str::lower` changes it. `ß` and `SS` are different. Use it to match a system that compares lower-case text. The default is `false`. |
 
 **Returns** `?uint` — The position of the first match at or after `from`, counted in characters as `Core\Str::length` counts them. You can pass it to `Core\Str::slice`. The result is `null` when there is no match.
+
+**Throws** `RuntimeError` — `ignoreCase` and `ignoreCaseByLetter` are both `true`.
 
 <a id="core-core-str-lastindexof"></a>
 #### `Core\Str::lastIndexOf`
 
 ```nvs skip
-Core\Str::lastIndexOf(string $haystack, string $needle, { before?: int, caseInsensitive?: bool }): ?uint
+Core\Str::lastIndexOf(string $haystack, string $needle, { before?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }): ?uint
 ```
 
 Finds the last place where `$needle` appears in `$haystack` and returns its position. The first character is position `0`.
@@ -34672,9 +34679,12 @@ Finds the last place where `$needle` appears in `$haystack` and returns its posi
 | `$haystack` | `string` (neutral) | The string to search in. |
 | `$needle` | `string` (neutral) | The string to search for. |
 | `{ before: … }` | `int` (default `9223372036854775807`) | Searches only the characters in front of this position, so a match must end here or earlier. A negative position counts back from the end. The default is the whole string. |
-| `{ caseInsensitive: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters count as the same. The default is `false`. |
+| `{ ignoreCase: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters are equal. The text is compared as `Core\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`. |
+| `{ ignoreCaseByLetter: … }` | `bool` (default `false`) | When `true`, each letter is compared by its lower-case form, as `Core\Str::lower` changes it. `ß` and `SS` are different. Use it to match a system that compares lower-case text. The default is `false`. |
 
 **Returns** `?uint` — The position of the last match, or `null` when there is none. Matches may overlap, so `lastIndexOf("aaa", "aa")` returns `1`.
+
+**Throws** `RuntimeError` — `ignoreCase` and `ignoreCaseByLetter` are both `true`.
 
 <a id="core-core-str-countof"></a>
 #### `Core\Str::countOf`
@@ -34698,7 +34708,7 @@ Counts how many times `$needle` appears in `$haystack`.
 #### `Core\Str::compare`
 
 ```nvs skip
-Core\Str::compare(string $a, string $b, { caseInsensitive?: bool, natural?: bool }): int
+Core\Str::compare(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool, natural?: bool }): int
 ```
 
 Compares two strings to sort them.
@@ -34707,10 +34717,33 @@ Compares two strings to sort them.
 |---|---|---|
 | `$a` | `string` (neutral) | The first string. |
 | `$b` | `string` (neutral) | The second string. |
-| `{ caseInsensitive: … }` | `bool` (default `false`) | When `true`, upper and lower case letters are equal. `ß` and `SS` are still different. The default is `false`. |
+| `{ ignoreCase: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters are equal. The text is compared as `Core\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`. |
+| `{ ignoreCaseByLetter: … }` | `bool` (default `false`) | When `true`, each letter is compared by its lower-case form, as `Core\Str::lower` changes it. `ß` and `SS` are different. Use it to match a system that compares lower-case text. The default is `false`. |
 | `{ natural: … }` | `bool` (default `false`) | When `true`, digits inside the strings are compared as numbers, so `"img2"` comes before `"img12"`. The default is `false`. |
 
 **Returns** `int` — `-1` when `$a` comes first, `0` when the two are equal, and `1` when `$b` comes first.
+
+**Throws** `RuntimeError` — `ignoreCase` and `ignoreCaseByLetter` are both `true`.
+
+<a id="core-core-str-equals"></a>
+#### `Core\Str::equals`
+
+```nvs skip
+Core\Str::equals(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): bool
+```
+
+Checks whether two strings are equal. With a case option, upper-case and lower-case letters can be equal too.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$a` | `string` (neutral) | The first string. It must not be `secret`. Use `==` to compare secrets. |
+| `$b` | `string` (neutral) | The second string. It must not be `secret`. |
+| `{ ignoreCase: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters are equal. The text is compared as `Core\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`. |
+| `{ ignoreCaseByLetter: … }` | `bool` (default `false`) | When `true`, each letter is compared by its lower-case form, as `Core\Str::lower` changes it. `ß` and `SS` are different. Use it to match a system that compares lower-case text. The default is `false`. |
+
+**Returns** `bool` — `true` when the two strings are equal, and `false` otherwise. With no option, this is the same as `$a == $b`.
+
+**Throws** `RuntimeError` — `ignoreCase` and `ignoreCaseByLetter` are both `true`.
 
 <a id="core-core-str-before"></a>
 #### `Core\Str::before`
@@ -34895,7 +34928,7 @@ Lists the code points of `$s`. A code point is the number Unicode gives to one s
 #### `Core\Str::replace`
 
 ```nvs skip
-Core\Str::replace(string $s, string $search, string $replacement, { caseInsensitive?: bool, limit?: uint }): string
+Core\Str::replace(string $s, string $search, string $replacement, { ignoreCase?: bool, ignoreCaseByLetter?: bool, limit?: uint }): string
 ```
 
 Replaces every occurrence of `$search` in `$s` with `$replacement`. Matches are found from left to right and do not overlap. The new text is not searched again.
@@ -34905,16 +34938,19 @@ Replaces every occurrence of `$search` in `$s` with `$replacement`. Matches are 
 | `$s` | `string` | The string to change. |
 | `$search` | `string` | The text to find. An empty `$search` matches nothing. |
 | `$replacement` | `string` | The text that replaces each match. |
-| `{ caseInsensitive: … }` | `bool` (default `false`) | If `true`, upper-case and lower-case letters match each other, so `"A"` finds `"a"`. The default is `false`. |
+| `{ ignoreCase: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters are equal. The text is compared as `Core\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`. |
+| `{ ignoreCaseByLetter: … }` | `bool` (default `false`) | When `true`, each letter is compared by its lower-case form, as `Core\Str::lower` changes it. `ß` and `SS` are different. Use it to match a system that compares lower-case text. The default is `false`. |
 | `{ limit: … }` | `uint` (default `18446744073709551615`) | The most matches to replace, counted from the left. `0` replaces nothing. The default is every match. |
 
 **Returns** `string` — The changed string. If nothing matched, the result is `$s` unchanged.
+
+**Throws** `RuntimeError` — `ignoreCase` and `ignoreCaseByLetter` are both `true`.
 
 <a id="core-core-str-replaceall"></a>
 #### `Core\Str::replaceAll`
 
 ```nvs skip
-Core\Str::replaceAll(string $s, array<string> $pairs, { caseInsensitive?: bool }): string
+Core\Str::replaceAll(string $s, array<string> $pairs, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): string
 ```
 
 Replaces several texts in `$s` in one call. Each key of `$pairs` is a text to find, and its value is the text that replaces it. The string is read once, from left to right. Where several keys match at the same place, the longest one is used. The new text is not searched again.
@@ -34922,10 +34958,13 @@ Replaces several texts in `$s` in one call. Each key of `$pairs` is a text to fi
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$s` | `string` | The string to change. |
-| `$pairs` | `array<string>` | The replacements. Each key is the text to find, and its value is the text that replaces it. An empty key is ignored. A key matches only where it does not split a character, so `"\r"` does not match inside `"\r\n"`. |
-| `{ caseInsensitive: … }` | `bool` (default `false`) | If `true`, upper-case and lower-case letters match each other. If two keys then match the same text, the key written first is used. The default is `false`. |
+| `$pairs` | `array<string>` | The replacements. Each key is the text to find, and its value is the text that replaces it. An empty key is ignored. A key matches only where it does not split a character, so `"\r"` does not match inside `"\r\n"`. If two keys match the same text when case is ignored, the key written first is used. |
+| `{ ignoreCase: … }` | `bool` (default `false`) | When `true`, upper-case and lower-case letters are equal. The text is compared as `Core\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`. |
+| `{ ignoreCaseByLetter: … }` | `bool` (default `false`) | When `true`, each letter is compared by its lower-case form, as `Core\Str::lower` changes it. `ß` and `SS` are different. Use it to match a system that compares lower-case text. The default is `false`. |
 
 **Returns** `string` — The changed string. If `$pairs` is empty or nothing matched, the result is `$s` unchanged.
+
+**Throws** `RuntimeError` — `ignoreCase` and `ignoreCaseByLetter` are both `true`.
 
 <a id="core-core-str-replacerange"></a>
 #### `Core\Str::replaceRange`

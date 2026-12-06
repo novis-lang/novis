@@ -2553,7 +2553,7 @@
     "Core\\Reflect\\ConstantInfo::isPublic": "7847ec35a4f9552b"
   },
   "docs/examples/core/Reflect-ConstantInfo/name/about.md": {
-    "Core\\Reflect\\ConstantInfo::name": "f9d7e6da1db02876"
+    "Core\\Reflect\\ConstantInfo::name": "b35cd37d4bfc1d02"
   },
   "docs/examples/core/Reflect-EnumInfo/cases/about.md": {
     "Core\\Reflect\\EnumInfo::cases": "25d33c590b5080ae"
@@ -2979,7 +2979,7 @@
     "Core\\Storage::put": "2131d040d6883bba"
   },
   "docs/examples/core/Str/after/about.md": {
-    "Core\\Str::after": "46c4af57a315e457"
+    "Core\\Str::after": "4de5991d107667e6"
   },
   "docs/examples/core/Str/afterPrefix/about.md": {
     "Core\\Str::afterPrefix": "41fc52813c318119"
@@ -2988,7 +2988,7 @@
     "Core\\Str::at": "e1b4fabf808b40bb"
   },
   "docs/examples/core/Str/before/about.md": {
-    "Core\\Str::before": "565cb036a03ccb57"
+    "Core\\Str::before": "9f5113c9c8abee03"
   },
   "docs/examples/core/Str/beforeSuffix/about.md": {
     "Core\\Str::beforeSuffix": "bd726e249226d216"
@@ -3000,19 +3000,22 @@
     "Core\\Str::codePoints": "c3effdf9a2d44e22"
   },
   "docs/examples/core/Str/compare/about.md": {
-    "Core\\Str::compare": "7e97a2e0826735a3"
+    "Core\\Str::compare": "62adea839f23b455"
   },
   "docs/examples/core/Str/contains/about.md": {
-    "Core\\Str::contains": "56e397528892d494"
+    "Core\\Str::contains": "41cb1534ad1d37c2"
   },
   "docs/examples/core/Str/countOf/about.md": {
-    "Core\\Str::countOf": "6bd5c4e2f7b0567d"
+    "Core\\Str::countOf": "23917a47c2ebf50d"
   },
   "docs/examples/core/Str/endsWith/about.md": {
-    "Core\\Str::endsWith": "50e831c76b60d595"
+    "Core\\Str::endsWith": "e1b2fd8033168f9d"
+  },
+  "docs/examples/core/Str/equals/about.md": {
+    "Core\\Str::equals": "1409077f6227d901"
   },
   "docs/examples/core/Str/fold/about.md": {
-    "Core\\Str::fold": "991f4d920600223a"
+    "Core\\Str::fold": "1147932dc65e6d29"
   },
   "docs/examples/core/Str/format/about.md": {
     "Core\\Str::format": "cfd80b9656a7a6eb"
@@ -3027,7 +3030,7 @@
     "Core\\Str::graphemes": "5ba58b6a546387e1"
   },
   "docs/examples/core/Str/indexOf/about.md": {
-    "Core\\Str::indexOf": "60811ddd01db8adb"
+    "Core\\Str::indexOf": "b34e5bce13fa294f"
   },
   "docs/examples/core/Str/isEmpty/about.md": {
     "Core\\Str::isEmpty": "7fbba150118caeaf"
@@ -3036,7 +3039,7 @@
     "Core\\Str::join": "5231a7c03adc7629"
   },
   "docs/examples/core/Str/lastIndexOf/about.md": {
-    "Core\\Str::lastIndexOf": "1266adb114453b71"
+    "Core\\Str::lastIndexOf": "3b51cff27742720d"
   },
   "docs/examples/core/Str/length/about.md": {
     "Core\\Str::length": "316107b28ed5851a"
@@ -3066,10 +3069,10 @@
     "Core\\Str::repeat": "af9a9f5bba46b016"
   },
   "docs/examples/core/Str/replace/about.md": {
-    "Core\\Str::replace": "e919edd0fccd9016"
+    "Core\\Str::replace": "a837959b23edfdfc"
   },
   "docs/examples/core/Str/replaceAll/about.md": {
-    "Core\\Str::replaceAll": "c80e19d0438fa9bf"
+    "Core\\Str::replaceAll": "5618d39ace29647e"
   },
   "docs/examples/core/Str/replaceRange/about.md": {
     "Core\\Str::replaceRange": "846bcef5cf83a148"
@@ -3081,19 +3084,19 @@
     "Core\\Str::slice": "7e2b69844fe2daf6"
   },
   "docs/examples/core/Str/split/about.md": {
-    "Core\\Str::split": "95dd29ae26e41691"
+    "Core\\Str::split": "826e9ea657360eb0"
   },
   "docs/examples/core/Str/startsWith/about.md": {
-    "Core\\Str::startsWith": "5943282c3eb0668d"
+    "Core\\Str::startsWith": "24be988998c2ba4e"
   },
   "docs/examples/core/Str/trim/about.md": {
-    "Core\\Str::trim": "189f715240fddc04"
+    "Core\\Str::trim": "ca2eabc4164365ae"
   },
   "docs/examples/core/Str/trimEnd/about.md": {
-    "Core\\Str::trimEnd": "572c9e7cd912625b"
+    "Core\\Str::trimEnd": "fa6ebd738e77f10d"
   },
   "docs/examples/core/Str/trimStart/about.md": {
-    "Core\\Str::trimStart": "dce9773dd7458b23"
+    "Core\\Str::trimStart": "b5e349cfd894435e"
   },
   "docs/examples/core/Str/upper/about.md": {
     "Core\\Str::upper": "360ff8eefd913d59"
@@ -3165,7 +3168,7 @@
     "Core\\Test::assertNeverCalled": "f5885bdd640e83df"
   },
   "docs/examples/core/Test/assertNull/about.md": {
-    "Core\\Test::assertNull": "6eaaf9698d6d5485"
+    "Core\\Test::assertNull": "97a4fd67dd723c60"
   },
   "docs/examples/core/Test/assertSame/about.md": {
     "Core\\Test::assertSame": "5811be9e5b4d0b02"
@@ -3714,7 +3717,7 @@
     "Core\\Uri::fragment": "2006c7c454437998"
   },
   "docs/examples/core/Uri/host/about.md": {
-    "Core\\Uri::host": "4ebc3f8060a6c3f0"
+    "Core\\Uri::host": "fc42dace65a96b13"
   },
   "docs/examples/core/Uri/parse/about.md": {
     "Core\\Uri::parse": "7536bef6824102c1"
@@ -3726,7 +3729,7 @@
     "Core\\Uri::path": "f842b6d942893e7d"
   },
   "docs/examples/core/Uri/port/about.md": {
-    "Core\\Uri::port": "6416a9b7f4144c6f"
+    "Core\\Uri::port": "5ef4fb8bc54b8b20"
   },
   "docs/examples/core/Uri/query/about.md": {
     "Core\\Uri::query": "382729eeea5e8e51"
@@ -4989,7 +4992,7 @@
     "tools:packages/package-toml": "f9f0b35202d0a684"
   },
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/about.md": {
-    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "d69d5bd0c6a292ed"
+    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "48e9d1f538be411c"
   },
   "docs/examples/tools/packages/the-registry-website/about.md": {
     "tools:packages/the-registry-website": "3df1f62336539529"
@@ -7901,7 +7904,7 @@
     "Core\\Reflect\\ConstantInfo::isPublic": "4811f7be5bffff51"
   },
   "help:Core\\Reflect\\ConstantInfo::name": {
-    "Core\\Reflect\\ConstantInfo::name": "65ebd240a2ff600b"
+    "Core\\Reflect\\ConstantInfo::name": "8a9291d047c59358"
   },
   "help:Core\\Reflect\\EnumInfo::cases": {
     "Core\\Reflect\\EnumInfo::cases": "281dcd9d1f67b640"
@@ -8351,7 +8354,7 @@
     "Core\\Storage::put": "9e9dfa54a2f7bbc2"
   },
   "help:Core\\Str::after": {
-    "Core\\Str::after": "92bd1ad145d3941e"
+    "Core\\Str::after": "a247e96ff6be28d3"
   },
   "help:Core\\Str::afterPrefix": {
     "Core\\Str::afterPrefix": "68a0183f3b166db5"
@@ -8360,7 +8363,7 @@
     "Core\\Str::at": "f7b6071256c8cfef"
   },
   "help:Core\\Str::before": {
-    "Core\\Str::before": "cc4d6aab242f2689"
+    "Core\\Str::before": "16982ae4d737a77d"
   },
   "help:Core\\Str::beforeSuffix": {
     "Core\\Str::beforeSuffix": "94323bd28756dd01"
@@ -8372,19 +8375,22 @@
     "Core\\Str::codePoints": "980ba7a50767b47b"
   },
   "help:Core\\Str::compare": {
-    "Core\\Str::compare": "29800c3630f3bebf"
+    "Core\\Str::compare": "850ee1f811775bc7"
   },
   "help:Core\\Str::contains": {
-    "Core\\Str::contains": "ef6c4067ae7eddb5"
+    "Core\\Str::contains": "0c98fcc76a29bf49"
   },
   "help:Core\\Str::countOf": {
-    "Core\\Str::countOf": "d70527fd2b941697"
+    "Core\\Str::countOf": "6fa1d58405610f28"
   },
   "help:Core\\Str::endsWith": {
-    "Core\\Str::endsWith": "af2552cb398c474c"
+    "Core\\Str::endsWith": "cd1555f32ba4d66b"
+  },
+  "help:Core\\Str::equals": {
+    "Core\\Str::equals": "6d4417e88cf80b1d"
   },
   "help:Core\\Str::fold": {
-    "Core\\Str::fold": "81622c79f73ad47f"
+    "Core\\Str::fold": "2b0c76769e39208a"
   },
   "help:Core\\Str::format": {
     "Core\\Str::format": "9b626ab7020fd035"
@@ -8399,7 +8405,7 @@
     "Core\\Str::graphemes": "b562a87ef2d1559b"
   },
   "help:Core\\Str::indexOf": {
-    "Core\\Str::indexOf": "3dea5b8371495794"
+    "Core\\Str::indexOf": "f1e504b8c49b8ffe"
   },
   "help:Core\\Str::isEmpty": {
     "Core\\Str::isEmpty": "c61c0b595a5460d2"
@@ -8408,7 +8414,7 @@
     "Core\\Str::join": "e2f2f403df03009a"
   },
   "help:Core\\Str::lastIndexOf": {
-    "Core\\Str::lastIndexOf": "5de550896c816ffb"
+    "Core\\Str::lastIndexOf": "88646b04b9d935d0"
   },
   "help:Core\\Str::length": {
     "Core\\Str::length": "df855cb6b9cdf7fd"
@@ -8417,7 +8423,7 @@
     "Core\\Str::lines": "667709993d914281"
   },
   "help:Core\\Str::lower": {
-    "Core\\Str::lower": "34c9d9f388534ce4"
+    "Core\\Str::lower": "92ab374fdb965d75"
   },
   "help:Core\\Str::lowerFirst": {
     "Core\\Str::lowerFirst": "58eb2912fb185f18"
@@ -8441,10 +8447,10 @@
     "Core\\Str::repeat": "51a5fd162ee69670"
   },
   "help:Core\\Str::replace": {
-    "Core\\Str::replace": "94d7648b490270b7"
+    "Core\\Str::replace": "c197d1ac79c2cf22"
   },
   "help:Core\\Str::replaceAll": {
-    "Core\\Str::replaceAll": "ff660e369d5ee31b"
+    "Core\\Str::replaceAll": "01b970e31bfef2c2"
   },
   "help:Core\\Str::replaceRange": {
     "Core\\Str::replaceRange": "c459f41791de63c7"
@@ -8456,19 +8462,19 @@
     "Core\\Str::slice": "ae2863cbbaadd5cc"
   },
   "help:Core\\Str::split": {
-    "Core\\Str::split": "b63a16891dd16a43"
+    "Core\\Str::split": "47ba0d8700b8a1e5"
   },
   "help:Core\\Str::startsWith": {
-    "Core\\Str::startsWith": "c1ddbc720779b06f"
+    "Core\\Str::startsWith": "495f49b726ef9ad6"
   },
   "help:Core\\Str::trim": {
-    "Core\\Str::trim": "907cc56ff72d35d9"
+    "Core\\Str::trim": "9eea20920d5c2838"
   },
   "help:Core\\Str::trimEnd": {
-    "Core\\Str::trimEnd": "578404dbd88059f1"
+    "Core\\Str::trimEnd": "a6c8b79138909d03"
   },
   "help:Core\\Str::trimStart": {
-    "Core\\Str::trimStart": "0eda886082ab4dea"
+    "Core\\Str::trimStart": "2310b289dbb3b705"
   },
   "help:Core\\Str::upper": {
     "Core\\Str::upper": "71ad121ea2184d81"
@@ -8540,7 +8546,7 @@
     "Core\\Test::assertNeverCalled": "e0ed12958bbc5437"
   },
   "help:Core\\Test::assertNull": {
-    "Core\\Test::assertNull": "ca5a147fab2fdfa7"
+    "Core\\Test::assertNull": "8da09b408fdb7856"
   },
   "help:Core\\Test::assertSame": {
     "Core\\Test::assertSame": "51e69a3d356cab8e"
@@ -9098,7 +9104,7 @@
     "Core\\Uri::fragment": "7286bef31dd332a9"
   },
   "help:Core\\Uri::host": {
-    "Core\\Uri::host": "fba17d156afef88c"
+    "Core\\Uri::host": "0c4c11e3f082fd16"
   },
   "help:Core\\Uri::parse": {
     "Core\\Uri::parse": "d691be4da8526506"
@@ -9110,7 +9116,7 @@
     "Core\\Uri::path": "d3f24aa84ee93be6"
   },
   "help:Core\\Uri::port": {
-    "Core\\Uri::port": "f9330ec7ab9b9721"
+    "Core\\Uri::port": "a192e8c3cdf1b6a3"
   },
   "help:Core\\Uri::query": {
     "Core\\Uri::query": "b567ddd2a1b98152"
@@ -10136,7 +10142,7 @@
     "tools:cli/nvs-cache": "efec4a4299919413"
   },
   "help:tools:cli/nvs-check": {
-    "tools:cli/nvs-check": "80584c64ad78dd59"
+    "tools:cli/nvs-check": "65789110fcfdc6e1"
   },
   "help:tools:cli/nvs-code": {
     "tools:cli/nvs-code": "e4036892192383e8"
@@ -10313,7 +10319,7 @@
     "tools:packages/package-toml": "886e6883ba608614"
   },
   "help:tools:packages/restrictions-where-a-class-or-method-may-be-used": {
-    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "a47bdd8d1fee2f06"
+    "tools:packages/restrictions-where-a-class-or-method-may-be-used": "f13bd04f2a38a3cf"
   },
   "help:tools:packages/the-registry-website": {
     "tools:packages/the-registry-website": "07ca57578544d60d"
@@ -10746,7 +10752,7 @@
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "3b2f83921acf2261",
-    "tools:cli/nvs-check": "f0667749957c8726",
+    "tools:cli/nvs-check": "a83d9b0453ffde5d",
     "tools:cli/nvs-code": "aa510b64508e3879",
     "tools:cli/nvs-telemetry": "7e43ba1c25912f69",
     "tools:cli/nvs-update-check": "78ba415a67550879",

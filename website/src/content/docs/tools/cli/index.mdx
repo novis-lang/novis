@@ -28,8 +28,9 @@ program loads with `require` and `autoload`.
 
 When there is no error, `nvs check` prints `no errors` and the exit code is `0`. Otherwise it prints
 every error and the exit code is `1`. Each error has a code, a message, and the file, line and column.
-An error code is `E` and four digits, and a warning code starts with `W`. A code never changes, so you
-can search for it. `nvs agent show E0401` prints what the error `E0401` means and how to fix it.
+A code is a letter and four digits: `E` for an error, `W` for a warning and `I` for an info. An info
+shows a clearer way to write a line. Warnings and infos do not change the exit code. A code never
+changes, so you can search for it. `nvs agent show E0401` prints what the error `E0401` means and how to fix it.
 
 Nothing runs, so you can use `nvs check` in an editor, a commit hook or a build server. You can also
 give it a folder. It then checks all the `.nvs` files in that folder as one program.

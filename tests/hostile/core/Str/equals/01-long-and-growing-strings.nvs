@@ -1,0 +1,38 @@
+<?nvs
+// Attack: `Core\Str::equals` compares very long strings, and strings whose case mapping is longer.
+// Each comparison should return `true` or `false`, and must not crash or hang.
+// hostile: timeout-ms 20000
+
+class Attack
+{
+    /// 1. Compares two 16 MiB strings that differ only in the last character, ignoring case.
+    public static function lateDifference(uint $mib): bool
+    {
+        var $s = Core\Str::repeat(Core\Str::repeat('a', 1048576), $mib);
+        return Core\Str::equals($s . 'a', $s . 'B', { ignoreCase: true });
+    }
+
+    /// 2. Compares one million "ß" with two million "S", which are equal when case is ignored.
+    public static function growingFold(uint $count): bool
+    {
+        return Core\Str::equals(Core\Str::repeat('ß', $count), Core\Str::repeat('SS', $count), { ignoreCase: true });
+    }
+
+    /// 3. Compares one million "İ" with the same text in lower case, which is longer.
+    public static function growingLower(uint $count): bool
+    {
+        var $s = Core\Str::repeat("\u{130}", $count);
+        return Core\Str::equals($s, Core\Str::lower($s), { ignoreCaseByLetter: true });
+    }
+
+    /// 4. Compares many "ß" with the same number of "ss" and one more "s". The result is `false`.
+    public static function halfALetter(uint $count): bool
+    {
+        return Core\Str::equals(Core\Str::repeat('ß', $count), Core\Str::repeat('ss', $count) . 's', { ignoreCase: true });
+    }
+}
+
+echo Attack::lateDifference(16) ? 'true' : 'false', "\n";
+echo Attack::growingFold(1000000) ? 'true' : 'false', "\n";
+echo Attack::growingLower(1000000) ? 'true' : 'false', "\n";
+echo Attack::halfALetter(1000000) ? 'true' : 'false', "\n";

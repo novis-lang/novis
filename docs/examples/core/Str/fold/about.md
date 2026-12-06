@@ -13,5 +13,5 @@ and match no matter how each name was typed.
 **Good to know:** to compare two strings once, use `Core\Str::equals` with `{ ignoreCase: true }`.
 It compares the strings as `fold` changes them, and it makes no copy.
 
-**The examples below** compare two words without case, show how folding differs from `lower`, and
+**The examples below** fold one word typed in three ways, show how folding differs from `lower`, and
 find a customer by email address however it was typed.

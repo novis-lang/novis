@@ -1,5 +1,5 @@
 <?nvs
-// Shows the two options: where the search starts, and whether upper and lower case must match.
+// Shows the options: where the search starts, and whether upper and lower case must match.
 
 var $s = 'one, two, one, two';
 

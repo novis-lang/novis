@@ -1,0 +1,27 @@
+<?nvs
+// Compares a typed status with a stored one while ignoring case, as a form check does.
+// bench: iterations 2048
+// bench: calls 1
+// bench: allocations 0
+// bench: complexity linear
+
+class Bench
+{
+    public static function run(uint $rounds): uint
+    {
+        array<string> $names = ['Alice', 'alice', 'ALICE', 'Bob', 'bob'];
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            if (Core\Str::equals($names[(($total + $i) % 5) as int], $names[($i % 5) as int], { ignoreCase: true })) {
+                $total = $total + 2;
+            } else {
+                $total = $total + 1;
+            }
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(2048), "\n";

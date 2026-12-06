@@ -1,12 +1,12 @@
 <?nvs
 // Shows how `Core\Str::fold` is different from `Core\Str::lower`.
 
-// `lower` keeps "ß" as it is, because the word must still look right.
+// `lower` keeps "ß" as it is, because "straße" is the correct way to write the word.
 // `fold` changes "ß" to "ss". This prints `straße` and then `strasse`.
 echo Core\Str::lower('Straße'), "\n";
 echo Core\Str::fold('Straße'), "\n";
 
-// The two ways to write the street name are equal only after folding.
-// This prints `false` and then `true`.
-echo Core\Str::lower('STRASSE') == Core\Str::lower('Straße') ? 'true' : 'false', "\n";
-echo Core\Str::fold('STRASSE') == Core\Str::fold('Straße') ? 'true' : 'false', "\n";
+// "STRASSE" in lower case is `strasse`, which is not `straße`.
+// Folding gives `strasse` for both "Straße" and "STRASSE".
+echo Core\Str::lower('STRASSE'), "\n";
+echo Core\Str::fold('STRASSE'), "\n";

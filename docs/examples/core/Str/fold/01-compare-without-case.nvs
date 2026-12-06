@@ -1,11 +1,10 @@
 <?nvs
-// Shows how to check whether two words are the same when upper and lower case do not matter.
+// Shows how three ways to type one word give the same string after folding.
 
 array<string> $answers = ['YES', 'Yes', 'yes', 'no'];
 
 // `Core\Str::fold` gives the same result for "YES", "Yes" and "yes".
-// This prints `true` three times and then `false`.
+// This prints `yes` three times and then `no`.
 foreach ($answers as string $answer) {
-    bool $same = Core\Str::fold($answer) == Core\Str::fold('yes');
-    echo $answer, ': ', $same ? 'true' : 'false', "\n";
+    echo $answer, ': ', Core\Str::fold($answer), "\n";
 }
