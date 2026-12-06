@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-ir/src/ty.rs, docs/agent/doc-style.md]
   - id: 2
     title: a class value is stored under Tag::Class, and identity, hash, ?? and isset read it
-    status: open
+    status: done
     context: [crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/helpers.rs, crates/nvs-ir/src/lower/convert.rs, crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/lower/mod.rs, tests/conformance/class/]
   - id: 3
     title: every reader of a tag has a class row
@@ -92,9 +92,18 @@ The session's calls, each with its fallback:
   way an enum tag is).
 - **One encoding, everywhere a `Ty::ClassDesc` becomes a `Value`**, the late-static-binding slot 0
   included. A non-null descriptor is `Tag::Class`; the zero word of a `?class<T>` is `Tag::Null` with
-  payload `0`. A non-nullable store changes only the tag constant. A nullable one costs one `select` on
-  the tag byte. Fallback if slot 0 cannot change in one slice: it keeps `Tag::Null` and the handoff names
-  the sites, but `as_class_desc` still reads `Tag::Class` only.
+  payload `0`. Every store selects the tag on the word being zero (`Emitter::class_tag_word`), because
+  `class<T>` and `?class<T>` are one `Ty::ClassDesc` below the checker. The shape codec and the source
+  carrier ride a `Ty::ClassDesc` word too, so `Value::shape_codec` and `Value::source_const` take the
+  same encoding and their readers read `Tag::Class`.
+- **`Value::fits_tag` is the one check of a declared tag.** A slot whose tag is `Tag::Class` also takes
+  the `null` zero word: a callable parameter's nibble (`nvs_ir::lower::param_tag_nibble` gives
+  `ClassDesc` 13), a property's declared tag and a `SlotCheck::Tag`.
+- **`mixed as class<T>` also reads a string in the `mixed` by name**, as `string as class<T>` does. A
+  subject that is not a string passes the candidate's own name to `nvs_str_eq`, so the call never reads
+  another type's payload.
+- **`Core\Reflect::TypeKind` gets a `Class` case (10).** Its roster is one case per tag, so a class value
+  has its own case. Two examples and one conformance case that match on it exhaustively gained the arm.
 - **`Ty::Ref` keeps `Tag::Null`**, and `as_class_desc` reads `Tag::Class` alone, so a staged
   by-reference slot can never be read as a descriptor.
 - **Identity is the address, and the hash is the address.** A class value is truthy. Ordering one stays
@@ -123,18 +132,18 @@ The session's calls, each with its fallback:
 `crates/` (about 137) as `file.rs:NN what it does with Tag::Null`, so stage 3 starts from a list. The
 session writes stage 2 itself; the files of this stage are one group.
 
-- [ ] `Tag::Class` in `crates/nvs-runtime/src/value.rs:51`; `Value::class_desc` writes it and
+- [x] `Tag::Class` in `crates/nvs-runtime/src/value.rs:51`; `Value::class_desc` writes it and
   `as_class_desc` reads it alone (`value.rs:848`, `value.rs:870`).
-- [ ] `tag_of` at `crates/nvs-codegen/src/ty.rs:107` and `store_value` at
+- [x] `tag_of` at `crates/nvs-codegen/src/ty.rs:107` and `store_value` at
   `crates/nvs-codegen/src/emit.rs:5687`: a descriptor stores `Tag::Class`, and a nullable one selects
   `Tag::Null` for the zero word. `nvs_class_desc_name` at `crates/nvs-runtime/src/helpers.rs:145`
   expects `Tag::Class`.
-- [ ] `value_identical` and `value_hash` at `crates/nvs-runtime/src/identity.rs:225` and
+- [x] `value_identical` and `value_hash` at `crates/nvs-runtime/src/identity.rs:225` and
   `identity.rs:367` get the class row, with the four unit tests the check `class-tag` names.
-- [ ] `as class<T>` from a `mixed` reads a `Tag::Class` subject (`emit_class_desc_in`,
+- [x] `as class<T>` from a `mixed` reads a `Tag::Class` subject (`emit_class_desc_in`,
   `crates/nvs-codegen/src/emit.rs:4112`), and `?class<T>` `as ?string` gives `null` for the zero word
   (`crates/nvs-ir/src/lower/convert.rs:186`).
-- [ ] The conformance case the check `compares-by-class` names, with classes `Shape`, `Circle`,
+- [x] The conformance case the check `compares-by-class` names, with classes `Shape`, `Circle`,
   `Square`: `contains`, `keyOf`, `unique`, `??`, `isset`, `is null` on a `mixed`, `assertSame` and
   `as ?string`.
 
@@ -170,44 +179,51 @@ session's model. None of them builds; the session builds once they all end.
 
 ### State
 
-Stage 1 is done (`335a0e3867`). The rule's *At run time* paragraph and the docs of `object.rs`,
-`Ty::ClassDesc` and `Value::class_desc` / `as_class_desc` describe the `Tag::Class` encoding. The code
-still writes `Tag::Null`, and stage 2 makes it match. The docs name `Tag::Class` in plain backticks,
-not as intra-doc links, until the variant exists. Turn them into links when it lands.
+Stages 1 and 2 are done (`335a0e3867`, `a75457010e`). `Tag::Class = 13` exists, codegen stores it
+through `Emitter::class_tag_word` (`crates/nvs-codegen/src/emit.rs`, `store_value`, `InstKind::Tag`,
+`emit_lend_poison`), and both stage 2 checks are green (`compares-by-class`, `class-tag`). Every
+`tests/conformance/` case passes on the debug binary (4321 passed before the source-carrier fix, and
+the 18 reds it named are green after it). `cargo clippy --all-targets -- -D warnings` is clean.
 
-The session also fixed the push run's Miri reds on d5a5f4ef98 (`192f0c62ee`): two test helpers took a
-pointer into a box before they moved it, and `malloc_trim` ran under Miri. The nightly sweep's six reds
-were on 9967a08c26, 339 commits back. Its `supply chain` red is fixed on main (`cargo deny check
-advisories` is ok, wasmtime 50.0.4), and its three nvs-lsp tests pass on main.
+Stage 2 also wrote these stage 3 rows, because each was an exhaustive match the build named:
+`helpers.rs` `value_to_string` (the name) and `value_truthy` (truthy), `record.rs` `node_of` (the
+name), `graph.rs` `walk` (copies as a word), `nvs-stdlib/src/test.rs` `shown` (`` class `Circle` ``),
+`db/schema.rs` `node_of` (throws naming `as string`) and `reflect.rs` `kind_of` (`TypeKind::Class`).
+`Value::named_class` returns a class value's name for every other text row.
 
 ### Next
 
-Stage 2, from `crates/nvs-runtime/src/value.rs:51` (`Tag`). The survey of tag readers is done (142
-sites with a `Tag::Null` arm). Most are option parsers, where a class value falls into the arm for a
-wrong type, as any other non-null value does. These need a class row, and they are stage 3's batches:
+Stage 3, from the list below. Every site falls into its wildcard arm today, so a class value is
+refused as a wrong type or written as nothing. Cut it by file into disjoint batches for writing
+subagents, then build once:
 
-- **identity and order:** `nvs-runtime/src/identity.rs:225`, `:367` (stage 2); `nvs-stdlib/src/ordering.rs:67`,
-  `sort.rs:218` (refuse, as other unordered values are).
-- **copy and record:** `nvs-runtime/src/graph.rs:339` (copy as a scalar), `record.rs:192`,
-  `array.rs:2341`, `nvs-stdlib/src/signature.rs:945`, `reflect.rs:2535`.
-- **text writes the name:** `nvs-runtime/src/helpers.rs:979`, `:2174`, `:3449`, `callable.rs:672`,
-  `:774`, `object.rs:8010`, `:8086`, `value.rs:1129`, `descriptions.rs:158`;
-  `nvs-stdlib/src/json.rs:1837`, `:6760`, `test.rs:4835`, `ldap/write.rs:557`;
+- **order:** `nvs-stdlib/src/ordering.rs:67`, `sort.rs:218` (refuse, as other unordered values are).
+- **copy and record:** `nvs-runtime/src/array.rs:2341`, `nvs-stdlib/src/signature.rs:945`.
+- **text writes the name (`Value::named_class`):** `nvs-runtime/src/helpers.rs:979`, `:3449`,
+  `callable.rs:672`, `:774`, `object.rs:8010`, `:8086`, `value.rs:1129` (`Debug`),
+  `descriptions.rs:158`; `nvs-stdlib/src/json.rs:1837`, `:6760`, `ldap/write.rs:557`;
   `nvs-cli/src/dap/condition.rs:246`.
 - **a store throws naming `as string`:** `nvs-stdlib/src/cache.rs` (writes), `session.rs:2020`,
   `queue.rs:3580` (args), `nvs-db/src/mysql.rs:3970`, `pg.rs:2085`, `sqlite.rs:387`,
   `tds/rpc.rs:596`, `nvs-cli/src/extensions.rs:1158`, `:1250`.
-- **assert and helpers:** `nvs-stdlib/src/test.rs:4117`, `nvs-runtime/src/helpers.rs:145` (expects
-  `Tag::Class`), `helpers.rs:3898`, `object.rs:7696`, `nvs-stdlib/src/instance.rs:818`, `:843`.
+- **assert and helpers:** `nvs-stdlib/src/test.rs:4117`, `nvs-runtime/src/object.rs:7696`,
+  `nvs-stdlib/src/instance.rs:818`, `:843`.
+- Then the conformance case the check `class-leaves` names.
 
-The survey did not cover tag matches with no `Tag::Null` arm, such as the release sweep and the
-retain and release paths. Stage 2 checks that each treats `Tag::Class` as `Tag::Int`.
+Stage 4 owes, beyond the proofs: `Core\Reflect::TypeKind`'s new `Class` case on its `about.md`, its
+pages and the third example's text, a `changes.json` entry for it, and `website/public/llms-full.txt`
+regenerated.
 
-Tests expected to go red in stage 2: any test that builds `Value::class_desc` and reads its tag as
-`Tag::Null`, and the fixture runner's slot 0.
+Tests that may go red at the gate: a Rust test that builds `Value::class_desc`, `shape_codec` or
+`source_const` and reads its tag as `Tag::Null`, and a test that pins `Core\Reflect::TypeKind`'s ten
+cases or its card text.
 
 ### Backlog
 
+- **A `class<T>` slot checks only the tag, not the class.** An erased write or a decode of a
+  `class<Animal>` property takes any class value, as it took any `null`-tagged word before. Stage 3
+  gives `SlotCheck` a class-reference row that tests the descriptor against `T`, as `Class(label)`
+  tests an object (`crates/nvs-runtime/src/object.rs`, `SlotCheck::admits`).
 - The push run on d5a5f4ef98 had reds the session did not fix. The ASAN job's nvs-runtime lib tests
   all pass, then LeakSanitizer reports 56 bytes in one unsymbolized allocation. On Linux,
   `zero_growth.rs:371` and `:504` and `cold_memory.rs:1061` read the live heap a few bytes to 1.2 KB
