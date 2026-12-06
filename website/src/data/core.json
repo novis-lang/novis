@@ -41057,7 +41057,7 @@
           "cases": [],
           "raw": "TypeKind",
           "doc": {
-            "shortHtml": "The kind of a value while the program runs. There are ten cases, and every value matches exactly one of them.",
+            "shortHtml": "The kind of a value while the program runs. There are eleven cases, and every value matches exactly one of them.",
             "cases": []
           }
         }

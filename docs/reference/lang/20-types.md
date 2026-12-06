@@ -742,6 +742,15 @@ name.
 Only three places take a class reference: `new $cls()`, `$cls::f()` and `$x is $cls`. A `string` in
 any of the three is the error `E0496`. Comparing a `string` with a `class<T>` is the error `E0466`.
 
+You can put a class reference in a `mixed` variable or in an array, and it is still a class
+reference. It is not a string. `==`, `Core\Arr::contains` and `Core\Test::assertSame` compare it by
+its class, and it is never equal to the string `"Dog"`. `Core\Reflect::typeOf` returns `Class` for
+it. `$cls as ?string` gives `null` when the `?class<T>` variable is `null`.
+
+JSON, a log line and a test failure message write the class name. A value that is stored and read
+back later cannot be a class reference. So `Core\Cache`, the session, `Core\Queue` and a database
+parameter throw a `LogicError` for it. Convert it with `as string` first.
+
 A shape cannot be written in front of a variable, because a `{` at the start of a statement opens a
 block. `{ x: int } $p = …;` is the error `E0134`. Name the shape with `type` first.
 

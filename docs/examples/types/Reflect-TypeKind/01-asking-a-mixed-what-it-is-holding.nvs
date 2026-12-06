@@ -1,7 +1,6 @@
 <?nvs
-// A `mixed` can hold anything, so it is the one place where the type is not
-// written down and you may have to ask. The answer is always exactly one of
-// eleven kinds, which is why the list below needs no "anything else" arm.
+// A `mixed` variable can contain any value. `Core\Reflect::typeOf` returns its kind.
+// The kind is always one of eleven cases, so the `match` below needs no default arm.
 
 class Kind
 {
@@ -28,8 +27,8 @@ class Point
     public int $x = 1;
 }
 
-// The same variable, one assignment after another. The answer follows what is
-// in it right now and never what it was declared as.
+// The same variable gets a new value each time. `typeOf` returns the kind of the
+// value it contains now.
 mixed $slot = null;
 echo 'nothing at all:   ', Kind::of($slot), "\n";
 
@@ -51,3 +50,8 @@ echo 'a thing you made: ', Kind::of($slot), "\n";
 // An anonymous function is an object, so this prints `Object`.
 $slot = fn(int $n): int => $n + 1;
 echo 'a function:       ', Kind::of($slot), "\n";
+
+// `Point::class` is a string. `as class<Point>` converts it to a class value.
+// So this prints `Class`.
+$slot = Point::class as class<Point>;
+echo 'a class:          ', Kind::of($slot), "\n";

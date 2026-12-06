@@ -544,7 +544,7 @@ const TYPE_KIND_DOC: EnumDoc = EnumDoc {
         },
         CaseDoc {
             name: "Bool",
-            desc: "A `bool`, `true` or `false` alike.",
+            desc: "A `bool`: `true` or `false`.",
         },
         CaseDoc {
             name: "Int",
@@ -560,8 +560,8 @@ const TYPE_KIND_DOC: EnumDoc = EnumDoc {
         },
         CaseDoc {
             name: "Decimal",
-            desc: "A `decimal`, which is an exact number. A `float` with a round value is a \
-                   `Float`.",
+            desc: "A `decimal`, which is an exact number. A `float` is never a `Decimal`, \
+                   even when its value is a whole number such as `2.0`.",
         },
         CaseDoc {
             name: "Text",

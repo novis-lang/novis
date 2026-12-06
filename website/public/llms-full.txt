@@ -3411,6 +3411,15 @@ name.
 Only three places take a class reference: `new $cls()`, `$cls::f()` and `$x is $cls`. A `string` in
 any of the three is the error `E0496`. Comparing a `string` with a `class<T>` is the error `E0466`.
 
+You can put a class reference in a `mixed` variable or in an array, and it is still a class
+reference. It is not a string. `==`, `Core\Arr::contains` and `Core\Test::assertSame` compare it by
+its class, and it is never equal to the string `"Dog"`. `Core\Reflect::typeOf` returns `Class` for
+it. `$cls as ?string` gives `null` when the `?class<T>` variable is `null`.
+
+JSON, a log line and a test failure message write the class name. A value that is stored and read
+back later cannot be a class reference. So `Core\Cache`, the session, `Core\Queue` and a database
+parameter throw a `LogicError` for it. Convert it with `as string` first.
+
 A shape cannot be written in front of a variable, because a `{` at the start of a statement opens a
 block. `{ x: int } $p = …;` is the error `E0134`. Name the shape with `type` first.
 
@@ -64020,20 +64029,21 @@ Which shell `Core\Command::completions` writes a completion script for. There ar
 <a id="enum-core-reflect-typekind"></a>
 #### `Core\Reflect::TypeKind`
 
-The kind of a value while the program runs. There are ten cases, and every value matches exactly one of them.
+The kind of a value while the program runs. There are eleven cases, and every value matches exactly one of them.
 
 | Case | Meaning |
 |---|---|
 | `Core\Reflect::TypeKind::Null` | The `null` value. |
-| `Core\Reflect::TypeKind::Bool` | A `bool`, `true` or `false` alike. |
+| `Core\Reflect::TypeKind::Bool` | A `bool`: `true` or `false`. |
 | `Core\Reflect::TypeKind::Int` | A signed `int`. |
 | `Core\Reflect::TypeKind::Uint` | An unsigned `uint`. It is a type of its own, so it has a case of its own. |
 | `Core\Reflect::TypeKind::Float` | A `float`. |
-| `Core\Reflect::TypeKind::Decimal` | A `decimal`, which is an exact number. A `float` with a round value is a `Float`. |
+| `Core\Reflect::TypeKind::Decimal` | A `decimal`, which is an exact number. A `float` is never a `Decimal`, even when its value is a whole number such as `2.0`. |
 | `Core\Reflect::TypeKind::Text` | A `string`. A string is always valid UTF-8. |
 | `Core\Reflect::TypeKind::Bytes` | A `bytes` value. It is like `Text`, but its content does not have to be valid UTF-8. |
 | `Core\Reflect::TypeKind::Array` | An `array<T>`. |
 | `Core\Reflect::TypeKind::Object` | A class instance. A callable is also an object here, so there is no `Callable` case. |
+| `Core\Reflect::TypeKind::Class` | A `class<T>` value. It names a class, not an instance of one. |
 
 <a id="enum-core-io-filemode"></a>
 #### `Core\IO::FileMode`

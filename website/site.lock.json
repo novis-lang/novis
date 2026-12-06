@@ -4263,7 +4263,7 @@
     "lang:types/array-t": "5fccdbced28d049b"
   },
   "docs/examples/lang/types/callable-classes-object-shapes/about.md": {
-    "lang:types/callable-classes-object-shapes": "b820fa8ef7d8793c"
+    "lang:types/callable-classes-object-shapes": "448818e5578842cc"
   },
   "docs/examples/lang/types/every-binding-has-a-type/about.md": {
     "lang:types/every-binding-has-a-type": "2a429907708204e7"
@@ -5304,7 +5304,7 @@
     "RecursionError": "b38d26b8fffef569"
   },
   "docs/examples/types/Reflect-TypeKind/about.md": {
-    "Core\\Reflect::TypeKind": "571f0ea9c3e94fee"
+    "Core\\Reflect::TypeKind": "991ea79d28651cca"
   },
   "docs/examples/types/Response-Redirect/about.md": {
     "Core\\Response::Redirect": "14650acd247c02c6"
@@ -7832,7 +7832,7 @@
     "Core\\Reflect::steps": "1773ad69a8389f9a"
   },
   "help:Core\\Reflect::TypeKind": {
-    "Core\\Reflect::TypeKind": "44b70653fd6ad534"
+    "Core\\Reflect::TypeKind": "423c5ce7ef17bb12"
   },
   "help:Core\\Reflect::typeOf": {
     "Core\\Reflect::typeOf": "ee739ac4ef053b93"
@@ -10425,7 +10425,7 @@
     "lang:classes/objects-are-handles": "e7dc8c7c96b9f243",
     "lang:classes/what-a-class-cannot-declare": "01e5f31f2f8f17b1",
     "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "4fd6e3c93f62cc2b",
-    "lang:types/callable-classes-object-shapes": "1057b5090c434c25"
+    "lang:types/callable-classes-object-shapes": "64aaa7fdab01cc0e"
   },
   "syntax/classes/properties.mdx": {
     "lang:classes/lateinit": "acf04033db6a1ed3",
@@ -10645,7 +10645,6 @@
     "Core\\Crypto::Cipher": "90abadca6d12684b",
     "Core\\Crypto\\KeyKind": "d262f8819061e072",
     "Core\\Crypto\\PublicKey::Format": "db0317ab2ee5857c",
-    "Core\\Db::Tls": "84979489e55bcb2a",
     "Core\\Db\\Column::Type": "c86e2b4840d9e146",
     "Core\\Db\\DbError::Kind": "013c1439f76638ea",
     "Core\\Db\\Driver": "3eea13527be897b2",
@@ -10667,7 +10666,7 @@
     "Core\\Mime::Type": "a5ec25d2698548a5",
     "Core\\Passkey\\Credential::Algorithm": "7fbaadbbff223b8d",
     "Core\\Queue::State": "7925bdd75526dfb0",
-    "Core\\Reflect::TypeKind": "9a3512dd69d1732d",
+    "Core\\Reflect::TypeKind": "e1430f0deab9090e",
     "Core\\Response::Redirect": "ccc6de4b392dac47",
     "Core\\Response::SameSite": "dde08251c7628ba8",
     "Core\\RoundMode": "ea66a3f7c22a78a2",

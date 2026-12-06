@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": true,
+      "features": [
+        "Core\\Reflect::TypeKind"
+      ],
+      "text": "A `class<T>` value in a `mixed` variable is a class and never equal to a string, and `Core\\Reflect::typeOf` returns the new case `Class` for it. JSON and logs write the class name. `Core\\Cache`, the session, `Core\\Queue` and a database parameter throw a `LogicError` for a class value.",
+      "instead": "Add a `Class` arm to a `match` over every `Core\\Reflect::TypeKind` case. Convert a class value with `as string` before you store it."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [

@@ -1590,7 +1590,7 @@
   "docs/examples/lang/types/callable-classes-object-shapes/03-pick-the-report-format-from-a-setting.nvs": "dff0c57f202775e7",
   "docs/examples/lang/types/callable-classes-object-shapes/06-pass-a-class-to-a-function.nvs": "599375e0fe76d11d",
   "docs/examples/lang/types/callable-classes-object-shapes/about.md": "4c4d6c6c3d6cf69e",
-  "docs/examples/lang/types/callable-classes-object-shapes/details.md": "142d43002ee513d8",
+  "docs/examples/lang/types/callable-classes-object-shapes/details.md": "f3539b224d4cf696",
   "docs/examples/lang/types/every-binding-has-a-type/about.md": "322beafbe622099e",
   "docs/examples/lang/types/properties-and-constants/05-a-table-of-enum-cases.nvs": "a8c29eada54a9b58",
   "docs/examples/lang/types/properties-and-constants/about.md": "de8d99c60bd34c19",
@@ -1842,6 +1842,8 @@
   "docs/examples/types/Novis-Spreadsheet-Style-Align/about.md": "2be224026f435f7e",
   "docs/examples/types/Parses/01-a-coupon-code-checked-in-one-place.nvs": "1e3948776f1ac032",
   "docs/examples/types/Parses/about.md": "3c9d9dc0eadc7279",
+  "docs/examples/types/Reflect-TypeKind/01-asking-a-mixed-what-it-is-holding.nvs": "d56fe976b826aa8d",
+  "docs/examples/types/Reflect-TypeKind/about.md": "8abbd07f2e81d216",
   "docs/examples/types/Revocable/01-a-coupon-that-can-be-revoked.nvs": "27ae1c625a8fd773",
   "docs/examples/types/Revocable/about.md": "e9cc35d74fd965ee",
   "docs/examples/types/RevokedObjectError/01-catching-a-use-after-delete.nvs": "e07ffc27186fec4f",
@@ -2112,6 +2114,7 @@
   "help:Core\\Queue\\Id::format": "bfb177886e3d3bef",
   "help:Core\\RateLimit::consumeLocally": "543831d36e831177",
   "help:Core\\RateLimit\\Decision::isAllowed": "b93b2d0ca9eb462f",
+  "help:Core\\Reflect::TypeKind": "1031d6eb735e07aa",
   "help:Core\\Reflect\\AttributeInfo::name": "1a5170c53d5f6c08",
   "help:Core\\Reflect\\PropertyInfo::isLateInit": "0d8382ad64e19108",
   "help:Core\\Reflect\\PropertyInfo::isReadonly": "95a56c5685cc9491",
@@ -2902,5 +2905,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "bb10c9621056bc16",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "78211982e1a4b260"
+  "website/src/data/changes.json": "1e7ef026de9314da"
 }
