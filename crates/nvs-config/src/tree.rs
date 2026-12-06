@@ -1140,6 +1140,35 @@ pub struct MailEndpoint {
     /// `[mail.<name>.pool]`'s bounds or `pool = false`, read as a `[db]` block's [`Pool`] is, over
     /// [`crate::mail::POOL_DEFAULTS`].
     pub pool: Option<Pool>,
+    /// `[mail.<name>.limits]`, the provider's limits the account keeps to. A capture block has
+    /// none, and [`crate::mail::limits_for`] judges every value.
+    pub limits: Option<MailLimits>,
+}
+
+/// `[mail.<name>.limits]`: the most messages and recipients the account sends in each window,
+/// and the most connections it keeps open in one server process. Every key is optional, and a
+/// value is a whole number of at least 1, which [`crate::mail::limits_for`] checks at boot.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct MailLimits {
+    /// The most messages in any one second.
+    pub messages_per_second: Option<i64>,
+    /// The most messages in any one minute.
+    pub messages_per_minute: Option<i64>,
+    /// The most messages in any one hour.
+    pub messages_per_hour: Option<i64>,
+    /// The most messages in any 24 hours.
+    pub messages_per_day: Option<i64>,
+    /// The most recipients, counted over `to`, `cc` and `bcc`, in any one second.
+    pub recipients_per_second: Option<i64>,
+    /// The most recipients in any one minute.
+    pub recipients_per_minute: Option<i64>,
+    /// The most recipients in any one hour.
+    pub recipients_per_hour: Option<i64>,
+    /// The most recipients in any 24 hours.
+    pub recipients_per_day: Option<i64>,
+    /// The most connections open at once in one server process. Unset: 4.
+    pub connections: Option<i64>,
 }
 
 /// One `[imap.<name>]` block — an operator-named mailbox `Core\Imap` reads, whose shape is

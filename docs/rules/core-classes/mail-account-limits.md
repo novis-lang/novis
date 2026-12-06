@@ -12,7 +12,9 @@ as values to check against the account.
 any 24 hours. A slice is counted whole until it leaves the window, so the count can admit late but
 never over. A recipients limit counts each address of `to`, `cc` and `bcc` before `MAIL FROM`, and a
 send whose recipients alone are over a limit throws a `RuntimeError` at once, because no wait helps
-it. What it spends: 60 counters per limit per account, set by the configuration, never by traffic.
+it. The window `(now - length, now]` touches the current slice and the 60 before it, so a limit keeps
+61 counters. What it spends: 61 counters per limit per account, set by the configuration, never by
+traffic.
 
 **When a limit is full**, the send waits if the next free slot comes within the pool's `acquire` (5
 seconds by default). Otherwise it throws `Core\Mail\SendError` (`rule:core-classes/mail-send-error`)
@@ -23,7 +25,8 @@ gives a wait of at most a day.
 **A connection counts while it is open**, including the 30 seconds a kept session waits for the next
 send. With no `connections` written, an account keeps at most 4 connections per server process,
 across all its cores, on top of `[mail.<name>.pool] max` per core. A send that gets no connection
-within `acquire` throws `TryLater` with 30 seconds.
+within `acquire` throws `TryLater` with 30 seconds. Another core frees the connection, and a core
+cannot wake a task on another core, so a send that waits for one checks again every 50 ms.
 
 **Which replies pause the account.** A `421` at the greeting or to any command; a 4xx to `EHLO`,
 `AUTH`, `MAIL FROM` or `DATA`; a 4xx after the final `.`; and a refused connection. The pause is the

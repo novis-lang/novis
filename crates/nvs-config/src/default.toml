@@ -1016,6 +1016,27 @@
 #lifetime = "5m"                      # default
 #acquire = "5s"                       # default
 
+[mail.default.limits]
+# The sending limits of your mail provider. Check each value against your own account. Novis keeps
+# to them, so the provider does not block the account. A block with `capture = true` has no limits.
+# Two blocks with the same `host` and `user` are one account, and they share one count. Without a
+# `user`, the account is `host` and `from`. Each server process counts alone.
+# A `messages_per_` key counts messages. A `recipients_per_` key counts each address in `to`, `cc`
+# and `bcc`. Each count covers the last whole second, minute, hour or day. When a limit is full, a
+# send waits up to the pool's `acquire` for the next free place. A longer wait throws a
+# `Core\Mail\SendError` of kind `TryLater`, and its `retryAfter` is the time until that place.
+#messages_per_second = 14             # default: no limit
+#messages_per_minute = 30             # default: no limit
+#messages_per_hour = 1000             # default: no limit
+#messages_per_day = 10000             # default: no limit
+#recipients_per_second = 50           # default: no limit
+#recipients_per_minute = 500          # default: no limit
+#recipients_per_hour = 5000           # default: no limit
+#recipients_per_day = 10000           # default: no limit
+# The most connections the account has open at once in one server process, across all its cores.
+# A kept connection counts while it waits for the next send.
+#connections = 4                      # default
+
 
 # ----------------------------------------------------------------------------------------------
 # [imap.<name>] — an operator-named mailbox that `Core\Imap` reads. The name is the key and a

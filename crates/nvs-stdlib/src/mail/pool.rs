@@ -31,16 +31,19 @@ use nvs_runtime::Fault;
 use nvs_runtime::pool::Lease;
 
 use super::Endpoint;
+use super::account::Connection;
 use super::smtp::{self, Envelope, Session};
 
 /// How long a kept session may wait unused before the next send closes it and opens a new one.
 pub(super) const IDLE_TIME: Duration = Duration::from_secs(30);
 
-/// A session in the pool, and when its last message ended.
+/// A session in the pool, when its last message ended, and its account's place for it, which
+/// frees when the pool closes the session.
 #[derive(Debug)]
 struct Kept {
     session: Session,
     used: Instant,
+    connection: Connection,
 }
 
 impl nvs_runtime::HeldConnection for Kept {
@@ -65,8 +68,9 @@ impl nvs_runtime::HeldConnection for Kept {
 ///
 /// # Errors
 ///
-/// [`smtp::open`]'s and [`smtp::transact`]'s. A kept session that fails its `RSET` is replaced
-/// once, and the new session's error is the one returned.
+/// `connect`'s, [`smtp::open`]'s and [`smtp::transact`]'s. A kept session that fails its `RSET`
+/// is replaced once, and the new session's error is the one returned.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn deliver(
     lease: Lease,
     now: Instant,
@@ -74,20 +78,30 @@ pub(super) fn deliver(
     endpoint: &Endpoint,
     envelope: &Envelope<'_>,
     message: &str,
+    connect: &mut dyn FnMut() -> Result<Connection, Fault>,
     member: &str,
 ) -> Result<(), Fault> {
     let until = now + endpoint.timeout;
     if !lease.bounds().enabled {
+        let _connection = connect()?;
         return smtp::deliver(address, endpoint, until, envelope, message, member);
     }
-    let mut session = match warm(&lease, now, until, member) {
-        Some(session) => session,
-        None => smtp::open(address, endpoint, until, member)?,
+    let (mut session, connection) = match warm(&lease, now, until, member) {
+        Some(warm) => warm,
+        None => {
+            let connection = connect()?;
+            (smtp::open(address, endpoint, until, member)?, connection)
+        }
     };
     match smtp::transact(&mut session, endpoint, envelope, message, member) {
         Ok(()) => {
             let used = now.max(Instant::now());
-            nvs_runtime::pool::release(lease, used, Box::new(Kept { session, used }));
+            let kept = Kept {
+                session,
+                used,
+                connection,
+            };
+            nvs_runtime::pool::release(lease, used, Box::new(kept));
             Ok(())
         }
         Err(fault) => {
@@ -97,20 +111,30 @@ pub(super) fn deliver(
     }
 }
 
-/// A kept session of `lease`'s block, reset for a new message, or `None` when there is none, when
-/// it was unused past [`IDLE_TIME`], or when the server closed it.
-fn warm(lease: &Lease, now: Instant, until: Instant, member: &str) -> Option<Session> {
+/// A kept session of `lease`'s block, reset for a new message, with its account's place, or
+/// `None` when there is none, when it was unused past [`IDLE_TIME`], or when the server closed it.
+/// A session closed here frees its place.
+fn warm(
+    lease: &Lease,
+    now: Instant,
+    until: Instant,
+    member: &str,
+) -> Option<(Session, Connection)> {
     let kept = nvs_runtime::pool::take(lease, now)?
         .into_any()
         .downcast::<Kept>()
         .ok()?;
-    let Kept { mut session, used } = *kept;
+    let Kept {
+        mut session,
+        used,
+        connection,
+    } = *kept;
     if now.saturating_duration_since(used) > IDLE_TIME {
         session.quit();
         return None;
     }
     smtp::reset(&mut session, until, member).ok()?;
-    Some(session)
+    Some((session, connection))
 }
 
 #[cfg(test)]
@@ -129,10 +153,17 @@ mod tests {
         Ticket::for_settings(format!("mail-test:{block}"), bounds)
     }
 
-    /// One message to `ada@example.com` through `ticket`'s pool, starting at `now`.
+    /// One message to `ada@example.com` through `ticket`'s pool, starting at `now`, with a
+    /// connection count of its own.
     fn send(ticket: &Ticket, address: SocketAddr, now: Instant) -> Result<(), Fault> {
         let lease = admit(ticket.clone()).expect("a free slot");
         let recipients = ada();
+        let accounts = std::sync::Arc::new(super::super::account::Accounts::new());
+        let mut connect = || {
+            accounts
+                .connect("pool-test", u32::MAX)
+                .ok_or_else(|| Fault::thrown("no connection"))
+        };
         deliver(
             lease,
             now,
@@ -143,6 +174,7 @@ mod tests {
                 recipients: &recipients,
             },
             MESSAGE,
+            &mut connect,
             MEMBER,
         )
     }

@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/test/records.rs, crates/nvs-runtime/src/test_records.rs, crates/nvs-stdlib/src/mail/mod.rs]
   - id: 6
     title: "a mail account keeps to its [mail.<name>.limits] in one server process"
-    status: open
+    status: done
     context: [crates/nvs-config/src/mail.rs, crates/nvs-config/src/tree.rs, crates/nvs-config/src/default.toml, crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs]
   - id: 7
     title: "the limits and the pause are counted across servers in [cache.shared]"
@@ -311,6 +311,22 @@ The user's calls (2026-12-03), not to be reopened:
   `smtp.rs`. The answer is taken before the capture branch, so it fails a send on a
   `capture = true` block in a test too. No `Core\Mail\SendError`'s `rejected` comes from an answer.
 
+- **Settled in stage 6.** The table is `MailLimits` in `tree.rs`, its values `i64` so a `0` or a
+  negative reaches `nvs_config::mail::limits_for` and gets an `E0601` that names the key; a string or
+  an unknown key fails at parse. `limits_for` returns `Limits { windows: Vec<Limit>, connections }`
+  and is the one reader, at boot and per send. A window keeps 61 counters, not 60: the window
+  `(now - length, now]` touches the current slice and the 60 before it, and a slice is
+  `ceil(length / 60)`. The rule fragment says so. A free place's wait is exact, so a full daily limit
+  can give up to a day plus one slice. The account key is `host\0user\0<user>` or
+  `host\0from\0<from>` in memory; stage 7 hashes it for the store. The slots are taken before the
+  name lookup, and a send that then fails keeps them counted (early, never over). The connection
+  place is an RAII `account::Connection` taken in `pool::deliver` only when a session is opened, and
+  kept in `pool::Kept`, so it frees when the pool drops the session. A core cannot wake a task on
+  another core (`nvs_runtime::host::Waker` is not `Send`), so a send waiting for a connection polls
+  every 50 ms (`CONNECTION_POLL`), up to `acquire`. A send waiting for a limit parks until the exact
+  free instant. Two blocks on one account each check their own limits against the shared counts.
+  `[mail.<name>.limits] connections` has a `defaults.rs` row (`MAIL_CONNECTIONS = 4`).
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -413,17 +429,17 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 ### 6. a mail account keeps to its [mail.<name>.limits] in one server process
 
-- [ ] `MailEndpoint` (`crates/nvs-config/src/tree.rs:1064`) reads the `limits` table, and `judge`
+- [x] `MailEndpoint` (`crates/nvs-config/src/tree.rs:1064`) reads the `limits` table, and `judge`
   (`crates/nvs-config/src/mail.rs:481`) checks each key at boot: a known key, a whole number of at least
   1, and no limits table on a `capture = true` block (`crates/nvs-config/src/mail.rs:560`).
   `crates/nvs-config/src/default.toml:948` documents the table under § *Text an end user reads*.
-- [ ] A new module `crates/nvs-stdlib/src/mail/account.rs:1`: the account key, the 60-slice windows, the
+- [x] A new module `crates/nvs-stdlib/src/mail/account.rs:1`: the account key, the 60-slice windows, the
   connection count and the per-process cap, in one table per process keyed by account. Its module doc
   says what it spends.
-- [ ] The send path (`crates/nvs-stdlib/src/mail/mod.rs:1355`, before `pool::deliver`, and the lease at
+- [x] The send path (`crates/nvs-stdlib/src/mail/mod.rs:1355`, before `pool::deliver`, and the lease at
   `:1385`) takes the slots and a connection, waits within `acquire`, or throws `TryLater` with the
   wait. `crates/nvs-stdlib/src/mail/pool.rs:70` gives the connection back when a session closes.
-- [ ] The Rust tests the check `mail-limits` names, in a `mod mail_limits` in `account.rs`.
+- [x] The Rust tests the check `mail-limits` names, in a `mod mail_limits` in `account.rs`.
 
 ### 7. the limits and the pause are counted across servers in [cache.shared]
 
@@ -491,29 +507,32 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 (`27e503346a`): `Core\Test::answerMail` is in
-`crates/nvs-stdlib/src/test/records.rs` (grep `nvs_core_test_answer_mail`), its row in `test.rs`
-after `sentMail`. The answers are a `VecDeque<MailAnswer>` in `nvs_runtime::test_records`
-(`answer_mail`, `take_mail_answer`). `send` in `crates/nvs-stdlib/src/mail/mod.rs` takes one just
-before the capture branch and throws `send_error::answered`. The case
-`mail-an-answered-reply-throws-its-send-error.nvst` passes, and so does the unit test
-`an_answer_code_is_a_4xx_or_5xx_on_one_line`. The rule fragment
-`a-test-reads-its-logs-and-mail.md` names the `LogicError` cases. `bun nv rules --render` also
-wrote stage 3 and 4's queue wording into `docs/rules/concurrency.md`, which no session had
-rendered. Build and clippy are green.
+Stages 1 to 6 are done. Stage 6: `[mail.<name>.limits]` is `MailLimits` in
+`crates/nvs-config/src/tree.rs`, judged by `nvs_config::mail::limits_for` (called from `validate`;
+a capture block refuses the table in `capture`). `default.toml` documents it under
+`[mail.default.limits]`, and `bun nv directives --check-template` is green.
+`crates/nvs-stdlib/src/mail/account.rs` has the process table (`account::process()`), `key`,
+`Accounts::take` (the windows), `Accounts::connect` (the RAII `Connection`), `plan` and
+`over_alone`. `send` in `mail/mod.rs` calls `take_slots` before `resolve` and passes
+`connection_for` into `pool::deliver`, which keeps the `Connection` in `Kept`. All eight
+`mail_limits` tests and the five `mail::pool` tests pass. Build and clippy are green. The rule
+fragment `mail-account-limits.md` now says 61 counters and the 50 ms connection poll.
 
-The sweep's nightly 47514315830 reds were checked: every fix the backlog names is an ancestor of
+The sweep's nightly 47514315830 reds were checked again: the backlog's fixes are all ancestors of
 HEAD, so nothing was done for them.
 
 ### Next
 
-Stage 6: `[mail.<name>.limits]` in one process. Start at `MailEndpoint`
-(`crates/nvs-config/src/tree.rs`, grep `struct MailEndpoint`), `judge` in
-`crates/nvs-config/src/mail.rs`, the new `crates/nvs-stdlib/src/mail/account.rs`, and the send path
-in `crates/nvs-stdlib/src/mail/mod.rs` after the answer branch (grep `take_mail_answer`) and before
-`pool::deliver`. Captured mail counts nothing, so the limits sit after the capture branch.
+Stage 7: the same counts in `[cache.shared]`. Start at `crates/nvs-stdlib/src/ratelimit.rs`'s
+`SCRIPT` (grep `const SCRIPT`) and its caller, and at `account.rs`'s `Accounts::take` and
+`Accounts::connect`, which the store path mirrors. `take_slots` and `connection_for` in
+`mail/mod.rs` are where the choice between the process table and the store goes. The store key
+hashes `account::key`'s value and never holds the user name. The startup log line ("each server
+counts alone") is also owed here; `default.toml`'s `[mail.default.limits]` comment says "Each
+server process counts alone." and must change when the store lands.
 
-For stage 8: an answered reply is a reply after the final `.`, so a 4xx answer must pause the
+For stage 8: the pause belongs in `account.rs`'s `Account` beside `windows` and `open`, and
+`take_slots` reads it first. an answered reply is a reply after the final `.`, so a 4xx answer must pause the
 account like a real one (the stage's last-but-one item). The answer branch runs after `configured`
 is resolved, so stage 8 can set the pause there.
 
@@ -534,6 +553,9 @@ From stage 5: any roster test that counts `Core\Test` methods (one added), the r
 proofs checks for `Core\Test::answerMail` (stage 9 pays them), and `bun nv site --check changes`
 for the `Core\Test\SentMail` readers credited by `records.rs`'s tests (the playbook's card-edit
 bullet: record them with `bun nv site --changes --unseen`).
+From stage 6: any test that counts the `nvs.toml` keys or the `defaults.rs` rows (nine keys and one
+row added), the reference-card and proofs checks for `[mail.<name>.limits]` (stage 9 pays them),
+and `bun nv site --check changes` for the config keys.
 
 ### Backlog
 

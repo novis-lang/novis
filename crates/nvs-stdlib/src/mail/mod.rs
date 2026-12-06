@@ -109,8 +109,9 @@
 //! value, [`smtp`] is the session that delivers it, [`pool`] keeps that session open for the
 //! block's next send, and [`oauth`] fetches and keeps an `xoauth2` block's token.
 //! [`send_error`] builds the `Core\Mail\SendError` every failure of the server or the network
-//! throws.
+//! throws, and [`account`] counts each account's `[mail.<name>.limits]` in this process.
 
+mod account;
 mod capture;
 mod compose;
 pub(crate) mod css;
@@ -1378,8 +1379,27 @@ fn send(
     let lookup_until = ctx
         .off_core_deadline()
         .map_or(until, |wall| until.min(wall));
+    // The account's `[mail.<name>.limits]` count this send before any connection is opened, and
+    // a full limit waits or throws `TryLater` here.
+    let limits = limits_of(ctx, endpoint);
+    let account = account::key(
+        &configured.host,
+        configured_in(ctx, "mail", endpoint, "user").as_deref(),
+        &configured.from,
+    );
+    let acquire = acquire_of(ctx, endpoint);
+    let slots = Slots {
+        endpoint,
+        account: &account,
+        limits: &limits,
+        recipients: u64::try_from(envelope.len()).unwrap_or(u64::MAX),
+        acquire,
+        until,
+    };
+    take_slots(ctx, &slots, member)?;
     let address = resolve(&configured, member, lookup_until)?;
     let lease = lease_for(ctx, endpoint, &configured.trust, until, member)?;
+    let mut connect = || connection_for(ctx, &slots, member);
     pool::deliver(
         lease,
         now,
@@ -1390,9 +1410,130 @@ fn send(
             recipients: &envelope,
         },
         &message,
+        &mut connect,
         member,
     )?;
     Ok(Value::text(&message_id))
+}
+
+/// The block's `[mail.<name>.limits]`, or no window limit and the default connection cap where
+/// the typed tree has no such block.
+fn limits_of(ctx: &Ctx, endpoint: &str) -> nvs_config::mail::Limits {
+    let none = std::collections::BTreeMap::new();
+    ctx.config()
+        .and_then(|config| config.snapshot().config.mail.get(endpoint))
+        .and_then(|block| nvs_config::mail::limits_for(endpoint, block, &none).ok())
+        .unwrap_or_default()
+}
+
+/// The block's `[mail.<name>.pool] acquire`: how long a send waits for a connection, and for a
+/// free place under a limit.
+fn acquire_of(ctx: &Ctx, endpoint: &str) -> Duration {
+    let none = std::collections::BTreeMap::new();
+    ctx.config()
+        .and_then(|config| config.snapshot().config.mail.get(endpoint))
+        .and_then(|block| nvs_config::mail::pool_for(endpoint, block, &none).ok())
+        .unwrap_or(nvs_config::mail::POOL_DEFAULTS)
+        .acquire
+}
+
+/// What one send is counted against: its account, the block's limits, its recipients, and how
+/// long it may wait.
+struct Slots<'a> {
+    endpoint: &'a str,
+    account: &'a str,
+    limits: &'a nvs_config::mail::Limits,
+    recipients: u64,
+    acquire: Duration,
+    until: Instant,
+}
+
+/// How often a send that waits for a connection of its account checks again. Another core
+/// frees the connection, and a core cannot wake a task on another core, so the wait is a poll.
+const CONNECTION_POLL: Duration = Duration::from_millis(50);
+
+/// Takes the send's places under every `[mail.<name>.limits]` window of its account, and waits
+/// for a place that frees within `acquire`.
+///
+/// # Errors
+///
+/// A `RuntimeError` when the recipients alone are over a limit. A `SendError` of kind `TryLater`
+/// with the time until the free place when it is further away than `acquire`.
+fn take_slots(ctx: &mut Ctx, slots: &Slots<'_>, member: &str) -> Result<(), Fault> {
+    let endpoint = slots.endpoint;
+    if let Some(limit) = account::over_alone(slots.limits, slots.recipients) {
+        return Err(Fault::thrown(format!(
+            "{member}: the message has {} recipients, and the account of block `{endpoint}` \
+             allows `{} = {}`. Send it as several messages.",
+            slots.recipients, limit.key, limit.most
+        )));
+    }
+    loop {
+        let now = Instant::now();
+        let account::Take::Full { at, limit } =
+            account::process().take(slots.account, slots.limits, slots.recipients, now)
+        else {
+            return Ok(());
+        };
+        let full = |wait: Duration| {
+            let mut error = SendError::of(Kind::TryLater);
+            error.wait = Some(wait);
+            error.fault(&format!(
+                "{member}: the account of block `{endpoint}` reached `{} = {}`. Nothing was sent.",
+                limit.key, limit.most
+            ))
+        };
+        match account::plan(at, now, slots.acquire, slots.until) {
+            account::Step::TryLater(wait) => return Err(full(wait)),
+            account::Step::Wait(at) => {
+                match nvs_runtime::host::with_current(|host| host.park(Some(at))) {
+                    Some(nvs_runtime::host::Woken::Cancelled) => return Err(ctx.cancel()),
+                    Some(_) => {}
+                    None => return Err(full(at.saturating_duration_since(now))),
+                }
+            }
+        }
+    }
+}
+
+/// A place for one more open connection of the send's account, after a wait of up to `acquire`.
+///
+/// # Errors
+///
+/// A `SendError` of kind `TryLater` with a wait of [`NO_CONNECTION_WAIT`] when the account has
+/// its `connections` open in this process and none closes within `acquire`, or before `until`.
+fn connection_for(
+    ctx: &mut Ctx,
+    slots: &Slots<'_>,
+    member: &str,
+) -> Result<account::Connection, Fault> {
+    let endpoint = slots.endpoint;
+    let cap = slots.limits.connections;
+    let deadline = slots.until.min(Instant::now() + slots.acquire);
+    loop {
+        if let Some(connection) = account::process().connect(slots.account, cap) {
+            return Ok(connection);
+        }
+        let full = || {
+            let mut error = SendError::of(Kind::TryLater);
+            error.wait = Some(NO_CONNECTION_WAIT);
+            error.fault(&format!(
+                "{member}: the account of block `{endpoint}` already has {cap} connections open \
+                 in this server process, and none closed in time. Nothing was sent. Raise \
+                 `[mail.{endpoint}.limits] connections` if the provider allows more."
+            ))
+        };
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(full());
+        }
+        let park = deadline.min(now + CONNECTION_POLL);
+        match nvs_runtime::host::with_current(|host| host.park(Some(park))) {
+            Some(nvs_runtime::host::Woken::Cancelled) => return Err(ctx.cancel()),
+            Some(_) => {}
+            None => return Err(full()),
+        }
+    }
 }
 
 /// A slot in `[mail.<name>]`'s pool on this core, under the block's bounds and the configuration

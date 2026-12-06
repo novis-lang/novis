@@ -257,6 +257,9 @@ pub const MAIL_POOL_IDLE: u32 = 2;
 pub const MAIL_POOL_LIFETIME: Duration = Duration::from_secs(5 * MINUTE);
 /// `[mail.<name>.pool] acquire`.
 pub const MAIL_POOL_ACQUIRE: Duration = Duration::from_secs(5);
+/// `[mail.<name>.limits] connections`, per account per server process across all its cores.
+/// **What it spends:** nothing. It bounds the sessions the per-core `max` already allows.
+pub const MAIL_CONNECTIONS: u32 = 4;
 /// `[imap.<name>] port`, IMAP over TLS from the first byte (RFC 8314).
 pub const IMAP_PORT: u16 = 993;
 /// `[imap.<name>] timeout`.
@@ -639,6 +642,7 @@ pub const DEFAULTS: &[Builtin] = &[
     row!("mail.<name>.pool.idle", Scope::Named, Value::Count(MAIL_POOL_IDLE as u64)),
     row!("mail.<name>.pool.lifetime", Scope::Named, Value::Time(MAIL_POOL_LIFETIME)),
     row!("mail.<name>.pool.acquire", Scope::Named, Value::Time(MAIL_POOL_ACQUIRE)),
+    row!("mail.<name>.limits.connections", Scope::Named, Value::Count(MAIL_CONNECTIONS as u64)),
     row!("imap.<name>.port", Scope::Named, Value::Count(IMAP_PORT as u64)),
     row!("imap.<name>.tls", Scope::Named, Value::Text(IMAP_TLS)),
     row!("imap.<name>.timeout", Scope::Named, Value::Time(IMAP_TIMEOUT)),

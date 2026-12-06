@@ -1,6 +1,7 @@
 //! The `[mail.<name>]` blocks of `rule:programs/framework-core-half`, judged once the merge is done:
 //! the `tls` and `auth` words, the credential they go with, the `oauth_*` keys an `xoauth2` block
-//! fetches its token with, the `dkim_*` keys a block signs with, the `tls_ca_file` and the pool.
+//! fetches its token with, the `dkim_*` keys a block signs with, the `tls_ca_file`, the pool and
+//! the `[mail.<name>.limits]` table [`limits_for`] reads.
 //!
 //! **A credential never travels in the clear.** `tls = "none"` beside a `user` or a password is
 //! refused here, naming the file, so the send that would have refused it later never runs.
@@ -364,6 +365,179 @@ pub fn pool_for(
     )
 }
 
+/// What a `[mail.<name>.limits]` key counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Counted {
+    /// `messages_per_`: one per send.
+    Messages,
+    /// `recipients_per_`: one per address of `to`, `cc` and `bcc`.
+    Recipients,
+}
+
+/// The window a `[mail.<name>.limits]` key counts over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Period {
+    /// `_second`.
+    Second,
+    /// `_minute`.
+    Minute,
+    /// `_hour`.
+    Hour,
+    /// `_day`, any 24 hours.
+    Day,
+}
+
+impl Period {
+    /// How long the window is.
+    #[must_use]
+    pub const fn length(self) -> std::time::Duration {
+        std::time::Duration::from_secs(match self {
+            Self::Second => 1,
+            Self::Minute => 60,
+            Self::Hour => 60 * 60,
+            Self::Day => 24 * 60 * 60,
+        })
+    }
+}
+
+/// One limit: at most `most` of `counted` in any one `period`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// What the limit counts.
+    pub counted: Counted,
+    /// The window it counts over.
+    pub period: Period,
+    /// The most the window may hold, at least 1.
+    pub most: u64,
+    /// The key the operator wrote, such as `messages_per_minute`, which a message names.
+    pub key: &'static str,
+}
+
+/// A block's `[mail.<name>.limits]`, judged: every window limit written, and the connection cap.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Every `messages_per_*` and `recipients_per_*` key written, in the table's order.
+    pub windows: Vec<Limit>,
+    /// `connections`, or [`crate::defaults::MAIL_CONNECTIONS`].
+    pub connections: u32,
+}
+
+impl Default for Limits {
+    /// No window limit, and the default connection cap.
+    fn default() -> Self {
+        Self {
+            windows: Vec::new(),
+            connections: crate::defaults::MAIL_CONNECTIONS,
+        }
+    }
+}
+
+/// The block's `[mail.<name>.limits]`, judged. A block with no table has [`Limits::default`].
+///
+/// # Errors
+///
+/// `E0601` for a value under 1, or a `connections` over `u32::MAX`.
+pub fn limits_for(
+    name: &str,
+    block: &MailEndpoint,
+    origins: &BTreeMap<String, Origin>,
+) -> Result<Limits, Diagnostic> {
+    let Some(table) = &block.limits else {
+        return Ok(Limits::default());
+    };
+    let written = [
+        (
+            Counted::Messages,
+            Period::Second,
+            "messages_per_second",
+            table.messages_per_second,
+        ),
+        (
+            Counted::Messages,
+            Period::Minute,
+            "messages_per_minute",
+            table.messages_per_minute,
+        ),
+        (
+            Counted::Messages,
+            Period::Hour,
+            "messages_per_hour",
+            table.messages_per_hour,
+        ),
+        (
+            Counted::Messages,
+            Period::Day,
+            "messages_per_day",
+            table.messages_per_day,
+        ),
+        (
+            Counted::Recipients,
+            Period::Second,
+            "recipients_per_second",
+            table.recipients_per_second,
+        ),
+        (
+            Counted::Recipients,
+            Period::Minute,
+            "recipients_per_minute",
+            table.recipients_per_minute,
+        ),
+        (
+            Counted::Recipients,
+            Period::Hour,
+            "recipients_per_hour",
+            table.recipients_per_hour,
+        ),
+        (
+            Counted::Recipients,
+            Period::Day,
+            "recipients_per_day",
+            table.recipients_per_day,
+        ),
+    ];
+    let at_least_one = |key: &str, value: i64| {
+        u64::try_from(value).ok().filter(|most| *most >= 1).ok_or_else(|| {
+            refusal(
+                &format!("mail.{name}.limits.{key}"),
+                format!("`[mail.{name}.limits] {key} = {value}` is not a whole number of at least 1"),
+                "Each limit is the most the account may send, and a limit of 0 would send nothing.",
+                &format!("write a number of 1 or more, or remove `{key}` for no limit"),
+                origins,
+            )
+        })
+    };
+    let mut windows = Vec::new();
+    for (counted, period, key, value) in written {
+        if let Some(value) = value {
+            windows.push(Limit {
+                counted,
+                period,
+                most: at_least_one(key, value)?,
+                key,
+            });
+        }
+    }
+    let connections = match table.connections {
+        None => crate::defaults::MAIL_CONNECTIONS,
+        Some(value) => {
+            let most = at_least_one("connections", value)?;
+            u32::try_from(most).map_err(|_| {
+                refusal(
+                    &format!("mail.{name}.limits.connections"),
+                    format!("`[mail.{name}.limits] connections = {value}` is too large"),
+                    "It is the most connections one server process keeps open.",
+                    "write a number of connections the provider allows, such as 4",
+                    origins,
+                )
+            })?
+        }
+    };
+    Ok(Limits {
+        windows,
+        connections,
+    })
+}
+
 /// The `tls` a block means: `written` when it is a word, else the default for `port` and whether a
 /// credential is set. `None` for a word that is not a mode, which [`validate`] refuses at boot.
 #[must_use]
@@ -474,6 +648,7 @@ pub fn validate(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(
     for (name, block) in &config.mail {
         judge(name, block, origins)?;
         pool_for(name, block, origins)?;
+        limits_for(name, block, origins)?;
     }
     Ok(())
 }
@@ -585,6 +760,7 @@ fn capture(
         ("dkim_key_file", block.dkim_key_file.is_some()),
         ("dkim_domain", block.dkim_domain.is_some()),
         ("pool", block.pool.is_some()),
+        ("limits", block.limits.is_some()),
     ];
     let written = connection
         .iter()
