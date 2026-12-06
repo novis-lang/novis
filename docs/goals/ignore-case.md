@@ -259,13 +259,41 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### State
 
-Nothing is built yet. The decisions above are settled.
+Stage 1 is done (`842fdccf7e`). `rule:core-classes/ignore-case-folds-and-by-letter-lowercases` holds
+the options, the members, both `true`, `equals`, `Regex` and the Declined list. Its `guardedBy` names
+only `crates/nvs-stdlib/src/str.rs`. Stage 2 adds the `str-case` conformance case to
+`data/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.json`. The cheaper-form rule has
+the five case rows, an `Info` column on both tables, the info paragraph and `W1040`. The rule says a
+search match starts and ends on a whole original character, so `"s"` never matches half of `ß`, and
+that `compare`'s `natural` still applies under either option. Stage 2 builds it that way.
+
+The nightly sweep's six reds (run 47514315830, sha `9967a08c26`) are all fixed or traced on HEAD.
+wasmtime is 50.0.4 (`4dd94ddd91`). The two LSP tests are fixed by `b366c0bc31` and `ac287f70b1`,
+and both pass in WSL on HEAD. The PDF hostile timeout is `8df7841423`. The Windows
+`an_edit_during_a_parallel_index_...` flake passes locally. All four fixes are in `origin/main`.
 
 ### Next
 
-Stage 1: the new fragment `docs/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.md:1`, then
-the cheaper-form rule at `docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md:1`
-and the severity in `docs/rules/errors/diagnostic-record.md:1`. Tests expected to go red in stage 2:
-every conformance case and example that passes `caseInsensitive` to a `Core\Str` member, until stage 3.
+Stage 2, at `crates/nvs-stdlib/src/str.rs:336` (`compare`'s registration), the option bags at
+`:1708`–`:1795`, the per-char search key at `:3373` and `folded_order` at `:4037`. Stage 4 may run
+as a side lane. Tests expected to go red in stage 2: every conformance case and example that passes
+`caseInsensitive` to a `Core\Str` member, until stage 3.
 
 ### Backlog
+
+- Push run 47588567711 (`d5a5f4ef98`) has reds that HEAD does not fix yet. Its Miri reds are fixed by
+  `192f0c62ee`. Still open:
+  - `asan`: `cargo test -p nvs-runtime --lib` passes all 662 tests, then LeakSanitizer reports one
+    direct leak of 56 bytes at exit. The frames are unsymbolized. Reproduce it with ASAN in WSL and
+    symbolize it.
+  - `zero_growth` (`crates/nvs-cli/tests/zero_growth.rs:371`, `:504`) and `cold_memory`
+    (`cold_memory.rs:1061`, `:1101`) fail on Linux x86_64, aarch64 and macOS, a different set of
+    kinds on each. The deltas are +1203 in one kind and -1203 in the next, plus ±24, -19 and +64 bytes.
+    `every_request_kind_grows_nothing` passes alone in WSL on HEAD. One allocation that lands in a
+    different window each run looks like a timed or first-use event. Read the playbook's timed-event
+    bullet before bisecting.
+- Windows flake: `an_edit_during_a_parallel_index_requeues_the_entries_that_read_it`
+  (`crates/nvs-lsp/tests/incremental.rs:2022`) filed a different index once, in nightly 47514315830.
+  If it shows again, print both `indexed` lists whole.
+- Windows: the hostile `Pdf-Document/fromHtml/01-html-nested-and-broken.nvs` got a 30 s bound in
+  `8df7841423`. Its step 8 (100000 nested `div` elements) is still unexplained under load.
