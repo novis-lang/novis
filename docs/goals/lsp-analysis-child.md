@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "the language server's analysis runs in a child process the front replaces"
-summary: "Reached when nvs lsp is a front process that owns the editor's stdio and runs the analysis in a child of the same binary, the front replaces the child at its long idle, past its memory ceiling and after a crash without the editor seeing a restart, a replacement re-opens every document from the store without parsing what the store has, the front's own memory grows nothing, and the rules, the proofs and the website say so."
+summary: "Reached when nvs lsp is a front process that owns the editor's stdio and runs the analysis in a child of the same binary, the front replaces the child at its long idle, past its memory ceiling and after a crash without the editor seeing a restart, a replacement re-opens every document from the store without checking what the store has, the front's own memory grows nothing, and the rules, the proofs and the website say so."
 context: [crates/nvs-lsp/src/lib.rs, crates/nvs-cli/src/lsp.rs, docs/rules/programs/memory-comes-back-to-its-baseline.md]
 stages:
   - id: 1
@@ -43,9 +43,9 @@ checks:
     timeout: 1800
   - id: lsp-replace-cost
     stage: 4
-    name: "a replacement child parses no file the store has, as a warm start does"
+    name: "a replacement child checks no file the store has, and does the work a warm start does"
     run: [cargo, test, --test, lsp_replace]
-    tests: [the_replacement_parses_no_file_the_store_has]
+    tests: [the_replacement_checks_no_file_the_store_has]
     timeout: 1800
   - id: zero-growth-front
     stage: 4
@@ -215,6 +215,13 @@ editor's capabilities allow it, so the editor asks again.
 - **A replacement:** one warm start. The child reads every record and the index back from the store, as
   the long idle's read-back does today. At the long idle the user is away. Over the ceiling and after a
   crash, the next answer waits for that warm start.
+  *Stage 4's call:* a record skips a file's check, not its parse, so a replacement parses each open
+  document once, as a warm start does. `the_replacement_checks_no_file_the_store_has` pins that the
+  replacement's counts equal a warm start's with the same document open, and that the document's check
+  is 0. Keeping parse trees in the store is declined by `rule:ide/the-index-is-incremental-and-persistent`.
+- **The front's own heap is read at its rest after a replacement.** That is when the new child rested, no
+  message waits and nothing is outstanding either way (`Front::rest`), so two readings compare to the
+  byte. It costs one flag per replacement and nothing when `count.work` is off.
 
 **Tests.** The front's tests start the real binary (`env!("CARGO_BIN_EXE_nvs")`) in
 `crates/nvs-cli/tests/lsp_front.rs` and `crates/nvs-cli/tests/lsp_replace.rs`, with one shared stdio
@@ -291,12 +298,19 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### 4. a replacement costs a warm start, and the front grows nothing
 
-- [ ] `the_replacement_parses_no_file_the_store_has` in `crates/nvs-cli/tests/lsp_replace.rs`: with
-  `count.work` on, a replacement's parse count equals a warm start's on the same tree, and is 0 for every
-  file the store has (`crates/nvs-lsp/src/records.rs:1`).
-- [ ] The front's live-heap line in `crates/nvs-lsp/src/front.rs`, and
+- [x] `the_replacement_checks_no_file_the_store_has` in `crates/nvs-cli/tests/lsp_replace.rs`: with
+  `count.work` on, a replacement's parse and check counts equal a warm start's on the same tree with the
+  same document open, and the open document's check is 0, because the store has its record
+  (`crates/nvs-lsp/src/records.rs:1`). A record skips the check, not the parse
+  (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`), so the test was named for the check.
+  - [x] the test, compared against a warm start sent the same document
+  - [x] the check's name and the goal's summary say "checks"
+- [x] The front's live-heap line in `crates/nvs-lsp/src/front.rs`, and
   `the_front_grows_nothing_over_ten_replacements`: the front's live heap at rest after the second
   replacement equals the one after the tenth, to the byte, with edits, opens and closes between them.
+  - [x] `front::AT_REST`, logged once per replacement when the front is at rest (`Front::rest`)
+  - [x] the child reader thread has one name in every generation, and frees its buffer before its end
+  - [x] the test, green in about 3 s
 - [ ] `tools/nv/cmd/lsp-start.ts:1` reads the memory of the front and of its child, and prints both.
   The child's process id comes from the front's replacement log line.
 - [ ] Measure the scan of the largest answer (§ *What it costs*) with `bun nv lsp-start --copies 16` on

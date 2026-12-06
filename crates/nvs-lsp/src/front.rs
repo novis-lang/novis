@@ -45,7 +45,10 @@
 //!   still open. Until then every request gets `RequestFailed`.
 //!
 //! Every replacement sends the editor one `window/logMessage`: the reason, the
-//! ended child's last live heap at rest, and the new generation.
+//! ended child's last live heap at rest, the new generation and its process
+//! id. When the editor's `initialize` asked for `count.work`, the front also
+//! logs its own live heap once it is at rest after the replacement
+//! ([`AT_REST`]), so a test and `bun nv lsp-start` read both processes.
 //!
 //! **What the front answers itself.** A child's `client/registerCapability`
 //! whose ids the editor accepted already gets a success answer from the front,
@@ -110,6 +113,11 @@ const STARTS: [&str; 3] = [
 /// The editor's messages that are not work: the start, and the idle clock a
 /// test moves.
 const NOT_WORK: [&str; 3] = ["initialize", "initialized", crate::server::IDLE];
+
+/// How the line starts that the front logs with its own live heap, once at
+/// rest after each replacement, when the editor asked for `count.work`
+/// (`Front::rest`). `<bytes>; generation <n>` follows.
+pub const AT_REST: &str = "nvs lsp front at rest; live ";
 
 /// What the editor is told when the front stopped starting children.
 const STOPPED: &str = "The Novis analysis stopped after it failed 3 times in 3 minutes. \
@@ -215,6 +223,11 @@ struct Front {
     ceilings: VecDeque<Instant>,
     /// When each crash within [`CRASH_WINDOW`] happened.
     crashes: VecDeque<Instant>,
+    /// Whether the front logs its own live heap once it is at rest after a
+    /// replacement ([`Self::rest`]).
+    heap_due: bool,
+    /// Whether the running child came to rest since it started.
+    child_rested: bool,
 }
 
 /// Runs `nvs lsp`'s front on this process's standard input and output until
@@ -247,6 +260,8 @@ pub fn run() -> Result<(), ServerError> {
         editor_work: false,
         ceilings: VecDeque::new(),
         crashes: VecDeque::new(),
+        heap_due: false,
+        child_rested: false,
     };
     front.serve(&received)
 }
@@ -290,7 +305,9 @@ fn spawn(generation: u64, events: &Sender<Event>) -> Result<Running, ServerError
         .ok_or("the analysis process has no standard output")?;
     let events = events.clone();
     std::thread::Builder::new()
-        .name(format!("nvs-lsp-front-child-{generation}"))
+        // One name for every generation, so the thread's name takes the same
+        // bytes in each and the front's heap compares across replacements.
+        .name("nvs-lsp-front-child".to_owned())
         .spawn(move || {
             let mut input = BufReader::new(stdout);
             while let Ok(Some(body)) = wire::read(&mut input) {
@@ -298,6 +315,9 @@ fn spawn(generation: u64, events: &Sender<Event>) -> Result<Running, ServerError
                     return;
                 }
             }
+            // The buffer is freed before the front hears of the end, so the
+            // front's heap at its next rest no longer has it.
+            drop(input);
             let _ = events.send(Event::ChildEnded(generation));
         })?;
     Ok(Running {
@@ -351,8 +371,34 @@ impl Front {
                 }
                 Event::ChildEnded(_) => {}
             }
+            self.rest(events)?;
         }
         Ok(())
+    }
+
+    /// Logs [`AT_REST`] with the front's own live heap, once per replacement,
+    /// when the editor asked for `count.work`. It waits until the front is at
+    /// rest: the new child came to rest, no message waits, and no request or
+    /// answer is outstanding in either direction. Then the front holds only
+    /// what it keeps, so two of these lines compare to the byte.
+    fn rest(&mut self, events: &Receiver<Event>) -> Result<(), ServerError> {
+        if !self.heap_due
+            || !self.child_rested
+            || self.state != State::Running
+            || !self.queue.is_empty()
+            || !self.in_flight.is_empty()
+            || !self.asked.is_empty()
+            || !self.own.is_empty()
+            || !events.is_empty()
+        {
+            return Ok(());
+        }
+        self.heap_due = false;
+        let live = nvs_runtime::budget::process_live_bytes();
+        self.log(&format!(
+            "{AT_REST}{live}; generation {}",
+            self.child.generation
+        ))
     }
 
     /// Forwards one message from the editor to the child.
@@ -456,6 +502,7 @@ impl Front {
             }
             Kind::Notification if header.is(child::RESTED) => {
                 self.child.live = live_of(body);
+                self.child_rested = true;
                 Ok(())
             }
             Kind::Notification if header.is(child::LONG_IDLE) => {
@@ -615,6 +662,8 @@ impl Front {
         self.child = spawn(generation, &self.events)?;
         self.state = State::Running;
         self.planned = None;
+        self.child_rested = false;
+        self.heap_due = self.mirror.counting();
         self.swallow = self.mirror.initialize_id().cloned();
         for body in self.mirror.replay() {
             self.send_child(&body);
@@ -625,8 +674,9 @@ impl Front {
         }
         self.log(&format!(
             "nvs lsp: the analysis process was replaced, because {}. {ended} \
-             It is generation {generation}.",
-            reason.describe()
+             It is generation {generation}. Its process id is {}.",
+            reason.describe(),
+            self.child.process.id()
         ))?;
         // What waited during the replacement came after the replay, and so
         // does every message from here on.

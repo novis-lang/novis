@@ -10,7 +10,7 @@
 
 mod lsp_client;
 
-use lsp_client::Client;
+use lsp_client::{Client, Received};
 use nvs_test::temp::TempDir;
 use serde_json::{Value, json};
 
@@ -42,6 +42,72 @@ fn tiny_ceiling() -> Value {
         "count": { "work": true },
         "test": { "ceiling": 1 },
     })
+}
+
+/// [`options`] with a log line of each message's work and each rest.
+fn counting() -> Value {
+    json!({
+        "check": { "scope": "workspace" },
+        "lsp": { "debounce": 0 },
+        "count": { "work": true },
+    })
+}
+
+/// A file that uses [`LIB`]'s class.
+const USER: &str = "<?nvs\nfunction total(Counter $counter): int {\n    \
+                    return $counter->bump();\n}\n";
+
+/// The `parsed=` and `checked=` counts of an `index work:` log line.
+fn index_counts(line: &Received) -> (u64, u64) {
+    counts(
+        line.json["params"]["message"]
+            .as_str()
+            .expect("a log line has a message"),
+    )
+}
+
+/// The `thread` counts of the last `didOpen`'s work line: the files the open
+/// document's own analysis parsed and checked.
+fn open_counts(client: &Client) -> (u64, u64) {
+    let line = client
+        .seen_method("window/logMessage")
+        .into_iter()
+        .filter_map(|message| message["params"]["message"].as_str())
+        .rfind(|text| text.starts_with("message work: textDocument/didOpen;"))
+        .expect("the `didOpen` has a work line");
+    counts(
+        line.split("; thread ")
+            .nth(1)
+            .expect("the line has a thread part"),
+    )
+}
+
+/// The first `parsed=` and `checked=` counts in `text`.
+fn counts(text: &str) -> (u64, u64) {
+    let count = |name: &str| {
+        let start = text.find(name).expect("the line names the count") + name.len();
+        text[start..]
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .and_then(|digits| digits.parse().ok())
+            .expect("a count is a whole number")
+    };
+    (count("parsed="), count("checked="))
+}
+
+/// The bytes of the front's [`nvs_lsp::front::AT_REST`] line.
+fn front_live(line: &Received) -> i64 {
+    let text = line.json["params"]["message"]
+        .as_str()
+        .expect("a log line has a message");
+    let rest = text
+        .split(nvs_lsp::front::AT_REST)
+        .nth(1)
+        .expect("the line has the prefix");
+    rest.split(';')
+        .next()
+        .and_then(|bytes| bytes.parse().ok())
+        .expect("the live heap is a whole number")
 }
 
 /// A workspace of [`LIB`], with its data folder inside it.
@@ -276,4 +342,85 @@ fn every_replacement_is_logged_with_its_reason() {
     }
     // The long idle's child reported its heap.
     assert!(idle.contains("Its live heap was"), "{idle}");
+}
+
+#[test]
+fn the_replacement_checks_no_file_the_store_has() {
+    let dir = workspace("warm");
+    dir.write("user.nvs", USER);
+    dir.write("other.nvs", USER.replace("total", "other").as_str());
+    let data = dir.at(".nvsdata");
+    // The first child builds the index cold. The open document's check and
+    // the long idle save its record and the index, and then the front
+    // replaces the child, which gets the document again in the replay.
+    let mut client = Client::start(&[], &data, true);
+    client.initialize(dir.root(), counting());
+    client.wait_progress_end("nvs/indexing/1.1");
+    let uri = lib(&dir);
+    client.open(&uri, LIB);
+    symbols(&mut client, &uri);
+    long_idle(&mut client);
+    replaced(&mut client, 2);
+    client.wait_progress_end("nvs/indexing/2.1");
+    let replacement = index_counts(&client.wait_log("index work: "));
+    symbols(&mut client, &uri);
+    let replacement_open = open_counts(&client);
+    client.call("shutdown", Value::Null);
+    client.notify("exit", Value::Null);
+    client.wait_exit();
+    client.wait_stderr_end();
+    // A new `nvs lsp` on the same tree and data folder, sent the same start
+    // and the same document, is a warm start.
+    let mut warm = Client::start(&[], &data, false);
+    warm.initialize(dir.root(), counting());
+    warm.open(&uri, LIB);
+    warm.wait_progress_end("nvs/indexing/1.1");
+    let start = index_counts(&warm.wait_log("index work: "));
+    symbols(&mut warm, &uri);
+    let start_open = open_counts(&warm);
+    assert_eq!(replacement, start, "the index's parsed and checked files");
+    assert_eq!(replacement_open, start_open, "the open document's");
+    // The document is parsed for its tree, and its check is the store's
+    // record (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+    assert_eq!(
+        replacement_open.1, 0,
+        "the store has the open document's check"
+    );
+}
+
+#[test]
+fn the_front_grows_nothing_over_ten_replacements() {
+    let dir = workspace("front-heap");
+    dir.write("user.nvs", USER);
+    let mut client = started(&dir, counting());
+    let uri = lib(&dir);
+    let user = nvs_lsp::uri_of(&dir.at("user.nvs"))
+        .expect("a scratch path is UTF-8")
+        .as_str()
+        .to_owned();
+    client.open(&uri, LIB);
+    let mut heaps = Vec::new();
+    for round in 1..=10_u64 {
+        // An open, an edit and a close between two replacements. Every text
+        // has the same length in every round.
+        client.open(&user, USER);
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": uri, "version": round + 1 },
+                "contentChanges": [{ "text": format!("{LIB}// {round:04}\n") }],
+            }),
+        );
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": user } }),
+        );
+        client.notify("nvs/test/replace", json!({}));
+        replaced(&mut client, round + 1);
+        heaps.push(front_live(&client.wait_log(nvs_lsp::front::AT_REST)));
+    }
+    assert_eq!(
+        heaps[1], heaps[9],
+        "the front's live heap after the second and the tenth replacement: {heaps:?}"
+    );
 }

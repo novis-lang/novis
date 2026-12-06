@@ -57,6 +57,9 @@ pub(crate) struct Mirror {
     encoding: PositionEncoding,
     /// Which refresh requests the editor declared it supports.
     refresh: Refresh,
+    /// Whether the editor's `initialize` asked for `count.work`, so the front
+    /// logs its own live heap after each replacement.
+    counting: bool,
     /// The registration ids the editor accepted.
     accepted: HashSet<String>,
     /// The registration ids of each `client/registerCapability` the editor has
@@ -172,6 +175,7 @@ impl Default for Mirror {
             documents: BTreeMap::new(),
             encoding: PositionEncoding::Utf16,
             refresh: Refresh::default(),
+            counting: false,
             accepted: HashSet::new(),
             registering: HashMap::new(),
             progress: HashSet::new(),
@@ -195,7 +199,7 @@ impl Mirror {
             Kind::Request if header.is(INITIALIZE) => {
                 if let Some(id) = &header.id {
                     self.initialize = Some((id.clone(), body.to_vec()));
-                    self.refresh = refresh_of(body);
+                    (self.refresh, self.counting) = start_of(body);
                 }
             }
             Kind::Request => {}
@@ -251,6 +255,11 @@ impl Mirror {
     /// The id of the editor's `initialize` request, once it has sent one.
     pub(crate) fn initialize_id(&self) -> Option<&Id> {
         self.initialize.as_ref().map(|(id, _)| id)
+    }
+
+    /// Whether the editor's `initialize` asked for `count.work`.
+    pub(crate) fn counting(&self) -> bool {
+        self.counting
     }
 
     /// Reads the position encoding from the first child's answer to
@@ -383,11 +392,16 @@ impl Mirror {
     }
 }
 
-/// Which refresh requests the `initialize` request `body` declares.
-fn refresh_of(body: &[u8]) -> Refresh {
+/// Which refresh requests the `initialize` request `body` declares, and
+/// whether it asks for `count.work`.
+fn start_of(body: &[u8]) -> (Refresh, bool) {
     let Ok(request) = serde_json::from_slice::<Value>(body) else {
-        return Refresh::default();
+        return (Refresh::default(), false);
     };
+    let counting = request
+        .pointer("/params/initializationOptions/count/work")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let supported = |path: &str| {
         request
             .pointer(&format!(
@@ -396,11 +410,12 @@ fn refresh_of(body: &[u8]) -> Refresh {
             .and_then(Value::as_bool)
             .unwrap_or(false)
     };
-    Refresh {
+    let refresh = Refresh {
         semantic_tokens: supported("semanticTokens"),
         inlay_hints: supported("inlayHint"),
         code_lens: supported("codeLens"),
-    }
+    };
+    (refresh, counting)
 }
 
 /// `value` as the bytes of one message.
