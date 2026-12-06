@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-ssh/src/kex.rs, crates/nvs-ssh/src/lib.rs, crates/nvs-ssh/tests/ssh_transport.rs, docs/rules/core-classes/ssh-client.md, crates/nvs-cli/tests/file_transfer_interop.rs]
   - id: 3
     title: "a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both halves verify"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/package/note.rs, crates/nvs-cli/src/registry.rs, crates/nvs-cli/src/package/manifest.rs]
   - id: 4
     title: "the rules, the website and the feature proofs"
@@ -265,16 +265,16 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### 3. a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both halves verify
 
-- [ ] `Cargo.toml:933`: the `libcrux-ml-dsa` row and its comment, per § *A registry key is a hybrid
+- [x] `Cargo.toml:933`: the `libcrux-ml-dsa` row and its comment, per § *A registry key is a hybrid
   pair*. Then `cargo deny check advisories`. `crates/nvs-cli/Cargo.toml` takes the dependency.
-- [ ] `crates/nvs-cli/src/package/note.rs:37`: the hybrid key type beside `ALG_ED25519`. `Verifier`
+- [x] `crates/nvs-cli/src/package/note.rs:37`: the hybrid key type beside `ALG_ED25519`. `Verifier`
   (`:154`) and `Signer` (`:223`) carry either kind, and `sign` (`:284`) and `open` (`:312`) handle both.
   The module doc at `note.rs:1` gains the hybrid's bytes and the Go interop limit.
-- [ ] `crates/nvs-cli/src/registry.rs:244`: `nvs registry key` writes a hybrid key. Its help text says
+- [x] `crates/nvs-cli/src/registry.rs:244`: `nvs registry key` writes a hybrid key. Its help text says
   what the key is, held to AGENTS.md § *Text an end user reads*.
-- [ ] `crates/nvs-cli/src/package/note.rs:492`: the five tests the check `note-hybrid` names, in the
+- [x] `crates/nvs-cli/src/package/note.rs:492`: the five tests the check `note-hybrid` names, in the
   existing `mod tests`. Then `cargo test --bin nvs -- package::note` once.
-- [ ] `crates/nvs-cli/src/package/fixture.rs:44` and `crates/nvs-cli/src/package/index.rs:984`: the
+- [x] `crates/nvs-cli/src/package/fixture.rs:44` and `crates/nvs-cli/src/package/index.rs:984`: the
   fixtures make hybrid keys, so every registry test runs the hybrid path. A test that pins an Ed25519
   key on purpose keeps it.
 
@@ -302,34 +302,32 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### State
 
-Stages 1 and 2 are done, and their checks are green: `cargo test --test tls_hybrid` (4 passed),
-`bun nv linux-test --test tls_interop` (2 passed, OpenSSL 3.5.5 in WSL), `cargo test --test
-ssh_transport` (14 passed) and `bun nv linux-test --test ssh_interop` (1 passed, OpenSSH 10.2p1 in
-WSL).
+Stages 1 to 3 are done and their checks green: `tls_hybrid` (4), `tls_interop` (2, OpenSSL 3.5.5
+in WSL), `ssh_transport` (14), `ssh_interop` (1, OpenSSH 10.2p1 in WSL) and `cargo test --bin nvs
+-- package::note` (16, the five `note-hybrid` names among them).
 
-- SSH: `crates/nvs-ssh/src/kex.rs` holds the hybrid. `Exchange::client_init`, `client_finish` and
-  `server_reply` (the last behind `test-server`) replace `ephemeral` and `agree`, and `Secret` keeps
-  `K` already encoded, `mpint` or `string`, for the exchange hash and `derive`. The interop case
-  offers the hybrid alone from `sshd`, and `sshd`'s `EXT_INFO` decrypts under the new keys, so the
-  `string` encoding of `K` matches OpenSSH's.
-- The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
-- `libcrux-ml-kem` 0.0.12 is in, `mlkem768` alone. Its `libcrux-sha3` and `libcrux-intrinsics` build
-  scripts only set SIMD cfgs, and the `Cargo.toml` row says so. `libcrux-traits` pulls `rand` 0.10
-  with `getrandom` regardless of features. Nothing calls it: every draw is `ring`'s `SystemRandom`.
-- The lock file lists `hax-lib`, `crabgrind` and `bindgen` behind `cfg(hax)` and
-  `cfg(valgrind_ct_test)`, which no build sets. `nv gen-attribution`'s `NEVER_SET_CFGS` skips those
-  edges, so `--check-c-deps` stays at 11 recorded. Stage 3's `libcrux-ml-dsa` likely needs the same.
-- `ring` is now a plain dependency of `nvs-host` on every platform, no longer Windows only.
-- CI's Linux test job installs `openssl` beside `openssh-server` and `vsftpd`, under `NVS_INTEROP`.
-- `tls_interop.rs` and `ssh_interop.rs` are `#[cfg(unix)]`, so Windows clippy does not lint them.
-  CI's Linux clippy is their first lint.
+- `libcrux-ml-kem` 0.0.12 (`mlkem768`) and `libcrux-ml-dsa` 0.0.12 (`mldsa65`, no SIMD) are in.
+  `cargo deny check advisories` is green, `--check-c-deps` stays at 11 through `NEVER_SET_CFGS`,
+  and `THIRD-PARTY-LICENSES.txt` is regenerated. Every random draw is `ring`'s `SystemRandom`.
+- C2SP assigns no byte to the pair, so the hybrid type is `0xff` and ASCII `ed25519+mldsa65`.
+  `note.rs`'s module doc has the bytes, sizes and the Go limit. `Signer::generate` makes a hybrid
+  key, `generate_ed25519` is `cfg(test)` alone, and each ML-DSA-65 signature is hedged.
+- The registry fixtures call `Signer::generate`, so they run the hybrid path with no edit.
+  `registry_log.rs:12` and `package_audit.rs:26` pin Go's Ed25519 vector on purpose.
+- The sweep's nightly reds are all run 47642876237's, which the Backlog already holds.
+- CI's Linux test job installs `openssl` beside `openssh-server`, under `NVS_INTEROP`. The
+  interop files are `#[cfg(unix)]`, so CI's Linux clippy is their first lint.
 
 ### Next
 
-Stage 3 from its first item (`Cargo.toml:954`, the `libcrux-ml-kem` row, where `libcrux-ml-dsa`
-goes beside it). Run `cargo deny check advisories` after the row, and `bun nv gen-attribution
---check-c-deps`: a new `cfg(hax)` edge may need `NEVER_SET_CFGS`. Then `note.rs:37` onward. No
-test is expected red from stages 1 and 2.
+Stage 4 from its first item (`docs/rules/core-classes/crypto-interop-tier.md:60`), then the
+`changes.json` entries and the pages. The new rule fragment
+`docs/rules/security/every-key-exchange-is-hybrid-post-quantum-first.md` (§ *Where it is written
+down*) is stage 4's too. `nvs registry key`'s help text changed (`registry.rs:79`), so its help
+card may show in `bun nv site --check stale`. The registry suites (`package_client`,
+`package_fetch`, `package_download`, `registry_log`, `package_audit`) and the `package::index`
+unit tests now sign with hybrid keys and ran no test this stage. Stage 5's verify is their first
+run; none is expected red, since every key size limit is 64 KB or more.
 
 ### Backlog
 
