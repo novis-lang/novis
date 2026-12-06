@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **`nv close` does not run `nv names --check`, so a new method's name is first judged by
+  `nv ci --check`.** In `mail-try-later`'s stage 10, close was green and `ci --check` named
+  `JobStatus::maxAttempts`: `max` is allowed only as a whole method name. The rename then moved
+  every text, perf record and question of the class. Run `NVS_BIN=target/debug/nvs.exe bun nv
+  names --check` in the stage that adds a method. It judges methods, not options. See
+  `tools/nv/cmd/names.ts`, `judge`.
 - **`bun nv suite` names a red case but prints no diff, so run the suite's own binary on it to
   see one.** In `mail-try-later`'s stage 9, a red `answerMail` case passed every test under
   `nvs test`, and a session guessed at padding. Write the case's path to a list file under
