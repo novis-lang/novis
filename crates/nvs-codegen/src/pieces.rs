@@ -193,6 +193,13 @@ pub enum Read {
         /// The slot, or `None` when the unit declares none.
         slot: Option<u32>,
     },
+    /// The slot of a constant array (`crate::constants`).
+    ConstArray {
+        /// The recipe's key.
+        key: String,
+        /// The slot, or `None` when the program has no such recipe.
+        slot: Option<u32>,
+    },
     /// Whether the unit declares a function.
     Function {
         /// The function's Novis name.

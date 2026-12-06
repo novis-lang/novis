@@ -316,6 +316,8 @@ pub(crate) struct UnitTables<'a> {
     /// Every `static` property the unit declares, by `(declaring class, name)`
     /// — see [`crate::UnitBuilder::statics`].
     pub statics: &'a FxHashMap<(String, String), u32>,
+    /// Every constant array the program reads, by slot — see [`crate::constants`].
+    pub constants: &'a crate::constants::ConstantSlots,
     /// See [`Literals`].
     pub literals: &'a mut Literals,
     /// Where each read of the three tables above goes, with its answer, when the
@@ -337,6 +339,7 @@ pub(crate) struct Reading<'a> {
     functions: &'a FxHashMap<String, FuncId>,
     classes: &'a Classes,
     statics: &'a FxHashMap<(String, String), u32>,
+    constants: &'a crate::constants::ConstantSlots,
     reads: Option<std::cell::RefCell<(Vec<Read>, FxHashSet<Read>)>>,
 }
 
@@ -346,12 +349,14 @@ impl<'a> Reading<'a> {
         functions: &'a FxHashMap<String, FuncId>,
         classes: &'a Classes,
         statics: &'a FxHashMap<(String, String), u32>,
+        constants: &'a crate::constants::ConstantSlots,
         record: bool,
     ) -> Self {
         Self {
             functions,
             classes,
             statics,
+            constants,
             reads: record.then(Default::default),
         }
     }
@@ -389,6 +394,7 @@ impl<'a> Reading<'a> {
             Read::Static { class, name, slot } => {
                 self.statics.get(&(class.clone(), name.clone())).copied() == *slot
             }
+            Read::ConstArray { key, slot } => self.constants.slot(key) == *slot,
             Read::Function { name, declared } => self.functions.contains_key(name) == *declared,
         }
     }
@@ -445,6 +451,14 @@ impl<'a> Reading<'a> {
             name: name.to_owned(),
             slot,
         });
+        slot
+    }
+
+    /// The slot of the constant array `recipe`, kept under its key.
+    fn constant_slot(&self, recipe: &nvs_runtime::FieldDefault) -> Option<u32> {
+        let key = crate::constants::key(recipe);
+        let slot = self.constants.slot(&key);
+        self.note(|| Read::ConstArray { key, slot });
         slot
     }
 
@@ -579,11 +593,12 @@ pub(crate) fn emit_function(
         functions,
         classes,
         statics,
+        constants,
         literals,
         reads,
         through_table,
     } = tables;
-    let classes = Reading::new(functions, classes, statics, reads.is_some());
+    let classes = Reading::new(functions, classes, statics, constants, reads.is_some());
     let target_config = module.target_config();
     let mut b = FunctionBuilder::new(&mut ctx.func, fn_ctx);
 
@@ -1725,6 +1740,10 @@ impl Emitter<'_, '_> {
             }
             InstKind::ArrayNew { entries } => {
                 let value = self.emit_array_new(entries)?;
+                self.define(inst, value)?;
+            }
+            InstKind::ConstArray { recipe } => {
+                let value = self.emit_const_array(recipe)?;
                 self.define(inst, value)?;
             }
             InstKind::ArrayGet { array, key, absent } => {
@@ -5375,6 +5394,22 @@ impl Emitter<'_, '_> {
         Ok(array)
     }
 
+    /// One of the program's constant arrays: `nvs_array_constant(ctx, slot)`, which
+    /// returns the core's array with one more reference. It cannot fail, so it
+    /// takes the two-argument shape `nvs_str_eq` has and no status check.
+    fn emit_const_array(
+        &mut self,
+        recipe: &nvs_runtime::FieldDefault,
+    ) -> Result<Value, CodegenError> {
+        let slot = self.classes.constant_slot(recipe).ok_or_else(|| {
+            internal("a constant array whose recipe the unit's slot table does not hold")
+        })?;
+        let callee = self.runtime_ref("nvs_array_constant", RuntimeSig::ArrayConstant)?;
+        let slot = self.b.ins().iconst(types::I64, i64::from(slot));
+        let call = self.b.ins().call(callee, &[self.ctx_p, slot]);
+        Ok(self.b.inst_results(call)[0])
+    }
+
     /// `$a[$k] = expr;` and `$a[] = expr;`: one call that consumes the array
     /// and yields the array that now holds the entry.
     ///
@@ -6167,6 +6202,7 @@ impl Emitter<'_, '_> {
             RuntimeSig::StrConcat => &self.sigs.str_concat,
             RuntimeSig::StrAppendParts => &self.sigs.str_append_parts,
             RuntimeSig::PtrEq => &self.sigs.ptr_eq,
+            RuntimeSig::ArrayConstant => &self.sigs.array_constant,
             RuntimeSig::FloatPow => &self.sigs.float_pow,
             RuntimeSig::Refcount => &self.sigs.refcount,
             RuntimeSig::ValueRefcount => &self.sigs.value_refcount,
@@ -6238,6 +6274,7 @@ enum RuntimeSig {
     StrConcat,
     StrAppendParts,
     PtrEq,
+    ArrayConstant,
     FloatPow,
     Refcount,
     ValueRefcount,

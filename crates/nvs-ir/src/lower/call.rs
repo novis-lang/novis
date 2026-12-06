@@ -811,13 +811,26 @@ impl<'a> Lowering<'a> {
             nvs_types::ConstArg::Shape(fields) => {
                 return self.emit_const_shape(fields, env, cur);
             }
+            // A constant array with a recipe is read from the program's table, built once
+            // per core (`InstKind::ConstArray`). One with a class reference inside has no
+            // recipe and is built here, entry by entry.
             nvs_types::ConstArg::Array(entries) => {
-                let mut values = Vec::with_capacity(entries.len());
-                for (key, entry) in entries {
-                    let (value, _) = self.emit_const_arg(entry, None, env, cur);
-                    values.push((key.clone(), value));
+                match super::value_default(default).filter(|_| !entries.is_empty()) {
+                    Some(recipe) => (
+                        Ty::Array,
+                        InstKind::ConstArray {
+                            recipe: Box::new(recipe),
+                        },
+                    ),
+                    None => {
+                        let mut values = Vec::with_capacity(entries.len());
+                        for (key, entry) in entries {
+                            let (value, _) = self.emit_const_arg(entry, None, env, cur);
+                            values.push((key.clone(), value));
+                        }
+                        (Ty::Array, InstKind::ArrayNew { entries: values })
+                    }
                 }
-                (Ty::Array, InstKind::ArrayNew { entries: values })
             }
         };
         // The one thing the position decides. A `Core` member's enum default

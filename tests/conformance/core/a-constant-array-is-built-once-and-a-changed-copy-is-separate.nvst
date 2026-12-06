@@ -1,0 +1,72 @@
+--TEST--
+A class constant array and an all-constant array literal are built once, and a copy that is changed leaves the constant as it was
+--FILE--
+<?nvs
+// covers: lang:classes/constants-and-class
+use Core\Arr;
+
+class Codes {
+    public const array<int> OK = [200, 201, 202, 203, 204, 205, 206, 207, 208, 226];
+    public const array<array<string>> GRID = [["a", "b"], ["c"]];
+    public const array<float> RATES = [1, 2.5];
+
+    // Returns a fresh list from a literal, after it adds one entry.
+    public static function grown(): array<int> {
+        array<int> $a = [1, 2, 3];
+        $a[] = 4;
+        return $a;
+    }
+
+    // Changes the first entry of the caller's array.
+    public static function bump(inout array<int> $a): void {
+        $a[0] = 0;
+    }
+
+    // Returns how many entries a literal of names has, after one more is added.
+    public static function names(): uint {
+        array<string> $names = ["x", "y"];
+        $names[] = "z";
+        return Arr::count($names);
+    }
+}
+
+// Each read of the constant has the same entries.
+int $i = 0;
+int $found = 0;
+while ($i < 5) {
+    if (Arr::contains(Codes::OK, 204)) {
+        $found = $found + 1;
+    }
+    $i = $i + 1;
+}
+echo $found, " ", Arr::keyOf(Codes::OK, 226) ?? "absent", "\n";
+
+// A copy that is changed is a separate array.
+array<int> $mine = Codes::OK;
+$mine[0] = 500;
+$mine[] = 999;
+Codes::bump(inout $mine);
+echo $mine[0], " ", Arr::count($mine), " ", Codes::OK[0], " ", Arr::count(Codes::OK), "\n";
+echo Arr::contains(Codes::OK, 999) ? "yes" : "no", "\n";
+
+// A changed inner array leaves the constant's inner array as it was.
+array<array<string>> $grid = Codes::GRID;
+$grid[0][] = "new";
+echo Arr::count($grid[0]), " ", Arr::count(Codes::GRID[0]), "\n";
+
+// A literal in a function starts with the same entries at every call.
+echo Arr::count(Codes::grown()), " ", Arr::count(Codes::grown()), "\n";
+
+// A literal of strings that is changed inside the function is the same at the next call.
+echo Codes::names(), " ", Codes::names(), "\n";
+
+// A constant of floats keeps its floats.
+echo Codes::RATES[0] + 0.5, " ", Codes::RATES[1], "\n";
+--EXPECT--
+5 9
+0 11 200 10
+no
+3 2
+4 4
+3 3
+1.5 2.5

@@ -839,6 +839,7 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
     }
     let held = HeldCallable(retained(entry));
     let statics = ctx.unit_statics();
+    let constants = ctx.constant_recipes();
     let calls = ctx.unit_calls();
     let errors = ctx.class_table();
     // The method is the request's own unit's code, so its table is the one the
@@ -857,6 +858,9 @@ fn method_program(ctx: &Ctx, entry: Value, args: Value, member: &str) -> Result<
         // build an object from.
         if let Some(defaults) = statics {
             child.install_statics(defaults);
+        }
+        if let Some(recipes) = &constants {
+            child.install_constant_arrays(recipes);
         }
         if let Some(table) = calls {
             child.install_calls(table);

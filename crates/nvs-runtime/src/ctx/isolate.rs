@@ -342,6 +342,15 @@ impl Ctx {
         self.constant_arrays.as_ref()
     }
 
+    /// The recipes of [`Self::constant_arrays`], which a child on another
+    /// thread is armed with ([`Self::install_constant_arrays`]).
+    #[must_use]
+    pub fn constant_recipes(&self) -> Option<std::sync::Arc<[FieldDefault]>> {
+        self.constant_arrays
+            .as_ref()
+            .map(|set| std::sync::Arc::clone(set.recipes()))
+    }
+
     /// Arms this context with a program version's call table: the address of
     /// each function, class descriptor and base number its code reaches
     /// through the table, by slot. Code placed per source file under
@@ -752,6 +761,7 @@ impl Ctx {
         if let Some(defaults) = self.unit_statics.clone() {
             isolate.install_statics(defaults);
         }
+        isolate.constant_arrays.clone_from(&self.constant_arrays);
         if let Some(table) = self.unit_calls.clone() {
             isolate.install_calls(table);
         }
@@ -871,6 +881,7 @@ impl Ctx {
             runtime_error_class: self.runtime_error_class.clone(),
             core_classes: self.core_classes,
             unit_statics: self.unit_statics.clone(),
+            unit_constants: self.constant_recipes(),
             unit_calls: self.unit_calls.clone(),
             deadline: std::sync::Arc::clone(&self.deadline),
             tree: self.tree_handle(),
@@ -1177,6 +1188,9 @@ pub struct PlacedIsolate {
     runtime_error_class: Option<ErrorClass>,
     core_classes: Option<crate::ctx::CoreClasses>,
     unit_statics: Option<std::sync::Arc<[Option<FieldDefault>]>>,
+    /// The recipes of the parent's constant arrays. The child's core builds its
+    /// own set from them, or takes the one it already has.
+    unit_constants: Option<std::sync::Arc<[FieldDefault]>>,
     unit_calls: Option<std::sync::Arc<[usize]>>,
     deadline: std::sync::Arc<std::sync::atomic::AtomicU64>,
     tree: std::sync::Arc<TreeState>,
@@ -1288,10 +1302,14 @@ impl PlacedIsolate {
     #[must_use]
     pub fn build_method(self, output: OutputSink) -> Ctx {
         let defaults = self.unit_statics.clone();
+        let constants = self.unit_constants.clone();
         let table = self.unit_calls.clone();
         let mut child = self.build(output);
         if let Some(defaults) = defaults {
             child.install_statics(defaults);
+        }
+        if let Some(recipes) = constants {
+            child.install_constant_arrays(&recipes);
         }
         if let Some(table) = table {
             child.install_calls(table);

@@ -270,6 +270,7 @@
 //! dense all-integer `switch` and emitting the terminator. It waits for a
 //! measured program whose resumes or `switch` show up in a profile.
 
+mod constants;
 mod emit;
 pub mod pieces;
 mod pool;
@@ -444,6 +445,10 @@ pub struct Unit {
     /// reason `classes` is too: the unit behind it is one per program, not one
     /// per core.
     statics: std::sync::Arc<[Option<nvs_runtime::FieldDefault>]>,
+    /// The recipe of each of the program's constant arrays, in the slot order the
+    /// compiled code baked in ([`crate::constants`]). [`Unit::install_in`] arms a
+    /// context with it, and each core builds the arrays once.
+    constant_arrays: std::sync::Arc<[nvs_runtime::FieldDefault]>,
     /// The program version's call table, for code placed per source file
     /// ([`Placed::calls`]). Handed to a context by [`Unit::install_in`].
     /// [`None`] for code placed as one mapping.
@@ -1310,14 +1315,32 @@ impl Unit {
     ///    make: a site that missed it would be a `Core\Time\Instant` that
     ///    round-trips through `Core\Cache` under one command and is refused as
     ///    unresolvable under another.
+    ///
+    /// It also arms the context with this core's set of the unit's constant
+    /// arrays, which [`Self::take_on_this_core`] has built on a server core.
     pub fn install_in(&self, ctx: &mut nvs_runtime::Ctx) {
         if let Some(class) = self.runtime_error_class() {
             ctx.set_runtime_error_class(class);
         }
         ctx.set_core_classes(nvs_stdlib::core_class_desc);
         ctx.install_statics(std::sync::Arc::clone(&self.statics));
+        if !self.constant_arrays.is_empty() {
+            ctx.install_constant_arrays(&self.constant_arrays);
+        }
         if let Some(calls) = &self.calls {
             ctx.install_calls(Arc::clone(calls));
+        }
+    }
+
+    /// Builds this core's set of the unit's constant arrays now, where the core
+    /// has none ([`nvs_runtime::ConstantArrays::on_this_core`]). A server core
+    /// calls it when it takes the unit, so no request of it builds the set.
+    /// The core's table keeps the set while the unit lives.
+    pub fn take_on_this_core(&self) {
+        if !self.constant_arrays.is_empty() {
+            drop(nvs_runtime::ConstantArrays::on_this_core(
+                &self.constant_arrays,
+            ));
         }
     }
 }
@@ -1731,6 +1754,8 @@ pub struct Descriptors {
     /// [`Unit::statics`]'s own contents, read off the IR here for the reason
     /// every other field is: the loading process lowered the same source.
     statics: std::sync::Arc<[Option<nvs_runtime::FieldDefault>]>,
+    /// [`Unit::constant_arrays`], numbered off the IR for the reason `statics` is.
+    constant_arrays: std::sync::Arc<[nvs_runtime::FieldDefault]>,
     /// [`extension_classes`] of the program, read off the IR for the reason `statics` is.
     extension_classes: Box<[String]>,
     /// [`Program::copies`], read off the IR for the reason `statics` is.
@@ -1828,6 +1853,7 @@ impl Descriptors {
             by_symbol,
             functions,
             statics,
+            constant_arrays: Arc::clone(constants::ConstantSlots::of(program).recipes()),
             extension_classes: extension_classes(program),
             copies: program.copies.clone().into_boxed_slice(),
         }
@@ -1957,6 +1983,7 @@ impl Descriptors {
             entries,
             shapes,
             statics: self.statics,
+            constant_arrays: self.constant_arrays,
             calls,
             // A cached artifact is never a debug unit: a debug session compiles
             // in process.
@@ -2032,6 +2059,8 @@ struct UnitBuilder<M> {
     statics: FxHashMap<(String, String), u32>,
     /// The same table's initializers, in slot order — see [`Unit::statics`].
     static_defaults: Vec<Option<nvs_runtime::FieldDefault>>,
+    /// Every constant array the program reads, by slot — see [`crate::constants`].
+    constants: constants::ConstantSlots,
     /// Every class descriptor's address, under the symbol name compiled code
     /// relocates against — [`class_desc_symbol`]'s spelling, and the third
     /// symbol table [`UnitBuilder::new`] gives the module.
@@ -2978,6 +3007,9 @@ struct Signatures {
     /// which share one shape: two raw pointers to an `I8`, like
     /// `Sigs::class_test`.
     ptr_eq: Signature,
+    /// `nvs_array_constant(ctx, slot) -> *mut ArrayHeader`: the context, a slot
+    /// number and one pointer back (`crate::constants`).
+    array_constant: Signature,
     /// `nvs_float_pow(base, exponent) -> f64` — `rule:types/arithmetic`'s `**` over two
     /// `float`s, which has no machine instruction and no `LibCall` either. See
     /// [`crate::emit`]'s module doc for why it is a direct call of this shape
@@ -3406,6 +3438,7 @@ impl<M: Backend> UnitBuilder<M> {
             desc_symbols,
             statics: FxHashMap::default(),
             static_defaults: Vec::new(),
+            constants: constants::ConstantSlots::default(),
             literals: emit::Literals::default(),
             extension_classes: Box::default(),
             copies: Box::default(),
@@ -3621,6 +3654,7 @@ impl<M: Backend> UnitBuilder<M> {
                 .and_then(|default| self.classes.link_default(default));
             self.static_defaults.push(default);
         }
+        self.constants = constants::ConstantSlots::of(program);
         for (index, function) in program.functions.iter().enumerate() {
             let symbol = function_symbol(index, &function.name);
             let id = self
@@ -3755,6 +3789,7 @@ impl<M: Backend> UnitBuilder<M> {
                 functions: &self.functions,
                 classes: &self.classes,
                 statics: &self.statics,
+                constants: &self.constants,
                 literals: &mut self.literals,
                 reads: recording.then_some(&mut reads),
                 through_table: self.through_table,
@@ -3845,7 +3880,13 @@ impl<M: Backend> UnitBuilder<M> {
         if record.ir != ir || !reuse(&record.key) {
             return false;
         }
-        let tables = emit::Reading::new(&self.functions, &self.classes, &self.statics, false);
+        let tables = emit::Reading::new(
+            &self.functions,
+            &self.classes,
+            &self.statics,
+            &self.constants,
+            false,
+        );
         if !record.reads.iter().all(|read| tables.holds(read)) {
             return false;
         }
@@ -4163,6 +4204,7 @@ impl UnitBuilder<JitPages> {
             entries,
             shapes: self.shapes,
             statics: self.static_defaults.into(),
+            constant_arrays: Arc::clone(self.constants.recipes()),
             calls: None,
             debug_slots: self.debug_slots,
             debug_sites: self.debug_sites,
@@ -4336,6 +4378,11 @@ impl Signatures {
         ptr_eq.params.push(AbiParam::new(ptr));
         ptr_eq.returns.push(AbiParam::new(types::I8));
 
+        let mut array_constant = module.make_signature();
+        array_constant.params.push(AbiParam::new(ptr));
+        array_constant.params.push(AbiParam::new(types::I64));
+        array_constant.returns.push(AbiParam::new(ptr));
+
         let mut float_pow = module.make_signature();
         float_pow.params.push(AbiParam::new(types::F64));
         float_pow.params.push(AbiParam::new(types::F64));
@@ -4493,6 +4540,7 @@ impl Signatures {
             str_concat,
             str_append_parts,
             ptr_eq,
+            array_constant,
             float_pow,
             refcount,
             value_refcount,

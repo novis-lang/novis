@@ -248,6 +248,9 @@ impl Slot {
             .ok()
             .zip(compiler.standing_unit(entry))
             .map(|(config, unit)| {
+                // The core takes this unit now, so it builds the unit's constant
+                // arrays now, before any request of it runs.
+                unit.take_on_this_core();
                 let folder = published.folder(entry, &crate::config::ServedFiles);
                 // The long idle unloads first and forgets the kept folders after
                 // (`Compiler::rest`). A unit unloaded since the read above may have its

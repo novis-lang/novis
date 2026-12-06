@@ -401,6 +401,7 @@ fn print_inst(out: &mut String, inst: &Inst, f: &Function, src: &SourceFile) {
             let parts: Vec<String> = args.iter().map(|a| format!("v{}", a.index())).collect();
             format!("helper.{} {}", helper_name(*helper), parts.join(", "))
         }
+        InstKind::ConstArray { recipe } => format!("array.const {recipe:?}"),
         InstKind::ArrayNew { entries } => {
             let parts: Vec<String> = entries
                 .iter()

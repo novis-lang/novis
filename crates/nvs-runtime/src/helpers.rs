@@ -4298,6 +4298,10 @@ pub fn symbols() -> Vec<(&'static str, *const u8)> {
             (crate::array::nvs_array_new as *const ()).cast::<u8>(),
         ),
         (
+            "nvs_array_constant",
+            (crate::array::nvs_array_constant as *const ()).cast::<u8>(),
+        ),
+        (
             "nvs_array_retain",
             (crate::array::nvs_array_retain as *const ()).cast::<u8>(),
         ),

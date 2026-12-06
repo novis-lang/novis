@@ -7508,6 +7508,7 @@ impl<'a> Lowering<'a> {
             // landing block releases it, and the stack forgets it just before
             // `ArrayNew`, which cannot throw, takes the reference.
             let mark = self.temporaries_mark();
+            let start = (*cur, self.block_insts[cur.index() as usize].len());
             let mut entries = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {
                 let (v, ty) = self.lower_array_element(&item.value, env, cur);
@@ -7523,6 +7524,15 @@ impl<'a> Lowering<'a> {
                 entries.push((key, v));
             }
             self.forget_transferred_since(mark);
+            if let Some(recipe) = self.constant_literal(start, *cur, &entries) {
+                return self.emit(
+                    *cur,
+                    Ty::Array,
+                    InstKind::ConstArray {
+                        recipe: Box::new(recipe),
+                    },
+                );
+            }
             self.emit(*cur, Ty::Array, InstKind::ArrayNew { entries })
         } else {
             let array = self.emit(
@@ -7592,6 +7602,65 @@ impl<'a> Lowering<'a> {
     /// `[1, $count]` at `array<float>` stores two floats. Every other element
     /// is stored as it was lowered, because only a `float` element is read
     /// back without a tag.
+    /// The recipe of an array literal whose entries are all constants, with
+    /// the constant instructions its entries emitted taken back out, or `None`
+    /// where one entry is anything else.
+    ///
+    /// `start` is the block and the instruction count before the first entry
+    /// was lowered. The literal is constant only when every instruction since
+    /// then, in the same block, is a constant that one entry is. An empty
+    /// literal stays an `ArrayNew`, which allocates nothing.
+    /// `rule:classes/a-constant-value-is-folded-when-the-program-compiles`
+    /// builds the array once per core instead ([`InstKind::ConstArray`]).
+    fn constant_literal(
+        &mut self,
+        (block, len): (BlockId, usize),
+        cur: BlockId,
+        entries: &[(String, ValueId)],
+    ) -> Option<nvs_types::FieldDefault> {
+        use nvs_types::FieldDefault;
+
+        if block != cur || entries.is_empty() {
+            return None;
+        }
+        let insts = &self.block_insts[cur.index() as usize][len..];
+        if insts.len() != entries.len() {
+            return None;
+        }
+        let mut recipe = Vec::with_capacity(entries.len());
+        for (inst, (key, value)) in insts.iter().zip(entries) {
+            if inst.result != Some(*value) {
+                return None;
+            }
+            let entry = match (&inst.kind, inst.ty) {
+                (InstKind::ConstBool(b), _) => FieldDefault::Bool(*b),
+                (InstKind::ConstInt(n), Some(Ty::Enum(_))) => FieldDefault::EnumInt(*n),
+                (InstKind::ConstInt(n), _) => FieldDefault::Int(*n),
+                (InstKind::ConstUint(n), Some(Ty::Enum(_))) => FieldDefault::EnumUint(*n),
+                (InstKind::ConstUint(n), _) => FieldDefault::Uint(*n),
+                (InstKind::ConstFloat(x), _) => FieldDefault::Float(*x),
+                (
+                    InstKind::ConstDecimal {
+                        negative,
+                        mantissa,
+                        scale,
+                    },
+                    _,
+                ) => FieldDefault::decimal(*negative, *mantissa, *scale)?,
+                (InstKind::ConstNull, _) => FieldDefault::Null,
+                (InstKind::ConstStr(text), Some(Ty::Str)) => FieldDefault::Str(text.clone()),
+                (InstKind::ArrayNew { entries }, _) if entries.is_empty() => {
+                    FieldDefault::EmptyArray
+                }
+                (InstKind::ConstArray { recipe }, _) => (**recipe).clone(),
+                _ => return None,
+            };
+            recipe.push((key.clone(), entry));
+        }
+        self.block_insts[cur.index() as usize].truncate(len);
+        Some(FieldDefault::Array(recipe))
+    }
+
     fn lower_array_element(
         &mut self,
         value: &Expr,

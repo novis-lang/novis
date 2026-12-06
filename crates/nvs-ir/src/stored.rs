@@ -21,7 +21,7 @@ use nvs_types::record::{Codec, Reader, Writer, codec_enum, codec_struct};
 use crate::copies::{Fix, KeptCopy, Reason};
 use crate::effects::{Own, Summary, Touches};
 use crate::forms::Recorded;
-use crate::ir::{Class, Function, Linked, ParamChecks, SlotCheck, Stub};
+use crate::ir::{Class, ConstantRecipes, Function, Linked, ParamChecks, SlotCheck, Stub};
 use crate::ty::{EnumRepr, Ty};
 
 codec_enum!(Ty {
@@ -106,9 +106,23 @@ codec_struct!(Stub {
     query_sites,
     copy_sites,
     extension_classes,
+    constant_arrays,
     effects,
     linked,
 });
+
+/// An empty list writes nothing, and a stub with a constant array fails the encode
+/// ([`ConstantRecipes`]'s reason).
+impl Codec for ConstantRecipes {
+    fn put(&self, w: &mut Writer<'_>) {
+        if !self.0.is_empty() {
+            w.fail();
+        }
+    }
+    fn take(_: &mut Reader<'_>) -> Option<Self> {
+        Some(Self::default())
+    }
+}
 
 impl Codec for ParamChecks {
     fn put(&self, w: &mut Writer<'_>) {

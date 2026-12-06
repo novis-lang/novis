@@ -359,6 +359,23 @@ impl Function {
         }))
     }
 
+    /// The recipe of every [`InstKind::ConstArray`] in this function, in block
+    /// order and then instruction order. A stub gives its recorded recipes, so
+    /// `nvs-codegen`'s slot table holds every constant array of a program whose
+    /// unchanged files were not lowered again.
+    pub fn constant_arrays(&self) -> impl Iterator<Item = &nvs_types::FieldDefault> + '_ {
+        let stub = self
+            .stub
+            .iter()
+            .flat_map(|stub| stub.constant_arrays.0.iter());
+        stub.chain(self.blocks.iter().flat_map(|block| {
+            block.insts.iter().filter_map(|inst| match &inst.kind {
+                InstKind::ConstArray { recipe } => Some(&**recipe),
+                _ => None,
+            })
+        }))
+    }
+
     /// This function as a stub with the IR digest `ir`: the same name,
     /// parameters, return type, spans and parameter checks, no blocks, and
     /// each row its blocks gave. A stub's stub is itself with the new digest.
@@ -397,6 +414,7 @@ impl Function {
                 query_sites: self.query_sites().map(|(_, span)| span).collect(),
                 copy_sites: self.copy_sites().collect(),
                 extension_classes,
+                constant_arrays: ConstantRecipes(self.constant_arrays().cloned().collect()),
                 effects: crate::effects::Own::of(self),
                 linked: Linked::default(),
             })),
@@ -903,6 +921,23 @@ pub struct Function {
     pub stub: Option<Box<Stub>>,
 }
 
+/// A stub's [`Stub::constant_arrays`]. Two lists are equal when they print the same, since a
+/// recipe holds a `float` and has no equality of its own, and a `float` prints exactly.
+///
+/// It has no stored codec yet: a stub with a constant array is not written to the store
+/// (`crate::stored`), so its file is lowered again in a new process. A reload in the same
+/// process keeps it.
+#[derive(Clone, Debug, Default)]
+pub struct ConstantRecipes(pub Vec<nvs_types::FieldDefault>);
+
+impl PartialEq for ConstantRecipes {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len() && format!("{:?}", self.0) == format!("{:?}", other.0)
+    }
+}
+
+impl Eq for ConstantRecipes {}
+
 /// The record of a function whose file was not lowered again: what every reader of a linked
 /// program reads of its blocks, taken from the function as the last compile linked it.
 ///
@@ -911,10 +946,10 @@ pub struct Function {
 /// finds none, and the compile lowers the program again.
 ///
 /// **What it spends:** per function of an unchanged file, its spans, its query and copy rows,
-/// the names of the extension classes it calls, the slots its own instructions read and write
-/// with the names of its callees, its solved summary, its copy and form rows with the names its
-/// forms read, and one 32-byte digest, held until the next compile of the program. No
-/// instruction is held.
+/// the names of the extension classes it calls, the recipes of the constant arrays it reads,
+/// the slots its own instructions read and write with the names of its callees, its solved
+/// summary, its copy and form rows with the names its forms read, and one 32-byte digest, held
+/// until the next compile of the program. No instruction is held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stub {
     /// The digest of the function's IR, with spans hidden, that the code generator recorded
@@ -926,6 +961,8 @@ pub struct Stub {
     pub copy_sites: Vec<u32>,
     /// The class of every [`InstKind::ExtensionCall`] in the function, each once.
     pub extension_classes: Vec<String>,
+    /// The recipe of every [`InstKind::ConstArray`] in the function, in that walk's order.
+    pub constant_arrays: ConstantRecipes,
     /// The parts of the function's effect summary, so the stub takes part in the fixed point
     /// over the call graph (`crate::effects::Own`).
     pub(crate) effects: crate::effects::Own,
@@ -2537,6 +2574,23 @@ pub enum InstKind {
         /// "iteration order is insertion order, always." Empty for a
         /// literal that writes its entries one at a time; see above.
         entries: Vec<(String, ValueId)>,
+    },
+    /// Reads one of the program's constant arrays: a class constant array, an
+    /// omitted parameter default that is an array, or an array literal whose
+    /// entries are all constants
+    /// (`rule:classes/a-constant-value-is-folded-when-the-program-compiles`).
+    ///
+    /// The recipe is the array itself. `nvs-codegen` numbers every distinct
+    /// recipe of the program into one slot table, which each core builds once
+    /// when it takes the program (`nvs_runtime::ConstantArrays`), and reads the
+    /// slot through `nvs_array_constant`: one call and one reference count, and
+    /// nothing allocated. The result is owned, as [`InstKind::ArrayNew`]'s is,
+    /// but it is never the only reference, so the first write copies it.
+    /// **What it spends:** per core, the array and its index for the program's
+    /// lifetime, sized by the program and never by traffic.
+    ConstArray {
+        /// The array's entries, as constants.
+        recipe: Box<nvs_types::FieldDefault>,
     },
     /// Reads the element at `key` off `array` — `$arr[$i]`, whose base
     /// statically resolved to a known `array<T>` element type (an
@@ -4409,6 +4463,7 @@ impl InstKind {
             | InstKind::ConstNull
             | InstKind::ConstUnset
             | InstKind::ConstStr(..)
+            | InstKind::ConstArray { .. }
             | InstKind::ConstBytes(..)
             | InstKind::ConstMarkup(..)
             | InstKind::ConstDuration(..)
@@ -4722,6 +4777,7 @@ impl InstKind {
             | InstKind::ConstNull
             | InstKind::ConstUnset
             | InstKind::ConstStr(..)
+            | InstKind::ConstArray { .. }
             | InstKind::ConstBytes(..)
             | InstKind::ConstMarkup(..)
             | InstKind::ConstDuration(..)

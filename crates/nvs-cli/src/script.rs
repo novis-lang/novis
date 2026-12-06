@@ -3751,6 +3751,12 @@ impl Compiled {
         program_over(Arc::clone(self))
     }
 
+    /// Builds this core's set of the unit's constant arrays, where it has none
+    /// ([`nvs_codegen::Unit::take_on_this_core`]).
+    pub(crate) fn take_on_this_core(&self) {
+        self.unit.take_on_this_core();
+    }
+
     /// The route table this unit declared.
     pub(crate) fn routes(&self) -> &Arc<nvs_runtime::routes::Routes> {
         &self.routes

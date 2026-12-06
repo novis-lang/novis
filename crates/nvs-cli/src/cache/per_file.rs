@@ -663,6 +663,17 @@ pub(crate) fn encode_records(records: &nvs_codegen::pieces::Records) -> Option<V
                         None => out.0.push(0),
                     }
                 }
+                Read::ConstArray { key, slot } => {
+                    out.0.push(6);
+                    out.bytes(key.as_bytes())?;
+                    match slot {
+                        Some(slot) => {
+                            out.0.push(1);
+                            out.0.extend_from_slice(&slot.to_le_bytes());
+                        }
+                        None => out.0.push(0),
+                    }
+                }
                 Read::Function { name, declared } => {
                     out.0.push(5);
                     out.bytes(name.as_bytes())?;
@@ -735,6 +746,15 @@ pub(crate) fn decode_records(payload: &[u8]) -> Option<nvs_codegen::pieces::Reco
                     name: input.string()?,
                     declared: flag(&mut input)?,
                 },
+                6 => {
+                    let key = input.string()?;
+                    let slot = if flag(&mut input)? {
+                        Some(input.u32()?)
+                    } else {
+                        None
+                    };
+                    Read::ConstArray { key, slot }
+                }
                 _ => return None,
             };
             list.push(read);
@@ -1672,6 +1692,10 @@ mod tests {
                 class: "A".into(),
                 name: "count".into(),
                 slot: Some(7),
+            },
+            Read::ConstArray {
+                key: "ab12".into(),
+                slot: Some(3),
             },
             Read::Function {
                 name: "A::one".into(),
