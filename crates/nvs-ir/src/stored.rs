@@ -55,6 +55,7 @@ codec_enum!(SlotCheck {
     4 => Array(inner),
     5 => Shape(fields),
     6 => AnyOf(checks),
+    7 => ClassRef(label),
 });
 
 codec_enum!(Touches {

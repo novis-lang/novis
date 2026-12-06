@@ -7749,6 +7749,13 @@ pub enum SlotCheck {
     /// An object whose class conforms to this label
     /// ([`ClassDesc::conforms_to_name`]).
     Class(String),
+    /// A class value ([`Value::as_class_desc`]) whose class conforms to this
+    /// label: a `class<T>` slot. The slot's tag admits any class value, so
+    /// this is what keeps a `class<Rock>` out of a `class<Shape>` property
+    /// that a later `new $cls()` reads. It does not admit `null`; a
+    /// `?class<T>` adds a `null` arm. **Cost:** one walk of the descriptor's
+    /// conformance list per checked write.
+    ClassRef(String),
     /// An array whose every value passes the inner check. Keys are not checked,
     /// because every key is an `int` or a `string` already.
     Array(Box<Self>),
@@ -7778,7 +7785,11 @@ impl SlotCheck {
     fn tags_alone(&self) -> Option<u64> {
         match self {
             Self::Any => Some(u64::MAX),
-            Self::Values(..) | Self::Class(_) | Self::Shape(_) | Self::Array(_) => None,
+            Self::Values(..)
+            | Self::Class(_)
+            | Self::ClassRef(_)
+            | Self::Shape(_)
+            | Self::Array(_) => None,
             Self::Tag(tag) => Some(crate::array::written_bit(*tag as u8)),
             Self::AnyOf(arms) => arms
                 .iter()
@@ -7817,6 +7828,21 @@ impl SlotCheck {
             }
             Self::Class(label) => {
                 if with_class(value, |class| class.conforms_to_name(label)) == Some(true) {
+                    Ok(())
+                } else {
+                    Err(describe_written(value))
+                }
+            }
+            Self::ClassRef(label) => {
+                #[expect(
+                    unsafe_code,
+                    reason = "a class value's payload is a descriptor of the running \
+                              unit's table, which outlives every value that names it"
+                )]
+                let conforms = value
+                    .as_class_desc()
+                    .is_some_and(|desc| unsafe { (*desc).conforms_to_name(label) });
+                if conforms {
                     Ok(())
                 } else {
                     Err(describe_written(value))

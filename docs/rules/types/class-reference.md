@@ -118,7 +118,10 @@ a class reference leaves the program, a text output writes the class's name, bec
 string` is total: JSON, a `Core\Test` failure message, the debug viewer and a log. A store that reads
 a value back (`Core\Cache`, the session, `Core\Queue` and a database parameter) throws a `LogicError`
 whose message says to convert with `as string`, because reading the name back gives a `string`, not
-the class, and a descriptor's address is valid only inside its compiled unit.
+the class, and a descriptor's address is valid only inside its compiled unit. A write the checker
+cannot see, through an `object` receiver or `Core\Reflect`, tests the class a `class<T>` slot is given
+against `T` and throws a `RuntimeError` for a class outside it. The tag alone admits every class
+reference, and a wrong one would reach `new $cls()`.
 
 - **What it spends:** nothing per request. Where a class reference becomes a tagged value, its tag is
   selected on the address being zero: a compare and a `select`. A `class<T>` and a `?class<T>` share

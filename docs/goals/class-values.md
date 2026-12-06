@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/helpers.rs, crates/nvs-ir/src/lower/convert.rs, crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/lower/mod.rs, tests/conformance/class/]
   - id: 3
     title: every reader of a tag has a class row
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/cache.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-runtime/src/descriptions.rs]
   - id: 4
     title: the feature proofs, the help and the website
@@ -127,6 +127,10 @@ The session's calls, each with its fallback:
   `Core\Queue` checks its arguments before the JSON encoder runs. A database parameter is refused in
   `nvs_db::sql::unbindable`, which all four drivers reach. A signed payload (`signature.rs`) throws too,
   because reading it back gives exact types.
+- **A `class<T>` slot's check is a row of its own, `SlotCheck::ClassRef`, and it refuses `null`.** A
+  `?class<T>` is a union, so its `null` arm admits the zero word. A wrong class throws the
+  `RuntimeError` every erased property write already throws, not a `LogicError`, so one write path
+  has one error class. Fallback: reuse `SlotCheck::Class` with a descriptor branch.
 
 ## Stages
 
@@ -175,7 +179,7 @@ session's model. None of them builds; the session builds once they all end.
 - [x] Every other site on the list has its row, or a one-line reason in the commit body why `Tag::Null`'s
   arm is right for it.
 - [x] The conformance case the check `class-leaves` names.
-- [ ] A `class<T>` slot checks the class, not only the tag: `SlotCheck` gets a class-reference row that
+- [x] A `class<T>` slot checks the class, not only the tag: `SlotCheck` gets a class-reference row that
   tests the descriptor against `T` (`crates/nvs-runtime/src/object.rs`, `SlotCheck::admits`), with a
   conformance case where an erased write of a `class<Rock>` into a `class<Shape>` property throws.
 
@@ -195,27 +199,25 @@ session's model. None of them builds; the session builds once they all end.
 
 ### State
 
-Stages 1 and 2 are done (`335a0e3867`, `a75457010e`). Stage 3's list is done in one commit: every
-tag reader on it has a class row or a reason in the commit body, and the check `class-leaves` is
-green (`tests/conformance/class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst`).
-`Core\Debug::render` shows `class(Circle)` through the new `Node::Class` (Standing decisions).
-`cargo build` and `cargo clippy --all-targets -- -D warnings` are clean. Stage 3 stays open for one
-item: the `class<T>` slot check below.
+Stages 1, 2 and 3 are done (`335a0e3867`, `a75457010e`, `415636de3b` and the slot-check commit).
+A `class<T>` slot's check is `SlotCheck::ClassRef(label)` (`crates/nvs-runtime/src/object.rs`,
+`SlotCheck::admits`; `nvs_ir::lower::slot_check` makes it from `CheckedTy::ClassRef`, and
+`deep_check` always keeps it). An erased or reflective write of a class outside `T` throws a
+`RuntimeError`, pinned by
+`tests/conformance/class/an-erased-write-to-a-class-reference-property-checks-the-class.nvst`, and
+the rule's *At run time* paragraph says so. The check `class-leaves` is green. `cargo build` and
+`cargo clippy --all-targets -- -D warnings` are clean.
 
-The nightly CI reds the sweep named are not this goal's. The run tested `9967a08c26`, 346 commits
-old. Its `supply chain` red is fixed by `4dd94ddd91` (wasmtime 50.0.4), and the Windows proofs and
-tests are green on the push run of `d5a5f4ef98`. What stays red on Linux and macOS is the memory
-suites (Backlog).
+The nightly CI reds the sweep named are not this goal's. The run (47514315830) tested `9967a08c26`,
+346 commits old. Its `supply chain` red is fixed by `4dd94ddd91` (wasmtime 50.0.4), and the Windows
+proofs and tests are green on the push run of `d5a5f4ef98`. What stays red on Linux and macOS is the
+memory suites (Backlog).
 
 ### Next
 
-1. **Stage 3's last item, the `class<T>` slot check.** An erased write or a decode of a
-   `class<Shape>` property takes any class value, because the check reads only the tag. A wrong class
-   there can reach `new $cls()`, so this is a request-isolation question, not a nicety. Give
-   `SlotCheck` (`crates/nvs-runtime/src/object.rs`, `SlotCheck::admits`) a class-reference row that
-   tests the descriptor against `T`, as `Class(label)` tests an object, and the conformance case the
-   item names. Then set stage 3 done.
-2. Stage 4.
+1. **Stage 4.** `bun nv proofs --owed --goal class-values`, then every proof it names, held to
+   AGENTS.md § *Text an end user reads*. Then a `changes.json` entry and `bun nv site --check stale
+   changes review`.
 
 Stage 4 owes, beyond the proofs: `Core\Reflect::TypeKind`'s new `Class` case on its `about.md`, its
 pages and the third example's text, a `changes.json` entry for it, and `website/public/llms-full.txt`
@@ -225,7 +227,9 @@ Tests that may go red at the gate: a Rust test that builds `Value::class_desc`, 
 `source_const` and reads its tag as `Tag::Null`, and a test that pins `Core\Reflect::TypeKind`'s ten
 cases or its card text. Stage 3 adds: a `.out` or Rust test that pins `Core\Debug::render` or a
 log record of a class value as a string, and one that pins an ordering message naming a class as
-`` `class` against `class` `` (it now reads "cannot order a class").
+`` `class` against `class` `` (it now reads "cannot order a class"). The slot check adds: a Rust test
+that matches `nvs_ir::ir::SlotCheck` or `nvs_runtime::SlotCheck` exhaustively, or pins a
+`class<T>` slot's check as `Any` (`crates/nvs-ir/src/lower/tests.rs`).
 
 ### Backlog
 

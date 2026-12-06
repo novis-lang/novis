@@ -1,0 +1,61 @@
+--TEST--
+A write to a `class<T>` property through an `object` receiver or `Core\Reflect\ClassInfo::set` checks the class the value names, and a class outside `T` throws — `rule:types/class-reference`
+--FILE--
+<?nvs
+// The checker cannot see these writes, so the run-time check tests the class.
+interface Shape {}
+class Circle implements Shape {}
+class Rock {}
+
+class Factory {
+    public class<Shape> $kind = Circle::class;
+    public ?class<Shape> $spare = null;
+}
+
+var $factory = new Factory();
+object $erased = $factory;
+class<Rock> $rock = Rock::class;
+class<Circle> $circle = Circle::class;
+
+// A class that does not implement `Shape` throws.
+try {
+    $erased->kind = $rock;
+    echo "erased write", "\n";
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+
+// A reflective write throws too.
+var $described = Core\Reflect::forObject($factory);
+try {
+    $described->set($factory, "kind", $rock);
+    echo "reflective write", "\n";
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+
+// The property still names `Circle`, so `new` makes a `Circle`.
+class<Shape> $kind = $factory->kind;
+Shape $made = new $kind();
+echo $made is Circle ? "Circle" : "other", "\n";
+
+// A class that implements `Shape` is written.
+$erased->kind = $circle;
+echo $factory->kind as string, "\n";
+
+// A `?class<Shape>` takes `null` and a `Shape` class, and throws for `Rock`.
+$erased->spare = $circle;
+$erased->spare = null;
+try {
+    $erased->spare = $rock;
+} catch (RuntimeError $refused) {
+    echo $refused->message, "\n";
+}
+echo $factory->spare == null ? "null" : "set", "\n";
+--EXPECT--
+`Factory` declares property `kind` as `class<Shape>`, so a `class<Rock>` value cannot be written to it
+`Factory` declares property `kind` as `class<Shape>`, so a `class<Rock>` value cannot be written to it
+Circle
+Circle
+`Factory` declares property `spare` as `?class<Shape>`, so a `class<Rock>` value cannot be written to it
+null

@@ -819,6 +819,9 @@ pub enum SlotCheck {
     Values(Ty, Vec<u64>),
     /// An object whose class conforms to this label.
     Class(String),
+    /// A class value whose class conforms to this label: a `class<T>` slot.
+    /// It does not admit `null`; a `?class<T>` adds a `null` arm.
+    ClassRef(String),
     /// An array whose every value passes the inner check.
     Array(Box<Self>),
     /// An object with these fields: name, whether it is required, and its check.

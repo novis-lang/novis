@@ -655,7 +655,8 @@ struct SlotScope<'a> {
 
 /// `crate::ir::Class::field_checks`' entry for declared type `id`: its
 /// [`slot_check`], or `None` when the slot's one tag or its
-/// [`admitted_classes`] already check all of it.
+/// [`admitted_classes`] already check all of it. A [`SlotCheck::ClassRef`] is
+/// always kept, because a slot's tag cannot tell one class value from another.
 ///
 /// The admitted classes cover a class arm only when every class in the type
 /// has a layout. A `Core` class, `callable` and a written signature have none,
@@ -679,6 +680,9 @@ fn deep_check(id: TypeId, scope: &SlotScope<'_>) -> Option<SlotCheck> {
 /// Declared type `id` as a [`SlotCheck`]: what a value written into a slot of
 /// that type must be. It tests what `$x is T` tests
 /// ([`expr::test_shape`]) for every kind but four.
+///
+/// A `class<T>` becomes [`SlotCheck::ClassRef`], so a class value written
+/// by an erased path or a decode names `T` or a class that extends it.
 ///
 /// A type the run time cannot compare a value against becomes
 /// [`SlotCheck::Any`], so the check never refuses a write the checker accepted.
@@ -716,6 +720,10 @@ fn slot_check(id: TypeId, scope: &SlotScope<'_>) -> SlotCheck {
             }
         }
         CheckedTy::Callable => SlotCheck::Class(CALLABLE_MARKER.to_owned()),
+        CheckedTy::ClassRef(argument) => match checked_types.get(*argument) {
+            CheckedTy::Class(name, _) => SlotCheck::ClassRef(name.to_string()),
+            _ => SlotCheck::Any,
+        },
         CheckedTy::CallableSig { .. } => scope
             .exprs
             .callable_sig_marker(id)
