@@ -1,0 +1,13 @@
+{
+  "title": "Every TLS session offers the hybrid post-quantum key exchange X25519MLKEM768 first, with a plain X25519 share beside it, and nothing turns it off",
+  "status": "shipped",
+  "seeAlso": [
+    "security/one-tls-client",
+    "packaging/a-c-dependency-answers-two-questions",
+    "programs/memory-priority"
+  ],
+  "guardedBy": [
+    "crates/nvs-host/src/tls.rs",
+    "crates/nvs-host/src/tls/hybrid.rs"
+  ]
+}
