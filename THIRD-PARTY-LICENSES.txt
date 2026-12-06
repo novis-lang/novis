@@ -10,7 +10,7 @@ GENERATED FILE — do not edit by hand. Regenerate with:
     bun nv gen-attribution
 
 
-COMPONENTS (810)
+COMPONENTS (812)
 ------------------------------------------------------------------------------
 
 Where a component offers a choice of licenses, Novis takes the one shown and
@@ -438,6 +438,8 @@ platform Novis builds for, so one may appear that a given build omits.
   leb128fmt                                  0.1.0                          MIT                             (MIT OR Apache-2.0)
   libc                                       0.2.191                        MIT                             (MIT OR Apache-2.0)
   libcrux-intrinsics                         0.0.10                         Apache-2.0
+  libcrux-macros                             0.0.4                          Apache-2.0
+  libcrux-ml-dsa                             0.0.12                         Apache-2.0
   libcrux-ml-kem                             0.0.12                         Apache-2.0
   libcrux-platform                           0.0.4                          Apache-2.0
   libcrux-secrets                            0.0.8                          Apache-2.0
@@ -10769,6 +10771,8 @@ Applies to:
   ab_glyph 0.2.32
   ab_glyph_rasterizer 0.1.10
   libcrux-intrinsics 0.0.10
+  libcrux-macros 0.0.4
+  libcrux-ml-dsa 0.0.12
   libcrux-ml-kem 0.0.12
   libcrux-platform 0.0.4
   libcrux-secrets 0.0.8

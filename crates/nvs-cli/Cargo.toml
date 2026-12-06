@@ -131,6 +131,9 @@ sha2.workspace = true
 # A log checkpoint is a signed note under an Ed25519 key, signed and verified with
 # the `ring` the workspace already links (`src/package/note.rs`).
 ring.workspace = true
+# A registry key's other half is ML-DSA-65, and a note under it carries both
+# signatures (`src/package/note.rs`).
+libcrux-ml-dsa.workspace = true
 # The read path maps the artifact rather than reading it, so BLAKE3 runs over
 # the page cache's own copy and no page is ever executable before it has.
 memmap2.workspace = true

@@ -40,7 +40,7 @@
 //!
 //! `build` is [`crate::package::build`]: one release's archive, built from a git commit.
 //!
-//! `key` makes a new key: it writes the signer key to a file that did not exist, readable and
+//! `key` makes a new hybrid Ed25519 and ML-DSA-65 key ([`crate::package::note`]): it writes the signer key to a file that did not exist, readable and
 //! writable by this account alone on Unix, and prints the verifier key that clients pin as the
 //! `key` of the registry's `[registries]` line. The key's name is the origin of every checkpoint
 //! the log signs, so a client opens a checkpoint with the key's name as its origin.
@@ -77,6 +77,11 @@ enum Command {
     /// the reason in `refusal`, and the command exits with an error.
     Build(crate::package::build::Build),
     /// Make a new signing key for the registry's log.
+    ///
+    /// The key is two keys: an Ed25519 key and an ML-DSA-65 key. Each
+    /// signature has a part from each key. A client accepts a signature
+    /// only when both parts are correct. ML-DSA-65 is safe against a
+    /// quantum computer, and Ed25519 is not.
     ///
     /// The command writes the private key to a new file and prints the
     /// public key. Clients write the public key as the `key` of the
@@ -240,7 +245,8 @@ impl Args {
     }
 }
 
-/// `nvs registry key`: the verifier key of a new key, whose signer key is written to `file`.
+/// `nvs registry key`: the verifier key of a new hybrid Ed25519 and ML-DSA-65 key, whose signer
+/// key is written to `file`.
 fn key(file: &Path, name: &str) -> Result<String, String> {
     let (signer, skey) = Signer::generate(name).map_err(|err| format!("--name: {err}"))?;
     let mut options = fs::OpenOptions::new();

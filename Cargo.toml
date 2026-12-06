@@ -953,6 +953,21 @@ ring = "0.17"
 # place behind the same module.
 libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
 
+# --- ML-DSA-65, the post-quantum half of a registry key ---
+# `libcrux-ml-dsa`, Apache-2.0, Cryspen's ML-DSA (FIPS 204), from the same tree
+# and the same verification record as `libcrux-ml-kem` above, and as pure Rust:
+# it shares that crate's `libcrux-sha3` and `libcrux-intrinsics`. `ring` has no
+# ML-DSA. A registry key is an Ed25519 key and an ML-DSA-65 key together, and a
+# note opens only when both signatures verify (`crates/nvs-cli/src/package/note.rs`).
+# The version is 0.0.8 or later: RUSTSEC-2026-0077 was a verification bug in
+# 0.0.7 and earlier that accepted bad ML-DSA-65 signatures, and requiring the
+# Ed25519 half too is why a bug like it does not forge a note. Only the `mldsa65`
+# parameter set is built, and no SIMD feature, since nothing on the request path
+# signs or verifies. Key generation and signing take their randomness as
+# arguments, which `ring`'s `SystemRandom` draws. If it cannot be built on one of
+# CI's targets, RustCrypto's `ml-dsa` takes its place behind the same module.
+libcrux-ml-dsa = { version = "0.0.12", default-features = false, features = ["mldsa65"] }
+
 # --- SSH private keys (`nvs-ssh`'s sign-in) ---
 # `ssh-key`, MIT OR Apache-2.0, RustCrypto's parser of the OpenSSH private-key
 # format. Its `encryption` feature decrypts a passphrase-protected key

@@ -1,12 +1,25 @@
-//! C2SP signed notes under an Ed25519 key, and the log checkpoint a note carries
-//! (`rule:packaging/the-registry-keeps-an-append-only-log`).
+//! C2SP signed notes under an Ed25519 key or a hybrid Ed25519 and ML-DSA-65 key, and the log
+//! checkpoint a note carries (`rule:packaging/the-registry-keeps-an-append-only-log`).
 //!
 //! A note is a text that ends in a newline, a blank line, and one or more signature lines
 //! `— <name> base64(key id || signature)`. A key is named by its name and its key id, the first
-//! four bytes of SHA-256 over the name, a newline, the type byte `0x01` and the public key. A
-//! verifier key is written `<name>+<hex id>+base64(0x01 || public key)`, and a key file holds
-//! the signer key `PRIVATE+KEY+<name>+<hex id>+base64(0x01 || seed)`, both as Go's
-//! `golang.org/x/mod/sumdb/note` writes them, so a key made by either tool works in the other.
+//! four bytes of SHA-256 over the name, a newline and the typed key: its type and its public key.
+//! A verifier key is written `<name>+<hex id>+base64(typed key)`, and a key file holds the
+//! signer key `PRIVATE+KEY+<name>+<hex id>+base64(type || seed)`.
+//!
+//! **An Ed25519 key** has the type byte `0x01`, C2SP's, and its public key and seed are 32 bytes
+//! each. Both are written as Go's `golang.org/x/mod/sumdb/note` writes them, so an Ed25519 key
+//! made by either tool works in the other.
+//!
+//! **A hybrid key** is an Ed25519 key and an ML-DSA-65 key (FIPS 204) together, and is the kind
+//! [`Signer::generate`] makes. C2SP assigns no type byte to the pair, so its type is the byte
+//! `0xff`, which C2SP reserves for unassigned types, followed by the 15 ASCII bytes
+//! `ed25519+mldsa65`. Its public key is the Ed25519 public key (32 bytes) followed by the ML-DSA-65
+//! public key (1952 bytes). Its seed is the Ed25519 seed (32 bytes) followed by ML-DSA-65's
+//! key-generation seed (32 bytes), and both keys are derived from them. Its signature is the
+//! Ed25519 signature (64 bytes) followed by the ML-DSA-65 signature (3309 bytes) over the same
+//! text, with an empty context string. A signature verifies only when both halves do, so a
+//! break of either algorithm alone forges nothing. Go's `sumdb/note` does not read a hybrid key.
 //!
 //! [`open`] follows C2SP's verifier rules. A signature from a key the caller did not pin is
 //! ignored, even when its name or id alone matches one. A signature from a pinned key that does
@@ -18,7 +31,9 @@
 //! [`sign`] and [`open`].
 //!
 //! **Memory:** a note is read whole, and opening one holds its text and the verifiers that
-//! signed it. Nothing is kept once the call returns.
+//! signed it. Nothing is kept once the call returns. A hybrid verifier holds 2 KB of public key
+//! and a hybrid signer 6 KB of keys, and a hybrid signature line is about 4.5 KB of base64.
+//! Opening a note under a hybrid key costs one ML-DSA-65 verification on top of the Ed25519 one.
 
 // The client's checkpoint and index checks are the rest of this module's callers.
 #![cfg_attr(not(test), expect(dead_code, reason = "no client opens a note yet"))]
@@ -27,6 +42,9 @@ use std::fmt;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use libcrux_ml_dsa::ml_dsa_65::{
+    self, MLDSA65Signature, MLDSA65SigningKey, MLDSA65VerificationKey,
+};
 use ring::rand::{SecureRandom as _, SystemRandom};
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use sha2::{Digest as _, Sha256};
@@ -36,8 +54,27 @@ use super::log::{Hash, empty_root};
 /// The signature type byte C2SP assigns to Ed25519.
 const ALG_ED25519: u8 = 0x01;
 
-/// The bytes in an Ed25519 public key or seed.
+/// The signature type byte C2SP reserves for a type it assigns no byte to, which starts a
+/// hybrid key's type.
+const ALG_UNASSIGNED: u8 = 0xff;
+
+/// What follows [`ALG_UNASSIGNED`] in a hybrid key's type.
+const HYBRID_ID: &[u8] = b"ed25519+mldsa65";
+
+/// The bytes in an Ed25519 public key or seed, and in an ML-DSA-65 key-generation seed.
 const KEY_SIZE: usize = 32;
+
+/// The bytes in an Ed25519 signature.
+const ED25519_SIGNATURE_SIZE: usize = 64;
+
+/// The bytes in an ML-DSA-65 public key.
+const ML_DSA_KEY_SIZE: usize = 1952;
+
+/// The bytes in an ML-DSA-65 signature.
+const ML_DSA_SIGNATURE_SIZE: usize = 3309;
+
+/// The context string every ML-DSA-65 signature is made and checked under.
+const ML_DSA_CONTEXT: &[u8] = b"";
 
 /// The most signature lines a note may have. C2SP requires at least 16, and Go reads 100.
 const MAX_SIGNATURES: usize = 100;
@@ -65,8 +102,10 @@ pub(crate) enum Error {
     Unverified,
     /// A checkpoint is for another log.
     WrongOrigin { want: String, found: String },
-    /// The system's random source failed while a key was made.
+    /// The system's random source failed while a key or a signature was made.
     Random,
+    /// ML-DSA-65 made no signature.
+    Signing,
 }
 
 impl fmt::Display for Error {
@@ -84,6 +123,7 @@ impl fmt::Display for Error {
                 write!(f, "the checkpoint is for log `{found}`, not `{want}`")
             }
             Self::Random => f.write_str("the system's random source failed"),
+            Self::Signing => f.write_str("ML-DSA-65 made no signature"),
         }
     }
 }
@@ -109,9 +149,9 @@ fn is_valid_text(text: &str) -> bool {
     !text.chars().any(|c| c < ' ' && c != '\n')
 }
 
-/// Splits `<name>+<hex id>+<base64>` and checks the name, the id's form and the type byte.
-/// Returns the name, the id and the 32 key bytes after the type byte.
-fn split_key(key: &str) -> Result<(&str, u32, [u8; KEY_SIZE]), Error> {
+/// Splits `<name>+<hex id>+<base64>` and checks the name and the id's form. Returns the name,
+/// the id and the decoded bytes, which start with the key's type.
+fn split_key(key: &str) -> Result<(&str, u32, Vec<u8>), Error> {
     // The base64 alphabet has `+` in it, so only the first two `+` separate.
     let mut parts = key.splitn(3, '+');
     let (Some(name), Some(id), Some(encoded)) = (parts.next(), parts.next(), parts.next()) else {
@@ -131,22 +171,126 @@ fn split_key(key: &str) -> Result<(&str, u32, [u8; KEY_SIZE]), Error> {
     let typed = BASE64
         .decode(encoded)
         .map_err(|_| Error::MalformedKey("the key is not canonical base64"))?;
-    let [alg, rest @ ..] = typed.as_slice() else {
-        return Err(Error::MalformedKey("the key is empty"));
-    };
-    if *alg != ALG_ED25519 {
-        return Err(Error::MalformedKey("the key is not an Ed25519 key"));
-    }
-    let bytes = <[u8; KEY_SIZE]>::try_from(rest)
-        .map_err(|_| Error::MalformedKey("an Ed25519 key is 32 bytes"))?;
-    Ok((name, id, bytes))
+    Ok((name, id, typed))
 }
 
-/// `0x01` followed by `key`.
-fn typed(key: &[u8; KEY_SIZE]) -> [u8; KEY_SIZE + 1] {
-    let mut out = [ALG_ED25519; KEY_SIZE + 1];
-    out[1..].copy_from_slice(key);
-    out
+/// `bytes` as an array of `N` bytes, or the error `why`.
+fn array<const N: usize>(bytes: &[u8], why: &'static str) -> Result<[u8; N], Error> {
+    <[u8; N]>::try_from(bytes).map_err(|_| Error::MalformedKey(why))
+}
+
+/// The type of a key: what its public key, seed and signature hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Ed25519 alone, type `0x01`.
+    Ed25519,
+    /// Ed25519 and ML-DSA-65, type `0xff` followed by `ed25519+mldsa65`.
+    Hybrid,
+}
+
+impl Kind {
+    /// Splits typed bytes into the key's type and the bytes after it.
+    fn split(typed: &[u8]) -> Result<(Self, &[u8]), Error> {
+        const UNKNOWN: Error =
+            Error::MalformedKey("the key's type is not Ed25519 or ed25519+mldsa65");
+        match typed {
+            [] => Err(Error::MalformedKey("the key is empty")),
+            [ALG_ED25519, rest @ ..] => Ok((Self::Ed25519, rest)),
+            [ALG_UNASSIGNED, rest @ ..] => rest
+                .strip_prefix(HYBRID_ID)
+                .map(|rest| (Self::Hybrid, rest))
+                .ok_or(UNKNOWN),
+            _ => Err(UNKNOWN),
+        }
+    }
+
+    /// The type of this kind followed by `bytes`.
+    fn typed(self, bytes: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(1 + HYBRID_ID.len() + bytes.len());
+        match self {
+            Self::Ed25519 => out.push(ALG_ED25519),
+            Self::Hybrid => {
+                out.push(ALG_UNASSIGNED);
+                out.extend_from_slice(HYBRID_ID);
+            }
+        }
+        out.extend_from_slice(bytes);
+        out
+    }
+}
+
+/// Whether `signature` is `key`'s Ed25519 signature of `message`.
+fn ed25519_verifies(key: &[u8; KEY_SIZE], message: &[u8], signature: &[u8]) -> bool {
+    UnparsedPublicKey::new(&ED25519, key)
+        .verify(message, signature)
+        .is_ok()
+}
+
+/// A verifier's public key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PublicKey {
+    Ed25519([u8; KEY_SIZE]),
+    Hybrid {
+        ed25519: [u8; KEY_SIZE],
+        ml_dsa: Box<[u8; ML_DSA_KEY_SIZE]>,
+    },
+}
+
+impl PublicKey {
+    /// Reads a typed public key.
+    fn read(typed: &[u8]) -> Result<Self, Error> {
+        match Kind::split(typed)? {
+            (Kind::Ed25519, key) => Ok(Self::Ed25519(array(key, "an Ed25519 key is 32 bytes")?)),
+            (Kind::Hybrid, keys) => {
+                const WHY: &str = "an ed25519+mldsa65 key is 1984 bytes";
+                if keys.len() != KEY_SIZE + ML_DSA_KEY_SIZE {
+                    return Err(Error::MalformedKey(WHY));
+                }
+                let (ed25519, ml_dsa) = keys.split_at(KEY_SIZE);
+                Ok(Self::Hybrid {
+                    ed25519: array(ed25519, WHY)?,
+                    ml_dsa: Box::new(array(ml_dsa, WHY)?),
+                })
+            }
+        }
+    }
+
+    /// The key's type followed by its public key bytes.
+    fn typed(&self) -> Vec<u8> {
+        match self {
+            Self::Ed25519(key) => Kind::Ed25519.typed(key),
+            Self::Hybrid { ed25519, ml_dsa } => {
+                let mut out = Kind::Hybrid.typed(ed25519);
+                out.extend_from_slice(&ml_dsa[..]);
+                out
+            }
+        }
+    }
+
+    /// Whether `signature` is this key's signature of `message`. A hybrid signature verifies
+    /// only when both of its halves do.
+    fn verifies(&self, message: &[u8], signature: &[u8]) -> bool {
+        match self {
+            Self::Ed25519(key) => ed25519_verifies(key, message, signature),
+            Self::Hybrid { ed25519, ml_dsa } => {
+                if signature.len() != ED25519_SIGNATURE_SIZE + ML_DSA_SIGNATURE_SIZE {
+                    return false;
+                }
+                let (classical, post_quantum) = signature.split_at(ED25519_SIGNATURE_SIZE);
+                let Ok(post_quantum) = <[u8; ML_DSA_SIGNATURE_SIZE]>::try_from(post_quantum) else {
+                    return false;
+                };
+                ed25519_verifies(ed25519, message, classical)
+                    && ml_dsa_65::verify(
+                        &MLDSA65VerificationKey::new(**ml_dsa),
+                        message,
+                        ML_DSA_CONTEXT,
+                        &MLDSA65Signature::new(post_quantum),
+                    )
+                    .is_ok()
+            }
+        }
+    }
 }
 
 /// A pinned public key that a note's signature is checked against.
@@ -154,15 +298,16 @@ fn typed(key: &[u8; KEY_SIZE]) -> [u8; KEY_SIZE + 1] {
 pub(crate) struct Verifier {
     name: String,
     id: u32,
-    key: [u8; KEY_SIZE],
+    key: PublicKey,
 }
 
 impl Verifier {
-    /// Reads a verifier key `<name>+<hex id>+base64(0x01 || public key)`, and checks that the
-    /// id is the key's.
+    /// Reads a verifier key `<name>+<hex id>+base64(typed key)`, and checks that the id is the
+    /// key's.
     pub(crate) fn parse(vkey: &str) -> Result<Self, Error> {
-        let (name, id, key) = split_key(vkey)?;
-        if key_id(name, &typed(&key)) != id {
+        let (name, id, typed) = split_key(vkey)?;
+        let key = PublicKey::read(&typed)?;
+        if key_id(name, &typed) != id {
             return Err(Error::MalformedKey("the key id is not this key's"));
         }
         Ok(Self {
@@ -183,9 +328,7 @@ impl Verifier {
     }
 
     fn verifies(&self, message: &[u8], signature: &[u8]) -> bool {
-        UnparsedPublicKey::new(&ED25519, &self.key)
-            .verify(message, signature)
-            .is_ok()
+        self.key.verifies(message, signature)
     }
 }
 
@@ -197,7 +340,7 @@ impl fmt::Display for Verifier {
             "{}+{:08x}+{}",
             self.name,
             self.id,
-            BASE64.encode(typed(&self.key))
+            BASE64.encode(self.key.typed())
         )
     }
 }
@@ -207,6 +350,9 @@ pub(crate) struct Signer {
     name: String,
     id: u32,
     pair: Ed25519KeyPair,
+    /// The ML-DSA-65 signing key of a hybrid key.
+    ml_dsa: Option<Box<MLDSA65SigningKey>>,
+    public: PublicKey,
 }
 
 impl fmt::Debug for Signer {
@@ -220,62 +366,126 @@ impl fmt::Debug for Signer {
 }
 
 impl Signer {
-    /// Reads a signer key `PRIVATE+KEY+<name>+<hex id>+base64(0x01 || seed)`, and checks
-    /// that the id is the id of the public key the seed gives.
+    /// Reads a signer key `PRIVATE+KEY+<name>+<hex id>+base64(type || seed)`, and checks that
+    /// the id is the id of the public key the seed gives.
     pub(crate) fn parse(skey: &str) -> Result<Self, Error> {
         let rest = skey.strip_prefix(SIGNER_PREFIX).ok_or(Error::MalformedKey(
             "a signer key starts with `PRIVATE+KEY+`",
         ))?;
-        let (name, id, seed) = split_key(rest)?;
-        let signer = Self::from_seed(name, &seed)?;
+        let (name, id, typed) = split_key(rest)?;
+        let signer = match Kind::split(&typed)? {
+            (Kind::Ed25519, seed) => {
+                Self::from_seeds(name, &array(seed, "an Ed25519 seed is 32 bytes")?, None)?
+            }
+            (Kind::Hybrid, seeds) => {
+                const WHY: &str = "an ed25519+mldsa65 seed is 64 bytes";
+                if seeds.len() != 2 * KEY_SIZE {
+                    return Err(Error::MalformedKey(WHY));
+                }
+                let (ed25519, ml_dsa) = seeds.split_at(KEY_SIZE);
+                Self::from_seeds(name, &array(ed25519, WHY)?, Some(array(ml_dsa, WHY)?))?
+            }
+        };
         if signer.id != id {
             return Err(Error::MalformedKey("the key id is not this key's"));
         }
         Ok(signer)
     }
 
-    /// A new key named `name`, and the signer key that [`Signer::parse`] reads it back from.
+    /// A new hybrid key named `name`, and the signer key that [`Signer::parse`] reads it back
+    /// from.
     pub(crate) fn generate(name: &str) -> Result<(Self, String), Error> {
+        Self::generate_kind(name, Kind::Hybrid)
+    }
+
+    /// A new Ed25519 key named `name`, and its signer key.
+    #[cfg(test)]
+    pub(crate) fn generate_ed25519(name: &str) -> Result<(Self, String), Error> {
+        Self::generate_kind(name, Kind::Ed25519)
+    }
+
+    fn generate_kind(name: &str, kind: Kind) -> Result<(Self, String), Error> {
         if !is_valid_name(name) {
             return Err(Error::MalformedKey(
                 "the name is empty or has a space or `+`",
             ));
         }
-        let mut seed = [0; KEY_SIZE];
-        SystemRandom::new()
-            .fill(&mut seed)
-            .map_err(|_| Error::Random)?;
-        let signer = Self::from_seed(name, &seed)?;
+        let mut seeds = [0; 2 * KEY_SIZE];
+        let seeds = match kind {
+            Kind::Ed25519 => &mut seeds[..KEY_SIZE],
+            Kind::Hybrid => &mut seeds[..],
+        };
+        SystemRandom::new().fill(seeds).map_err(|_| Error::Random)?;
+        let (ed25519, ml_dsa) = seeds.split_at(KEY_SIZE);
+        const WHY: &str = "a seed is 32 bytes";
+        let ml_dsa = match kind {
+            Kind::Ed25519 => None,
+            Kind::Hybrid => Some(array(ml_dsa, WHY)?),
+        };
+        let signer = Self::from_seeds(name, &array(ed25519, WHY)?, ml_dsa)?;
         let skey = format!(
             "{SIGNER_PREFIX}{name}+{:08x}+{}",
             signer.id,
-            BASE64.encode(typed(&seed))
+            BASE64.encode(kind.typed(seeds))
         );
         Ok((signer, skey))
     }
 
-    fn from_seed(name: &str, seed: &[u8; KEY_SIZE]) -> Result<Self, Error> {
-        let pair = Ed25519KeyPair::from_seed_unchecked(seed)
+    /// The key named `name` that the Ed25519 seed `ed25519` gives, and with an ML-DSA-65 seed,
+    /// the hybrid key both seeds give.
+    fn from_seeds(
+        name: &str,
+        ed25519: &[u8; KEY_SIZE],
+        ml_dsa: Option<[u8; KEY_SIZE]>,
+    ) -> Result<Self, Error> {
+        let pair = Ed25519KeyPair::from_seed_unchecked(ed25519)
             .map_err(|_| Error::MalformedKey("the seed is not an Ed25519 seed"))?;
-        let public = <[u8; KEY_SIZE]>::try_from(pair.public_key().as_ref())
-            .map_err(|_| Error::MalformedKey("an Ed25519 key is 32 bytes"))?;
-        let id = key_id(name, &typed(&public));
+        let ed25519 = array(pair.public_key().as_ref(), "an Ed25519 key is 32 bytes")?;
+        let (ml_dsa, public) = match ml_dsa {
+            None => (None, PublicKey::Ed25519(ed25519)),
+            Some(seed) => {
+                let keys = ml_dsa_65::generate_key_pair(seed);
+                let public = PublicKey::Hybrid {
+                    ed25519,
+                    ml_dsa: Box::new(*keys.verification_key.as_ref()),
+                };
+                (Some(Box::new(keys.signing_key)), public)
+            }
+        };
+        let id = key_id(name, &public.typed());
         Ok(Self {
             name: name.to_owned(),
             id,
             pair,
+            ml_dsa,
+            public,
         })
     }
 
     /// The verifier key that checks this key's signatures.
     pub(crate) fn verifier(&self) -> Verifier {
-        let mut key = [0; KEY_SIZE];
-        key.copy_from_slice(self.pair.public_key().as_ref());
         Verifier {
             name: self.name.clone(),
             id: self.id,
-            key,
+            key: self.public.clone(),
         }
+    }
+
+    /// The key id followed by this key's signature of `message`: the Ed25519 signature, and
+    /// for a hybrid key the ML-DSA-65 signature after it.
+    fn signature(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut out = self.id.to_be_bytes().to_vec();
+        out.extend_from_slice(self.pair.sign(message).as_ref());
+        if let Some(key) = &self.ml_dsa {
+            let mut randomness = [0; libcrux_ml_dsa::SIGNING_RANDOMNESS_SIZE];
+            SystemRandom::new()
+                .fill(&mut randomness)
+                .map_err(|_| Error::Random)?;
+            let signature = ml_dsa_65::sign(key, message, ML_DSA_CONTEXT, randomness)
+                .map_err(|_| Error::Signing)?;
+            out.extend_from_slice(signature.as_slice());
+        }
+        Ok(out)
     }
 }
 
@@ -288,8 +498,7 @@ pub(crate) fn sign(text: &str, signer: &Signer) -> Result<String, Error> {
     if !is_valid_text(text) {
         return Err(Error::MalformedNote("the text has a control character"));
     }
-    let mut signature = signer.id.to_be_bytes().to_vec();
-    signature.extend_from_slice(signer.pair.sign(text.as_bytes()).as_ref());
+    let signature = signer.signature(text.as_bytes())?;
     Ok(format!(
         "{text}\n{SIGNATURE_PREFIX}{} {}\n",
         signer.name,
@@ -616,6 +825,217 @@ mod tests {
         let opened = open(note.as_bytes(), &[signer.verifier()]).unwrap();
         assert_eq!(opened.text, "hi\n");
         assert!(Signer::generate("a b").is_err());
+    }
+
+    /// The decoded signature of a note with one signature line: the key id, then the signature.
+    fn signature_bytes(note: &str, text: &str) -> Vec<u8> {
+        let line = note[text.len() + 1..].strip_suffix('\n').unwrap();
+        BASE64.decode(line.rsplit_once(' ').unwrap().1).unwrap()
+    }
+
+    /// `text` signed with one signature line, `signature` under the key `name`.
+    fn with_signature(text: &str, name: &str, signature: &[u8]) -> String {
+        format!(
+            "{text}\n{SIGNATURE_PREFIX}{name} {}\n",
+            BASE64.encode(signature)
+        )
+    }
+
+    /// The decoded third part of `<name>+<hex id>+<base64>`. Base64 has `+` in it, so only
+    /// the first two separate.
+    fn typed_of(key: &str) -> Vec<u8> {
+        BASE64.decode(key.splitn(3, '+').nth(2).unwrap()).unwrap()
+    }
+
+    /// Where the ML-DSA-65 half starts in a hybrid signature with its key id.
+    const ML_DSA_AT: usize = 4 + ED25519_SIGNATURE_SIZE;
+
+    #[test]
+    fn a_hybrid_key_signs_and_opens_a_note() {
+        let (signer, _) = Signer::generate("example.com/log").unwrap();
+        let verifier = signer.verifier();
+        assert!(matches!(verifier.key, PublicKey::Hybrid { .. }));
+
+        // The verifier key is 0xff, `ed25519+mldsa65` and the two public keys.
+        let vkey = verifier.to_string();
+        let typed = typed_of(&vkey);
+        assert_eq!(typed[0], 0xff);
+        assert_eq!(&typed[1..16], b"ed25519+mldsa65");
+        assert_eq!(typed.len(), 16 + KEY_SIZE + ML_DSA_KEY_SIZE);
+        assert_eq!(key_id("example.com/log", &typed), verifier.id());
+        assert_eq!(Verifier::parse(&vkey).unwrap(), verifier);
+
+        let text = "example.com/log\n3\nAAAA\n";
+        let note = sign(text, &signer).unwrap();
+        let signature = signature_bytes(&note, text);
+        assert_eq!(signature.len(), ML_DSA_AT + ML_DSA_SIGNATURE_SIZE);
+        assert_eq!(signature[..4], verifier.id().to_be_bytes());
+
+        let opened = open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap();
+        assert_eq!(opened.text, text);
+        assert_eq!(opened.signed_by, std::slice::from_ref(&verifier));
+
+        // A changed text fails both halves, and so the note.
+        let changed = note.replacen('3', "4", 1);
+        assert_eq!(
+            open(changed.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+            Error::BadSignature {
+                name: "example.com/log".to_owned(),
+                id: verifier.id(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_hybrid_signature_with_a_forged_ed25519_half_is_refused() {
+        let (signer, _) = Signer::generate("example.com/log").unwrap();
+        let (other, _) = Signer::generate("example.com/log").unwrap();
+        let verifier = signer.verifier();
+        let text = "hi\n";
+        let signature = signature_bytes(&sign(text, &signer).unwrap(), text);
+        let bad = Error::BadSignature {
+            name: "example.com/log".to_owned(),
+            id: verifier.id(),
+        };
+
+        // One changed byte of the Ed25519 half. The ML-DSA-65 half is still correct.
+        let mut flipped = signature.clone();
+        flipped[4] ^= 1;
+        let note = with_signature(text, "example.com/log", &flipped);
+        assert_eq!(
+            open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+            bad
+        );
+
+        // Another key's correct Ed25519 signature of the same text.
+        let mut swapped = signature.clone();
+        let theirs = signature_bytes(&sign(text, &other).unwrap(), text);
+        swapped[4..ML_DSA_AT].copy_from_slice(&theirs[4..ML_DSA_AT]);
+        let note = with_signature(text, "example.com/log", &swapped);
+        assert_eq!(
+            open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+            bad
+        );
+
+        // The ML-DSA-65 half alone.
+        let mut alone = signature[..4].to_vec();
+        alone.extend_from_slice(&signature[ML_DSA_AT..]);
+        let note = with_signature(text, "example.com/log", &alone);
+        assert_eq!(
+            open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+            bad
+        );
+    }
+
+    #[test]
+    fn a_hybrid_signature_with_a_forged_ml_dsa_half_is_refused() {
+        let (signer, _) = Signer::generate("example.com/log").unwrap();
+        let (other, _) = Signer::generate("example.com/log").unwrap();
+        let verifier = signer.verifier();
+        let text = "hi\n";
+        let signature = signature_bytes(&sign(text, &signer).unwrap(), text);
+        let bad = Error::BadSignature {
+            name: "example.com/log".to_owned(),
+            id: verifier.id(),
+        };
+
+        // One changed byte of the ML-DSA-65 half, at its start and at its end. The Ed25519 half
+        // is still correct.
+        for at in [ML_DSA_AT, signature.len() - 1] {
+            let mut flipped = signature.clone();
+            flipped[at] ^= 1;
+            let note = with_signature(text, "example.com/log", &flipped);
+            assert_eq!(
+                open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+                bad,
+                "byte {at}"
+            );
+        }
+
+        // Another key's correct ML-DSA-65 signature of the same text.
+        let mut swapped = signature.clone();
+        let theirs = signature_bytes(&sign(text, &other).unwrap(), text);
+        swapped[ML_DSA_AT..].copy_from_slice(&theirs[ML_DSA_AT..]);
+        let note = with_signature(text, "example.com/log", &swapped);
+        assert_eq!(
+            open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+            bad
+        );
+
+        // The Ed25519 half alone, which an Ed25519 key with the same seed would accept.
+        let note = with_signature(text, "example.com/log", &signature[..ML_DSA_AT]);
+        assert_eq!(
+            open(note.as_bytes(), std::slice::from_ref(&verifier)).unwrap_err(),
+            bad
+        );
+    }
+
+    #[test]
+    fn an_ed25519_key_still_opens_its_notes() {
+        // Go's vectors are Ed25519 keys.
+        let vector = peter();
+        let key = verifier(&vector);
+        assert!(matches!(key.key, PublicKey::Ed25519(_)));
+        assert!(open(vector.note.as_bytes(), std::slice::from_ref(&key)).is_ok());
+
+        // A new Ed25519 key signs with the Ed25519 signature alone.
+        let (signer, skey) = Signer::generate_ed25519("example.com/log").unwrap();
+        let typed = typed_of(skey.strip_prefix(SIGNER_PREFIX).unwrap());
+        assert_eq!(typed[0], ALG_ED25519);
+        assert_eq!(typed.len(), 1 + KEY_SIZE);
+        let text = "hi\n";
+        let note = sign(text, &signer).unwrap();
+        assert_eq!(
+            signature_bytes(&note, text).len(),
+            4 + ED25519_SIGNATURE_SIZE
+        );
+
+        // A note signed by an Ed25519 key and by a hybrid key opens under both.
+        let (hybrid, _) = Signer::generate("example.com/other").unwrap();
+        let both = format!("{note}{}", &sign(text, &hybrid).unwrap()[text.len() + 1..]);
+        let pinned = [signer.verifier(), hybrid.verifier()];
+        let opened = open(both.as_bytes(), &pinned).unwrap();
+        assert_eq!(opened.signed_by, pinned);
+    }
+
+    #[test]
+    fn a_hybrid_signer_key_reads_back_from_its_file() {
+        let (signer, skey) = Signer::generate("example.com/log").unwrap();
+
+        // The key file is the signer key and a newline, and `nvs registry` trims it.
+        let file = format!("{skey}\n");
+        let read = Signer::parse(file.trim()).unwrap();
+        assert_eq!(read.verifier(), signer.verifier());
+        assert_eq!(read.id, signer.id);
+
+        // The signer key is 0xff, `ed25519+mldsa65` and the two 32-byte seeds.
+        let rest = skey.strip_prefix(SIGNER_PREFIX).unwrap();
+        assert!(rest.starts_with(&format!("example.com/log+{:08x}+", signer.id)));
+        let typed = typed_of(rest);
+        assert_eq!(typed[0], 0xff);
+        assert_eq!(&typed[1..16], b"ed25519+mldsa65");
+        assert_eq!(typed.len(), 16 + 2 * KEY_SIZE);
+
+        // The key read back signs notes the first one's verifier opens.
+        let note = sign("hi\n", &read).unwrap();
+        assert!(open(note.as_bytes(), &[signer.verifier()]).is_ok());
+
+        // A seed of the wrong length, and a changed id, are refused.
+        let short = format!(
+            "{SIGNER_PREFIX}example.com/log+{:08x}+{}",
+            signer.id,
+            BASE64.encode(&typed[..typed.len() - 1])
+        );
+        assert!(Signer::parse(&short).is_err());
+        let wrong_id = format!(
+            "{SIGNER_PREFIX}example.com/log+{:08x}+{}",
+            signer.id ^ 1,
+            BASE64.encode(&typed)
+        );
+        assert_eq!(
+            Signer::parse(&wrong_id).unwrap_err(),
+            Error::MalformedKey("the key id is not this key's")
+        );
     }
 
     #[test]
