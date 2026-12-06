@@ -581,8 +581,7 @@ Stages 1 to 9 are done. In stage 10, this goal is **the chain's full gate**, and
 **green** over after-response-output, class-values, contains-index, ignore-case and this goal.
 That took four runs. What was fixed, all in one commit:
 
-- The rendered `docs/rules/core-classes.md`, and rustfmt over `mail/` and `queue.rs`.
-- Tests left behind by earlier goals. The `Str::replace`/`replaceAll` rows in `in_place.rs` and
+- Tests left behind by earlier goals, and the rendered `docs/rules/core-classes.md`. The `Str::replace`/`replaceAll` rows in `in_place.rs` and
   `allocation_policy.rs` now pass `ignoreCaseByLetter`. In `router.rs`, the fake's `shape` names a
   class value: since class-values, a static handler's receiver is the class. `contains-index`'s
   constant arrays needed new nvs-ir fixtures and snapshots, `install_in` in
@@ -594,14 +593,13 @@ That took four runs. What was fixed, all in one commit:
   the count in `test.rs` is now 16. Four new `.nvst` cases bring every member to three cases. The
   fmt corpus was reformatted, and three `.lspt` expectations were updated.
 - `Core\Queue::State` is now `Core\Queue\State` (see Standing decisions, stage 10): 35 programs
-  and every text changed, with a breaking `changes.json` entry. Every text is restamped, and
-  `site --check stale review changes` was green before the close.
+  and every text changed, with a breaking `changes.json` entry. Every text is restamped.
 
 **The store script is still unrun here** (no Redis). The first CI run is the first real run of the
 Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
 
-**The store script is still unrun here** (no Redis). The first CI run is the first real run of the
-Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
+**The store script is still unrun here** (no Redis): if a `mail_limits_shared` case is red on CI,
+the Lua script is the suspect.
 
 ### Next
 
