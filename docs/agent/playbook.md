@@ -27,6 +27,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **`bun nv suite` takes only a tree directly under `tests/`, so a goal check never names a
+  subfolder.** In `ignore-case`'s stage 5, the `forms` check ran `nv suite tests/conformance/forms/`
+  and failed before any case ran, and `--case` with a folder ran the whole tree. Name the tree, and
+  narrow it with `--case <file>` per case. See `tools/nv/cmd/suite.ts`, `TREE`.
 - **A card edit in a file that holds Rust tests moves the behaviour hash of every feature those
   tests credit.** In `after-response-output`'s stage 3, a reworded `Core\Test::logs` card in
   `crates/nvs-stdlib/src/test/records.rs` made `site --check changes` name eight `Core\Test\SentMail`
