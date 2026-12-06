@@ -322,6 +322,26 @@ impl Ctx {
         self.unit_statics = Some(defaults);
     }
 
+    /// Arms this context with this core's constant arrays of the unit whose
+    /// recipes are `recipes` ([`crate::ConstantArrays`]). The core builds them
+    /// where it has not yet, which a server core has already done when it took
+    /// the version. **What it spends:** one search of the core's short table and
+    /// one reference count per arming.
+    pub fn install_constant_arrays(&mut self, recipes: &std::sync::Arc<[FieldDefault]>) {
+        self.constant_arrays = if recipes.is_empty() {
+            None
+        } else {
+            Some(crate::ConstantArrays::on_this_core(recipes))
+        };
+    }
+
+    /// The constant arrays this context was armed with, whose recipes a child
+    /// running the same code is armed with on its own core.
+    #[must_use]
+    pub fn constant_arrays(&self) -> Option<&std::rc::Rc<crate::ConstantArrays>> {
+        self.constant_arrays.as_ref()
+    }
+
     /// Arms this context with a program version's call table: the address of
     /// each function, class descriptor and base number its code reaches
     /// through the table, by slot. Code placed per source file under

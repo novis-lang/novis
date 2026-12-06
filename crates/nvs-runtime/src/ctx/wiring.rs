@@ -409,6 +409,7 @@ impl Ctx {
             helper_calls: 0,
             statics_store: Vec::new().into_boxed_slice(),
             unit_statics: None,
+            constant_arrays: None,
             unit_calls: None,
             isolate_argument: Value::null(),
             assertions: Vec::new(),

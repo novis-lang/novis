@@ -1647,6 +1647,10 @@ pub struct Ctx {
     /// nobody armed through [`Ctx::install_statics`], which is every hand-built
     /// fixture. `crate::script`'s module doc owns why this is the whole handle.
     unit_statics: Option<std::sync::Arc<[Option<FieldDefault>]>>,
+    /// This core's constant arrays of the unit this context runs, which
+    /// [`crate::nvs_array_constant`] reads by slot. `None` for a context never
+    /// armed through [`Ctx::install_constant_arrays`].
+    constant_arrays: Option<std::rc::Rc<crate::ConstantArrays>>,
     /// The call table [`Self::calls`] points into, shared with the unit that
     /// built it, and carried to every child that runs this unit's code beside
     /// [`Self::unit_statics`]. `None` for a unit placed as one mapping.

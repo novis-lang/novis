@@ -156,6 +156,19 @@ pub(crate) fn find(table: &Table, search: &Cell<Search>, needle: Value) -> Optio
     }
 }
 
+/// The search state of `table` with its index already built: a constant
+/// array's, which [`super::constants`] builds once per core when the program
+/// loads, so its first search is one lookup. No request's ceiling is asked,
+/// because no request owns the array. An array this module would not index
+/// starts unsearched.
+pub(crate) fn indexed_now(table: &Table) -> Search {
+    if indexable(table) {
+        Search::Indexed(Box::new(ValueIndex::fill(table)))
+    } else {
+        Search::Never
+    }
+}
+
 /// `search` after an append that put its value at `table`'s last slot. The
 /// search state is kept, and an index takes the new value. An append that
 /// makes the array unindexable, or whose index growth the request cannot
@@ -199,6 +212,12 @@ impl ValueIndex {
         if !has_room(map_cost(len).saturating_add(size_of::<Self>())) {
             return None;
         }
+        Some(Self::fill(table))
+    }
+
+    /// The index of `table`'s values, built without asking any ceiling.
+    fn fill(table: &Table) -> Self {
+        let len = table.len();
         let mut index = Self {
             first: HashMap::with_capacity_and_hasher(len, BuildHasherDefault::default()),
             collided: Vec::new(),
@@ -208,7 +227,7 @@ impl ValueIndex {
             index.enter(table, slot);
             from = slot.saturating_add(1);
         }
-        Some(index)
+        index
     }
 
     /// Whether one more entry fits the request's ceiling, counting the growth

@@ -259,7 +259,10 @@ use std::ptr::NonNull;
 use crate::string::{KeyRef, NvsStr, StrHeader};
 use crate::value::{Tag, Value};
 
+mod constants;
 mod value_index;
+
+pub use constants::{ConstantArrays, nvs_array_constant};
 
 /// One key/value pair, owning one reference to each.
 pub(crate) struct Entry {
@@ -2075,6 +2078,15 @@ impl NvsArray {
         value_index::find(&header.table.borrow(), &header.search, needle)
     }
 
+    /// Builds this array's value index now. A constant array's
+    /// ([`constants`]), so its first search is one lookup. An array that
+    /// would never be indexed is left unsearched.
+    fn index_now(&self) {
+        let header = self.header();
+        let search = value_index::indexed_now(&header.table.borrow());
+        header.search.set(search);
+    }
+
     /// Whether a second search built this array's value index, and no write
     /// but an append has come since.
     #[cfg(test)]
@@ -2083,6 +2095,12 @@ impl NvsArray {
         let indexed = matches!(search, value_index::Search::Indexed(_));
         self.header().search.set(search);
         indexed
+    }
+
+    /// Whether the two handles share one allocation.
+    #[cfg(test)]
+    fn same(&self, other: &Self) -> bool {
+        self.ptr == other.ptr
     }
 
     /// Whether the running request can afford one write here — the copy this
