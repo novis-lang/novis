@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "Core\\Str::equals ignores case by folding, and the compiler names the clearer form"
-summary: "Reached when Core\\Str::equals exists, ignoreCase folds and ignoreCaseByLetter lowercases on every Core\\Str member that had caseInsensitive, lower(a) == lower(b) and its upper and fold forms compile without copies, every silent cheaper form with a clearer written form raises an info with its fix, a case-mapped side compared with a literal it can never equal warns, and the members have their cards, proofs and pages."
+summary: "Reached when Core\\Str::equals exists, ignoreCase folds and ignoreCaseByLetter lowercases on every Core\\Str member that had caseInsensitive, lower(a) == lower(b), its fold form and a mapped call against a literal compile without copies, every silent cheaper form with a clearer written form raises an info with its fix, a case-mapped side compared with a literal it can never equal warns, and the members have their cards, proofs and pages."
 context: [crates/nvs-stdlib/src/str.rs, crates/nvs-ir/src/forms.rs, docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md, crates/nvs-diagnostics/src/diagnostic.rs]
 stages:
   - id: 1
@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-diagnostics/src/record.rs, crates/nvs-diagnostics/src/render.rs, crates/nvs-lsp/src/diagnostics.rs, crates/nvs-diagnostics/src/code/warnings.rs, crates/nvs-ir/src/lower/tests.rs]
   - id: 5
     title: "a case-mapped comparison compiles without copies, and one that can never be true warns"
-    status: open
+    status: done
     context: [crates/nvs-diagnostics/src/code/warnings.rs, tests/conformance/forms/calls/, crates/nvs-ir/src/lower/tests.rs]
   - id: 6
     title: the feature proofs, the help and the website
@@ -41,7 +41,7 @@ checks:
   - id: forms
     stage: 5
     name: "every cheaper-form row, the case rows among them, has its cases, its info where it owes one, and they pass"
-    run: [bun, nv, suite, tests/conformance/forms/]
+    run: [bun, nv, suite, tests/conformance/, --no-cheaper-forms-too]
     timeout: 1800
   - id: proofs
     stage: 6
@@ -134,7 +134,9 @@ The session's calls, each with its fallback:
 
   Each row is built only if it measures 2x or better, as the cheaper-form rule requires. The `fold`,
   `upper` and literal rows are measured in stage 5 and dropped, with their figures in the Declined
-  list, if they fall short.
+  list, if they fall short. Stage 5 measured them: `fold` and the literal row are built. `upper` and
+  `equals` with no option fell short and are declined. `lower` measured 1.27x and is built anyway,
+  because the user's call above requires it; the rule says so beside its figure. Fallback: none.
 - **A case-mapped side compared with a literal it can never equal warns.** `lower($x) == "Admin"` is
   never `true`. It is `W1040`, raised from the written tree, with no fix: the intended literal is not
   known. The same holds for `upper` with a literal that is not upper case, and `fold` with one that is
@@ -241,12 +243,18 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### 5. a case-mapped comparison compiles without copies, and one that can never be true warns
 
-- [ ] The five rows of the standing decisions in `ROWS` at `crates/nvs-ir/src/forms.rs:216`, each
+- [x] The five rows of the standing decisions in `ROWS` at `crates/nvs-ir/src/forms.rs:216`, each
   measured first against its written form on the release `nvs`, by counting the copies it saves and
   timing both. A row under 2x is not built, and its figure goes to the rule's Declined list.
-- [ ] Their cases under `tests/conformance/forms/calls/`: each row where it holds, a `secret` operand
+  - [x] Measured on the release binary: `fold` 2.6x, literal 2.7x, `lower` 1.27x (built by the user's
+    decision), `upper` about 1.3x and `equals` without an option 1.28x (both declined).
+  - [x] `lower-compared`, `fold-compared` and `literal-compared` in `ROWS`, lowered by
+    `lower_case_compared` in `crates/nvs-ir/src/lower/expr.rs`.
+- [x] Their cases under `tests/conformance/forms/calls/`: each row where it holds, a `secret` operand
   where it does not, `ß` against `SS` for each mapping, and a word-final `Σ` for `lower`.
-- [ ] `W1040` after `W1039` at `crates/nvs-diagnostics/src/code/warnings.rs:418`, raised from the
+  - [x] `lower` and `fold` take no `secret`, so a `secret` operand cannot reach a row and has no
+    case. The site still keeps the written form where the checker recorded a secret comparison.
+- [x] `W1040` after `W1039` at `crates/nvs-diagnostics/src/code/warnings.rs:418`, raised from the
   written tree for `lower`, `upper` and `fold` compared with a literal that their mapping changes, with
   a case for each and one for a literal that already matches.
 
@@ -272,38 +280,35 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### State
 
-Stages 1 to 4 are done. `Core\Str::equals` is `nvs_core_str_equals` in
+Stages 1 to 5 are done. `Core\Str::equals` is `nvs_core_str_equals` in
 `crates/nvs-stdlib/src/str.rs`, and both options `true` is `E1025`
-(`crates/nvs-types/src/case_options.rs`). Every program in the tree writes the new options
-(`4feabf1dc0`), and the `str-case` check is green.
+(`crates/nvs-types/src/case_options.rs`). Every program in the tree writes the new options, and
+`I1001` is raised for every applied form that owes one (`7c6d84076c`, `0fd388f63d`).
 
-Stage 4 is done, in two commits. `7c6d84076c` adds `Severity::Info` (between `Help` and `Warning`,
-codec tag 5 in `crates/nvs-types/src/record.rs`), `Diagnostic::info`, and the `I1xxx` area
-`crates/nvs-diagnostics/src/code/infos.rs` with `I1001` and its card. `0fd388f63d` raises `I1001`
-for every applied form that owes one: see the standing decision *How an applied form becomes an
-info*. `every_form_row_has_its_cases` and the new
-`an_applied_form_is_an_info_whose_fix_is_the_clearer_form` pass, and so do the three form tests
-that now set the infos aside. That check found `filter-contains`' stale `b-assigned` condition,
-which is gone (standing decisions). clippy is green.
+Stage 5 is `84531630ea`. Rows `lower-compared`, `fold-compared` and `literal-compared` in
+`crates/nvs-ir/src/forms.rs` are matched by `case_mapped_compared` and lowered by
+`lower_case_compared` (`crates/nvs-ir/src/lower/expr.rs`) as one `nvs_core_str_equals` call
+with the option that names the mapping. `W1040` is raised by `check_mapped_literal` in
+`crates/nvs-types/src/case_options.rs`, which reads `nvs_stdlib::str::case_mapped_text`. The
+rule's table and Declined list carry the figures. `every_form_row_has_its_cases`, the new
+`crates/nvs-types/tests/mapped_literal.rs` and the four new cases (both ways) pass, and clippy is
+green.
 
 The nightly sweep run 47514315830 (sha `9967a08c26`) was named again. Its six reds were fixed on
-HEAD before this session: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`,
+HEAD before stage 4: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`,
 `ac287f70b1`) and the PDF hostile bound (`8df7841423`).
 
 ### Next
 
-Stage 5. Its rows go into `ROWS` at `crates/nvs-ir/src/forms.rs:216`, each with its `info` column.
-Each site pushes `forms::Recorded::info(span, row, text)` onto `self.form_infos`, as
-`lower_null_tested_match` does (`crates/nvs-ir/src/lower/expr.rs`). A `==` between two calls is
-lowered in `crates/nvs-ir/src/lower/operator.rs`. `W1040` goes after `W1039` at
-`crates/nvs-diagnostics/src/code/warnings.rs:418`. Stage 6 must run `bun nv render --website` on a
-fresh binary: `website/src/data/core.json` and `website/public/llms-full.txt` still print
-`caseInsensitive` for `Core\Str`. `site --check changes` will name the six members, `equals` and
-the new info. The `I1001` card is user text, so reread it there.
+Stage 6. Run `bun nv render --website` on a fresh binary (`bun nv relink --build`):
+`website/src/data/core.json` and `website/public/llms-full.txt` still print `caseInsensitive` for
+`Core\Str`. `site --check changes` will name the six members, `equals`, `I1001` and `W1040`.
+The `I1001` and `W1040` cards are user text, so reread them there. The `forms` check now runs
+`bun nv suite tests/conformance/ --no-cheaper-forms-too`, because `nv suite` takes only a tree
+directly under `tests/`.
 
-Tests that may go red at the gate: none expected. The `.lspt` diagnostics cases were searched for
-code that now raises an info, and none publishes one. A `.lspt` or `nvs check` snapshot that shows
-an unread `foreach` key would now also show an `info[I1001]`.
+Tests that may go red at the gate: none expected. A `.lspt` or `nvs check` snapshot that compares
+`lower(..)` with a capitalised literal would now show `warning[W1040]`.
 
 ### Backlog
 
