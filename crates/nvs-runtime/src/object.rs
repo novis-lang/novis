@@ -9036,7 +9036,6 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "stamped with")]
     #[cfg(debug_assertions)]
     fn dismantling_through_a_foreign_context_panics_in_debug() {
         // The stamp from the other side: an object linked on one context's
@@ -9051,6 +9050,11 @@ mod tests {
         // Two lists and no context, so that the unwind out of the panic below
         // meets nothing that would assert a second time — a panic during a
         // panic aborts, and the abort would say none of this.
+        //
+        // The panic leaves `object` at a count of zero, still linked and not
+        // freed, so the test catches it, puts the stamp back, gives the object
+        // its reference again and releases it. LeakSanitizer reports the
+        // allocation otherwise.
         let (table, animal, _dog, _greets) = hierarchy();
         let owner = LiveList::default();
         let elsewhere = LiveList::default();
@@ -9074,7 +9078,25 @@ mod tests {
                 .owner
                 .set(std::ptr::from_ref(&elsewhere));
         }
-        drop(object);
+        let ptr = object.ptr.as_ptr();
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(object)))
+            .expect_err("dismantling an object stamped with another list panics");
+        let message = caught
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| caught.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        assert!(message.contains("stamped with"), "{message}");
+        #[expect(
+            unsafe_code,
+            reason = "the panic left the allocation linked and unfreed at a count \
+                      of zero, and this is the one reference to it"
+        )]
+        unsafe {
+            (*ptr).owner.set(std::ptr::from_ref(&owner));
+            bump(ptr);
+            release_graph(ptr);
+        }
         drop(behind);
     }
 

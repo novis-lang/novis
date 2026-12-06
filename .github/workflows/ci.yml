@@ -1829,6 +1829,19 @@ jobs:
       # address, which ASAN then registers twice. Rust has no ODR, so SQLite is the only C here.
       # A test that starts itself as a child clears its environment, so `nvs-runtime/sanitizer`
       # passes `ASAN_OPTIONS` on to that child (`capability::exec`).
+      # `tools/asan/lsan.supp` matches a leak by a frame's function name, so a report has to be
+      # symbolized. With no `llvm-symbolizer` found, every frame is an offset, no entry matches,
+      # and the report names no function to fix. The runner's versioned copy is used when there
+      # is no unversioned one, and the `llvm` package is installed when there is neither.
+      - name: Find llvm-symbolizer
+        run: |
+          sym=$(command -v llvm-symbolizer || ls /usr/bin/llvm-symbolizer-* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$sym" ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q llvm
+            sym=$(command -v llvm-symbolizer)
+          fi
+          "$sym" --version
+          echo "ASAN_SYMBOLIZER_PATH=$sym" >> "$GITHUB_ENV"
       - name: ASAN test (runtime and library)
         env:
           RUSTFLAGS: -Zsanitizer=address
