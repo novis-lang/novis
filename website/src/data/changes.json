@@ -3,6 +3,34 @@
     {
       "kind": "changed",
       "breaking": false,
+      "highlight": true,
+      "features": [
+        "directive:tls.client",
+        "directive:debug.remote"
+      ],
+      "text": "Every TLS connection that Novis opens or accepts offers the post-quantum key exchange `X25519MLKEM768` first. It combines ML-KEM-768 and X25519, so the connection stays secret while one of the two is secure. A server that does not support it uses X25519, with no extra round trip."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "highlight": true,
+      "features": [
+        "Core\\FileTransfer::open"
+      ],
+      "text": "An `sftp` connection offers the post-quantum key exchange `mlkem768x25519-sha256` first. OpenSSH 10 uses it by default. A server that does not support it uses `curve25519-sha256`."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "highlight": true,
+      "features": [
+        "tools:packages/the-transparency-log"
+      ],
+      "text": "`nvs registry key` makes a key that signs with Ed25519 and ML-DSA-65 together. A note signed with this key is valid only when both signatures are correct. A registry key that has only Ed25519 still works."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
       "features": [
         "tools:editor/nvs-lsp"
       ],

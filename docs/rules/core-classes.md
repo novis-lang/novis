@@ -5332,6 +5332,12 @@ side's output is what proves interoperability.
   would bring RSA encryption's whole padding surface in for one feature.
 - **JWK export of a private key, an additional-data parameter, and streaming encryption.** None is on the
   surface; JWE uses additional data internally, where the protocol fixes what it is.
+- **ML-KEM and ML-DSA, while no peer of a program uses them.** The symmetric half of the roster is
+  already safe against a quantum computer. The ECDH and signature members exist for a browser, an
+  identity provider or WebAuthn, and none of them speaks ML-KEM or ML-DSA yet, so a new member would have
+  nothing to talk to. Novis's own transports are hybrid already
+  ([`security/every-key-exchange-is-hybrid-post-quantum-first`](security.md#security-every-key-exchange-is-hybrid-post-quantum-first)). The roster reopens for them when
+  WebCrypto ships ML-KEM or ML-DSA, or when an identity provider issues RFC 9964 ML-DSA tokens.
 
 <sub>See also [`core-api/tier-roster`](core-api.md#core-api-tier-roster), [`security/algorithm-comes-from-the-key`](security.md#security-algorithm-comes-from-the-key), [`security/jwe-compact-subset`](security.md#security-jwe-compact-subset), [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal).</sub>
 
