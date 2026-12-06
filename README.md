@@ -130,8 +130,7 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Mail that is retried later.** *Working on it now.* When a mail server says to try again later, `Core\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.
-2. **A language server that restarts itself.** `nvs lsp` runs its analysis in a second process. When that process crashes, uses too much memory or stays idle for a long time, `nvs lsp` starts a new one. Your editor keeps the same connection and does not see a restart.
+1. **A language server that restarts itself.** *Working on it now.* `nvs lsp` runs its analysis in a second process. When that process crashes, uses too much memory or stays idle for a long time, `nvs lsp` starts a new one. Your editor keeps the same connection and does not see a restart.
 <!-- roadmap:end -->
 
 ## Contributing
