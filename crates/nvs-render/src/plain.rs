@@ -219,6 +219,7 @@ fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
         Node::EnumCase { enum_name, case } => {
             colour.paint(out, ink::NAMED, &format!("{enum_name}::{case}"));
         }
+        Node::Class { name } => colour.paint(out, ink::NAMED, &format!("class({name})")),
         Node::Callable { parameters } => {
             let plural = if *parameters == 1 { "" } else { "s" };
             colour.paint(

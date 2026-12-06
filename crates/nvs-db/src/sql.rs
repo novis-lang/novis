@@ -940,8 +940,18 @@ fn positional_mismatch(placeholders: usize, arguments: usize) -> io::Error {
 ///
 /// Every driver's `encode` binds the same eight types, so the four of them
 /// share this sentence. The value's type is all it names: the value itself
-/// never reaches an error, for the reason [`crate::tds::encode`] gives.
+/// never reaches an error, for the reason [`crate::tds::encode`] gives. A class
+/// value gets a sentence of its own that names `as string`, because its address
+/// is valid only inside the compiled unit (`rule:types/class-reference`).
 pub(crate) fn unbindable(value: nvs_runtime::Value) -> io::Error {
+    // A class value is the address of its class, which means nothing outside
+    // the compiled unit, so the error names the conversion that does travel.
+    if value.tag() == Some(nvs_runtime::Tag::Class) {
+        return io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a parameter cannot be a class. Convert it with `as string`",
+        );
+    }
     let named = value.tag().map_or_else(
         || "of an unknown type".to_owned(),
         |tag| format!("of type `{}`", tag.describe()),

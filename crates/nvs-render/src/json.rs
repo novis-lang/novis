@@ -261,6 +261,8 @@ impl Serialize for AsNode<'_> {
             Node::EnumCase { enum_name, case } => {
                 tagged(ser, "$enum", &format!("{enum_name}::{case}"))
             }
+            // `$class` alone is an object's key, so a class value has a key of its own.
+            Node::Class { name } => tagged(ser, "$classValue", name),
             Node::Callable { parameters } => {
                 let mut map = ser.serialize_map(Some(1))?;
                 map.serialize_entry("$callable", &Parameters(*parameters))?;
@@ -468,6 +470,12 @@ mod tests {
                     case: "Info".to_owned(),
                 },
                 r#"{"$enum":"Level::Info"}"#,
+            ),
+            (
+                Node::Class {
+                    name: "Circle".to_owned(),
+                },
+                r#"{"$classValue":"Circle"}"#,
             ),
         ] {
             let mut record = Record::at(Level::Debug);

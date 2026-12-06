@@ -8011,6 +8011,10 @@ pub(crate) fn describe_written(value: Value) -> String {
         if value.tag() == Some(Tag::Null) {
             return "`null`".to_owned();
         }
+        // A class value is described by the class it names.
+        if let Some(name) = value.named_class() {
+            return format!("a `class<{name}>` value");
+        }
         let tag = value.tag().map_or("malformed value", Tag::describe);
         if tag.starts_with("an ") {
             tag.to_owned()
@@ -8085,6 +8089,11 @@ fn covariant_rejected(desc: &ClassDesc, index: usize, name: &str, value: Value) 
 pub(crate) fn describe_argument(value: Value) -> String {
     with_class(value, describe_object).unwrap_or_else(|| match value.tag() {
         Some(Tag::Null) => "`null`".to_owned(),
+        // A class value is described by the class it names.
+        Some(Tag::Class) => format!(
+            "a value of type `class<{}>`",
+            value.named_class().unwrap_or_default()
+        ),
         Some(tag) => format!("a value of type `{}`", tag.describe()),
         None => "a malformed value".to_owned(),
     })

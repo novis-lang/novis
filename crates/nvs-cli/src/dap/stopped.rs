@@ -419,6 +419,7 @@ fn type_name(node: &Node) -> Option<String> {
         Node::Sequence(_) | Node::Map(_) => "array",
         Node::Object { class, .. } => return Some(class.clone()),
         Node::EnumCase { enum_name, .. } => return Some(enum_name.clone()),
+        Node::Class { name } => return Some(format!("class<{name}>")),
         _ => return None,
     };
     Some(name.to_owned())

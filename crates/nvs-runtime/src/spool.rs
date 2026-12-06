@@ -1443,6 +1443,7 @@ pub fn withheld_tree(nodes: &[nvs_render::Node]) -> serde_json::Value {
                 Node::Map(entries) => ("array".into(), Some(entries.len())),
                 Node::Object { class, .. } => (class.clone(), None),
                 Node::EnumCase { enum_name, .. } => (enum_name.clone(), None),
+                Node::Class { name } => (format!("class<{name}>"), None),
                 Node::Callable { .. } => ("callable".into(), None),
                 Node::Redacted => ("secret".into(), None),
                 Node::Elided(_) | Node::Cycle { .. } | Node::Span { .. } | Node::Frame { .. } => {

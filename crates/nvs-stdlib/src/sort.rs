@@ -216,6 +216,9 @@ fn row_of(values: &[Value]) -> Option<Row> {
             Tag::Str => Row::Str,
             Tag::Bool => Row::Bool,
             Tag::Null => Row::Null,
+            // A class value has no row. The merge sort calls `compare_values`,
+            // which throws the error for it.
+            Tag::Class => return None,
             // `decimal` and `bytes` included: the merge sort is the path that
             // knows what `compare_values` answers for them, and for a mixed
             // numeric subject.

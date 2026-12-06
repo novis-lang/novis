@@ -114,6 +114,19 @@ The session's calls, each with its fallback:
   property today, the session records a gap under `data/gaps/` and goes on.
 - **The rule is written once**, as a paragraph *At run time* in `rule:types/class-reference`, and the
   module docs that state the old encoding are rewritten to point at it.
+- **A diagnostic record has a node of its own for a class value, `Node::Class { name }`**
+  (`crates/nvs-render/src/lib.rs`). It renders `class(Circle)` in plain text and HTML, and
+  `{"$classValue":"Circle"}` in JSON, because `$class` alone is an object's key. The debugger and the
+  spool name its type `class<Circle>`. A text node was declined: `Core\Debug::render` printed
+  `string(6) "Circle"`, which shows a class as a string. Fallback: a text node again.
+- **A value that crosses into an extension throws an `ExtensionError`, not a `LogicError`,** because
+  every other refusal in `crossed()` (`crates/nvs-cli/src/extensions.rs`) throws that class. The
+  message says to convert with `as string`. Fallback: a `LogicError` through a second return shape.
+- **The byte carrier refuses a class value in one place, the shared graph walk** (`graph.rs`, `Door::Bytes`).
+  That covers `Core\Cache`, the session and `Core\Serialize::encode`. The live copy still moves the word.
+  `Core\Queue` checks its arguments before the JSON encoder runs. A database parameter is refused in
+  `nvs_db::sql::unbindable`, which all four drivers reach. A signed payload (`signature.rs`) throws too,
+  because reading it back gives exact types.
 
 ## Stages
 
@@ -152,16 +165,19 @@ session writes stage 2 itself; the files of this stage are one group.
 **Split:** the list from stage 2 is cut by file into disjoint batches for writing subagents on the
 session's model. None of them builds; the session builds once they all end.
 
-- [ ] `Core\Json::encode` writes the name (`crates/nvs-stdlib/src/json.rs:1837`, and the type name at
+- [x] `Core\Json::encode` writes the name (`crates/nvs-stdlib/src/json.rs:1837`, and the type name at
   `json.rs:6760`).
-- [ ] `Core\Test`'s value printing writes the name (`crates/nvs-stdlib/src/test.rs:4835`), and
+- [x] `Core\Test`'s value printing writes the name (`crates/nvs-stdlib/src/test.rs:4835`), and
   `assertSame` reaches identity (`test.rs:4008`).
-- [ ] The debug viewer and `crates/nvs-runtime/src/descriptions.rs:158` show the name.
-- [ ] `Core\Cache`, the session (`crates/nvs-stdlib/src/session.rs:2020`), `Core\Queue` and every database
+- [x] The debug viewer and `crates/nvs-runtime/src/descriptions.rs:158` show the name.
+- [x] `Core\Cache`, the session (`crates/nvs-stdlib/src/session.rs:2020`), `Core\Queue` and every database
   driver's parameter binding throw a `LogicError` that says to convert with `as string`.
-- [ ] Every other site on the list has its row, or a one-line reason in the commit body why `Tag::Null`'s
+- [x] Every other site on the list has its row, or a one-line reason in the commit body why `Tag::Null`'s
   arm is right for it.
-- [ ] The conformance case the check `class-leaves` names.
+- [x] The conformance case the check `class-leaves` names.
+- [ ] A `class<T>` slot checks the class, not only the tag: `SlotCheck` gets a class-reference row that
+  tests the descriptor against `T` (`crates/nvs-runtime/src/object.rs`, `SlotCheck::admits`), with a
+  conformance case where an erased write of a `class<Rock>` into a `class<Shape>` property throws.
 
 ### 4. the feature proofs, the help and the website
 
@@ -179,36 +195,27 @@ session's model. None of them builds; the session builds once they all end.
 
 ### State
 
-Stages 1 and 2 are done (`335a0e3867`, `a75457010e`). `Tag::Class = 13` exists, codegen stores it
-through `Emitter::class_tag_word` (`crates/nvs-codegen/src/emit.rs`, `store_value`, `InstKind::Tag`,
-`emit_lend_poison`), and both stage 2 checks are green (`compares-by-class`, `class-tag`). Every
-`tests/conformance/` case passes on the debug binary (4321 passed before the source-carrier fix, and
-the 18 reds it named are green after it). `cargo clippy --all-targets -- -D warnings` is clean.
+Stages 1 and 2 are done (`335a0e3867`, `a75457010e`). Stage 3's list is done in one commit: every
+tag reader on it has a class row or a reason in the commit body, and the check `class-leaves` is
+green (`tests/conformance/class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst`).
+`Core\Debug::render` shows `class(Circle)` through the new `Node::Class` (Standing decisions).
+`cargo build` and `cargo clippy --all-targets -- -D warnings` are clean. Stage 3 stays open for one
+item: the `class<T>` slot check below.
 
-Stage 2 also wrote these stage 3 rows, because each was an exhaustive match the build named:
-`helpers.rs` `value_to_string` (the name) and `value_truthy` (truthy), `record.rs` `node_of` (the
-name), `graph.rs` `walk` (copies as a word), `nvs-stdlib/src/test.rs` `shown` (`` class `Circle` ``),
-`db/schema.rs` `node_of` (throws naming `as string`) and `reflect.rs` `kind_of` (`TypeKind::Class`).
-`Value::named_class` returns a class value's name for every other text row.
+The nightly CI reds the sweep named are not this goal's. The run tested `9967a08c26`, 346 commits
+old. Its `supply chain` red is fixed by `4dd94ddd91` (wasmtime 50.0.4), and the Windows proofs and
+tests are green on the push run of `d5a5f4ef98`. What stays red on Linux and macOS is the memory
+suites (Backlog).
 
 ### Next
 
-Stage 3, from the list below. Every site falls into its wildcard arm today, so a class value is
-refused as a wrong type or written as nothing. Cut it by file into disjoint batches for writing
-subagents, then build once:
-
-- **order:** `nvs-stdlib/src/ordering.rs:67`, `sort.rs:218` (refuse, as other unordered values are).
-- **copy and record:** `nvs-runtime/src/array.rs:2341`, `nvs-stdlib/src/signature.rs:945`.
-- **text writes the name (`Value::named_class`):** `nvs-runtime/src/helpers.rs:979`, `:3449`,
-  `callable.rs:672`, `:774`, `object.rs:8010`, `:8086`, `value.rs:1129` (`Debug`),
-  `descriptions.rs:158`; `nvs-stdlib/src/json.rs:1837`, `:6760`, `ldap/write.rs:557`;
-  `nvs-cli/src/dap/condition.rs:246`.
-- **a store throws naming `as string`:** `nvs-stdlib/src/cache.rs` (writes), `session.rs:2020`,
-  `queue.rs:3580` (args), `nvs-db/src/mysql.rs:3970`, `pg.rs:2085`, `sqlite.rs:387`,
-  `tds/rpc.rs:596`, `nvs-cli/src/extensions.rs:1158`, `:1250`.
-- **assert and helpers:** `nvs-stdlib/src/test.rs:4117`, `nvs-runtime/src/object.rs:7696`,
-  `nvs-stdlib/src/instance.rs:818`, `:843`.
-- Then the conformance case the check `class-leaves` names.
+1. **Stage 3's last item, the `class<T>` slot check.** An erased write or a decode of a
+   `class<Shape>` property takes any class value, because the check reads only the tag. A wrong class
+   there can reach `new $cls()`, so this is a request-isolation question, not a nicety. Give
+   `SlotCheck` (`crates/nvs-runtime/src/object.rs`, `SlotCheck::admits`) a class-reference row that
+   tests the descriptor against `T`, as `Class(label)` tests an object, and the conformance case the
+   item names. Then set stage 3 done.
+2. Stage 4.
 
 Stage 4 owes, beyond the proofs: `Core\Reflect::TypeKind`'s new `Class` case on its `about.md`, its
 pages and the third example's text, a `changes.json` entry for it, and `website/public/llms-full.txt`
@@ -216,16 +223,25 @@ regenerated.
 
 Tests that may go red at the gate: a Rust test that builds `Value::class_desc`, `shape_codec` or
 `source_const` and reads its tag as `Tag::Null`, and a test that pins `Core\Reflect::TypeKind`'s ten
-cases or its card text.
+cases or its card text. Stage 3 adds: a `.out` or Rust test that pins `Core\Debug::render` or a
+log record of a class value as a string, and one that pins an ordering message naming a class as
+`` `class` against `class` `` (it now reads "cannot order a class").
 
 ### Backlog
 
-- **A `class<T>` slot checks only the tag, not the class.** An erased write or a decode of a
-  `class<Animal>` property takes any class value, as it took any `null`-tagged word before. Stage 3
-  gives `SlotCheck` a class-reference row that tests the descriptor against `T`, as `Class(label)`
-  tests an object (`crates/nvs-runtime/src/object.rs`, `SlotCheck::admits`).
-- The push run on d5a5f4ef98 had reds the session did not fix. The ASAN job's nvs-runtime lib tests
-  all pass, then LeakSanitizer reports 56 bytes in one unsymbolized allocation. On Linux,
-  `zero_growth.rs:371` and `:504` and `cold_memory.rs:1061` read the live heap a few bytes to 1.2 KB
-  apart. The nvs-runtime Miri reds in the stream tests are fixed in `192f0c62ee` but not checked
-  locally, so the next CI run judges them.
+- **The memory suites are red on Linux and macOS CI, and the cause is CPU load.** First red at
+  `21e721cfdc`, green at `9967a08c26`, so the cause is in the cold-memory work between them
+  (`git log 9967a08c26..21e721cfdc -- crates/nvs-cli/src crates/nvs-host/src`). `zero_growth`'s
+  cases differ by ±1203 bytes between rest 2 and rest 10 (`zero_growth.rs:371`, `:504`).
+  `cold_memory`'s `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` keeps 312 or 336 bytes
+  (`cold_memory.rs:1061`), and `the_first_connection_and_job_leave_nothing_at_the_long_idle` 64
+  (`:1101`). All pass in WSL when the machine is idle, with `RUST_BACKTRACE=1` too. Under load,
+  `cold_memory.rs:1061` reproduced in WSL at 336 bytes on its first run: start one `sh -c 'while :;
+  do :; done'` per two-times-`nproc`, then run `cargo test --test cold_memory` in the WSL copy
+  (`/var/tmp/nvs-target-wsl-src/mnt-e-mwl`, `CARGO_TARGET_DIR=/var/tmp/nvs-target-wsl`, from
+  `bash -l`). The twelve spawned jobs likely spread over more threads under load, and each keeps
+  per-thread state. That is a guess, not a finding. A `bun nv linux-test --load` flag would make the
+  reproduction one command.
+- The ASAN job's nvs-runtime lib tests all pass, then LeakSanitizer reports 56 bytes in one
+  unsymbolized allocation. The nvs-runtime Miri reds in the stream tests are fixed in `192f0c62ee`
+  but not checked by CI yet.

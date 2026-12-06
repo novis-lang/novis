@@ -1879,6 +1879,13 @@ impl Stack {
             }
             Some(Tag::Array) => return self.array(value, sink),
             Some(Tag::Object) => return self.object(walk, value, sink),
+            // A class value is written as a JSON string of the class name.
+            Some(Tag::Class) => {
+                let name = value
+                    .named_class()
+                    .ok_or_else(|| refuse("a `Tag::Class` value always names a class"))?;
+                sink.string(name);
+            }
             // The tag is named rather than numbered: `bytes` is the arm a
             // program actually reaches, and a caller who handed a buffer to a
             // text format needs to be told *that* rather than told a number
@@ -6762,6 +6769,7 @@ const fn describe(value: Value) -> &'static str {
         Some(Tag::Int | Tag::Uint | Tag::Float) => "a number",
         Some(Tag::Str) => "a string",
         Some(Tag::Array) => "an object or array",
+        Some(Tag::Class) => "a class",
         _ => "an unrepresentable value",
     }
 }

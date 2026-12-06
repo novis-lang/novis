@@ -981,6 +981,17 @@ fn write_value(
             let raw = value.array_ptr().expect("a `Tag::Array` value is an array");
             write_array(out, &crate::arr::borrowed(raw), depth, path, who)?;
         }
+        // A class value throws an error. Reading the payload back would give a
+        // string, not the class, so the program converts it with `as string`.
+        Some(Tag::Class) => {
+            return Err(Fault::thrown_as(
+                ThrownClass::Logic,
+                format!(
+                    "{who}(): {path} is a class, and a signed payload cannot contain a class. \
+                     Convert it with `as string`."
+                ),
+            ));
+        }
         _ => {
             return Err(Fault::thrown_as(
                 ThrownClass::Logic,

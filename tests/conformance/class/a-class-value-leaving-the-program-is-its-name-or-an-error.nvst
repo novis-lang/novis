@@ -1,0 +1,84 @@
+--TEST--
+A class value is its name in JSON, a `Core\Test` failure message and `Core\Debug::render`, and `Core\Cache`, the session, `Core\Queue` and a database parameter throw an error that says to convert it with `as string` — `rule:types/class-reference`
+--GET--
+under=a-request
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+--FILE--
+<?nvs
+// A class value is written as its name where text leaves the program.
+// A store that reads the value back later throws an error instead.
+use Core\Test;
+
+abstract class Shape {}
+final class Circle extends Shape {}
+final class Square extends Shape {}
+
+class<Shape> $circle = Circle::class;
+mixed $held = $circle;
+
+// `Core\Json::encode` writes the class name as a string.
+echo "json ", Core\Json::encode([$held]), "\n";
+
+// A failed assertion prints the name of each class.
+try {
+    Test::assertSame($circle, Square::class as class<Shape>);
+} catch (Core\Test\Failure $failure) {
+    echo "test ", $failure->message, "\n";
+}
+
+// `Core\Debug::render` shows the name.
+echo "debug ", Core\Debug::render($held), "\n";
+
+// The cache throws an error. The value converted with `as string` is stored.
+var $cache = Core\Cache::memory();
+try {
+    $cache->put("shape", $held);
+    echo "cache stored\n";
+} catch (LogicError $error) {
+    echo "cache: ", $error->message, "\n";
+}
+$cache->put("shape", $circle as string);
+echo "cache as string ", $cache->get("shape") as string, "\n";
+
+// The session throws the same error.
+try {
+    Core\Session::setShortLived("shape", $held);
+    echo "session stored\n";
+} catch (LogicError $error) {
+    echo "session: ", $error->message, "\n";
+}
+
+// A job's arguments may not contain a class.
+try {
+    Core\Queue::push("jobs/draw.nvs", {arguments: {shape: $held}});
+    echo "queue stored\n";
+} catch (LogicError $error) {
+    echo "queue: ", $error->message, "\n";
+}
+
+// A database parameter may not be a class.
+var $db = Core\Db::connect("jobs");
+try {
+    $db->query("select ? as shape", [$held]);
+    echo "db stored\n";
+} catch (LogicError $error) {
+    echo "db: ", $error->message, "\n";
+}
+--EXPECT--
+json ["Circle"]
+test Core\Test::assertSame failed: `$actual` is class `Circle`, `$expected` is class `Square`
+debug class(Circle)
+cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
+cache as string Circle
+session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
+queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
+db: Core\Db\Connection::query: a parameter cannot be a class. Convert it with `as string`

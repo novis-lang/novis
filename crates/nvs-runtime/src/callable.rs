@@ -670,6 +670,11 @@ pub fn bind_callable(callable: Value, this: Value) -> Result<Value, Fault> {
         }
         _ => Some(match this.tag() {
             Some(Tag::Null) => "`null`".to_owned(),
+            // A class value is described by the class it names.
+            Some(Tag::Class) => format!(
+                "a value of type `class<{}>`",
+                this.named_class().unwrap_or_default()
+            ),
             Some(tag) => format!("a value of type `{}`", tag.describe()),
             None => "a malformed value".to_owned(),
         }),
@@ -772,6 +777,11 @@ fn require_callable(callable: Value) -> Result<(), Fault> {
         }
         _ => match callable.tag() {
             Some(Tag::Null) => "`null`".to_owned(),
+            // A class value is described by the class it names.
+            Some(Tag::Class) => format!(
+                "a value of type `class<{}>`",
+                callable.named_class().unwrap_or_default()
+            ),
             Some(tag) => format!("a value of type `{}`", tag.describe()),
             None => "a malformed value".to_owned(),
         },

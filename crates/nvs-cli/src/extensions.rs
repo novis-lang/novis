@@ -1298,6 +1298,13 @@ fn crossed(value: Value) -> Result<Crossed, String> {
             }
             (None, None) => Crossed::Object(value.class_name().unwrap_or_default()),
         },
+        // A class value is an address that is valid only inside this compiled
+        // unit, so the guest gets nothing it could read (`rule:types/class-reference`).
+        Some(Tag::Class) => {
+            return Err(
+                "a class does not cross into an extension. Convert it with `as string`".to_owned(),
+            );
+        }
         Some(tag) => {
             return Err(format!(
                 "a `{}` does not cross into an extension",

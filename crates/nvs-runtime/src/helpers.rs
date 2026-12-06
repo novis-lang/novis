@@ -986,6 +986,8 @@ fn tag_name(value: Value) -> &'static str {
         Some(Tag::Object) => "object",
         Some(Tag::Decimal) => "decimal",
         Some(Tag::Bytes) => "bytes",
+        // A class value has no ordering, and the message names its type.
+        Some(Tag::Class) => "class<T>",
         _ => "value",
     }
 }
@@ -3452,6 +3454,8 @@ pub(crate) fn rendered_operand(value: Value) -> String {
             .as_bool()
             .map_or_else(String::new, |b| if b { "true" } else { "false" }.to_owned()),
         Some(Tag::Null) | None => "null".to_owned(),
+        // A class value is written as its class's name.
+        Some(Tag::Class) => value.named_class().unwrap_or_default().to_owned(),
         Some(other) => format!("a `{other:?}` value"),
     };
     format!("`{bare}`")

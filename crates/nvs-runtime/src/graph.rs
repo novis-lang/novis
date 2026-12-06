@@ -336,6 +336,12 @@ fn walk<C: Carrier>(
         )
     })?;
     match tag {
+        // A class value is the address of its descriptor, which is valid only
+        // inside the compiled unit that wrote it, so bytes read back later or
+        // by another program cannot carry it (`rule:types/class-reference`).
+        Tag::Class if C::DOOR == Door::Bytes => Err(GraphError(
+            "cannot store a class. Convert it with `as string`".to_owned(),
+        )),
         Tag::Null
         | Tag::Bool
         | Tag::Int

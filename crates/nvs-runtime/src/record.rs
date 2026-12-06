@@ -201,8 +201,10 @@ fn node_of(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node {
         )),
         Some(Tag::Str) => text_node(value.as_str_bytes().unwrap_or_default(), caps),
         Some(Tag::Bytes) => bytes_node(value.as_bytes().unwrap_or_default(), caps),
-        // A class value is written as its class's name.
-        Some(Tag::Class) => text_node(value.named_class().unwrap_or_default().as_bytes(), caps),
+        // A class value is shown by the name of its class.
+        Some(Tag::Class) => Node::Class {
+            name: value.named_class().unwrap_or_default().to_owned(),
+        },
         Some(Tag::Array) => array_node(value, caps, depth, seen),
         Some(Tag::Object) => object_node(value, caps, depth, seen),
     }

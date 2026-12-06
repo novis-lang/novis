@@ -249,6 +249,11 @@ impl Val {
             Some(Tag::Uint) => value.as_uint().map_or(Self::Null, Self::Uint),
             Some(Tag::Float) => value.as_float().map_or(Self::Null, Self::Float),
             Some(Tag::Str) => Self::Str(value.as_str_bytes().unwrap_or_default().to_vec()),
+            // A class value reads as its class's name, the text `as string` gives,
+            // so a condition compares it with a string.
+            Some(Tag::Class) => {
+                Self::Str(value.named_class().unwrap_or_default().as_bytes().to_vec())
+            }
             Some(_) => Self::Other(value),
         }
     }

@@ -44,9 +44,10 @@ use nvs_runtime::{Ctx, Decimal, Fault, Tag, Value};
 ///   ([`crate::instance::is_mixed_core_pair`]), because a `Core` comparer
 ///   reads only its own class.
 ///
-/// Anything else — an array, a `bytes`, an object whose class has no
-/// `compareTo`, or two different rows above — is `THROWN`, naming both types
-/// and the `member` that asked. A `bytes` is worth calling out: it shares the
+/// Anything else — an array, a `bytes`, a class value, an object whose class
+/// has no `compareTo`, or two different rows above — is `THROWN`, naming both
+/// types and the `member` that asked. A class value's message also says to
+/// sort by the name with `as string`. A `bytes` is worth calling out: it shares the
 /// `string` heap shape and would order bytewise the same way, but
 /// `rule:types/bytes` gives it no ordering and [`Value::as_str_bytes`]
 /// deliberately answers `None` for it, so two `bytes` have no natural order
@@ -101,6 +102,13 @@ pub(crate) fn compare_values(
         && let Some(verdict) = nvs_runtime::call_compare_to(ctx, *left, *right, member)?
     {
         return sign_of(verdict, member);
+    }
+    // A class value has no order. The error says to sort by the class name.
+    if left.tag() == Some(Tag::Class) || right.tag() == Some(Tag::Class) {
+        return Err(Fault::thrown(format!(
+            "{member} cannot order a class. To sort classes by name, convert each one \
+             with `as string`."
+        )));
     }
     Err(Fault::thrown(format!(
         "{member} has no natural order for a `{}` against a `{}`. Only two numbers, two \

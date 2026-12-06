@@ -1201,6 +1201,11 @@ impl fmt::Debug for Value {
                 Some(value) => write!(f, "decimal({value})"),
                 None => write!(f, "<invalid decimal>"),
             },
+            // A class value shows the name of the class it names.
+            Some(Tag::Class) => match self.named_class() {
+                Some(name) => write!(f, "class({name})"),
+                None => write!(f, "<invalid class>(0x{:016x})", self.bits),
+            },
             Some(tag) => write!(f, "{tag:?}(0x{:016x})", self.bits),
             None => write!(f, "<invalid tag {}>(0x{:016x})", self.tag, self.bits),
         }

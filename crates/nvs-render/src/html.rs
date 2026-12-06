@@ -456,6 +456,7 @@ fn write_node(out: &mut String, node: &Node) {
         Node::EnumCase { enum_name, case } => {
             span(out, "nvs-enum", &format!("{enum_name}::{case}"));
         }
+        Node::Class { name } => span(out, "nvs-class", &format!("class({name})")),
         Node::Callable { parameters } => {
             let plural = if *parameters == 1 { "" } else { "s" };
             span(

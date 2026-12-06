@@ -370,6 +370,12 @@ pub enum Node {
         /// The case's own name.
         case: String,
     },
+    /// A class value, by the name of the class it names
+    /// (`rule:types/class-reference`, *At run time*).
+    Class {
+        /// The class's rendered name.
+        name: String,
+    },
     /// A callable, by the signature it declares — never a body, and never
     /// captured state (`rule:types/anonymous-function`).
     Callable {

@@ -251,6 +251,10 @@ fn one_encoded(
         Some(Tag::Uint) => {
             return Ok(value.as_uint().unwrap_or_default().to_string().into_bytes());
         }
+        // A class value is written as the class name.
+        Some(Tag::Class) => {
+            return Ok(value.named_class().unwrap_or_default().as_bytes().to_vec());
+        }
         _ => {}
     }
     if crate::instance::is_instance(value, &DN) {
