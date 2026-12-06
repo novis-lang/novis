@@ -1,0 +1,14 @@
+{
+  "title": "A second search of an unchanged array builds a value index, and every later search is one lookup",
+  "status": "designed",
+  "seeAlso": [
+    "types/arrays",
+    "expressions/equality-semantics",
+    "expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named",
+    "classes/a-constant-value-is-folded-when-the-program-compiles"
+  ],
+  "guardedBy": [
+    "crates/nvs-runtime/src/array.rs"
+  ],
+  "goal": "contains-index"
+}

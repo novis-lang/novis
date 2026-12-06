@@ -34,7 +34,7 @@ declaration at file scope. What it costs is a class name on every call to a libr
 
 <a id="classes-a-constant-value-is-folded-when-the-program-compiles"></a>
 
-## A class constant and a property default fold when the program compiles, and may hold enum cases, `Foo::class` and other constants
+## A class constant and a property default fold when the program compiles, may hold enum cases, `Foo::class` and other constants, and a constant array is built once per worker
 
 `rule:classes/a-constant-value-is-folded-when-the-program-compiles`
 
@@ -66,15 +66,25 @@ A case, a class name or a constant inside a table is a recorded use, so rename, 
 editor's highlighting reach it, and a deprecated or restricted constant read inside another constant
 warns there.
 
-**Cost.** Check time only. A folded table is inlined like any other constant, and nothing is computed
-when the program runs.
+**A constant array is built once per worker, when the program loads.** A class constant whose value
+is an array, and an array literal whose entries and keys are all constants, are built by each worker
+as it loads the program, never on first use. Each read is a reference count on that one array. One
+with 8 or more entries is built with its value index, so `Core\Arr::contains` over it is one lookup
+from the first search ([`types/a-searched-array-keeps-a-value-index`](types.md#types-a-searched-array-keeps-a-value-index)). Copy-on-write keeps it
+read-only: a write copies it first, so a program cannot tell one shared array from a fresh one at
+each read. The arrays belong to the program version that declared them: a reload builds the new
+version's set, and the old set is freed when the old version's last request ends.
+
+**Cost.** Check time to fold. At run time, per worker, each constant array of the program and its
+index, for the program's lifetime: sized by the program, never by traffic. A read costs a reference
+count, and builds nothing.
 
 **Declined:**
 - **Folding another class's array or enum constant.** The class constants are folded from literals
   first, in a pass before this one, and a second pass that follows a chain of constants is a fixed
   point the checker does not need for a table that can be written out.
 
-<sub>See also [`classes/no-free-functions-or-constants`](classes.md#classes-no-free-functions-or-constants), [`types/class-constant`](types.md#types-class-constant), [`types/arrays`](types.md#types-arrays), [`enums/representation`](enums.md#enums-representation).</sub>
+<sub>See also [`classes/no-free-functions-or-constants`](classes.md#classes-no-free-functions-or-constants), [`types/class-constant`](types.md#types-class-constant), [`types/arrays`](types.md#types-arrays), [`enums/representation`](enums.md#enums-representation), [`types/a-searched-array-keeps-a-value-index`](types.md#types-a-searched-array-keeps-a-value-index).</sub>
 
 <a id="classes-a-type-is-declared-at-file-scope"></a>
 

@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/array.rs, crates/nvs-stdlib/src/arr.rs, crates/
 stages:
   - id: 1
     title: "the rules say a searched array keeps a value index and a constant array is built once"
-    status: open
+    status: done
     context: [docs/rules/types/a-replaced-value-is-changed-in-place.md, docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md, docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md, docs/rules/programs/memory-priority.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "a second search of an unchanged array builds its value index"
@@ -153,15 +153,15 @@ The session's calls, each with its fallback:
 
 ### 1. the rules say a searched array keeps a value index and a constant array is built once
 
-- [ ] A new fragment `docs/rules/types/a-searched-array-keeps-a-value-index.md:1`: the second-search rule,
+- [x] A new fragment `docs/rules/types/a-searched-array-keeps-a-value-index.md:1`: the second-search rule,
   the 8-entry threshold, the equality, which arrays are indexed, the write accessor, append, the request
   charge and its fallback, what it spends, and a Declined list: a warning on `contains`, building at the
   first search, an index on every array, a `Core\Set` class programs must choose. Its
   `docs/ground-rules.md` line, and `bun nv rules --check` green.
-- [ ] `docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md:1` says a constant
+- [x] `docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md:1` says a constant
   array, and an all-constant literal, is built once per worker when the program loads, and is read for a
   reference count. Its `docs/ground-rules.md:169` line agrees.
-- [ ] `docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md:30` gets the two
+- [x] `docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md:30` gets the two
   rows, and its Declined list at `:161` gets "a warning on `Core\Arr::contains`" with the table above.
 
 ### 2. a second search of an unchanged array builds its value index
@@ -219,13 +219,24 @@ The session's calls, each with its fallback:
 
 ### State
 
-Nothing is built yet. The decisions above are settled.
+Stage 1 is done. `rule:types/a-searched-array-keeps-a-value-index` is written as a `designed` rule that
+this goal owns. The constant rule says a constant array is built once per worker, and the cheaper-forms
+rule has the two `contains` rows and the Declined warning. `bun nv rules --check` is green. Nothing in
+`crates/` has changed yet.
+
+The nightly sweep's six reds (supply chain, the Pdf `fromHtml` attack, three `nvs-lsp` tests) ran on
+9967a08, an older commit. Each is fixed on `origin/main` (4dd94ddd91, c5293170b9, b366c0bc31,
+ac287f70b1, 8df7841423), and the three tests and `cargo deny check advisories` pass on the head.
 
 ### Next
 
-Stage 1: the new fragment `docs/rules/types/a-searched-array-keeps-a-value-index.md:1`, then the constant
-rule at `docs/rules/classes/a-constant-value-is-folded-when-the-program-compiles.md:1` and the two rows
-at `docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md:30`. Tests expected
-to go red in stage 2: the bench guard of `benches/members/core/Arr/contains.scale.nvs`.
+Stage 2: the write accessor and the index pointer in the header at `crates/nvs-runtime/src/array.rs:1750`,
+then `NvsArray::find_value`, the append at `crates/nvs-runtime/src/array.rs:2255`, and `slot_of` at
+`crates/nvs-stdlib/src/arr.rs:6971`. Once the conformance case
+`tests/conformance/core/arr-contains-gives-the-same-answer-after-every-kind-of-write.nvst` exists, add it to
+`guardedBy` in `data/rules/types/a-searched-array-keeps-a-value-index.json`. `rules --check` fails on a
+path not in the tree, so stage 1 left it out. When stage 3 lands, set that rule's `status` to `shipped`
+and drop its `goal`. Tests expected to go red in stage 2: the bench guard of
+`benches/members/core/Arr/contains.scale.nvs`.
 
 ### Backlog

@@ -227,6 +227,8 @@ which emits the fast form directly:
 | `Core\Regex::match(s, p)` used only in `== null`, `!= null` or `is null` | `Core\Regex::matches(s, p)` | no `from` option |
 | `Core\Arr::count` of `keys(a)` or `values(a)` | `Core\Arr::count(a)` | always |
 | `Core\Arr::first` of `keys(a)`, `first` of `values(a)` | `firstKey(a)`, `first(a)` | always |
+| `Core\Arr::contains(Core\Arr::keys(m), k)` | `Core\Arr::hasKey(m, k)` | `k`'s static type is `string`: every key is a string, so an `int` needle stays as written |
+| `Core\Arr::contains(Core\Arr::values(m), v)` | `Core\Arr::contains(m, v)` | always |
 | `Core\Arr::filter(a, fn(x) => !Core\Arr::contains(b, x))`, and the same without `!` | `difference(a, b)`, `intersection(a, b)` | `b` is not assigned in the function, and the element type is not an array |
 | `try { $v = X as T; } catch (C) { $v = null; }` | `$v = X as ?T;` | below |
 | `try { $v = K::parse(X); } catch (C) { $v = null; }` | `$v = K::tryParse(X);` | below, and `K` declares `tryParse` |
@@ -362,6 +364,11 @@ cache, session and file call; with it off, the flag test a query site already ma
 - **A `W1035` row for `Core\Session::get`.** Measured under `nvs serve` with a 16 KiB record and a
   Redis store: a request with two reads of one key took 946 µs against 945 µs with one (1.0x), and
   the same as with none. Decoding the record is lost beside the request and the store's round trip.
+- **A warning on `Core\Arr::contains` that names `isset` over a keyed array.** Measured per lookup,
+  half hits and half misses, string values: 39 ns against 26 ns at 3 entries (1.5x), 50 ns against
+  21 ns at 8 (2.4x), 173 ns against 22 ns at 32 (8x), and 768 ns against 14 ns at 256 (53x). Below 8
+  entries no gain reaches 2x, and the compiler cannot see a list's size. The array keeps a value
+  index instead ([`types/a-searched-array-keeps-a-value-index`](types.md#types-a-searched-array-keeps-a-value-index)).
 - **A warning for a caught conversion.** Every case it would name is one the compiler proves, so it
   is compiled silently.
 - **A warning for a by-value loop that writes the entry it is on.** It is a silent change of

@@ -20,6 +20,7 @@
     "types/enum-case-type",
     "types/arrays",
     "types/a-replaced-value-is-changed-in-place",
+    "types/a-searched-array-keeps-a-value-index",
     "types/array-combination",
     "types/preserve-keys",
     "types/mixed-subscript",
