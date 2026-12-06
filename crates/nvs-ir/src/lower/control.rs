@@ -1065,6 +1065,27 @@ impl<'a> Lowering<'a> {
         {
             reassigned.push(name.clone());
         }
+        // A subject that is itself an enclosing loop's `inout $v` binding
+        // writes through to that loop's subject too ([`Self::store_loop_array`]),
+        // and so on outwards. Each of those names is re-pointed inside this
+        // loop, so each gets a header phi here. Without one, the next
+        // iteration would write into the array the last write consumed. An
+        // `inout $x` parameter's cell is stored through, never re-pointed.
+        let mut through = subject_name.clone();
+        while let Some(name) = through {
+            through = self
+                .inout_elements
+                .iter()
+                .rev()
+                .find(|e| e.binding == name)
+                .map(|e| e.array.clone());
+            if let Some(outer) = &through
+                && env.get(outer).is_some_and(|&(_, ty)| ty != Ty::Ref)
+                && seen.insert(outer.clone())
+            {
+                reassigned.push(outer.clone());
+            }
+        }
         self.collect_reassigned_locals(body, &mut seen, &mut reassigned);
         let (header_block, header_env, phi_slots) =
             self.open_loop_header(*cur, env, seen, reassigned);

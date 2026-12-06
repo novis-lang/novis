@@ -87,14 +87,30 @@ try {
 echo Core\Json::encode($thrown), "\n";
 
 // Nested: the inner loop separates the row it is walking, and the outer
-// entry is re-pointed at that separated row.
+// entry is re-pointed at that separated row. A copy taken before the loops
+// keeps every row it was given, and every inner write after the first one
+// writes into the outer array the previous write made.
 array<array<int>> $grid = [[1, 2], [3, 4]];
+array<array<int>> $kept = $grid;
 foreach ($grid as inout array<int> $row) {
     foreach ($row as inout int $cell) {
         $cell = $cell * 10;
     }
 }
-echo Core\Json::encode($grid), "\n";
+echo Core\Json::encode($grid), " ", Core\Json::encode($kept), "\n";
+
+array<array<array<int>>> $cube = [];
+$cube[] = [[1, 2], [3]];
+$cube[] = [[4]];
+array<array<array<int>>> $cubeKept = $cube;
+foreach ($cube as inout array<array<int>> $plane) {
+    foreach ($plane as inout array<int> $line) {
+        foreach ($line as inout int $point) {
+            $point = $point + 1;
+        }
+    }
+}
+echo Core\Json::encode($cube), " ", Core\Json::encode($cubeKept), "\n";
 
 // A whole-row write through the binding reaches the outer array too.
 array<array<int>> $rows = [[1], [2]];
@@ -130,7 +146,8 @@ echo Core\Json::encode($grown), "\n";
 [0,8]
 caught stop
 ["z","b"]
-[[10,20],[30,40]]
+[[10,20],[30,40]] [[1,2],[3,4]]
+[[[2,3],[4]],[[5]]] [[[1,2],[3]],[[4]]]
 [[8],[8]]
 [103,104]
 [100,2]
