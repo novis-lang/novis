@@ -18,7 +18,7 @@ stages:
     context: [docs/examples/core/Str/, website/snippets/]
   - id: 4
     title: "the compiler raises an info, and every silent form with a clearer written form raises one"
-    status: open
+    status: done
     context: [crates/nvs-diagnostics/src/record.rs, crates/nvs-diagnostics/src/render.rs, crates/nvs-lsp/src/diagnostics.rs, crates/nvs-diagnostics/src/code/warnings.rs, crates/nvs-ir/src/lower/tests.rs]
   - id: 5
     title: "a case-mapped comparison compiles without copies, and one that can never be true warns"
@@ -140,6 +140,19 @@ The session's calls, each with its fallback:
   known. The same holds for `upper` with a literal that is not upper case, and `fold` with one that is
   not folded.
 
+- **How an applied form becomes an info.** A static row's site pushes a `forms::Recorded` with
+  `info: true` onto `Lowering::form_infos`, which becomes `Function::form_infos`. `forms::run` moves
+  them into the function's form rows, and adds one for each proven callback row. The rows reach
+  `Program::forms` and a stub's `Linked::forms`, so a reload keeps them. `forms::warnings` gives
+  `W1034` or `I1001` by the flag. Each `Row` has an `info` column, which
+  `every_form_row_has_its_cases` checks by lowering every case. `contains-of-keys` and
+  `contains-of-values` raise one too, as the rule's *Info* column says. `nvs check --fix` lowers the
+  program and takes the forms' infos alone, so the copy and reread fixes stay out of its batch.
+  Stage 5's rows push their infos the same way. Fallback: none needed.
+- **`filter-contains` has no `b-assigned` condition.** The callback captures `b` when the filter
+  runs, so the fast form gives the same `b`. The compiler already compiled it there. The case's
+  program moved into `filter-contains-holds.nvst`, and the rule's *Holds when* cell says why.
+
 **Lanes:** stages 2 and 3 share the corpus and run in order. Stage 4 touches only the diagnostics
 crates, `forms.rs` and the language server, so it may run as a side lane after stage 1. Stage 5 needs
 stage 2's `equals` and stage 4's info, so it runs after both.
@@ -199,14 +212,14 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 **Split:** one session; every file is in the goal's `context`.
 
-- [ ] `Severity::Info` at `crates/nvs-diagnostics/src/diagnostic.rs:28`, rendered by
+- [x] `Severity::Info` at `crates/nvs-diagnostics/src/diagnostic.rs:28`, rendered by
   `crates/nvs-diagnostics/src/render.rs:94`, recorded as `Level::Info` at
   `crates/nvs-diagnostics/src/record.rs:162`, and shown as `Information` at
   `crates/nvs-lsp/src/diagnostics.rs:516`. `nvs check` prints it and keeps its exit status, and
   `nvs check --fix` applies its fix.
-- [ ] The `I` code letter and `I1001`, "a clearer form of this code exists", in
+- [x] The `I` code letter and `I1001`, "a clearer form of this code exists", in
   `crates/nvs-diagnostics/src/code/`, with a card in plain words.
-- [ ] `nvs_ir::forms::warnings` at `crates/nvs-ir/src/forms.rs:1258` raises `I1001` for every applied
+- [x] `nvs_ir::forms::warnings` at `crates/nvs-ir/src/forms.rs:1258` raises `I1001` for every applied
   static row and every proven callback row marked yes below, with the written fast form as its fix.
 
   | Row | Info |
@@ -222,7 +235,7 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
   | `first-of-filter`, `first-key-of-filter`, `any-of-filter`, `comparator-by`, `comparator-by-desc`, when proven | yes: the fast form the pass already writes |
   | `foreach-range`, `constant-key-literal`, `static-member`, `named-method-call`, `property-getter` | none: the written form is already the natural one |
 
-- [ ] `every_form_row_has_its_cases` at `crates/nvs-ir/src/lower/tests.rs:6858` also checks that each
+- [x] `every_form_row_has_its_cases` at `crates/nvs-ir/src/lower/tests.rs:6858` also checks that each
   row marked yes has a case that expects its info, and each row marked none a case that expects no
   info. The existing cases under `tests/conformance/forms/` get their expected infos.
 
@@ -259,34 +272,38 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 2 is `2794a12eed`, on top of session 1949's WIP `101a14759a`,
-which it finished and kept. `Core\Str::equals` is registered (`crates/nvs-stdlib/src/str.rs`, its
-`nvs_core_str_equals`), and every `Core\Str` member that had `caseInsensitive` takes `ignoreCase` and
-`ignoreCaseByLetter` through `Case` and `case_option`. Both options `true` throws at run time, and
-does not compile where both are literal `true`: `E1025` (`crates/nvs-types/src/case_options.rs`,
-hooked in `crates/nvs-types/src/expr/calls.rs` beside `html_attributes`). The `str-case` case and
-`str-both-case-options-written-true-does-not-compile.nvst` pass, and the rule's `guardedBy` names
-both. The `str-case` check moved to stage 3 in the front matter, because its `--case` run also
-selects the corpus cases stage 3 rewrote. It is green on HEAD.
+Stages 1 to 4 are done. `Core\Str::equals` is `nvs_core_str_equals` in
+`crates/nvs-stdlib/src/str.rs`, and both options `true` is `E1025`
+(`crates/nvs-types/src/case_options.rs`). Every program in the tree writes the new options
+(`4feabf1dc0`), and the `str-case` check is green.
 
-Stage 3 is `4feabf1dc0`. Every example, conformance case and attack writes the new options, and no
-example's output changed. `str-fold-is-a-coarser-...` is now
-`str-ignore-case-is-fold-and-is-coarser-than-ignore-case-by-letter.nvst`: 15 pairs equal by letter,
-21 by fold. Each `about.md` names both mappings, with `ß` and `SS`. `Core\Regex` keeps
-`caseInsensitive`.
+Stage 4 is done, in two commits. `7c6d84076c` adds `Severity::Info` (between `Help` and `Warning`,
+codec tag 5 in `crates/nvs-types/src/record.rs`), `Diagnostic::info`, and the `I1xxx` area
+`crates/nvs-diagnostics/src/code/infos.rs` with `I1001` and its card. `0fd388f63d` raises `I1001`
+for every applied form that owes one: see the standing decision *How an applied form becomes an
+info*. `every_form_row_has_its_cases` and the new
+`an_applied_form_is_an_info_whose_fix_is_the_clearer_form` pass, and so do the three form tests
+that now set the infos aside. That check found `filter-contains`' stale `b-assigned` condition,
+which is gone (standing decisions). clippy is green.
 
-The nightly sweep's six reds (run 47514315830, sha `9967a08c26`) are all fixed or traced on HEAD, as
-the last handoff said: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`, `ac287f70b1`)
-and the PDF hostile bound (`8df7841423`).
+The nightly sweep run 47514315830 (sha `9967a08c26`) was named again. Its six reds were fixed on
+HEAD before this session: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`,
+`ac287f70b1`) and the PDF hostile bound (`8df7841423`).
 
 ### Next
 
-Stage 4, the info level: `Severity` at `crates/nvs-diagnostics/src/diagnostic.rs:28`, the `I` code
-letter in `crates/nvs-diagnostics/src/code/`, and `nvs_ir::forms::warnings` in
-`crates/nvs-ir/src/forms.rs`. Then stage 5, which needs both. Stage 6 must run `bun nv render
---website` on a fresh binary: `website/src/data/core.json` and `website/public/llms-full.txt` still
-print `caseInsensitive` for `Core\Str`, and `site --check changes` will name the six members and
-`equals`. No test is expected to go red.
+Stage 5. Its rows go into `ROWS` at `crates/nvs-ir/src/forms.rs:216`, each with its `info` column.
+Each site pushes `forms::Recorded::info(span, row, text)` onto `self.form_infos`, as
+`lower_null_tested_match` does (`crates/nvs-ir/src/lower/expr.rs`). A `==` between two calls is
+lowered in `crates/nvs-ir/src/lower/operator.rs`. `W1040` goes after `W1039` at
+`crates/nvs-diagnostics/src/code/warnings.rs:418`. Stage 6 must run `bun nv render --website` on a
+fresh binary: `website/src/data/core.json` and `website/public/llms-full.txt` still print
+`caseInsensitive` for `Core\Str`. `site --check changes` will name the six members, `equals` and
+the new info. The `I1001` card is user text, so reread it there.
+
+Tests that may go red at the gate: none expected. The `.lspt` diagnostics cases were searched for
+code that now raises an info, and none publishes one. A `.lspt` or `nvs check` snapshot that shows
+an unread `foreach` key would now also show an `info[I1001]`.
 
 ### Backlog
 
