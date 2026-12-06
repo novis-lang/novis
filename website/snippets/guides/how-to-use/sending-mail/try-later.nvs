@@ -1,0 +1,30 @@
+<?nvs
+// This program has a test for a mail server that says "try again later". `nvs test` runs the test.
+use Core\Mail;
+use Core\Mail\SendError;
+use Core\Test;
+
+class TryLaterTest
+{
+    #[Test]
+    public function aBusyServerSaysTryLater(): void
+    {
+        // The next `send` in this test fails with this reply from the server.
+        Test::answerMail('451 4.7.1 Too many messages, try again later');
+
+        try {
+            Mail::send('shop', ['anna@example.com'], 'Your order 1042', 'Thank you for your order.');
+        } catch (SendError $e) {
+            // A 4xx reply is `TryLater`. The same send can work in five minutes.
+            Test::assertSame($e->kind, SendError::Kind::TryLater);
+            Test::assertSame($e->retryAfter?->toSeconds(), 300);
+            Test::assertSame($e->code, 451);
+        }
+
+        // The failed send is not in the list of sent mail.
+        Test::assertCount(Test::sentMail(), 0);
+    }
+}
+
+// `nvs run` runs the `echo` line below and not the test.
+echo "Run `nvs test try-later.nvs` to run the test.\n";

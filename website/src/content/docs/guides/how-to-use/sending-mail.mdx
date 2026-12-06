@@ -1,6 +1,6 @@
 ---
 title: Sending mail
-covers: ['Core\Mail::send', 'Core\Mail::preview', 'Core\Mail\Preview::html', 'Core\Mail\Preview::keptCss', 'Core\Mail\Preview::unusedCss', 'Core\Mail\Address::of', 'Core\Mail\Attachment::fromFile', 'Core\Mail\Attachment::fromBytes', 'Core\Mail\Attachment::inlineFile', 'Core\Mail\Attachment::src', 'Core\Test::sentMail']
+covers: ['Core\Mail::send', 'Core\Mail::preview', 'Core\Mail\Preview::html', 'Core\Mail\Preview::keptCss', 'Core\Mail\Preview::unusedCss', 'Core\Mail\Address::of', 'Core\Mail\Attachment::fromFile', 'Core\Mail\Attachment::fromBytes', 'Core\Mail\Attachment::inlineFile', 'Core\Mail\Attachment::src', 'Core\Test::sentMail', 'Core\Mail\SendError', 'Core\Mail\SendError::Kind', 'Core\Test::answerMail']
 description: How to set up a mail server in nvs.toml, send text and HTML mail with attachments, and test it.
 ---
 
@@ -79,8 +79,22 @@ option replaces the plain text with your own.
 
 A string from the request is always sent as plain text. So a visitor cannot add HTML to a message.
 
-`send` throws a `RuntimeError` for a mistake in the call, such as an address without `@`. It throws
-an `IOError` when the server cannot be reached or rejects the message. In both cases nothing is sent.
+`send` throws a `RuntimeError` for a mistake in the call, such as an address without `@`. Nothing is
+sent.
+
+`send` throws a `Core\Mail\SendError` when the mail server cannot be reached or does not accept the
+message. `SendError` is an `IOError`, so `catch (IOError $e)` also catches it. Its `kind` says if the
+same send can work later:
+
+- `TryLater`: the server is busy or cannot be reached, such as a `451` reply. Nothing was sent.
+  `retryAfter` is the time to wait, five minutes.
+- `Rejected`: the server refused the message, such as a `550` reply for an unknown address. The same
+  send fails again until somebody changes the address or a setting. `retryAfter` is `null`.
+- `Unknown`: the connection ended after the whole message was sent, before the server replied. The
+  mail may have arrived. `retryAfter` is `null`.
+
+`code` is the reply code, such as `451`, and `0` when there was no reply. `status` is the longer
+code, such as `4.7.1`, or `null`. `rejected` lists the addresses the server refused.
 
 ## Names
 
@@ -172,6 +186,23 @@ To try again when the mail server is down, use `Core\Queue`. Write the `send` ca
 [`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database, and a worker runs
 it later. If the job throws, the worker runs it again.
 
+Let the `Core\Mail\SendError` leave the job, and do not catch it. The worker reads its `kind`:
+
+- After `TryLater`, such as a `451` reply, the worker waits at least `retryAfter`, five minutes.
+  Each new failure doubles the wait, up to one hour.
+- After `Rejected` or `Unknown`, the worker does not try again. The job moves to the dead-letter
+  table at once, a table of failed jobs. A second try of `Unknown` could send the mail twice.
+
+A job can also throw `Core\Queue\TryLater` with its own wait, or `Core\Queue\GiveUp` to stop at once.
+
+`Core\Queue::status` shows how many times the job ran, when it runs next, and its last error.
+`nextRunAt()` is the time of the next run, and `lastError()` is the error of the last try:
+
+<Snippet src="guides/how-to-use/sending-mail/queue/job-status.nvs" />
+
+After a `451`, `lastError()->errorClass()` is `Core\Mail\SendError`, and `lastError()->retryAfter()`
+is five minutes. `nextRunAt()` is at least five minutes after that try.
+
 A job cannot contain a `Markup` value, because the job is saved in the database. Give the job the
 data, such as the order number, and build the HTML in the job. The fourth example of
 [`Core\Mail::send`](/reference/core/mail/send/) shows this.
@@ -181,6 +212,80 @@ arguments of a job are `tainted`, so the job calls `Core\Taint::assertTrusted` f
 [`Core\Html::fromSource`](/reference/core/html/fromsource/) returns the text as a `Markup` value.
 Each of the two calls takes a written reason.
 
+## Provider limits
+
+A mail provider limits how much one account sends, such as 30 messages a minute. Above the limit,
+the provider replies `451` or `421`, and some providers block the account for a while. Write the
+limits of your account in a `[mail.<name>.limits]` table, and Novis stays under them:
+
+```toml
+[mail.shop.limits]
+messages_per_minute = 30
+recipients_per_day = 10000
+connections = 3
+```
+
+- `messages_per_second`, `messages_per_minute`, `messages_per_hour` and `messages_per_day` limit
+  the messages.
+- `recipients_per_second`, `recipients_per_minute`, `recipients_per_hour` and `recipients_per_day`
+  limit the addresses. Each address in `to`, `cc` and `bcc` counts once.
+- `connections` limits the open connections to the server. Without it, the limit is 4 for each
+  server process.
+
+Each limit counts the whole last minute, hour or day. So with `messages_per_day = 10000`, no 24 hours
+have more than 10,000 messages. When a limit is full, `send` waits up to five seconds for a free
+place. If the wait is longer, `send` throws a `Core\Mail\SendError` of kind `TryLater`. Its
+`retryAfter` is the time until a place is free, and its message names the limit. A queued job then
+runs again after that time.
+
+Only the person who runs the server writes this table. A program can read a value with
+`Core\Config::get`, such as `Core\Config::get('mail.shop.limits.messages_per_minute')`. It cannot
+change it.
+
+### When the provider says "too many"
+
+Sometimes the provider replies `421` or `451` anyway, for example because another program uses the
+same account. Novis then stops every send of the account for five minutes. During this pause, `send`
+throws `TryLater` at once and opens no connection. A second such reply in the pause doubles the
+pause, up to one hour. The log has a `warning` record when the pause starts and an `info` record when
+it ends.
+
+After the pause, the account sends at half the rate it sent before the reply. Each minute without
+such a reply raises the rate by a quarter, until it reaches the limits in the table.
+
+A refused address, such as a `450` reply to one recipient, does not start a pause.
+
+### One server or many
+
+With `[cache.shared]`, all servers of the deployment count together, in the shared store. Without
+it, each server process counts alone. Three servers with `messages_per_minute = 30` can then send
+90 messages a minute. The startup log says which of the two applies.
+
+### Example settings
+
+These are example values. Providers change their limits, and each account can have other limits.
+Check the values for your own account before you use them.
+
+```toml
+# Microsoft 365 (Exchange Online), one mailbox. Check your tenant's limits.
+[mail.office.limits]
+messages_per_minute = 30
+recipients_per_day = 10000
+connections = 3
+
+# Amazon SES. Your account page shows your own sending rate and daily quota.
+[mail.ses.limits]
+messages_per_second = 14
+messages_per_day = 50000
+
+# Google Workspace, one user. Check the limits of your Workspace plan.
+[mail.workspace.limits]
+messages_per_day = 2000
+recipients_per_day = 10000
+```
+
+Two blocks with the same `host` and `user` are one account. They share one count and one pause.
+
 ## Testing
 
 Under `nvs test`, `send` sends no mail and opens no connection. It still checks every address and
@@ -189,6 +294,14 @@ option. `Core\Test::sentMail()` returns each message that the test sent:
 <Snippet src="guides/how-to-use/sending-mail/testing.nvs" />
 
 Each test starts with an empty list.
+
+`Core\Test::answerMail` makes the next `send` in the test fail with a reply from the server. Use it
+to test the code that handles a `Core\Mail\SendError`:
+
+<Snippet src="guides/how-to-use/sending-mail/try-later.nvs" />
+
+`answerMail('', { lost: true })` gives the `Unknown` case. Each call adds one reply, and each `send`
+uses the oldest reply that is left.
 
 To keep mail outside of tests too, such as on your development computer, write `capture = true` in
 the block. The block then needs only `from`:
@@ -211,6 +324,9 @@ and shows one message at a time.
 - Do build an HTML body with an `html` template, so every value is escaped.
 - Do put CSS in a `<style>` element, and check the result with `Core\Mail::preview`.
 - Don't make a visitor wait for the mail server. Send after the response, or with `Core\Queue`.
+- Don't catch a `Core\Mail\SendError` in a queued job without throwing it again. The worker uses
+  its `kind` and `retryAfter` to decide when to try again.
+- Do write the limits of your mail account in `[mail.<name>.limits]`.
 - Don't write a name into an address string. Use `Core\Mail\Address::of`.
 
 Read every option in the reference of [`Core\Mail::send`](/reference/core/mail/send/).

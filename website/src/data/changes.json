@@ -4,6 +4,89 @@
       "kind": "new",
       "breaking": false,
       "features": [
+        "Core\\Mail\\SendError",
+        "Core\\Mail\\SendError::Kind"
+      ],
+      "text": "`Core\\Mail::send` throws a `Core\\Mail\\SendError` when the mail server does not accept the message. Its `kind` is `TryLater`, `Rejected` or `Unknown`, and says if the same send can work later. After a `451` reply, the kind is `TryLater` and `retryAfter` is five minutes."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "`Core\\Mail::send` throws a `Core\\Mail\\SendError` for every failure of the mail server. `SendError` is an `IOError`, so `catch (IOError $e)` still catches it. Mistakes in the call still throw a `RuntimeError`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "A new `[mail.<name>.limits]` table in `nvs.toml` sets the limits of a mail account, such as `messages_per_minute = 30` or `recipients_per_day = 10000`. When a limit is full, `send` waits a few seconds or throws a `TryLater` error. After a `421` or `451` reply, every send of the account stops for five minutes and then starts again at half the rate."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "An account of a `[mail.<name>]` block keeps at most 4 open connections in each server process, across all cores. `connections` in `[mail.<name>.limits]` changes this number. The `max` of `[mail.<name>.pool]` still limits the connections of each core."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Queue\\TryLater",
+        "Core\\Queue\\GiveUp"
+      ],
+      "text": "A queued job can throw `Core\\Queue\\TryLater` to run again later, such as `throw new Core\\Queue\\TryLater('the shop API is busy', {after: Core\\Time\\Duration::minutes(10)})`. A job can throw `Core\\Queue\\GiveUp` to move to the dead-letter table at once. A job that throws a `Core\\Mail\\SendError` of kind `TryLater` waits at least its `retryAfter`, and the wait doubles up to one hour."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Queue::status"
+      ],
+      "text": "`Core\\Queue::status` returns a `Core\\Queue\\JobStatus`. It has the state, the tries used and allowed, the time of the next run and the last error.",
+      "instead": "Write `Core\\Queue::status($id)->state()` where you wrote `Core\\Queue::status($id)`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Queue\\JobStatus::state",
+        "Core\\Queue\\JobStatus::attempts",
+        "Core\\Queue\\JobStatus::maxAttempts",
+        "Core\\Queue\\JobStatus::nextRunAt",
+        "Core\\Queue\\JobStatus::failedAt",
+        "Core\\Queue\\JobStatus::lastError"
+      ],
+      "text": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Queue\\AttemptError::errorClass",
+        "Core\\Queue\\AttemptError::message",
+        "Core\\Queue\\AttemptError::startedAt",
+        "Core\\Queue\\AttemptError::retryAfter"
+      ],
+      "text": "`Core\\Queue\\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::answerMail"
+      ],
+      "text": "`Core\\Test::answerMail` makes the next `Core\\Mail::send` in a test fail with a reply from the mail server. `answerMail('451 4.7.1 Try again later')` makes `send` throw a `Core\\Mail\\SendError` of kind `TryLater`. `answerMail('', { lost: true })` gives the kind `Unknown`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
         "Core\\Str::equals"
       ],
       "text": "`Core\\Str::equals` checks whether two strings are equal, and makes no copy of either string. With `{ ignoreCase: true }`, upper and lower case letters are equal, so `\"straße\"` is equal to `\"STRASSE\"`. With `{ ignoreCaseByLetter: true }`, each letter is compared in lower case."
@@ -904,6 +987,10 @@
       "hash": "8ca41d0a21ed4f2c",
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
+    "Core\\Test\\Response::error": {
+      "hash": "2f01f6c6202a34c2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+    },
     "Core\\Test\\Response::json": {
       "hash": "af543b80d5006367",
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
@@ -913,36 +1000,36 @@
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
     "Core\\Test\\SentMail::bcc": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::cc": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::endpoint": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::html": {
-      "hash": "d4be04d0bf53522a",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "6d97d04bfad96019",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::replyTo": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::subject": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::text": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\Test\\SentMail::to": {
-      "hash": "2ba59d9d8fef0e32",
-      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+      "hash": "de987630f08fa7a2",
+      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
     },
     "Core\\WebPush::applicationServerKey": {
       "hash": "0fa129bf5fdc3f30",
@@ -979,6 +1066,10 @@
     "lang:classes/extend-blocks": {
       "hash": "93adb0b76154c2e0",
       "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
+    },
+    "lang:enums/core-enums": {
+      "hash": "1a2ecb71497d07f2",
+      "why": "Core\\Mail\\SendError::Kind joined the tests of the Core enums, and the existing enums do the same as before"
     },
     "tools:agents/nvs-agent": {
       "hash": "174eb195850a5f9a",

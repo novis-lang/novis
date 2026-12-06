@@ -1,0 +1,48 @@
+<?nvs
+// This program adds a mail job and prints what `Core\Queue::status` shows about it.
+use Core\Queue;
+use Core\Queue\Id;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the program creates them itself.
+var $db = Core\Db::connect('jobs');
+$db->execute(<<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL, []);
+
+class MailJob
+{
+    // Returns one line about the job: its tries, its next run and its last error.
+    public static function describe(Id $job): string
+    {
+        var $status = Queue::status($job);
+        string $line = 'tries: ' . $status->attempts() . ' of ' . $status->maxAttempts();
+        var $next = $status->nextRunAt();
+        if ($next != null) {
+            $line .= ', next run: ' . $next->toIso();
+        }
+        var $error = $status->lastError();
+        if ($error == null) {
+            return $line . ', no error yet';
+        }
+        // `message()` is `tainted`, because the mail server wrote part of it.
+        return $line . ', last error: ' . $error->errorClass();
+    }
+}
+
+// The receipt is sent on 1 March 2030 at 09:00 UTC. No worker has tried it yet.
+var $at = Core\Time\Instant::fromIso('2030-03-01T09:00:00Z');
+var $job = Queue::push('jobs/send-receipt.nvs', { arguments: ['order' => 1042], runAt: $at });
+echo MailJob::describe($job), "\n";

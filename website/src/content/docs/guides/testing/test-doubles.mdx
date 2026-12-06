@@ -27,6 +27,10 @@ creates its own mailer inside a method cannot get a double.
 - `Core\Test::answerHttp` gives a fixed response for a URL. `Core\Http\Client` then gets this
   response and sends nothing over the network. `Core\Test::sentHttp` lists the requests your code
   sent.
+- `Core\Test::answerMail` makes the next `Core\Mail::send` fail with a reply from the mail server,
+  such as `answerMail('451 4.7.1 Try again later')`. `send` then throws a `Core\Mail\SendError`.
+  `Core\Test::sentMail` lists the messages that were sent.
+  [Sending mail](/guides/how-to-use/sending-mail/#testing) shows a test.
 
 ## The clock
 

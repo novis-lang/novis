@@ -362,6 +362,26 @@ The user's calls (2026-12-03), not to be reopened:
   double twice. The store's restart state ends when its hash expires (61 s after the last send at
   least).
 
+- **Settled in stage 9.** The `Core\Mail::send` example is a `proof: test` example through
+  `Core\Test::answerMail`, not a `.nvst`. **An answer is taken before the test's pause is read**
+  (`mod.rs`), because the test asked for each answer; the pause then applies once the answers run
+  out, so a send after a `4xx` answer throws the pause and one after a `5xx` is kept. The mail
+  config examples are one folder, `docs/examples/config/mail-limits/`: no `[mail]` key is a roster
+  feature, so `proofs --owed` names none. `Core\Config::get` reads a limit, as it reads every
+  operator key, and only `set` is refused; the website says so. The 1,000-send limits attack and the
+  limit-check bench are not `.nvs` files: captured mail counts nothing, and a send to no server
+  pauses the account at once, so no program reaches the window count without a mail server.
+  `the_count_never_passes_a_limit_in_any_window` is the proof, and the count is 61 counters per
+  limit whatever the traffic. `Core\Queue::status` reads only the last `errors` entry
+  (`queue.rs`, `last_entry`, borrowed slices), but the column read still grows with the job's
+  attempts, so `benches/members/core/Queue/status.nvs` is `complexity linear` with a
+  `status.scale.nvs` ramp. The reader caps the message at `MESSAGE_CAP` again and gives `null` for
+  a negative `retryAfter`, since a hand-written row can hold either. An uncaught `TryLater` or
+  `GiveUp` adds one sentence to its message (`Thrown::queue_note`, read in `floor::uncaught`) that
+  is true inside and outside a job, so the record needs no knowledge of where it was thrown.
+  `changes.json` names the limits and the per-process cap under `Core\Mail::send`, the feature they
+  change.
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -505,25 +525,25 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 **Split:** the example folders and their `about.md` go to writing subagents, one per folder, once
 stages 2 to 8 have landed. The session writes the website pages and `changes.json` itself.
 
-- [ ] `docs/examples/core/Mail/send/05-the-mail-server-asks-to-try-later.nvs:1` and its `.out`: a send
+- [x] `docs/examples/core/Mail/send/05-the-mail-server-asks-to-try-later.nvs:1` and its `.out`: a send
   that gets `451 4.7.1`, caught, printing `kind` and `retryAfter`. An example has no failing server,
   so it gets the reply the way the `Core\Test` examples get theirs, through `Core\Test::answerMail`.
   If no example can run under a test, the example is a `.nvst` case shown on the page instead. Record
   which one landed. `docs/examples/core/Mail/send/about.md` gets two or three sentences on `SendError`.
-- [ ] Examples for `Core\Queue\TryLater`, `Core\Queue\GiveUp`, `Core\Queue::status`'s new return,
+- [x] Examples for `Core\Queue\TryLater`, `Core\Queue\GiveUp`, `Core\Queue::status`'s new return,
   `Core\Test::answerMail` and `Core\Mail\SendError`, in the folders `bun nv proofs --owed --goal
   mail-try-later` names.
-- [ ] Examples for the `[mail.<name>.limits]` settings in `docs/examples/config/`, one folder per key
+- [x] Examples for the `[mail.<name>.limits]` settings in `docs/examples/config/`, one folder per key
   as the other `[mail]` keys have, as `bun nv proofs --owed` names them.
-- [ ] Attacks: a job throws `TryLater` with an `after` of a year, and the build throws. A loop of 1,000
+- [x] Attacks: a job throws `TryLater` with an `after` of a year, and the build throws. A loop of 1,000
   sends on an account with `messages_per_minute = 30` sends 30 in any minute and throws `TryLater` for
   the rest. Benches: `Core\Queue::status` on a job with a full `errors` array, and a send's limit check
   with every limit key set, each with its growth.
-- [ ] A section in `website/src/content/docs/guides/how-to-use/sending-mail.mdx` on provider limits:
+- [x] A section in `website/src/content/docs/guides/how-to-use/sending-mail.mdx` on provider limits:
   what the limits table does, the pause, and example settings for Microsoft 365, Amazon SES and Google
   Workspace, each marked as a value to check against the account. Without `[cache.shared]`, it says
   each server counts alone.
-- [ ] `website/src/content/docs/guides/how-to-use/sending-mail.mdx:159`'s background section says what
+- [x] `website/src/content/docs/guides/how-to-use/sending-mail.mdx:159`'s background section says what
   a `451` does in a queued job and shows `status` with `nextRunAt`. Its "Do and don't" line (`:212`)
   is reread. `website/src/content/docs/guides/testing/test-doubles.mdx:50` shows `answerMail`.
 - [ ] `website/src/data/changes.json` entries: new `Core\Mail\SendError`, changed `Core\Mail::send`,
@@ -531,7 +551,12 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
   `Core\Queue\JobStatus`, new `Core\Queue\AttemptError`, new `Core\Test::answerMail`, new
   `[mail.<name>.limits]`, changed `[mail.<name>.pool]` (the per-process cap). `bun nv site --check
   stale changes review` is green.
+  - [x] the ten entries are written, and `--check changes` is green
+  - [ ] every text `bun nv site --review` lists is read by a `reader`, fixed and stamped (prose.md § *A newcomer reads it*)
+  - [ ] `--check stale` and `--check review` are green
 - [ ] `bun nv proofs --owed --goal mail-try-later` names nothing.
+  - [x] every example, attack, about, intro and test it named is written
+  - [ ] after the last text edit, `bun nv relink --build` and `bun nv proofs --record-perf --goal mail-try-later --nvs target/release/nvs.exe`, then `bun nv proofs --gate --limit 0` is green
 
 ### 10. the goal is verified once, and every failure is fixed
 
@@ -542,40 +567,54 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1 to 8 are done. Stage 8: `account.rs` has `Pause`, `Accounts::pause`, `next_pause`,
-`ceiling`, `LONGEST_PAUSE`, and `Take::Slowed` and `Take::Resumed`. `shared.rs`'s `SCRIPT` gained
-the rate and the doubling (fields `p`, `pl`, `pr`, `pt`, `pb`, `pe` and the window `q`), and
-`take` sends the ceiling as `ARGV[2]`. `smtp.rs` marks throttles on `Endpoint::throttled` through
-`throttled`. `mod.rs` has `pause`, `paused`, `log_pause` and `wall_clock`, and the test-mode pause
-through `TestRecords::mail_paused` and `pause_mail` (`crates/nvs-runtime/src/test_records.rs`).
-The nine `mail_pause` cases are in `crates/nvs-stdlib/src/mail/tests/mail_pause.rs` and pass. The
-rule fragment `mail-account-limits.md` says the doubling window, the ceiling and the test pause.
-Build and clippy are green, and `bun nv rules --check` is green.
+Stages 1 to 8 are done, and stage 9's writing is done; its review and perf are left. Written this
+session: the examples, about.md, attacks and benches of `Core\Mail\SendError` and its `Kind`,
+`Core\Test::answerMail`, `Core\Queue\TryLater`, `GiveUp`, the six `JobStatus` and four
+`AttemptError` methods, `Core\Mail::send`'s example 05, `docs/examples/config/mail-limits/`, the
+reworked `docs/examples/core/Queue/status/` and `benches/members/core/Queue/status.scale.nvs`.
+`sending-mail.mdx` has the `SendError` kinds, the queue's retry with a `status` snippet
+(`website/snippets/guides/how-to-use/sending-mail/queue/`), a *Provider limits* section with the
+three providers, and `answerMail` under *Testing*; `test-doubles.mdx` names `answerMail`.
+`changes.json` has the ten entries, and `site --check changes` is green. Code: an uncaught
+`TryLater` or `GiveUp` adds its sentence (`Thrown::queue_note`, `floor::uncaught`), `status`
+builds only the last `errors` entry, and a test's answer is taken before its pause (the stage-5
+case is updated to match). New tests: `the_last_error_is_the_newest_entry_capped_and_checked`
+(`queue.rs`), `a_sqlite_status_row_has_every_column_job_status_reads` (`queue_sqlite.rs`), both
+green, and the conformance cases `error/an-uncaught-{try-later,give-up}-outside-a-job-*.nvst`,
+`core/queue-status-of-a-running-finished-or-cancelled-job.nvst` and
+`core/queue-attempt-error-reads-the-last-entry-of-the-errors.nvst`. Build and clippy are green.
 
-**The store script is still unrun here**: no Redis (Docker Desktop is stopped). Its four
-`mail_limits_shared` cases skip, and `a_pause_reaches_every_process` now expects the second pause to
-double (590 s to 600 s left). The first CI run is the first real run of the Lua script; if a store
-case is red, the script is the suspect.
-
-The sweep's nightly 47514315830 reds were not worked: as the backlog says, their fixes are
-ancestors of HEAD, and a newer nightly replaces that run.
+**The store script is still unrun here** (no Redis). The first CI run is the first real run of the
+Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
 
 ### Next
 
-Stage 9: the examples, the feature proofs and the website, as the stage's `**Split:**` says. It
-also owes stage 3's uncaught-message line for `Core\Queue\TryLater` and `GiveUp` thrown outside a
-job. The new user-facing texts to reread there: the `warning` and `info` records in `mod.rs`
-(`pause`, `take_slots`) and the `Slowed` message "starts again after a pause, and sends at most N
-message(s) a minute for now".
+Stage 9's two open checkpoints, then stage 10. First, one red case:
+`tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst` (updated this session
+for the answer-before-pause order) is red under `bun nv suite`, yet its four tests pass under
+`nvs test` with the debug binary. Compare the suite's actual output with its `--EXPECTF--`
+(the new `aSendAfterTheLastAnswerIsKept` line's padding, or the suite's `covws` build) before the
+gate.
+
+1. The newcomer review (prose.md § *A newcomer reads it*): `bun nv site --review`, reader batches,
+   fix, stamp. `bun nv site --check stale` lists 66 texts: the new features' help and about.md,
+   `sending-mail.mdx`, `syntax/values/enums.mdx`, and the `Core\Test\SentMail` and
+   `Core\Test\Response::error` texts whose hashes moved with `test/records.rs`. Also reread the
+   `warning` and `info` records in `mail/mod.rs` (`pause`, `take_slots`) and the `Slowed` message.
+2. After the last text edit: `bun nv relink --build`, then `bun nv proofs --record-perf --goal
+   mail-try-later --nvs target/release/nvs.exe` (the `Core\Test`, `Core\Mail`, `Core\Cache` and
+   `Core\Queue` figures are stale from `records.rs`, `mail/` and `queue.rs`), then `bun nv proofs
+   --gate --limit 0` green.
 
 Tests expected to go red at the gate: those listed by earlier stages (the lowering constructor
 list `crates/nvs-ir/src/lower/tests.rs:4767`, the stdlib symbol count, `throwing.rs`'s slot
 agreement, `errors.rs`'s constructor roster, `Core` class and method roster counts, the
-reference-card and proofs checks for `JobStatus`, `AttemptError`, `Core\Test::answerMail` and
-`[mail.<name>.limits]`, `bun nv site --check changes`, the queue's PostgreSQL, MySQL and SQL Server
-`status` runs, and tests that count `nvs.toml` keys, `defaults.rs` rows or `nvs serve` start
-records). From stage 8: any `mail_limits` case that assumed `Accounts::take` returns at once with
-no limits (it now counts every send), and the `mail_limits_shared` store cases on CI.
+reference-card checks, the queue's PostgreSQL, MySQL and SQL Server `status` runs, and tests that
+count `nvs.toml` keys, `defaults.rs` rows or `nvs serve` start records). From stage 8: any
+`mail_limits` case that assumed `Accounts::take` returns at once with no limits, and the
+`mail_limits_shared` store cases on CI. From stage 9: a Rust test of `Core\Test::answerMail` that
+expected the pause to hide a later answer, and any uncaught-record test that pins a `TryLater`
+message exactly.
 
 ### Backlog
 
