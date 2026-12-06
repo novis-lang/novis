@@ -513,7 +513,7 @@ pub const TODO_SOURCE: &str = "todo";
 /// quietly than the mistakes it is a symptom of.
 const fn severity(severity: Severity) -> DiagnosticSeverity {
     match severity {
-        Severity::Note => DiagnosticSeverity::INFORMATION,
+        Severity::Note | Severity::Info => DiagnosticSeverity::INFORMATION,
         Severity::Help => DiagnosticSeverity::HINT,
         Severity::Warning => DiagnosticSeverity::WARNING,
         Severity::Error | Severity::Bug => DiagnosticSeverity::ERROR,

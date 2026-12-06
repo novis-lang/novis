@@ -9,8 +9,9 @@
 //!
 //! * The envelope's `level` is the closest log level, and its `message` is the
 //!   headline.
-//! * [`SEVERITY`] carries [`Severity::label`], because five severities do not
-//!   map one to one onto five log levels: `help` and `note` are both `Info`.
+//! * [`SEVERITY`] carries [`Severity::label`], because six severities do not
+//!   map one to one onto five log levels: `help`, `note` and `info` are all
+//!   `Info`.
 //! * [`CODE`] carries the code, absent when the diagnostic has none.
 //! * Its nodes are one [`Node::Span`] per label whose file the map holds, in
 //!   the order the diagnostic wrote them. Each carries its first line's text
@@ -127,6 +128,7 @@ pub fn severity(record: &Record) -> Option<Severity> {
     [
         Severity::Note,
         Severity::Help,
+        Severity::Info,
         Severity::Warning,
         Severity::Error,
         Severity::Bug,
@@ -159,7 +161,7 @@ pub fn field<'a>(record: &'a Record, name: &str) -> Option<&'a Node> {
 /// The log level closest to `severity`.
 const fn level(severity: Severity) -> Level {
     match severity {
-        Severity::Note | Severity::Help => Level::Info,
+        Severity::Note | Severity::Help | Severity::Info => Level::Info,
         Severity::Warning => Level::Warn,
         Severity::Error => Level::Error,
         Severity::Bug => Level::Critical,

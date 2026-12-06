@@ -30,6 +30,11 @@ pub enum Severity {
     Note,
     /// A suggested change.
     Help,
+    /// Correct and fast code with a clearer way to write it
+    /// (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
+    /// It never changes `nvs check`'s exit status, and its fix gives the same
+    /// result, so `nvs check --fix` applies it.
+    Info,
     /// Suspicious but compilable.
     Warning,
     /// Compilation cannot produce a result.
@@ -45,6 +50,7 @@ impl Severity {
         match self {
             Self::Note => "note",
             Self::Help => "help",
+            Self::Info => "info",
             Self::Warning => "warning",
             Self::Error => "error",
             Self::Bug => "internal compiler error",
@@ -174,6 +180,13 @@ impl Diagnostic {
     #[must_use]
     pub fn warning(code: Code, message: impl Into<String>) -> Self {
         Self::new(Severity::Warning, message).with_code(code)
+    }
+
+    /// An info with a stable code: the code is correct and fast, and its fix
+    /// is a clearer way to write it.
+    #[must_use]
+    pub fn info(code: Code, message: impl Into<String>) -> Self {
+        Self::new(Severity::Info, message).with_code(code)
     }
 
     /// An internal compiler error. Reaching one is always a bug in Novis.

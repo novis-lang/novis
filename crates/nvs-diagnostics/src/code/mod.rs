@@ -23,6 +23,7 @@
 //! | `E10xx` | types, continued: the `E08xx` range filled at `E0899` | `types_e10.rs` |
 //! | `E11xx` | reserve: whichever range fills next continues here, in a new file | none yet |
 //! | `W1xxx` | warnings | `warnings.rs` |
+//! | `I1xxx` | infos: correct code with a clearer way to write it | `infos.rs` |
 //!
 //! A new code takes the highest number in its area's file plus one, and a
 //! test fails on a code outside its file's range or a number declared twice.
@@ -38,6 +39,7 @@
 use crate::diagnostic::Code;
 
 mod config;
+mod infos;
 mod internal;
 mod ir;
 mod lexer;
@@ -51,6 +53,7 @@ mod types_e10;
 mod warnings;
 
 pub use config::declared::*;
+pub use infos::declared::*;
 pub use internal::declared::*;
 #[expect(
     unused_imports,
@@ -89,6 +92,7 @@ const AREAS: &[Area] = &[
     internal::AREA,
     types_e10::AREA,
     warnings::AREA,
+    infos::AREA,
 ];
 
 /// How many codes the areas declare between them.

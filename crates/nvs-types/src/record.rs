@@ -693,6 +693,7 @@ codec_enum!(nvs_diagnostics::Severity {
     2 => Warning,
     3 => Error,
     4 => Bug,
+    5 => Info,
 });
 codec_struct!(nvs_diagnostics::Label {
     span,

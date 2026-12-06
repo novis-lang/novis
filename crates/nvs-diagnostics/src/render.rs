@@ -93,6 +93,7 @@ impl Renderer {
             Severity::Warning => AnsiColor::Yellow,
             Severity::Note => AnsiColor::BrightBlue,
             Severity::Help => AnsiColor::Green,
+            Severity::Info => AnsiColor::Cyan,
         };
         Style::new().bold().fg_color(Some(color.into()))
     }
