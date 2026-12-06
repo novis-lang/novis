@@ -268,13 +268,19 @@ the cheaper-forms rule's two rows and Declined entry, the module doc of
 `crates/nvs-runtime/src/array/constants.rs` (per core) and of `crates/nvs-codegen/src/constants.rs`
 (a slot is a recorded read keyed by the recipe's digest).
 
+The refused DONE's `close` was red on files stage 5 left unrendered. 6c970a0d7a renders them, adds
+16 bytes per run to the CSV bench's `.out` (the header's index room), and stamps the page questions
+and pages. The re-rendered classes and testing chapters made their features' perf figures stale, so
+30 were measured again into `data/perf/members.ndjson`. `bun nv close --goal contains-index` is
+green.
+
 ### Next
 
 The driver runs the goal's checks at `DONE` and retires the goal. A red check comes back to a retry
 session, which reruns it alone with `looper check --name <id>`.
 
-Tests expected to go red: none in this goal's checks. A goal-wide `--record-perf` failed
-`Core\Arr::flip` as growing under load. Alone it recorded flat.
+Tests expected to go red: none in this goal's checks. `lang:testing/assertions` recorded its growth
+as `unclear` (callgrind counts that did not settle); the proofs gate takes it.
 
 ### Backlog
 
