@@ -7,10 +7,12 @@
 //! needs a second event loop. A test drives a client and the `test-server` side in one process
 //! by handing each one's output to the other.
 //!
-//! **What it offers, in order.** [`KEY_EXCHANGES`]: X25519 then P-256 and P-384 ECDH.
+//! **What it offers, in order.** [`KEY_EXCHANGES`]: the hybrid post-quantum
+//! `mlkem768x25519-sha256` first, then X25519 and P-256 and P-384 ECDH.
 //! [`HOST_KEY_ALGORITHMS`]: Ed25519, ECDSA, then RSA with SHA-512 and SHA-256. [`CIPHERS`]:
 //! ChaCha20-Poly1305 then AES-GCM. Every cipher is an AEAD, so no MAC is computed, and there is
-//! no compression. Every primitive comes from `ring`.
+//! no compression. Every primitive comes from `ring`, except the hybrid's ML-KEM-768, which is
+//! `libcrux-ml-kem`'s.
 //!
 //! **Strict key exchange is always offered**, which closes the Terrapin prefix-truncation attack
 //! (CVE-2023-48795). The client reads the server's `KEXINIT` before it sends its own, and when

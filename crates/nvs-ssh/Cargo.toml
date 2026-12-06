@@ -34,13 +34,18 @@ test-server = []
 # own record of memory-safety advisories, and needs a raw socket the reactor
 # does not own.
 [dependencies]
-# Every primitive: X25519 and P-256/P-384 key agreement, the
+# Every primitive but one: X25519 and P-256/P-384 key agreement, the
 # `chacha20-poly1305@openssh.com` construction (`ring::aead::
 # chacha20_poly1305_openssh`, which no RustCrypto crate has as one piece),
 # AES-GCM, SHA-2, and the host-key signatures. `ring` is already linked as the
 # TLS provider, so this adds no crate, and the workspace manifest's `ring` row
 # answers `rule:packaging/a-c-dependency-answers-two-questions` for it.
 ring.workspace = true
+# The one primitive not from `ring`: ML-KEM-768, the post-quantum half of the
+# hybrid key exchange `mlkem768x25519-sha256` that is offered first
+# (`src/kex.rs`). The TLS group in `nvs-host` already links it, and the
+# workspace manifest's row says why this crate.
+libcrux-ml-kem.workspace = true
 # The private-key formats a sign-in reads (OpenSSH, and its passphrase
 # encryption with bcrypt-pbkdf). It parses and never signs: `ring` makes every
 # signature. The workspace manifest's `ssh-key` row says which features.

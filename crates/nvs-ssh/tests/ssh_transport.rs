@@ -1,5 +1,5 @@
 //! The SSH transport against the test server, in one process: every key exchange with every
-//! cipher, every host-key algorithm, the host-key pins, strict key exchange, rekeying and the
+//! cipher, the hybrid post-quantum exchange and its value lengths, every host-key algorithm, the host-key pins, strict key exchange, rekeying and the
 //! packet bound. The check `ssh-transport` runs this file.
 
 use nvs_ssh::server::{HostKey, ServerConfig};
@@ -92,6 +92,136 @@ fn every_key_exchange_completes_with_every_cipher() {
             round_trip(&mut client, &mut server);
         }
     }
+}
+
+/// One clear packet with this payload, as the packets of a first key exchange travel.
+fn clear_packet(payload: &[u8]) -> Vec<u8> {
+    let mut padding = 8 - (5 + payload.len()) % 8;
+    if padding < 4 {
+        padding += 8;
+    }
+    let length = u32::try_from(1 + payload.len() + padding).unwrap();
+    let mut out = length.to_be_bytes().to_vec();
+    out.push(u8::try_from(padding).unwrap());
+    out.extend_from_slice(payload);
+    out.resize(out.len() + padding, 0);
+    out
+}
+
+/// The payloads of the clear packets in `bytes`, after the version line if there is one.
+fn clear_payloads(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let mut at = if bytes.starts_with(b"SSH-") {
+        bytes.iter().position(|&b| b == b'\n').unwrap() + 1
+    } else {
+        0
+    };
+    let mut payloads = Vec::new();
+    while at < bytes.len() {
+        let length = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        let padding = usize::from(bytes[at + 4]);
+        payloads.push(bytes[at + 5..at + 4 + length - padding].to_vec());
+        at += 4 + length;
+    }
+    payloads
+}
+
+/// The SSH `string` at `at`, and moves `at` past it.
+fn string(bytes: &[u8], at: &mut usize) -> Vec<u8> {
+    let length = u32::from_be_bytes(bytes[*at..*at + 4].try_into().unwrap()) as usize;
+    let value = bytes[*at + 4..*at + 4 + length].to_vec();
+    *at += 4 + length;
+    value
+}
+
+/// An SSH `string` with this value.
+fn encoded(value: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(value.len()).unwrap().to_be_bytes();
+    [&length[..], value].concat()
+}
+
+#[test]
+fn the_hybrid_key_exchange_is_offered_first_and_agreed() {
+    const HYBRID: &str = "mlkem768x25519-sha256";
+    assert_eq!(KEY_EXCHANGES[0], HYBRID);
+
+    // The client's KEXINIT names the hybrid first: its first name-list follows the 16-byte cookie.
+    let key = HostKey::ed25519().unwrap();
+    let pins = pinned(&[&key]);
+    let mut server = Transport::server(ServerConfig::new(vec![key]));
+    let mut client = Transport::client(Config::default(), pins.clone());
+    server.feed(&client.take_output()).unwrap();
+    client.feed(&server.take_output()).unwrap();
+    let kexinit = &clear_payloads(&client.take_output())[0];
+    assert_eq!(kexinit[0], 20);
+    let names = string(kexinit, &mut 17);
+    assert!(names.starts_with(format!("{HYBRID},").as_bytes()));
+
+    // Two Novis ends agree on it, and a rekey agrees on it again.
+    let key = HostKey::ed25519().unwrap();
+    let pins = pinned(&[&key]);
+    let (mut client, mut server) = connect(ServerConfig::new(vec![key]), pins, Config::default());
+    assert_eq!(client.algorithms().unwrap().kex, HYBRID);
+    assert_eq!(server.algorithms().unwrap().kex, HYBRID);
+    round_trip(&mut client, &mut server);
+    client.rekey().unwrap();
+    pump(&mut client, &mut server).unwrap();
+    assert_eq!(client.key_exchanges(), 2);
+    round_trip(&mut client, &mut server);
+
+    // A server without it gets the next exchange on the list.
+    let key = HostKey::ed25519().unwrap();
+    let pins = pinned(&[&key]);
+    let mut config = ServerConfig::new(vec![key]);
+    config.kex.retain(|name| *name != HYBRID);
+    let (client, _) = connect(config, pins, Config::default());
+    assert_eq!(client.algorithms().unwrap().kex, "curve25519-sha256");
+}
+
+#[test]
+fn a_hybrid_value_of_the_wrong_length_is_refused() {
+    let refused =
+        |error: &Error| matches!(error, Error::Protocol(text) if text.contains("not a valid key"));
+
+    // The server refuses a client value that is one byte short or long, or empty.
+    for length in [0, 1184 + 31, 1184 + 33] {
+        let mut server = Transport::server(ServerConfig::new(vec![HostKey::ed25519().unwrap()]));
+        let mut client = Transport::client(Config::default(), HostKeys::default());
+        server.feed(&client.take_output()).unwrap();
+        client.feed(&server.take_output()).unwrap();
+        let payloads = clear_payloads(&client.take_output());
+        assert_eq!((payloads[0][0], payloads[1][0]), (20, 30));
+        let mut forged = clear_packet(&payloads[0]);
+        forged.extend(clear_packet(
+            &[&[30][..], &encoded(&vec![7; length])].concat(),
+        ));
+        let error = server.feed(&forged).unwrap_err();
+        assert!(refused(&error), "{length}: {error}");
+    }
+
+    // The client refuses a server value that is one byte short.
+    let key = HostKey::ed25519().unwrap();
+    let pins = pinned(&[&key]);
+    let mut server = Transport::server(ServerConfig::new(vec![key]));
+    let mut client = Transport::client(Config::default(), pins);
+    server.feed(&client.take_output()).unwrap();
+    client.feed(&server.take_output()).unwrap();
+    server.feed(&client.take_output()).unwrap();
+    let reply = &clear_payloads(&server.take_output())[0];
+    assert_eq!(reply[0], 31);
+    let mut at = 1;
+    let host_key = string(reply, &mut at);
+    let value = string(reply, &mut at);
+    let signature = string(reply, &mut at);
+    assert_eq!(value.len(), 1088 + 32);
+    let short = [
+        &[31][..],
+        &encoded(&host_key),
+        &encoded(&value[..value.len() - 1]),
+        &encoded(&signature),
+    ]
+    .concat();
+    let error = client.feed(&clear_packet(&short)).unwrap_err();
+    assert!(refused(&error), "{error}");
 }
 
 #[test]

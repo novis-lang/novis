@@ -19,13 +19,12 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use ring::agreement::EphemeralPrivateKey;
 use ring::rand::SystemRandom;
 
 use crate::cipher::{CIPHERS, Opener, Sealer};
 use crate::hostkey::{self, HostKeys};
 use crate::kex::{
-    self, Algorithms, EXT_INFO_CLIENT, Exchange, KEY_EXCHANGES, MSG_KEX_ECDH_INIT,
+    self, Algorithms, ClientKey, EXT_INFO_CLIENT, Exchange, KEY_EXCHANGES, MSG_KEX_ECDH_INIT,
     MSG_KEX_ECDH_REPLY, MSG_KEXINIT, MSG_NEWKEYS, Offer, PeerOffer, STRICT_CLIENT, STRICT_SERVER,
 };
 use crate::wire::{Reader, Writer};
@@ -90,8 +89,8 @@ struct Kex {
     local_init: Option<Vec<u8>>,
     peer_init: Option<Vec<u8>>,
     algorithms: Option<Algorithms>,
-    /// The client's ephemeral key and `Q_C`, between `ECDH_INIT` and the reply.
-    ephemeral: Option<(EphemeralPrivateKey, Vec<u8>)>,
+    /// The client's private half and `C_INIT`, between `ECDH_INIT` and the reply.
+    ephemeral: Option<(ClientKey, Vec<u8>)>,
     /// The receiving keys, set once this side sent `NEWKEYS`.
     next_opener: Option<Opener>,
     /// The peer guessed its first key-exchange packet and guessed wrong.
@@ -516,7 +515,7 @@ impl Transport {
         let exchange = Exchange::from_name(algorithms.kex).ok_or(Error::Crypto)?;
         kex.algorithms = Some(algorithms);
         if client_side {
-            let (private, q_c) = exchange.ephemeral(&self.rng)?;
+            let (private, q_c) = exchange.client_init(&self.rng)?;
             let mut w = Writer::new();
             w.byte(MSG_KEX_ECDH_INIT).string(&q_c);
             kex.ephemeral = Some((private, q_c));
@@ -559,7 +558,7 @@ impl Transport {
                     .ephemeral
                     .take()
                     .ok_or_else(|| Error::Protocol("a second key-exchange reply arrived".into()))?;
-                let secret = exchange.agree(private, q_s)?;
+                let secret = exchange.client_finish(private, q_s)?;
                 let hash = kex::exchange_hash(
                     exchange,
                     &self.local_version,
@@ -584,8 +583,7 @@ impl Transport {
                 let q_c = r.string()?.to_vec();
                 let key = server.key_for(algorithms.host_key).ok_or(Error::Crypto)?;
                 let k_s = key.blob().to_vec();
-                let (private, q_s) = exchange.ephemeral(&self.rng)?;
-                let secret = exchange.agree(private, &q_c)?;
+                let (q_s, secret) = exchange.server_reply(&self.rng, &q_c)?;
                 let hash = kex::exchange_hash(
                     exchange,
                     &self.peer_version,
@@ -618,7 +616,7 @@ impl Transport {
         &mut self,
         algorithms: &Algorithms,
         exchange: Exchange,
-        secret: &[u8],
+        secret: &kex::Secret,
         hash: &[u8],
     ) -> Result<(), Error> {
         let session_id = self.session_id.get_or_insert_with(|| hash.to_vec()).clone();

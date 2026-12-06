@@ -1,6 +1,28 @@
-//! Algorithm negotiation (RFC 4253 § 7.1), the elliptic-curve key exchanges (RFC 5656 § 4 and
-//! RFC 8731), the exchange hash and the key derivation of RFC 4253 § 7.2.
+//! Algorithm negotiation (RFC 4253 § 7.1), the key exchanges, the exchange hash and the key
+//! derivation of RFC 4253 § 7.2.
+//!
+//! **The exchanges.** The hybrid post-quantum `mlkem768x25519-sha256` comes first
+//! (`draft-ietf-sshm-mlkem-hybrid-kex`, `rule:security/every-key-exchange-is-hybrid-post-quantum-first`),
+//! then the elliptic-curve exchanges of RFC 8731 and RFC 5656 § 4. All of them travel in messages
+//! 30 and 31, `MSG_KEX_ECDH_INIT` and `MSG_KEX_ECDH_REPLY`.
+//!
+//! **The hybrid's bytes.** The client's `C_INIT` is its ML-KEM-768 encapsulation key (1184 bytes)
+//! followed by its X25519 public key (32 bytes). The server's `S_REPLY` is the ML-KEM-768
+//! ciphertext (1088 bytes) followed by its X25519 public key. The shared secret `K` is SHA-256
+//! over the ML-KEM secret followed by the X25519 secret. A value of any other length ends the
+//! connection, and so does an encapsulation key that fails FIPS 203's modulus check.
+//!
+//! **`K`'s encoding differs.** The draft hashes the hybrid's `K` into the exchange hash and the key
+//! derivation as a `string`, where the elliptic-curve exchanges use an `mpint`. [`Secret`] keeps
+//! `K` already encoded, so the two readers cannot disagree on it.
+//!
+//! **What the hybrid spends:** about 1.2 KB more in the client's message and 1.1 KB more in the
+//! server's, one ML-KEM key generation and decapsulation per key exchange, and the 2400-byte
+//! decapsulation key from `C_INIT` to the reply, per key exchange in flight. `libcrux-ml-kem` is
+//! ML-KEM-768, and every random byte comes from `ring`'s `SystemRandom`.
 
+use libcrux_ml_kem::KEY_GENERATION_SEED_SIZE;
+use libcrux_ml_kem::mlkem768::{self, MlKem768Ciphertext, MlKem768PrivateKey};
 use ring::agreement::{self, EphemeralPrivateKey, UnparsedPublicKey};
 use ring::digest;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -10,7 +32,8 @@ use crate::cipher::{CIPHERS, Cipher};
 use crate::wire::{Reader, Writer};
 
 /// The key exchanges this crate offers, in the order it offers them.
-pub const KEY_EXCHANGES: [&str; 4] = [
+pub const KEY_EXCHANGES: [&str; 5] = [
+    "mlkem768x25519-sha256",
     "curve25519-sha256",
     "curve25519-sha256@libssh.org",
     "ecdh-sha2-nistp256",
@@ -37,14 +60,101 @@ pub(crate) const MSG_KEX_ECDH_REPLY: u8 = 31;
 /// One negotiated key exchange.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Exchange {
+    /// `mlkem768x25519-sha256`: ML-KEM-768 and X25519 together.
+    Mlkem768X25519,
     Curve25519,
     P256,
     P384,
 }
 
+/// The length of an ML-KEM-768 encapsulation key, the start of the hybrid's `C_INIT`.
+#[cfg(feature = "test-server")]
+const ENCAPSULATION_KEY_LEN: usize = 1184;
+/// The length of an ML-KEM-768 ciphertext, the start of the hybrid's `S_REPLY`.
+const CIPHERTEXT_LEN: usize = 1088;
+/// The length of an X25519 public key, the end of either hybrid value.
+const X25519_LEN: usize = 32;
+
+/// The client's private half of one key exchange, from its `C_INIT` to the server's reply.
+pub(crate) enum ClientKey {
+    /// An elliptic-curve exchange's ephemeral key.
+    Ecdh(EphemeralPrivateKey),
+    /// The hybrid's ML-KEM-768 decapsulation key and its X25519 key.
+    Hybrid {
+        ml_kem: Box<MlKem768PrivateKey>,
+        x25519: EphemeralPrivateKey,
+    },
+}
+
+/// The shared secret `K`, encoded as the exchange hash and the key derivation read it: an `mpint`
+/// for an elliptic-curve exchange and a `string` for the hybrid.
+pub(crate) struct Secret(Vec<u8>);
+
+fn invalid_value() -> Error {
+    Error::Protocol("the peer's key-exchange value is not a valid key".into())
+}
+
+/// `N` bytes from the system's random generator.
+fn random<const N: usize>(rng: &SystemRandom) -> Result<[u8; N], Error> {
+    let mut bytes = [0u8; N];
+    rng.fill(&mut bytes).map_err(|_| Error::Crypto)?;
+    Ok(bytes)
+}
+
+/// Splits a hybrid value into its ML-KEM part of `ml_kem_len` bytes and its X25519 part.
+fn split(value: &[u8], ml_kem_len: usize) -> Result<(&[u8], &[u8]), Error> {
+    if value.len() != ml_kem_len + X25519_LEN {
+        return Err(invalid_value());
+    }
+    Ok(value.split_at(ml_kem_len))
+}
+
+/// A fresh ephemeral key and its public half, `Q_C` or `Q_S`.
+fn ephemeral(
+    algorithm: &'static agreement::Algorithm,
+    rng: &SystemRandom,
+) -> Result<(EphemeralPrivateKey, Vec<u8>), Error> {
+    let private = EphemeralPrivateKey::generate(algorithm, rng).map_err(|_| Error::Crypto)?;
+    let public = private.compute_public_key().map_err(|_| Error::Crypto)?;
+    Ok((private, public.as_ref().to_vec()))
+}
+
+/// The raw agreed secret. `ring` checks that the peer's point is on the curve, and refuses an
+/// all-zero X25519 result.
+fn agree(
+    algorithm: &'static agreement::Algorithm,
+    private: EphemeralPrivateKey,
+    peer: &[u8],
+) -> Result<Vec<u8>, Error> {
+    agreement::agree_ephemeral(
+        private,
+        &UnparsedPublicKey::new(algorithm, peer),
+        |secret| secret.to_vec(),
+    )
+    .map_err(|_| invalid_value())
+}
+
+/// The hybrid's `K`: SHA-256 over the ML-KEM secret and then the X25519 secret, as a `string`.
+fn hybrid_secret(ml_kem: &[u8], x25519: &[u8]) -> Secret {
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(ml_kem);
+    ctx.update(x25519);
+    let mut w = Writer::new();
+    w.string(ctx.finish().as_ref());
+    Secret(w.0)
+}
+
+/// An elliptic-curve exchange's `K`: the agreed secret's big-endian digits, as an `mpint`.
+fn ecdh_secret(secret: &[u8]) -> Secret {
+    let mut w = Writer::new();
+    w.mpint(secret);
+    Secret(w.0)
+}
+
 impl Exchange {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         match name {
+            "mlkem768x25519-sha256" => Some(Self::Mlkem768X25519),
             "curve25519-sha256" | "curve25519-sha256@libssh.org" => Some(Self::Curve25519),
             "ecdh-sha2-nistp256" => Some(Self::P256),
             "ecdh-sha2-nistp384" => Some(Self::P384),
@@ -54,7 +164,7 @@ impl Exchange {
 
     fn agreement(self) -> &'static agreement::Algorithm {
         match self {
-            Self::Curve25519 => &agreement::X25519,
+            Self::Mlkem768X25519 | Self::Curve25519 => &agreement::X25519,
             Self::P256 => &agreement::ECDH_P256,
             Self::P384 => &agreement::ECDH_P384,
         }
@@ -62,31 +172,67 @@ impl Exchange {
 
     pub(crate) fn hash(self) -> &'static digest::Algorithm {
         match self {
-            Self::Curve25519 | Self::P256 => &digest::SHA256,
+            Self::Mlkem768X25519 | Self::Curve25519 | Self::P256 => &digest::SHA256,
             Self::P384 => &digest::SHA384,
         }
     }
 
-    /// A fresh ephemeral key and its public half, `Q_C` or `Q_S`.
-    pub(crate) fn ephemeral(
-        self,
-        rng: &SystemRandom,
-    ) -> Result<(EphemeralPrivateKey, Vec<u8>), Error> {
-        let private =
-            EphemeralPrivateKey::generate(self.agreement(), rng).map_err(|_| Error::Crypto)?;
-        let public = private.compute_public_key().map_err(|_| Error::Crypto)?;
-        Ok((private, public.as_ref().to_vec()))
+    /// The client's private half and its `C_INIT` (`Q_C` for an elliptic-curve exchange).
+    pub(crate) fn client_init(self, rng: &SystemRandom) -> Result<(ClientKey, Vec<u8>), Error> {
+        let (x25519, q_c) = ephemeral(self.agreement(), rng)?;
+        if self != Self::Mlkem768X25519 {
+            return Ok((ClientKey::Ecdh(x25519), q_c));
+        }
+        let pair = mlkem768::generate_key_pair(random::<KEY_GENERATION_SEED_SIZE>(rng)?);
+        let (ml_kem, public) = pair.into_parts();
+        let init = [public.as_slice().as_slice(), &q_c].concat();
+        Ok((
+            ClientKey::Hybrid {
+                ml_kem: Box::new(ml_kem),
+                x25519,
+            },
+            init,
+        ))
     }
 
-    /// The shared secret `K`, as the big-endian digits it is hashed as. `ring` checks that the
-    /// peer's point is on the curve, and refuses an all-zero X25519 result.
-    pub(crate) fn agree(self, private: EphemeralPrivateKey, peer: &[u8]) -> Result<Vec<u8>, Error> {
-        agreement::agree_ephemeral(
-            private,
-            &UnparsedPublicKey::new(self.agreement(), peer),
-            |secret| secret.to_vec(),
-        )
-        .map_err(|_| Error::Protocol("the peer's key-exchange value is not a valid key".into()))
+    /// The client's `K`, from its private half and the server's `S_REPLY` (`Q_S`).
+    pub(crate) fn client_finish(self, key: ClientKey, reply: &[u8]) -> Result<Secret, Error> {
+        match key {
+            ClientKey::Ecdh(private) => Ok(ecdh_secret(&agree(self.agreement(), private, reply)?)),
+            ClientKey::Hybrid { ml_kem, x25519 } => {
+                let (ciphertext, q_s) = split(reply, CIPHERTEXT_LEN)?;
+                let ciphertext =
+                    MlKem768Ciphertext::try_from(ciphertext).map_err(|_| invalid_value())?;
+                let classical = agree(&agreement::X25519, x25519, q_s)?;
+                let shared = mlkem768::decapsulate(&ml_kem, &ciphertext);
+                Ok(hybrid_secret(&shared, &classical))
+            }
+        }
+    }
+
+    /// The server's `S_REPLY` (`Q_S`) and `K`, from the client's `C_INIT` (`Q_C`).
+    #[cfg(feature = "test-server")]
+    pub(crate) fn server_reply(
+        self,
+        rng: &SystemRandom,
+        init: &[u8],
+    ) -> Result<(Vec<u8>, Secret), Error> {
+        if self != Self::Mlkem768X25519 {
+            let (private, q_s) = ephemeral(self.agreement(), rng)?;
+            let secret = ecdh_secret(&agree(self.agreement(), private, init)?);
+            return Ok((q_s, secret));
+        }
+        let (public, q_c) = split(init, ENCAPSULATION_KEY_LEN)?;
+        let public = mlkem768::MlKem768PublicKey::try_from(public).map_err(|_| invalid_value())?;
+        if !mlkem768::validate_public_key(&public) {
+            return Err(invalid_value());
+        }
+        let (private, q_s) = ephemeral(&agreement::X25519, rng)?;
+        let classical = agree(&agreement::X25519, private, q_c)?;
+        let seed = random::<{ libcrux_ml_kem::ENCAPS_SEED_SIZE }>(rng)?;
+        let (ciphertext, shared) = mlkem768::encapsulate(&public, seed);
+        let reply = [ciphertext.as_slice().as_slice(), &q_s].concat();
+        Ok((reply, hybrid_secret(&shared, &classical)))
     }
 }
 
@@ -223,7 +369,7 @@ pub(crate) fn negotiate(
     })
 }
 
-/// The exchange hash `H` of RFC 5656 § 4.
+/// The exchange hash `H` of RFC 5656 § 4, with `K` in its exchange's encoding.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn exchange_hash(
     exchange: Exchange,
@@ -234,12 +380,12 @@ pub(crate) fn exchange_hash(
     host_key: &[u8],
     q_c: &[u8],
     q_s: &[u8],
-    secret: &[u8],
+    secret: &Secret,
 ) -> Vec<u8> {
     let mut w = Writer::new();
     w.string(client_version).string(server_version);
     w.string(client_init).string(server_init).string(host_key);
-    w.string(q_c).string(q_s).mpint(secret);
+    w.string(q_c).string(q_s).raw(&secret.0);
     digest::digest(exchange.hash(), &w.0).as_ref().to_vec()
 }
 
@@ -253,23 +399,21 @@ pub(crate) struct DirectionKeys {
 /// RFC 4253 § 7.2: `HASH(K || H || letter || session_id)`, extended until `len` bytes.
 fn derive(
     exchange: Exchange,
-    secret: &[u8],
+    secret: &Secret,
     hash: &[u8],
     letter: u8,
     session_id: &[u8],
     len: usize,
 ) -> Vec<u8> {
-    let mut k = Writer::new();
-    k.mpint(secret);
     let mut ctx = digest::Context::new(exchange.hash());
-    ctx.update(&k.0);
+    ctx.update(&secret.0);
     ctx.update(hash);
     ctx.update(&[letter]);
     ctx.update(session_id);
     let mut out = ctx.finish().as_ref().to_vec();
     while out.len() < len {
         let mut ctx = digest::Context::new(exchange.hash());
-        ctx.update(&k.0);
+        ctx.update(&secret.0);
         ctx.update(hash);
         ctx.update(&out);
         out.extend_from_slice(ctx.finish().as_ref());
@@ -282,7 +426,7 @@ fn derive(
 pub(crate) fn keys(
     algorithms: &Algorithms,
     exchange: Exchange,
-    secret: &[u8],
+    secret: &Secret,
     hash: &[u8],
     session_id: &[u8],
 ) -> Result<(DirectionKeys, DirectionKeys), Error> {
