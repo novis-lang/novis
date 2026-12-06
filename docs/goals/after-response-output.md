@@ -10,7 +10,7 @@ stages:
     context: [docs/rules/concurrency/after-response-outlives-the-connection.md, docs/rules/security/isolate-output-is-captured.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "a served request's after-response output is logged, and a joined isolate's crosses"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/ctx/output.rs, crates/nvs-runtime/src/floor.rs, crates/nvs-host/tests/deferred.rs, crates/nvs-server/src/schedule.rs]
   - id: 3
     title: the examples, the feature proofs and the website
@@ -72,15 +72,19 @@ The session's calls, each with its fallback:
   the text goes in an `output` field. A registration that wrote nothing writes no record. This is not
   the Declined "route `echo` to `Core\Log`": no single `echo` becomes a record, only a whole run's
   captured text does, as for a scheduled run.
-- **The rule applies wherever the answer is filed before the work runs.** That is a served request and
-  a detached isolate's tree. A joiner that waits for the work (`Isolate::awaiting_after_response`,
-  `crates/nvs-host/src/isolate.rs:505`) and `run_here` append the output to the completion's own output
-  before it is handed back. There the output still reaches the reader of the isolate's output, which is
-  that isolate's row in the table.
+- **Every request logs it, and so does every isolate whose answer is filed before the work runs.**
+  A request's response may not change (`rule:concurrency/deferred-work-cannot-write-the-response`), so
+  `Core\Test::request`, the one joiner that waits for the work (`Isolate::awaiting_after_response`),
+  logs it too: its response is the one a server sends. Only an isolate that answers no request on a
+  host with no scheduler (`run_here`) appends the work's output to `completion.output`, after the body.
+  Stage 2 decided this: stage 1's text had the waiting request append too, which put the work's `echo`
+  in the test's `body()` and broke `tests/conformance/core/an-after-response-tree-outlives-its-connection.nvst`
+  and `rule:testing/in-process-request`'s "the response is the same". The rule's paragraph says it now.
 - **The carrier is `Cli\Text`, the carrier of every other captured row.** The response is gone, so
   HTML escaping would only corrupt the log text. Before the drain, the context's sink becomes a plain
   buffer. If the carrier cannot change at run time without a checker change, the fallback is to keep the
-  HTML carrier and log the escaped text. Record which one landed.
+  HTML carrier and log the escaped text. **Landed: `Cli\Text`.** The carrier is read off the sink at
+  each write, so the swap needed no checker change.
 - **No new limit** (the user's standing preference). The buffer is bounded by the tree's `[limits]
   memory`, like every buffer. `[limits] max_output` does not apply, because it counts response bytes. If
   the log already caps a record or a field, that cap applies.
@@ -108,17 +112,18 @@ The session's calls, each with its fallback:
 
 **Split:** one session; every file is in the goal's `context` and this stage's.
 
-- [ ] Before the drain on the detached path (`crates/nvs-host/src/isolate.rs:1353`), the context's sink
+- [x] Before the drain on the detached path (`crates/nvs-host/src/isolate.rs:1353`), the context's sink
   becomes a plain buffer, and only when the context has deferred work.
-- [ ] `run_one` (`crates/nvs-runtime/src/deferred.rs:242`), or the host around it, takes each
+- [x] `run_one` (`crates/nvs-runtime/src/deferred.rs:242`), or the host around it, takes each
   registration's captured output when it ends and writes the one record. The record has the `origin`
   and `output` fields and the request's trace id.
-- [ ] The awaited path (`crates/nvs-host/src/isolate.rs:1317`) and `run_here`
+- [x] The awaited path (`crates/nvs-host/src/isolate.rs:1317`) and `run_here`
   (`crates/nvs-host/src/isolate.rs:1404`) append the drain's output to `completion.output` before the
-  completion is filed or returned.
-- [ ] `nvs run`'s drain (`crates/nvs-cli/src/main.rs:2786`) is unchanged. A test pins that its
+  completion is filed or returned. Landed as the standing decision now says: a request logs on both
+  paths, and `run_here` appends for an isolate that answers no request.
+- [x] `nvs run`'s drain (`crates/nvs-cli/src/main.rs:2786`) is unchanged. A test pins that its
   after-response output still reaches stdout after the script's own output.
-- [ ] Rust tests in `crates/nvs-host/tests/deferred.rs:313`'s file:
+- [x] Rust tests in `crates/nvs-host/tests/deferred.rs:313`'s file:
   - a served request's deferred `echo` is one log record with the trace id, `origin` and `output`
   - a registration that writes nothing writes no record
   - a joined child's deferred `echo` is in its completion's output, after the body
@@ -150,26 +155,31 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stage 1 is done. `rule:tooling/echo-always-has-a-sink` has the after-response row and two paragraphs
-under the table: where the output goes on each host, and why the row is not the Declined routing to
-`Core\Log`. `rule:concurrency/deferred-work-cannot-write-the-response` names each host's destination
-and cites the row. `rule:core-classes/env-context` says after-response work answers the case of the
-run that registered it, because the new row is the table's one row with no `Core\Env::Context` case.
-The rule names the waiting paths as `Core\Test::request` and an isolate on a host with no scheduler
-(`run_here`); every other isolate, a `spawn script` child included, runs its work detached, so its
-output is logged as a served request's is.
+Stages 1 and 2 are done. `nvs_runtime::deferred::run_deferred_logged` replaces the sink with a plain
+buffer, lifts `[limits] max_output`, and after each registration writes one `info` record with
+`msg` "after-response output", `origin` and `output`, stamped with the request's ids through
+`Ctx::stamp_envelope` and written with `Ctx::write_log_record` (not the floor's coalescing window).
+The detached path and the awaited path (`Core\Test::request`) call it; `run_here` calls it for an
+isolate answering a request and otherwise appends to `completion.output` with the new
+`Written::append`. `logged_drains()` is the count the no-defer test reads. `nvs run`'s drain is
+unchanged.
 
-The acceptance sweep's six nightly reds were stale. They tested `9967a08c26`, and each was fixed
-after it: wasmtime 50.0.4 (`4dd94ddd91`), the PDF attack's bound (`8df7841423`), and the two LSP
-failures (`b366c0bc31`, `ac287f70b1`). The three LSP tests pass on the head on Windows and in WSL.
+Stage 2 changed one standing decision: a waiting request logs too, so its response stays the one a
+server sends. Both rule fragments say so. Tests: four new cases in `crates/nvs-host/tests/deferred.rs`
+and the new `crates/nvs-cli/tests/deferred.rs` (`nvs run` pin). `cargo test --test deferred` runs
+all 16, green. `an-after-response-tree-outlives-its-connection.nvst` still prints `body=answered`
+under `bun nv try`; no test is expected to go red.
+
+The acceptance sweep's six nightly reds were the stale run of `9967a08c26` again, each fixed after
+it as stage 1's handoff said.
 
 ### Next
 
-Stage 2, in one session, at the anchors its items name: the sink swap before
-`crates/nvs-host/src/isolate.rs:1353`, the record in `run_one`
-(`crates/nvs-runtime/src/deferred.rs:242`), the append on the awaited path (`isolate.rs:1317`) and in
-`run_here` (`isolate.rs:1404`), and the tests in `crates/nvs-host/tests/deferred.rs`. A test there
-that reads a served request's deferred `echo` from the body or the dropped buffer is expected to go
-red, and is updated to read the log record.
+Stage 3, in one session: the three examples under `docs/examples/core/Task/runAfterResponse/`
+(`01-…:10`, `02-…:10`, `03-…:13`) each say in one plain line that on a server the line goes to the
+log; `about.md` there says where the output goes on each host (stdout under `nvs run`, one log
+record per piece of work on a server, `Core\Test::request` included); the background section of
+`website/src/content/docs/guides/how-to-use/sending-mail.mdx:159`; a `changes.json` entry; then
+`bun nv site --check stale changes review` and `bun nv proofs --owed --goal after-response-output`.
 
 ### Backlog
