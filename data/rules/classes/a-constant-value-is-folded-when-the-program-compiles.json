@@ -10,6 +10,8 @@
   ],
   "guardedBy": [
     "crates/nvs-types/tests/enum_tables.rs",
-    "tests/conformance/enum/a-constant-holds-enum-cases-inside-an-array.nvst"
+    "tests/conformance/enum/a-constant-holds-enum-cases-inside-an-array.nvst",
+    "crates/nvs-runtime/src/array/constants.rs",
+    "tests/conformance/core/a-constant-array-is-built-once-and-a-changed-copy-is-separate.nvst"
   ]
 }

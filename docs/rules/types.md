@@ -3,8 +3,6 @@
 
 # Types
 
-*1 of 59 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="types-declaration"></a>
 
 ## Every binding declares its type, and no binding's type ever changes
@@ -1263,7 +1261,7 @@ per copy at run time. Nothing per request; compile time grows by one liveness pa
 
 <a id="types-a-searched-array-keeps-a-value-index"></a>
 
-## A second search of an unchanged array builds a value index, and every later search is one lookup  *(designed — owned by goal contains-index)*
+## A second search of an unchanged array builds a value index, and every later search is one lookup
 
 `rule:types/a-searched-array-keeps-a-value-index`
 

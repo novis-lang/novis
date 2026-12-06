@@ -1,6 +1,6 @@
 {
   "title": "A second search of an unchanged array builds a value index, and every later search is one lookup",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "types/arrays",
     "expressions/equality-semantics",
@@ -11,6 +11,5 @@
     "crates/nvs-runtime/src/array.rs",
     "crates/nvs-runtime/src/array/value_index.rs",
     "tests/conformance/core/arr-contains-gives-the-same-answer-after-every-kind-of-write.nvst"
-  ],
-  "goal": "contains-index"
+  ]
 }

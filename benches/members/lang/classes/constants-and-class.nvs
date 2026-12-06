@@ -1,42 +1,45 @@
 <?nvs
-// Reads the class name off a value and takes its length. A program does this
-// when it writes the name of the handler that ran into a log line.
-// bench: iterations 256
-// bench: allocations 1
+// Reads a class constant list and checks if a role is in it, as a page does
+// before it shows anything.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: calls 1
 // bench: complexity constant
 
-class Handler
+class Roles
 {
-    public const int WEIGHT = 2;
+    public const array<string> ALLOWED = [
+        'reader', 'author', 'editor', 'reviewer',
+        'translator', 'designer', 'admin', 'owner',
+    ];
 }
-
-class Retry extends Handler
-{}
 
 class Bench
 {
-    public static function run(int $rounds): int
+    public static function run(uint $rounds): uint
     {
-        var $plain = new Handler();
-        var $retry = new Retry();
-        // Declared as the parent class, so the name is read at run time
-        // instead of being put in place while the program is built.
-        Handler $current = $plain;
-        int $acc = 1;
-        int $i = 0;
+        uint $total = 0;
+        uint $i = 0;
         while ($i < $rounds) {
-            // Chained: the value read this round is picked by the last round's
-            // total, so the read stays inside the loop.
-            if ($acc % 4 == 0) {
-                $current = $retry;
+            // The total from the last round picks the role, so every round
+            // reads the constant again and searches it again.
+            if ($total % 2 == 0) {
+                if (Core\Arr::contains(Roles::ALLOWED, 'owner')) {
+                    $total = $total + 1;
+                } else {
+                    $total = $total + 2;
+                }
             } else {
-                $current = $plain;
+                if (Core\Arr::contains(Roles::ALLOWED, 'guest')) {
+                    $total = $total + 4;
+                } else {
+                    $total = $total + 3;
+                }
             }
-            $acc = $acc + (Core\Str::length($current::class) as int) + Handler::WEIGHT;
             $i = $i + 1;
         }
-        return $acc;
+        return $total;
     }
 }
 
-echo Bench::run(256), "\n";
+echo Bench::run(1024), "\n";

@@ -1,14 +1,13 @@
 --TEST--
-An `array<T>` class constant folds to a value and is inlined afresh at every read — `rule:classes/no-free-functions-or-constants`, `rule:types/conversion` and `rule:types/arrays`
+An `array<T>` class constant folds to a value, and a write to a copy of it leaves the constant as it was — `rule:classes/a-constant-value-is-folded-when-the-program-compiles`, `rule:types/conversion` and `rule:types/arrays`
 --FILE--
 <?nvs
 // covers: lang:classes/constants-and-class
 use Core\Arr;
 
-// `rule:classes/no-free-functions-or-constants` inlines a class constant at every use site — there is no storage a
-// read loads one from — so an `array<T>` constant has to fold to a value with
-// an instruction behind it, which is the same `ArrayNew` a written array
-// literal lowers to.
+// An `array<T>` constant folds to a value when the program compiles. Each
+// worker builds it once when the program loads, and every read is that one
+// array (`rule:classes/a-constant-value-is-folded-when-the-program-compiles`).
 class Limits {
     public const array<int> STEPS = [1, 2, 3];
     public const array<string> LABELS = ["lo" => "low", "hi" => "high"];
@@ -28,15 +27,15 @@ echo Limits::RATES[0] + 0.5, " ", Limits::RATES[1], "\n";
 echo Limits::GRID[0][1], Limits::GRID[1][0], "\n";
 echo Arr::count(Limits::NONE), "\n";
 
-// Inlined at *every* read means two reads are two values: writing to one
-// cannot be seen by the next read of the constant.
+// A write to a variable that holds the constant copies it first, so the next
+// read of the constant is unchanged.
 array<int> $mine = Limits::STEPS;
 $mine[0] = 9;
 echo $mine[0], Limits::STEPS[0], "\n";
 
 // `rule:types/arrays`: every key is a `string`, and a keyless run takes its position
-// in that run — the same keys the written literal would have had, computed
-// once at the fold rather than at each read.
+// in that run. These are the keys the written literal would have had, computed
+// once at the fold.
 foreach (Limits::STEPS as string $key => int $value) {
     echo $key, "=", $value, ";";
 }
