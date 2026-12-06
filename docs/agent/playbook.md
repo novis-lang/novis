@@ -1013,6 +1013,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **The language server rests only after work, so a test that waits for its first rest line before
+  any edit hangs to the client's bound.** In `lsp-analysis-child`'s stage 3, three ceiling tests
+  waited 120 s for `at rest: freed memory returned` right after `initialize`. `lsp_server`'s
+  handshake consumes `initialized`, so no message set the loop busy. Open a document first. See
+  `crates/nvs-lsp/src/server.rs`, `Rest`.
 - **Two tests in one binary that pass the same case name to a scratch helper keyed by the process
   id share one folder.** In `option-marks` stage 4, `capture_window`'s heap test and window test
   both started a server named `window`. Each deleted the other's folder and configuration, and the
