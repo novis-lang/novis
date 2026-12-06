@@ -36,6 +36,7 @@ $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
 // `escape` turns `<` into `&lt;`. The browser shows the `<script>` tag as text and does not run it.
 var $error = Queue::status($id)->lastError();
 if ($error != null) {
-    echo ('<p class="error">' as Core\Html\Markup) + Core\Html::escape($error->message())
+    echo ('<p class="error">' as Core\Html\Markup)
+        + Core\Html::escape($error->message())
         + ('</p>' as Core\Html\Markup), "\n";
 }

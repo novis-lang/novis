@@ -5,6 +5,7 @@
 // covers: Core\Queue::status, Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
 // covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
 use Core\Queue;
+use Core\Queue\State;
 
 // `workers = 0`, so no worker runs a job. The case writes the rows the way the
 // worker writes them after a failed attempt. That the worker writes them so is
@@ -55,7 +56,7 @@ SQL, []);
 // A new job: no attempt yet, so no error, and it may run now.
 var $fresh = Queue::push("jobs/send.nvs", {queue: "fresh", maxAttempts: 4});
 var $status = Queue::status($fresh);
-echo "fresh: ", $status->state() == Queue::State::Pending ? "Pending" : "other",
+echo "fresh: ", $status->state() == State::Pending ? "Pending" : "other",
     " ", $status->attempts(), "/", $status->maxAttempts(), "\n";
 echo "error: ", $status->lastError() == null ? "none" : "some", "\n";
 echo "failed: ", $status->failedAt() == null ? "null" : "set", "\n";
@@ -72,7 +73,7 @@ $db->execute(
     [$now + 300000, $errors],
 );
 var $waiting = Queue::status($later);
-echo "later: ", $waiting->state() == Queue::State::Pending ? "Pending" : "other",
+echo "later: ", $waiting->state() == State::Pending ? "Pending" : "other",
     " ", $waiting->attempts(), "/", $waiting->maxAttempts(), "\n";
 int $next = $waiting->nextRunAt()?->toEpochMillis() ?? 0;
 echo "next run at least the wait away: ", $next >= $now + 300000 ? "yes" : "no", "\n";
@@ -96,7 +97,7 @@ from nvs_jobs where queue = 'dead'
 SQL, []);
 $db->execute("delete from nvs_jobs where queue = 'dead'", []);
 var $buried = Queue::status($dead);
-echo "dead: ", $buried->state() == Queue::State::Dead ? "Dead" : "other",
+echo "dead: ", $buried->state() == State::Dead ? "Dead" : "other",
     " ", $buried->attempts(), "/", $buried->maxAttempts(), "\n";
 echo "next: ", $buried->nextRunAt() == null ? "null" : "set", "\n";
 echo "failed at: ", $buried->failedAt()?->toIso() ?? "none", "\n";
@@ -106,7 +107,7 @@ echo "retry after: ", $buried->lastError()?->retryAfter()?->toSeconds() ?? "none
 
 // The result is read once, so a later change of the row does not change it.
 $db->execute("delete from nvs_dead_jobs where queue = 'dead'", []);
-echo "kept: ", $buried->state() == Queue::State::Dead ? "Dead" : "other", "\n";
+echo "kept: ", $buried->state() == State::Dead ? "Dead" : "other", "\n";
 --FILE nvs.toml--
 [capabilities.db]
 connect = ["jobs"]

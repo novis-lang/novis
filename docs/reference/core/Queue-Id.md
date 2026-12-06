@@ -44,6 +44,7 @@ workers = 0
 ```nvs
 <?nvs
 use Core\Queue;
+use Core\Queue\State;
 
 var $db = Core\Db::connect('jobs');
 $db->execute(<<<'SQL'
@@ -63,12 +64,12 @@ create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
 SQL, []);
 
 Core\Queue\Id $first = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });
-echo Queue::status($first)->state() == Queue::State::Pending ? 'pending' : 'not pending', "\n";
+echo Queue::status($first)->state() == State::Pending ? 'pending' : 'not pending', "\n";
 
 // The key is the same, so this returns an `Id` for the first job.
 Core\Queue\Id $again = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });
 echo Queue::cancel($again) ? 'cancelled' : 'not cancelled', "\n";
-echo Queue::status($first)->state() == Queue::State::Cancelled ? 'cancelled' : 'not cancelled', "\n";
+echo Queue::status($first)->state() == State::Cancelled ? 'cancelled' : 'not cancelled', "\n";
 
 // The job is not waiting any more, so `cancel` returns `false`.
 echo Queue::cancel($first) ? 'cancelled' : 'not cancelled', "\n";
@@ -85,7 +86,7 @@ foreach ([42, 7] as var $userId) {
         echo 'user ', $userId, ": no such job\n";
     } else {
         Core\Queue\Id $id = Core\Queue\Id::parse($text);
-        echo 'user ', $userId, ': ', Queue::status($id)->state() == Queue::State::Cancelled ? 'cancelled' : 'other', "\n";
+        echo 'user ', $userId, ': ', Queue::status($id)->state() == State::Cancelled ? 'cancelled' : 'other', "\n";
     }
 }
 ```

@@ -3,6 +3,7 @@
 use Core\Db\Row;
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -35,7 +36,7 @@ if ($asked == null) {
     string $state = 'unknown';
     string $sql = 'select job from exports where job = ? and user_id = ?';
     foreach ($db->query($sql, [$asked->toString(), $user]) as Row $row) {
-        $state = Queue::status($asked)->state() == Queue::State::Pending ? 'waiting' : 'started';
+        $state = Queue::status($asked)->state() == State::Pending ? 'waiting' : 'started';
     }
 
     // `toString` gives the id as JSON can send it, with no escaping.

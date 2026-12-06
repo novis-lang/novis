@@ -3,6 +3,7 @@
 use Core\Db\Connection;
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -42,7 +43,7 @@ class Exports
         foreach ($rows as Core\Db\Row $row) {
             // The row exists, so this user started the job. Only now does the code read the Id.
             Id $id = Id::parse($job);
-            return Queue::status($id)->state() == Queue::State::Pending ? 'pending' : 'not pending';
+            return Queue::status($id)->state() == State::Pending ? 'pending' : 'not pending';
         }
         return 'not found';
     }

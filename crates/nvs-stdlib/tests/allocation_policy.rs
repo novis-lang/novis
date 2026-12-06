@@ -225,6 +225,7 @@ fn a_str_member_allocates_its_result_once() {
                 arg("cat"),
                 arg("dog"),
                 Value::bool(false),
+                Value::bool(false),
                 Value::uint(u64::MAX),
             ],
         ),

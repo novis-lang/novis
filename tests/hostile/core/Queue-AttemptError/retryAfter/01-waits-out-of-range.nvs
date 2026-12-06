@@ -32,8 +32,10 @@ class Step
     public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $wait): void
     {
         try {
-            $db->execute('update nvs_jobs set attempts = 1, errors = ?',
-                ['[{"at":1767225000000,"class":"E","message":"m","retryAfter":' . $wait . '}]']);
+            $db->execute(
+                'update nvs_jobs set attempts = 1, errors = ?',
+                ['[{"at":1767225000000,"class":"E","message":"m","retryAfter":' . $wait . '}]'],
+            );
             var $error = Queue::status($id)->lastError();
             if ($error == null) {
                 echo $step, ': null', "\n";

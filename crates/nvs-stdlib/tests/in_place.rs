@@ -957,6 +957,7 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
                     text("-"),
                     text("+"),
                     Value::bool(false),
+                    Value::bool(false),
                     Value::uint(u64::MAX),
                 ]
             },
@@ -972,7 +973,7 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
             args: || {
                 let mut table = NvsArray::new();
                 table.set(NvsStr::new(b"-"), text("+"));
-                vec![Value::array(table), Value::bool(false)]
+                vec![Value::array(table), Value::bool(false), Value::bool(false)]
             },
             result: "a+b+c",
         },

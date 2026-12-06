@@ -167,6 +167,8 @@ const RESERVED: &[&str] = &[
     r"Core\Ldap\Ad\GroupType",
     r"Core\Queue\Id",
     r"Core\Queue\Stats",
+    r"Core\Queue\JobStatus",
+    r"Core\Queue\AttemptError",
     r"Core\Mail\Address",
     r"Core\Mail\Attachment",
     r"Core\Mail\Preview",

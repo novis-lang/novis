@@ -1839,7 +1839,7 @@
     "Core\\Mail::preview": "34ec930d664e7332"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "39e30047b9d0a731"
+    "Core\\Mail::send": "b079c46cd3f0cd33"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -2370,13 +2370,13 @@
     "Core\\Program::implementingWith": "4a93db638b621f5d"
   },
   "docs/examples/core/Queue/cancel/about.md": {
-    "Core\\Queue::cancel": "9cb15b62e4fbbe01"
+    "Core\\Queue::cancel": "75226d3a1f408e9b"
   },
   "docs/examples/core/Queue/delete/about.md": {
     "Core\\Queue::delete": "c7dd214504500b07"
   },
   "docs/examples/core/Queue/purge/about.md": {
-    "Core\\Queue::purge": "3af51b039900fb06"
+    "Core\\Queue::purge": "07fe1ec172f1730e"
   },
   "docs/examples/core/Queue/push/about.md": {
     "Core\\Queue::push": "52e3cd1535c622b8"
@@ -2385,49 +2385,49 @@
     "Core\\Queue::stats": "a1cbbd0b6de72a67"
   },
   "docs/examples/core/Queue/status/about.md": {
-    "Core\\Queue::status": "134a061dc5a41a81"
+    "Core\\Queue::status": "0d8b325bc7af6998"
   },
   "docs/examples/core/Queue-AttemptError/errorClass/about.md": {
-    "Core\\Queue\\AttemptError::errorClass": "e0733b37580a0cd2"
+    "Core\\Queue\\AttemptError::errorClass": "f7dfb21ebde7568d"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "31cc2d72e89e2eee"
+    "Core\\Queue\\AttemptError::message": "c2e13979f10e008e"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
-    "Core\\Queue\\AttemptError::retryAfter": "e28ffeb3c3f3aade"
+    "Core\\Queue\\AttemptError::retryAfter": "6fc3a3e81c7b1fbb"
   },
   "docs/examples/core/Queue-AttemptError/startedAt/about.md": {
-    "Core\\Queue\\AttemptError::startedAt": "46adf762e498c659"
+    "Core\\Queue\\AttemptError::startedAt": "86d825f0ab58254e"
   },
   "docs/examples/core/Queue-Id/format/about.md": {
-    "Core\\Queue\\Id::format": "006f29c0ae501c77"
+    "Core\\Queue\\Id::format": "aca4252509dfee3c"
   },
   "docs/examples/core/Queue-Id/parse/about.md": {
-    "Core\\Queue\\Id::parse": "95146273061505a1"
+    "Core\\Queue\\Id::parse": "4f4d64db4bbdf063"
   },
   "docs/examples/core/Queue-Id/toString/about.md": {
-    "Core\\Queue\\Id::toString": "57d89bca3fa717a2"
+    "Core\\Queue\\Id::toString": "13b6a21e9f63edf6"
   },
   "docs/examples/core/Queue-Id/tryParse/about.md": {
     "Core\\Queue\\Id::tryParse": "8fcb0f6fc23f6eda"
   },
   "docs/examples/core/Queue-JobStatus/attempts/about.md": {
-    "Core\\Queue\\JobStatus::attempts": "1957220888ce59c0"
+    "Core\\Queue\\JobStatus::attempts": "b8a3b59379886903"
   },
   "docs/examples/core/Queue-JobStatus/failedAt/about.md": {
-    "Core\\Queue\\JobStatus::failedAt": "e7be78439588bb2b"
+    "Core\\Queue\\JobStatus::failedAt": "700062f33f7aef8e"
   },
   "docs/examples/core/Queue-JobStatus/lastError/about.md": {
-    "Core\\Queue\\JobStatus::lastError": "257c4126e45b0321"
+    "Core\\Queue\\JobStatus::lastError": "ae25c6ac4ae39e43"
   },
   "docs/examples/core/Queue-JobStatus/maxAttempts/about.md": {
-    "Core\\Queue\\JobStatus::maxAttempts": "861dd2667a2011bf"
+    "Core\\Queue\\JobStatus::maxAttempts": "6c57b99a4c711675"
   },
   "docs/examples/core/Queue-JobStatus/nextRunAt/about.md": {
-    "Core\\Queue\\JobStatus::nextRunAt": "288ac622309fa11f"
+    "Core\\Queue\\JobStatus::nextRunAt": "ca95e597f033c157"
   },
   "docs/examples/core/Queue-JobStatus/state/about.md": {
-    "Core\\Queue\\JobStatus::state": "79ab591c0785a467"
+    "Core\\Queue\\JobStatus::state": "d7c0ffe6affedea5"
   },
   "docs/examples/core/Queue-Stats/attempts/about.md": {
     "Core\\Queue\\Stats::attempts": "ff6e231690dfe67c"
@@ -2439,7 +2439,7 @@
     "Core\\Queue\\Stats::deadAttempts": "9fa5230e261f9b46"
   },
   "docs/examples/core/Queue-Stats/deadLettered/about.md": {
-    "Core\\Queue\\Stats::deadLettered": "da312fda59400eb5"
+    "Core\\Queue\\Stats::deadLettered": "a55c3a889722d800"
   },
   "docs/examples/core/Queue-Stats/nonTransactional/about.md": {
     "Core\\Queue\\Stats::nonTransactional": "6bd12541c754dc0c"
@@ -3042,7 +3042,7 @@
     "Core\\Str::endsWith": "e1b2fd8033168f9d"
   },
   "docs/examples/core/Str/equals/about.md": {
-    "Core\\Str::equals": "1409077f6227d901"
+    "Core\\Str::equals": "a4477cba43852e3a"
   },
   "docs/examples/core/Str/fold/about.md": {
     "Core\\Str::fold": "1147932dc65e6d29"
@@ -3168,7 +3168,7 @@
     "Core\\Test::answerHttp": "53b3d510019702bd"
   },
   "docs/examples/core/Test/answerMail/about.md": {
-    "Core\\Test::answerMail": "3fb26b2f57250219"
+    "Core\\Test::answerMail": "f748cf0f74b0e573"
   },
   "docs/examples/core/Test/answerSocket/about.md": {
     "Core\\Test::answerSocket": "f65cb439037211d8"
@@ -4074,7 +4074,7 @@
     "lang:enums/comparing-cases": "ca427f92e1b36f2e"
   },
   "docs/examples/lang/enums/core-enums/about.md": {
-    "lang:enums/core-enums": "9065999c57fdda73"
+    "lang:enums/core-enums": "3b5eb8a50e877fe1"
   },
   "docs/examples/lang/enums/declaring-an-enum/about.md": {
     "lang:enums/declaring-an-enum": "8e43620e0b6d3211"
@@ -5340,13 +5340,13 @@
     "PropertyObserver": "b9853c76f2b66efa"
   },
   "docs/examples/types/Queue-GiveUp/about.md": {
-    "Core\\Queue\\GiveUp": "1ac23e07afe51183"
+    "Core\\Queue\\GiveUp": "e5d449f6bf9e4290"
   },
   "docs/examples/types/Queue-State/about.md": {
-    "Core\\Queue::State": "fe6909d519812860"
+    "Core\\Queue\\State": "fe415797cf9ccfd2"
   },
   "docs/examples/types/Queue-TryLater/about.md": {
-    "Core\\Queue\\TryLater": "0dbbb193649ab9b3"
+    "Core\\Queue\\TryLater": "2fda62629c6679c8"
   },
   "docs/examples/types/RecursionError/about.md": {
     "RecursionError": "b38d26b8fffef569"
@@ -5439,7 +5439,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "3c98ac0840988e95",
+    "Core\\Mail::send": "974cd9e79b895d29",
     "Core\\Mail\\Address::of": "fddfdb42321ebbc0",
     "Core\\Mail\\Attachment::fromBytes": "e66e04c2e9b3562d",
     "Core\\Mail\\Attachment::fromFile": "6d36b14e34ba1d3b",
@@ -5450,7 +5450,7 @@
     "Core\\Mail\\Preview::unusedCss": "07d1c16129bee713",
     "Core\\Mail\\SendError": "08b0fad20eea70b5",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",
-    "Core\\Test::answerMail": "e86a2bd6d5883d63",
+    "Core\\Test::answerMail": "a4a8ba669ea399d8",
     "Core\\Test::sentMail": "aa0753226043c48d"
   },
   "guides/how-to-use/transferring-files.mdx": {
@@ -7220,7 +7220,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "6c39be875031bdb9"
+    "Core\\Mail::send": "0cf4e08ffb0503e0"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
@@ -7769,70 +7769,70 @@
     "Core\\Program::implementingWith": "e18398cf84029588"
   },
   "help:Core\\Queue::cancel": {
-    "Core\\Queue::cancel": "452ff571c60f24bb"
+    "Core\\Queue::cancel": "4523d62f4c6f3258"
   },
   "help:Core\\Queue::delete": {
     "Core\\Queue::delete": "739ba199f7739f79"
   },
   "help:Core\\Queue::purge": {
-    "Core\\Queue::purge": "a4e47fa92260c167"
+    "Core\\Queue::purge": "784eadb50bb4fd0e"
   },
   "help:Core\\Queue::push": {
     "Core\\Queue::push": "80ed4eb71f292fb3"
-  },
-  "help:Core\\Queue::State": {
-    "Core\\Queue::State": "7e32df2491439ed0"
   },
   "help:Core\\Queue::stats": {
     "Core\\Queue::stats": "e2f1914f664b7f8b"
   },
   "help:Core\\Queue::status": {
-    "Core\\Queue::status": "860d7447a32e0260"
+    "Core\\Queue::status": "e298dd5ceb6b4432"
   },
   "help:Core\\Queue\\AttemptError::errorClass": {
-    "Core\\Queue\\AttemptError::errorClass": "103c38c9c41279db"
+    "Core\\Queue\\AttemptError::errorClass": "3e7bf24a2565a945"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "13a1fecf9e7f0e9e"
+    "Core\\Queue\\AttemptError::message": "cb733e41e0901ae1"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
-    "Core\\Queue\\AttemptError::retryAfter": "819aa760e150ed66"
+    "Core\\Queue\\AttemptError::retryAfter": "ea705451c43541aa"
   },
   "help:Core\\Queue\\AttemptError::startedAt": {
-    "Core\\Queue\\AttemptError::startedAt": "bb7b79921529d3e6"
+    "Core\\Queue\\AttemptError::startedAt": "0241b37d2853abe4"
   },
   "help:Core\\Queue\\GiveUp": {
-    "Core\\Queue\\GiveUp": "e7045d62d1967a79"
+    "Core\\Queue\\GiveUp": "bc6f691664f0d4ee"
   },
   "help:Core\\Queue\\Id::format": {
-    "Core\\Queue\\Id::format": "26ab0d757b54d195"
+    "Core\\Queue\\Id::format": "b8c8cedfce3649d9"
   },
   "help:Core\\Queue\\Id::parse": {
-    "Core\\Queue\\Id::parse": "b4761e77ffaba8bc"
+    "Core\\Queue\\Id::parse": "4ac45e8e0fb7e28d"
   },
   "help:Core\\Queue\\Id::toString": {
-    "Core\\Queue\\Id::toString": "4e778a555bc92e84"
+    "Core\\Queue\\Id::toString": "3e486c5ec163739e"
   },
   "help:Core\\Queue\\Id::tryParse": {
     "Core\\Queue\\Id::tryParse": "4abd602b9b9e7948"
   },
   "help:Core\\Queue\\JobStatus::attempts": {
-    "Core\\Queue\\JobStatus::attempts": "3ff2a8f44dc06f5c"
+    "Core\\Queue\\JobStatus::attempts": "61f25a6e7ce061a6"
   },
   "help:Core\\Queue\\JobStatus::failedAt": {
-    "Core\\Queue\\JobStatus::failedAt": "5d35f7241b7627d2"
+    "Core\\Queue\\JobStatus::failedAt": "4fd1d91efff778bd"
   },
   "help:Core\\Queue\\JobStatus::lastError": {
-    "Core\\Queue\\JobStatus::lastError": "3c45943266eb1cf4"
+    "Core\\Queue\\JobStatus::lastError": "391250f148719b92"
   },
   "help:Core\\Queue\\JobStatus::maxAttempts": {
-    "Core\\Queue\\JobStatus::maxAttempts": "de10c544084ef557"
+    "Core\\Queue\\JobStatus::maxAttempts": "a020922c6bfd3982"
   },
   "help:Core\\Queue\\JobStatus::nextRunAt": {
-    "Core\\Queue\\JobStatus::nextRunAt": "fae4e7f4ab2c7ca1"
+    "Core\\Queue\\JobStatus::nextRunAt": "b28b7539eecc0254"
   },
   "help:Core\\Queue\\JobStatus::state": {
-    "Core\\Queue\\JobStatus::state": "8062ac7946a22756"
+    "Core\\Queue\\JobStatus::state": "75fb0559192ceb6f"
+  },
+  "help:Core\\Queue\\State": {
+    "Core\\Queue\\State": "c059aa1a551a48c1"
   },
   "help:Core\\Queue\\Stats::attempts": {
     "Core\\Queue\\Stats::attempts": "13e0b4c2c860c86e"
@@ -7844,7 +7844,7 @@
     "Core\\Queue\\Stats::deadAttempts": "cc2e3ed108998119"
   },
   "help:Core\\Queue\\Stats::deadLettered": {
-    "Core\\Queue\\Stats::deadLettered": "e42cd73ff28a7c3d"
+    "Core\\Queue\\Stats::deadLettered": "40a7b7fdea4a6d0a"
   },
   "help:Core\\Queue\\Stats::nonTransactional": {
     "Core\\Queue\\Stats::nonTransactional": "eaf33e488966a174"
@@ -7853,7 +7853,7 @@
     "Core\\Queue\\Stats::pending": "105528ad14086dff"
   },
   "help:Core\\Queue\\TryLater": {
-    "Core\\Queue\\TryLater": "dfa7a0c90a52636f"
+    "Core\\Queue\\TryLater": "06a5f3f3fe4cef3e"
   },
   "help:Core\\Random::bytes": {
     "Core\\Random::bytes": "dab9e33cf9870a5b"
@@ -8477,7 +8477,7 @@
     "Core\\Str::endsWith": "cd1555f32ba4d66b"
   },
   "help:Core\\Str::equals": {
-    "Core\\Str::equals": "6d4417e88cf80b1d"
+    "Core\\Str::equals": "3156af0dbdf70a4b"
   },
   "help:Core\\Str::fold": {
     "Core\\Str::fold": "2b0c76769e39208a"
@@ -8606,7 +8606,7 @@
     "Core\\Test::answerHttp": "167f12967f0ab0e2"
   },
   "help:Core\\Test::answerMail": {
-    "Core\\Test::answerMail": "1959ef8228327ddf"
+    "Core\\Test::answerMail": "1bb631d58ba23666"
   },
   "help:Core\\Test::answerSocket": {
     "Core\\Test::answerSocket": "3172d7fae60f43a1"
@@ -10764,7 +10764,7 @@
     "Core\\Mail\\ReportRecipient::Action": "8d88bdbdbfe694c1",
     "Core\\Mime::Type": "a5ec25d2698548a5",
     "Core\\Passkey\\Credential::Algorithm": "7fbaadbbff223b8d",
-    "Core\\Queue::State": "7925bdd75526dfb0",
+    "Core\\Queue\\State": "25fab65e747e4dcb",
     "Core\\Reflect::TypeKind": "e1430f0deab9090e",
     "Core\\Response::Redirect": "ccc6de4b392dac47",
     "Core\\Response::SameSite": "dde08251c7628ba8",
@@ -10780,7 +10780,7 @@
     "lang:enums/an-enum-as-an-array-key": "7f3a8837ba26c5e4",
     "lang:enums/an-enum-inside-a-class": "1fc16276688bcd47",
     "lang:enums/comparing-cases": "a0a08f99c81ee55d",
-    "lang:enums/core-enums": "ee0c0a97fd57bae9",
+    "lang:enums/core-enums": "99125362bf0c3f14",
     "lang:enums/declaring-an-enum": "8ed2e392822c8b07",
     "lang:enums/from-an-integer-back-to-a-case": "93fa43fd89189064",
     "lang:enums/match-and-switch-over-an-enum": "e35f3d9e718cb46f",

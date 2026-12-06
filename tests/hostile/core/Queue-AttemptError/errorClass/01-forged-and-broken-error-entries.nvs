@@ -58,8 +58,13 @@ Step::run($db, $id, '3', '[{"at":0,"class":"<b>X</b>\u0000\nY","message":"m"}]')
 Step::run($db, $id, '4', '[{"at":0,"class":"' . Core\Str::repeat('A', 100000) . '","message":"m"}]');
 
 // 5. The list has 100000 entries, and the last one is read.
-Step::run($db, $id, '5', '[' . Core\Str::repeat('{"at":0,"class":"E","message":"m"},', 99999)
-    . '{"at":0,"class":"Last","message":"m"}]');
+Step::run(
+    $db,
+    $id,
+    '5',
+    '[' . Core\Str::repeat('{"at":0,"class":"E","message":"m"},', 99999)
+        . '{"at":0,"class":"Last","message":"m"}]',
+);
 
 // 6. The saved text is 100000 nested brackets.
 Step::run($db, $id, '6', Core\Str::repeat('[', 100000) . Core\Str::repeat(']', 100000));

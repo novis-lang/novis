@@ -257,6 +257,8 @@ Conventions the whole file uses:
 | [`Core\Queue`](#core-core-queue) |  |
 | [`Core\Queue\Id`](#core-core-queue-id) | the id of one background job. `Core\Queue::push` returns it, and `status`, `cancel` and `delete` take it |
 | [`Core\Queue\Stats`](#core-core-queue-stats) |  |
+| [`Core\Queue\JobStatus`](#core-core-queue-jobstatus) |  |
+| [`Core\Queue\AttemptError`](#core-core-queue-attempterror) |  |
 | [`Novis\Image\Barcode`](#core-novis-image-barcode) |  |
 | [`Novis\Image\Color`](#core-novis-image-color) |  |
 | [`Novis\Image\Comparison`](#core-novis-image-comparison) |  |
@@ -23877,6 +23879,9 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 | `Core\Db\DbError` | `RuntimeError` | `$kind`, `$sqlState`, `$driverCode`, `$constraint`, `$sql`, `$serverMessage` |
 | `Core\Db\RolledBack` | `RuntimeError` | `$reason` |
 | `Core\Ldap\LdapError` | `RuntimeError` | `$kind`, `$code` |
+| `Core\Mail\SendError` | `IOError` | `$kind`, `$retryAfter`, `$code`, `$status`, `$rejected` |
+| `Core\Queue\TryLater` | `RuntimeError` | `$retryAfter` |
+| `Core\Queue\GiveUp` | `RuntimeError` | — |
 | `Core\DeprecatedError` | `LogicError` | — |
 | `RevokedObjectError` | `LogicError` | — |
 | `Core\Script\Finished` | — (the root) | — |
@@ -45302,7 +45307,7 @@ Stops timing calls and closes the profile's file.
 <a id="core-core-test"></a>
 ### `Core\Test`
 
-Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, double, partial, assertCalled, assertNeverCalled, assertCompletes
+Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, double, partial, assertCalled, assertNeverCalled, assertCompletes
 
 `Core\Test` is the assertion surface: every member is `static`, takes the subject **first**
 (`assertEquals($actual, $expected)`), and is generic, so comparing an
@@ -45317,6 +45322,8 @@ A test can also run your whole program. `request` sends one HTTP request to it a
 response. `run` runs it as a command and returns the exit code and the output. Both open no network
 connection and start no process. `logs` returns the log records the test wrote, and `sentMail`
 returns the mail it sent. Under `nvs test`, `Core\Mail::send` keeps each message and sends nothing.
+`answerMail` makes the next send fail with a reply from the mail server, such as
+`451 4.7.1 Try again later`, so you can test how your code handles a failed send.
 
 ```nvs test
 <?nvs
@@ -45391,6 +45398,7 @@ final class CartTest
 | [`Core\Test::run`](#core-core-test-run) | `run(array<string> $arguments, { stdin?: string\|bytes }): Core\Test\RunResult` |
 | [`Core\Test::logs`](#core-core-test-logs) | `logs(): array<Core\Test\LogRecord>` |
 | [`Core\Test::sentMail`](#core-core-test-sentmail) | `sentMail(): array<Core\Test\SentMail>` |
+| [`Core\Test::answerMail`](#core-core-test-answermail) | `answerMail(string $reply, { lost?: bool }): void` |
 | [`Core\Test::answerHttp`](#core-core-test-answerhttp) | `answerHttp(string $url, uint $status, { json?: mixed, body?: string\|bytes, headers?: array<string\|array<string>>, tls?: Core\Http\TlsInfo }): void` |
 | [`Core\Test::tlsSession`](#core-core-test-tlssession) | `tlsSession({ version?: string, cipher?: string, verified?: bool, subject?: string, issuer?: string, expiry?: Core\Time\Instant }): Core\Http\TlsInfo` |
 | [`Core\Test::sentHttp`](#core-core-test-senthttp) | `sentHttp(): array<Core\Test\SentRequest>` |
@@ -45719,6 +45727,24 @@ Core\Test::sentMail(): array<Core\Test\SentMail>
 Returns every message `Core\Mail::send` was given since this test started. This includes the messages of every request and run the test made. Under `nvs test`, `Core\Mail::send` sends nothing and opens no connection.
 
 **Returns** `array<Core\Test\SentMail>` — One `Core\Test\SentMail` for each message, in the order sent. The list is empty when nothing was sent.
+
+<a id="core-core-test-answermail"></a>
+#### `Core\Test::answerMail`
+
+```nvs skip
+Core\Test::answerMail(string $reply, { lost?: bool }): void
+```
+
+Makes the next `Core\Mail::send` in this test fail with a reply from the mail server. The send throws the `Core\Mail\SendError` that a real server's reply gives. The mail is not in `Core\Test::sentMail`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$reply` | `string` (sink) | The line the server replies after the whole message was sent, such as `451 4.7.1 Try again later`. It starts with a code from `400` to `599`. A `4xx` code gives the kind `TryLater`, and a `5xx` code gives `Rejected`. With `lost: true`, the reply must be the empty string `''`. |
+| `{ lost: … }` | `bool` (default `false`) | With `true`, the connection closes before the server replies. The send throws a `SendError` of kind `Unknown`, because the mail may have been delivered. |
+
+**Returns** `void` — Nothing. Each call adds one more reply. Each send uses the oldest reply that is left. When no reply is left, sends are kept in `Core\Test::sentMail` again.
+
+**Throws** `LogicError` — The call does not run under `nvs test`. Or `reply` is not one line that starts with a code from `400` to `599`. Or the call gives `lost: true` and a `reply` that is not empty.
 
 <a id="core-core-test-answerhttp"></a>
 #### `Core\Test::answerHttp`
@@ -50036,7 +50062,7 @@ Sends one message to the SMTP server that `[mail.$endpoint]` names. It returns w
 
 **Returns** `string` — The message id, such as `3f2a…@example.com`, without angle brackets. The call returns when the mail server has accepted the message. A `[mail.<name>]` block with `capture = true` keeps each message and sends nothing, as `nvs test` does. Then the call returns at once. Store the id to match a reply or a bounce to the message, or to pass it to `inReplyTo` later.
 
-**Throws** `RuntimeError` — The settings or the arguments are wrong, and nothing is sent. The capability `mail.send` does not allow `$endpoint`, or no `[mail.<name>]` block has that name. The block sets only one of `user` and `password`. An address is not a valid address. A value in `inReplyTo` or `references` is not a message id. `unsubscribe` is not an `https://` URL. `bounceTag` has a character that is not allowed.; `RuntimeError` — The body or its attachments are wrong, and nothing is sent. `text` is given with a `string` body. A `cid:` URL points at an image inside the same mail. The HTML uses a `cid:` URL that no inline attachment has. An inline attachment is not used in the HTML. The HTML has a `<link rel="stylesheet">`. A mail cannot load a stylesheet, so put the CSS in a `<style>` element. An attachment of a received message has no file name.; `IOError` — The mail server could not be reached, closed the connection, or rejected a command. In the last case, the message contains the SMTP reply. It is also thrown when the block needs TLS and the server has no `STARTTLS`, or has a certificate that does not verify. It is thrown when the server offers neither `AUTH PLAIN` nor `AUTH LOGIN`, and when the message is larger than the server accepts. In all these cases, nothing is sent. If the server rejects a recipient, the error names every rejected address. Then nobody gets the mail. An address with letters that are not ASCII before the `@` needs a server that offers `SMTPUTF8`. With another server, nothing is sent.
+**Throws** `RuntimeError` — The settings or the arguments are wrong, and nothing is sent. The capability `mail.send` does not allow `$endpoint`, or no `[mail.<name>]` block has that name. The block sets only one of `user` and `password`. An address is not a valid address. A value in `inReplyTo` or `references` is not a message id. `unsubscribe` is not an `https://` URL. `bounceTag` has a character that is not allowed.; `RuntimeError` — The body or its attachments are wrong, and nothing is sent. `text` is given with a `string` body. A `cid:` URL points at an image inside the same mail. The HTML uses a `cid:` URL that no inline attachment has. An inline attachment is not used in the HTML. The HTML has a `<link rel="stylesheet">`. A mail cannot load a stylesheet, so put the CSS in a `<style>` element. An attachment of a received message has no file name.; `Core\Mail\SendError` — The mail server or the network failed the send. The error is an `IOError`, so `catch (IOError $e)` also catches it. `$kind` says if the same send can work later. `TryLater` is a short problem, such as a reply that starts with 4 or a server that cannot be reached. Nothing was sent, and `$retryAfter` is the time to wait. A queued job waits at least that long and tries again. `Rejected` is a reply that starts with 5, or a setting the server cannot use: TLS, a certificate, `AUTH`, `SMTPUTF8` or the message size. Nothing was sent, and a queued job does not try again. `Unknown` means the connection ended after the whole message was sent. The mail may have been delivered, so a queued job does not send it again. `$code` is the SMTP reply code, or `0` without a reply. `$status` is a status such as `4.7.1`, or `null`. If the server refuses a recipient, nobody gets the mail, and `$rejected` lists every refused address.
 
 <a id="core-core-mail-preview"></a>
 #### `Core\Mail::preview`
@@ -59694,11 +59720,11 @@ Keywords: push, status, cancel, stats, delete, purge
 | Member | Signature |
 |---|---|
 | [`Core\Queue::push`](#core-core-queue-push) | `push(string $script, { arguments?: mixed, queue?: string, runAt?: Core\Time\Instant, maxAttempts?: uint, backoff?: Core\Time\Duration, key?: string, tag?: string, grants?: array<string>, memory?: string, cpuTime?: string, wallTime?: string, maxOutput?: string }): Core\Queue\Id` |
-| [`Core\Queue::status`](#core-core-queue-status) | `status(Core\Queue\Id $job): Core\Queue::State` |
+| [`Core\Queue::status`](#core-core-queue-status) | `status(Core\Queue\Id $job): Core\Queue\JobStatus` |
 | [`Core\Queue::cancel`](#core-core-queue-cancel) | `cancel(Core\Queue\Id $job): bool` |
 | [`Core\Queue::stats`](#core-core-queue-stats) | `stats(string $queue): Core\Queue\Stats` |
 | [`Core\Queue::delete`](#core-core-queue-delete) | `delete(Core\Queue\Id $job): bool` |
-| [`Core\Queue::purge`](#core-core-queue-purge) | `purge(string $queue, { state?: Core\Queue::State, tag?: string, before?: Core\Time\Instant, limit?: uint }): uint` |
+| [`Core\Queue::purge`](#core-core-queue-purge) | `purge(string $queue, { state?: Core\Queue\State, tag?: string, before?: Core\Time\Instant, limit?: uint }): uint` |
 
 <a id="core-core-queue-push"></a>
 #### `Core\Queue::push`
@@ -59733,18 +59759,18 @@ Adds a job that runs `$script` in the background. The job is a row in the databa
 #### `Core\Queue::status`
 
 ```nvs skip
-Core\Queue::status(Core\Queue\Id $job): Core\Queue::State
+Core\Queue::status(Core\Queue\Id $job): Core\Queue\JobStatus
 ```
 
-Returns the current state of one job, as a `Core\Queue::State` case. Every call reads the state from the database.
+Returns what is known about one job: its state, its attempts, when it runs next and the error of its last failed attempt. Every call reads the job from the database.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$job` | `Core\Queue\Id` | The `Core\Queue\Id` that `push` returned. It identifies the job and its queue. |
 
-**Returns** `Core\Queue::State` — `Pending` while the job waits, also while its `runAt` time or its backoff has not passed. `Claimed` while a worker runs it, `Succeeded` after it ran, `Dead` after it used all its attempts, and `Cancelled` after `cancel` stopped it.
+**Returns** `Core\Queue\JobStatus` — A `Core\Queue\JobStatus`. Its `state()` is `Pending` while the job waits, `Claimed` while a worker runs it, `Succeeded` after it ran, `Dead` after it used all its attempts, and `Cancelled` after `cancel` stopped it. `nextRunAt()` and `lastError()` say when a failed job tries again and why it failed.
 
-**Throws** `RuntimeError` — The configuration has no `[queue]` block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when neither table has the job, for example because `delete` deleted it.; `IOError` — The connection to the database failed, or the database rejected the query. The most common cause is that `nvs queue migrate` has not created the tables yet.
+**Throws** `RuntimeError` — The configuration has no `[queue]` block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when the database has no job with this id, for example because `delete` deleted it.; `IOError` — The connection to the database failed, or the database rejected the query. The most common cause is that `nvs queue migrate` has not created the tables yet.
 
 <a id="core-core-queue-cancel"></a>
 #### `Core\Queue::cancel`
@@ -59801,7 +59827,7 @@ Deletes the row of one job. The row can be in the jobs table or in the dead-lett
 #### `Core\Queue::purge`
 
 ```nvs skip
-Core\Queue::purge(string $queue, { state?: Core\Queue::State, tag?: string, before?: Core\Time\Instant, limit?: uint }): uint
+Core\Queue::purge(string $queue, { state?: Core\Queue\State, tag?: string, before?: Core\Time\Instant, limit?: uint }): uint
 ```
 
 Deletes the finished jobs of a queue and returns how many rows it deleted. Without `state`, it deletes the `Succeeded` and `Cancelled` jobs. `Dead` and `Pending` jobs are deleted only when you pass that state. `Claimed` jobs are never deleted. One call deletes at most `limit` rows, so you call it again until it returns `0`. You need the `queue.purge` capability for the queue.
@@ -59809,14 +59835,14 @@ Deletes the finished jobs of a queue and returns how many rows it deleted. Witho
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$queue` | `string` (neutral) | The name of the queue. It must match the name `push` used exactly. The `queue.purge` capability is checked for this name. |
-| `{ state: … }` | `Core\Queue::State` (default `null`) | One `Core\Queue::State` to delete in place of the default ones. `Dead` deletes from the dead-letter table. `Pending` deletes jobs that have not run yet. `Claimed` throws an error, because a worker is running those jobs. |
+| `{ state: … }` | `Core\Queue\State` (default `null`) | One `Core\Queue\State` to delete in place of the default ones. `Dead` deletes from the dead-letter table. `Pending` deletes jobs that have not run yet. `Claimed` throws an error, because a worker is running those jobs. |
 | `{ tag: … }` | `string` (default `null`, neutral) | Deletes only the jobs that `push` gave this tag. |
 | `{ before: … }` | `Core\Time\Instant` (default `null`) | Deletes only the jobs added before this time. This is the time of the `push`, not the time of the next attempt. |
 | `{ limit: … }` | `uint` (default `1000`) | The most rows one call deletes, oldest first. The default is `1000`. A delete without a limit can lock the table for a long time, and every `push` waits for it. |
 
 **Returns** `uint` — The number of rows this call deleted, and `0` when nothing matched. `while (Core\Queue::purge('email') > 0) {}` deletes all of them, one batch at a time.
 
-**Throws** `LogicError` — `state` is `Core\Queue::State::Claimed`. A worker is running those jobs, so their rows cannot be deleted.; `RuntimeError` — The configuration grants no `queue.purge` for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no `[queue]` block, or the database driver cannot run statements yet.; `IOError` — The connection to the database failed, or the database rejected the delete. The most common cause is that `nvs queue migrate` has not created the tables yet.
+**Throws** `LogicError` — `state` is `Core\Queue\State::Claimed`. A worker is running those jobs, so their rows cannot be deleted.; `RuntimeError` — The configuration grants no `queue.purge` for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no `[queue]` block, or the database driver cannot run statements yet.; `IOError` — The connection to the database failed, or the database rejected the delete. The most common cause is that `nvs queue migrate` has not created the tables yet.
 
 <a id="core-core-queue-id"></a>
 ### `Core\Queue\Id`
@@ -59864,6 +59890,7 @@ workers = 0
 ```nvs
 <?nvs
 use Core\Queue;
+use Core\Queue\State;
 
 var $db = Core\Db::connect('jobs');
 $db->execute(<<<'SQL'
@@ -59883,12 +59910,12 @@ create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
 SQL, []);
 
 Core\Queue\Id $first = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });
-echo Queue::status($first) == Queue::State::Pending ? 'pending' : 'not pending', "\n";
+echo Queue::status($first)->state() == State::Pending ? 'pending' : 'not pending', "\n";
 
 // The key is the same, so this returns an `Id` for the first job.
 Core\Queue\Id $again = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });
 echo Queue::cancel($again) ? 'cancelled' : 'not cancelled', "\n";
-echo Queue::status($first) == Queue::State::Cancelled ? 'cancelled' : 'not cancelled', "\n";
+echo Queue::status($first)->state() == State::Cancelled ? 'cancelled' : 'not cancelled', "\n";
 
 // The job is not waiting any more, so `cancel` returns `false`.
 echo Queue::cancel($first) ? 'cancelled' : 'not cancelled', "\n";
@@ -59905,7 +59932,7 @@ foreach ([42, 7] as var $userId) {
         echo 'user ', $userId, ": no such job\n";
     } else {
         Core\Queue\Id $id = Core\Queue\Id::parse($text);
-        echo 'user ', $userId, ': ', Queue::status($id) == Queue::State::Cancelled ? 'cancelled' : 'other', "\n";
+        echo 'user ', $userId, ': ', Queue::status($id)->state() == State::Cancelled ? 'cancelled' : 'other', "\n";
     }
 }
 ```
@@ -60058,6 +60085,142 @@ $stats->nonTransactional(): uint
 The number of jobs that `push` saved while a transaction was open on a different database connection. Such a job is saved at once, so a rollback of that transaction does not remove it.
 
 **Returns** `uint` — A `uint` for the jobs table only. It is `0` when every transaction that pushes a job runs on the connection that `[queue] connection` names.
+
+<a id="core-core-queue-jobstatus"></a>
+### `Core\Queue\JobStatus`
+
+Keywords: state, attempts, maxAttempts, nextRunAt, failedAt, lastError
+
+| Member | Signature |
+|---|---|
+| [`Core\Queue\JobStatus->state`](#core-core-queue-jobstatus-state) | `state(): Core\Queue\State` |
+| [`Core\Queue\JobStatus->attempts`](#core-core-queue-jobstatus-attempts) | `attempts(): uint` |
+| [`Core\Queue\JobStatus->maxAttempts`](#core-core-queue-jobstatus-maxattempts) | `maxAttempts(): uint` |
+| [`Core\Queue\JobStatus->nextRunAt`](#core-core-queue-jobstatus-nextrunat) | `nextRunAt(): ?Core\Time\Instant` |
+| [`Core\Queue\JobStatus->failedAt`](#core-core-queue-jobstatus-failedat) | `failedAt(): ?Core\Time\Instant` |
+| [`Core\Queue\JobStatus->lastError`](#core-core-queue-jobstatus-lasterror) | `lastError(): ?Core\Queue\AttemptError` |
+
+<a id="core-core-queue-jobstatus-state"></a>
+#### `Core\Queue\JobStatus->state`
+
+```nvs skip
+$jobStatus->state(): Core\Queue\State
+```
+
+The state of the job.
+
+**Returns** `Core\Queue\State` — A `Core\Queue\State` case: `Pending`, `Claimed`, `Succeeded`, `Dead` or `Cancelled`.
+
+<a id="core-core-queue-jobstatus-attempts"></a>
+#### `Core\Queue\JobStatus->attempts`
+
+```nvs skip
+$jobStatus->attempts(): uint
+```
+
+The number of times a worker started the job.
+
+**Returns** `uint` — A `uint`. It is `0` for a job that no worker has started yet.
+
+<a id="core-core-queue-jobstatus-maxattempts"></a>
+#### `Core\Queue\JobStatus->maxAttempts`
+
+```nvs skip
+$jobStatus->maxAttempts(): uint
+```
+
+The number of attempts the job may use, from `push`'s `maxAttempts` option or `[queue] max_attempts`.
+
+**Returns** `uint` — A `uint`. When `attempts()` reaches it after a failure, the job is `Dead`.
+
+<a id="core-core-queue-jobstatus-nextrunat"></a>
+#### `Core\Queue\JobStatus->nextRunAt`
+
+```nvs skip
+$jobStatus->nextRunAt(): ?Core\Time\Instant
+```
+
+The earliest time a worker may start the job.
+
+**Returns** `?Core\Time\Instant` — A `Core\Time\Instant` while the job is `Pending`. After a failed attempt, it is the time of the next try. In every other state, the result is `null`.
+
+<a id="core-core-queue-jobstatus-failedat"></a>
+#### `Core\Queue\JobStatus->failedAt`
+
+```nvs skip
+$jobStatus->failedAt(): ?Core\Time\Instant
+```
+
+The time the job moved to the dead-letter table.
+
+**Returns** `?Core\Time\Instant` — A `Core\Time\Instant` while the job is `Dead`. In every other state, the result is `null`.
+
+<a id="core-core-queue-jobstatus-lasterror"></a>
+#### `Core\Queue\JobStatus->lastError`
+
+```nvs skip
+$jobStatus->lastError(): ?Core\Queue\AttemptError
+```
+
+The error of the last failed attempt.
+
+**Returns** `?Core\Queue\AttemptError` — A `Core\Queue\AttemptError`, or `null` when no attempt has failed yet.
+
+<a id="core-core-queue-attempterror"></a>
+### `Core\Queue\AttemptError`
+
+Keywords: errorClass, message, startedAt, retryAfter
+
+| Member | Signature |
+|---|---|
+| [`Core\Queue\AttemptError->errorClass`](#core-core-queue-attempterror-errorclass) | `errorClass(): string` |
+| [`Core\Queue\AttemptError->message`](#core-core-queue-attempterror-message) | `message(): string` |
+| [`Core\Queue\AttemptError->startedAt`](#core-core-queue-attempterror-startedat) | `startedAt(): Core\Time\Instant` |
+| [`Core\Queue\AttemptError->retryAfter`](#core-core-queue-attempterror-retryafter) | `retryAfter(): ?Core\Time\Duration` |
+
+<a id="core-core-queue-attempterror-errorclass"></a>
+#### `Core\Queue\AttemptError->errorClass`
+
+```nvs skip
+$attemptError->errorClass(): string
+```
+
+The name of the error class the job threw.
+
+**Returns** `string` — A `string`, for example `Core\Mail\SendError`.
+
+<a id="core-core-queue-attempterror-message"></a>
+#### `Core\Queue\AttemptError->message`
+
+```nvs skip
+$attemptError->message(): string
+```
+
+The message of the error. The queue keeps the first 1024 characters.
+
+**Returns** `string` — A `tainted string`. A server or a client may have written part of it, so escape it before you show it on a page.
+
+<a id="core-core-queue-attempterror-startedat"></a>
+#### `Core\Queue\AttemptError->startedAt`
+
+```nvs skip
+$attemptError->startedAt(): Core\Time\Instant
+```
+
+The time the failed attempt started.
+
+**Returns** `Core\Time\Instant` — A `Core\Time\Instant`.
+
+<a id="core-core-queue-attempterror-retryafter"></a>
+#### `Core\Queue\AttemptError->retryAfter`
+
+```nvs skip
+$attemptError->retryAfter(): ?Core\Time\Duration
+```
+
+The wait the error asked for before the next try. The queue waits at least this long. `Core\Mail\SendError` and `Core\Queue\TryLater` give one.
+
+**Returns** `?Core\Time\Duration` — A `Core\Time\Duration`, or `null` when the error gave no wait.
 
 <a id="core-novis-image-barcode"></a>
 ### `Novis\Image\Barcode`
@@ -64267,6 +64430,17 @@ What the server did with the message for one recipient of a delivery report.
 | `Core\Mail\ReportRecipient::Action::Relayed` | The message was passed to another server, which sends no report. |
 | `Core\Mail\ReportRecipient::Action::Expanded` | The message was sent on to the members of a mailing list. |
 
+<a id="enum-core-mail-senderror-kind"></a>
+#### `Core\Mail\SendError::Kind`
+
+Why `Core\Mail::send` failed, and whether the same send can work later. `Core\Mail\SendError::$kind` is one of these.
+
+| Case | Meaning |
+|---|---|
+| `Core\Mail\SendError::Kind::TryLater` | The server or the network had a short problem, and nothing was sent. The same send can work later. `$retryAfter` is how long to wait. A queued job waits at least that long and then tries again. |
+| `Core\Mail\SendError::Kind::Rejected` | The server refused the message, and nothing was sent. The same send fails again until somebody changes a setting, an address or the message. A queued job does not try again. |
+| `Core\Mail\SendError::Kind::Unknown` | The connection ended after the whole message was sent and before the server replied. The mail may have been delivered. A queued job does not try again, so the mail is not sent twice. A `SendError` you create yourself has this kind. |
+
 <a id="enum-core-ldap-connection-scope"></a>
 #### `Core\Ldap\Connection::Scope`
 
@@ -64297,17 +64471,17 @@ What kind of object an entry is, read from `sAMAccountType`.
 | `Core\Ldap\Entry::AccountType::AppQueryGroup` | An application group whose members come from a query. |
 
 <a id="enum-core-queue-state"></a>
-#### `Core\Queue::State`
+#### `Core\Queue\State`
 
-The state of a background job, as `Core\Queue::status` returns it. There are five states and no `Failed` state. A failed attempt is retried, so the job goes back to `Pending`.
+The state of a background job, as `Core\Queue\JobStatus::state` returns it. There are five states and no `Failed` state. A failed attempt is retried, so the job goes back to `Pending`.
 
 | Case | Meaning |
 |---|---|
-| `Core\Queue::State::Pending` | The job waits for a worker. This includes jobs whose `runAt` time is still in the future, and jobs that wait between two attempts. |
-| `Core\Queue::State::Claimed` | A worker is running the job. If that worker stops, the job goes back to `Pending` after the `[queue] visibility` time. |
-| `Core\Queue::State::Succeeded` | The job ran to the end. A job can run more than once, so this means the work happened at least once. It does not mean the work happened exactly once. |
-| `Core\Queue::State::Dead` | The job used all its attempts and is now in the dead-letter table. The table keeps its data and the error of every attempt. Only `purge` and `delete` delete it from there. |
-| `Core\Queue::State::Cancelled` | `cancel` removed the job while it was still waiting, so no worker runs it. A job that a worker already started never gets this state. `cancel` does not stop work in progress. |
+| `Core\Queue\State::Pending` | The job waits for a worker. This includes jobs whose `runAt` time is still in the future, and jobs that wait between two attempts. |
+| `Core\Queue\State::Claimed` | A worker is running the job. If that worker stops, the job goes back to `Pending` after the `[queue] visibility` time. |
+| `Core\Queue\State::Succeeded` | The job ran to the end. A job can run more than once, so this means the work happened at least once. It does not mean the work happened exactly once. |
+| `Core\Queue\State::Dead` | The job used all its attempts and is now in the dead-letter table. The table keeps its data and the error of every attempt. Only `purge` and `delete` delete it from there. |
+| `Core\Queue\State::Cancelled` | `cancel` removed the job while it was still waiting, so no worker runs it. A job that a worker already started never gets this state. `cancel` does not stop work in progress. |
 
 <a id="enum-novis-image-format"></a>
 #### `Novis\Image\Format`

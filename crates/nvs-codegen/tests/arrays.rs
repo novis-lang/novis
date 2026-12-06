@@ -131,6 +131,9 @@ fn allocations_of_run(source: &str) -> usize {
     let unit = compile(source).expect("the fixture compiles");
     let entry = unit.script().expect("the script frame was compiled");
     let mut ctx = Ctx::buffered();
+    // The unit's constant arrays, `[0, 0, 0, 0]` among them, are built here,
+    // before the window, as a server core builds them when it takes the unit.
+    unit.install_in(&mut ctx);
     let before = nvs_runtime::budget::allocations();
     entry.call(&mut ctx).expect("the script ran to completion");
     nvs_runtime::budget::allocations() - before

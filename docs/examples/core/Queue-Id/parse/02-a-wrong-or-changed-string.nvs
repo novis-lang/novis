@@ -2,6 +2,7 @@
 // Shows what happens when the string is not a job id, and when somebody changed it.
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -47,4 +48,4 @@ try {
 }
 
 // The job itself is not changed. This prints `waiting: yes`.
-echo 'waiting: ', Queue::status($pushed)->state() == Queue::State::Pending ? 'yes' : 'no', "\n";
+echo 'waiting: ', Queue::status($pushed)->state() == State::Pending ? 'yes' : 'no', "\n";

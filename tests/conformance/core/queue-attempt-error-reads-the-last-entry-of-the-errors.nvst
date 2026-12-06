@@ -4,6 +4,7 @@
 <?nvs
 // covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
 use Core\Queue;
+use Core\Queue\State;
 
 // `workers = 0`, so no worker runs a job. The case writes the `errors`
 // document by hand, the way the worker writes it after each failed attempt.
@@ -97,7 +98,7 @@ Show::errors($db, $id, "no at", '[{"class":"E","message":"m"}]');
 Show::errors($db, $id, "class number", '[{"at":0,"class":7,"message":"m"}]');
 Show::errors($db, $id, "at out of range", '[{"at":9223372036854775807,"class":"E","message":"m"}]');
 Show::errors($db, $id, "last broken", '[{"at":0,"class":"E","message":"m"},5]');
-echo "state: ", Queue::status($id)->state() == Queue::State::Pending ? "Pending" : "other", "\n";
+echo "state: ", Queue::status($id)->state() == State::Pending ? "Pending" : "other", "\n";
 
 // The error is read once, so a later change of the row does not change it.
 $db->execute("update nvs_jobs set errors = ?", ['[{"at":1000,"class":"Before","message":"kept","retryAfter":2000}]']);

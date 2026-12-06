@@ -3276,6 +3276,14 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     (r"Core\Ldap\Ad\AccountFlags", "computes over its arguments"),
     (r"Core\Ldap\Ad\GroupType", "computes over its arguments"),
     (r"Core\Queue\Id", "computes over its arguments"),
+    (
+        r"Core\Queue\JobStatus",
+        "reads a job's record `Core\\Queue::status` already returned",
+    ),
+    (
+        r"Core\Queue\AttemptError",
+        "reads a job's last error, part of a record the program already holds",
+    ),
 ];
 
 /// Every language construct that reaches a door, and the capability it needs:

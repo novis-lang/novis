@@ -12,7 +12,7 @@ final class Wait
     public static function try(Duration $after): string
     {
         try {
-            var $later = new TryLater('the shop API is busy', {after: $after});
+            var $later = new TryLater('the shop API is busy', { after: $after });
             return 'created with ' . ($later->retryAfter?->toString() ?? 'no wait');
         } catch (TryLater $wrong) {
             return 'a TryLater was thrown';

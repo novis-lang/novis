@@ -199,14 +199,13 @@ The `Core` enums that move:
 | `Core\Ldap\Tls` | `Core\Ldap::Tls` |
 | `Core\Ldap\ErrorKind` | `Core\Ldap\LdapError::Kind` |
 | `Core\Ldap\Ad\AccountType` | `Core\Ldap\Entry::AccountType` |
-| `Core\Queue\State` | `Core\Queue::State` |
 
 The `Core` enums that stay, each with the classes that share it: `Core\RoundMode` (`Math`,
 `Decimal`), `Core\Charset` (`Encoding`, `IO`), `Core\Unit` (`DateTime`, `Date`, `TimeOfDay`),
 `Core\Time\Weekday` (`DateTime`, `Date`),
 `Core\Crypto\KeyKind` (four classes), `Core\Http\Method` (seven classes and `#[Route]`),
 `Core\Db\Driver` (`Db`, `Db\Connection`), `Core\Db\Isolation` (`Db\Connection`,
-`Db\Transaction`) and `Core\Audience` (`#[Access]` alone). A use site this table missed is placed by
+`Db\Transaction`), `Core\Queue\State` (`Queue`, `Queue\JobStatus`) and `Core\Audience` (`#[Access]` alone). A use site this table missed is placed by
 the rule, and the table is corrected here. `crates/nvs-stdlib/tests/enum_owners.rs` is what decides:
 a class uses an enum when a parameter, an option, a field of a settings shape, a return type or a
 constant of one of its members names it.

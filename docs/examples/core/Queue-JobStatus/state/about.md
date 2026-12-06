@@ -1,4 +1,4 @@
-Returns the state of a background job, as one of the five `Core\Queue::State` cases.
+Returns the state of a background job, as one of the five `Core\Queue\State` cases.
 
 `Core\Queue::status` returns a `Core\Queue\JobStatus`, and `state()` is one of its methods. A job is
 `Pending` while it waits, `Claimed` while a worker runs it, and `Succeeded` after it ran. A job is

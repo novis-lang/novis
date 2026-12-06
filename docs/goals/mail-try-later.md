@@ -207,7 +207,7 @@ The user's calls (2026-12-03), not to be reopened:
 - **The `errors` entry records the hint.** Each entry (`crates/nvs-stdlib/src/queue.rs:1274`) gains
   `retryAfter` in milliseconds, or `giveUp: true`. One fixed-size field per entry, so the row stays
   bounded.
-- **`Core\Queue::status` returns `?Core\Queue\JobStatus`** in place of `?Core\Queue::State`. Pre-alpha
+- **`Core\Queue::status` returns `?Core\Queue\JobStatus`** in place of `?Core\Queue\State`. Pre-alpha
   keeps no old shape. Its methods: `state()`, `attempts()`, `maxAttempts()`, `nextRunAt():
   ?Core\Time\Instant` (only while `Pending`), `failedAt(): ?Core\Time\Instant` (only while `Dead`), and
   `lastError(): ?Core\Queue\AttemptError`. `Core\Queue\AttemptError` has `errorClass(): string`,
@@ -381,6 +381,13 @@ The user's calls (2026-12-03), not to be reopened:
   is true inside and outside a job, so the record needs no knowledge of where it was thrown.
   `changes.json` names the limits and the per-process cap under `Core\Mail::send`, the feature they
   change.
+
+- **Settled in stage 10.** `Core\Queue::State` is now `Core\Queue\State`, because `Core\Queue` and
+  `Core\Queue\JobStatus` both use it (`rule:enums/an-enum-lives-in-the-class-that-uses-it`,
+  `enum_owners`). Pre-alpha keeps no old name; `changes.json` has a breaking entry with `instead`.
+  `TryLater`'s synthesized constructor stays in every program like every error constructor
+  (`nvs_ir::lower`), and `core_calls_both_ways` skips the synthesized constructors: making it
+  conditional would track construction through the class table to save one function per unit.
 
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
@@ -560,52 +567,66 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### 10. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+  - [x] `looper verify` is green, after the reds of five goals were fixed
+  - [ ] `bun nv close --goal mail-try-later` is green
+  - [ ] `bun nv verify --doc` and `bun nv ci --check` are green
 
 ## Handoff
 
 ### State
 
-Stages 1 to 9 are done; stage 10 (the close) is left. This session:
+Stages 1 to 9 are done. In stage 10, this goal is **the chain's full gate**, and `looper verify` is
+**green** over after-response-output, class-values, contains-index, ignore-case and this goal.
+That took four runs. What was fixed, all in one commit:
 
-- `tests/conformance/core/mail-an-answered-reply-throws-its-send-error.nvst` is green. Its
-  summary still said `3 passed` after the fourth test was added (`65ef53920b`).
-- The newcomer review ran over all 110 texts in nine reader batches, and four writing subagents
-  fixed every finding (`0a50eb699b`). The benches now say plainly how a step picks the next job,
-  each about.md calls a `JobStatus`/`AttemptError` method a method, and a worker and the
-  dead-letter table are explained at first use. The help cards of `AttemptError::retryAfter`,
-  `Queue::status` and `Test::answerMail` are reworded. The `SentMail` readers whose hash moved
-  with `records.rs` are recorded `unseen`. `site --check stale review changes` and `nv prose`
-  are green. The pause `warning`/`info` records and the `Slowed` message were reread and kept.
-- `benches/members/core/Queue/status.nvs` declares `calls 2` (status plus `state()`). The goal's
-  perf is recorded on the relinked release binary, and three about.md are cut under 200 words
-  (`818098266d`). `bun nv proofs --gate --limit 0` is green: nothing owed in the roster.
+- The rendered `docs/rules/core-classes.md`, and rustfmt over `mail/` and `queue.rs`.
+- Tests left behind by earlier goals. The `Str::replace`/`replaceAll` rows in `in_place.rs` and
+  `allocation_policy.rs` now pass `ignoreCaseByLetter`. In `router.rs`, the fake's `shape` names a
+  class value: since class-values, a static handler's receiver is the class. `contains-index`'s
+  constant arrays needed new nvs-ir fixtures and snapshots, `install_in` in
+  `crates/nvs-codegen/tests/arrays.rs`, and padding dropped in `function_keys.rs`.
+  `nvs_array_constant` gained the panic-lint deny.
+- This goal's rosters. `JobStatus` and `AttemptError` now have rows in `added_slot` (`RESERVED`),
+  `NEEDS_NONE`, ext_world `REFUSED` and the tainted-answer roster, and `errorClass` has a reason
+  sentence. The `STARTTLS` test now reads the `SendError`. `answerMail` is not an assertion, and
+  the count in `test.rs` is now 16. Four new `.nvst` cases bring every member to three cases. The
+  fmt corpus was reformatted, and three `.lspt` expectations were updated.
+- `Core\Queue::State` is now `Core\Queue\State` (see Standing decisions, stage 10): 35 programs
+  and every text changed, with a breaking `changes.json` entry. Every text is restamped, and
+  `site --check stale review changes` was green before the close.
 
-The goal is **not** the chain's full gate unless the pack says so; its stage 10 is a close.
+**The store script is still unrun here** (no Redis). The first CI run is the first real run of the
+Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
 
 **The store script is still unrun here** (no Redis). The first CI run is the first real run of the
 Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
 
 ### Next
 
-Stage 10, the check the pack names. At a close (the default for this goal): `cargo build`,
-`cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the acceptance list's
-`send_error`, `retry_hint`, `mail_limits`, `mail_limits_shared`, `mail_pause` filters and the four
-`.nvst` cases, each with `--case`), then `bun nv close --goal mail-try-later`, fixing each red it
-names. If the pack names this goal as the full gate instead: start `looper verify` in the
-background, then `bun nv verify --doc` and `bun nv ci --check` before `DONE`. Any text edit made
-while fixing a red is re-reviewed and restamped (`site --review --stamp`, `site --stamp`).
+The verify is green, so do not run it again unless a fix below touches Rust. Then
+`bun nv close --goal mail-try-later` was red in three checks, which are all that is left:
 
-Tests expected to go red at the gate: those listed by earlier stages (the lowering constructor
-list `crates/nvs-ir/src/lower/tests.rs:4767`, the stdlib symbol count, `throwing.rs`'s slot
-agreement, `errors.rs`'s constructor roster, `Core` class and method roster counts, the
-reference-card checks, the queue's PostgreSQL, MySQL and SQL Server `status` runs, and tests that
-count `nvs.toml` keys, `defaults.rs` rows or `nvs serve` start records). From stage 8: any
-`mail_limits` case that assumed `Accounts::take` returns at once with no limits, and the
-`mail_limits_shared` store cases on CI. From stage 9: a Rust test of `Core\Test::answerMail` that
-expected the pause to hide a later answer, and any uncaught-record test that pins a `TryLater`
-message exactly.
+1. **owners**: `rule:core-classes/mail-account-limits` and `rule:core-classes/mail-send-error`
+   are still `designed`. Set both to `shipped` and fill `guardedBy` with the acceptance tests
+   (`bun nv owners --closes mail-try-later` checks this; stage 9 meant to do it).
+2. **goal proofs**: perf is stale for every `Core\Queue` member and for `Core\Mail\Address`
+   (`queue.rs` and `mail/mod.rs` moved). Run `bun nv relink --build`, then
+   `bun nv proofs --record-perf --goal mail-try-later --nvs target/release/nvs.exe`.
+3. **website**:
+   - 14 pages owe questions: `bun nv site --questions --owed core` and `--owed types`, then
+     `--questions --stamp <url>` with `MSYS2_ARG_CONV_EXCL='*'`. The pages are JobStatus and its
+     six methods, `AttemptError::startedAt` and `retryAfter`, `Test::answerMail`, `SendError`,
+     `SendError::Kind`, `TryLater` and `GiveUp`.
+   - `site syntax` names `Core\Mail\SendError`, `SendError::Kind`, `Core\Queue\TryLater` and
+     `GiveUp` as uncovered. Add them to the `covers:` list of the syntax page that covers the
+     error tree, next to `Core\Db\DbError`, and add `Core\Mail\SendError::Kind` to
+     `syntax/values/enums.mdx`.
+   - `site prose`: the paragraph at `guides/how-to-use/sending-mail.mdx:235` has 7 sentences and
+     the bound is 6. Split it, then re-review and restamp that page.
+
+Then `bun nv verify --doc` and `bun nv ci --check` (each red fixed) before `DONE`.
 
 ### Backlog
 

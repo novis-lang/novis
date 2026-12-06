@@ -1697,20 +1697,21 @@ pub(crate) mod tests {
     fn smtp_no_tls_offered_names_both_fixes() {
         let endpoint = block(Tls::StartTls);
         let (address, server) = serve(Fake::default());
-        let Err(Fault::Thrown(_, said)) =
-            send_to(address, &endpoint, "noreply@example.com", &ada(), MESSAGE)
-        else {
+        let Err(fault) = send_to(address, &endpoint, "noreply@example.com", &ada(), MESSAGE) else {
             panic!("a server with no STARTTLS was sent the message");
         };
         server.join().expect("the server");
+        // A missing `STARTTLS` is the relay's configuration, so a retry cannot help.
+        let error = crate::mail::send_error::tests::seen(&fault);
+        assert_eq!(error.kind, crate::mail::send_error::Kind::Rejected);
         assert_eq!(
-            said,
+            error.message,
             format!(
                 "Core\\Mail::send: the TLS connection to `localhost` failed. The server on port {} \
                  of `localhost` does not offer `STARTTLS`, the command that starts TLS. The \
                  server's operator can turn on `STARTTLS`. Otherwise, set `[mail.relay] tls` to \
                  `\"implicit\"` in this host's `nvs.toml`. Then set `[mail.relay] port` to the \
-                 server's TLS port, usually 465.",
+                 server's TLS port, usually 465. Nothing was sent.",
                 address.port()
             )
         );

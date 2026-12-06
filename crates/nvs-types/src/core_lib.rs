@@ -2175,7 +2175,11 @@ mod tests {
     /// `Core\Storage::get` is on it because a stored value is whatever any
     /// earlier request wrote. `Core\WebPush\Subscription::endpoint` is on it
     /// because a browser wrote the URL, and `Core\WebPush::subscription`
-    /// checked its scheme and nothing about where it points. `Core\Random\Seeded`'s `bytes` and `token` are on
+    /// checked its scheme and nothing about where it points.
+    /// `Core\Queue\AttemptError::message` is on it because a queued job's last
+    /// error message is partly what a server wrote, such as an SMTP reply.
+    /// Its sibling `errorClass` is the deliberate absence: it is the name of a
+    /// class the program or `Core` declares. `Core\Random\Seeded`'s `bytes` and `token` are on
     /// it because their output is predictable, and the mark is what keeps it
     /// out of a parameter that takes a key or a token.
     /// All of them belong in this set for the reason the claims do: a member that
@@ -2404,6 +2408,12 @@ mod tests {
                 ),
                 (r"Core\Process\Result", "stderr", "tainted bytes".to_owned()),
                 (r"Core\Process\Result", "stdout", "tainted bytes".to_owned()),
+                // A queued job's last error message: a server wrote part of it.
+                (
+                    r"Core\Queue\AttemptError",
+                    "message",
+                    "tainted string".to_owned(),
+                ),
                 // Seeded output is predictable, so a key or a token refuses it.
                 (r"Core\Random\Seeded", "bytes", "tainted bytes".to_owned()),
                 (r"Core\Random\Seeded", "token", "tainted string".to_owned()),
@@ -2533,7 +2543,8 @@ mod tests {
              sent, what a socket the program opened itself read back, what one \
              datagram carried, the names and octets read out of an archive, the bytes of \
              a file a file server sent and the three names its listing gave, a stored \
-             value read back, the two draws of a seeded generator, and \
+             value read back, a queued job's last error message, since a server wrote \
+             part of it, the two draws of a seeded generator, and \
              the strings a node of a parsed document answers with, its \
              namespace among them. \
              `content()` is not one of them and is not a gap: \

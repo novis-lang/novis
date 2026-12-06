@@ -70,12 +70,7 @@ fn a_greeting_421_pauses_every_send_of_the_account() {
     );
     assert_eq!(seen(&fault).code, 421);
     assert!(is_paused(from), "a 421 greeting paused nothing");
-    let other = account::process().take(
-        &account_of(from),
-        &Limits::default(),
-        5,
-        Instant::now(),
-    );
+    let other = account::process().take(&account_of(from), &Limits::default(), 5, Instant::now());
     let Take::Paused { at } = other else {
         panic!("a send to other recipients was not paused: {other:?}");
     };
@@ -127,16 +122,15 @@ fn a_recipient_4xx_pauses_nothing() {
 #[test]
 fn a_send_during_a_pause_opens_no_connection() {
     let from = "pause-no-connection@example.com";
-    account::process().pause(
-        &account_of(from),
-        send_error::RETRY_AFTER,
-        Instant::now(),
-    );
+    account::process().pause(&account_of(from), send_error::RETRY_AFTER, Instant::now());
     let many = serve_many(Fake::default());
-    let fault = send_once(&mut site_at(many.address.port(), from))
-        .expect_err("a send during the pause");
+    let fault =
+        send_once(&mut site_at(many.address.port(), from)).expect_err("a send during the pause");
     let sessions = many.stop();
-    assert!(sessions.is_empty(), "the paused send connected: {sessions:?}");
+    assert!(
+        sessions.is_empty(),
+        "the paused send connected: {sessions:?}"
+    );
     let error = seen(&fault);
     assert_eq!(error.kind, Kind::TryLater);
     assert_eq!(error.code, 0);
@@ -145,7 +139,13 @@ fn a_send_during_a_pause_opens_no_connection() {
         left > Duration::from_secs(290) && left <= send_error::RETRY_AFTER,
         "{left:?}"
     );
-    assert!(error.message.contains("asked the account of block `site` to wait"), "{}", error.message);
+    assert!(
+        error
+            .message
+            .contains("asked the account of block `site` to wait"),
+        "{}",
+        error.message
+    );
 }
 
 const ACCOUNT: &str = "smtp.example.com\0user\0app";
@@ -269,7 +269,11 @@ fn a_configured_limit_caps_the_climb() {
                 Take::Paused { .. } => panic!("still paused"),
             }
         }
-        assert!(seen.len() - before <= 8, "{} sends in one minute", seen.len() - before);
+        assert!(
+            seen.len() - before <= 8,
+            "{} sends in one minute",
+            seen.len() - before
+        );
     }
     let last = seen.iter().filter(|minutes| **minutes == 4).count();
     assert_eq!(last, 8, "after the climb, the configured limit counts");
@@ -309,7 +313,10 @@ fn a_pause_and_its_end_are_logged() {
     server.join().expect("the fake server");
     let said = String::from_utf8(ctx.take_buffered_diagnostic().unwrap_or_default())
         .expect("the log is text");
-    assert!(said.contains("The pause of the mail account of block `site` ended"), "{said}");
+    assert!(
+        said.contains("The pause of the mail account of block `site` ended"),
+        "{said}"
+    );
 }
 
 /// Under `nvs test`, a `421` answer pauses the account for the rest of that test alone. The
@@ -334,7 +341,10 @@ fn a_test_s_pause_ends_with_the_test() {
     let (mut next, next_records) = kept_site(None);
     send_once(&mut next).expect("the next test sends");
     assert_eq!(next_records.sent().len(), 1);
-    assert!(!is_paused_key(&account), "the test's pause reached the process");
+    assert!(
+        !is_paused_key(&account),
+        "the test's pause reached the process"
+    );
 }
 
 /// Whether the process's table has the account of `key` paused now.

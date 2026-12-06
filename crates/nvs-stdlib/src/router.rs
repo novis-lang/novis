@@ -4906,10 +4906,14 @@ mod tests {
             HEARD.with_borrow_mut(|lines| lines.push(line));
         }
 
-        /// `null`, an object, or something else, as a fake logs an argument.
+        /// `null`, a class value, an object, or something else, as a fake logs
+        /// an argument. A static handler's receiver is its class value, as a
+        /// compiled static call passes it.
         fn shape(value: Value) -> &'static str {
             if value.tag() == Some(Tag::Null) {
                 "null"
+            } else if value.tag() == Some(Tag::Class) {
+                "class"
             } else if value.obj_ptr().is_some() {
                 "object"
             } else {
@@ -5319,7 +5323,7 @@ mod tests {
             assert_eq!(outcome, Ok(()));
             // A static method's slot 0 is the called class, which reads as
             // `null` and not as an object.
-            assert_eq!(heard, ["allows object", "show null Some(7)"]);
+            assert_eq!(heard, ["allows object", "show class Some(7)"]);
             assert_eq!(status, None, "a handler that runs sets its own status");
         }
 
@@ -5364,7 +5368,11 @@ mod tests {
             assert_eq!(outcome, Ok(()));
             assert_eq!(
                 heard,
-                ["allows object", "show null Some(7)", "failed object object"]
+                [
+                    "allows object",
+                    "show class Some(7)",
+                    "failed object object"
+                ]
             );
             assert_eq!(status, Some(500));
         }
@@ -5378,7 +5386,7 @@ mod tests {
                 heard,
                 [
                     "allows object",
-                    "show null Some(7)",
+                    "show class Some(7)",
                     "respond object Some(8)"
                 ]
             );
@@ -5390,7 +5398,7 @@ mod tests {
             let (mut ctx, gate) = responding("GET", "/shop/7");
             let (outcome, heard, _) = dispatched(&mut ctx, gate);
             assert_eq!(outcome, Ok(()));
-            assert_eq!(heard, ["allows object", "show null Some(7)"]);
+            assert_eq!(heard, ["allows object", "show class Some(7)"]);
         }
 
         #[test]
@@ -5401,7 +5409,11 @@ mod tests {
             assert_eq!(outcome, Ok(()));
             assert_eq!(
                 heard,
-                ["allows object", "show null Some(7)", "failed object object"]
+                [
+                    "allows object",
+                    "show class Some(7)",
+                    "failed object object"
+                ]
             );
             assert_eq!(status, Some(500));
         }
@@ -5416,7 +5428,7 @@ mod tests {
                 heard,
                 [
                     "allows object",
-                    "show null Some(7)",
+                    "show class Some(7)",
                     "respond object Some(8)"
                 ]
             );
@@ -5429,7 +5441,7 @@ mod tests {
             let (mut ctx, gate) = serving("GET", "/value/7");
             let (outcome, heard, status) = dispatched(&mut ctx, gate);
             assert_eq!(outcome, Ok(()));
-            assert_eq!(heard, ["allows object", "show null Some(7)"]);
+            assert_eq!(heard, ["allows object", "show class Some(7)"]);
             assert_eq!(status, None);
         }
 

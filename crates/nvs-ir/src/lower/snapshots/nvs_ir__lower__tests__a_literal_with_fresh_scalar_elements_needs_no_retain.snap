@@ -1,5 +1,5 @@
 ---
-source: crates/nvs-ir/src/lower.rs
+source: crates/nvs-ir/src/lower/tests.rs
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object) -> void {
@@ -7,10 +7,7 @@ fn m(object) -> void {
     v0 = param 0  ; object
     safepoint
     ; stmt s0 @4:5-4:26
-    v1 = const.int 1  ; int
-    v2 = const.int 2  ; int
-    v3 = const.int 3  ; int
-    v4 = array.new ["0": v1, "1": v2, "2": v3]  ; array
+    v4 = array.const Array([("0", Int(1)), ("1", Int(2)), ("2", Int(3))])  ; array
     release v4
     release v0
     return

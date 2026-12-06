@@ -9,8 +9,14 @@
 class Roles
 {
     public const array<string> ALLOWED = [
-        'reader', 'author', 'editor', 'reviewer',
-        'translator', 'designer', 'admin', 'owner',
+        'reader',
+        'author',
+        'editor',
+        'reviewer',
+        'translator',
+        'designer',
+        'admin',
+        'owner',
     ];
 }
 

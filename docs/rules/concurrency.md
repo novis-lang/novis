@@ -1481,7 +1481,7 @@ then how deep the dead-letter table is and what the jobs in it attempted before 
 every attempt is in exactly one of the two sums, because a job's attempts move with its row.
 
 **`status` returns a `?Core\Queue\JobStatus`**, the whole situation of one job, read by one statement
-over both tables. Its members are `state(): Core\Queue::State`, `attempts(): int`, `maxAttempts():
+over both tables. Its members are `state(): Core\Queue\State`, `attempts(): int`, `maxAttempts():
 int`, `nextRunAt(): ?Core\Time\Instant` (set only while `Pending`), `failedAt(): ?Core\Time\Instant`
 (set only while `Dead`) and `lastError(): ?Core\Queue\AttemptError`, the newest `errors` entry
 ([`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept)). `Core\Queue\AttemptError` has
@@ -1668,7 +1668,7 @@ pending, so the same timeout makes the job claimable by the next worker.
 
 `rule:concurrency/a-job-between-attempts-is-pending`
 
-`Queue::State` is `Pending`, `Claimed`, `Succeeded`, `Dead` and `Cancelled`. There is no `Failed`,
+`Core\Queue\State` is `Pending`, `Claimed`, `Succeeded`, `Dead` and `Cancelled`. There is no `Failed`,
 because a failed attempt is retried: a job between attempts is `Pending` with its backoff still to
 elapse, and it is indistinguishable from one that has never run — which is correct, since both are
 waiting to be claimed.
@@ -1678,7 +1678,7 @@ So "did this job fail" is a question about `Dead`, and the answer is in the dead
 passes through.
 
 The state is a closed integer type ([`enums/closed-integer-type`](enums.md#enums-closed-integer-type)), not the ordinal the row stores
-it as: a program compares against a case rather than a magic number, and a `Queue::State` is not
+it as: a program compares against a case rather than a magic number, and a `Core\Queue\State` is not
 interchangeable with another `Core` enum that happens to share its ordinals.
 
 <sub>See also [`enums/closed-integer-type`](enums.md#enums-closed-integer-type), [`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept).</sub>

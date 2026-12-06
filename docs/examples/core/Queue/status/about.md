@@ -1,7 +1,7 @@
 Tells you what has happened to a background job: its state, its attempts, and why it last failed.
 
 You pass the id that `Core\Queue::push` returned, and `status` returns a `Core\Queue\JobStatus`.
-Its `state()` is one of the five `Core\Queue::State` cases:
+Its `state()` is one of the five `Core\Queue\State` cases:
 
 - `Pending`: the job waits for a worker (the part of the server that runs queued jobs).
 - `Claimed`: a worker is running the job now.

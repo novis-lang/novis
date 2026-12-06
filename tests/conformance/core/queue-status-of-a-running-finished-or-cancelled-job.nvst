@@ -5,6 +5,7 @@
 // covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
 use Core\Queue;
 use Core\Queue\JobStatus;
+use Core\Queue\State;
 
 // `workers = 0`, so no worker runs a job. The case writes the rows the way the
 // worker writes them.
@@ -53,14 +54,14 @@ SQL, []);
 
 class Show
 {
-    public static function state(Queue::State $state): string
+    public static function state(State $state): string
     {
         return match ($state) {
-            Queue::State::Pending => "Pending",
-            Queue::State::Claimed => "Claimed",
-            Queue::State::Succeeded => "Succeeded",
-            Queue::State::Dead => "Dead",
-            Queue::State::Cancelled => "Cancelled",
+            State::Pending => "Pending",
+            State::Claimed => "Claimed",
+            State::Succeeded => "Succeeded",
+            State::Dead => "Dead",
+            State::Cancelled => "Cancelled",
         };
     }
 

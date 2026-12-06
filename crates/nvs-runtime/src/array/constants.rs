@@ -187,6 +187,14 @@ fn built(recipe: &FieldDefault) -> NvsArray {
     reason = "exporting an unmangled symbol is what makes compiled code able \
               to call this at all, and the context pointer is compiled code's own"
 )]
+#[deny(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nvs_array_constant(ctx: *const Ctx, slot: u64) -> *mut ArrayHeader {
     #[expect(

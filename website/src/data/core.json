@@ -26008,8 +26008,8 @@
                 "descHtml": "The body or its attachments are wrong, and nothing is sent. <code>text</code> is given with a <code>string</code> body. A <code>cid:</code> URL points at an image inside the same mail. The HTML uses a <code>cid:</code> URL that no inline attachment has. An inline attachment is not used in the HTML. The HTML has a <code>&lt;link rel=&quot;stylesheet&quot;&gt;</code>. A mail cannot load a stylesheet, so put the CSS in a <code>&lt;style&gt;</code> element. An attachment of a received message has no file name."
               },
               {
-                "error": "IOError",
-                "descHtml": "The mail server could not be reached, closed the connection, or rejected a command. In the last case, the message contains the SMTP reply. It is also thrown when the block needs TLS and the server has no <code>STARTTLS</code>, or has a certificate that does not verify. It is thrown when the server offers neither <code>AUTH PLAIN</code> nor <code>AUTH LOGIN</code>, and when the message is larger than the server accepts. In all these cases, nothing is sent. If the server rejects a recipient, the error names every rejected address. Then nobody gets the mail. An address with letters that are not ASCII before the <code>@</code> needs a server that offers <code>SMTPUTF8</code>. With another server, nothing is sent."
+                "error": "Core\\Mail\\SendError",
+                "descHtml": "The mail server or the network failed the send. The error is an <code>IOError</code>, so <code>catch (IOError $e)</code> also catches it. <code>$kind</code> says if the same send can work later. <code>TryLater</code> is a short problem, such as a reply that starts with 4 or a server that cannot be reached. Nothing was sent, and <code>$retryAfter</code> is the time to wait. A queued job waits at least that long and tries again. <code>Rejected</code> is a reply that starts with 5, or a setting the server cannot use: TLS, a certificate, <code>AUTH</code>, <code>SMTPUTF8</code> or the message size. Nothing was sent, and a queued job does not try again. <code>Unknown</code> means the connection ended after the whole message was sent. The mail may have been delivered, so a queued job does not send it again. <code>$code</code> is the SMTP reply code, or <code>0</code> without a reply. <code>$status</code> is a status such as <code>4.7.1</code>, or <code>null</code>. If the server refuses a recipient, nobody gets the mail, and <code>$rejected</code> lists every refused address."
               }
             ]
           },
@@ -39493,17 +39493,7 @@
       "id": "Queue",
       "name": "Core\\Queue",
       "summary": "Runs work in the background. `push` saves a job as a row in the database set by `[queue] connection`, and a worker runs the job later. Inside a transaction on that connection, the job is saved only when the transaction commits. `status`, `cancel` and `delete` work on one job. `stats` and `purge` work on a whole queue.",
-      "enums": [
-        {
-          "name": "State",
-          "cases": [],
-          "raw": "State",
-          "doc": {
-            "shortHtml": "The state of a background job, as <code>Core\\Queue::status</code> returns it. There are five states and no <code>Failed</code> state. A failed attempt is retried, so the job goes back to <code>Pending</code>.",
-            "cases": []
-          }
-        }
-      ],
+      "enums": [],
       "types": [],
       "constants": [],
       "properties": [],
@@ -39658,7 +39648,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "status(Core\\Queue\\Id $job): Core\\Queue::State",
+          "signature": "status(Core\\Queue\\Id $job): Core\\Queue\\JobStatus",
           "params": [
             {
               "kind": "param",
@@ -39670,20 +39660,20 @@
             }
           ],
           "options": [],
-          "returnType": "Core\\Queue::State",
+          "returnType": "Core\\Queue\\JobStatus",
           "doc": {
-            "shortHtml": "Returns the current state of one job, as a <code>Core\\Queue::State</code> case. Every call reads the state from the database.",
+            "shortHtml": "Returns what is known about one job: its state, its attempts, when it runs next and the error of its last failed attempt. Every call reads the job from the database.",
             "params": [
               {
                 "name": "job",
                 "descHtml": "The <code>Core\\Queue\\Id</code> that <code>push</code> returned. It identifies the job and its queue."
               }
             ],
-            "returnHtml": "<code>Pending</code> while the job waits, also while its <code>runAt</code> time or its backoff has not passed. <code>Claimed</code> while a worker runs it, <code>Succeeded</code> after it ran, <code>Dead</code> after it used all its attempts, and <code>Cancelled</code> after <code>cancel</code> stopped it.",
+            "returnHtml": "A <code>Core\\Queue\\JobStatus</code>. Its <code>state()</code> is <code>Pending</code> while the job waits, <code>Claimed</code> while a worker runs it, <code>Succeeded</code> after it ran, <code>Dead</code> after it used all its attempts, and <code>Cancelled</code> after <code>cancel</code> stopped it. <code>nextRunAt()</code> and <code>lastError()</code> say when a failed job tries again and why it failed.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration has no <code>[queue]</code> block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when neither table has the job, for example because <code>delete</code> deleted it."
+                "descHtml": "The configuration has no <code>[queue]</code> block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when the database has no job with this id, for example because <code>delete</code> deleted it."
               },
               {
                 "error": "IOError",
@@ -39830,7 +39820,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "purge(string $queue, { state?: Core\\Queue::State, tag?: string, before?: Core\\Time\\Instant, limit?: uint }): uint",
+          "signature": "purge(string $queue, { state?: Core\\Queue\\State, tag?: string, before?: Core\\Time\\Instant, limit?: uint }): uint",
           "params": [
             {
               "kind": "param",
@@ -39844,7 +39834,7 @@
           "options": [
             {
               "name": "state",
-              "type": "Core\\Queue::State"
+              "type": "Core\\Queue\\State"
             },
             {
               "name": "tag",
@@ -39869,7 +39859,7 @@
               },
               {
                 "name": "state",
-                "descHtml": "One <code>Core\\Queue::State</code> to delete in place of the default ones. <code>Dead</code> deletes from the dead-letter table. <code>Pending</code> deletes jobs that have not run yet. <code>Claimed</code> throws an error, because a worker is running those jobs."
+                "descHtml": "One <code>Core\\Queue\\State</code> to delete in place of the default ones. <code>Dead</code> deletes from the dead-letter table. <code>Pending</code> deletes jobs that have not run yet. <code>Claimed</code> throws an error, because a worker is running those jobs."
               },
               {
                 "name": "tag",
@@ -39888,7 +39878,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>state</code> is <code>Core\\Queue::State::Claimed</code>. A worker is running those jobs, so their rows cannot be deleted."
+                "descHtml": "<code>state</code> is <code>Core\\Queue\\State::Claimed</code>. A worker is running those jobs, so their rows cannot be deleted."
               },
               {
                 "error": "RuntimeError",
@@ -39913,6 +39903,102 @@
         }
       ],
       "returnedBy": []
+    },
+    {
+      "id": "Queue.AttemptError",
+      "name": "Core\\Queue\\AttemptError",
+      "summary": "One failed attempt of a job, as `Core\\Queue\\JobStatus::lastError` returns it. It has the class and the message of the error, when the attempt started, and how long the queue waits before the next try.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "Queue.AttemptError.errorClass",
+          "name": "errorClass",
+          "static": false,
+          "receiver": "attemptError",
+          "generics": null,
+          "signature": "errorClass(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "The name of the error class the job threw.",
+            "returnHtml": "A <code>string</code>, for example <code>Core\\Mail\\SendError</code>."
+          },
+          "slug": "errorclass",
+          "url": "/reference/core/queue-attempterror/errorclass/",
+          "examples": "core/Queue-AttemptError/errorClass"
+        },
+        {
+          "id": "Queue.AttemptError.message",
+          "name": "message",
+          "static": false,
+          "receiver": "attemptError",
+          "generics": null,
+          "signature": "message(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "The message of the error. The queue keeps the first 1024 characters.",
+            "returnHtml": "A <code>tainted string</code>. A server or a client may have written part of it, so escape it before you show it on a page."
+          },
+          "slug": "message",
+          "url": "/reference/core/queue-attempterror/message/",
+          "examples": "core/Queue-AttemptError/message"
+        },
+        {
+          "id": "Queue.AttemptError.startedAt",
+          "name": "startedAt",
+          "static": false,
+          "receiver": "attemptError",
+          "generics": null,
+          "signature": "startedAt(): Core\\Time\\Instant",
+          "params": [],
+          "options": [],
+          "returnType": "Core\\Time\\Instant",
+          "doc": {
+            "shortHtml": "The time the failed attempt started.",
+            "returnHtml": "A <code>Core\\Time\\Instant</code>."
+          },
+          "slug": "startedat",
+          "url": "/reference/core/queue-attempterror/startedat/",
+          "examples": "core/Queue-AttemptError/startedAt"
+        },
+        {
+          "id": "Queue.AttemptError.retryAfter",
+          "name": "retryAfter",
+          "static": false,
+          "receiver": "attemptError",
+          "generics": null,
+          "signature": "retryAfter(): ?Core\\Time\\Duration",
+          "params": [],
+          "options": [],
+          "returnType": "?Core\\Time\\Duration",
+          "doc": {
+            "shortHtml": "The wait the error asked for before the next try. The queue waits at least this long. <code>Core\\Mail\\SendError</code> and <code>Core\\Queue\\TryLater</code> give one.",
+            "returnHtml": "A <code>Core\\Time\\Duration</code>, or <code>null</code> when the error gave no wait."
+          },
+          "slug": "retryafter",
+          "url": "/reference/core/queue-attempterror/retryafter/",
+          "examples": "core/Queue-AttemptError/retryAfter"
+        }
+      ],
+      "slug": "queue-attempterror",
+      "url": "/reference/core/queue-attempterror/",
+      "summaryBlocks": [
+        {
+          "html": "<p>One failed attempt of a job, as <code>Core\\Queue\\JobStatus::lastError</code> returns it. It has the class and the message of the error, when the attempt started, and how long the queue waits before the next try.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\Queue\\JobStatus::lastError",
+          "url": "/reference/core/queue-jobstatus/lasterror/"
+        }
+      ]
     },
     {
       "id": "Queue.Id",
@@ -40043,7 +40129,7 @@
           "lang": "toml"
         },
         {
-          "code": "<?nvs\nuse Core\\Queue;\n\nvar $db = Core\\Db::connect('jobs');\n$db->execute(<<<'SQL'\ncreate table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,\n    script text not null, args text, state smallint not null, attempts integer not null,\n    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,\n    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),\n    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,\n    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))\nSQL, []);\n$db->execute(<<<'SQL'\ncreate table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,\n    script text not null, args text, attempts integer not null, max_attempts integer not null,\n    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),\n    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,\n    errors text not null, token text, primary key (id))\nSQL, []);\n\nCore\\Queue\\Id $first = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });\necho Queue::status($first) == Queue::State::Pending ? 'pending' : 'not pending', \"\\n\";\n\n// The key is the same, so this returns an `Id` for the first job.\nCore\\Queue\\Id $again = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });\necho Queue::cancel($again) ? 'cancelled' : 'not cancelled', \"\\n\";\necho Queue::status($first) == Queue::State::Cancelled ? 'cancelled' : 'not cancelled', \"\\n\";\n\n// The job is not waiting any more, so `cancel` returns `false`.\necho Queue::cancel($first) ? 'cancelled' : 'not cancelled', \"\\n\";\n\n// Save the job's string together with the user who started it.\n$db->execute('create table exports (job text not null, user_id integer not null)', []);\nstring $text = $first->toString();\n$db->execute('insert into exports (job, user_id) values (?, ?)', [$text, 42]);\n\n// A later request finds the job only for the user who started it.\nforeach ([42, 7] as var $userId) {\n    var $row = $db->query('select job from exports where job = ? and user_id = ?', [$text, $userId])->first();\n    if ($row == null) {\n        echo 'user ', $userId, \": no such job\\n\";\n    } else {\n        Core\\Queue\\Id $id = Core\\Queue\\Id::parse($text);\n        echo 'user ', $userId, ': ', Queue::status($id) == Queue::State::Cancelled ? 'cancelled' : 'other', \"\\n\";\n    }\n}",
+          "code": "<?nvs\nuse Core\\Queue;\nuse Core\\Queue\\State;\n\nvar $db = Core\\Db::connect('jobs');\n$db->execute(<<<'SQL'\ncreate table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,\n    script text not null, args text, state smallint not null, attempts integer not null,\n    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,\n    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),\n    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,\n    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))\nSQL, []);\n$db->execute(<<<'SQL'\ncreate table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,\n    script text not null, args text, attempts integer not null, max_attempts integer not null,\n    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),\n    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,\n    errors text not null, token text, primary key (id))\nSQL, []);\n\nCore\\Queue\\Id $first = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });\necho Queue::status($first)->state() == State::Pending ? 'pending' : 'not pending', \"\\n\";\n\n// The key is the same, so this returns an `Id` for the first job.\nCore\\Queue\\Id $again = Queue::push('jobs/send-invoice.nvs', { arguments: ['order' => 7], key: 'invoice-7' });\necho Queue::cancel($again) ? 'cancelled' : 'not cancelled', \"\\n\";\necho Queue::status($first)->state() == State::Cancelled ? 'cancelled' : 'not cancelled', \"\\n\";\n\n// The job is not waiting any more, so `cancel` returns `false`.\necho Queue::cancel($first) ? 'cancelled' : 'not cancelled', \"\\n\";\n\n// Save the job's string together with the user who started it.\n$db->execute('create table exports (job text not null, user_id integer not null)', []);\nstring $text = $first->toString();\n$db->execute('insert into exports (job, user_id) values (?, ?)', [$text, 42]);\n\n// A later request finds the job only for the user who started it.\nforeach ([42, 7] as var $userId) {\n    var $row = $db->query('select job from exports where job = ? and user_id = ?', [$text, $userId])->first();\n    if ($row == null) {\n        echo 'user ', $userId, \": no such job\\n\";\n    } else {\n        Core\\Queue\\Id $id = Core\\Queue\\Id::parse($text);\n        echo 'user ', $userId, ': ', Queue::status($id)->state() == State::Cancelled ? 'cancelled' : 'other', \"\\n\";\n    }\n}",
           "lang": "nvs"
         },
         {
@@ -40055,6 +40141,138 @@
         {
           "name": "Core\\Queue::push",
           "url": "/reference/core/queue/push/"
+        }
+      ]
+    },
+    {
+      "id": "Queue.JobStatus",
+      "name": "Core\\Queue\\JobStatus",
+      "summary": "What `Core\\Queue::status` returns for one job. All values are read at the same moment. Each value is a method, so you write `$status->state()`.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "Queue.JobStatus.state",
+          "name": "state",
+          "static": false,
+          "receiver": "jobStatus",
+          "generics": null,
+          "signature": "state(): Core\\Queue\\State",
+          "params": [],
+          "options": [],
+          "returnType": "Core\\Queue\\State",
+          "doc": {
+            "shortHtml": "The state of the job.",
+            "returnHtml": "A <code>Core\\Queue\\State</code> case: <code>Pending</code>, <code>Claimed</code>, <code>Succeeded</code>, <code>Dead</code> or <code>Cancelled</code>."
+          },
+          "slug": "state",
+          "url": "/reference/core/queue-jobstatus/state/",
+          "examples": "core/Queue-JobStatus/state"
+        },
+        {
+          "id": "Queue.JobStatus.attempts",
+          "name": "attempts",
+          "static": false,
+          "receiver": "jobStatus",
+          "generics": null,
+          "signature": "attempts(): uint",
+          "params": [],
+          "options": [],
+          "returnType": "uint",
+          "doc": {
+            "shortHtml": "The number of times a worker started the job.",
+            "returnHtml": "A <code>uint</code>. It is <code>0</code> for a job that no worker has started yet."
+          },
+          "slug": "attempts",
+          "url": "/reference/core/queue-jobstatus/attempts/",
+          "examples": "core/Queue-JobStatus/attempts"
+        },
+        {
+          "id": "Queue.JobStatus.maxAttempts",
+          "name": "maxAttempts",
+          "static": false,
+          "receiver": "jobStatus",
+          "generics": null,
+          "signature": "maxAttempts(): uint",
+          "params": [],
+          "options": [],
+          "returnType": "uint",
+          "doc": {
+            "shortHtml": "The number of attempts the job may use, from <code>push</code>'s <code>maxAttempts</code> option or <code>[queue] max_attempts</code>.",
+            "returnHtml": "A <code>uint</code>. When <code>attempts()</code> reaches it after a failure, the job is <code>Dead</code>."
+          },
+          "slug": "maxattempts",
+          "url": "/reference/core/queue-jobstatus/maxattempts/",
+          "examples": "core/Queue-JobStatus/maxAttempts"
+        },
+        {
+          "id": "Queue.JobStatus.nextRunAt",
+          "name": "nextRunAt",
+          "static": false,
+          "receiver": "jobStatus",
+          "generics": null,
+          "signature": "nextRunAt(): ?Core\\Time\\Instant",
+          "params": [],
+          "options": [],
+          "returnType": "?Core\\Time\\Instant",
+          "doc": {
+            "shortHtml": "The earliest time a worker may start the job.",
+            "returnHtml": "A <code>Core\\Time\\Instant</code> while the job is <code>Pending</code>. After a failed attempt, it is the time of the next try. In every other state, the result is <code>null</code>."
+          },
+          "slug": "nextrunat",
+          "url": "/reference/core/queue-jobstatus/nextrunat/",
+          "examples": "core/Queue-JobStatus/nextRunAt"
+        },
+        {
+          "id": "Queue.JobStatus.failedAt",
+          "name": "failedAt",
+          "static": false,
+          "receiver": "jobStatus",
+          "generics": null,
+          "signature": "failedAt(): ?Core\\Time\\Instant",
+          "params": [],
+          "options": [],
+          "returnType": "?Core\\Time\\Instant",
+          "doc": {
+            "shortHtml": "The time the job moved to the dead-letter table.",
+            "returnHtml": "A <code>Core\\Time\\Instant</code> while the job is <code>Dead</code>. In every other state, the result is <code>null</code>."
+          },
+          "slug": "failedat",
+          "url": "/reference/core/queue-jobstatus/failedat/",
+          "examples": "core/Queue-JobStatus/failedAt"
+        },
+        {
+          "id": "Queue.JobStatus.lastError",
+          "name": "lastError",
+          "static": false,
+          "receiver": "jobStatus",
+          "generics": null,
+          "signature": "lastError(): ?Core\\Queue\\AttemptError",
+          "params": [],
+          "options": [],
+          "returnType": "?Core\\Queue\\AttemptError",
+          "doc": {
+            "shortHtml": "The error of the last failed attempt.",
+            "returnHtml": "A <code>Core\\Queue\\AttemptError</code>, or <code>null</code> when no attempt has failed yet."
+          },
+          "slug": "lasterror",
+          "url": "/reference/core/queue-jobstatus/lasterror/",
+          "examples": "core/Queue-JobStatus/lastError"
+        }
+      ],
+      "slug": "queue-jobstatus",
+      "url": "/reference/core/queue-jobstatus/",
+      "summaryBlocks": [
+        {
+          "html": "<p>What <code>Core\\Queue::status</code> returns for one job. All values are read at the same moment. Each value is a method, so you write <code>$status-&gt;state()</code>.</p>"
+        }
+      ],
+      "returnedBy": [
+        {
+          "name": "Core\\Queue::status",
+          "url": "/reference/core/queue/status/"
         }
       ]
     },
@@ -51621,6 +51839,54 @@
           "examples": "core/Test/sentMail"
         },
         {
+          "id": "Test.answerMail",
+          "name": "answerMail",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "answerMail(string $reply, { lost?: bool }): void",
+          "params": [
+            {
+              "kind": "param",
+              "name": "reply",
+              "type": "string",
+              "default": null,
+              "optional": false,
+              "variadic": false
+            }
+          ],
+          "options": [
+            {
+              "name": "lost",
+              "type": "bool"
+            }
+          ],
+          "returnType": "void",
+          "doc": {
+            "shortHtml": "Makes the next <code>Core\\Mail::send</code> in this test fail with a reply from the mail server. The send throws the <code>Core\\Mail\\SendError</code> that a real server's reply gives. The mail is not in <code>Core\\Test::sentMail</code>.",
+            "params": [
+              {
+                "name": "reply",
+                "descHtml": "The line the server replies after the whole message was sent, such as <code>451 4.7.1 Try again later</code>. It starts with a code from <code>400</code> to <code>599</code>. A <code>4xx</code> code gives the kind <code>TryLater</code>, and a <code>5xx</code> code gives <code>Rejected</code>. With <code>lost: true</code>, the reply must be the empty string <code>''</code>."
+              },
+              {
+                "name": "lost",
+                "descHtml": "With <code>true</code>, the connection closes before the server replies. The send throws a <code>SendError</code> of kind <code>Unknown</code>, because the mail may have been delivered."
+              }
+            ],
+            "returnHtml": "Nothing. Each call adds one more reply. Each send uses the oldest reply that is left. When no reply is left, sends are kept in <code>Core\\Test::sentMail</code> again.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "The call does not run under <code>nvs test</code>. Or <code>reply</code> is not one line that starts with a code from <code>400</code> to <code>599</code>. Or the call gives <code>lost: true</code> and a <code>reply</code> that is not empty."
+              }
+            ]
+          },
+          "slug": "answermail",
+          "url": "/reference/core/test/answermail/",
+          "examples": "core/Test/answerMail"
+        },
+        {
           "id": "Test.answerHttp",
           "name": "answerHttp",
           "static": true,
@@ -52189,7 +52455,7 @@
       "url": "/reference/core/test/",
       "summaryBlocks": [
         {
-          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing.</p>"
+          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send.</p>"
         },
         {
           "code": "<?nvs\nfinal class Cart\n{\n    private array<int> $prices = [];\n\n    public function add(int $price): void\n    {\n        if ($price < 0) {\n            throw new LogicError('a price is never negative');\n        }\n        $this->prices = Core\\Arr::append($this->prices, $price);\n    }\n\n    public function total(): int\n    {\n        return Core\\Arr::sum($this->prices) as int;\n    }\n\n    public function lines(): array<int>\n    {\n        return $this->prices;\n    }\n}\n\nfinal class CartTest\n{\n    #[Core\\Test]\n    public function sumsWhatWasAdded(): void\n    {\n        var $cart = new Cart();\n        $cart->add(3);\n        $cart->add(4);\n        Core\\Test::assertSame($cart->total(), 7);\n        Core\\Test::assertCount($cart->lines(), 2, { message: 'two lines were added' });\n    }\n\n    #[Core\\Test]\n    public function refusesANegativePrice(): void\n    {\n        var $cart = new Cart();\n        Core\\Test::assertThrows(fn(): void => { $cart->add(-1); }, LogicError::class);\n        Core\\Test::assertTrue($cart->total() == 0);\n    }\n}",
@@ -56059,6 +56325,10 @@
           "url": "/reference/core/ldap-entry/duration/"
         },
         {
+          "name": "Core\\Queue\\AttemptError::retryAfter",
+          "url": "/reference/core/queue-attempterror/retryafter/"
+        },
+        {
           "name": "Core\\RateLimit\\Decision::retryAfter",
           "url": "/reference/core/ratelimit-decision/retryafter/"
         },
@@ -56467,6 +56737,18 @@
         {
           "name": "Core\\Ldap\\Entry::instant",
           "url": "/reference/core/ldap-entry/instant/"
+        },
+        {
+          "name": "Core\\Queue\\AttemptError::startedAt",
+          "url": "/reference/core/queue-attempterror/startedat/"
+        },
+        {
+          "name": "Core\\Queue\\JobStatus::nextRunAt",
+          "url": "/reference/core/queue-jobstatus/nextrunat/"
+        },
+        {
+          "name": "Core\\Queue\\JobStatus::failedAt",
+          "url": "/reference/core/queue-jobstatus/failedat/"
         },
         {
           "name": "Core\\Router\\Match::parameter",

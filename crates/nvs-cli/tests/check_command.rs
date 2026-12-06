@@ -645,9 +645,9 @@ fn run_writes_back_a_job_its_worker_claimed_before_the_script_ended() {
     fs::write(
         dir.join("main.nvs"),
         "<?nvs\nvar $job = Core\\Queue::push(\"jobs/slow.nvs\");\nint $tries = 0;\n\
-         while (Core\\Queue::status($job)->state() == Core\\Queue::State::Pending && $tries < 3000) {\n\
+         while (Core\\Queue::status($job)->state() == Core\\Queue\\State::Pending && $tries < 3000) {\n\
          \x20   Core\\Time::sleep(10ms);\n    $tries = $tries + 1;\n}\n\
-         if (Core\\Queue::status($job)->state() == Core\\Queue::State::Claimed) {\n\
+         if (Core\\Queue::status($job)->state() == Core\\Queue\\State::Claimed) {\n\
          \x20   echo \"claimed\\n\";\n} else {\n    echo \"not claimed\\n\";\n}\n",
     )
     .unwrap();

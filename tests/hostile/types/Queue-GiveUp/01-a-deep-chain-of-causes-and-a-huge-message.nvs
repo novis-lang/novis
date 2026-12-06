@@ -15,7 +15,7 @@ final class Chain
         RuntimeError $chain = new RuntimeError('the first cause');
         int $i = 0;
         while ($i < $depth) {
-            $chain = new GiveUp("cause {$i}", {previous: $chain});
+            $chain = new GiveUp("cause {$i}", { previous: $chain });
             $i = $i + 1;
         }
         return $chain;
@@ -64,4 +64,4 @@ while ($d < 22) {
     $d = $d + 1;
 }
 echo "step 3\n";
-throw new GiveUp($message, {previous: $chain});
+throw new GiveUp($message, { previous: $chain });

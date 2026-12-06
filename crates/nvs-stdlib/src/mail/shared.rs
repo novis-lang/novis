@@ -355,11 +355,7 @@ pub(super) fn release(open: &mut Connection, key: &[u8], id: &str) -> Result<(),
 /// # Errors
 ///
 /// As [`take`].
-pub(super) fn pause(
-    open: &mut Connection,
-    key: &[u8],
-    wait: Duration,
-) -> Result<Duration, String> {
+pub(super) fn pause(open: &mut Connection, key: &[u8], wait: Duration) -> Result<Duration, String> {
     let [_, left, _] = eval(
         open,
         key,

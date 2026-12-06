@@ -1,0 +1,50 @@
+--TEST--
+`Core\Test::answerMail`'s replies belong to the test that added them: a reply no send used is gone in the next test, whose send is captured. A reply with no enhanced status code still gives its kind and its code, and its `status` is `null` -- `rule:core-classes/mail-send-error`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::answerMail
+use Core\Mail\SendError;
+use Core\Test;
+
+final class AnswerMailScopeTest {
+    #[Test]
+    public function aLeftOverReplyIsNotUsed(): void {
+        Core\Test::answerMail("554 Transaction failed");
+        Core\Test::answerMail("554 Transaction failed");
+
+        // The first send uses the first reply. The second reply is never used.
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "One.");
+            Test::assertTrue(false);
+        } catch (SendError $e) {
+            Test::assertSame($e->kind, SendError::Kind::Rejected);
+            Test::assertSame($e->code, 554);
+            Test::assertNull($e->status);
+            Test::assertNull($e->retryAfter);
+        }
+    }
+
+    #[Test]
+    public function theNextTestStartsWithNoReply(): void {
+        // The reply the test above did not use is not used here.
+        Core\Mail::send("site", ["ada@example.org"], "Hello", "Two.");
+        array<Core\Test\SentMail> $sent = Core\Test::sentMail();
+        Test::assertCount($sent, 1);
+        Test::assertSame($sent[0]->text(), "Two.");
+    }
+}
+--FILE nvs.toml--
+[mail.site]
+capture = true
+from = "hello@example.com"
+
+[capabilities.mail]
+send = ["site"]
+--EXPECTF--
+  AnswerMailScopeTest
+    ✓ aLeftOverReplyIsNotUsed          %f ms
+    ✓ theNextTestStartsWithNoReply     %f ms
+
+  0 failed, 2 passed, 0 skipped, 0 flaky in %d ms

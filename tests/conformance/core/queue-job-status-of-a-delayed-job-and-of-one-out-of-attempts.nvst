@@ -1,0 +1,116 @@
+--TEST--
+`Core\Queue\JobStatus` of a job pushed with `runAt` gives that time as `nextRunAt` to the millisecond, with no attempt and no error. A job whose attempts ran out shows every attempt used, the time it died, and the last error with the wait it asked for, its message kept character for character — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// covers: Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+// covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
+use Core\Queue;
+use Core\Queue\JobStatus;
+
+// `workers = 0`, so no worker runs a job. The case writes the rows the way the
+// worker writes them.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text,
+    primary key (id)
+)
+SQL, []);
+
+class Show
+{
+    // Prints the counts, the two times and the last error of one status.
+    public static function status(string $label, JobStatus $status): void
+    {
+        echo $label, ": ", $status->attempts(), "/", $status->maxAttempts(), "\n";
+        echo "  next run: ", $status->nextRunAt()?->toIso() ?? "null", "\n";
+        echo "  failed at: ", $status->failedAt()?->toIso() ?? "null", "\n";
+        var $error = $status->lastError();
+        if ($error == null) {
+            echo "  error: none\n";
+            return;
+        }
+        echo "  class: ", $error->errorClass(), "\n";
+        echo "  message: ", $error->message(), "\n";
+        echo "  started: ", $error->startedAt()->toIso(), "\n";
+        echo "  retry after: ", $error->retryAfter()?->toSeconds() ?? "none", "\n";
+    }
+}
+
+// A job that may not run before a set time. `nextRunAt()` returns that time.
+var $runAt = Core\Time\Instant::fromIso("2030-06-01T08:30:00.250Z");
+var $delayed = Queue::push("jobs/send.nvs", {queue: "delayed", runAt: $runAt, maxAttempts: 7});
+Show::status("delayed", Queue::status($delayed));
+
+// A job that used all three attempts. The last attempt threw `TryLater` with two
+// minutes. No attempt is left, so the job is dead, and the wait is still shown.
+var $spent = Queue::push("jobs/send.nvs", {queue: "spent", maxAttempts: 3});
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, args, 3, max_attempts, backoff_ms, run_at, created_at,
+    1767229200000,
+    '[{"at":1767225000000,"class":"RuntimeError","message":"busy"},{"at":1767228000000,"class":"RuntimeError","message":"busy"},{"at":1767229199000,"class":"Core\\Queue\\TryLater","message":"Zürich: 東京 is full","retryAfter":120000}]',
+    token
+from nvs_jobs where queue = 'spent'
+SQL, []);
+$db->execute("delete from nvs_jobs where queue = 'spent'", []);
+Show::status("spent", Queue::status($spent));
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+delayed: 0/7
+  next run: 2030-06-01T08:30:00.25Z
+  failed at: null
+  error: none
+spent: 3/3
+  next run: null
+  failed at: 2026-01-01T01:00:00Z
+  class: Core\Queue\TryLater
+  message: Zürich: 東京 is full
+  started: 2026-01-01T00:59:59Z
+  retry after: 120

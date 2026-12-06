@@ -237,7 +237,13 @@ echo Before::run(3), Gate::less(1, 2);
 }
 
 /// The bytes the object `program` compiles to holds for the function whose
-/// symbol `named` accepts, from its symbol to the next symbol in its section.
+/// symbol `named` accepts, from its symbol to the next symbol in its section,
+/// without the zero bytes after its last one.
+///
+/// Those zeros align the next function, and their count depends on where this
+/// one ends. The next function is `<script>`, whose constant pool needs eight
+/// bytes of alignment, so a function before it that moves by one byte is
+/// followed by one zero more or less. Its own bytes are the same.
 fn function_bytes(object: &[u8], named: impl Fn(&str) -> bool) -> Vec<u8> {
     let file = object::File::parse(object).expect("the compiler writes an object it can read");
     let symbol = file
@@ -259,7 +265,9 @@ fn function_bytes(object: &[u8], named: impl Fn(&str) -> bool) -> Vec<u8> {
     let data = section.data().expect("the section has bytes");
     let from = usize::try_from(start - section.address()).expect("an offset in the section");
     let to = usize::try_from(end - section.address()).expect("an offset in the section");
-    data[from..to].to_vec()
+    let bytes = &data[from..to];
+    let own = bytes.len() - bytes.iter().rev().take_while(|byte| **byte == 0).count();
+    bytes[..own].to_vec()
 }
 
 /// Whether `symbol` is the one the compiler names `Gate::less` by: its index

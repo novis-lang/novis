@@ -5743,12 +5743,13 @@ fn a_resolved_route_link_releases_its_params_array() {
     let params = *call.last().expect("the link takes two arguments");
     // The literal threads a fresh `ValueId` per entry written into it, so what
     // reaches the call is the last `array.set` rather than the `array.new` —
-    // which is exactly why this asserts over the argument the call names.
+    // which is exactly why this asserts over the argument the call names. An
+    // all-constant literal is one `array.const`, which owns a reference too.
     assert!(
         insts().any(|i| i.result == Some(params)
             && matches!(
                 i.kind,
-                InstKind::ArrayNew { .. } | InstKind::ArraySet { .. }
+                InstKind::ArrayNew { .. } | InstKind::ArraySet { .. } | InstKind::ConstArray { .. }
             )),
         "the link's second argument is the written array literal: {}",
         print_function(&f, map.file(file))
@@ -7029,11 +7030,18 @@ fn an_applied_form_is_an_info_whose_fix_is_the_clearer_form() {
 
 /// The symbol of every `Core` call `src` lowers to, with the table of cheaper
 /// forms on and then off, in the order the functions and their blocks list them.
+/// The exception constructors every program carries are left out:
+/// `Core\Queue\TryLater`'s calls a `Core` helper whatever `src` says.
 fn core_calls_both_ways(src: &str) -> (Vec<&'static str>, Vec<&'static str>) {
     fn symbols(program: &crate::ir::Program) -> Vec<&'static str> {
+        let synthesized: Vec<String> = synthesized_exception_constructors()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
         program
             .functions
             .iter()
+            .filter(|f| !synthesized.contains(&f.name))
             .flat_map(|f| f.blocks.iter())
             .flat_map(|block| block.insts.iter())
             .filter_map(|inst| match inst.kind {
@@ -7744,10 +7752,11 @@ fn a_key_nobody_reads_is_not_made() {
 /// Row `constant-key-literal`: a literal whose keys are all different literals
 /// is one `ArrayNew` with its entries, and an integer key is its decimal. A
 /// literal with a computed key or two equal keys writes one entry at a time.
+/// `$a` has a variable value, so it is not a constant array.
 #[test]
 fn a_literal_with_constant_keys_is_built_in_one_step() {
-    let src = "<?nvs\nfinal class T {\n  public static function m(string $k): void {\n    \
-               array<int> $a = ['x' => 1, 0x10 => 2];\n    \
+    let src = "<?nvs\nfinal class T {\n  public static function m(string $k, int $n): void {\n    \
+               array<int> $a = ['x' => $n, 0x10 => 2];\n    \
                array<int> $b = [$k => 1, 'y' => 2];\n    \
                array<int> $c = ['z' => 1, 'z' => 2];\n    \
                echo Core\\Arr::count($a), Core\\Arr::count($b), Core\\Arr::count($c);\n  }\n}\n";
@@ -8096,11 +8105,12 @@ fn a_file_under_the_same_key_is_linked_from_its_stubs_as_a_fresh_lowering_links_
 /// link the program a part kept in memory links. A record cut short does not decode.
 #[test]
 fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
+    // `$l` is not a constant array: a part with one is not written to a record.
     let src = concat!(
         "<?nvs\n",
         "final class Box {\n",
         "  public function keep(int $x): void {\n",
-        "    array<int> $l = [1, 2];\n",
+        "    array<int> $l = [$x, 2];\n",
         "    array<int> $k = Core\\Arr::append($l, $x);\n",
         "    echo Core\\Arr::count($l), Core\\Arr::count($k);\n",
         "  }\n",

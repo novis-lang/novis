@@ -1,0 +1,53 @@
+--TEST--
+The `Core\Mail\SendError` that a `Core\Test::answerMail` reply gives is an `IOError`, so `catch (IOError $e)` catches it, and its message repeats the server's reply. A reply line with a code and no text still fails the send -- `rule:core-classes/mail-send-error`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::answerMail
+use Core\Mail\SendError;
+use Core\Test;
+
+final class AnswerMailCatchTest {
+    #[Test]
+    public function aSendErrorIsAnIoError(): void {
+        Core\Test::answerMail("452 4.2.2 Mailbox full");
+
+        // `SendError` extends `IOError`, so this `catch` block runs.
+        string $caught = "nothing";
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "One.");
+        } catch (IOError $e) {
+            $caught = $e is SendError ? "SendError" : "IOError";
+            Test::assertTrue(Core\Str::contains($e->message, "452 4.2.2 Mailbox full"));
+        }
+        Test::assertSame($caught, "SendError");
+    }
+
+    #[Test]
+    public function aReplyWithOnlyACodeFailsTheSend(): void {
+        Core\Test::answerMail("550");
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "Two.");
+            Test::assertTrue(false);
+        } catch (SendError $e) {
+            Test::assertSame($e->kind, SendError::Kind::Rejected);
+            Test::assertSame($e->code, 550);
+            Test::assertNull($e->status);
+        }
+        Test::assertCount(Core\Test::sentMail(), 0);
+    }
+}
+--FILE nvs.toml--
+[mail.site]
+capture = true
+from = "hello@example.com"
+
+[capabilities.mail]
+send = ["site"]
+--EXPECTF--
+  AnswerMailCatchTest
+    ✓ aSendErrorIsAnIoError            %f ms
+    ✓ aReplyWithOnlyACodeFailsTheSend  %f ms
+
+  0 failed, 2 passed, 0 skipped, 0 flaky in %d ms

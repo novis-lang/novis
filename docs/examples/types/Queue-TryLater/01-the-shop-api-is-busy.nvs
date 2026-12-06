@@ -10,7 +10,7 @@ final class StockSync
     {
         if ($status == 503) {
             // 503 means that the API is busy. The same call works later, so the job waits.
-            throw new TryLater('the shop API is busy', {after: Duration::minutes(10)});
+            throw new TryLater('the shop API is busy', { after: Duration::minutes(10) });
         }
         return 'stock updated';
     }

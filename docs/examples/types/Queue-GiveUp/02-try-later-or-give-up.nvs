@@ -11,7 +11,7 @@ final class OrderExport
     {
         if ($status == 429 || $status == 503) {
             // Status 429 or 503 means that the API is busy. The same call can work later.
-            throw new TryLater("the API returned {$status}", {after: Duration::minutes(2)});
+            throw new TryLater("the API returned {$status}", { after: Duration::minutes(2) });
         }
         if ($status == 404 || $status == 410) {
             // Status 404 or 410 means that the order does not exist. No later attempt can work.

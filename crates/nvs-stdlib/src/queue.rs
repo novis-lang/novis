@@ -29,7 +29,7 @@
 //! and decides nothing about it. Two choices in it are worth their sentence: every instant is a
 //! `bigint` of epoch milliseconds rather than a timestamp, because the queue supports all five of
 //! `rule:core-classes/db-one-api`'s backends and five timestamp dialects is exactly the cost a
-//! runtime-owned table should not carry; and `state` is the ordinal `Core\Queue::State` already is
+//! runtime-owned table should not carry; and `state` is the ordinal `Core\Queue\State` already is
 //! at runtime (`rule:enums/closed-integer-type`), so the enum and the column are one representation
 //! and not two.
 //!
@@ -88,8 +88,8 @@ pub(crate) const NAME: &str = r"Core\Queue";
 /// `Core\Queue\Id`'s, as [`CoreTy::Instance`] spells it.
 pub(crate) const ID_NAME: &str = r"Core\Queue\Id";
 
-/// `Core\Queue::State`'s, as [`CoreTy::Enum`] spells it.
-pub(crate) const STATE_NAME: &str = r"Core\Queue::State";
+/// `Core\Queue\State`'s, as [`CoreTy::Enum`] spells it.
+pub(crate) const STATE_NAME: &str = r"Core\Queue\State";
 
 /// `Core\Queue\Stats`'s, as [`CoreTy::Instance`] spells it.
 pub(crate) const STATS_NAME: &str = r"Core\Queue\Stats";
@@ -149,7 +149,7 @@ const DEAD_TABLE: &str = "nvs_dead_jobs";
 /// the one absence a running queue cannot see for itself.
 const DEDUPE_KEY: &str = "nvs_jobs_dedupe";
 
-/// `Core\Queue::State::Pending`'s ordinal, which is what a freshly pushed row's `state` is.
+/// `Core\Queue\State::Pending`'s ordinal, which is what a freshly pushed row's `state` is.
 ///
 /// Written as the number rather than read off [`STATE`] because the SQL beside it cannot read the
 /// enum either — a statement's `state = 0` is a literal in a string — so one spelling of the rule
@@ -738,7 +738,7 @@ pub const QUEUES_POSTGRES: &str = "with recursive pending (queue) as (\
 /// a statement that maintains [`schema`]'s column about its own row is one that holds the guarantee
 /// without resting on which statement ran before it.
 ///
-/// The `2` is `Core\Queue::State::Succeeded`'s ordinal, a literal for [`PENDING`]'s reason and held
+/// The `2` is `Core\Queue\State::Succeeded`'s ordinal, a literal for [`PENDING`]'s reason and held
 /// to the enum by `queue_statements_agree_with_the_state_enum`, in both dialects.
 ///
 /// `pub` for [`CLAIM_POSTGRES`]'s reason: the worker that writes it lives in `nvs-cli`, and the
@@ -1233,7 +1233,7 @@ pub const SUCCEEDED_SQLSERVER: &str = "update nvs_jobs set state = 2, claimed_at
 ///
 /// The delay stays a bound value for [`RETRY_POSTGRES`]'s reason: the backoff ladder is exponential
 /// and jittered, and neither is something SQL should be deciding on a row it is already updating.
-/// The `0` is `Core\Queue::State::Pending`'s ordinal, held to the enum beside its twin by
+/// The `0` is `Core\Queue\State::Pending`'s ordinal, held to the enum beside its twin by
 /// `queue_statements_agree_with_the_state_enum`.
 pub const RETRY_MYSQL: &str = "update nvs_jobs set state = 0, run_at = ?, errors = ?, \
     claimed_at = null, dedupe_pending = dedupe_key \
@@ -1243,7 +1243,7 @@ pub const RETRY_MYSQL: &str = "update nvs_jobs set state = 0, run_at = ?, errors
 /// `id`, `claimed_at`, which the `set` clause standing left of the `where` forces in any dialect
 /// binding by position. [`DEAD_LETTER_SQLITE`] owns why an alias and not a copy.
 ///
-/// The `0` is `Core\Queue::State::Pending`'s ordinal here as well, and it is the same literal, so
+/// The `0` is `Core\Queue\State::Pending`'s ordinal here as well, and it is the same literal, so
 /// `queue_statements_agree_with_the_state_enum` holds it against the enum without a third list to
 /// read.
 pub const RETRY_SQLITE: &str = RETRY_MYSQL;
@@ -1439,7 +1439,7 @@ fn jitter(id: i64, attempts: i64) -> u64 {
 /// moments, and one is what makes the answer a fact about a single instant. A job cannot be in both
 /// arms at once, because moving it is one transaction of the worker's.
 ///
-/// The `3` in the second arm is `Core\Queue::State::Dead`'s ordinal, written as a literal because no
+/// The `3` in the second arm is `Core\Queue\State::Dead`'s ordinal, written as a literal because no
 /// `const` can reach inside a SQL string; `queue_statements_agree_with_the_state_enum` is what holds
 /// it to [`STATE`]. That arm also costs nothing under a design where a dead job stays in
 /// [`JOBS_TABLE`] with its state written instead of moving — the first arm is tried first and the
@@ -1965,7 +1965,7 @@ pub const COUNTS_SQLSERVER: &str = "select \
 ///
 /// **Two grouped reads in one `union all`**, so the whole roster of queues is one statement and
 /// one instant. A queue with jobs in both tables answers two rows, and the reader adds them. The
-/// `0` is `Core\Queue::State`'s `Pending` ordinal, a literal for [`PENDING`]'s reason.
+/// `0` is `Core\Queue\State`'s `Pending` ordinal, a literal for [`PENDING`]'s reason.
 ///
 /// **What it spends:** one read of both tables, at most once a minute per connection, and only
 /// where the server keeps debug records. The worker sends it, and nothing a program calls does.
@@ -2808,7 +2808,7 @@ const PURGE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "state",
-            desc: "One `Core\\Queue::State` to delete in place of the default ones. `Dead` deletes \
+            desc: "One `Core\\Queue\\State` to delete in place of the default ones. `Dead` deletes \
                    from the dead-letter table. `Pending` deletes jobs that have not run yet. \
                    `Claimed` throws an error, because a worker is running those jobs.",
             shape: &[],
@@ -2837,7 +2837,7 @@ const PURGE_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "`state` is `Core\\Queue::State::Claimed`. A worker is running those jobs, so \
+            desc: "`state` is `Core\\Queue\\State::Claimed`. A worker is running those jobs, so \
                    their rows cannot be deleted.",
         },
         ErrorDoc {
@@ -3256,7 +3256,9 @@ pub(crate) const ATTEMPT_ERROR: CoreClass = CoreClass {
             params: &[],
             defaults: &[],
             return_ty: CoreTy::Str,
-            text: TextOrigin::Clean("the name of a class the program or `Core` declares"),
+            text: TextOrigin::Clean(
+                "An error class name is the name of a class the program or `Core` declares.",
+            ),
             symbol: "nvs_core_queue_attempt_error_error_class",
             doc: Some(&ATTEMPT_ERROR_CLASS_DOC),
         },
@@ -3305,7 +3307,7 @@ const JOB_STATUS_CARD: ClassDoc = ClassDoc {
 const JOB_STATUS_STATE_DOC: MethodDoc = MethodDoc {
     short: "The state of the job.",
     params: &[],
-    ret: "A `Core\\Queue::State` case: `Pending`, `Claimed`, `Succeeded`, `Dead` or `Cancelled`.",
+    ret: "A `Core\\Queue\\State` case: `Pending`, `Claimed`, `Succeeded`, `Dead` or `Cancelled`.",
     errors: &[],
 };
 
@@ -3395,7 +3397,7 @@ const ATTEMPT_ERROR_RETRY_AFTER_DOC: MethodDoc = MethodDoc {
 
 /// `rule:concurrency/claiming-is-one-statement` and
 /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s job lifecycle, as
-/// `Core\Queue::State`.
+/// `Core\Queue\State`.
 ///
 /// **`rule:concurrency/a-job-between-attempts-is-pending` is the home of the roster and of why
 /// there is no `Failed`**; this is the home of what a
@@ -3427,8 +3429,8 @@ pub(crate) const STATE: CoreEnum = CoreEnum {
 
 /// [`STATE`]'s reference card — `rule:core-api/reference-card`.
 const STATE_DOC: EnumDoc = EnumDoc {
-    short: "The state of a background job, as `Core\\Queue::status` returns it. There are five \
-            states and no `Failed` state. A failed attempt is retried, so the job goes back to \
+    short: "The state of a background job, as `Core\\Queue\\JobStatus::state` returns it. There are \
+            five states and no `Failed` state. A failed attempt is retried, so the job goes back to \
             `Pending`.",
     cases: &[
         CaseDoc {
@@ -5709,7 +5711,7 @@ fn sqlite_statement(
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Queue::status(Queue\Id $job): Queue::State` — `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
+    /// `Core\Queue::status(Queue\Id $job): Queue\State` — `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
     ///
     /// **The receipt is the whole argument**, because it carries the queue as well as the row: a
     /// member taking a bare id would have to be told the queue beside it or search every one, and
@@ -5943,7 +5945,7 @@ fn last_attempt_error(errors: &str) -> Option<Value> {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `$status->state(): Core\Queue::State`.
+    /// `$status->state(): Core\Queue\State`.
     fn nvs_core_queue_job_status_state(_ctx, args: [1]) {
         crate::instance::read_slot(args, &JOB_STATUS, 0, "state")
     }
@@ -7776,7 +7778,7 @@ mod tests {
     /// `const` can reach into. This is the assertion [`PENDING`]'s doc comment owes: the enum a
     /// program compares against and the column a worker claims from are one representation, and
     /// nothing else would notice them drifting apart.
-    // covers: Core\Queue::State
+    // covers: Core\Queue\State
     #[test]
     fn queue_statements_agree_with_the_state_enum() {
         let case = |name: &str| {
@@ -7821,7 +7823,9 @@ mod tests {
             ("sqlserver", STATUS_SQLSERVER),
         ] {
             assert!(
-                status.contains("select 3 from nvs_dead_jobs"),
+                status.contains(
+                    "select 3, attempts, max_attempts, run_at, failed_at, errors from nvs_dead_jobs"
+                ),
                 "{dialect}: `status` answers the ordinal above for a dead-lettered job"
             );
             assert!(
@@ -9234,10 +9238,22 @@ mod tests {
         let read = |helper, ctx: &mut nvs_runtime::Ctx| {
             nvs_runtime::call(helper, ctx, &[error]).expect("a built AttemptError reads")
         };
-        let class = read(super::nvs_core_queue_attempt_error_error_class::HELPER, &mut ctx);
-        let message = read(super::nvs_core_queue_attempt_error_message::HELPER, &mut ctx);
-        let started = read(super::nvs_core_queue_attempt_error_started_at::HELPER, &mut ctx);
-        let wait = read(super::nvs_core_queue_attempt_error_retry_after::HELPER, &mut ctx);
+        let class = read(
+            super::nvs_core_queue_attempt_error_error_class::HELPER,
+            &mut ctx,
+        );
+        let message = read(
+            super::nvs_core_queue_attempt_error_message::HELPER,
+            &mut ctx,
+        );
+        let started = read(
+            super::nvs_core_queue_attempt_error_started_at::HELPER,
+            &mut ctx,
+        );
+        let wait = read(
+            super::nvs_core_queue_attempt_error_retry_after::HELPER,
+            &mut ctx,
+        );
         assert_eq!(class.as_text(), Some("Core\\Mail\\SendError"));
         assert_eq!(
             message.as_text().map(|text| text.chars().count()),
@@ -9262,7 +9278,10 @@ mod tests {
         assert_eq!(no_wait.bits(), nvs_runtime::Value::null().bits());
 
         for unreadable in ["", "[]", "{}", "[1]", "[{\"class\":\"X\"}]", "[{}] x"] {
-            assert!(super::last_attempt_error(unreadable).is_none(), "{unreadable}");
+            assert!(
+                super::last_attempt_error(unreadable).is_none(),
+                "{unreadable}"
+            );
         }
         #[expect(
             unsafe_code,

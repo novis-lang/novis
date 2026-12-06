@@ -3,6 +3,7 @@
 // should return a state case or throw an error. The program must not crash.
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
@@ -29,11 +30,11 @@ class Show
     {
         try {
             return match (Queue::status($job)->state()) {
-                Queue::State::Pending => 'Pending',
-                Queue::State::Claimed => 'Claimed',
-                Queue::State::Succeeded => 'Succeeded',
-                Queue::State::Dead => 'Dead',
-                Queue::State::Cancelled => 'Cancelled',
+                State::Pending => 'Pending',
+                State::Claimed => 'Claimed',
+                State::Succeeded => 'Succeeded',
+                State::Dead => 'Dead',
+                State::Cancelled => 'Cancelled',
             };
         } catch (Throwable $e) {
             return 'error';
@@ -89,7 +90,7 @@ int $changed = 0;
 int $i = 0;
 while ($i < 10000) {
     $db->execute('update nvs_jobs set state = ? where id = 1', [$i % 5]);
-    if (Queue::status($job)->state() == Queue::State::Dead) {
+    if (Queue::status($job)->state() == State::Dead) {
         $changed = $changed + 1;
     }
     $i = $i + 1;
@@ -101,7 +102,7 @@ var $status = Queue::status($job);
 int $pending = 0;
 $i = 0;
 while ($i < 1000000) {
-    if ($status->state() == Queue::State::Pending) {
+    if ($status->state() == State::Pending) {
         $pending = $pending + 1;
     }
     $i = $i + 1;

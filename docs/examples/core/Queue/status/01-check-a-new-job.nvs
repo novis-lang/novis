@@ -1,6 +1,7 @@
 <?nvs
 // Shows how to read the state of a job that was just added.
 use Core\Queue;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -30,8 +31,8 @@ var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['
 var $status = Queue::status($job);
 
 // No worker (the part of the server that runs queued jobs) has started this job.
-// So its state is `Queue::State::Pending`, and this prints `waiting`.
-echo $status->state() == Queue::State::Pending ? 'waiting' : 'not waiting', "\n";
+// So its state is `State::Pending`, and this prints `waiting`.
+echo $status->state() == State::Pending ? 'waiting' : 'not waiting', "\n";
 
 // The job has used none of its 5 attempts, so it has no error yet.
 echo 'attempts: ', $status->attempts(), ' of ', $status->maxAttempts(), "\n";

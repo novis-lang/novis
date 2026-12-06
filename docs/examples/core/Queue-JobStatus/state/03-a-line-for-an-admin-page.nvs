@@ -3,6 +3,7 @@
 // A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -32,13 +33,13 @@ class AdminPage
     {
         var $status = Queue::status($job);
         return $name . ': ' . match ($status->state()) {
-            Queue::State::Pending => $status->attempts() == 0
+            State::Pending => $status->attempts() == 0
                 ? 'waiting'
                 : 'waiting to try again',
-            Queue::State::Claimed => 'running',
-            Queue::State::Succeeded => 'done',
-            Queue::State::Dead => 'failed, needs a person',
-            Queue::State::Cancelled => 'cancelled',
+            State::Claimed => 'running',
+            State::Succeeded => 'done',
+            State::Dead => 'failed, needs a person',
+            State::Cancelled => 'cancelled',
         };
     }
 }

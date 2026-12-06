@@ -4331,18 +4331,25 @@ cannot wake a task on another core, so a send that waits for one checks again ev
 
 **Which replies pause the account.** A `421` at the greeting or to any command; a 4xx to `EHLO`,
 `AUTH`, `MAIL FROM` or `DATA`; a 4xx after the final `.`; and a refused connection. The pause is the
-error's `retryAfter`, five minutes, and a second throttle within one pause doubles it, up to one hour.
+error's `retryAfter`, five minutes. A second throttle before the pause and one more of its length are
+over doubles it, up to one hour, so the first sends after a pause can still double it. A pause is
+never made shorter. A 4xx to `STARTTLS` other than `421` pauses nothing, because it is about TLS.
 A 4xx to one `RCPT TO` is about that recipient and pauses nothing, and a reply this list does not name
 pauses nothing. During a pause, `send` throws `TryLater` at once, with `retryAfter` the time left, and
 opens no connection.
 
 **The slow restart.** A throttle sets the account's rate to half the sends it made in the minute
-before it, at least one a minute. Each minute without a throttle raises the rate by a quarter, until
-it reaches the configured limits, or no limit where none is written. The rate is kept with the pause.
+before it, at least one a minute. Each minute without a throttle raises the rate by a quarter,
+rounded up. The climb ends at the smallest `messages_per_second` or `messages_per_minute` the block
+writes, as a count a minute. With neither written, it ends at the sends of the minute before the
+throttle, and the account sends with no rate again. A limit by the hour or the day keeps counting in
+its own window, so it is not a ceiling of the climb. The rate is kept with the pause. To set it, every
+send counts the account's messages of the last minute, even with no limit written: 61 more counters
+per account, and in the store one more window in the same script call.
 
 **A pause is logged**: one `warning` record when the account pauses, naming the block, the reply and
-the end time, and one `info` record when the pause ends. The operator sees both in the log and the
-debug viewer without writing code.
+the end time, and one `info` record when the first send after the pause is taken. The operator sees
+both in the log and the debug viewer without writing code.
 
 **Across the deployment.** With `[cache.shared]` configured
 ([`config/cache-shared-is-the-grant-over-the-configured-store`](config.md#config-cache-shared-is-the-grant-over-the-configured-store)), the limits, the connection count,
@@ -4366,7 +4373,8 @@ start, naming where its account is counted. What it spends: one store round trip
 which expires once its longest window, its pause and its leases are over.
 
 **Under `nvs test`**, the pause and the counts belong to the test and end with it. Captured mail
-counts nothing, because it opens no connection.
+counts nothing, because it opens no connection. A 4xx that `Core\Test::answerMail` gives pauses the
+account for the rest of the test, and doubles like a real one.
 
 **Declined:**
 - **Provider numbers in the binary.** A provider changes them per account and per tier, and a wrong

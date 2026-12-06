@@ -7765,13 +7765,6 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    /// One element of an array literal, stored at the literal's `float`
-    /// element type where the checker recorded one
-    /// (`nvs_types::expr::literals::check_array_literal`). A number literal is
-    /// lowered as a `float`, and an `int` or `uint` value is converted, so
-    /// `[1, $count]` at `array<float>` stores two floats. Every other element
-    /// is stored as it was lowered, because only a `float` element is read
-    /// back without a tag.
     /// The recipe of an array literal whose entries are all constants, with
     /// the constant instructions its entries emitted taken back out, or `None`
     /// where one entry is anything else.
@@ -7831,6 +7824,13 @@ impl<'a> Lowering<'a> {
         Some(FieldDefault::Array(recipe))
     }
 
+    /// One element of an array literal, stored at the literal's `float`
+    /// element type where the checker recorded one
+    /// (`nvs_types::expr::literals::check_array_literal`). A number literal is
+    /// lowered as a `float`, and an `int` or `uint` value is converted, so
+    /// `[1, $count]` at `array<float>` stores two floats. Every other element
+    /// is stored as it was lowered, because only a `float` element is read
+    /// back without a tag.
     fn lower_array_element(
         &mut self,
         value: &Expr,

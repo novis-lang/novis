@@ -19941,7 +19941,7 @@
     ]
   },
   "/reference/types/queue-state/": {
-    "feature": "Core\\Queue::State",
+    "feature": "Core\\Queue\\State",
     "hash": "3051f283dff6d2d0",
     "questions": [
       "How do I check the status of a background job?",

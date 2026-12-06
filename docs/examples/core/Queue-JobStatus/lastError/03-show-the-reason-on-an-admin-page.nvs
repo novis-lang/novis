@@ -3,6 +3,7 @@
 // A worker is the part of the server that runs queued jobs.
 // The dead-letter table is the table of jobs that will not run again.
 use Core\Queue;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -54,7 +55,7 @@ foreach ($mails as var $to => var $job) {
     var $status = Queue::status($job);
     var $error = $status->lastError();
     if ($error != null) {
-        echo $to, ($status->state() == Queue::State::Dead ? ' (gave up): ' : ' (will retry): '),
+        echo $to, ($status->state() == State::Dead ? ' (gave up): ' : ' (will retry): '),
             $error->message(), "\n";
     }
 }

@@ -2,6 +2,7 @@
 // Shows that a job keeps its number of attempts after it succeeded.
 // A worker is the part of the server that runs queued jobs.
 use Core\Queue;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -32,6 +33,6 @@ $db->execute('update nvs_jobs set state = 2, attempts = 3 where id = 1', []);
 
 // This prints `done after 3 attempts`.
 var $status = Queue::status($job);
-if ($status->state() == Queue::State::Succeeded) {
+if ($status->state() == State::Succeeded) {
     echo 'done after ', $status->attempts(), " attempts\n";
 }

@@ -1974,6 +1974,19 @@
     },
     {
       "area": "types",
+      "slug": "mail-senderror-kind",
+      "url": "/reference/types/mail-senderror-kind/",
+      "title": "Core\\Mail\\SendError::Kind",
+      "group": "Enums",
+      "intro": {
+        "id": "Core\\Mail\\SendError::Kind",
+        "title": "Core\\Mail\\SendError::Kind",
+        "examples": "types/Mail-SendError-Kind"
+      },
+      "keys": []
+    },
+    {
+      "area": "types",
       "slug": "mime-type",
       "url": "/reference/types/mime-type/",
       "title": "Core\\Mime::Type",
@@ -2002,11 +2015,11 @@
       "area": "types",
       "slug": "queue-state",
       "url": "/reference/types/queue-state/",
-      "title": "Core\\Queue::State",
+      "title": "Core\\Queue\\State",
       "group": "Enums",
       "intro": {
-        "id": "Core\\Queue::State",
-        "title": "Core\\Queue::State",
+        "id": "Core\\Queue\\State",
+        "title": "Core\\Queue\\State",
         "examples": "types/Queue-State"
       },
       "keys": []
@@ -2632,6 +2645,45 @@
         "id": "Core\\Ldap\\LdapError",
         "title": "Core\\Ldap\\LdapError",
         "examples": "types/Ldap-LdapError"
+      },
+      "keys": []
+    },
+    {
+      "area": "types",
+      "slug": "mail-senderror",
+      "url": "/reference/types/mail-senderror/",
+      "title": "Core\\Mail\\SendError",
+      "group": "Exceptions",
+      "intro": {
+        "id": "Core\\Mail\\SendError",
+        "title": "Core\\Mail\\SendError",
+        "examples": "types/Mail-SendError"
+      },
+      "keys": []
+    },
+    {
+      "area": "types",
+      "slug": "queue-giveup",
+      "url": "/reference/types/queue-giveup/",
+      "title": "Core\\Queue\\GiveUp",
+      "group": "Exceptions",
+      "intro": {
+        "id": "Core\\Queue\\GiveUp",
+        "title": "Core\\Queue\\GiveUp",
+        "examples": "types/Queue-GiveUp"
+      },
+      "keys": []
+    },
+    {
+      "area": "types",
+      "slug": "queue-trylater",
+      "url": "/reference/types/queue-trylater/",
+      "title": "Core\\Queue\\TryLater",
+      "group": "Exceptions",
+      "intro": {
+        "id": "Core\\Queue\\TryLater",
+        "title": "Core\\Queue\\TryLater",
+        "examples": "types/Queue-TryLater"
       },
       "keys": []
     },

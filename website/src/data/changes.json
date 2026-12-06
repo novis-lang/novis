@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Queue::State",
+        "Core\\Queue\\State"
+      ],
+      "text": "The enum of job states is now `Core\\Queue\\State`. Both `Core\\Queue` and `Core\\Queue\\JobStatus` use it, so it is declared in the `Core\\Queue` namespace.",
+      "instead": "Write `Core\\Queue\\State::Pending` where you wrote `Core\\Queue::State::Pending`."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [
@@ -807,6 +817,10 @@
       "hash": "59957f9be3c4daaa",
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
+    "Core\\Queue\\Stats::deadLettered": {
+      "hash": "842ea4ef6d88a1db",
+      "why": "its examples name Core\\Queue\\State by its new name, and deadLettered counts the same as before"
+    },
     "Core\\RateLimit::consume": {
       "hash": "fe846fcf1fa758d8",
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
@@ -1068,8 +1082,8 @@
       "why": "Its tests were rewritten in the new autoload syntax. What the feature does did not change."
     },
     "lang:enums/core-enums": {
-      "hash": "1a2ecb71497d07f2",
-      "why": "Core\\Mail\\SendError::Kind joined the tests of the Core enums, and the existing enums do the same as before"
+      "hash": "d9378964251891a5",
+      "why": "Core\\Mail\\SendError::Kind joined the tests of the Core enums, and Core\\Queue\\State is named by its new name there. Every enum does the same as before"
     },
     "tools:agents/nvs-agent": {
       "hash": "174eb195850a5f9a",

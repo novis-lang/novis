@@ -1,0 +1,33 @@
+--TEST--
+`Core\Str::equals` with no option gives the same result as `==`: it compares bytes, so a composed and a decomposed `é` differ, and a string never equals its own prefix. With `ignoreCase`, a string equals another only when the whole of both folds the same, and two empty strings are equal -- `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+--FILE--
+<?nvs
+// covers: Core\Str::equals
+final class Show {
+    public static function flag(bool $b): string {
+        return $b ? "true" : "false";
+    }
+
+    // Prints `Core\Str::equals` with no option, then `==`, then `ignoreCase`.
+    public static function line(string $a, string $b): string {
+        return Show::flag(Core\Str::equals($a, $b)) . " "
+            . Show::flag($a == $b) . " "
+            . Show::flag(Core\Str::equals($a, $b, { ignoreCase: true }));
+    }
+}
+
+// The first `é` is one character. The second is `e` followed by an accent.
+echo "composed ", Show::line("caf\u{e9}", "cafe\u{301}"), "\n";
+echo "prefix ", Show::line("abc", "ab"), "\n";
+echo "empty ", Show::line("", ""), "\n";
+echo "empty and text ", Show::line("", "a"), "\n";
+// `ß` folds to `ss`, so `straß` folds to `strass`. That is a prefix of `strasse`.
+echo "folded prefix ", Show::line("STRASSE", "straß"), "\n";
+echo "same text ", Show::line("Grüße", "Grüße"), "\n";
+--EXPECT--
+composed false false false
+prefix false false false
+empty true true true
+empty and text false false false
+folded prefix false false false
+same text true true true

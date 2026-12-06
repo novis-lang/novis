@@ -2,6 +2,7 @@
 // Shows how the state of one job changes from waiting to done.
 // A worker is the part of the server that runs queued jobs.
 use Core\Queue;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -27,14 +28,14 @@ $db->execute($dead, []);
 class Job
 {
     // This function returns the name of a state, so the program can print it.
-    public static function name(Queue::State $state): string
+    public static function name(State $state): string
     {
         return match ($state) {
-            Queue::State::Pending => 'Pending',
-            Queue::State::Claimed => 'Claimed',
-            Queue::State::Succeeded => 'Succeeded',
-            Queue::State::Dead => 'Dead',
-            Queue::State::Cancelled => 'Cancelled',
+            State::Pending => 'Pending',
+            State::Claimed => 'Claimed',
+            State::Succeeded => 'Succeeded',
+            State::Dead => 'Dead',
+            State::Cancelled => 'Cancelled',
         };
     }
 }

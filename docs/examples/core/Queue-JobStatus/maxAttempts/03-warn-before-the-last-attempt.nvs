@@ -3,6 +3,7 @@
 // A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -32,8 +33,10 @@ class Check
     public static function lastTry(Id $job): string
     {
         var $status = Queue::status($job);
-        if ($status->state() == Queue::State::Pending
-            && $status->attempts() + 1 == $status->maxAttempts()) {
+        if (
+            $status->state() == State::Pending
+            && $status->attempts() + 1 == $status->maxAttempts()
+        ) {
             return 'warning: the next attempt is the last one';
         }
         return 'ok';

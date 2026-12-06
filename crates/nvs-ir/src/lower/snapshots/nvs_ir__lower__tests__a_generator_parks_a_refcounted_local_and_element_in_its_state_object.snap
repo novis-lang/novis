@@ -250,3 +250,65 @@ fn Core\Ldap\LdapError::constructor(object, string, tagged) -> void {
     release v0
     propagate "Core\\Ldap\\LdapError::constructor()"
 }
+
+fn Core\Mail\SendError::constructor(object, string, tagged) -> void {
+  bb0:
+    v0 = param 0  ; object
+    v1 = param 1  ; string
+    v2 = param 2  ; tagged
+    safepoint
+    retain v1
+    field.set v0, Core\Mail\SendError::message, v1
+    retain v2
+    field.set v0, Core\Mail\SendError::previous, v2
+    v3 = array.new []  ; array
+    field.set v0, Core\Mail\SendError::backtrace, v3
+    v4 = const.str ""  ; string
+    field.set v0, Core\Mail\SendError::location, v4
+    v5 = const.int 2  ; enum:int
+    field.set v0, Core\Mail\SendError::kind, v5
+    v6 = const.int 0  ; int
+    field.set v0, Core\Mail\SendError::code, v6
+    v7 = array.new []  ; array
+    field.set v0, Core\Mail\SendError::rejected, v7
+    release v1
+    release v2
+    release v0
+    return
+  bb1:
+    release v1
+    release v2
+    release v0
+    propagate "Core\\Mail\\SendError::constructor()"
+}
+
+fn Core\Queue\TryLater::constructor(object, string, tagged, tagged) -> void {
+  bb0:
+    v0 = param 0  ; object
+    v1 = param 1  ; string
+    v2 = param 2  ; tagged
+    v5 = param 3  ; tagged
+    safepoint
+    v6 = core.call nvs_core_queue_try_later_after(v5) ! bb1  ; int
+    retain v1
+    field.set v0, Core\Queue\TryLater::message, v1
+    retain v2
+    field.set v0, Core\Queue\TryLater::previous, v2
+    v3 = array.new []  ; array
+    field.set v0, Core\Queue\TryLater::backtrace, v3
+    v4 = const.str ""  ; string
+    field.set v0, Core\Queue\TryLater::location, v4
+    retain v5
+    field.set v0, Core\Queue\TryLater::retryAfter, v5
+    release v1
+    release v2
+    release v5
+    release v0
+    return
+  bb1:
+    release v1
+    release v2
+    release v5
+    release v0
+    propagate "Core\\Queue\\TryLater::constructor()"
+}

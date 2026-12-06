@@ -1313,7 +1313,8 @@ fn send(
         return Err(match answer {
             nvs_runtime::test_records::MailAnswer::Reply(line) => {
                 if let Some(records) = &test_records
-                    && send_error::answer_code(&line).is_some_and(|code| (400..=499).contains(&code))
+                    && send_error::answer_code(&line)
+                        .is_some_and(|code| (400..=499).contains(&code))
                 {
                     let now = Instant::now();
                     let last = records.mail_paused(&account);
@@ -1508,7 +1509,10 @@ fn wall_clock(after: Duration) -> String {
     at.duration_since(SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| jiff::Timestamp::from_second(i64::try_from(since.as_secs()).ok()?).ok())
-        .map_or_else(|| format!("{} seconds from now", after.as_secs()), |at| at.to_string())
+        .map_or_else(
+            || format!("{} seconds from now", after.as_secs()),
+            |at| at.to_string(),
+        )
 }
 
 /// Writes one record about an account's pause with the log's own writer, so it reaches

@@ -233,6 +233,8 @@ const REFUSED: &[(&str, &str)] = &[
     ("Core\\Db\\Plan\\Step", REPORT),
     ("Core\\Queue\\Id", REPORT),
     ("Core\\Queue\\Stats", REPORT),
+    ("Core\\Queue\\JobStatus", REPORT),
+    ("Core\\Queue\\AttemptError", REPORT),
     (
         "Core\\Passkey\\Credential",
         "Its key is checked against its algorithm when the host builds one, and a guest takes its four parts as scalars.",

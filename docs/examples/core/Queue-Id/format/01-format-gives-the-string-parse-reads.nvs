@@ -2,6 +2,7 @@
 // Shows that `format` returns the string that `Core\Queue\Id::parse` reads.
 use Core\Queue;
 use Core\Queue\Id;
+use Core\Queue\State;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
 // This database is in memory, so the example creates them itself.
@@ -36,4 +37,4 @@ echo $text == $job->toString() ? 'same' : 'different', "\n";
 
 // `Id::parse` reads the string back to the same job. This prints `Pending`.
 var $again = Id::parse($text);
-echo Queue::status($again)->state() == Queue::State::Pending ? 'Pending' : 'not found', "\n";
+echo Queue::status($again)->state() == State::Pending ? 'Pending' : 'not found', "\n";

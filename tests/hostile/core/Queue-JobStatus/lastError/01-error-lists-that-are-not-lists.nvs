@@ -48,8 +48,10 @@ $db->execute("update nvs_jobs set errors = '[{\"at\":' where id = 1", []);
 echo '1: ', Show::error($job), "\n";
 
 // 2. The list is 100000 brackets deep.
-$db->execute('update nvs_jobs set errors = ? where id = 1', [Core\Str::repeat('[', 100000)
-    . Core\Str::repeat(']', 100000)]);
+$db->execute('update nvs_jobs set errors = ? where id = 1', [
+    Core\Str::repeat('[', 100000)
+        . Core\Str::repeat(']', 100000),
+]);
 echo '2: ', Show::error($job), "\n";
 
 // 3. The last entry has a class that is a number and a message that is a list.
@@ -82,7 +84,7 @@ echo '6: ', Show::error($job), "\n";
 // 7. The list has 100000 entries. Only the last one should be returned.
 $db->execute('update nvs_jobs set errors = ? where id = 1', [
     '[' . Core\Str::repeat('{"at":1,"class":"RuntimeError","message":"old"},', 99999)
-    . '{"at":2,"class":"IOError","message":"new"}]',
+        . '{"at":2,"class":"IOError","message":"new"}]',
 ]);
 echo '7: ', Show::error($job), "\n";
 
