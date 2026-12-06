@@ -155,6 +155,12 @@ The session's calls, each with its fallback:
   reach the unit's recipes, arming builds the set on the core's first context of the version, before
   any user code runs.
 
+- **The IR carries a constant array's recipe, and codegen numbers the slots.** A slot number in the
+  IR would move when another file adds a constant, and a reused file's stub has no instructions to
+  renumber. So the slot is a recorded read keyed by the recipe's digest, as a static's slot is, and
+  a function whose slot moved is emitted again. Fallback: a stub whose slot moved makes the compile
+  lower the whole program, the existing path for a read that no longer holds.
+
 **Lanes:** stages 2 and 3 share `crates/nvs-runtime/src/array.rs` and run in order. Stage 4 touches only
 `crates/nvs-ir/src/forms.rs` and its cases, so it may run as a side lane after stage 1.
 
@@ -196,24 +202,24 @@ The session's calls, each with its fallback:
   - [x] `ConstantArrays` in `crates/nvs-runtime/src/array/constants.rs`: built per core from the
     recipes, every array of 8 or more entries indexed at every depth, counted against the process.
   - [x] `Ctx::install_constant_arrays` and `nvs_array_constant(ctx, slot)`, with four unit tests.
-  - [ ] A server core builds the set when it takes a version: `crates/nvs-cli/src/serve.rs:1205` (boot)
-    and `:1951` (`free_replaced_units`, each swap) call `ConstantArrays::on_this_core`.
-  - [ ] A child context running the same code is armed on its own core from
-    `ctx.constant_arrays().recipes()`, wherever `unit_statics` is carried (`crates/nvs-runtime/src/ctx/isolate.rs:733`,
-    `:1274`, `crates/nvs-stdlib/src/socket.rs:859`).
+  - [x] A server core builds the set when it takes a version: `mounts::Slot::read`
+    (`crates/nvs-cli/src/serve/mounts.rs`) calls `Compiled::take_on_this_core`, which boot and each
+    swap's refresh both reach.
+  - [x] A child context running the same code is armed on its own core from
+    `ctx.constant_recipes()`: `method_isolate`, `Seed::build_method` and the socket's child.
 - [ ] The class constant read at `crates/nvs-ir/src/lower/expr.rs:503` and `crates/nvs-ir/src/lower/call.rs:814`,
   and the all-constant literal at `crates/nvs-ir/src/lower/expr.rs:7489`, read that table instead of
   emitting `ArrayNew`; `crates/nvs-codegen/src/emit.rs:5074` keeps `ArrayNew` for every other literal.
   The doc on `Helper::ClassConstant` at `crates/nvs-ir/src/ir.rs:2923` says what a constant array costs.
-  - [ ] `Program::constant_arrays: Vec<nvs_types::FieldDefault>` in `crates/nvs-ir/src/ir.rs:15`, slot
-    order, filled by the lowering through `value_default` (`crates/nvs-ir/src/lower/mod.rs:419`).
-  - [ ] `InstKind::ConstArray { slot }`, emitted where a constant array was `ArrayNew`.
-  - [ ] Codegen calls `nvs_array_constant(ctx_p, slot)` with a plain two-argument signature, as
-    `nvs_str_eq` has; the unit keeps `Arc<[FieldDefault]>` beside `statics`, on both the JIT path
-    (`crates/nvs-codegen/src/lib.rs:3613`) and the artifact path (`:1817`), and `Unit::install_in`
-    (`:1313`) calls `ctx.install_constant_arrays`.
-  - [ ] Under per-file placement (`compile_pieces_placed`, `:1641`) a slot number must not move an
-    unchanged file's code: number slots the way a static's slot is numbered there.
+  - [x] The slot table is `nvs_codegen::constants::ConstantSlots`, built from
+    `Function::constant_arrays()` (a stub carries its recipes in `Stub::constant_arrays`).
+  - [x] `InstKind::ConstArray { recipe }`, emitted by `emit_const_arg` and by
+    `Lowering::constant_literal` where a constant array was `ArrayNew`.
+  - [x] Codegen calls `nvs_array_constant(ctx_p, slot)` with a plain two-argument signature; the
+    unit keeps `constant_arrays` beside `statics` on both paths, and `Unit::install_in` arms it.
+  - [x] Under per-file placement a slot is a recorded read, `pieces::Read::ConstArray { key, slot }`,
+    as a static's slot is, and the per-file cache stores it (tag 6).
+  - [ ] The four conformance cases this made red pass (see the Handoff).
 - [ ] The conformance case the check `constant-arrays` names, and a bench under `benches/members/` that
   reads a constant array in a loop with `// bench: allocations 0`.
 
@@ -245,37 +251,48 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1 and 2 are done. The index is in `crates/nvs-runtime/src/array/value_index.rs` (`Search`:
-`Never`, `Once`, `Indexed`), kept in a `Cell` beside the table in `ArrayHeader`
-(`crates/nvs-runtime/src/array.rs:1753`). `ArrayHeader::table_mut` (`:1785`) is the one write borrow and
-drops it; `ArrayHeader::append` keeps it and enters the new value. `NvsArray::find_value` (`:2073`) is
-what `slot_of` in `crates/nvs-stdlib/src/arr.rs` now calls. An array under 8 entries never has its search
-state touched, so the shared empty singleton is only read. The budget ask uses `budget::headroom`, so a
-refused index records no breach. The ten `value_index` tests and the `same-answers` case pass, and the
-case is in the rule's `guardedBy`. The stage's "`foreach` by reference" is `foreach ($a as inout int $v)`;
-the case also covers an `inout` parameter.
+Stages 1 and 2 are done (`crates/nvs-runtime/src/array/value_index.rs`). Stage 3's runtime half is
+`crates/nvs-runtime/src/array/constants.rs` (`ConstantArrays`, `nvs_array_constant`).
 
-Stage 3's runtime half landed (9677bb9d26). `crates/nvs-runtime/src/array/constants.rs` holds
-`ConstantArrays`: one set per program version per core, keyed by the unit's `Arc<[FieldDefault]>` of
-recipes, in a thread-local table. `on_this_core` returns the core's set or builds it inside
-`budget::Detached`. Every array in it, at every depth, with 8 or more entries gets its index from
-`value_index::indexed_now` (no ceiling asked), so no request ever builds or writes a constant's search
-state. A set whose unit is gone leaves the core's table at the next load, and the last context holding
-it frees it. `Ctx::install_constant_arrays(&Arc<[FieldDefault]>)` arms a context (`ctx/isolate.rs`);
-`nvs_array_constant(ctx, slot) -> *mut ArrayHeader` is the read, and gives an empty array for an unarmed
-context or a slot past the end. Its four tests pass, and the ten `value_index` tests still pass. Nothing
-calls any of it yet.
+Stage 3's IR, codegen and serve half is in. `InstKind::ConstArray { recipe }` is emitted by
+`emit_const_arg` (`crates/nvs-ir/src/lower/call.rs`) and by `Lowering::constant_literal`
+(`crates/nvs-ir/src/lower/expr.rs`); `[]` stays `ArrayNew`. `crates/nvs-codegen/src/constants.rs`
+numbers recipes, and a slot is a recorded `Read::ConstArray`. A stub keeps its recipes, and a stub
+with one is not stored, so its file is lowered again in a new process. A server core builds the set
+in `mounts.rs`'s slot read, and the child contexts take `ctx.constant_recipes()`. The new case passes,
+and build and clippy are green.
+
+**The `constant-arrays` check is red on four conformance cases**, listed in Next.
 
 ### Next
 
-Stage 3's IR and codegen half, the checkpoints under the stage's second item, then the serve and child
-checkpoints under the first. Read how `InstKind::StaticGet` and `Program::statics` reach the unit
-(`crates/nvs-codegen/src/lib.rs:1817`, `:3613`, `emit.rs` `emit_static_get`) and mirror it. The recipe
-for a constant array is `value_default`'s `FieldDefault::Array` (`crates/nvs-ir/src/lower/mod.rs:419`);
-a constant it cannot lower (a class reference inside) stays an `ArrayNew`. Then the case
-`tests/conformance/core/a-constant-array-is-built-once-and-a-changed-copy-is-separate.nvst` and the
-bench with `// bench: allocations 0`. When stage 3 lands, set the rule's `status` to `shipped` and drop
-its `goal`. Tests expected to go red: the bench guard of `benches/members/core/Arr/contains.scale.nvs`,
-whose growth stage 5 rewrites.
+1. Fix the four red cases, then `looper check --name constant-arrays` must be green.
+   - `array/a-foreach-by-reference-writes-through-to-its-array.nvst`: teardown panic "a released
+     array holds the caller's reference" (`crates/nvs-runtime/src/array.rs:3221`). **The bug is on
+     HEAD without this change.** Repro: build `$grid` of two rows by appends, take `$keep = $grid`,
+     then nest `foreach ($grid as inout array<int> $row)` and `foreach ($row as inout int $cell)`.
+     A constant is always shared, so this goal now reaches it. Look at `write_through_element` and
+     `write_back_array` (`crates/nvs-ir/src/lower/control.rs`, `lower_foreach`'s doc near `:860`).
+     Add a test of the repro.
+   - `task/a-task-tree-dies-with-its-parent.nvst` prints `1 parked` for `4 parked`. Its
+     `Core\Task::map([1, 2, 3], ...)` now takes a constant. Check how `Task::map` hands its subject
+     to child tasks on other cores: a constant is a per-core `Rc` graph.
+   - `core/a-task-all-field-answers-what-its-own-callable-declares.nvst`, likely the same cause.
+   - One more, which the suite lists as "+1 more". Rerun the check to name it.
+2. The bench under `benches/members/` that reads a constant array in a loop, `// bench: allocations 0`.
+3. Correct the comments of `tests/conformance/core/an-array-constant-folds.nvst`, which still say a
+   constant is "inlined afresh at every read" as an `ArrayNew`.
+4. Set the rule's `status` to `shipped`, drop its `goal`, and set stage 3 done.
+Tests expected to go red: the four above, and the bench guard of
+`benches/members/core/Arr/contains.scale.nvs`, whose growth stage 5 rewrites.
 
 ### Backlog
+
+- The swept nightly CI reds tested 9967a08c26, which is 359 commits old. All six are fixed on HEAD:
+  wasmtime 50.0.4 (4dd94ddd91), the Pdf `fromHtml` attack's bound (8df7841423), and the three LSP
+  tests pass. The last push run (47588567711, d5a5f4ef98) is red on three things that HEAD has not
+  fixed, for the next full gate: `zero_growth` tests at `crates/nvs-cli/tests/zero_growth.rs:371`
+  (deltas of ±24 and ±1179 to 1203 bytes that flip sign), `cold_memory`'s
+  `a_long_idle_after_many_programs_leaves_the_rest_of_a_few` (`:1061`) and
+  `the_first_connection_and_job_leave_nothing_at_the_long_idle` (`:1101`, macOS), and an ASAN leak
+  of 56 bytes in the `nvs-runtime` unit tests. Its Miri reds are fixed by 192f0c62ee.
