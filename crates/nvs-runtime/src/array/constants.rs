@@ -211,7 +211,11 @@ mod tests {
 
     /// A recipe of the `int`s `0`…`n−1`.
     fn ints(n: i64) -> FieldDefault {
-        FieldDefault::Array((0..n).map(|i| (i.to_string(), FieldDefault::Int(i))).collect())
+        FieldDefault::Array(
+            (0..n)
+                .map(|i| (i.to_string(), FieldDefault::Int(i)))
+                .collect(),
+        )
     }
 
     #[test]
@@ -220,7 +224,10 @@ mod tests {
         let first = ConstantArrays::on_this_core(&recipes);
         let second = ConstantArrays::on_this_core(&recipes);
         assert!(std::rc::Rc::ptr_eq(&first, &second));
-        let (a, b) = (first.get(0).expect("slot 0"), second.get(0).expect("slot 0"));
+        let (a, b) = (
+            first.get(0).expect("slot 0"),
+            second.get(0).expect("slot 0"),
+        );
         assert!(a.same(&b), "two reads are one array");
     }
 
@@ -235,7 +242,10 @@ mod tests {
         assert!(set.get(0).expect("slot 0").is_indexed());
         assert!(!set.get(1).expect("slot 1").is_indexed());
         let outer = set.get(2).expect("slot 2");
-        assert!(!outer.is_indexed(), "an array that holds an array is scanned");
+        assert!(
+            !outer.is_indexed(),
+            "an array that holds an array is scanned"
+        );
         let inner = outer.get(b"0").expect("slot 2 has a key `0`");
         let inner = inner.as_array().expect("an array");
         assert!(inner.is_indexed(), "a nested constant is indexed too");
