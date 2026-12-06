@@ -130,9 +130,8 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **A faster `Core\Arr::contains`.** *Working on it now.* `Core\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.
-2. **Compare text without case.** `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
-3. **Mail that is retried later.** When a mail server says to try again later, `Core\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.
+1. **Compare text without case.** *Working on it now.* `Core\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\Str::lower($a) == Core\Str::lower($b)`.
+2. **Mail that is retried later.** When a mail server says to try again later, `Core\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.
 <!-- roadmap:end -->
 
 ## Contributing

@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "A faster `Core\\Arr::contains`",
-      "text": "`Core\\Arr::contains` finds a value in a large list with one lookup. You do not need to build a keyed array for speed.",
-      "goals": [
-        "contains-index"
-      ]
-    },
-    {
       "title": "Compare text without case",
       "text": "`Core\\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\\Str::lower($a) == Core\\Str::lower($b)`.",
       "goals": [
