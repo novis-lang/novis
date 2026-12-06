@@ -37,9 +37,9 @@ pub(crate) struct Args {
     #[arg(long, hide = true)]
     analysis: bool,
     /// Which analysis process this is, counted from 1 by the `nvs lsp` that
-    /// started it.
-    #[arg(long, hide = true, default_value_t = 1, requires = "analysis")]
-    generation: u64,
+    /// started it. Only that `nvs lsp` passes it.
+    #[arg(long, hide = true, requires = "analysis")]
+    generation: Option<u64>,
 }
 
 impl Args {

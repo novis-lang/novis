@@ -70,18 +70,22 @@ editor's capabilities allow it, so the editor asks again.
 
 1. **At the long idle, after editor work.** The child's long idle saves the records and the index and
    does its own drop, as `programs/memory-comes-back-to-its-baseline` says, and then sends the front
-   `nvs/child/longIdle`. The front replaces the child only if the editor sent any message since this
-   child's replay ended; otherwise each replacement would start the next one ten minutes later,
-   forever. The in-process drop stays: it is tested, it is on the floor, it is the whole mechanism when
-   `nvs lsp --analysis` runs alone, and it costs milliseconds before the child ends. It replaces at
-   every long idle and not only when the heap grew, because the open documents change between two long
-   idles, so no exact baseline exists to compare against, and a replacement while the user is away
+   `nvs/child/longIdle`. The front replaces the child only if the editor sent work since this child's
+   replay ended; otherwise each replacement would start the next one ten minutes later, forever. Work is
+   any request or notification but `initialize`, `initialized` and `nvs/idle`; an answer to a request
+   is not work. A child kept at its long idle is logged too. The in-process drop stays: it is tested,
+   it is on the floor, it is the whole mechanism when `nvs lsp --analysis` runs alone,
+   and it costs milliseconds before the child ends. It replaces at every long idle and not only when
+   the heap grew, because the open documents change between two long idles, so no exact baseline exists to compare against, and a replacement while the user is away
    costs nothing they wait for.
 2. **Over the ceiling, at rest.** When the child comes to rest after work, it reads
    `budget::process_live_bytes()`. The ceiling is the larger of 4 × the live heap at its first rest and
-   that heap + 1 GiB. Over it, the child sends `nvs/child/overCeiling` with both figures, and the front
-   replaces it once no request from the editor is in flight. The heap is read at rest only, never during
-   work, so a large check's real peak never triggers it. Before its first rest, a child has no ceiling.
+   that heap + 1 GiB. Over it, the child sends `nvs/child/overCeiling` with both figures, once, and the
+   front replaces it once no request from the editor is in flight. At every other rest it sends
+   `nvs/child/rested` with the live heap, which the front keeps for its log line. The heap is read at
+   rest only, never during work, so a large check's real peak never triggers it. Before its first rest,
+   a child has no ceiling. A child rests only after work: `initialized` is part of the handshake, so the
+   first rest follows the first document the editor opens, or the replayed ones.
    After two ceiling replacements in one hour the front does not do a third: it logs an error with the
    figures, because a project whose resting memory really is that large would otherwise be replaced in
    a loop. Both numbers are constants with no setting, for the reason
@@ -93,12 +97,16 @@ editor's capabilities allow it, so the editor asks again.
    no child runs, every request gets `RequestFailed` (-32803) with a message that says the next edit
    starts the analysis again, and the editor gets one `window/showMessage` error.
 
-Every replacement is logged with its reason through `window/logMessage`.
+Every replacement is logged through one `window/logMessage` at the `Log` level: its reason, the ended
+child's live heap at its last rest, and the new generation. The front forwards none of the child's
+`nvs/child/*` notifications to the editor. `crates/nvs-lsp/src/front/child.rs` is the child's
+side, and `crates/nvs-lsp/src/front.rs` the front's.
 
 **Tests.** The front's tests start the real binary, wait on messages and never on time, and move the
 idle clock with the `nvs/idle` notification. Three test-only hooks are honoured only in a debug build
 (`cfg(debug_assertions)`), so the release binary has none: `nvs/test/replace` to the front replaces the
-child now, `nvs/test/crash` to the child aborts it, and `initializationOptions.test.ceiling` sets a
+child now, the `nvs/test/crash` request ends the child at once with exit code 70, and
+`initializationOptions.test.ceiling` sets a
 ceiling in bytes in place of the computed one. The front's live heap is read as the child's is, through
 the counting line of `window/logMessage` when `initializationOptions.count.work` is on, under a prefix
 of its own.

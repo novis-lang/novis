@@ -107,6 +107,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::counting::Counting;
+use crate::front::child::{self, UnderFront};
 use crate::watcher::Watched;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
@@ -213,21 +214,25 @@ pub type ServerError = Box<dyn Error + Sync + Send>;
 /// Returns the first protocol or io failure. Both are terminal: a framing
 /// error means the stream's position is no longer known.
 pub fn run() -> Result<(), ServerError> {
-    run_with(None, 1)
+    run_with(None, None)
 }
 
 /// [`run`], keeping each file's record in `store` between analyses
-/// (`crate::records`), as the analysis child of `generation`. `nvs lsp
-/// --analysis` gives it the data folder's store and the generation the front
-/// counted (`crate::front`). The generation goes into every id and token this
-/// process makes, so no two children of one front send the same one.
+/// (`crate::records`). `nvs lsp --analysis` gives it the data folder's store.
+///
+/// `generation` is `Some` when a front started this process as its analysis
+/// child (`crate::front`), and names which child it is. The generation goes
+/// into every id and token this process makes, so no two children of one front
+/// send the same one. A child also tells the front about its rests and its long
+/// idle ([`crate::front::child`]). `None` is a whole server on its own, as the
+/// first child.
 ///
 /// # Errors
 ///
 /// As [`run`].
 pub fn run_with(
     store: Option<std::sync::Arc<dyn crate::Store>>,
-    generation: u64,
+    generation: Option<u64>,
 ) -> Result<(), ServerError> {
     let (connection, io_threads) = Connection::stdio();
     serve_generation(&connection, store, generation)?;
@@ -260,15 +265,15 @@ pub fn serve_with(
     connection: &Connection,
     store: Option<std::sync::Arc<dyn crate::Store>>,
 ) -> Result<(), ServerError> {
-    serve_generation(connection, store, 1)
+    serve_generation(connection, store, None)
 }
 
-/// [`serve_with`], as the analysis child of `generation`, which every id and
-/// token this server makes names.
+/// [`serve_with`], as the analysis child of a front when `generation` is
+/// `Some` ([`run_with`]).
 fn serve_generation(
     connection: &Connection,
     store: Option<std::sync::Arc<dyn crate::Store>>,
-    generation: u64,
+    generation: Option<u64>,
 ) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = serde_json::from_value(params)?;
@@ -280,6 +285,10 @@ fn serve_generation(
     let (negotiated, declared) = initialize_result(&params);
     let encoding = encoding_of(&negotiated);
     connection.initialize_finish(id, declared)?;
+    // What a child tells its front at each rest and at the long idle. A server
+    // with no front has none.
+    let mut under_front = generation.map(|_| UnderFront::new(&params));
+    let generation = generation.unwrap_or(1);
 
     // This thread owns the store, which is the whole of the analysis half of
     // `rule:ide/the-server-is-synchronous`: one place holds what the client has
@@ -535,6 +544,12 @@ fn serve_generation(
                                         Some(counting) => counting.long_idle(connection, &index)?,
                                         None => dump_blocks(),
                                     }
+                                    // After the drop, so a front that replaces
+                                    // this child ends one that already saved
+                                    // its records and its index.
+                                    if let Some(under_front) = under_front.as_ref() {
+                                        under_front.long_idle(connection)?;
+                                    }
                                     continue;
                                 }
                                 Err(_) => return Ok(()),
@@ -553,6 +568,9 @@ fn serve_generation(
                                 rest = Rest::Returned;
                                 if let Some(counting) = counting.as_ref() {
                                     counting.rested(connection)?;
+                                }
+                                if let Some(under_front) = under_front.as_mut() {
+                                    under_front.rested(connection)?;
                                 }
                                 continue;
                             }
@@ -594,6 +612,14 @@ fn serve_generation(
         {
             skip_idle(&notification.params);
             continue;
+        }
+        // The test hook that ends this process as a crash does. The front sees
+        // its output end with no `exit` from the editor.
+        if cfg!(debug_assertions)
+            && let Message::Request(request) = &message
+            && request.method == child::TEST_CRASH
+        {
+            std::process::exit(child::CRASH_EXIT);
         }
         // A response is the client's answer to the server's own request, so
         // only a request or a notification is new work.

@@ -26,6 +26,27 @@
 //! queue, in order, and goes to the new child after the replay. Only one child
 //! runs at a time.
 //!
+//! **When it replaces the child.** Three triggers, and nothing else:
+//!
+//! - **The long idle after editor work.** The child sends
+//!   [`child::LONG_IDLE`] after its own long idle. The front replaces it only
+//!   when the editor sent work since this child's replay ended
+//!   ([`Front::editor_work`]). Otherwise every child would start the next one
+//!   10 minutes later.
+//! - **Over the ceiling at rest.** The child sends [`child::OVER_CEILING`]. The
+//!   front replaces it once no request is in flight, and at most
+//!   [`CEILINGS_PER_HOUR`] times in an hour. A third one in the hour is logged
+//!   as an error instead, because a project whose resting memory really is
+//!   that large would be replaced in a loop.
+//! - **A crash.** The child ended with no `exit` from the editor. The front
+//!   starts the next one at once. After [`CRASHES`] crashes within
+//!   [`CRASH_WINDOW`], it starts none until the editor sends an edit
+//!   ([`STARTS`]), because the input that crashes the analysis is usually
+//!   still open. Until then every request gets `RequestFailed`.
+//!
+//! Every replacement sends the editor one `window/logMessage`: the reason, the
+//! ended child's last live heap at rest, and the new generation.
+//!
 //! **What the front answers itself.** A child's `client/registerCapability`
 //! whose ids the editor accepted already gets a success answer from the front,
 //! because an editor fails a second registration with the same id. The
@@ -35,6 +56,7 @@
 //! front's heap is the mirror and the queue of a replacement, both O(open
 //! documents), and nothing that grows with the work.
 
+pub(crate) mod child;
 pub(crate) mod mirror;
 pub(crate) mod wire;
 
@@ -62,6 +84,37 @@ const TEST_REPLACE: &str = "nvs/test/replace";
 /// `ContentModified`, the answer to a request a child ended before answering.
 const CONTENT_MODIFIED: i64 = -32801;
 
+/// `RequestFailed`, the answer to a request while no child runs.
+const REQUEST_FAILED: i64 = -32803;
+
+/// How many ceiling replacements the front does in [`CEILING_WINDOW`].
+const CEILINGS_PER_HOUR: usize = 2;
+
+/// The window [`CEILINGS_PER_HOUR`] counts in.
+const CEILING_WINDOW: Duration = Duration::from_secs(60 * 60);
+
+/// How many crashes within [`CRASH_WINDOW`] stop the front starting children
+/// until the next edit.
+const CRASHES: usize = 3;
+
+/// The window [`CRASHES`] counts in.
+const CRASH_WINDOW: Duration = Duration::from_secs(3 * 60);
+
+/// The editor's notifications that start a child after [`CRASHES`] crashes.
+const STARTS: [&str; 3] = [
+    "textDocument/didChange",
+    "textDocument/didSave",
+    "workspace/didChangeWatchedFiles",
+];
+
+/// The editor's messages that are not work: the start, and the idle clock a
+/// test moves.
+const NOT_WORK: [&str; 3] = ["initialize", "initialized", crate::server::IDLE];
+
+/// What the editor is told when the front stopped starting children.
+const STOPPED: &str = "The Novis analysis stopped after it failed 3 times in 3 minutes. \
+                       Your next edit starts it again.";
+
 /// What a reader thread sends the front.
 enum Event {
     /// The editor sent this message.
@@ -81,13 +134,24 @@ enum Reason {
     Test,
     /// The child ended with no `exit` from the editor.
     Crash,
+    /// The child's long idle came after editor work.
+    LongIdle,
+    /// The child's live heap at rest went over `ceiling` bytes.
+    OverCeiling { ceiling: u64 },
+    /// The editor sent an edit while no child ran.
+    Edit,
 }
 
 impl Reason {
-    fn describe(self) -> &'static str {
+    fn describe(self) -> String {
         match self {
-            Self::Test => "a test asked for it",
-            Self::Crash => "the analysis process ended unexpectedly",
+            Self::Test => "a test asked for it".to_owned(),
+            Self::Crash => "the analysis process ended unexpectedly".to_owned(),
+            Self::LongIdle => "it was idle for 10 minutes after editor work".to_owned(),
+            Self::OverCeiling { ceiling } => {
+                format!("its memory at rest went over its limit of {ceiling} bytes")
+            }
+            Self::Edit => "an edit came after the analysis had stopped".to_owned(),
         }
     }
 }
@@ -98,6 +162,10 @@ struct Running {
     /// Its standard input. `None` once the front closed it.
     stdin: Option<BufWriter<ChildStdin>>,
     generation: u64,
+    /// Whether the process ended and was waited for.
+    ended: bool,
+    /// Its live heap at its last rest, as it reported it.
+    live: Option<u64>,
 }
 
 /// What the front is doing with its child.
@@ -111,6 +179,9 @@ enum State {
     /// The editor sent `exit`, or its input ended. The front ends once the
     /// child has.
     Exiting,
+    /// The child crashed [`CRASHES`] times within [`CRASH_WINDOW`], and no
+    /// child runs until the editor sends an edit ([`STARTS`]).
+    Stopped,
 }
 
 /// The front's whole state. Only the front's thread touches it.
@@ -137,6 +208,13 @@ struct Front {
     planned: Option<Reason>,
     /// Whether the editor sent `shutdown`. No replacement starts after it.
     shutdown: bool,
+    /// Whether the editor sent work since the running child's replay ended,
+    /// or since the first child started.
+    editor_work: bool,
+    /// When each ceiling replacement within [`CEILING_WINDOW`] was decided.
+    ceilings: VecDeque<Instant>,
+    /// When each crash within [`CRASH_WINDOW`] happened.
+    crashes: VecDeque<Instant>,
 }
 
 /// Runs `nvs lsp`'s front on this process's standard input and output until
@@ -166,6 +244,9 @@ pub fn run() -> Result<(), ServerError> {
         queue: VecDeque::new(),
         planned: None,
         shutdown: false,
+        editor_work: false,
+        ceilings: VecDeque::new(),
+        crashes: VecDeque::new(),
     };
     front.serve(&received)
 }
@@ -223,6 +304,8 @@ fn spawn(generation: u64, events: &Sender<Event>) -> Result<Running, ServerError
         process,
         stdin,
         generation,
+        ended: false,
+        live: None,
     })
 }
 
@@ -237,10 +320,16 @@ impl Front {
                     } else {
                         self.editor_sent(body)?;
                     }
+                    if self.state == State::Exiting && self.child.ended {
+                        return Ok(());
+                    }
                 }
                 Event::EditorEnded => {
                     self.state = State::Exiting;
                     self.child.stdin = None;
+                    if self.child.ended {
+                        return Ok(());
+                    }
                 }
                 Event::Child(generation, body) if generation == self.child.generation => {
                     self.child_sent(&body)?;
@@ -256,7 +345,8 @@ impl Front {
                             // is not replaced. The front ends at `exit`.
                             self.state = State::Exiting;
                         }
-                        State::Running => self.start_next(Reason::Crash)?,
+                        State::Running => self.crashed()?,
+                        State::Stopped => {}
                     }
                 }
                 Event::ChildEnded(_) => {}
@@ -276,14 +366,29 @@ impl Front {
             self.planned = Some(Reason::Test);
             return self.replace_when_quiet();
         }
+        if self.state == State::Stopped
+            && header.kind() == Kind::Notification
+            && STARTS.iter().any(|method| header.is(method))
+        {
+            // The edit goes to the new child after the replay, as a message
+            // that waited during a replacement does.
+            self.queue.push_back(body);
+            return self.start_next(Reason::Edit);
+        }
+        if header.kind() != Kind::Response && !NOT_WORK.iter().any(|method| header.is(method)) {
+            self.editor_work = true;
+        }
         self.mirror.editor_sent(&header, &body);
         match header.kind() {
             Kind::Request => {
-                if let Some(id) = &header.id {
-                    self.in_flight.insert(id.clone());
-                }
                 if header.is("shutdown") {
                     self.shutdown = true;
+                }
+                if self.state == State::Stopped {
+                    return self.refuse(&header);
+                }
+                if let Some(id) = &header.id {
+                    self.in_flight.insert(id.clone());
                 }
             }
             Kind::Response => {
@@ -349,11 +454,115 @@ impl Front {
                 }
                 self.send_editor(body)
             }
+            Kind::Notification if header.is(child::RESTED) => {
+                self.child.live = live_of(body);
+                Ok(())
+            }
+            Kind::Notification if header.is(child::LONG_IDLE) => {
+                self.child.live = live_of(body);
+                self.long_idle()
+            }
+            Kind::Notification if header.is(child::OVER_CEILING) => {
+                self.child.live = live_of(body);
+                self.over_ceiling(body)
+            }
             Kind::Notification => {
                 self.mirror.child_sent(&header, body);
                 self.send_editor(body)
             }
         }
+    }
+
+    /// The child's long idle ended: replace it when the editor sent work since
+    /// it started, and keep it otherwise.
+    fn long_idle(&mut self) -> Result<(), ServerError> {
+        if !self.editor_work {
+            return self.log(
+                "nvs lsp: the analysis process was idle for 10 minutes and keeps running, \
+                 because the editor sent no work since it started.",
+            );
+        }
+        self.planned = Some(Reason::LongIdle);
+        self.replace_when_quiet()
+    }
+
+    /// The child came to rest over its ceiling: replace it, unless it is the
+    /// third time within [`CEILING_WINDOW`].
+    fn over_ceiling(&mut self, body: &[u8]) -> Result<(), ServerError> {
+        let ceiling = figure(body, "ceiling").unwrap_or(0);
+        let now = Instant::now();
+        while self
+            .ceilings
+            .front()
+            .is_some_and(|at| now.duration_since(*at) >= CEILING_WINDOW)
+        {
+            self.ceilings.pop_front();
+        }
+        if self.ceilings.len() >= CEILINGS_PER_HOUR {
+            let live = self.child.live.unwrap_or(0);
+            return self.send_editor(&message(&json!({
+                "jsonrpc": "2.0",
+                "method": "window/logMessage",
+                "params": {
+                    "type": 1,
+                    "message": format!(
+                        "nvs lsp: the analysis process uses {live} bytes at rest. Its limit is \
+                         {ceiling} bytes. It was replaced {CEILINGS_PER_HOUR} times in the last \
+                         hour for this reason, so it is not replaced again."
+                    ),
+                },
+            })));
+        }
+        self.ceilings.push_back(now);
+        self.planned = Some(Reason::OverCeiling { ceiling });
+        self.replace_when_quiet()
+    }
+
+    /// The running child ended with no `exit` from the editor: start the next
+    /// one, or stop after [`CRASHES`] crashes within [`CRASH_WINDOW`].
+    fn crashed(&mut self) -> Result<(), ServerError> {
+        let now = Instant::now();
+        while self
+            .crashes
+            .front()
+            .is_some_and(|at| now.duration_since(*at) >= CRASH_WINDOW)
+        {
+            self.crashes.pop_front();
+        }
+        self.crashes.push_back(now);
+        if self.crashes.len() < CRASHES {
+            return self.start_next(Reason::Crash);
+        }
+        self.end_child_state()?;
+        self.state = State::Stopped;
+        self.log(&format!(
+            "nvs lsp: the analysis process ended unexpectedly {CRASHES} times in 3 minutes, \
+             so no new one starts until the next edit. {}",
+            live_line(self.child.live)
+        ))?;
+        self.send_editor(&message(&json!({
+            "jsonrpc": "2.0",
+            "method": "window/showMessage",
+            "params": { "type": 1, "message": STOPPED },
+        })))
+    }
+
+    /// Answers a request from the editor while no child runs: `shutdown` with
+    /// success, and every other one with `RequestFailed`.
+    fn refuse(&mut self, header: &Header<'_>) -> Result<(), ServerError> {
+        let Some(id) = &header.id else {
+            return Ok(());
+        };
+        let answer = if header.is("shutdown") {
+            json!({ "jsonrpc": "2.0", "id": id, "result": null })
+        } else {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": { "code": REQUEST_FAILED, "message": STOPPED },
+            })
+        };
+        self.send_editor(&message(&answer))
     }
 
     /// Starts the planned replacement once no request from the editor is in
@@ -382,6 +591,7 @@ impl Front {
     /// ended within [`KILL_AFTER`].
     fn wait_child(&mut self) {
         self.child.stdin = None;
+        self.child.ended = true;
         let deadline = Instant::now() + KILL_AFTER;
         loop {
             match self.child.process.try_wait() {
@@ -399,6 +609,41 @@ impl Front {
     /// Starts the next child after the last one ended for `reason`, replays
     /// the editor's state to it, and sends it the messages that waited.
     fn start_next(&mut self, reason: Reason) -> Result<(), ServerError> {
+        self.end_child_state()?;
+        let ended = live_line(self.child.live);
+        let generation = self.child.generation + 1;
+        self.child = spawn(generation, &self.events)?;
+        self.state = State::Running;
+        self.planned = None;
+        self.swallow = self.mirror.initialize_id().cloned();
+        for body in self.mirror.replay() {
+            self.send_child(&body);
+        }
+        for (id, body) in self.mirror.refreshes(generation) {
+            self.own.insert(id);
+            self.send_editor(&body)?;
+        }
+        self.log(&format!(
+            "nvs lsp: the analysis process was replaced, because {}. {ended} \
+             It is generation {generation}.",
+            reason.describe()
+        ))?;
+        // What waited during the replacement came after the replay, and so
+        // does every message from here on.
+        self.editor_work = false;
+        while let Some(body) = self.queue.pop_front() {
+            if matches!(self.state, State::Ending(_)) {
+                self.queue.push_front(body);
+                break;
+            }
+            self.editor_sent(body)?;
+        }
+        Ok(())
+    }
+
+    /// Ends every progress the ended child began, and answers every request it
+    /// did not answer with `ContentModified`.
+    fn end_child_state(&mut self) -> Result<(), ServerError> {
         for end in self.mirror.end_progress() {
             self.send_editor(&end)?;
         }
@@ -412,28 +657,6 @@ impl Front {
                 },
             }));
             self.send_editor(&answer)?;
-        }
-        let generation = self.child.generation + 1;
-        self.child = spawn(generation, &self.events)?;
-        self.state = State::Running;
-        self.swallow = self.mirror.initialize_id().cloned();
-        for body in self.mirror.replay() {
-            self.send_child(&body);
-        }
-        for (id, body) in self.mirror.refreshes(generation) {
-            self.own.insert(id);
-            self.send_editor(&body)?;
-        }
-        self.log(&format!(
-            "nvs lsp: the analysis process was replaced, because {}. It is generation {generation}.",
-            reason.describe()
-        ))?;
-        while let Some(body) = self.queue.pop_front() {
-            if matches!(self.state, State::Ending(_)) {
-                self.queue.push_front(body);
-                break;
-            }
-            self.editor_sent(body)?;
         }
         Ok(())
     }
@@ -462,5 +685,24 @@ impl Front {
             "params": { "type": 4, "message": text },
         }));
         self.send_editor(&body)
+    }
+}
+
+/// The `live` figure of a child's notification.
+fn live_of(body: &[u8]) -> Option<u64> {
+    figure(body, "live")
+}
+
+/// The whole number `params.<name>` of a child's notification.
+fn figure(body: &[u8], name: &str) -> Option<u64> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    value.get("params")?.get(name)?.as_u64()
+}
+
+/// The sentence of a replacement's log line about the ended child's heap.
+fn live_line(live: Option<u64>) -> String {
+    match live {
+        Some(live) => format!("Its live heap was {live} bytes at its last rest."),
+        None => "It had not come to rest, so its live heap was not measured.".to_owned(),
     }
 }
