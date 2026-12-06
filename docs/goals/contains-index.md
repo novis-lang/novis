@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/identity_store.rs]
   - id: 3
     title: "a constant array is built once per worker, with its index"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/lower/call.rs, crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/object.rs]
   - id: 4
     title: "contains over keys or values is compiled as hasKey or as the array itself"
@@ -197,7 +197,7 @@ The session's calls, each with its fallback:
 
 ### 3. a constant array is built once per worker, with its index
 
-- [ ] The per-worker table of the program's constant arrays, built at program load beside the empty
+- [x] The per-worker table of the program's constant arrays, built at program load beside the empty
   singleton at `crates/nvs-runtime/src/array.rs:3259`, with its index for 8 or more entries.
   - [x] `ConstantArrays` in `crates/nvs-runtime/src/array/constants.rs`: built per core from the
     recipes, every array of 8 or more entries indexed at every depth, counted against the process.
@@ -206,8 +206,9 @@ The session's calls, each with its fallback:
     (`crates/nvs-cli/src/serve/mounts.rs`) calls `Compiled::take_on_this_core`, which boot and each
     swap's refresh both reach.
   - [x] A child context running the same code is armed on its own core from
-    `ctx.constant_recipes()`: `method_isolate`, `Seed::build_method` and the socket's child.
-- [ ] The class constant read at `crates/nvs-ir/src/lower/expr.rs:503` and `crates/nvs-ir/src/lower/call.rs:814`,
+    `ctx.constant_recipes()`: `method_isolate`, `Seed::build_method` and the socket's child. A task
+    (`Ctx::child`) runs on its request's core and shares the request's set.
+- [x] The class constant read at `crates/nvs-ir/src/lower/expr.rs:503` and `crates/nvs-ir/src/lower/call.rs:814`,
   and the all-constant literal at `crates/nvs-ir/src/lower/expr.rs:7489`, read that table instead of
   emitting `ArrayNew`; `crates/nvs-codegen/src/emit.rs:5074` keeps `ArrayNew` for every other literal.
   The doc on `Helper::ClassConstant` at `crates/nvs-ir/src/ir.rs:2923` says what a constant array costs.
@@ -219,9 +220,11 @@ The session's calls, each with its fallback:
     unit keeps `constant_arrays` beside `statics` on both paths, and `Unit::install_in` arms it.
   - [x] Under per-file placement a slot is a recorded read, `pieces::Read::ConstArray { key, slot }`,
     as a static's slot is, and the per-file cache stores it (tag 6).
-  - [ ] The four conformance cases this made red pass (see the Handoff).
-- [ ] The conformance case the check `constant-arrays` names, and a bench under `benches/members/` that
-  reads a constant array in a loop with `// bench: allocations 0`.
+  - [x] The four conformance cases this made red pass: a task now shares its request's set, and
+    a nested `inout` foreach gives every enclosing subject a header phi.
+- [x] The conformance case the check `constant-arrays` names, and a bench under `benches/members/` that
+  reads a constant array in a loop with `// bench: allocations 0`
+  (`benches/members/lang/classes/constants-and-class.nvs`).
 
 ### 4. contains over keys or values is compiled as hasKey or as the array itself
 
@@ -251,40 +254,49 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1 and 2 are done (`crates/nvs-runtime/src/array/value_index.rs`). Stage 3's runtime half is
-`crates/nvs-runtime/src/array/constants.rs` (`ConstantArrays`, `nvs_array_constant`).
+Stages 1, 2 and 3 are done. `looper check --name constant-arrays` is green over all 1335
+conformance cases. The value index is `crates/nvs-runtime/src/array/value_index.rs`, and the
+per-core constant arrays are `crates/nvs-runtime/src/array/constants.rs`, read through
+`InstKind::ConstArray`. `rule:types/a-searched-array-keeps-a-value-index` is `shipped`.
 
-Stage 3's IR, codegen and serve half is in. `InstKind::ConstArray { recipe }` is emitted by
-`emit_const_arg` (`crates/nvs-ir/src/lower/call.rs`) and by `Lowering::constant_literal`
-(`crates/nvs-ir/src/lower/expr.rs`); `[]` stays `ArrayNew`. `crates/nvs-codegen/src/constants.rs`
-numbers recipes, and a slot is a recorded `Read::ConstArray`. A stub keeps its recipes, and a stub
-with one is not stored, so its file is lowered again in a new process. A server core builds the set
-in `mounts.rs`'s slot read, and the child contexts take `ctx.constant_recipes()`. The new case passes,
-and build and clippy are green.
+Stage 3's last session fixed the four red cases with two causes:
 
-**The `constant-arrays` check is red on four conformance cases**, listed in Next.
+- `Ctx::child` (`crates/nvs-runtime/src/ctx/isolate.rs`) did not copy `constant_arrays`, so a task
+  read every slot as `[]`. A task now shares its request's set. Test:
+  `a_task_reads_its_requests_constant_arrays`.
+- A nested `foreach (… as inout $v)` gave only its own subject a header phi. Its write-through also
+  re-points every enclosing subject, so the next inner iteration wrote into the consumed array: a
+  double release at teardown, and an in-place write into an array a copy still shared. This bug
+  was on HEAD before this goal. `lower_foreach` (`crates/nvs-ir/src/lower/control.rs`) now seeds
+  the chain. The case `array/a-foreach-by-reference-writes-through-to-its-array.nvst` pins two
+  and three levels with a copy kept.
+
+The bench is `benches/members/lang/classes/constants-and-class.nvs`. It reads an 8-entry class
+constant and searches it each round. `nvs run --count` at 1024 and 2048 rounds gives 0 allocations,
+0 bytes and 1 call per round. Its old `::class` figure is gone, because a feature has one bench.
+`bun nv scaling --budget` could not run here, because Docker is down for `samba-ad`.
 
 ### Next
 
-1. Fix the four red cases, then `looper check --name constant-arrays` must be green.
-   - `array/a-foreach-by-reference-writes-through-to-its-array.nvst`: teardown panic "a released
-     array holds the caller's reference" (`crates/nvs-runtime/src/array.rs:3221`). **The bug is on
-     HEAD without this change.** Repro: build `$grid` of two rows by appends, take `$keep = $grid`,
-     then nest `foreach ($grid as inout array<int> $row)` and `foreach ($row as inout int $cell)`.
-     A constant is always shared, so this goal now reaches it. Look at `write_through_element` and
-     `write_back_array` (`crates/nvs-ir/src/lower/control.rs`, `lower_foreach`'s doc near `:860`).
-     Add a test of the repro.
-   - `task/a-task-tree-dies-with-its-parent.nvst` prints `1 parked` for `4 parked`. Its
-     `Core\Task::map([1, 2, 3], ...)` now takes a constant. Check how `Task::map` hands its subject
-     to child tasks on other cores: a constant is a per-core `Rc` graph.
-   - `core/a-task-all-field-answers-what-its-own-callable-declares.nvst`, likely the same cause.
-   - One more, which the suite lists as "+1 more". Rerun the check to name it.
-2. The bench under `benches/members/` that reads a constant array in a loop, `// bench: allocations 0`.
-3. Correct the comments of `tests/conformance/core/an-array-constant-folds.nvst`, which still say a
-   constant is "inlined afresh at every read" as an `ArrayNew`.
-4. Set the rule's `status` to `shipped`, drop its `goal`, and set stage 3 done.
-Tests expected to go red: the four above, and the bench guard of
-`benches/members/core/Arr/contains.scale.nvs`, whose growth stage 5 rewrites.
+Stage 4, a side lane that touches only `crates/nvs-ir/src/forms.rs` and its cases.
+
+1. The two rows in `ROWS` (`crates/nvs-ir/src/forms.rs:216`, the table ends at `:410`):
+   `Core\Arr::contains(Core\Arr::keys(m), k)` as `Core\Arr::hasKey(m, k)` where `k`'s static type
+   is `string`, and `Core\Arr::contains(Core\Arr::values(m), v)` as `Core\Arr::contains(m, v)`.
+   Emit both in the lowering, where the other call rows are emitted. Read an existing call row
+   first, such as `no-try-parse` just above `:213`.
+2. Their cases under `tests/conformance/forms/calls/`: each row where it holds, and an `int` needle
+   where the `keys` row does not, as `every_form_row_has_its_cases`
+   (`crates/nvs-ir/src/lower/tests.rs:6858`) counts them. Run that test once by name.
+3. `looper check --name forms` must be green, then set stage 4 done.
+
+Then stage 5: the cards, `about.md` pages, the `contains.scale.nvs` growth, `changes.json` and the
+perf proofs. `bun nv proofs --owed --goal contains-index` lists 66 features, most of them `Core\Arr`
+perf records the reached `arr.rs` moved.
+
+Tests expected to go red: the bench guard of `benches/members/core/Arr/contains.scale.nvs`, whose
+growth stage 5 rewrites, and the perf record of `lang:classes/constants-and-class`, whose bench now
+measures a different operation.
 
 ### Backlog
 
