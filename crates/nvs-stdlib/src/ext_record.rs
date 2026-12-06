@@ -192,9 +192,19 @@ mod tests {
     }
 
     /// The one test in this crate that makes a resource class, so it alone fills the table.
+    ///
+    /// Under Miri, making a thousand class tables takes longer than a test may run, so the table
+    /// starts with all but a few of its entries already taken by names no step here reads, and the
+    /// few left are made through [`resource`]. The bound, the error past it and a made class
+    /// working at the bound are the same checks either way.
     #[test]
     fn the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working() {
-        for index in 0..RESOURCES_MAX {
+        let made = if cfg!(miri) { 8 } else { RESOURCES_MAX };
+        RESOURCES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend((made..RESOURCES_MAX).map(|index| (format!("Shop\\Taken{index}"), 0)));
+        for index in 0..made {
             let made = resource(&format!("Shop\\Thing{index}"), 7).expect("under the bound");
             assert_eq!(resource_of(made), Some((format!("Shop\\Thing{index}"), 7)));
             released(made);
