@@ -8,6 +8,13 @@
       "goals": [
         "lsp-analysis-child"
       ]
+    },
+    {
+      "title": "Post-quantum key exchange and signatures",
+      "text": "Every TLS and SSH connection that Novis opens offers a hybrid post-quantum key exchange first. A registry key signs each package note with Ed25519 and ML-DSA-65 together, and a note is valid only when both signatures verify.",
+      "goals": [
+        "post-quantum-hybrids"
+      ]
     }
   ]
 }

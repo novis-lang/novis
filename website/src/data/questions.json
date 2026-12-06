@@ -1459,11 +1459,11 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "60709759de31e14b",
+    "hash": "7c00af98082cbc70",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
-      "See every method that calls this method in my editor",
+      "What happens when the language server crashes while I edit?",
       "Does the editor's language server free memory when I stop typing?",
       "Where did this tainted value in my code come from?",
       "Rename or inline code in my editor, and check that it still compiles"
@@ -21183,13 +21183,13 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "3715cf1863d41a67",
+    "hash": "df774fb6145985e5",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
       "Grey out and delete the code that nothing uses",
-      "See which programs serve a route in my workspace",
+      "Does the editor recover by itself when checking crashes?",
       "Why does completion not suggest a class from another namespace?"
     ]
   },
