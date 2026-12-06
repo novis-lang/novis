@@ -24,7 +24,7 @@ SQL, []);
 
 class MailJob
 {
-    // Returns one line about the job: its tries, its next run and its last error.
+    // This function returns one line about the job: its tries, its next run and its last error.
     public static function describe(Id $job): string
     {
         var $status = Queue::status($job);
@@ -42,7 +42,8 @@ class MailJob
     }
 }
 
-// The receipt is sent on 1 March 2030 at 09:00 UTC. No worker has tried it yet.
+// The receipt is sent on 1 March 2030 at 09:00 UTC. A worker (the part of the server that runs
+// queued jobs) has not tried it yet.
 var $at = Core\Time\Instant::fromIso('2030-03-01T09:00:00Z');
 var $job = Queue::push('jobs/send-receipt.nvs', { arguments: ['order' => 1042], runAt: $at });
 echo MailJob::describe($job), "\n";

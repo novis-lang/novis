@@ -9,7 +9,7 @@ class TryLaterTest
     #[Test]
     public function aBusyServerSaysTryLater(): void
     {
-        // The next `send` in this test fails with this reply from the server.
+        // The test gives this reply to the next `send`, in place of a real mail server.
         Test::answerMail('451 4.7.1 Too many messages, try again later');
 
         try {
@@ -26,5 +26,5 @@ class TryLaterTest
     }
 }
 
-// `nvs run` runs the `echo` line below and not the test.
+// `nvs run` runs only the next line, which prints a short note. It does not run the test.
 echo "Run `nvs test try-later.nvs` to run the test.\n";

@@ -2699,8 +2699,8 @@ const STATUS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "The configuration has no `[queue]` block, or the database driver of the queue's \
-                   connection cannot run statements yet. It is also thrown when neither table has \
-                   the job, for example because `delete` deleted it.",
+                   connection cannot run statements yet. It is also thrown when the database has \
+                   no job with this id, for example because `delete` deleted it.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3386,8 +3386,8 @@ const ATTEMPT_ERROR_STARTED_AT_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue\AttemptError::retryAfter`'s reference card.
 const ATTEMPT_ERROR_RETRY_AFTER_DOC: MethodDoc = MethodDoc {
-    short: "The shortest wait the error asked for before the next try. `Core\\Mail\\SendError` \
-            and `Core\\Queue\\TryLater` give one.",
+    short: "The wait the error asked for before the next try. The queue waits at least this \
+            long. `Core\\Mail\\SendError` and `Core\\Queue\\TryLater` give one.",
     params: &[],
     ret: "A `Core\\Time\\Duration`, or `null` when the error gave no wait.",
     errors: &[],

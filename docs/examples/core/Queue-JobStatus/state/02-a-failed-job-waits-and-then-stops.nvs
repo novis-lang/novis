@@ -1,5 +1,6 @@
 <?nvs
 // Shows that a failed job waits for its next attempt, and is `Dead` after its last one.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,14 +26,15 @@ $db->execute($dead, []);
 
 var $job = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maxAttempts: 2 });
 
-// On a real server, a worker runs the job and it fails. No worker runs here,
-// so SQL changes the row. The job has one attempt left, so it waits again.
+// The first attempt fails. No worker runs in this example, so SQL writes the row the way
+// a worker does. The job has one attempt left, so it waits again.
 $db->execute('update nvs_jobs set attempts = 1 where id = 1', []);
 
 // This prints `waiting: yes`.
 echo 'waiting: ', Queue::status($job)->state() == Queue::State::Pending ? 'yes' : 'no', "\n";
 
-// The second attempt fails too. The worker moves the job to the dead-letter table.
+// The second attempt fails too. The worker moves the job to the dead-letter table
+// (the table of jobs that will not run again). SQL moves the row here.
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
     run_at, created_at, failed_at, errors, token)

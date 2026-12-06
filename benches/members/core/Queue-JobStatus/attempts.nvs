@@ -1,5 +1,5 @@
 <?nvs
-// Reads the attempts of a job from its status, as an admin page that lists failed jobs does.
+// Reads how many attempts a job has used. An admin page that lists failed jobs calls this.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 1
@@ -33,7 +33,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The next status depends on the attempts read so far.
+            // Each step adds the number it read to a total. The total decides which of the
+            // two jobs the next step reads, so the program cannot skip a read.
             $total = $total + $all[($total % 2) as int]->attempts();
             $i = $i + 1;
         }
@@ -47,6 +48,6 @@ var $export = Queue::push('jobs/export.nvs', { queue: 'exports' });
 $db->execute("update nvs_jobs set attempts = 3 where queue = 'mail'", []);
 $db->execute("update nvs_jobs set attempts = 1 where queue = 'exports'", []);
 
-// Both numbers are odd, so the rounds read the two statuses in turn.
+// Both numbers are odd, so the steps read the two jobs in turn.
 // The program prints `2048`.
 echo Bench::run([Queue::status($mail), Queue::status($export)], 1024), "\n";

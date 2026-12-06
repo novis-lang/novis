@@ -17,7 +17,7 @@ final class StockSync
 }
 
 // A queued job does not catch the error. The queue catches it and waits for `retryAfter`.
-// This program catches it to show what the queue reads. The second line prints `600`.
+// This prints `stock updated`, then the wait in seconds that the queue reads, which is `600`.
 array<int> $answers = [200, 503];
 foreach ($answers as int $status) {
     try {

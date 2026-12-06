@@ -1,5 +1,7 @@
 <?nvs
-// Shows a morning report that lists the jobs that failed for good, with the time of each failure.
+// Shows a report that lists the jobs that will not run again, with the time each one failed.
+// A worker is the part of the server that runs queued jobs.
+// The dead-letter table is the table of jobs that will not run again.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -30,8 +32,8 @@ var $nightly = [
     'sitemap' => Queue::push('jobs/sitemap.nvs', { queue: 'nightly' }),
 ];
 
-// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
-// The invoices are done. The backup and the sitemap failed and moved to the dead-letter table.
+// The invoices job is done. The backup and the sitemap are in the dead-letter table.
+// No worker runs in this example, so SQL changes the rows the way a worker does.
 $db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 2', []);
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,

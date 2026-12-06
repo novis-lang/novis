@@ -1,5 +1,5 @@
 <?nvs
-// Shows the start of the last failed attempt on the clock of the people who read the report.
+// Shows the start of the last failed attempt as the local time of the people who read the report.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,13 +25,14 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/sync-stock.nvs', { queue: 'shop' });
 
-// No worker runs here, so SQL saves the error.
+// No worker (the part of the server that runs queued jobs) runs here.
+// An SQL `update` writes the error.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Http\\HttpError","message":"the supplier did not reply"}]
 JSON;
 $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
 
-// An instant has no time zone. `in()` shows it on the clock of one zone.
+// An instant has no time zone. `in()` gives the local time in one zone.
 // This prints `1.01.2026 00:50` for Berlin and `31.12.2025 18:50` for New York.
 var $error = Queue::status($id)->lastError();
 if ($error != null) {

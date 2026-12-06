@@ -1,7 +1,7 @@
 <?nvs
-// Attack: a program creates its own `SendError` that looks like a busy server, so that a
-// queued job tries again forever. The error should have the kind `Unknown` and no wait,
-// and a queued job that throws it is not tried again.
+// Attack: a program creates its own `SendError` that looks like a busy server.
+// It wants a queued job to try again forever. The error should have the kind `Unknown`
+// and no wait, so a queued job that throws it is not tried again.
 // hostile: ends-early 4 Core\Mail\SendError
 // hostile: timeout-ms 60000
 

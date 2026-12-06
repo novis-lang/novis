@@ -25,15 +25,15 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/import-feed.nvs', { queue: 'imports' });
 
-// The job read a feed from another site, and the error repeats a piece of it.
-// No worker runs here, so SQL saves the error.
+// The job read a feed from another site. The error message repeats a piece of that feed.
+// This piece has a `<script>` tag. No worker runs here, so an SQL `update` writes the error.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Json\\ParseError","message":"unexpected text <script>alert(1)</script> at line 3"}]
 JSON;
 $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
 
-// A tainted text can only go into a page after `Core\Html::escape`.
-// The script tag is printed as text.
+// The message is a `tainted string`, so it can only go into a page after `Core\Html::escape`.
+// `escape` turns `<` into `&lt;`. The browser shows the `<script>` tag as text and does not run it.
 var $error = Queue::status($id)->lastError();
 if ($error != null) {
     echo ('<p class="error">' as Core\Html\Markup) + Core\Html::escape($error->message())

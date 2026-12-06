@@ -1,5 +1,5 @@
 <?nvs
-// Shows how a job stops for good when the customer it needs was deleted.
+// Shows how a job stops and will not run again when the customer it needs was deleted.
 use Core\Queue\GiveUp;
 
 final class MonthlyInvoice
@@ -14,15 +14,16 @@ final class MonthlyInvoice
     {
         ?string $email = self::emailOf($customer);
         if ($email == null) {
-            // No later attempt can find this customer, so the job gives up now.
+            // No later attempt can find this customer, so the job gives up now. The queue moves
+            // the job to the dead-letter table (the table of jobs that will not run again).
             throw new GiveUp("customer {$customer} was deleted");
         }
         return "invoice sent to {$email}";
     }
 }
 
-// A queued job does not catch the error. The queue moves the job to the dead-letter table.
-// This program catches it to show the message. The second line prints `stopped: customer 9 was deleted`.
+// A queued job does not catch the error. This program catches it to show the message.
+// This prints `invoice sent to anna@example.com` and then `stopped: customer 9 was deleted`.
 array<int> $jobs = [7, 9];
 foreach ($jobs as int $customer) {
     try {

@@ -253,15 +253,15 @@ pub(crate) const ANSWER_MAIL: &[CoreOption] = &[CoreOption {
 /// `Core\Test::answerMail`'s reference card — `rule:core-api/reference-card`.
 pub(crate) const ANSWER_MAIL_DOC: MethodDoc = MethodDoc {
     short: "Makes the next `Core\\Mail::send` in this test fail with a reply from the mail \
-            server. The send throws the `Core\\Mail\\SendError` that this reply gives in \
-            production. The mail is not in `Core\\Test::sentMail`.",
+            server. The send throws the `Core\\Mail\\SendError` that a real server's reply \
+            gives. The mail is not in `Core\\Test::sentMail`.",
     params: &[
         ParamDoc {
             name: "reply",
             desc: "The line the server replies after the whole message was sent, such as \
                    `451 4.7.1 Try again later`. It starts with a code from `400` to `599`. A \
                    `4xx` code gives the kind `TryLater`, and a `5xx` code gives `Rejected`. \
-                   Give `''` together with `lost`.",
+                   With `lost: true`, the reply must be the empty string `''`.",
             shape: &[],
         },
         ParamDoc {
@@ -277,8 +277,8 @@ pub(crate) const ANSWER_MAIL_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "The call does not run under `nvs test`. Or `reply` is not one line that starts \
-               with a code from `400` to `599`. Or the call gives `lost: true` with a `reply` \
-               that is not `''`.",
+               with a code from `400` to `599`. Or the call gives `lost: true` and a `reply` \
+               that is not empty.",
     }],
 };
 

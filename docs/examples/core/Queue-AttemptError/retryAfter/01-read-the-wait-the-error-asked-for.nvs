@@ -25,8 +25,8 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/send-invoice.nvs', { queue: 'mail' });
 
-// The mail server replied "try again later" and asked for five minutes.
-// No worker runs here, so SQL saves the error. `retryAfter` is in milliseconds.
+// The mail server asked for five minutes. No worker (the part of the server that runs queued jobs)
+// runs here, so an SQL `update` writes the error. In the saved row, `retryAfter` is in milliseconds.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"451 4.7.1 try again later","retryAfter":300000}]
 JSON;

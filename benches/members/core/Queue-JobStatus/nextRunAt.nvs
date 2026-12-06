@@ -1,5 +1,5 @@
 <?nvs
-// Reads the next run of a job from its status, as a page that says when a job starts does.
+// Reads the time a job may start next. A page that says when a job starts calls this.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 1
@@ -35,7 +35,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The next status depends on the times read so far.
+            // Each step adds 1 or 3 to a total. The total decides which of the two jobs
+            // the next step reads, so the program cannot skip a read.
             $total = $total + ($all[($total % 2) as int]->nextRunAt() == null ? $three : $one);
             $i = $i + 1;
         }
@@ -43,11 +44,12 @@ class Bench
     }
 }
 
-// The first job waits, so it has a next run. A worker runs the second one, so it has none.
+// The first job waits, so it has a time to start. The second job runs now, so it has none.
+// No worker (the part of the server that runs queued jobs) runs here. SQL sets the state.
 var $waiting = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
 var $running = Queue::push('jobs/export.nvs', { queue: 'exports' });
 $db->execute("update nvs_jobs set state = 1, attempts = 1 where queue = 'exports'", []);
 
-// Each round adds an odd number, so the rounds read the two statuses in turn.
+// 1 and 3 are odd, so the steps read the two jobs in turn.
 // The program prints `2048`.
 echo Bench::run([Queue::status($waiting), Queue::status($running)], 1024), "\n";

@@ -25,7 +25,8 @@ $db->execute($dead, []);
 
 class SendingStatus
 {
-    // Returns one line for the user. It names the wait only when the mail server asked for one.
+    // This function returns one line for the user. The line names the wait only when the mail
+    // server asked for one.
     public static function of(Core\Queue\Id $id): string
     {
         var $status = Queue::status($id);
@@ -44,8 +45,8 @@ var $id = Queue::push('jobs/send-welcome.nvs', { queue: 'mail' });
 // No attempt has run yet. This prints `Your mail is waiting to be sent.`
 echo SendingStatus::of($id), "\n";
 
-// The server asked for ten minutes, so the worker moved the next try to 00:00.
-// No worker runs here, so SQL saves the error and the time of the next try.
+// The attempt started at 23:40, and the server asked for ten minutes. So the next try is at 00:00.
+// No worker (the part of the server that runs queued jobs) runs here, so an SQL `update` writes both.
 var $errors = <<<'JSON'
 [{"at":1767224400000,"class":"Core\\Mail\\SendError","message":"421 4.7.0 try again later","retryAfter":600000}]
 JSON;

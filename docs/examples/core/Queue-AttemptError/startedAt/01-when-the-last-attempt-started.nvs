@@ -25,8 +25,8 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/export-orders.nvs', { queue: 'exports' });
 
-// On a real server, a worker saves the error when an attempt fails.
-// No worker runs here, so SQL saves it. `at` is the start in milliseconds since 1970.
+// On a real server, a worker (the part of the server that runs queued jobs) saves the error.
+// No worker runs here, so an SQL `update` writes it. `at` is the start in milliseconds since 1970.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"RuntimeError","message":"the export folder is full"}]
 JSON;

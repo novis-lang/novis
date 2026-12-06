@@ -1,5 +1,5 @@
 <?nvs
-// Reads the failure time of a job from its status, as a report of failed jobs does.
+// Reads the time a job failed. A report of failed jobs calls this.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 1
@@ -35,7 +35,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The next status depends on the times read so far.
+            // Each step adds 1 or 3 to a total. The total decides which of the two jobs
+            // the next step reads, so the program cannot skip a read.
             $total = $total + ($all[($total % 2) as int]->failedAt() == null ? $three : $one);
             $i = $i + 1;
         }
@@ -43,7 +44,8 @@ class Bench
     }
 }
 
-// The first job failed for good and is in the dead-letter table. The second one waits.
+// The first job is in the dead-letter table (the table of jobs that will not run again).
+// The second job waits to run.
 var $failed = Queue::push('jobs/backup.nvs', { queue: 'nightly' });
 var $waiting = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
 $db->execute(<<<'SQL'
@@ -54,6 +56,6 @@ from nvs_jobs where queue = 'nightly'
 SQL, []);
 $db->execute("delete from nvs_jobs where queue = 'nightly'", []);
 
-// Each round adds an odd number, so the rounds read the two statuses in turn.
+// 1 and 3 are odd, so the steps read the two jobs in turn.
 // The program prints `2048`.
 echo Bench::run([Queue::status($failed), Queue::status($waiting)], 1024), "\n";

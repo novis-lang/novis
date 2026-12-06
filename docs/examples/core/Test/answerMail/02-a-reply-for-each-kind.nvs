@@ -8,7 +8,7 @@ use Core\Test;
 
 class Outbox
 {
-    // Sends one mail and returns the kind of error, or `sent`.
+    // This function sends one mail and returns the kind of error, or `sent`.
     public static function send(): string
     {
         try {
@@ -30,7 +30,8 @@ class ReplyKindTest
     #[Test]
     public function aRejectedMailAndALostConnection(): void
     {
-        // A `5xx` code gives `Rejected`. The same send fails again.
+        // A `5xx` code (from 500 to 599) gives `Rejected`.
+        // A `Rejected` send fails again each time, so it is not tried again.
         Test::answerMail('550 5.1.1 No such user');
         // `lost: true` closes the connection before the reply.
         // The mail may have arrived, so the kind is `Unknown`.
@@ -44,7 +45,7 @@ class ReplyKindTest
         Test::assertCount(Test::sentMail(), 1);
     }
 
-    // A `4xx` code gives `TryLater`.
+    // A `4xx` code (from 400 to 499) gives `TryLater`.
     #[Test]
     public function aBusyServer(): void
     {

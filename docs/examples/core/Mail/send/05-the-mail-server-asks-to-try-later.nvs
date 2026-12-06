@@ -7,13 +7,15 @@ use Core\Test;
 
 class Receipt
 {
-    // Sends a receipt and returns what happened.
+    // This function sends a receipt and returns what happened.
     public static function send(string $email): string
     {
         try {
             Core\Mail::send('shop', [$email], 'Your receipt', 'Thank you for your order.');
             return 'sent';
         } catch (SendError $error) {
+            // The property `kind` says why the send failed.
+            // The property `retryAfter` is the time to wait before you send again.
             if ($error->kind == SendError::Kind::TryLater) {
                 return 'TryLater, wait ' . ($error->retryAfter?->toString() ?? 'no time');
             }
@@ -30,11 +32,11 @@ class ReceiptTest
         // The next send gets this reply. A busy server sends a reply like this.
         Test::answerMail('451 4.7.1 Try again later');
 
-        // `kind` is `TryLater`, and `retryAfter` is 5 minutes.
-        // So `send` returns `TryLater, wait 5m`.
+        // Here `kind` is `TryLater` and `retryAfter` is 5 minutes.
+        // So `Receipt::send` returns the string `TryLater, wait 5m`.
         Test::assertEquals(Receipt::send('anna@example.com'), 'TryLater, wait 5m');
 
-        // The mail was not sent, so the test has no mail.
+        // The mail was not sent, so the list that `Test::sentMail` returns is empty.
         Test::assertCount(Test::sentMail(), 0);
     }
 

@@ -29,5 +29,6 @@ while ($i < 10000) {
 }
 echo $thrown, "\n";
 
-// Step 3: no test reads the mail here, so the list is empty.
+// Step 3: no call above added a reply, and no mail was sent.
+// So the list that `Test::sentMail` returns is empty, and this prints `0`.
 echo Core\Arr::count(Test::sentMail()), "\n";

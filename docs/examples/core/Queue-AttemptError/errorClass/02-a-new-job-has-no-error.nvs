@@ -29,8 +29,8 @@ var $id = Queue::push('jobs/resize-photo.nvs', { queue: 'images' });
 var $error = Queue::status($id)->lastError();
 echo $error == null ? 'no error yet' : $error->errorClass(), "\n";
 
-// The job failed twice. The worker adds one entry per failed attempt.
-// No worker runs here, so SQL saves both entries.
+// The job failed twice. A worker (the part of the server that runs queued jobs) adds one entry per
+// failed attempt. No worker runs in this example, so an SQL `update` writes both entries.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"RuntimeError","message":"the disk is full"},
  {"at":1767225060000,"class":"Core\\Fs\\FsError","message":"photo.jpg was not found"}]

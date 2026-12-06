@@ -1,5 +1,5 @@
 <?nvs
-// Reads the limit of attempts of a job from its status, as a check for the attempts left does.
+// Reads the largest number of attempts a job may use. A check for the attempts left calls this.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 1
@@ -33,7 +33,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The next status depends on the limits read so far.
+            // Each step adds the number it read to a total. The total decides which of the
+            // two jobs the next step reads, so the program cannot skip a read.
             $total = $total + $all[($total % 2) as int]->maxAttempts();
             $i = $i + 1;
         }
@@ -45,6 +46,6 @@ class Bench
 var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail', maxAttempts: 5 });
 var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maxAttempts: 3 });
 
-// Both limits are odd, so the rounds read the two statuses in turn.
+// Both numbers are odd, so the steps read the two jobs in turn.
 // The program prints `4096`.
 echo Bench::run([Queue::status($mail), Queue::status($payment)], 1024), "\n";

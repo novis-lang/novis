@@ -11,25 +11,27 @@ class BusyServerTest
     #[Test]
     public function theSendThrowsTryLater(): void
     {
-        // The next send gets this reply from the server.
+        // The test gives this reply to the next send. No real mail server is used.
         Test::answerMail('451 4.7.1 Try again later');
 
         try {
             Mail::send('site', ['ada@example.com'], 'Your order', 'Thank you.');
             Test::assertTrue(false);
         } catch (SendError $error) {
-            // A `4xx` code gives the kind `TryLater`. The wait is 5 minutes.
+            // `4xx` means a reply code from 400 to 499. It gives the kind `TryLater`.
+            // The wait is 5 minutes.
             Test::assertSame($error->kind, SendError::Kind::TryLater);
             Test::assertEquals($error->retryAfter?->toString(), '5m');
             Test::assertSame($error->code, 451);
             Test::assertEquals($error->status, '4.7.1');
         }
 
-        // The failed mail is not in the list.
+        // The failed mail is not in the list that `Test::sentMail` returns.
         Test::assertCount(Test::sentMail(), 0);
     }
 
-    // This test has no reply, so the send works and the mail is kept.
+    // This test has no reply, so the send works.
+    // The mail is in the list that `Test::sentMail` returns.
     #[Test]
     public function theNextTestSendsAsUsual(): void
     {

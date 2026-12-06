@@ -1,5 +1,6 @@
 <?nvs
 // Shows the time of the next try after an attempt of a job failed.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,8 +26,8 @@ $db->execute($dead, []);
 
 var $job = Queue::push('jobs/fetch-rates.nvs', { queue: 'sync' });
 
-// On a real server, a worker runs the job and it fails. The worker then sets
-// the time of the next try. No worker runs here, so SQL changes the row.
+// The job fails, and a worker sets the time of the next try. No worker runs in this
+// example, so an SQL `update` writes the row the way a worker does.
 $db->execute(<<<'SQL'
 update nvs_jobs set attempts = 1,
     run_at = 1898587800000 -- 2030-03-01T09:30:00Z, in milliseconds
@@ -36,6 +37,7 @@ SQL, []);
 // This prints `next try: 2030-03-01T09:30:00Z`.
 echo 'next try: ', Queue::status($job)->nextRunAt()?->toIso() ?? 'none', "\n";
 
-// A worker starts the next try. A running job has no next try, so this prints `next try: none`.
+// SQL sets the job to running, the way a worker does when it starts the next try.
+// A running job has no next try, so this prints `next try: none`.
 $db->execute('update nvs_jobs set state = 1, attempts = 2 where id = 1', []);
 echo 'next try: ', Queue::status($job)->nextRunAt()?->toIso() ?? 'none', "\n";

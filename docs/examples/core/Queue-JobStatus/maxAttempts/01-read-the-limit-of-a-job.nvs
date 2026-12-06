@@ -30,5 +30,5 @@ var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maxAttem
 // The newsletter uses the default limit of the `[queue]` block. This prints `newsletter: 5`.
 echo 'newsletter: ', Queue::status($newsletter)->maxAttempts(), "\n";
 
-// This prints `payment: 1`.
+// The payment job is pushed with `maxAttempts: 1`, so this prints `payment: 1`.
 echo 'payment: ', Queue::status($payment)->maxAttempts(), "\n";

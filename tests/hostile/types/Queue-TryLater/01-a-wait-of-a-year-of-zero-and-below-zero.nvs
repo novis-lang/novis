@@ -7,7 +7,8 @@ use Core\Time\Duration;
 
 final class Wait
 {
-    // Creates the error with this wait. Returns `refused` when that throws a `RuntimeError`.
+    // This function creates the error with this wait.
+    // It returns `refused` when that throws a `RuntimeError`.
     public static function try(Duration $after): string
     {
         try {
@@ -38,7 +39,7 @@ echo 'almost a second: ', Wait::try(Duration::seconds(1)->minus(Duration::nanose
 echo 'longest: ', Wait::try(Duration::nanoseconds(9223372036854775807)), "\n";
 echo 'most negative: ', Wait::try(Duration::nanoseconds(-9223372036854775807 - 1)), "\n";
 
-// 6. 100,000 refused waits in a row. Each thrown error should be freed.
+// 6. 100,000 refused waits in a row. The program should free each error it throws.
 int $refused = 0;
 int $i = 0;
 while ($i < 100000) {

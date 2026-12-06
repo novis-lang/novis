@@ -25,14 +25,15 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/resize-photo.nvs', { queue: 'images', backoff: Core\Time\Duration::seconds(30) });
 
-// A `RuntimeError` does not ask for a wait. No worker runs here, so SQL saves the error.
+// A `RuntimeError` does not ask for a wait. No worker (the part of the server that runs queued
+// jobs) runs here, so an SQL `update` writes the error.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"RuntimeError","message":"the disk is full"}]
 JSON;
 $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
 
-// The error gave no wait, so the result is `null`.
-// The worker then waits the job's `backoff` before the next try. This prints `wait: none`.
+// The error gave no wait, so the result is `null`. This prints `wait: none`.
+// The worker then waits at least the `backoff` set with `push`, 30 seconds, before the next try.
 var $error = Queue::status($id)->lastError();
 if ($error != null) {
     echo 'wait: ', $error->retryAfter()?->toString() ?? 'none', "\n";

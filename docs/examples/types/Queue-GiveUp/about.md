@@ -1,8 +1,9 @@
 The error a queued job throws to stop: the queue does not run the job again.
 
 Throw it when the job can never work, for example because the customer account it needs was
-deleted. The queue does not use the attempts that are left. It moves the job to the dead-letter
-table at once. This table keeps each failed job with its errors, so a person can look at it.
+deleted. The job does not run again, even when it has attempts left. The queue moves the job to the
+dead-letter table at once. This table keeps each job that will not run again, with its errors, so a
+person can look at it.
 For this job, `Core\Queue::status` then gives the state `Dead`, and the class of the last error is
 `Core\Queue\GiveUp`.
 

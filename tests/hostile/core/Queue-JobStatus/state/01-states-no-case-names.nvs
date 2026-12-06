@@ -63,11 +63,12 @@ echo '4: ', Show::state($job), "\n";
 $db->execute('update nvs_jobs set state = 1.5 where id = 1', []);
 echo '5: ', Show::state($job), "\n";
 
-// 6. The jobs table says `Dead` but the job is not in the dead-letter table.
+// 6. The jobs table says the job is `Dead`. The job is not in the dead-letter table
+// (the table of jobs that will not run again). The program also reads `failedAt()`.
 $db->execute('update nvs_jobs set state = 3 where id = 1', []);
 echo '6: ', Show::state($job), ' ', Queue::status($job)->failedAt() == null ? 'no time' : 'time', "\n";
 
-// 7. The job is in both tables at once, with two different states.
+// 7. The job is in both tables at once. The jobs table says it is `Pending`.
 $db->execute('update nvs_jobs set state = 0 where id = 1', []);
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
@@ -76,8 +77,8 @@ select id, queue, script, 5, 5, 0, 0, 0, 0, '[]', token from nvs_jobs where id =
 SQL, []);
 echo '7: ', Show::state($job), "\n";
 
-// 8. Another queue has a row with the same id. The program reads the job 10000 times
-// while it changes the state of that other row.
+// 8. The dead-letter table has a row with the same id, from the queue `other`. The program
+// changes the state in the row of the job 10000 times. It reads the state after each change.
 $db->execute('delete from nvs_dead_jobs', []);
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,

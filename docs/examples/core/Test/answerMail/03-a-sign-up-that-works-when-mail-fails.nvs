@@ -8,10 +8,10 @@ use Core\Test;
 
 class SignUp
 {
-    // The addresses whose welcome mail must be sent again later.
+    // This list contains the addresses whose welcome mail must be sent again later.
     public static array<string> $later = [];
 
-    // Creates the account, then sends the welcome mail.
+    // This function creates the account, then sends the welcome mail.
     public static function register(string $email): string
     {
         try {
@@ -37,8 +37,8 @@ class SignUpTest
 
         Test::assertEquals(SignUp::register('ada@example.com'), 'Your account is ready. The welcome mail comes later.');
 
-        // A `4xx` reply pauses the mail account for the rest of the test.
-        // So the next send also throws `TryLater`, without a reply of its own.
+        // A `4xx` reply (a code from 400 to 499) pauses the mail account for the rest of the test.
+        // During the pause, every send throws `TryLater` without a connection, so the next send does too.
         Test::assertEquals(SignUp::register('alan@example.com'), 'Your account is ready. The welcome mail comes later.');
         Test::assertEquals(SignUp::$later, ['ada@example.com', 'alan@example.com']);
         Test::assertCount(Test::sentMail(), 0);

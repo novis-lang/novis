@@ -1,5 +1,6 @@
 <?nvs
 // Shows how many times a job has started, before and after a failed attempt.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -28,7 +29,7 @@ var $job = Queue::push('jobs/send-welcome.nvs', { queue: 'mail', arguments: ['us
 // No worker has started the job yet. This prints `attempts: 0`.
 echo 'attempts: ', Queue::status($job)->attempts(), "\n";
 
-// On a real server, a worker runs the job and it fails. No worker runs here,
-// so SQL changes the row. This prints `attempts: 1`.
+// No worker runs in this example. An SQL `update` writes the row the way a worker does
+// after a failed attempt. This prints `attempts: 1`.
 $db->execute('update nvs_jobs set attempts = 1 where id = 1', []);
 echo 'attempts: ', Queue::status($job)->attempts(), "\n";

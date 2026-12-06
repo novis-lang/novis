@@ -30,6 +30,7 @@ var $reminder = Queue::push('jobs/send-reminder.nvs', { queue: 'mail', runAt: $a
 // This prints `starts at 2030-03-01T09:00:00Z`.
 echo 'starts at ', Queue::status($reminder)->nextRunAt()?->toIso() ?? 'no time', "\n";
 
-// The user cancels the reminder. A cancelled job does not run, so this prints `starts at no time`.
+// The user cancels the reminder. A cancelled job does not run, so `nextRunAt()` returns `null`.
+// This prints `starts at no time`.
 Queue::cancel($reminder);
 echo 'starts at ', Queue::status($reminder)->nextRunAt()?->toIso() ?? 'no time', "\n";

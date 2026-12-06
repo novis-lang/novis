@@ -25,15 +25,15 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/send-invoice.nvs', { queue: 'mail' });
 
-// On a real server, a worker saves the error when an attempt fails.
-// No worker runs here, so SQL saves it.
+// On a real server, a worker (the part of the server that runs queued jobs) saves the error.
+// No worker runs in this example, so an SQL `update` writes the error.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"the server replied `451 4.7.1 try again later`."}]
 JSON;
 $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
 
-// The mail server wrote part of this message, so it is a `tainted string`.
-// This prints the server's reply.
+// A `tainted string` is text from outside your program. The mail server wrote part of this message.
+// This prints `the invoice was not sent:` and then the reply of the server.
 var $error = Queue::status($id)->lastError();
 if ($error != null) {
     tainted string $why = $error->message();

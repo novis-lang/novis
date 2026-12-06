@@ -81,7 +81,7 @@
       "features": [
         "Core\\Test::answerMail"
       ],
-      "text": "`Core\\Test::answerMail` makes the next `Core\\Mail::send` in a test fail with a reply from the mail server. `answerMail('451 4.7.1 Try again later')` makes `send` throw a `Core\\Mail\\SendError` of kind `TryLater`. `answerMail('', { lost: true })` gives the kind `Unknown`."
+      "text": "`Core\\Test::answerMail` makes the next `Core\\Mail::send` in a test fail with a reply from the mail server. `answerMail('451 4.7.1 Try again later')` makes `send` throw a `Core\\Mail\\SendError` of kind `TryLater`. `answerMail('', { lost: true })` closes the connection before the server replies, so the kind is `Unknown`."
     },
     {
       "kind": "new",
@@ -1000,36 +1000,36 @@
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
     },
     "Core\\Test\\SentMail::bcc": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::cc": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::endpoint": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::html": {
-      "hash": "6d97d04bfad96019",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "906b5b7577004342",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::replyTo": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::subject": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::text": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\Test\\SentMail::to": {
-      "hash": "de987630f08fa7a2",
-      "why": "Core\\Test::answerMail's tests were added in the file that holds these readers' tests, and these readers do the same as before"
+      "hash": "7baab721d50d35c8",
+      "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
     },
     "Core\\WebPush::applicationServerKey": {
       "hash": "0fa129bf5fdc3f30",

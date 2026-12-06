@@ -46,7 +46,8 @@ class Bench
         }
         $errors = $errors . ']';
 
-        // Two jobs have failed `$size` times. The queue writes the same row after each failure.
+        // `$size` is the number of failed attempts, and it grows from one run of the bench to the next.
+        // No worker runs here. An SQL `update` writes both jobs the way a worker does after `$size` failures.
         Id $first = Queue::push('jobs/sync-stock.nvs', { queue: 'first', maxAttempts: $size + 1 });
         Id $second = Queue::push('jobs/sync-stock.nvs', { queue: 'second', maxAttempts: $size + 1 });
         var $db = Core\Db::connect('jobs');
@@ -55,7 +56,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < 256) {
-            // Which job is read depends on the previous round.
+            // Each step adds 1 or 2 to a total, from the last error it read. The total decides
+            // which of the two jobs the next step reads, so the program cannot skip a read.
             Id $job = $total % 2 == 0 ? $first : $second;
             $total = $total + (Queue::status($job)->lastError()?->retryAfter() == null ? (2 as uint) : (1 as uint));
             $i = $i + 1;

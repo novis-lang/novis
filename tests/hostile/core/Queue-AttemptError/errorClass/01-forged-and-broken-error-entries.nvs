@@ -27,8 +27,8 @@ var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
 
 class Step
 {
-    // Saves `$errors` on the job and prints the class of the last error, or `null`.
-    // Every error is caught, so the step after it still runs.
+    // This function writes `$errors` into the job's row and prints the class length of the last error.
+    // It prints `null` when there is no error. It catches every error, so the next step still runs.
     public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $errors): void
     {
         try {

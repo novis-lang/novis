@@ -1,7 +1,7 @@
 <?nvs
-// Attack: the dead-letter row of a job has a failure time outside any real date, or does not
-// agree with the jobs table. `failedAt()` should return a time, `null` or throw an error. The
-// program must not crash.
+// Attack: a job is in the dead-letter table (the table of jobs that will not run again). Its row
+// there has a failure time that is not a real date, or does not agree with the jobs table.
+// `failedAt()` should return a time, `null` or throw an error. The program must not crash.
 use Core\Queue;
 use Core\Queue\Id;
 
@@ -61,7 +61,8 @@ echo '3: ', Show::failed($job), "\n";
 $db->execute("update nvs_dead_jobs set failed_at = x'ffffffffffffffff'", []);
 echo '4: ', Show::failed($job), "\n";
 
-// 5. The job is back in the jobs table as `Pending`, and is still in the dead-letter table.
+// 5. The job is put back in the jobs table as `Pending` (waiting to run). It is also still
+// in the dead-letter table.
 $db->execute('update nvs_dead_jobs set failed_at = 1898582400000', []);
 $db->execute(<<<'SQL'
 insert into nvs_jobs (id, queue, script, state, attempts, max_attempts, backoff_ms, run_at,
@@ -70,16 +71,18 @@ select id, queue, script, 0, 0, 5, 0, 0, 0, token from nvs_dead_jobs
 SQL, []);
 echo '5: ', Show::failed($job), "\n";
 
-// 6. The jobs table says `Dead`, but has no failure time.
+// 6. The jobs table says the job is `Dead`, but the jobs table has no failure time.
 $db->execute('update nvs_jobs set state = 3', []);
 echo '6: ', Show::failed($job), "\n";
 
-// 7. The dead-letter row has a different queue name. The job should not be found.
+// 7. The job is deleted from the jobs table. Its dead-letter row gets the queue name `q `,
+// with a space. `Queue::status` should not find the job.
 $db->execute('delete from nvs_jobs', []);
 $db->execute("update nvs_dead_jobs set queue = 'q '", []);
 echo '7: ', Show::failed($job), "\n";
 
-// 8. The dead-letter row has the right queue again, and a different token.
+// 8. The dead-letter row has the right queue name again, but a different token. The token is
+// the random part of the job id, so the row no longer matches the id.
 $db->execute("update nvs_dead_jobs set queue = 'q', token = 'forged'", []);
 echo '8: ', Show::failed($job), "\n";
 

@@ -1,5 +1,6 @@
 <?nvs
-// Shows a nightly check that lists the jobs that needed more than one attempt.
+// Lists the jobs that needed more than one attempt, for example in a report once a day.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -30,7 +31,7 @@ var $reports = [
     'Forum' => Queue::push('jobs/report.nvs', { queue: 'reports', arguments: ['customer' => 'Forum'] }),
 ];
 
-// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
+// No worker runs in this example, so an SQL `update` writes each row the way a worker does.
 // Every report is done. The second one needed 2 attempts and the third one needed 4.
 $db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 1', []);
 $db->execute('update nvs_jobs set state = 2, attempts = 2 where id = 2', []);

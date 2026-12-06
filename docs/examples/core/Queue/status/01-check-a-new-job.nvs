@@ -26,9 +26,11 @@ $db->execute($dead, []);
 // `Queue::push` returns the id of the new job.
 var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['photo' => 7] });
 
-// `Queue::status` returns a `Core\Queue\JobStatus`. No worker has started
-// the job yet, so its state is `Queue::State::Pending` and this prints `waiting`.
+// `Queue::status` returns a `Core\Queue\JobStatus`.
 var $status = Queue::status($job);
+
+// No worker (the part of the server that runs queued jobs) has started this job.
+// So its state is `Queue::State::Pending`, and this prints `waiting`.
 echo $status->state() == Queue::State::Pending ? 'waiting' : 'not waiting', "\n";
 
 // The job has used none of its 5 attempts, so it has no error yet.

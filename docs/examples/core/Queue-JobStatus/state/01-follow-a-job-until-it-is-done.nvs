@@ -1,5 +1,6 @@
 <?nvs
 // Shows how the state of one job changes from waiting to done.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,7 +26,7 @@ $db->execute($dead, []);
 
 class Job
 {
-    // Returns the name of a state, so the program can print it.
+    // This function returns the name of a state, so the program can print it.
     public static function name(Queue::State $state): string
     {
         return match ($state) {
@@ -40,14 +41,14 @@ class Job
 
 var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['photo' => 7] });
 
-// No worker has started the job yet. This prints `Pending`.
+// No worker has started the job yet. This prints `Pending`, which means the job waits to run.
 echo Job::name(Queue::status($job)->state()), "\n";
 
-// On a real server, a worker starts the job. No worker runs here, so SQL changes the row.
-// The job is running now. This prints `Claimed`.
+// No worker runs in this example, so SQL starts the job the way a worker does.
+// This prints `Claimed`, which means a worker runs the job now.
 $db->execute('update nvs_jobs set state = 1, attempts = 1 where id = 1', []);
 echo Job::name(Queue::status($job)->state()), "\n";
 
-// The worker finished the job. This prints `Succeeded`.
+// The job finishes without an error. This prints `Succeeded`.
 $db->execute('update nvs_jobs set state = 2 where id = 1', []);
 echo Job::name(Queue::status($job)->state()), "\n";

@@ -1,5 +1,6 @@
 <?nvs
 // Shows that a job which failed more than once returns the error of its newest attempt.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,8 +26,8 @@ $db->execute($dead, []);
 
 var $job = Queue::push('jobs/fetch-rates.nvs', { queue: 'sync' });
 
-// On a real server, a worker runs the job two times and each attempt fails with
-// another error. No worker runs here, so SQL writes the row the worker writes.
+// Two attempts fail, each with a different error. No worker runs in this example,
+// so an SQL `update` writes the row the way a worker does.
 $db->execute(<<<'SQL'
 update nvs_jobs set attempts = 2, errors = '[
     {"at":1898586000000,"class":"IOError","message":"the connection timed out"},

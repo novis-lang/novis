@@ -1,5 +1,5 @@
 <?nvs
-// Attack: a job builds a `GiveUp` error whose chain of causes is 100,000 errors long.
+// Attack: a job builds 100,000 `GiveUp` errors. Each error has the one before it as `previous`.
 // It then throws a `GiveUp` with a message of 4 MB and does not catch it.
 // The program should stop with that error, and nothing should crash.
 // hostile: ends-early 3 Core\Queue\GiveUp
@@ -8,7 +8,8 @@ use Core\Queue\GiveUp;
 
 final class Chain
 {
-    // Builds `$depth` errors. Each one keeps the one before it in `previous`.
+    // This function builds `$depth` errors, 100,000 in this program. Each one has the one before
+    // it in `previous`.
     public static function build(int $depth): RuntimeError
     {
         RuntimeError $chain = new RuntimeError('the first cause');
@@ -20,7 +21,7 @@ final class Chain
         return $chain;
     }
 
-    // Counts the errors in the chain by following `previous`.
+    // This function counts the errors by following `previous` from the last one.
     public static function length(Throwable $last): int
     {
         int $count = 1;
@@ -33,7 +34,7 @@ final class Chain
     }
 }
 
-// 1. Builds the chain, throws it and catches it, then counts its causes.
+// 1. Builds the errors, throws the last one and catches it. Then it counts the errors.
 var $chain = Chain::build(100000);
 try {
     throw $chain;
@@ -41,7 +42,8 @@ try {
     echo 'causes: ', Chain::length($caught), "\n";
 }
 
-// 2. Throws and catches 100,000 `GiveUp` errors. Each one should be freed.
+// 2. Throws and catches 100,000 `GiveUp` errors.
+// The program should free each error after its `catch`.
 int $caughtCount = 0;
 int $i = 0;
 while ($i < 100000) {
@@ -54,7 +56,7 @@ while ($i < 100000) {
 }
 echo 'caught: ', $caughtCount, "\n";
 
-// 3. Throws a `GiveUp` with a 4 MB message and the whole chain, and does not catch it.
+// 3. Throws a `GiveUp` with a 4 MB message and the 100,000 errors as `previous`. Nothing catches it.
 string $message = 'x';
 int $d = 0;
 while ($d < 22) {

@@ -1,5 +1,7 @@
 <?nvs
 // Shows an admin page that prints each mail job that has an error, with the reason.
+// A worker is the part of the server that runs queued jobs.
+// The dead-letter table is the table of jobs that will not run again.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -29,8 +31,8 @@ var $mails = [
     'eva@example.com' => Queue::push('jobs/send-mail.nvs', { queue: 'mail' }),
 ];
 
-// The mail to Ana was sent, and the mail to Ben waits after a failed attempt.
-// The mail to Eva failed for good. No worker runs here, so SQL changes the rows.
+// Ana's mail was sent. Ben's waits after a failed attempt. Eva's is in the dead-letter table.
+// No worker runs in this example, so SQL changes the rows the way a worker does.
 $db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 1', []);
 $db->execute(<<<'SQL'
 update nvs_jobs set attempts = 1, errors = '[{"at":1898586000000,

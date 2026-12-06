@@ -27,8 +27,8 @@ var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
 
 class Step
 {
-    // Saves an error with the wait `$wait` and prints it, or `none`.
-    // Every error is caught, so the step after it still runs.
+    // This function writes an error with the wait `$wait` into the job's row and prints the wait.
+    // It prints `none` when there is no wait. It catches every error, so the next step still runs.
     public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $wait): void
     {
         try {
@@ -45,7 +45,8 @@ class Step
                 return;
             }
             echo $step, ': ', $after->toMilliseconds(), ' ms', "\n";
-            // Adds the wait to the start of the attempt, and then to itself.
+            // The first line adds the wait to the start time of the attempt.
+            // The second line adds the wait to itself. Both results can be too large.
             echo $step, ' next: ', $error->startedAt()->plus($after)->toIso(), "\n";
             echo $step, ' twice: ', $after->plus($after)->toString(), "\n";
         } catch (Throwable $e) {
@@ -68,7 +69,7 @@ Step::run($db, $id, '3c', 'true');
 Step::run($db, $id, '3d', 'null');
 Step::run($db, $id, '3e', '[300000]');
 
-// 4. The error gives up and also has a wait.
+// 4. The saved error has a wait and also `"giveUp":true`.
 Step::run($db, $id, '4', '300000,"giveUp":true');
 
 // 5. `retryAfter()` is called 1000000 times on one result.

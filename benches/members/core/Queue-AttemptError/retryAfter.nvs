@@ -1,5 +1,5 @@
 <?nvs
-// Reads how long the last error of a job asked to wait, as a page that shows the next try does.
+// Reads how long the last error of a job asked to wait. A page that shows the next try calls this.
 // bench: iterations 1024
 // bench: allocations 0
 // bench: calls 2
@@ -32,7 +32,8 @@ class Bench
         int $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // The next error depends on the waits read so far.
+            // Each step adds the wait it read to a total. The total decides which of the two
+            // errors the next step reads, so the program cannot skip a read.
             $total = $total + ($all[$total % 2]->retryAfter()?->toSeconds() ?? 0);
             $i = $i + 1;
         }
@@ -40,7 +41,8 @@ class Bench
     }
 }
 
-// Two jobs whose servers asked to wait. No worker runs here, so SQL saves their errors.
+// Two jobs whose servers asked to wait. No worker (the part of the server that runs queued jobs)
+// runs here. An SQL `update` writes the saved errors of the two jobs.
 var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
 var $export = Queue::push('jobs/upload.nvs', { queue: 'uploads' });
 $db->execute("update nvs_jobs set attempts = 1, errors = ? where queue = 'mail'", [<<<'JSON'
@@ -59,6 +61,6 @@ foreach ($ids as Core\Queue\Id $id) {
     }
 }
 
-// Both waits are an odd number of seconds, so the rounds read the two errors in turn.
+// Both waits are an odd number of seconds, so the steps read the two errors in turn.
 // The program prints `61440`.
 echo Bench::run($all, 1024), "\n";

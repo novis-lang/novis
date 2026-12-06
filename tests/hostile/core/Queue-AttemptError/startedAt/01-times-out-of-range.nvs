@@ -27,8 +27,8 @@ var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
 
 class Step
 {
-    // Saves an error with the start time `$at` and prints that time, or `null`.
-    // Every error is caught, so the step after it still runs.
+    // This function writes an error with the start time `$at` into the job's row and prints the time.
+    // It prints `null` when there is no error. It catches every error, so the next step still runs.
     public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $at): void
     {
         try {
@@ -40,7 +40,7 @@ class Step
             }
             var $started = $error->startedAt();
             echo $step, ': ', $started->toIso(), "\n";
-            // Adds one hundred years to the time.
+            // Adds 36500 days to the time. A time near the largest value must not crash the program.
             echo $step, ' later: ', $started->plus(Core\Time\Duration::days(36500))->toIso(), "\n";
         } catch (Throwable $e) {
             echo $step, ': error', "\n";

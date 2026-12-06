@@ -1,7 +1,7 @@
 <?nvs
-// Attack: a job is pushed with extreme limits, and its limit column is changed to values that
-// are not a limit. `maxAttempts()` should return a whole number or throw an error. The program
-// must not crash.
+// Attack: a job is pushed with a `maxAttempts` of 0 or a very large number. Then the
+// `max_attempts` column of its row is changed to values that are not a number of attempts.
+// `maxAttempts()` should return a whole number or throw an error. The program must not crash.
 use Core\Queue;
 use Core\Queue\Id;
 
@@ -71,11 +71,12 @@ echo '5: ', Show::limit($job), "\n";
 $db->execute("update nvs_jobs set max_attempts = '5 ' where id = ?", [$id]);
 echo '6: ', Show::limit($job), "\n";
 
-// 7. The limit in the row is an empty piece of bytes.
+// 7. The limit in the row is an empty byte string.
 $db->execute("update nvs_jobs set max_attempts = x'' where id = ?", [$id]);
 echo '7: ', Show::limit($job), "\n";
 
-// 8. The job is moved to the dead-letter table with a different limit there.
+// 8. The job is moved to the dead-letter table (the table of jobs that will not run again).
+// The limit in the dead-letter row is different.
 $db->execute('update nvs_jobs set max_attempts = 3 where id = ?', [$id]);
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,

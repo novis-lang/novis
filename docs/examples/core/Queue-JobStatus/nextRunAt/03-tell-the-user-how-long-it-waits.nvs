@@ -27,7 +27,8 @@ $db->execute($dead, []);
 
 class ExportPage
 {
-    // Returns the text the user sees. A real page passes `Core\Time::now()` as `$now`.
+    // This function returns the text the user sees.
+    // A real page passes `Core\Time::now()` as `$now`.
     public static function message(Id $export, Instant $now): string
     {
         var $next = Queue::status($export)->nextRunAt();

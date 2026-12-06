@@ -1,5 +1,6 @@
 <?nvs
 // Shows how to count the attempts a job has left.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -25,8 +26,8 @@ $db->execute($dead, []);
 
 var $job = Queue::push('jobs/sync-stock.nvs', { queue: 'sync', maxAttempts: 4 });
 
-// On a real server, a worker runs the job and it fails two times. No worker
-// runs here, so SQL changes the row.
+// The job fails two times. No worker runs in this example, so an SQL `update` writes
+// the row the way a worker does.
 $db->execute('update nvs_jobs set attempts = 2 where id = 1', []);
 
 // This prints `used 2 of 4, 2 left`.

@@ -25,7 +25,7 @@ $db->execute($dead, []);
 
 class FailureNote
 {
-    // Returns one line: the class of the error and the first line of its message.
+    // This function returns one line: the class of the error and the first line of its message.
     public static function of(Core\Queue\Id $id): tainted string
     {
         var $error = Queue::status($id)->lastError();
@@ -40,7 +40,8 @@ class FailureNote
 
 var $id = Queue::push('jobs/send-report.nvs', { queue: 'mail' });
 
-// The mail server sent a reply of three lines. No worker runs here, so SQL saves the error.
+// The mail server sent a reply of three lines. No worker runs here, so an SQL `update` writes
+// the error.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"550 5.1.1 the mailbox does not exist\n550 5.1.1 check the address\n550 5.1.1 see the help page"}]
 JSON;

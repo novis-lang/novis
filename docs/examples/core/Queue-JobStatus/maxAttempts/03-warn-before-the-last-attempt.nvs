@@ -1,5 +1,6 @@
 <?nvs
 // Shows a check that warns when the next attempt of a job is its last one.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 use Core\Queue\Id;
 
@@ -26,7 +27,8 @@ $db->execute($dead, []);
 
 class Check
 {
-    // Returns a warning when the job waits and has one attempt left. Otherwise it returns `ok`.
+    // This function returns a warning when the job waits and has one attempt left.
+    // Otherwise it returns `ok`.
     public static function lastTry(Id $job): string
     {
         var $status = Queue::status($job);
@@ -41,8 +43,8 @@ class Check
 var $invoice = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maxAttempts: 3 });
 var $receipt = Queue::push('jobs/send-receipt.nvs', { queue: 'mail', maxAttempts: 3 });
 
-// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
-// The invoice failed two times. The receipt failed one time.
+// The invoice failed two times. The receipt failed one time. No worker runs in this
+// example, so SQL changes the rows the way a worker does.
 $db->execute('update nvs_jobs set attempts = 2 where id = 1', []);
 $db->execute('update nvs_jobs set attempts = 1 where id = 2', []);
 

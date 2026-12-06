@@ -1,5 +1,7 @@
 <?nvs
-// Shows the time a job failed for good, and the result for a job that did not fail.
+// Shows the time a job failed and will not run again, and the result for a job that did not fail.
+// A worker is the part of the server that runs queued jobs.
+// The dead-letter table is the table of jobs that will not run again.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -26,8 +28,8 @@ $db->execute($dead, []);
 var $backup = Queue::push('jobs/backup.nvs', { queue: 'nightly', maxAttempts: 3 });
 var $cleanup = Queue::push('jobs/cleanup.nvs', { queue: 'nightly' });
 
-// On a real server, the backup fails 3 times and the worker moves it to the
-// dead-letter table. No worker runs here, so SQL moves the row.
+// The backup fails 3 times, and a worker moves it to the dead-letter table.
+// No worker runs in this example, so SQL moves the row the way a worker does.
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
     run_at, created_at, failed_at, errors, token)

@@ -25,8 +25,8 @@ $db->execute($dead, []);
 
 var $id = Queue::push('jobs/send-invoice.nvs', { queue: 'mail' });
 
-// On a real server, a worker saves the error when an attempt fails.
-// No worker runs here, so SQL saves it.
+// On a real server, a worker (the part of the server that runs queued jobs) saves the error.
+// No worker runs in this example, so an SQL `update` writes the error.
 var $errors = <<<'JSON'
 [{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"the server replied `451 4.7.1 try again later`.","retryAfter":300000}]
 JSON;

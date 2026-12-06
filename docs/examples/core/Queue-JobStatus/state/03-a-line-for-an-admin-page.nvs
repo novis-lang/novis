@@ -1,5 +1,6 @@
 <?nvs
 // Shows an admin page that prints one line for each job, built from its state.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 use Core\Queue\Id;
 
@@ -26,7 +27,7 @@ $db->execute($dead, []);
 
 class AdminPage
 {
-    // `match` needs one arm for each of the five states.
+    // `match` needs one case for each of the five states.
     public static function line(string $name, Id $job): string
     {
         var $status = Queue::status($job);
@@ -48,8 +49,8 @@ var $stock = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['tab
 var $prices = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['table' => 'prices'] });
 Queue::cancel($prices);
 
-// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
 // The first export is done, the second is running and the third failed once.
+// No worker runs in this example, so SQL changes the rows the way a worker does.
 $db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 1', []);
 $db->execute('update nvs_jobs set state = 1, attempts = 1 where id = 2', []);
 $db->execute('update nvs_jobs set attempts = 1 where id = 3', []);

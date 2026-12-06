@@ -25,7 +25,8 @@ $db->execute($dead, []);
 
 class FailingCheck
 {
-    // Returns a warning when the last failed attempt started more than an hour after `$pushedAt`.
+    // This function returns a warning when the last failed attempt started more than an hour
+    // after `$pushedAt`. Otherwise it returns `ok`.
     public static function run(Core\Queue\Id $id, Core\Time\Instant $pushedAt): string
     {
         var $error = Queue::status($id)->lastError();
@@ -44,7 +45,8 @@ class FailingCheck
 var $pushedAt = Core\Time\Instant::fromIso('2025-12-31T22:00:00Z');
 var $id = Queue::push('jobs/sync-stock.nvs', { queue: 'shop' });
 
-// The first attempt started at 22:00 and failed. This prints `ok`.
+// The first attempt started at 22:00 and failed. An SQL `update` writes the error.
+// This prints `ok`.
 $db->execute('update nvs_jobs set attempts = 1, errors = ?', [<<<'JSON'
 [{"at":1767218400000,"class":"RuntimeError","message":"the supplier did not reply"}]
 JSON]);

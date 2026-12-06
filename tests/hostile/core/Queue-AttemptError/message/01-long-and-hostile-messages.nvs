@@ -1,7 +1,8 @@
 <?nvs
-// Attack: a row edited by hand saves messages the worker never writes. One has a million
-// characters, one has a broken character, one has HTML and zero bytes. `message()` should return
-// the text or `lastError()` should return `null`. The program must not crash.
+// Attack: a row edited by hand has messages that the queue never writes. One has a million
+// characters. One has a character that is not valid. One has HTML and zero bytes.
+// `message()` should return the text, or `lastError()` should return `null`.
+// The program must not crash.
 use Core\Queue;
 
 var $db = Core\Db::connect('jobs');
@@ -27,8 +28,8 @@ var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
 
 class Step
 {
-    // Saves `$errors` on the job and prints the length of the last message, or `null`.
-    // Every error is caught, so the step after it still runs.
+    // This function writes `$errors` into the job's row and prints the length of the last message.
+    // It prints `null` when there is no error. It catches every error, so the next step still runs.
     public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $errors): void
     {
         try {
@@ -45,10 +46,10 @@ class Step
     }
 }
 
-// 1. The message has 1000000 characters. The worker keeps only 1024.
+// 1. The message has 1000000 characters. The queue saves only 1024 of them.
 Step::run($db, $id, '1', '[{"at":0,"class":"E","message":"' . Core\Str::repeat('a', 1000000) . '"}]');
 
-// 2. The message has half of a broken character pair.
+// 2. The message has `\ud800`. This is half of a UTF-16 surrogate pair, and it is not valid alone.
 Step::run($db, $id, '2', '[{"at":0,"class":"E","message":"a\ud800b"}]');
 
 // 3. The message has a script tag, zero bytes and terminal colour codes.
@@ -58,7 +59,8 @@ Step::run($db, $id, '3', '[{"at":0,"class":"E","message":"<script>x</script>\u00
 Step::run($db, $id, '4a', '[{"at":0,"class":"E","message":null}]');
 Step::run($db, $id, '4b', '[{"at":0,"class":"E","message":["a","b"]}]');
 
-// 5. The message is saved again as a bound parameter and read back.
+// 5. The message goes back into the table as a bound parameter. That is a value passed beside
+// the SQL text, in the place of a `?`. Then the program counts the rows that have it.
 try {
     $db->execute('update nvs_jobs set errors = ?', ['[{"at":0,"class":"E","message":"x\' or 1=1 --"}]']);
     tainted string $text = Queue::status($id)->lastError()?->message() ?? '';

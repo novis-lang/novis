@@ -5,7 +5,7 @@ use Core\Mail\SendError;
 
 class MailFailure
 {
-    // Returns what to do with a mail that failed with this kind.
+    // This function returns what to do with a mail that failed with this kind.
     public static function advice(SendError::Kind $kind): string
     {
         return match ($kind) {

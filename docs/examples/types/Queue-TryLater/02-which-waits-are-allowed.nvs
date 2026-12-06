@@ -3,6 +3,7 @@
 use Core\Queue\TryLater;
 use Core\Time\Duration;
 
+// `after` is an option of the `TryLater` constructor. It sets the wait before the next run.
 // Without `after`, `retryAfter` is `null`. The queue then uses its normal wait.
 var $plain = new TryLater('the export server is busy');
 echo 'without after: ', $plain->retryAfter == null ? 'null' : 'a wait', "\n";

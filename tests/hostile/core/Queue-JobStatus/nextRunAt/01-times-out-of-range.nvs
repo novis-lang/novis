@@ -59,7 +59,7 @@ echo '3: ', Show::next($job), "\n";
 $db->execute('update nvs_jobs set run_at = -1 where id = ?', [$id]);
 echo '4: ', Show::next($job), "\n";
 
-// 5. The next run is a date written as text.
+// 5. The `run_at` column of the row is a date written as text.
 $db->execute("update nvs_jobs set run_at = '2030-03-01T09:00:00Z' where id = ?", [$id]);
 echo '5: ', Show::next($job), "\n";
 
@@ -71,7 +71,8 @@ echo '6: ', Show::next($job), "\n";
 $db->execute('update nvs_jobs set state = 1, run_at = 0 where id = ?', [$id]);
 echo '7: ', Show::next($job), "\n";
 
-// 8. The next run is the latest time an `Instant` can have, and the program adds one second.
+// 8. The next run is the latest time an `Instant` can have. The program adds one second
+// to the result of `nextRunAt()`.
 $db->execute('update nvs_jobs set state = 0, run_at = 253402207200000 where id = ?', [$id]);
 try {
     echo '8: ', Queue::status($job)->nextRunAt()?->plus(1s)?->toIso() ?? 'null', "\n";

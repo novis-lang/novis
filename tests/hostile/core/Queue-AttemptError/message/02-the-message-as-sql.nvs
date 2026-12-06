@@ -1,6 +1,7 @@
 <?nvs
 // Attack: a program runs the message of a failed job as an SQL statement. A server wrote part of
-// that message, so the program should not compile.
+// that message, so it is a `tainted string`. Tainted text cannot be SQL text, so the program
+// should not compile.
 // hostile: expect-refusal
 use Core\Queue;
 

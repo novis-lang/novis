@@ -7,7 +7,7 @@ use Core\Test;
 
 class Newsletter
 {
-    // Sends the newsletter to one reader and returns what to do next.
+    // This function sends the newsletter to one reader and returns what to do next.
     public static function sendTo(string $email): string
     {
         try {

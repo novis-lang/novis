@@ -1,5 +1,7 @@
 <?nvs
-// Shows how long ago a job failed for good.
+// Shows how long ago a job failed and stopped running.
+// A worker is the part of the server that runs queued jobs.
+// The dead-letter table is the table of jobs that will not run again.
 use Core\Queue;
 use Core\Time\Instant;
 
@@ -26,8 +28,8 @@ $db->execute($dead, []);
 
 var $job = Queue::push('jobs/import-orders.nvs', { queue: 'imports' });
 
-// On a real server, the worker moves the job to the dead-letter table after its
-// last attempt. No worker runs here, so SQL moves the row.
+// After the last attempt fails, a worker moves the job to the dead-letter table.
+// No worker runs in this example, so SQL moves the row the way a worker does.
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
     run_at, created_at, failed_at, errors, token)
@@ -38,7 +40,8 @@ from nvs_jobs where id = 1
 SQL, []);
 $db->execute('delete from nvs_jobs where id = 1', []);
 
-// A real program uses `Core\Time::now()`. A fixed time keeps the output the same.
+// A real program uses `Core\Time::now()`. This example uses a fixed time, so the output
+// is always the same.
 var $now = Instant::fromIso('2030-03-01T10:30:00Z');
 
 // This prints `the import failed 2h30m ago`.

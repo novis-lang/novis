@@ -1,5 +1,6 @@
 <?nvs
 // Shows the error of a failed attempt, and the result for a job that has not failed.
+// A worker is the part of the server that runs queued jobs.
 use Core\Queue;
 
 // On a real server, `nvs queue migrate` creates the queue tables.
@@ -28,8 +29,8 @@ var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['
 // No attempt has failed yet, so this prints `no error`.
 echo Queue::status($job)->lastError() == null ? 'no error' : 'error', "\n";
 
-// On a real server, a worker runs the job and the job throws an error. The worker
-// saves the error in the row. No worker runs here, so SQL writes the same row.
+// The job throws an error, and a worker saves it in the row of the job. No worker runs in
+// this example, so an SQL `update` writes the row the way a worker does.
 $db->execute(<<<'SQL'
 update nvs_jobs set attempts = 1,
     errors = '[{"at":1898586000000,"class":"IOError","message":"photo 7 was not found"}]'
