@@ -17,13 +17,39 @@ queue silently loses work and a depth nobody reads is the same as no record at a
 An attempt ceiling of zero is refused at the call rather than accepted: it asks for a job dead-lettered
 by the enqueue that created it, and attempts are finite, not optional.
 
+**An error can carry a retry hint, and the queue reads it.** The hint belongs to the error, not to
+mail: any thrown object with a `retryAfter` gives one, as `Core\Mail\SendError` does
+(`rule:core-classes/mail-send-error`), and a job's own failure throws `Core\Queue\TryLater` or
+`Core\Queue\GiveUp`, both `RuntimeError`s and sealed like every `Core` class:
+`throw new Core\Queue\TryLater('the shop API is busy', after: Core\Time\Duration::minutes(10))` and
+`throw new Core\Queue\GiveUp('the account is gone')`. `after` is between one second and one day, and a
+value outside throws a `RuntimeError` where the error is built, because an unbounded wait is the
+unbounded retry under another name. Thrown outside a queued job, both are ordinary errors, and the
+uncaught message says they change the retry only in a queued job. The hint crosses the isolate as
+data, never as the object (`rule:security/isolate-shares-nothing`): the child reads the thrown class
+and its `retryAfter` and sends `After(ms)` or `GiveUp`, and a `SendError` of kind `Rejected` or
+`Unknown` crosses as `GiveUp`.
+
+- **After a hint of `retryAfter`**, with attempt `n` (1 for the first failure), `base = max(retryAfter,
+  backoff)` and the wait is `min(base × 2^(n-1), max(1 hour, retryAfter))`. The jitter is added on
+  top, up to a quarter of that wait, so the wait is never shorter than `retryAfter`, and it stops
+  growing at one hour unless the hint itself is longer.
+- **After a give-up**, the job moves to the dead-letter table at once, whatever attempts are left.
+- **An error with no hint** keeps the ladder above, with its five-minute cap, unchanged.
+
+Each `errors` entry records the hint beside the class and the message: `retryAfter` in milliseconds,
+or `giveUp: true`, so a reader of a dead job sees why it waited or why it stopped.
+
 **Memory:** a failing job's row grows by one capped entry per failed attempt, at most attempts × (the
-message cap plus the start time and the class), and the dead-letter row carries the same array. Both
+message cap plus the start time, the class and the hint field), and the dead-letter row carries the
+same array. The hint is one fixed-size field per entry, so the entry stays bounded. Both
 are released when the row is deleted or purged, so the cost is O(in-flight work), never O(jobs run).
 
 **Declined:**
 - **A third table of attempts.** It is a second write per failure on the table the claim already
   contends over, a second thing `purge` has to delete, and a join to answer a question whose only
   reader is a person looking at one dead job.
+- **A `nvs.toml` setting for the wait after a hint.** `push`'s `backoff` makes it longer, and a job's
+  own `Core\Queue\TryLater` gives any other wait.
 - **Keeping only the last error.** It makes the common failure, a job that failed differently on each
   attempt, unreadable from the row.

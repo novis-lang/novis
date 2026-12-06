@@ -80,6 +80,8 @@
     "core-classes/ldap-error",
     "core-classes/mail-message",
     "core-classes/mail-transport",
+    "core-classes/mail-send-error",
+    "core-classes/mail-account-limits",
     "core-classes/mail-receive",
     "core-classes/mail-outlook",
     "core-classes/imap",

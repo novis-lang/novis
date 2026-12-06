@@ -1,0 +1,12 @@
+{
+  "title": "Every server or network failure of `Core\\Mail::send` is one `Core\\Mail\\SendError`, an `IOError` whose kind and `retryAfter` say whether a retry can work",
+  "status": "designed",
+  "seeAlso": [
+    "core-classes/mail-transport",
+    "core-classes/mail-account-limits",
+    "core-classes/db-error",
+    "concurrency/attempts-are-finite-and-a-dead-letter-is-kept"
+  ],
+  "guardedBy": [],
+  "goal": "mail-try-later"
+}

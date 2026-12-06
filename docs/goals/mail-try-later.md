@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/mail/smtp.rs, crates/nvs-hir/src/errors.rs, crat
 stages:
   - id: 1
     title: "the rules say what a failed send is and how the queue reads it"
-    status: open
+    status: done
     context: [docs/rules/concurrency/queue-four-members.md, docs/rules/concurrency/a-job-between-attempts-is-pending.md, docs/rules/testing/a-test-reads-its-logs-and-mail.md, docs/rules/core-classes/ldap-error.md, docs/rules/core-api/core-classes-are-sealed.md, docs/rules/enums/an-enum-lives-in-the-class-that-uses-it.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "Core\\Mail::send throws a Core\\Mail\\SendError that says whether to retry"
@@ -261,6 +261,12 @@ The user's calls (2026-12-03), not to be reopened:
 - **Under `nvs test`**, the pause and the counts belong to the test and end with it. Captured mail
   counts nothing, because it opens no connection.
 
+- **Settled in stage 1.** `answerMail` keeps a list, not a table: each call adds one answer, each
+  send takes the oldest one left, and sends capture again once none is left. Mail has no URL to key a
+  table on. A failed `[mail] oauth_token_url` fetch is a `SendError` too: `Rejected` for a 4xx from
+  the token server, `TryLater` for a 5xx, a timeout or no connection. The two new rules are
+  `designed` with this goal as owner; stage 9 sets them `shipped` and fills `guardedBy`.
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -269,28 +275,28 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 ### 1. the rules say what a failed send is and how the queue reads it
 
-- [ ] A new fragment `docs/rules/core-classes/mail-send-error.md:1`: `Core\Mail\SendError`, its
+- [x] A new fragment `docs/rules/core-classes/mail-send-error.md:1`: `Core\Mail\SendError`, its
   properties, the kind table from § *Standing decisions*, the error message, what stays a
   `RuntimeError`, and Declined: a retry inside `send`, an opt-in retry option, a `[mail]` setting for
   the wait, and a warning on `send` outside a job, each with its reason above.
-- [ ] `docs/rules/core-classes/mail-transport.md:28`'s rejected-recipient sentence and the `IOError`
+- [x] `docs/rules/core-classes/mail-transport.md:28`'s rejected-recipient sentence and the `IOError`
   sentences cite the new rule.
-- [ ] `docs/rules/concurrency/attempts-are-finite-and-a-dead-letter-is-kept.md:1` gains the hint: the
+- [x] `docs/rules/concurrency/attempts-are-finite-and-a-dead-letter-is-kept.md:1` gains the hint: the
   wait formula, the one-hour stop, the dead-letter at once after a give-up, `Core\Queue\TryLater` and
   `GiveUp` with the one-second-to-one-day bound, and the `errors` entry's new field. Its Memory
   paragraph names the field.
-- [ ] `docs/rules/concurrency/queue-four-members.md:1`: `status` returns `?Core\Queue\JobStatus`, with
+- [x] `docs/rules/concurrency/queue-four-members.md:1`: `status` returns `?Core\Queue\JobStatus`, with
   its methods and `Core\Queue\AttemptError`'s, and what it spends.
-- [ ] `docs/rules/testing/a-test-reads-its-logs-and-mail.md:7`: `Core\Test::answerMail` and `lost`.
-- [ ] A new fragment `docs/rules/core-classes/mail-account-limits.md:1`: the account and its key, the
+- [x] `docs/rules/testing/a-test-reads-its-logs-and-mail.md:7`: `Core\Test::answerMail` and `lost`.
+- [x] A new fragment `docs/rules/core-classes/mail-account-limits.md:1`: the account and its key, the
   `[mail.<name>.limits]` keys, the 60-slice window, the wait or `TryLater`, the connection count and the
   per-process cap, the pause and which replies start it, the slow restart, the log records, the
   counting in `[cache.shared]` or per process, what each spends, and Declined: provider numbers in the
   binary, a token bucket or GCRA for the windows, a pause on a recipient's 4xx, and counting across
   servers through the database.
-- [ ] `docs/rules/core-classes/mail-transport.md:34`'s pool paragraph names the per-process cap and
+- [x] `docs/rules/core-classes/mail-transport.md:34`'s pool paragraph names the per-process cap and
   cites the new rule.
-- [ ] `docs/ground-rules.md` has a line for the new rule and the changed lines match.
+- [x] `docs/ground-rules.md` has a line for the new rule and the changed lines match.
   `bun nv rules --check` is green.
 
 ### 2. Core\Mail::send throws a Core\Mail\SendError that says whether to retry
@@ -441,12 +447,22 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Nothing is built yet. The decisions above are settled. The goal came from a design talk with the user
-on 2026-12-03 about mail servers that reply `451` and providers that penalize bursts.
+Stage 1 is done: the rules are written and no code is built. New, both `designed` with this goal as
+owner: `docs/rules/core-classes/mail-send-error.md` and `mail-account-limits.md`, listed after
+`mail-transport` in `data/rules/core-classes.json`. Changed: `mail-transport` (TLS, token, `SIZE`
+and recipient errors are `SendError`s; the pool paragraph names the per-process cap),
+`attempts-are-finite-and-a-dead-letter-is-kept` (the hint, the wait formula, `TryLater`/`GiveUp`, the
+`errors` field), `queue-four-members` (`JobStatus`, `AttemptError`) and
+`a-test-reads-its-logs-and-mail` (`answerMail` as a list of answers). `bun nv rules --check` is green.
+The sweep's six reds are nightly 47514315830, already fixed on HEAD (see the backlog).
 
 ### Next
 
-Stage 1: the new rule fragment and the four changed ones, then stage 2 in the next session.
+Stage 2: `Core\Mail\SendError` and its `Kind` in `crates/nvs-hir/src/errors.rs` (registered like
+`Core\Db\DbError` at `:183`), its property signatures in `crates/nvs-types/src/error_lib.rs`, and the
+throw sites in `crates/nvs-stdlib/src/mail/smtp.rs`, `pool.rs` and `oauth.rs`, which today build
+`IOError`s. Then the nine `send_error` tests the acceptance check names. Tests expected to go red:
+any mail test that matches an `IOError` message for a rejected recipient, `SIZE` or a TLS failure.
 
 ### Backlog
 

@@ -9,6 +9,16 @@ five are what is waiting, what a worker holds and what the jobs still in the que
 then how deep the dead-letter table is and what the jobs in it attempted before they were buried:
 every attempt is in exactly one of the two sums, because a job's attempts move with its row.
 
+**`status` returns a `?Core\Queue\JobStatus`**, the whole situation of one job, read by one statement
+over both tables. Its members are `state(): Core\Queue::State`, `attempts(): int`, `maxAttempts():
+int`, `nextRunAt(): ?Core\Time\Instant` (set only while `Pending`), `failedAt(): ?Core\Time\Instant`
+(set only while `Dead`) and `lastError(): ?Core\Queue\AttemptError`, the newest `errors` entry
+(`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`). `Core\Queue\AttemptError` has
+`errorClass(): string`, `message(): tainted string`, `startedAt(): Core\Time\Instant` and
+`retryAfter(): ?Core\Time\Duration`. The message is `tainted` because a mail or HTTP server can have
+written part of it. A deleted job and a forged Id still give `null`. What it spends: one object per
+call, plus the last `errors` entry, which is capped.
+
 **A `Queue\Id` is the row number, the queue and a random token.** `push` draws 16 bytes from the
 operating system's secure generator for each job and writes them into the row, and the Id carries
 them. `status`, `cancel` and `delete` match the row on all three in one statement, so a changed or

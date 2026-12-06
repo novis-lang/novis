@@ -16,6 +16,13 @@ outside a test (`rule:core-classes/mail-transport`). It is the reason an outboun
 answered from a table in a test (`rule:testing/an-outbound-call-is-answered-from-a-table`): a test
 never reaches a real person. What it spends: the messages of one test, freed with it.
 
+**A test can make a send fail.** `Core\Test::answerMail(string $reply, { lost: bool })` makes the next
+`Core\Mail::send` in the test throw the `Core\Mail\SendError` that `$reply`, such as `451 4.7.1 try
+again later`, gives as if the server sent it after the final `.` (`rule:core-classes/mail-send-error`).
+`lost: true` gives the `Unknown` case instead, a connection lost before any reply. Each call adds one
+answer, and each send takes the oldest one left; once none is left, sends are captured again. A
+failed send is not kept in `sentMail`. What it spends: the answers of one test, freed with it.
+
 A test that reads mail opens an `[imap.<name>] directory` block, a folder of `.eml` files, because an
 `[imap.<name>]` server block is opened under `nvs test` like any other network door
 (`rule:core-classes/imap`).
