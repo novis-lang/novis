@@ -329,11 +329,50 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### State
 
-Nothing is built yet. The decisions above are settled: the user chose the front and child design on
-2026-12-06, and the triggers are the writing session's calls.
+Stage 1 is done: `docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md` (status
+`designed`, owner this goal), with the memory, stdout and binary-copy rules citing it. Nothing in
+`crates/` is built for this goal yet.
+
+The nightly sweep's `asan` red is fixed (`b157d6e824`): the foreign-stamp test in
+`crates/nvs-runtime/src/object.rs` frees its object after the guard's panic. Its `lsan.supp` entry
+is gone. The CI job now sets `ASAN_SYMBOLIZER_PATH`, because an entry matches by function name and
+CI's report had none. Before, cargo stopped at the runtime binary, so CI never ran the stdlib's asan
+tests. Watch the next push's `asan` for a stdlib report. The nightly Miri reds in `json.rs` and
+`malloc_trim` were already fixed by `192f0c62ee`.
 
 ### Next
 
-Stage 1: the new rule fragment and the four changed files, then stage 2 in the next session.
+First the CI reds below (push run 47674895452 on `3d20d77296`), then stage 2:
+`crates/nvs-cli/src/lsp.rs:31`'s hidden flags, `crates/nvs-lsp/src/front/wire.rs` and
+`front/mirror.rs`, `crates/nvs-lsp/src/front.rs`, the generation in
+`crates/nvs-lsp/src/progress.rs:69` and `crates/nvs-lsp/src/server.rs:374`, and
+`crates/nvs-cli/tests/lsp_front.rs`. No test is expected to go red in stage 2: `nvs lsp` keeps its
+behaviour, and the child is the whole server.
 
 ### Backlog
+
+CI reds on HEAD (push run 47674895452). Each also failed the nightly run, so they are not this
+goal's work:
+
+- **Heap growth, Linux, aarch64 and macOS:** `crates/nvs-cli/tests/zero_growth.rs:371` and `:278`
+  (every reload, request, failing-request, cancelled and scheduled-job kind) and
+  `cold_memory.rs:1061` and `:1101`, and on macOS `crates/nvs-lsp/tests/lsp_zero_growth.rs:149`
+  (`a_disk_change_grows_nothing`). The deltas pair up: +1203 in one kind and -1203 in the next,
+  +1179/-1179, ±5. So one allocation of about 1.2 KB is in the heap at one rest and not at the next,
+  and it lands in a different kind each run. `cold_memory` reads +336 on Windows and aarch64. The
+  ignore-case session found `every_request_kind_grows_nothing` green alone in WSL. Run it with the
+  verify runner's environment (`NVS_FOOTPRINT_LOG`), and read the playbook's timed-event bullets
+  before bisecting. Candidates: the every-minute job clock, the pool idle close
+  (`nvs_runtime::pool::close_idle`), and the glibc trim in `alloc::return_freed_memory`.
+- **`crates/nvs-codegen/tests/revocable.rs:317`, aarch64 and macOS only:**
+  `a_cycle_of_a_map_and_its_member_is_reclaimed_cleanly` holds 550,916 bytes against its 524,288
+  ceiling. Find which commit raised it (the contains-index value index is a candidate) and fix the
+  growth. Do not raise the ceiling.
+- **Miri `nvs-stdlib 16/18`:** `mail::pool::tests::a_connection_the_server_closed_is_replaced_once`
+  panics at `crates/nvs-stdlib/src/mail/pool.rs:231` after 70 s under Miri. It is the second `send`
+  over a new connection. `112fd194dd` (account limits) is the last change to the file.
+- **`proofs / windows-x86_64 (part 1/2)`, nightly only:**
+  `tests/hostile/config/limits-fatal_reserve_time/01-...nvs` used 140 ms against 15 ms, 125 ms
+  over, with 115.6 ms explained. This is the first red for this case. Look at whether `used` counts
+  the `onLimit` handler's reserve time before `explainedMs` in `tools/nv/proofs/run.ts:414` is
+  touched.

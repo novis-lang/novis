@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **An LSan suppression matches by function name, so a leak CI reports with offsets only is not
+  suppressed, and a local `nv deep --only asan` that symbolizes is green.** In
+  `lsp-analysis-child`'s stage 1, CI's `asan` was red on 56 bytes at three runs while `deep` was
+  green, because `tools/asan/lsan.supp` named the leaking test. Running the test binary under
+  `/var/tmp/nvs-target-wsl-asan/x86_64-unknown-linux-gnu/debug/build/nvs-runtime/*/out/` in WSL
+  with no `LSAN_OPTIONS` reproduced it at once. Fix the leak and drop the entry. See
+  `tools/asan/lsan.supp`.
 - **`nv close` does not run `nv names --check`, so a new method's name is first judged by
   `nv ci --check`.** In `mail-try-later`'s stage 10, close was green and `ci --check` named
   `JobStatus::maxAttempts`: `max` is allowed only as a whole method name. The rename then moved
