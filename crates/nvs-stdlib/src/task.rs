@@ -280,7 +280,8 @@ const AFTER_RESPONSE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "fn",
             desc: "The function to run. It takes no arguments, and its return value is ignored. An \
-                   error it throws is written to the log, and no `catch` in the request sees it.",
+                   error it throws is written to the log, and no `catch` in the request sees it. \
+                   On a server, all that it prints with `echo` goes to the log as one record.",
             shape: &[],
         },
         ParamDoc {

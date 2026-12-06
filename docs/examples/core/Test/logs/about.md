@@ -1,12 +1,13 @@
 `Core\Test::logs()` returns every log record written since the current test started.
 
 The list contains the records written by the test itself, by each `Core\Test::request` it sends and
-by each `Core\Test::run` it starts. They are in the order they were written. Each record is a
-`Core\Test\LogRecord` with three methods: `level()`, `message()` and `fields()`. Use it to check
-that your code logs the right thing, such as a warning when a login fails.
+by each `Core\Test::run` it starts. A `Core\Task::runAfterResponse` function of a request that
+prints output also writes one record, with all of its output. The records are in the order they were
+written. Each record is a `Core\Test\LogRecord` with three methods: `level()`, `message()` and
+`fields()`. Use it to check that your code logs the right thing, such as a warning when a login
+fails.
 
-Each test starts with an empty list, so a record from one test is never in the list of the next
-test. Outside `nvs test`, the list is always empty.
+Each test starts with an empty list. Outside `nvs test`, the list is always empty.
 
 **Good to know:** the setting `[log] level` is the lowest level that is written. The default is
 `info`. A `debug` record is below it, so it is not written anywhere and is not in the list. Each

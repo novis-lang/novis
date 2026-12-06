@@ -3117,7 +3117,7 @@
     "Core\\Task::map": "6c9bc737c83959b3"
   },
   "docs/examples/core/Task/runAfterResponse/about.md": {
-    "Core\\Task::runAfterResponse": "17f3533a43221510"
+    "Core\\Task::runAfterResponse": "ade77c923a835524"
   },
   "docs/examples/core/Task-Channel/close/about.md": {
     "Core\\Task\\Channel::close": "82184fbc5ea00bb7"
@@ -3183,7 +3183,7 @@
     "Core\\Test::expectFailure": "9d7b16ebe2e8355b"
   },
   "docs/examples/core/Test/logs/about.md": {
-    "Core\\Test::logs": "e27c9c3094f95ff2"
+    "Core\\Test::logs": "3d397e2d62a75721"
   },
   "docs/examples/core/Test/partial/about.md": {
     "Core\\Test::partial": "9b5f9f7548bafcab"
@@ -3276,22 +3276,22 @@
     "Core\\Test\\SentMail::attachments": "007e79d403772e76"
   },
   "docs/examples/core/Test-SentMail/bcc/about.md": {
-    "Core\\Test\\SentMail::bcc": "a6f5000d512a55c1"
+    "Core\\Test\\SentMail::bcc": "89a73e20bf508259"
   },
   "docs/examples/core/Test-SentMail/bounceTag/about.md": {
     "Core\\Test\\SentMail::bounceTag": "29f40add512b15e8"
   },
   "docs/examples/core/Test-SentMail/cc/about.md": {
-    "Core\\Test\\SentMail::cc": "7b1ae20910e71c68"
+    "Core\\Test\\SentMail::cc": "d1e23c77f9c4295f"
   },
   "docs/examples/core/Test-SentMail/endpoint/about.md": {
-    "Core\\Test\\SentMail::endpoint": "4760c036a08d9558"
+    "Core\\Test\\SentMail::endpoint": "30fa744841b911fc"
   },
   "docs/examples/core/Test-SentMail/fromName/about.md": {
     "Core\\Test\\SentMail::fromName": "7875c72797d0973e"
   },
   "docs/examples/core/Test-SentMail/html/about.md": {
-    "Core\\Test\\SentMail::html": "648f4865660a9365"
+    "Core\\Test\\SentMail::html": "847c79942690436e"
   },
   "docs/examples/core/Test-SentMail/inReplyTo/about.md": {
     "Core\\Test\\SentMail::inReplyTo": "6cd986a4bf8d90cb"
@@ -3306,16 +3306,16 @@
     "Core\\Test\\SentMail::references": "9e8a1e7617ab7124"
   },
   "docs/examples/core/Test-SentMail/replyTo/about.md": {
-    "Core\\Test\\SentMail::replyTo": "2a38a499dd067c67"
+    "Core\\Test\\SentMail::replyTo": "87dfaeee88be9b00"
   },
   "docs/examples/core/Test-SentMail/subject/about.md": {
-    "Core\\Test\\SentMail::subject": "e6afb838d122328d"
+    "Core\\Test\\SentMail::subject": "ea868240a6e026b5"
   },
   "docs/examples/core/Test-SentMail/text/about.md": {
-    "Core\\Test\\SentMail::text": "8470929872855dd4"
+    "Core\\Test\\SentMail::text": "8cc44b291f76f74b"
   },
   "docs/examples/core/Test-SentMail/to/about.md": {
-    "Core\\Test\\SentMail::to": "6610cc972012443b"
+    "Core\\Test\\SentMail::to": "5d7f795f226da71d"
   },
   "docs/examples/core/Test-SentMail/unsubscribe/about.md": {
     "Core\\Test\\SentMail::unsubscribe": "87bc92eafa8009fb"
@@ -8492,7 +8492,7 @@
     "Core\\Task::map": "8eb69769c1b3fcbe"
   },
   "help:Core\\Task::runAfterResponse": {
-    "Core\\Task::runAfterResponse": "2489b4377db1a1f8"
+    "Core\\Task::runAfterResponse": "46dd2a5d6d2943fd"
   },
   "help:Core\\Task\\Channel::close": {
     "Core\\Task\\Channel::close": "2d216338375e4468"
@@ -8558,7 +8558,7 @@
     "Core\\Test::expectFailure": "40e1397d388c129f"
   },
   "help:Core\\Test::logs": {
-    "Core\\Test::logs": "6512790e81ccb59f"
+    "Core\\Test::logs": "7f1822046b4162d1"
   },
   "help:Core\\Test::partial": {
     "Core\\Test::partial": "6eeeecf246e6cc99"
@@ -8654,22 +8654,22 @@
     "Core\\Test\\SentMail::attachments": "7c0b4fc02812d843"
   },
   "help:Core\\Test\\SentMail::bcc": {
-    "Core\\Test\\SentMail::bcc": "f4a9ea26ae269fb4"
+    "Core\\Test\\SentMail::bcc": "648a49c8ae83d2c5"
   },
   "help:Core\\Test\\SentMail::bounceTag": {
     "Core\\Test\\SentMail::bounceTag": "bcd20115aa1a5eec"
   },
   "help:Core\\Test\\SentMail::cc": {
-    "Core\\Test\\SentMail::cc": "bf0ceab7c9017ede"
+    "Core\\Test\\SentMail::cc": "a8c1aabac0272ef5"
   },
   "help:Core\\Test\\SentMail::endpoint": {
-    "Core\\Test\\SentMail::endpoint": "dee790ec6d839f12"
+    "Core\\Test\\SentMail::endpoint": "1585d96df54c3442"
   },
   "help:Core\\Test\\SentMail::fromName": {
     "Core\\Test\\SentMail::fromName": "b059073e85d8e692"
   },
   "help:Core\\Test\\SentMail::html": {
-    "Core\\Test\\SentMail::html": "e69c8559cf382b99"
+    "Core\\Test\\SentMail::html": "42a83360cd262795"
   },
   "help:Core\\Test\\SentMail::inReplyTo": {
     "Core\\Test\\SentMail::inReplyTo": "3f7a9a56ae5e7507"
@@ -8684,16 +8684,16 @@
     "Core\\Test\\SentMail::references": "bfcf03755e9e96e6"
   },
   "help:Core\\Test\\SentMail::replyTo": {
-    "Core\\Test\\SentMail::replyTo": "a80d8546f4a35ba7"
+    "Core\\Test\\SentMail::replyTo": "dffd3143e12a2d9a"
   },
   "help:Core\\Test\\SentMail::subject": {
-    "Core\\Test\\SentMail::subject": "1ba001fb7a4d52cf"
+    "Core\\Test\\SentMail::subject": "10442e8fdd14b8c5"
   },
   "help:Core\\Test\\SentMail::text": {
-    "Core\\Test\\SentMail::text": "33649a6f371b4411"
+    "Core\\Test\\SentMail::text": "b42f68080dbd4db2"
   },
   "help:Core\\Test\\SentMail::to": {
-    "Core\\Test\\SentMail::to": "9e851a9c8beb3776"
+    "Core\\Test\\SentMail::to": "a0ceceff887e4875"
   },
   "help:Core\\Test\\SentMail::unsubscribe": {
     "Core\\Test\\SentMail::unsubscribe": "dad4060de664864c"

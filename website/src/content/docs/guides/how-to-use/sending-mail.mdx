@@ -160,7 +160,8 @@ Your route for that URL removes the reader from the list. Any other URL scheme t
 
 `send` waits for the mail server. To send the response to the visitor first, send the mail with
 `Core\Task::runAfterResponse`. The function runs after the browser has the page. It cannot add to
-the page, so it writes what it did to the log with `Core\Log::write`:
+the page, so it writes what it did to the log with `Core\Log::write`. An `echo` in this function
+also goes to the same log, as one record when the function ends:
 
 <Snippet src="guides/how-to-use/sending-mail/after-response.nvs" />
 

@@ -68,7 +68,8 @@ A test gets the response that a real server sends:
 
 Your program can start work that runs after the response is sent, with `Core\Task::runAfterResponse`.
 `Core\Test::request` returns only when that work has ended. So the test can check what the work
-wrote. If that work fails, the test fails.
+wrote. If that work fails, the test fails. An `echo` in that work goes to the log, so `body()` does
+not contain it. Read it with [`Core\Test::logs`](/reference/core/test/logs/).
 
 Read the examples in [Reference: Core\Test::request](/reference/core/test/request/).
 

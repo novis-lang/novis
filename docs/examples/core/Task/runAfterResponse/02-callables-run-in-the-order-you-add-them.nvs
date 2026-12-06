@@ -3,8 +3,8 @@
 
 array<string> $pages = ['/', '/shop', '/contact'];
 
-// Each anonymous function fills the cache for one page.
-// They print in the same order as the array: "/" first, "/contact" last.
+// Each anonymous function fills the cache for one page, in the order of the array.
+// On a server, each function's output is one record in the log.
 foreach ($pages as string $page) {
     Core\Task::runAfterResponse(fn(): void => {
         echo 'Cache filled for ', $page, "\n";

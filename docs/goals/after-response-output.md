@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-runtime/src/ctx/output.rs, crates/nvs-runtime/src/floor.rs, crates/nvs-host/tests/deferred.rs, crates/nvs-server/src/schedule.rs]
   - id: 3
     title: the examples, the feature proofs and the website
-    status: open
+    status: done
     context: [docs/agent/prose.md, docs/examples/core/Task/runAfterResponse/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -133,18 +133,18 @@ The session's calls, each with its fallback:
 
 ### 3. the examples, the feature proofs and the website
 
-- [ ] `docs/examples/core/Task/runAfterResponse/01-send-a-receipt-after-the-response.nvs:10`,
+- [x] `docs/examples/core/Task/runAfterResponse/01-send-a-receipt-after-the-response.nvs:10`,
   `02-callables-run-in-the-order-you-add-them.nvs:10` and `03-send-the-audit-log-with-a-time-limit.nvs:13`:
   each comment above the deferred `echo` says that on a server the line goes to the log, under
   AGENTS.md § *Text an end user reads*.
-- [ ] `docs/examples/core/Task/runAfterResponse/about.md` says where after-response output goes on
+- [x] `docs/examples/core/Task/runAfterResponse/about.md` says where after-response output goes on
   each host, in one or two plain sentences.
-- [ ] The background section of `website/src/content/docs/guides/how-to-use/sending-mail.mdx:159` is
+- [x] The background section of `website/src/content/docs/guides/how-to-use/sending-mail.mdx:159` is
   reread. Its example writes with `Core\Log::write`, and that stays right. Its text may add that an
   `echo` there reaches the log too.
-- [ ] A `website/src/data/changes.json` entry, changed `Core\Task::runAfterResponse`, and
+- [x] A `website/src/data/changes.json` entry, changed `Core\Task::runAfterResponse`, and
   `bun nv site --check stale changes review` green.
-- [ ] `bun nv proofs --owed --goal after-response-output` names nothing.
+- [x] `bun nv proofs --owed --goal after-response-output` names nothing.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -155,31 +155,27 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1 and 2 are done. `nvs_runtime::deferred::run_deferred_logged` replaces the sink with a plain
-buffer, lifts `[limits] max_output`, and after each registration writes one `info` record with
-`msg` "after-response output", `origin` and `output`, stamped with the request's ids through
-`Ctx::stamp_envelope` and written with `Ctx::write_log_record` (not the floor's coalescing window).
-The detached path and the awaited path (`Core\Test::request`) call it; `run_here` calls it for an
-isolate answering a request and otherwise appends to `completion.output` with the new
-`Written::append`. `logged_drains()` is the count the no-defer test reads. `nvs run`'s drain is
-unchanged.
+Stages 1 to 3 are done. `nvs_runtime::deferred::run_deferred_logged` logs each registration's
+output as one `info` record (`origin`, `output`) on the request's ids, for a detached request and
+for `Core\Test::request`; `run_here` appends to `completion.output` for an isolate answering no
+request. `nvs run`'s drain is unchanged. Tests: `cargo test --test deferred` (16, green).
 
-Stage 2 changed one standing decision: a waiting request logs too, so its response stays the one a
-server sends. Both rule fragments say so. Tests: four new cases in `crates/nvs-host/tests/deferred.rs`
-and the new `crates/nvs-cli/tests/deferred.rs` (`nvs run` pin). `cargo test --test deferred` runs
-all 16, green. `an-after-response-tree-outlives-its-connection.nvst` still prints `body=answered`
-under `bun nv try`; no test is expected to go red.
+Stage 3 found that `Core\Test::logs` did not see the record: `log_output` now keeps it in the
+test's records, as `Core\Log::write` does. The new
+`tests/conformance/core/after-response-output-is-one-log-record-per-registration.nvst` pins it
+under `nvs test`, green by name. The `changes.json` entry names `Core\Test::logs` too. The card
+edit in `crates/nvs-stdlib/src/test/records.rs` moved the hash of the eight `Core\Test\SentMail`
+readers whose Rust tests share that file: they are `unseen` in `changes.json`, restamped. The
+newcomer review is done and stamped. `site --check stale changes review` and `proofs --gate --goal
+after-response-output` are green. No test is expected to go red.
 
-The acceptance sweep's six nightly reds were the stale run of `9967a08c26` again, each fixed after
-it as stage 1's handoff said.
+The acceptance sweep's six nightly reds were the stale run of `9967a08c26` (2026-12-05) again.
 
 ### Next
 
-Stage 3, in one session: the three examples under `docs/examples/core/Task/runAfterResponse/`
-(`01-…:10`, `02-…:10`, `03-…:13`) each say in one plain line that on a server the line goes to the
-log; `about.md` there says where the output goes on each host (stdout under `nvs run`, one log
-record per piece of work on a server, `Core\Test::request` included); the background section of
-`website/src/content/docs/guides/how-to-use/sending-mail.mdx:159`; a `changes.json` entry; then
-`bun nv site --check stale changes review` and `bun nv proofs --owed --goal after-response-output`.
+Stage 4, a close (the full gate runs at a later goal): `cargo build`, `cargo clippy --all-targets
+-- -D warnings`, `cargo test --test deferred`, `nvs test` on the new `.nvst` by name, then
+`bun nv close --goal after-response-output`, and every red it names fixed. Before `DONE`, move any
+decision only this file's prose holds into a rule or a module doc.
 
 ### Backlog

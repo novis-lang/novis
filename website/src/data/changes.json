@@ -1,6 +1,15 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Task::runAfterResponse",
+        "Core\\Test::logs"
+      ],
+      "text": "On a server and in `Core\\Test::request`, `echo` in `Core\\Task::runAfterResponse` work goes to the log as one `info` record per callable. A test reads these records with `Core\\Test::logs`. Under `nvs run`, the output still prints to stdout after the script ends."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [
@@ -794,6 +803,38 @@
     "Core\\Test\\Response::jsonAs": {
       "hash": "1368e82a28d1d148",
       "why": "The tests now free each value they make, so LeakSanitizer finds no leak. What they check is the same."
+    },
+    "Core\\Test\\SentMail::bcc": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::cc": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::endpoint": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::html": {
+      "hash": "d4be04d0bf53522a",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::replyTo": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::subject": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::text": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
+    },
+    "Core\\Test\\SentMail::to": {
+      "hash": "2ba59d9d8fef0e32",
+      "why": "only the Core\\Test::logs reference card changed in the file that holds these tests"
     },
     "Core\\WebPush::applicationServerKey": {
       "hash": "0fa129bf5fdc3f30",

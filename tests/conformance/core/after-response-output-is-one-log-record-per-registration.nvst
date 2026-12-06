@@ -1,0 +1,49 @@
+--TEST--
+the output of after-response work is one `info` log record per registration, the response body does not contain it, and a registration that writes nothing writes no record — `rule:tooling/echo-always-has-a-sink`, `rule:concurrency/deferred-work-cannot-write-the-response`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Task::runAfterResponse, Core\Test::logs
+// The request at the bottom of this file adds three functions to run after
+// the response. Two print text and one prints nothing.
+use Core\Test;
+
+final class AfterResponseOutputTest {
+    #[Test]
+    public function eachFunctionThatPrintsWritesOneRecord(): void {
+        var $response = Core\Test::request(Core\Http\Method::Get, "/orders/7");
+        Test::assertSame($response->status(), 200);
+        // The body has only what the request printed before it ended.
+        Test::assertSame($response->body(), "answered");
+
+        array<Core\Test\LogRecord> $logs = Core\Test::logs();
+        Test::assertCount($logs, 2);
+        Test::assertSame($logs[0]->level(), "info");
+        Test::assertSame($logs[0]->message(), "after-response output");
+        Test::assertSame($logs[0]->fields()["output"], "receipt for /orders/7\n");
+        // One function printed two lines, so its record has both.
+        Test::assertSame($logs[1]->fields()["output"], "audit 1\naudit 2\n");
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    var $path = Core\Request::path();
+    Core\Task::runAfterResponse(fn (): void => {
+        echo "receipt for ", $path, "\n";
+    });
+    // This function prints nothing, so it writes no record.
+    Core\Task::runAfterResponse(fn (): void => {
+        uint $unused = 1;
+    });
+    Core\Task::runAfterResponse(fn (): void => {
+        echo "audit 1\n";
+        echo "audit 2\n";
+    });
+    echo "answered";
+}
+--EXPECTF--
+  AfterResponseOutputTest
+    ✓ eachFunctionThatPrintsWritesOneRecord %f ms
+
+  0 failed, 1 passed, 0 skipped, 0 flaky in %d ms

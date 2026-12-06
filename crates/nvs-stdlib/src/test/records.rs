@@ -216,6 +216,8 @@ pub(crate) const LOGS_DOC: MethodDoc = MethodDoc {
             the `[log] target`, the same as outside a test.",
     params: &[],
     ret: "One `Core\\Test\\LogRecord` for each call to `Core\\Log::write`, in the order written. A \
+          `Core\\Task::runAfterResponse` function that prints output also writes one record, \
+          with all of its output. A \
           record below `[log] level` is not written anywhere, so it is not in the list either. \
           The list is empty \
           when nothing was written.",

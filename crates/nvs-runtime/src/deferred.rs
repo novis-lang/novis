@@ -306,6 +306,18 @@ fn log_output(ctx: &mut Ctx) {
         .fields
         .push(("output".to_owned(), crate::floor::text(&text)));
     ctx.stamp_envelope(&mut record.envelope);
+    // Under `nvs test`, the record is kept for `Core\Test::logs` too, as
+    // `Core\Log::write` keeps its own, so a test reads what a request's work
+    // printed (`rule:testing/a-test-reads-its-logs-and-mail`).
+    if ctx.log_writes(Level::Info)
+        && let Some(records) = ctx.test_records()
+    {
+        records.log(crate::test_records::KeptLog {
+            level: Level::Info.name(),
+            message: OUTPUT_MESSAGE.to_owned(),
+            fields: nvs_render::json::fields_text(&record.envelope.fields),
+        });
+    }
     let _ = ctx.write_log_record(&record);
 }
 
