@@ -360,8 +360,6 @@ Stage 4's first three items are done (`c031c9608f`, `047895d419`); its scan meas
   with it open. The check `lsp-replace-cost`, the summary and the rule say "checks".
 - `bun nv lsp-start` prints `front ...; analysis ...` for memory and CPU. The replacement line ends
   `It is generation <n>. Its process id is <pid>.`
-- `docs/goals/README.md` holds a `looper render` of the new summary that the guard would not let this
-  session stage (it named another session's claim). Stage it with the next goal-file commit.
 
 Stages 1, 2 and 3 are done. `nvs lsp` is the front (`crates/nvs-lsp/src/front.rs`, with
 `front/wire.rs`, `front/mirror.rs` and, for the child's side, `front/child.rs`), and
