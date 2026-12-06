@@ -146,6 +146,15 @@ The session's calls, each with its fallback:
   constant arrays in `rule:classes/a-constant-value-is-folded-when-the-program-compiles`, and the two rows
   plus a Declined entry for the warning in the cheaper-forms rule.
 
+- **A constant array is per core, read through the context.** An array's count, table and search state
+  are `Cell`s and its index uses the core's seed, so one shared process-wide array is not possible
+  without making arrays immortal, which every array retain would then pay for. Each core builds the
+  version's set when it takes the version: a server core in its per-core table fill, a command-line run
+  as it arms its one context, which is its program's load. Compiled code reads slot `n` through
+  `nvs_array_constant(ctx, n)`: one call and one reference count. Fallback: if the serve hook cannot
+  reach the unit's recipes, arming builds the set on the core's first context of the version, before
+  any user code runs.
+
 **Lanes:** stages 2 and 3 share `crates/nvs-runtime/src/array.rs` and run in order. Stage 4 touches only
 `crates/nvs-ir/src/forms.rs` and its cases, so it may run as a side lane after stage 1.
 
@@ -184,10 +193,27 @@ The session's calls, each with its fallback:
 
 - [ ] The per-worker table of the program's constant arrays, built at program load beside the empty
   singleton at `crates/nvs-runtime/src/array.rs:3259`, with its index for 8 or more entries.
+  - [x] `ConstantArrays` in `crates/nvs-runtime/src/array/constants.rs`: built per core from the
+    recipes, every array of 8 or more entries indexed at every depth, counted against the process.
+  - [x] `Ctx::install_constant_arrays` and `nvs_array_constant(ctx, slot)`, with four unit tests.
+  - [ ] A server core builds the set when it takes a version: `crates/nvs-cli/src/serve.rs:1205` (boot)
+    and `:1951` (`free_replaced_units`, each swap) call `ConstantArrays::on_this_core`.
+  - [ ] A child context running the same code is armed on its own core from
+    `ctx.constant_arrays().recipes()`, wherever `unit_statics` is carried (`crates/nvs-runtime/src/ctx/isolate.rs:733`,
+    `:1274`, `crates/nvs-stdlib/src/socket.rs:859`).
 - [ ] The class constant read at `crates/nvs-ir/src/lower/expr.rs:503` and `crates/nvs-ir/src/lower/call.rs:814`,
   and the all-constant literal at `crates/nvs-ir/src/lower/expr.rs:7489`, read that table instead of
   emitting `ArrayNew`; `crates/nvs-codegen/src/emit.rs:5074` keeps `ArrayNew` for every other literal.
   The doc on `Helper::ClassConstant` at `crates/nvs-ir/src/ir.rs:2923` says what a constant array costs.
+  - [ ] `Program::constant_arrays: Vec<nvs_types::FieldDefault>` in `crates/nvs-ir/src/ir.rs:15`, slot
+    order, filled by the lowering through `value_default` (`crates/nvs-ir/src/lower/mod.rs:419`).
+  - [ ] `InstKind::ConstArray { slot }`, emitted where a constant array was `ArrayNew`.
+  - [ ] Codegen calls `nvs_array_constant(ctx_p, slot)` with a plain two-argument signature, as
+    `nvs_str_eq` has; the unit keeps `Arc<[FieldDefault]>` beside `statics`, on both the JIT path
+    (`crates/nvs-codegen/src/lib.rs:3613`) and the artifact path (`:1817`), and `Unit::install_in`
+    (`:1313`) calls `ctx.install_constant_arrays`.
+  - [ ] Under per-file placement (`compile_pieces_placed`, `:1641`) a slot number must not move an
+    unchanged file's code: number slots the way a static's slot is numbered there.
 - [ ] The conformance case the check `constant-arrays` names, and a bench under `benches/members/` that
   reads a constant array in a loop with `// bench: allocations 0`.
 
@@ -229,16 +255,26 @@ refused index records no breach. The ten `value_index` tests and the `same-answe
 case is in the rule's `guardedBy`. The stage's "`foreach` by reference" is `foreach ($a as inout int $v)`;
 the case also covers an `inout` parameter.
 
-The nightly sweep's six reds ran on 9967a08, the commit the last handoff traced; each is fixed on the head.
+Stage 3's runtime half landed (9677bb9d26). `crates/nvs-runtime/src/array/constants.rs` holds
+`ConstantArrays`: one set per program version per core, keyed by the unit's `Arc<[FieldDefault]>` of
+recipes, in a thread-local table. `on_this_core` returns the core's set or builds it inside
+`budget::Detached`. Every array in it, at every depth, with 8 or more entries gets its index from
+`value_index::indexed_now` (no ceiling asked), so no request ever builds or writes a constant's search
+state. A set whose unit is gone leaves the core's table at the next load, and the last context holding
+it frees it. `Ctx::install_constant_arrays(&Arc<[FieldDefault]>)` arms a context (`ctx/isolate.rs`);
+`nvs_array_constant(ctx, slot) -> *mut ArrayHeader` is the read, and gives an empty array for an unarmed
+context or a slot past the end. Its four tests pass, and the ten `value_index` tests still pass. Nothing
+calls any of it yet.
 
 ### Next
 
-Stage 3: the per-worker table of constant arrays beside the empty singleton
-(`crates/nvs-runtime/src/array.rs:3321`, `EMPTY`), built at program load with its index for 8 or more
-entries. A constant array's header can be built in `Search::Indexed` state directly: add a
-`value_index` entry point that builds unconditionally (`ValueIndex::build` is private). Then the reads
-at `crates/nvs-ir/src/lower/expr.rs:503`, `crates/nvs-ir/src/lower/call.rs:814` and
-`crates/nvs-ir/src/lower/expr.rs:7489`. When stage 3 lands, set the rule's `status` to `shipped` and drop
+Stage 3's IR and codegen half, the checkpoints under the stage's second item, then the serve and child
+checkpoints under the first. Read how `InstKind::StaticGet` and `Program::statics` reach the unit
+(`crates/nvs-codegen/src/lib.rs:1817`, `:3613`, `emit.rs` `emit_static_get`) and mirror it. The recipe
+for a constant array is `value_default`'s `FieldDefault::Array` (`crates/nvs-ir/src/lower/mod.rs:419`);
+a constant it cannot lower (a class reference inside) stays an `ArrayNew`. Then the case
+`tests/conformance/core/a-constant-array-is-built-once-and-a-changed-copy-is-separate.nvst` and the
+bench with `// bench: allocations 0`. When stage 3 lands, set the rule's `status` to `shipped` and drop
 its `goal`. Tests expected to go red: the bench guard of `benches/members/core/Arr/contains.scale.nvs`,
 whose growth stage 5 rewrites.
 
