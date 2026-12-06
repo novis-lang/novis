@@ -6965,21 +6965,12 @@ impl std::hash::Hash for Identity {
 ///
 /// Shared by [`nvs_core_arr_contains`] and [`nvs_core_arr_key_of`], which ask
 /// the same question and read a different half of the answer — the same
-/// pairing [`find_slot`] serves for the predicate members. Linear, and
-/// deliberately so: both members answer about *one* needle, so there is
-/// nothing to amortize an index over.
+/// pairing [`find_slot`] serves for the predicate members. The first search
+/// of an unchanged array scans it, and a second builds the array's value
+/// index, so every later search compares one entry
+/// (`rule:types/a-searched-array-keeps-a-value-index`).
 fn slot_of(subject: &NvsArray, needle: Value) -> Option<usize> {
-    let mut from = 0usize;
-    while let Some(slot) = subject.next_slot(from) {
-        let value = subject
-            .value_at(slot)
-            .expect("next_slot only names live entries");
-        if nvs_runtime::value_identical(value, needle) {
-            return Some(slot);
-        }
-        from = slot + 1;
-    }
-    None
+    subject.find_value(needle)
 }
 
 /// The entry that compares `wanted` against every other, as a fresh reference,

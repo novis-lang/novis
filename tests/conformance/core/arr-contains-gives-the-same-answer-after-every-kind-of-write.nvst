@@ -1,0 +1,130 @@
+--TEST--
+Core\Arr::contains and keyOf give the same answers after every kind of write to an array searched twice
+--FILE--
+<?nvs
+final class Probe {
+    // Prints whether `$v` is in `$a`, and the key of its first entry.
+    public static function show(string $label, array<int> $a, int $v): void {
+        echo $label, ": ", (Core\Arr::contains($a, $v) ? "yes" : "no"), " ",
+             Core\Arr::keyOf($a, $v) ?? "absent", "\n";
+    }
+
+    // Returns the twelve whole numbers from `$from`, one step of `$step` apart.
+    public static function run(int $from, int $step): array<int> {
+        array<int> $a = [];
+        int $i = 0;
+        while ($i < 12) {
+            $a[] = $from + $i * $step;
+            $i = $i + 1;
+        }
+        return $a;
+    }
+
+    // Writes the first entry of the caller's array.
+    public static function bump(inout array<int> $a): void {
+        $a[0] = 90;
+    }
+}
+
+// Each array has 12 entries and is searched twice before the write.
+array<int> $set = Probe::run(10, 1);
+Probe::show("set, before", $set, 13);
+Probe::show("set, before", $set, 13);
+$set[3] = 99;
+Probe::show("set, old value", $set, 13);
+Probe::show("set, new value", $set, 99);
+
+array<int> $unset = Probe::run(10, 1);
+Probe::show("unset, before", $unset, 13);
+Probe::show("unset, before", $unset, 13);
+unset($unset[3]);
+Probe::show("unset, removed", $unset, 13);
+Probe::show("unset, next", $unset, 14);
+
+array<int> $append = Probe::run(10, 1);
+Probe::show("append, before", $append, 13);
+Probe::show("append, before", $append, 13);
+$append[] = 50;
+$append[] = 12;
+Probe::show("append, new value", $append, 50);
+Probe::show("append, repeated value", $append, 12);
+Probe::show("append, absent", $append, 51);
+
+array<int> $sorted = Probe::run(21, -1);
+Probe::show("sort, before", $sorted, 10);
+Probe::show("sort, before", $sorted, 10);
+$sorted = Core\Arr::sort($sorted);
+Probe::show("sort, smallest", $sorted, 10);
+Probe::show("sort, largest", $sorted, 21);
+
+array<array<int>> $rows = [];
+foreach (Probe::run(0, 1) as int $n) {
+    $rows[] = [$n];
+}
+echo "nested, before: ", Core\Arr::keyOf($rows, [5]) ?? "absent", "\n";
+echo "nested, before: ", Core\Arr::keyOf($rows, [5]) ?? "absent", "\n";
+$rows[5][0] = 70;
+echo "nested, old row: ", Core\Arr::keyOf($rows, [5]) ?? "absent", "\n";
+echo "nested, new row: ", Core\Arr::keyOf($rows, [70]) ?? "absent", "\n";
+
+array<int> $looped = Probe::run(10, 1);
+Probe::show("foreach, before", $looped, 13);
+Probe::show("foreach, before", $looped, 13);
+foreach ($looped as inout int $v) {
+    $v = $v + 100;
+}
+Probe::show("foreach, old value", $looped, 13);
+Probe::show("foreach, new value", $looped, 113);
+
+array<int> $original = Probe::run(10, 1);
+Probe::show("copy, before", $original, 13);
+Probe::show("copy, before", $original, 13);
+array<int> $copy = $original;
+$copy[3] = 60;
+Probe::show("copy, original keeps", $original, 13);
+Probe::show("copy, original lacks", $original, 60);
+Probe::show("copy, copy lacks", $copy, 13);
+Probe::show("copy, copy has", $copy, 60);
+
+array<int> $passed = Probe::run(10, 1);
+Probe::show("inout, before", $passed, 10);
+Probe::show("inout, before", $passed, 10);
+Probe::bump(inout $passed);
+Probe::show("inout, old value", $passed, 10);
+Probe::show("inout, new value", $passed, 90);
+--EXPECT--
+set, before: yes 3
+set, before: yes 3
+set, old value: no absent
+set, new value: yes 3
+unset, before: yes 3
+unset, before: yes 3
+unset, removed: no absent
+unset, next: yes 4
+append, before: yes 3
+append, before: yes 3
+append, new value: yes 12
+append, repeated value: yes 2
+append, absent: no absent
+sort, before: yes 11
+sort, before: yes 11
+sort, smallest: yes 0
+sort, largest: yes 11
+nested, before: 5
+nested, before: 5
+nested, old row: absent
+nested, new row: 5
+foreach, before: yes 3
+foreach, before: yes 3
+foreach, old value: no absent
+foreach, new value: yes 3
+copy, before: yes 3
+copy, before: yes 3
+copy, original keeps: yes 3
+copy, original lacks: no absent
+copy, copy lacks: no absent
+copy, copy has: yes 3
+inout, before: yes 0
+inout, before: yes 0
+inout, old value: no absent
+inout, new value: yes 0

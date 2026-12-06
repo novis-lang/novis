@@ -259,6 +259,8 @@ use std::ptr::NonNull;
 use crate::string::{KeyRef, NvsStr, StrHeader};
 use crate::value::{Tag, Value};
 
+mod value_index;
+
 /// One key/value pair, owning one reference to each.
 pub(crate) struct Entry {
     pub(crate) key: NvsStr,
@@ -1756,8 +1758,47 @@ pub struct ArrayHeader {
     /// checked at runtime instead of remembered — the direction
     /// [AGENTS.md](/AGENTS.md)'s memory section asks for. Every
     /// mutator below drops the borrow before releasing anything, so no
-    /// release can re-enter one.
+    /// release can re-enter one. [`ArrayHeader::table_mut`] is the one way
+    /// to borrow it for writing.
     table: RefCell<Table>,
+    /// How far the searches of this array have gone since its last write,
+    /// and the value index once a second search built it
+    /// ([`value_index`]). **What it spends:** two words per array.
+    search: Cell<value_index::Search>,
+}
+
+impl ArrayHeader {
+    /// A header with one owner and `table`, never searched.
+    fn with_table(table: Table) -> Self {
+        Self {
+            refcount: Cell::new(1),
+            table: RefCell::new(table),
+            search: Cell::new(value_index::Search::Never),
+        }
+    }
+
+    /// The table, borrowed for writing. This is the one way any writer of
+    /// this module reaches it, and it drops the value index, so no write can
+    /// leave an index that names a value the table no longer holds. An append
+    /// keeps the index through [`ArrayHeader::append`]. **What it spends:**
+    /// one swap of the search state per write.
+    fn table_mut(&self) -> std::cell::RefMut<'_, Table> {
+        drop(self.search.take());
+        self.table.borrow_mut()
+    }
+
+    /// Appends `value` as [`Table::append`] does, and keeps the search state:
+    /// an index takes the new value ([`value_index::appended`]).
+    fn append(&self, value: Value) -> Result<(), Value> {
+        let search = self.search.take();
+        let appended = self.table_mut().append(value);
+        let search = match appended {
+            Ok(()) => value_index::appended(&self.table.borrow(), search),
+            Err(_) => search,
+        };
+        self.search.set(search);
+        appended
+    }
 }
 
 /// Byte offset of the reference count within [`ArrayHeader`].
@@ -1917,10 +1958,7 @@ impl NvsArray {
     /// A fresh empty array with a reference count of one.
     #[must_use]
     pub fn new() -> Self {
-        let boxed = Box::new(ArrayHeader {
-            refcount: Cell::new(1),
-            table: RefCell::new(Table::default()),
-        });
+        let boxed = Box::new(ArrayHeader::with_table(Table::default()));
         let ptr = NonNull::from(Box::leak(boxed));
         Self { ptr }
     }
@@ -1960,14 +1998,11 @@ impl NvsArray {
         } else {
             0
         };
-        let boxed = Box::new(ArrayHeader {
-            refcount: Cell::new(1),
-            table: RefCell::new(Table {
-                next_index: None,
-                written: 0,
-                shape: Shape::Packed(VecDeque::with_capacity(capacity)),
-            }),
-        });
+        let boxed = Box::new(ArrayHeader::with_table(Table {
+            next_index: None,
+            written: 0,
+            shape: Shape::Packed(VecDeque::with_capacity(capacity)),
+        }));
         let ptr = NonNull::from(Box::leak(boxed));
         Self { ptr }
     }
@@ -2014,7 +2049,7 @@ impl NvsArray {
     #[cfg(test)]
     fn degrade(&mut self) {
         self.make_unique();
-        self.header().table.borrow_mut().hashed_mut();
+        self.header().table_mut().hashed_mut();
     }
 
     /// The value stored at `key`, borrowed rather than retained.
@@ -2027,6 +2062,27 @@ impl NvsArray {
     #[must_use]
     pub fn has_key(&self, key: &[u8]) -> bool {
         self.get(key).is_some()
+    }
+
+    /// The first slot holding `needle` by strict identity
+    /// ([`crate::value_identical`]), or `None`: `Core\Arr::contains` and
+    /// `Core\Arr::keyOf`. The first search of an unchanged array scans it, a
+    /// second builds its value index, and every later one compares one entry
+    /// ([`value_index`]).
+    #[must_use]
+    pub fn find_value(&self, needle: Value) -> Option<usize> {
+        let header = self.header();
+        value_index::find(&header.table.borrow(), &header.search, needle)
+    }
+
+    /// Whether a second search built this array's value index, and no write
+    /// but an append has come since.
+    #[cfg(test)]
+    fn is_indexed(&self) -> bool {
+        let search = self.header().search.take();
+        let indexed = matches!(search, value_index::Search::Indexed(_));
+        self.header().search.set(search);
+        indexed
     }
 
     /// Whether the running request can afford one write here — the copy this
@@ -2105,7 +2161,7 @@ impl NvsArray {
             return false;
         }
         self.make_unique();
-        let displaced = self.header().table.borrow_mut().set(key, value);
+        let displaced = self.header().table_mut().set(key, value);
         let was_there = displaced.is_some();
         if let Some(old) = displaced {
             #[expect(
@@ -2131,8 +2187,7 @@ impl NvsArray {
         self.make_unique();
         let old = self
             .header()
-            .table
-            .borrow_mut()
+            .table_mut()
             .overwrite(KeyRef::bare(key), value)?;
         #[expect(
             unsafe_code,
@@ -2171,7 +2226,7 @@ impl NvsArray {
             return;
         }
         self.make_unique();
-        let displaced = self.header().table.borrow_mut().set_index(index, value);
+        let displaced = self.header().table_mut().set_index(index, value);
         if let Some(old) = displaced {
             #[expect(
                 unsafe_code,
@@ -2210,8 +2265,8 @@ impl NvsArray {
     pub fn set_lent(&mut self, key: Lent, value: Value) {
         debug_assert_eq!(self.refcount(), 1, "a lent entry's array is shared");
         let displaced = match key {
-            Lent::Key(key) => self.header().table.borrow_mut().set(key, value),
-            Lent::Index(index) => self.header().table.borrow_mut().set_index(index, value),
+            Lent::Key(key) => self.header().table_mut().set(key, value),
+            Lent::Index(index) => self.header().table_mut().set_index(index, value),
         };
         debug_assert!(displaced.is_some(), "a lent entry's key is absent");
     }
@@ -2237,7 +2292,7 @@ impl NvsArray {
             return Err(value);
         }
         self.make_unique();
-        self.header().table.borrow_mut().append(value)
+        self.header().append(value)
     }
 
     /// Appends `value` under the next integer key, for an array **this call is
@@ -2360,7 +2415,7 @@ impl NvsArray {
     /// The write [`Self::check_write_through`] has already approved.
     fn write_checked_path(&mut self, inner: &[PathKey<'_>], last: PathKey<'_>, value: Value) {
         self.make_unique();
-        let mut table = self.header().table.borrow_mut();
+        let mut table = self.header().table_mut();
         let stored = match inner.split_first() {
             None => table.store(last, value),
             Some((step, rest)) => {
@@ -2469,7 +2524,7 @@ impl NvsArray {
         suffix: &NvsStr,
     ) {
         self.make_unique();
-        let mut table = self.header().table.borrow_mut();
+        let mut table = self.header().table_mut();
         let step = inner.first().copied().unwrap_or(last);
         let Some(slot) = table.row_slot(step) else {
             return;
@@ -2533,7 +2588,7 @@ impl NvsArray {
     #[must_use]
     pub fn try_reserve(&mut self, additional: usize) -> bool {
         self.make_unique();
-        self.header().table.borrow_mut().try_reserve(additional)
+        self.header().table_mut().try_reserve(additional)
     }
 
     /// [`NvsArray::try_reserve`] asked of the running request's budget first,
@@ -2582,7 +2637,7 @@ impl NvsArray {
             return false;
         }
         self.make_unique();
-        let mut table = self.header().table.borrow_mut();
+        let mut table = self.header().table_mut();
         if let Shape::Packed(values) = &mut table.shape {
             let _reserved = values.try_reserve(additional);
         }
@@ -2596,7 +2651,7 @@ impl NvsArray {
             return;
         }
         self.make_unique();
-        let removed = self.header().table.borrow_mut().remove(KeyRef::bare(key));
+        let removed = self.header().table_mut().remove(KeyRef::bare(key));
         if let Some(value) = removed {
             #[expect(
                 unsafe_code,
@@ -2619,7 +2674,7 @@ impl NvsArray {
             return false;
         }
         self.make_unique();
-        let mut table = self.header().table.borrow_mut();
+        let mut table = self.header().table_mut();
         table.note_key(to.as_bytes());
         table.hashed_mut().rename(KeyRef::bare(from), to)
     }
@@ -2693,8 +2748,7 @@ impl NvsArray {
         };
         self.make_unique();
         self.header()
-            .table
-            .borrow_mut()
+            .table_mut()
             .note_index(counter.saturating_sub(1));
     }
 
@@ -2716,10 +2770,7 @@ impl NvsArray {
     /// three times the entries left. A renumbered map rebuilds its list.
     pub fn keep_window(&mut self, start: usize, end: usize, renumber: bool) {
         self.make_unique();
-        self.header()
-            .table
-            .borrow_mut()
-            .keep_window(start, end, renumber);
+        self.header().table_mut().keep_window(start, end, renumber);
     }
 
     /// Releases the first `count` entries: [`Self::keep_window`] from
@@ -2747,7 +2798,7 @@ impl NvsArray {
         if !self.reserve_list_within_budget(values.len()) {
             return Err(values);
         }
-        self.header().table.borrow_mut().prepend(values);
+        self.header().table_mut().prepend(values);
         Ok(())
     }
 
@@ -2771,10 +2822,7 @@ impl NvsArray {
             return Err(values);
         }
         self.make_unique();
-        self.header()
-            .table
-            .borrow_mut()
-            .replace_window(start, end, values);
+        self.header().table_mut().replace_window(start, end, values);
         Ok(())
     }
 
@@ -2786,7 +2834,7 @@ impl NvsArray {
     /// check the plan.
     pub fn permute(&mut self, plan: &[usize], renumber: bool) -> bool {
         self.make_unique();
-        self.header().table.borrow_mut().permute(plan, renumber)
+        self.header().table_mut().permute(plan, renumber)
     }
 
     /// Keeps the entry at position `i` where `mask[i]` is `true`, and
@@ -2795,10 +2843,7 @@ impl NvsArray {
     /// mask's length is not the count. **Cost:** O(n) in the same storage.
     pub fn keep_by_mask(&mut self, mask: &[bool], renumber: bool) -> bool {
         self.make_unique();
-        self.header()
-            .table
-            .borrow_mut()
-            .keep_by_mask(mask, renumber)
+        self.header().table_mut().keep_by_mask(mask, renumber)
     }
 
     /// Puts `values[i]` in place of the value at position `i`, taking over
@@ -2807,7 +2852,7 @@ impl NvsArray {
     /// count. **Cost:** O(n) in the same storage.
     pub fn rewrite_values(&mut self, values: Vec<Value>) -> Result<(), Vec<Value>> {
         self.make_unique();
-        self.header().table.borrow_mut().rewrite_values(values)
+        self.header().table_mut().rewrite_values(values)
     }
 
     /// Gives the entry at position `i` the key `keys[i]`, taking over each
@@ -2819,7 +2864,7 @@ impl NvsArray {
     /// same storage, and a list becomes a map once.
     pub fn rekey(&mut self, keys: Vec<NvsStr>) -> Result<(), Vec<NvsStr>> {
         self.make_unique();
-        self.header().table.borrow_mut().rekey(keys)
+        self.header().table_mut().rekey(keys)
     }
 
     /// One bit for each tag of a value ever written into this array
@@ -2873,7 +2918,7 @@ impl NvsArray {
             return Ok(None);
         }
         let copy = Self::new();
-        *copy.header().table.borrow_mut() = self.header().table.borrow().separate();
+        *copy.header().table_mut() = self.header().table.borrow().separate();
         let mut from = 0;
         while let Some(slot) = copy.next_slot(from) {
             #[expect(
@@ -2885,7 +2930,7 @@ impl NvsArray {
                 .value_at(slot)
                 .expect("next_slot only names live entries");
             if let Some(converted) = convert(value)? {
-                let old = copy.header().table.borrow_mut().replace_at(slot, converted);
+                let old = copy.header().table_mut().replace_at(slot, converted);
                 #[expect(
                     unsafe_code,
                     reason = "the copy owned exactly one reference to the value it \
@@ -2926,7 +2971,7 @@ impl NvsArray {
             return;
         }
         let copy = Self::new();
-        *copy.header().table.borrow_mut() = self.header().table.borrow().separate();
+        *copy.header().table_mut() = self.header().table.borrow().separate();
         let old = std::mem::replace(&mut self.ptr, copy.ptr);
         std::mem::forget(copy);
         #[expect(
@@ -3189,7 +3234,7 @@ pub(crate) unsafe fn dismantle(ptr: *mut ArrayHeader, work: &mut crate::release:
                   allocation; it was produced by `Box::leak` in `NvsArray::new`"
     )]
     let boxed = unsafe { Box::from_raw(ptr) };
-    let values = boxed.table.borrow_mut().take_values();
+    let values = boxed.table_mut().take_values();
     for value in values {
         #[expect(
             unsafe_code,
@@ -4326,7 +4371,7 @@ crate::nvs_helper! {
         // is that array at a count of two is shared with nothing else, and
         // nothing has moved its positions.
         if std::ptr::eq(subject, walked) && handle.refcount() == 2 {
-            let old = handle.header().table.borrow_mut().replace_at(slot, value);
+            let old = handle.header().table_mut().replace_at(slot, value);
             #[expect(
                 unsafe_code,
                 reason = "the table owned exactly one reference to the value this \

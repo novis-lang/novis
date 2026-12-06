@@ -8,7 +8,9 @@
     "classes/a-constant-value-is-folded-when-the-program-compiles"
   ],
   "guardedBy": [
-    "crates/nvs-runtime/src/array.rs"
+    "crates/nvs-runtime/src/array.rs",
+    "crates/nvs-runtime/src/array/value_index.rs",
+    "tests/conformance/core/arr-contains-gives-the-same-answer-after-every-kind-of-write.nvst"
   ],
   "goal": "contains-index"
 }
