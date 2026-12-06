@@ -170,10 +170,46 @@ session's model. None of them builds; the session builds once they all end.
 
 ### State
 
-Nothing is built. Every item under *Why* reproduces on main b4b48cb111.
+Stage 1 is done (`335a0e3867`). The rule's *At run time* paragraph and the docs of `object.rs`,
+`Ty::ClassDesc` and `Value::class_desc` / `as_class_desc` describe the `Tag::Class` encoding. The code
+still writes `Tag::Null`, and stage 2 makes it match. The docs name `Tag::Class` in plain backticks,
+not as intra-doc links, until the variant exists. Turn them into links when it lands.
+
+The session also fixed the push run's Miri reds on d5a5f4ef98 (`192f0c62ee`): two test helpers took a
+pointer into a box before they moved it, and `malloc_trim` ran under Miri. The nightly sweep's six reds
+were on 9967a08c26, 339 commits back. Its `supply chain` red is fixed on main (`cargo deny check
+advisories` is ok, wasmtime 50.0.4), and its three nvs-lsp tests pass on main.
 
 ### Next
 
-Stage 1: the rule paragraph and the module docs, then stage 2's tag list.
+Stage 2, from `crates/nvs-runtime/src/value.rs:51` (`Tag`). The survey of tag readers is done (142
+sites with a `Tag::Null` arm). Most are option parsers, where a class value falls into the arm for a
+wrong type, as any other non-null value does. These need a class row, and they are stage 3's batches:
+
+- **identity and order:** `nvs-runtime/src/identity.rs:225`, `:367` (stage 2); `nvs-stdlib/src/ordering.rs:67`,
+  `sort.rs:218` (refuse, as other unordered values are).
+- **copy and record:** `nvs-runtime/src/graph.rs:339` (copy as a scalar), `record.rs:192`,
+  `array.rs:2341`, `nvs-stdlib/src/signature.rs:945`, `reflect.rs:2535`.
+- **text writes the name:** `nvs-runtime/src/helpers.rs:979`, `:2174`, `:3449`, `callable.rs:672`,
+  `:774`, `object.rs:8010`, `:8086`, `value.rs:1129`, `descriptions.rs:158`;
+  `nvs-stdlib/src/json.rs:1837`, `:6760`, `test.rs:4835`, `ldap/write.rs:557`;
+  `nvs-cli/src/dap/condition.rs:246`.
+- **a store throws naming `as string`:** `nvs-stdlib/src/cache.rs` (writes), `session.rs:2020`,
+  `queue.rs:3580` (args), `nvs-db/src/mysql.rs:3970`, `pg.rs:2085`, `sqlite.rs:387`,
+  `tds/rpc.rs:596`, `nvs-cli/src/extensions.rs:1158`, `:1250`.
+- **assert and helpers:** `nvs-stdlib/src/test.rs:4117`, `nvs-runtime/src/helpers.rs:145` (expects
+  `Tag::Class`), `helpers.rs:3898`, `object.rs:7696`, `nvs-stdlib/src/instance.rs:818`, `:843`.
+
+The survey did not cover tag matches with no `Tag::Null` arm, such as the release sweep and the
+retain and release paths. Stage 2 checks that each treats `Tag::Class` as `Tag::Int`.
+
+Tests expected to go red in stage 2: any test that builds `Value::class_desc` and reads its tag as
+`Tag::Null`, and the fixture runner's slot 0.
 
 ### Backlog
+
+- The push run on d5a5f4ef98 had reds the session did not fix. The ASAN job's nvs-runtime lib tests
+  all pass, then LeakSanitizer reports 56 bytes in one unsymbolized allocation. On Linux,
+  `zero_growth.rs:371` and `:504` and `cold_memory.rs:1061` read the live heap a few bytes to 1.2 KB
+  apart. The nvs-runtime Miri reds in the stream tests are fixed in `192f0c62ee` but not checked
+  locally, so the next CI run judges them.
