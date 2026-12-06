@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/package/note.rs, crates/nvs-cli/src/registry.rs, crates/nvs-cli/src/package/manifest.rs]
   - id: 4
     title: "the rules, the website and the feature proofs"
-    status: open
+    status: done
     context: [docs/rules/core-classes/crypto-interop-tier.md, website/src/data/changes.json]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -280,20 +280,20 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### 4. the rules, the website and the feature proofs
 
-- [ ] `docs/rules/core-classes/crypto-interop-tier.md:60`: the Declined bullet of § *`Core\Crypto` gains
+- [x] `docs/rules/core-classes/crypto-interop-tier.md:60`: the Declined bullet of § *`Core\Crypto` gains
   nothing*. Then `bun nv rules --render`.
-- [ ] `website/src/data/changes.json:1`: three `changed` entries, written to AGENTS.md § *Text an end
+- [x] `website/src/data/changes.json:1`: three `changed` entries, written to AGENTS.md § *Text an end
   user reads*. Outbound TLS and the debug service offer post-quantum key exchange. SFTP offers it.
   `nvs registry key` makes a key with two signatures. Each entry's `features` are the ids
   `bun nv proofs --owed --goal post-quantum-hybrids` names for that work.
-- [ ] Every page and `about.md` that lists the key exchanges or the registry key's kind is reread and
+- [x] Every page and `about.md` that lists the key exchanges or the registry key's kind is reread and
   stamped with `bun nv site --stamp`. An `Explore` subagent lists them first: a search of `website/`
   and `docs/examples/` for `X25519`, `curve25519`, `key exchange` and `registry key`.
-- [ ] `bun nv proofs --owed --goal post-quantum-hybrids` names nothing.
+- [x] `bun nv proofs --owed --goal post-quantum-hybrids` names nothing.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over the entries and
+- [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over the entries and
   pages stage 4 wrote.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
@@ -302,16 +302,18 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### State
 
-Stages 1 to 3 are done and their checks green: `tls_hybrid` (4), `tls_interop` (2, OpenSSL 3.5.5
-in WSL), `ssh_transport` (14), `ssh_interop` (1, OpenSSH 10.2p1 in WSL) and `cargo test --bin nvs
--- package::note` (16, the five `note-hybrid` names among them).
+Stages 1 to 4 are done and their checks green: `tls_hybrid` (4), `tls_interop` (2, OpenSSL 3.5.5
+in WSL), `ssh_transport` (14), `ssh_interop` (1, OpenSSH 10.2p1 in WSL), `cargo test --bin nvs
+-- package::note` (16, the five `note-hybrid` names among them) and `bun nv proofs --gate --goal
+post-quantum-hybrids` (nothing owed, two features).
 
+- Stage 4's three `changes.json` entries are `highlight: true`: no test credited to their features
+  moved, and `site --check changes` takes an unmoved id only on such an entry. Their newcomer
+  review and the transparency log's `about.md` review are stamped, and `site --check` is green.
 - `libcrux-ml-kem` 0.0.12 (`mlkem768`) and `libcrux-ml-dsa` 0.0.12 (`mldsa65`, no SIMD) are in.
   `cargo deny check advisories` is green, `--check-c-deps` stays at 11 through `NEVER_SET_CFGS`,
   and `THIRD-PARTY-LICENSES.txt` is regenerated. Every random draw is `ring`'s `SystemRandom`.
-- C2SP assigns no byte to the pair, so the hybrid type is `0xff` and ASCII `ed25519+mldsa65`.
-  `note.rs`'s module doc has the bytes, sizes and the Go limit. `Signer::generate` makes a hybrid
-  key, `generate_ed25519` is `cfg(test)` alone, and each ML-DSA-65 signature is hedged.
+- The hybrid key type is `0xff` and `ed25519+mldsa65`, recorded in `note.rs`'s module doc.
 - The registry fixtures call `Signer::generate`, so they run the hybrid path with no edit.
   `registry_log.rs:12` and `package_audit.rs:26` pin Go's Ed25519 vector on purpose.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog already holds.
@@ -320,11 +322,9 @@ in WSL), `ssh_transport` (14), `ssh_interop` (1, OpenSSH 10.2p1 in WSL) and `car
 
 ### Next
 
-Stage 4 from its first item (`docs/rules/core-classes/crypto-interop-tier.md:60`), then the
-`changes.json` entries and the pages. The new rule fragment
-`docs/rules/security/every-key-exchange-is-hybrid-post-quantum-first.md` (§ *Where it is written
-down*) is stage 4's too. `nvs registry key`'s help text changed (`registry.rs:79`), so its help
-card may show in `bun nv site --check stale`. The registry suites (`package_client`,
+Stage 5, the gate. Its newcomer review is ticked. The pack names whether this goal is a full gate
+(it is the chain's last goal, so expect `looper verify` in the background, then `bun nv close
+--goal post-quantum-hybrids`, `bun nv verify --doc` and `bun nv ci --check`). The registry suites (`package_client`,
 `package_fetch`, `package_download`, `registry_log`, `package_audit`) and the `package::index`
 unit tests now sign with hybrid keys and ran no test this stage. Stage 5's verify is their first
 run; none is expected red, since every key size limit is 64 KB or more.
