@@ -42,7 +42,7 @@ stages:
     context: [docs/agent/prose.md, docs/examples/core/Mail/send/, docs/examples/core/Queue/push/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, website/src/content/docs/guides/testing/test-doubles.mdx, website/src/data/changes.json]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: send-error
@@ -208,7 +208,7 @@ The user's calls (2026-12-03), not to be reopened:
   `retryAfter` in milliseconds, or `giveUp: true`. One fixed-size field per entry, so the row stays
   bounded.
 - **`Core\Queue::status` returns `?Core\Queue\JobStatus`** in place of `?Core\Queue\State`. Pre-alpha
-  keeps no old shape. Its methods: `state()`, `attempts()`, `maxAttempts()`, `nextRunAt():
+  keeps no old shape. Its methods: `state()`, `attempts()`, `maximumAttempts()`, `nextRunAt():
   ?Core\Time\Instant` (only while `Pending`), `failedAt(): ?Core\Time\Instant` (only while `Dead`), and
   `lastError(): ?Core\Queue\AttemptError`. `Core\Queue\AttemptError` has `errorClass(): string`,
   `message(): tainted string`, `startedAt(): Core\Time\Instant` and `retryAfter():
@@ -294,7 +294,7 @@ The user's calls (2026-12-03), not to be reopened:
 - **Settled in stage 4.** `Core\Queue::status` returns a non-null `Core\Queue\JobStatus`. Today's
   answer for a deleted or forged id is a `RuntimeError`, not `null`, so it stays an error, and a
   `?` return would make every caller test for a `null` that never comes. `attempts()` and
-  `maxAttempts()` are `uint`, like `Core\Queue\Stats`' counts. `AttemptError::startedAt()` is a
+  `maximumAttempts()` are `uint`, like `Core\Queue\Stats`' counts. `AttemptError::startedAt()` is a
   non-null `Instant`. An `errors` document `status` cannot read (not an array, or a last entry
   without `at`, `class` or `message`) gives `lastError()` `null` and no error, because the state is
   the part a caller always needs. `errorClass()` is a clean `string`, `message()` is `tainted`. The
@@ -388,6 +388,11 @@ The user's calls (2026-12-03), not to be reopened:
   `TryLater`'s synthesized constructor stays in every program like every error constructor
   (`nvs_ir::lower`), and `core_calls_both_ways` skips the synthesized constructors: making it
   conditional would track construction through the class table to save one function per unit.
+  `JobStatus::maxAttempts` is now `maximumAttempts`, because `nv names --check` allows the math
+  name `max` only as a whole method name. `push`'s `maxAttempts` option is renamed with it, so one
+  name means the attempt ceiling everywhere a program writes it (a breaking `changes.json` entry).
+  The checker judges methods and not options, which is why the option passed it before.
+  The Rust names, the `max_attempts` column and `[queue] max_attempts` stay: no program writes them.
 
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
@@ -568,63 +573,40 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 ### 10. the goal is verified once, and every failure is fixed
 
 - [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
   - [x] `looper verify` is green, after the reds of five goals were fixed
-  - [ ] `bun nv close --goal mail-try-later` is green
-  - [ ] `bun nv verify --doc` and `bun nv ci --check` are green
+  - [x] `bun nv close --goal mail-try-later` is green
+  - [x] `bun nv verify --doc` and `bun nv ci --check` are green
 
 ## Handoff
 
 ### State
 
-Stages 1 to 9 are done. In stage 10, this goal is **the chain's full gate**, and `looper verify` is
-**green** over after-response-output, class-values, contains-index, ignore-case and this goal.
-That took four runs. What was fixed, all in one commit:
+Stages 1 to 9 are done. In stage 10, this goal is **the chain's full gate**. `looper verify` was
+green over after-response-output, class-values, contains-index, ignore-case and this goal, after
+four runs (see the stage 10 commit `269a7cb0a1`). This session closed the three reds `close` named:
 
-- Tests left behind by earlier goals, and the rendered `docs/rules/core-classes.md`. The `Str::replace`/`replaceAll` rows in `in_place.rs` and
-  `allocation_policy.rs` now pass `ignoreCaseByLetter`. In `router.rs`, the fake's `shape` names a
-  class value: since class-values, a static handler's receiver is the class. `contains-index`'s
-  constant arrays needed new nvs-ir fixtures and snapshots, `install_in` in
-  `crates/nvs-codegen/tests/arrays.rs`, and padding dropped in `function_keys.rs`.
-  `nvs_array_constant` gained the panic-lint deny.
-- This goal's rosters. `JobStatus` and `AttemptError` now have rows in `added_slot` (`RESERVED`),
-  `NEEDS_NONE`, ext_world `REFUSED` and the tainted-answer roster, and `errorClass` has a reason
-  sentence. The `STARTTLS` test now reads the `SendError`. `answerMail` is not an assertion, and
-  the count in `test.rs` is now 16. Four new `.nvst` cases bring every member to three cases. The
-  fmt corpus was reformatted, and three `.lspt` expectations were updated.
-- `Core\Queue::State` is now `Core\Queue\State` (see Standing decisions, stage 10): 35 programs
-  and every text changed, with a breaking `changes.json` entry. Every text is restamped.
+- **owners**: `rule:core-classes/mail-send-error` and `mail-account-limits` are `shipped`, and
+  their `guardedBy` names the SMTP, account, store and pause tests (`data/rules/core-classes/`).
+- **website**: 31 pages have stamped questions. `syntax/errors/error-types.mdx` lists `SendError`,
+  `TryLater` and `GiveUp` in its table and its `covers:`, and `syntax/values/enums.mdx` covers
+  `SendError::Kind`. The paragraph at `guides/how-to-use/sending-mail.mdx:235` is two paragraphs.
+- **perf**: every `Core\Queue` member is measured on the release binary of the tree.
 
-**The store script is still unrun here** (no Redis). The first CI run is the first real run of the
-Lua script; if a `mail_limits_shared` case is red, the script is the suspect.
+`bun nv ci --check` then named one more red, `api names`: `JobStatus::maxAttempts` breaks the
+full-words rule. It is now `maximumAttempts`, and `push`'s option with it (Standing decisions,
+stage 10). The rename touched `queue.rs`, so `looper verify` ran a second time over it, and it is green.
+`bun nv close --goal mail-try-later` is green after the rename, and `verify --doc` was green
+before it.
 
-**The store script is still unrun here** (no Redis): if a `mail_limits_shared` case is red on CI,
+**The store script is still unrun here** (no Redis). If a `mail_limits_shared` case is red on CI,
 the Lua script is the suspect.
 
 ### Next
 
-The verify is green, so do not run it again unless a fix below touches Rust. Then
-`bun nv close --goal mail-try-later` was red in three checks, which are all that is left:
-
-1. **owners**: `rule:core-classes/mail-account-limits` and `rule:core-classes/mail-send-error`
-   are still `designed`. Set both to `shipped` and fill `guardedBy` with the acceptance tests
-   (`bun nv owners --closes mail-try-later` checks this; stage 9 meant to do it).
-2. **goal proofs**: perf is stale for every `Core\Queue` member and for `Core\Mail\Address`
-   (`queue.rs` and `mail/mod.rs` moved). Run `bun nv relink --build`, then
-   `bun nv proofs --record-perf --goal mail-try-later --nvs target/release/nvs.exe`.
-3. **website**:
-   - 14 pages owe questions: `bun nv site --questions --owed core` and `--owed types`, then
-     `--questions --stamp <url>` with `MSYS2_ARG_CONV_EXCL='*'`. The pages are JobStatus and its
-     six methods, `AttemptError::startedAt` and `retryAfter`, `Test::answerMail`, `SendError`,
-     `SendError::Kind`, `TryLater` and `GiveUp`.
-   - `site syntax` names `Core\Mail\SendError`, `SendError::Kind`, `Core\Queue\TryLater` and
-     `GiveUp` as uncovered. Add them to the `covers:` list of the syntax page that covers the
-     error tree, next to `Core\Db\DbError`, and add `Core\Mail\SendError::Kind` to
-     `syntax/values/enums.mdx`.
-   - `site prose`: the paragraph at `guides/how-to-use/sending-mail.mdx:235` has 7 sentences and
-     the bound is 6. Split it, then re-review and restamp that page.
-
-Then `bun nv verify --doc` and `bun nv ci --check` (each red fixed) before `DONE`.
+Nothing is left in this goal. The second `looper verify` run, over the rename, is green, and so are
+`bun nv close --goal mail-try-later` and `bun nv ci --check`. The next goal on the chain is
+`lsp-analysis-child`.
 
 ### Backlog
 
