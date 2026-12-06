@@ -185,19 +185,22 @@ to point at.
 | a `spawn script` isolate | its own output buffer, or the parent's stream under `output: 'inherit'` | the parent's carrier ([`security/isolate-output-is-captured`](security.md#security-isolate-output-is-captured)) |
 | a scheduled script, a job worker, a `#[Test]` method | that run's captured output | `Cli\Text` |
 | a connection isolate, from either `upgrade` door | that connection's captured output | `Cli\Text` |
-| `Core\Task::runAfterResponse` work that runs after its answer is handed back: a served request's, and a `spawn script` child's | one log record per registration, written when that registration ends, at `info`, on the tree's trace id, with the text in an `output` field | `Cli\Text` |
+| `Core\Task::runAfterResponse` work of a request, and of a `spawn script` child whose answer is handed back before the work runs | one log record per registration, written when that registration ends, at `info`, on the tree's trace id, with the text in an `output` field | `Cli\Text` |
 
 A program reads which row it is in with `Core\Env::context()`, whose seven cases are these rows with
 the fourth split into `Schedule`, `Job` and `Test` ([`core-classes/env-context`](core-classes.md#core-classes-env-context)). The last row
 is not a case: after-response work answers the case of the run that registered it.
 
-**After-response work writes to the log only where nobody reads its output any more.** Under `nvs
-run` the script's output is still stdout, so the work's lines follow the script's once it ends. A
-request made by `Core\Test::request` waits for its work, and so does an isolate on a host with no
-scheduler, which runs the work before it hands the answer back. In both, the work's output is
-appended to the answer's own output, on that isolate's row. On a server the response is already on the wire and
-nothing reads that buffer, so the log is the one place an operator can find the text. A
-registration that wrote nothing writes no record. Its buffer is a plain one, because no escaping
+**After-response work writes to the log where its output may not reach the response, or where
+nobody reads it any more.** Under `nvs run` the script's output is still stdout, so the work's lines
+follow the script's once it ends. A request's response is never changed by its work
+([`concurrency/deferred-work-cannot-write-the-response`](concurrency.md#concurrency-deferred-work-cannot-write-the-response)). So every request logs the work's
+output, and that includes a request made by `Core\Test::request`, which waits for its work: its
+response is the one a server sends, and only the wait differs. A `spawn script` child on a host with
+no scheduler runs its work before it hands its answer back, so there the work's output follows the
+child's own output, on that child's row. On a server the response is already on the wire, so the
+log is the one place an operator can find the text. A registration that wrote nothing writes no
+record. Its buffer is a plain one, because no escaping
 can help text that never reaches a page, and it is freed when the record is written.
 
 **The last row is not the Declined routing of `echo` to `Core\Log`.** No single `echo` becomes a

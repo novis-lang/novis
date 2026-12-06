@@ -358,7 +358,7 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "e6eaf526059b3822",
+    "hash": "7971c0415bbe0949",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
@@ -588,7 +588,7 @@
   },
   "/guides/testing/test-a-route/": {
     "feature": "guides/testing/test-a-route.mdx",
-    "hash": "0016734e8bb47f9e",
+    "hash": "2fd8d84f7dc918d5",
     "questions": [
       "How do I test a page without starting a server?",
       "Check the status code and body of a route in a test",
@@ -15972,13 +15972,14 @@
   },
   "/reference/core/task/runafterresponse/": {
     "feature": "Core\\Task::runAfterResponse",
-    "hash": "9ce6ded4a73ecd9a",
+    "hash": "ebea59d810225060",
     "questions": [
       "How do I send an email after the response is sent?",
       "Run code in the background so the visitor does not wait",
       "Call a webhook after the request is finished",
       "Write an audit log after replying to the client",
-      "Give background work after a request a time limit"
+      "Give background work after a request a time limit",
+      "Where does echo output go in work after the response?"
     ]
   },
   "/reference/core/task-channel/": {
@@ -16217,13 +16218,14 @@
   },
   "/reference/core/test/logs/": {
     "feature": "Core\\Test::logs",
-    "hash": "439ed61f57b8671e",
+    "hash": "5e7402d8130aa2bf",
     "questions": [
       "How do I check what my code logged in a test?",
       "Read the log lines a request wrote during a test",
       "Test that an error is logged with the right level",
       "Check the fields of a log record in a test",
-      "Does a test see the logs of the requests it sends?"
+      "Does a test see the logs of the requests it sends?",
+      "Check what background work after a request printed in a test"
     ]
   },
   "/reference/core/test/partial/": {

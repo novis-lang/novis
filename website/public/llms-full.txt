@@ -45658,7 +45658,7 @@ Core\Test::logs(): array<Core\Test\LogRecord>
 
 Returns every log record written since this test started. This includes the records of every request and run the test made. Each record in the list is also written to the `[log] target`, the same as outside a test.
 
-**Returns** `array<Core\Test\LogRecord>` — One `Core\Test\LogRecord` for each call to `Core\Log::write`, in the order written. A record below `[log] level` is not written anywhere, so it is not in the list either. The list is empty when nothing was written.
+**Returns** `array<Core\Test\LogRecord>` — One `Core\Test\LogRecord` for each call to `Core\Log::write`, in the order written. A `Core\Task::runAfterResponse` function that prints output also writes one record, with all of its output. A record below `[log] level` is not written anywhere, so it is not in the list either. The list is empty when nothing was written.
 
 <a id="core-core-test-sentmail"></a>
 #### `Core\Test::sentMail`
@@ -46642,7 +46642,7 @@ Runs `$fn` after the response is sent, so the client does not wait for it. Use i
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$fn` | `callable(): mixed` | The function to run. It takes no arguments, and its return value is ignored. An error it throws is written to the log, and no `catch` in the request sees it. |
+| `$fn` | `callable(): mixed` | The function to run. It takes no arguments, and its return value is ignored. An error it throws is written to the log, and no `catch` in the request sees it. On a server, all that it prints with `echo` goes to the log as one record. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The longest time `$fn` may run. Without it, the `[deferred] deadline` setting is the limit. The request's `[limits] wall_time` does not apply here, but its other `[limits]` settings do. |
 
 **Returns** `void` — Nothing. The functions run one at a time, in the order you added them. They do not run if the request ends with an uncaught error, an `exit` or a fatal error.

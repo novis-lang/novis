@@ -50419,7 +50419,7 @@
             "params": [
               {
                 "name": "fn",
-                "descHtml": "The function to run. It takes no arguments, and its return value is ignored. An error it throws is written to the log, and no <code>catch</code> in the request sees it."
+                "descHtml": "The function to run. It takes no arguments, and its return value is ignored. An error it throws is written to the log, and no <code>catch</code> in the request sees it. On a server, all that it prints with <code>echo</code> goes to the log as one record."
               },
               {
                 "name": "deadline",
@@ -51458,7 +51458,7 @@
           "returnType": "array<Core\\Test\\LogRecord>",
           "doc": {
             "shortHtml": "Returns every log record written since this test started. This includes the records of every request and run the test made. Each record in the list is also written to the <code>[log] target</code>, the same as outside a test.",
-            "returnHtml": "One <code>Core\\Test\\LogRecord</code> for each call to <code>Core\\Log::write</code>, in the order written. A record below <code>[log] level</code> is not written anywhere, so it is not in the list either. The list is empty when nothing was written."
+            "returnHtml": "One <code>Core\\Test\\LogRecord</code> for each call to <code>Core\\Log::write</code>, in the order written. A <code>Core\\Task::runAfterResponse</code> function that prints output also writes one record, with all of its output. A record below <code>[log] level</code> is not written anywhere, so it is not in the list either. The list is empty when nothing was written."
           },
           "slug": "logs",
           "url": "/reference/core/test/logs/",
