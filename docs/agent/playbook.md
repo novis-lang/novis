@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A card edit in a file that holds Rust tests moves the behaviour hash of every feature those
+  tests credit.** In `after-response-output`'s stage 3, a reworded `Core\Test::logs` card in
+  `crates/nvs-stdlib/src/test/records.rs` made `site --check changes` name eight `Core\Test\SentMail`
+  readers. Record them with `bun nv site --changes --unseen --why <text> <id>...`, rerun it after
+  each later edit of that file, and restamp their texts. See `tools/nv/lib/texts.ts`, `behaviour`.
 - **A `serve-mem` step that lands in a different round each run is a timed event, so read
   which thread's CPU time moved before you bisect.** In `option-marks`'s refused DONE, a session
   began a bisect of `flat-reloads`' 60 MB step. The step was the registry's every-minute jobs'
