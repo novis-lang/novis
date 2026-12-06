@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/str.rs, crates/nvs-ir/src/forms.rs, docs/rules/e
 stages:
   - id: 1
     title: "the rules say what ignoreCase, ignoreCaseByLetter and an info are"
-    status: open
+    status: done
     context: [docs/rules/types/ordering.md, docs/rules/errors/diagnostic-record.md, docs/rules/ide/check-json-is-the-diagnostic-record-as-a-document.md, docs/rules/tooling/a-todo-is-a-comment-the-tools-list.md, docs/ground-rules.md, docs/agent/doc-style.md]
   - id: 2
     title: "Core\\Str::equals exists, and ignoreCase folds on every Core\\Str member that had caseInsensitive"
@@ -148,7 +148,7 @@ stage 2's `equals` and stage 4's info, so it runs after both.
 
 ### 1. the rules say what ignoreCase, ignoreCaseByLetter and an info are
 
-- [ ] A new fragment `docs/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.md:1`: the two
+- [x] A new fragment `docs/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.md:1`: the two
   options and their definitions, the members that take them, both `true`, `equals` and its `Neutral`
   parameters, `Regex` keeping PCRE's flag, what it trades, and a Declined list: a `lower` or `upper`
   string qualifier (it is a fact about the content, so every `Core\Str` member would need a third
@@ -156,13 +156,13 @@ stage 2's `equals` and stage 4's info, so it runs after both.
   need its own rule to catch the bug), one enum option (the user found it too long to write), and
   `caseInsensitive` kept as a third name. Its `docs/ground-rules.md` line, and `bun nv rules --check`
   green.
-- [ ] `docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md`: the opening at
+- [x] `docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md`: the opening at
   `:1` says a silent form whose written alternative is clearer raises an info. "Nobody writes a hint for
   it" goes. The table at `:30` gets the five rows above, and an `Info` column on both tables that names
   each row's info or "none" (stage 4 lists them). A new paragraph after `:112` says what an info is, and
   `W1040` gets its paragraph. The Declined list at `:161` gets a `lower` qualifier, and an info on rows
   that are already the natural way to write.
-- [ ] `docs/rules/errors/diagnostic-record.md:1` and
+- [x] `docs/rules/errors/diagnostic-record.md:1` and
   `docs/rules/ide/check-json-is-the-diagnostic-record-as-a-document.md:1` name the `info` severity.
 
 ### 2. Core\Str::equals exists, and ignoreCase folds on every Core\Str member that had caseInsensitive

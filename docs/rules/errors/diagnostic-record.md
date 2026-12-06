@@ -8,6 +8,12 @@ or a Sequence, a Map, an Object with its *declared* properties, an Enum case nam
 numbered, a Callable's signature without its body or captures, a Redacted, an Elided, a Cycle
 carrying the identity of the node it repeats, or a Span over a source range.
 
+A compiler diagnostic's record takes its `level` from the diagnostic's severity, and the levels are
+closed too: `bug`, `error`, `warning`, `info`, `help` and `note`. An `info` sits below a warning. It
+names a clearer way to write code the compiler already runs well
+(`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`), its code takes the
+letter `I`, and it never changes a command's exit status.
+
 **The model is content, not presentation.** It carries no colour, no indentation, no width and no
 ordering-for-display; a rendering supplies all four. That separation is what makes
 `rule:errors/record-transformations` decidable once, and it is why a fourth rendering would cost one

@@ -1,0 +1,13 @@
+{
+  "title": "`ignoreCase` compares `Core\\Str` text as `fold` maps it, and `ignoreCaseByLetter` as `lower` maps it",
+  "status": "shipped",
+  "seeAlso": [
+    "core-api/reference-card",
+    "core-api/options-bag",
+    "expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named",
+    "security/secret-comparison-is-constant-time"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/src/str.rs"
+  ]
+}

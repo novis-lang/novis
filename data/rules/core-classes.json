@@ -39,6 +39,7 @@
     "core-classes/secret-reveal",
     "core-classes/reflect",
     "core-classes/str-parts-and-reflect-steps",
+    "core-classes/ignore-case-folds-and-by-letter-lowercases",
     "core-classes/ast-is-inert",
     "core-classes/topic",
     "core-classes/db-one-api",

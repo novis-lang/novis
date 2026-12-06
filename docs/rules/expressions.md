@@ -195,8 +195,9 @@ alternative. Both errors keep their codes and messages.
 
 Where two ways to write the same thing give the same result and one costs much less, the compiler
 runs the cheaper one wherever it proves the result is the same, and warns with the fix where only a
-possible failure stands in the way. Nobody writes a hint for it: the author writes the clear form,
-and the compiler decides.
+possible failure stands in the way. Where the compiler runs the cheaper form silently and the cheaper
+form is also the clearer way to write it, it raises an info whose fix is that form: the program is
+already fast, and the info shows the author the better way to write it.
 
 **One table decides every form.** `crates/nvs-ir/src/forms.rs` holds every row: the shape as written,
 the fast form, and what must be proven. The lowering asks it at the four places a shape is still a
@@ -222,23 +223,34 @@ measurement, and a row is built only when its fast form measures 2x or better.
 **The rows that need no proof** are matched on resolved calls with static types, in the lowering,
 which emits the fast form directly:
 
-| As written | Compiled as | Holds when |
-|---|---|---|
-| `Core\Regex::match(s, p)` used only in `== null`, `!= null` or `is null` | `Core\Regex::matches(s, p)` | no `from` option |
-| `Core\Arr::count` of `keys(a)` or `values(a)` | `Core\Arr::count(a)` | always |
-| `Core\Arr::first` of `keys(a)`, `first` of `values(a)` | `firstKey(a)`, `first(a)` | always |
-| `Core\Arr::contains(Core\Arr::keys(m), k)` | `Core\Arr::hasKey(m, k)` | `m` is not keyed by an enum, so `keys(m)` is an `array<string>` and `k` is a `string`. `hasKey` takes no case, so an `array<E, T>` stays as written |
-| `Core\Arr::contains(Core\Arr::values(m), v)` | `Core\Arr::contains(m, v)` | always |
-| `Core\Arr::filter(a, fn(x) => !Core\Arr::contains(b, x))`, and the same without `!` | `difference(a, b)`, `intersection(a, b)` | `b` is not assigned in the function, and the element type is not an array |
-| `try { $v = X as T; } catch (C) { $v = null; }` | `$v = X as ?T;` | below |
-| `try { $v = K::parse(X); } catch (C) { $v = null; }` | `$v = K::tryParse(X);` | below, and `K` declares `tryParse` |
-| `foreach (Core\Arr::keys(m) as $k)`, `foreach (Core\Arr::values(m) as $v)` | the loop over `m` itself, binding the key or the value | always: a loop walks the array it began with |
-| `foreach (Core\Arr::range(a, b, step) as $i)` | a counted loop whose direction is decided once, before the first step | the errors `range` throws for its arguments are thrown before the first step |
-| a `foreach` key binding the body never reads | no key is made | always |
-| an array literal whose keys are all constants, no two equal, with no spread | one `ArrayNew` with its entries | always |
-| `static::m()` and `static::NAME` | the direct call and the constant | no class in the program overrides `m` or declares `NAME` again |
-| `$x->m()` on a receiver of static class `C` | the direct call | `m` has exactly one body at or below `C` |
-| `$x->m()` where the one body of `m` is `return $this->p;` | the read of `p` | the call is direct, and `p` has no hook |
+| As written | Compiled as | Holds when | Info |
+|---|---|---|---|
+| `Core\Regex::match(s, p)` used only in `== null`, `!= null` or `is null` | `Core\Regex::matches(s, p)` | no `from` option | `Core\Regex::matches(s, p)` |
+| `Core\Arr::count` of `keys(a)` or `values(a)` | `Core\Arr::count(a)` | always | `Core\Arr::count(a)` |
+| `Core\Arr::first` of `keys(a)`, `first` of `values(a)` | `firstKey(a)`, `first(a)` | always | `firstKey(a)`, `first(a)` |
+| `Core\Arr::contains(Core\Arr::keys(m), k)` | `Core\Arr::hasKey(m, k)` | `m` is not keyed by an enum, so `keys(m)` is an `array<string>` and `k` is a `string`. `hasKey` takes no case, so an `array<E, T>` stays as written | `Core\Arr::hasKey(m, k)` |
+| `Core\Arr::contains(Core\Arr::values(m), v)` | `Core\Arr::contains(m, v)` | always | `Core\Arr::contains(m, v)` |
+| `Core\Arr::filter(a, fn(x) => !Core\Arr::contains(b, x))`, and the same without `!` | `difference(a, b)`, `intersection(a, b)` | `b` is not assigned in the function, and the element type is not an array | `difference(a, b)`, `intersection(a, b)` |
+| `try { $v = X as T; } catch (C) { $v = null; }` | `$v = X as ?T;` | below | `$v = X as ?T;` |
+| `try { $v = K::parse(X); } catch (C) { $v = null; }` | `$v = K::tryParse(X);` | below, and `K` declares `tryParse` | `$v = K::tryParse(X);` |
+| `foreach (Core\Arr::keys(m) as $k)`, `foreach (Core\Arr::values(m) as $v)` | the loop over `m` itself, binding the key or the value | always: a loop walks the array it began with | the `values` half only: `foreach (m as $v)` |
+| `foreach (Core\Arr::range(a, b, step) as $i)` | a counted loop whose direction is decided once, before the first step | the errors `range` throws for its arguments are thrown before the first step | none |
+| a `foreach` key binding the body never reads | no key is made | always | the loop without its key |
+| an array literal whose keys are all constants, no two equal, with no spread | one `ArrayNew` with its entries | always | none |
+| `static::m()` and `static::NAME` | the direct call and the constant | no class in the program overrides `m` or declares `NAME` again | none |
+| `$x->m()` on a receiver of static class `C` | the direct call | `m` has exactly one body at or below `C` | none |
+| `$x->m()` where the one body of `m` is `return $this->p;` | the read of `p` | the call is direct, and `p` has no hook | none |
+| `Core\Str::lower(a) == Core\Str::lower(b)`, and `!=` | a comparison by `lower`'s mapping that copies neither string | neither operand is `secret` | `Core\Str::equals(a, b, { ignoreCaseByLetter: true })` |
+| `Core\Str::fold(a) == Core\Str::fold(b)`, and `!=` | a comparison by `fold`'s mapping that copies neither string | neither operand is `secret` | `Core\Str::equals(a, b, { ignoreCase: true })` |
+| `Core\Str::upper(a) == Core\Str::upper(b)`, and `!=` | a comparison by `upper`'s mapping that copies neither string | neither operand is `secret` | none: no option gives `upper`'s answer, since `ı` and `i` are equal in upper case |
+| `Core\Str::lower(a) == "x"`, and the `fold` form | the same comparison against the literal, with no copy | neither operand is `secret`, and the mapping leaves `"x"` as it is | the `equals` form with the literal |
+| `Core\Str::equals(a, b)` with no case option | `a == b` | neither operand is `secret` | `a == b` |
+
+A case row's comparison maps each side one character at a time, exactly as the written member maps
+it, word-final `Σ` included for `lower`, and stops at the first difference
+([`core-classes/ignore-case-folds-and-by-letter-lowercases`](core-classes.md#core-classes-ignore-case-folds-and-by-letter-lowercases)). A `secret` operand keeps the written
+form, because `==` on a secret is the constant-time comparison
+([`security/secret-comparison-is-constant-time`](security.md#security-secret-comparison-is-constant-time)) and the mapped comparison stops early.
 
 A caught conversion holds when the `try` body is exactly that one assignment, `X` is a local, a
 parameter, a literal or a property with no hook (so the conversion is the body's only failure), there
@@ -266,13 +278,15 @@ class's `advance` with a generator as `$this`.
 site, the row and the callback's function. A pass after `crates/nvs-ir/src/effects.rs` reads the
 callback's summary and takes one of the three outcomes:
 
-| As written | Fast form |
-|---|---|
-| `Core\Arr::first(Core\Arr::filter(a, p))` | `Core\Arr::find(a, p)` |
-| `Core\Arr::firstKey(Core\Arr::filter(a, p))` | `Core\Arr::findKey(a, p)` |
-| `Core\Arr::count(Core\Arr::filter(a, p))` compared with `0`, and `Core\Arr::isEmpty` of it | `Core\Arr::any(a, p)`, negated where the test is for none |
-| `sort`, `difference` or `intersection` with `comparator: fn(x, y) => E(x) <=> E(y)` | the same member with `by: fn(x) => E(x)` |
-| the same comparator with `E(y) <=> E(x)` on `sort` with no `order` option | `by:` with `order: Core\Arr::Order::Desc` |
+| As written | Fast form | Info |
+|---|---|---|
+| `Core\Arr::first(Core\Arr::filter(a, p))` | `Core\Arr::find(a, p)` | the fast form, when proven |
+| `Core\Arr::firstKey(Core\Arr::filter(a, p))` | `Core\Arr::findKey(a, p)` | the fast form, when proven |
+| `Core\Arr::count(Core\Arr::filter(a, p))` compared with `0`, and `Core\Arr::isEmpty` of it | `Core\Arr::any(a, p)`, negated where the test is for none | the fast form, when proven |
+| `sort`, `difference` or `intersection` with `comparator: fn(x, y) => E(x) <=> E(y)` | the same member with `by: fn(x) => E(x)` | the fast form, when proven |
+| the same comparator with `E(y) <=> E(x)` on `sort` with no `order` option | `by:` with `order: Core\Arr::Order::Desc` | the fast form, when proven |
+
+A candidate that can fail raises its warning and no info, and one with an effect raises neither.
 
 "Proven" is: the summary writes nothing, is not "anything", and the body has no error edge. A
 `FATAL` is not an error edge. For the comparator rows, `E` is the same expression over each parameter
@@ -305,6 +319,24 @@ class, with the comparator's captures as its fields. A proven candidate makes th
 an object of that class and passes it as `by`, and the descending row turns the default `order` into
 `Desc`. So the call makes the same one object in both forms. **What it spends:** while compiling, one
 more function for each comparator row. At run time, nothing.
+
+**An info names the clearer form the compiler already runs.** An info is a diagnostic level below a
+warning, `Severity::Info`, between `Help` and `Warning`. Its codes take the letter `I`, and every row's
+info is `I1001`, "a clearer form of this code exists". `nvs_ir::forms::warnings` raises it from the
+table's own decision for each applied static row and each proven callback row whose `Info` cell names a
+form, so the editor and `nvs check` cannot disagree. Its span is the written form, and its one fix is
+the form in the `Info` cell. That fix gives the same result, so it is an ordinary fix marked `safe`,
+which `nvs check --fix` applies ([`tooling/a-todo-is-a-comment-the-tools-list`](tooling.md#tooling-a-todo-is-a-comment-the-tools-list)), never an
+`alternative`. `nvs check` prints every info and keeps its exit status, and the language server shows
+an info as `Information`. A row whose written form is already the natural way to write it raises none,
+and its cell says "none". Under `--no-cheaper-forms` no row applies, so no info is raised.
+
+**A case-mapped side compared with a literal it can never equal warns.** `Core\Str::lower($x) ==
+"Admin"` is never `true`, because `lower` never gives an upper-case letter. That is `W1040`, raised from
+the written tree for `==` and `!=`, where one side is a call of `lower`, `upper` or `fold` and the
+other is a string literal that the same mapping changes. Its span is the literal. It carries no fix,
+because the literal the author meant is not known. A literal the mapping leaves as it is raises
+nothing, and is the literal row of the table above.
 
 **Two warnings, both raised by the compiler once.** A form the compiler could not choose is `W1034`,
 raised by `nvs_ir::forms::warnings` from the table's pass's own decision, never from a second
@@ -379,6 +411,14 @@ cache, session and file call; with it off, the flag test a query site already ma
   carry a second copy of a check the compiler makes once ([`expressions/misread-grouping-warns`](expressions.md#expressions-misread-grouping-warns)).
 - **Applying a warned form's fix on save.** It changes what the program does when the callback
   fails, so a person picks it.
+- **A `lower` or `upper` string qualifier, so a case-mapped value compares without copies by its
+  type.** The comparison is a member, `Core\Str::equals`, and the compiler makes the common
+  hand-written forms fast ([`core-classes/ignore-case-folds-and-by-letter-lowercases`](core-classes.md#core-classes-ignore-case-folds-and-by-letter-lowercases)).
+- **An info on a row whose written form is already the natural way to write it**: a `foreach` over
+  `Core\Arr::range`, a constant-key literal, `static::`, a direct method call and a getter. The fix
+  would make the program no clearer, so the info would only be noise to suppress.
+- **A silent row with no info, as every row was before infos.** The program is fast either way, and
+  a hint that shows the clearer form costs the author nothing and teaches the member.
 
 <sub>See also [`types/a-replaced-value-is-changed-in-place`](types.md#types-a-replaced-value-is-changed-in-place), [`ide/a-quick-fix-is-a-diagnostics-own-suggestion`](ide.md#ide-a-quick-fix-is-a-diagnostics-own-suggestion), [`expressions/misread-grouping-warns`](expressions.md#expressions-misread-grouping-warns), [`observability/a-query-span-names-its-call-site`](observability.md#observability-a-query-span-names-its-call-site).</sub>
 

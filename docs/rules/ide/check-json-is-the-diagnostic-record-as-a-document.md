@@ -5,6 +5,10 @@ surface the version contract covers. The document is `schemaVersion: 1` at its r
 consumer reads first and the whole of what a version buys — every other key means what that number says
 it means.
 
+A record's `severity` is one of `bug`, `error`, `warning`, `info`, `help` and `note`. An `info` record is
+written like a warning's, with its `I` code and its fix among the `suggestions`, and `nvs check` keeps its
+exit status whatever infos the document holds.
+
 The text rendering stays the default and is what the Tasks `problemMatcher` reads; nothing about the
 terminal output changes. The document exists for CI and for the agents that increasingly drive this
 compiler, including the one that maintains this repository: over the corpus it emits one record per

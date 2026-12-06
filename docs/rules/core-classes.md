@@ -2311,6 +2311,75 @@ class by name.
 
 <sub>See also [`types/string-holes`](types.md#types-string-holes), [`types/property-path`](types.md#types-property-path), [`core-classes/reflect`](core-classes.md#core-classes-reflect), [`core-classes/db-one-api`](core-classes.md#core-classes-db-one-api).</sub>
 
+<a id="core-classes-ignore-case-folds-and-by-letter-lowercases"></a>
+
+## `ignoreCase` compares `Core\Str` text as `fold` maps it, and `ignoreCaseByLetter` as `lower` maps it
+
+`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+
+Every `Core\Str` member that compares or searches text without case takes two boolean options.
+`{ ignoreCase: true }` compares as if both strings had gone through `Core\Str::fold`, and
+`{ ignoreCaseByLetter: true }` compares as if both had gone through `Core\Str::lower`. So
+`Core\Str::equals("STRASSE", "straße", { ignoreCase: true })` is `true`, and the same call with
+`ignoreCaseByLetter` is `false`. The short name gives the correct answer, because Unicode defines
+caseless matching as folding.
+
+**The members that take them** are `equals`, `compare`, `indexOf`, `lastIndexOf`, `replace` and
+`replaceAll`. Each one's reference card ([`core-api/reference-card`](core-api.md#core-api-reference-card)) says which mapping each option
+uses, with `ß` and `SS` as its example. Both default to `false`, and with neither the member compares
+bytes.
+
+- **`ignoreCase`** maps each character by Unicode's full case folding, so `ß` is `ss` and `ﬁ` is `fi`.
+  It is the comparison a program almost always means: a typed label against a list, an address
+  against a stored one.
+- **`ignoreCaseByLetter`** maps each character by Unicode's full lowercase mapping, word-final `Σ`
+  included, exactly as `Core\Str::lower` does. `ß` and `SS` differ. It is for matching another system's
+  rule, such as a database collation that lowercases, and it is the same-result fix of the info on
+  `lower(a) == lower(b)` ([`expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`](expressions.md#expressions-a-cheaper-form-with-the-same-result-is-compiled-or-named)).
+
+**A search maps both sides and answers in the original.** `indexOf`, `lastIndexOf`, `replace` and
+`replaceAll` search the mapped haystack for the mapped needle, and every offset they return or cut at
+is an offset in the original string. A match starts and ends on a whole original character and on a
+grapheme boundary, so the needle `"s"` never matches half of `ß`. `compare` orders the two mapped
+sequences character by character, and `natural` still applies to the digits within them.
+
+**Both options `true` is an error.** Where both are literals, the call does not compile, with the next
+free `E` code. Where either is computed, the member throws the error it throws for any option it
+cannot use, before it reads the text.
+
+**`Core\Str::equals(a, b, { … })` is the clear comparison.** It returns a `bool`. With no case option it
+is `a == b`, and the compiler compiles it so and raises an info whose fix is `a == b`. Both text
+parameters are `Qual::Neutral`, as `compare`'s are: a tainted argument is allowed and a `secret` one is
+not, because `==` on two secrets is the constant-time comparison
+([`security/secret-comparison-is-constant-time`](security.md#security-secret-comparison-is-constant-time)) and `equals` stops at the first difference.
+
+**`Core\Regex` keeps its `caseInsensitive` option.** It is PCRE's `i` flag, which compares letter by
+letter and cannot fold, and its card already says that `ß` and `SS` differ there. Only `Core\Str`
+changes, so a pattern keeps the flag every regex reader knows.
+
+**What it trades.** Neither option copies a string. `equals` and `compare` stream both mapped sides and
+stop at the first difference, and an all-ASCII pair compares by ASCII case alone. A search holds one
+failure table over the mapped needle, as the case-sensitive search does, so its memory per call is
+O(needle) and nothing outlives the call. The changed answers of the five older members are the cost:
+`STRASSE` now finds `straße` where it did not, which Novis allows before its first release. The surface
+gains one member and one option name, and loses `caseInsensitive`.
+
+**Declined:**
+
+- **A `lower` or `upper` string qualifier**, a type that says the text is already in one case. It is a
+  fact about the content, so every `Core\Str` member would need a third classification beside
+  `tainted` and `secret` to say what its result keeps. Lowercasing is not caseless matching either, so
+  the qualifier would make the wrong comparison the typed one. And `==` would need its own rule to catch
+  a `lower` value compared with one that is not.
+- **One enum option**, `{ case: Core\Str\Case::Fold }`. It names the same two choices, and it is too
+  long to write at every call.
+- **`caseInsensitive` kept as a third name.** It would mean one of the two mappings, and a reader could
+  not tell which from the name. One name per meaning is simpler, and the corpus moves once.
+- **`ignoreCase` on `equals` alone, with lowercasing on the other members.** The same option name
+  would give two answers for the same pair of strings in two members.
+
+<sub>See also [`core-api/reference-card`](core-api.md#core-api-reference-card), [`core-api/options-bag`](core-api.md#core-api-options-bag), [`expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`](expressions.md#expressions-a-cheaper-form-with-the-same-result-is-compiled-or-named), [`security/secret-comparison-is-constant-time`](security.md#security-secret-comparison-is-constant-time).</sub>
+
 <a id="core-classes-ast-is-inert"></a>
 
 ## `Core\Ast` runs the compiler's own parser and hands back typed, inert nodes
