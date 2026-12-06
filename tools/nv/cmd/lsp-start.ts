@@ -38,6 +38,11 @@
 // `PrivateMemorySize64` and `PeakPagedMemorySize64`, on Linux `/proc/<pid>/status`'s `VmRSS` and `VmHWM`.
 // Another system prints no figure. Beside it, it prints the CPU time the server's threads spent since the
 // start: `Get-Process`'s `TotalProcessorTime` on Windows, `/proc/<pid>/stat`'s `utime` and `stime` on Linux.
+// Each figure is printed twice: for `nvs lsp`'s front, the process this starts, and for the analysis
+// process the front runs. The analysis process's id is the one the front's last replacement line names
+// (`It is generation <n>. Its process id is <pid>.`), and before any replacement the front's one child.
+// The private bytes of a sample are the analysis process's. When the front logged its own live heap at
+// rest after a replacement, the front's figure has it too.
 //
 // `--copies <n>` writes `.agent-tmp/lsp-start/tree/`, the one-program tree `bun nv serve-mem --copies`
 // serves (`writeCopies` in `serve-mem.ts`): the registry's files, `src/C<k>/` for k from 1 to n, each a
@@ -339,6 +344,31 @@ function memory(pid: number): string {
   return `no figure on ${process.platform}`;
 }
 
+/**
+ * The process id of the first child of `parent`: the analysis process `nvs lsp`'s front started, until a
+ * replacement's log line names another. `NaN` where the system has none or this system is not covered.
+ */
+function childOf(parent: number): number {
+  if (process.platform === "win32") {
+    const script = `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${parent}" | Select-Object -First 1).ProcessId`;
+    const out = Bun.spawnSync(["powershell", "-NoProfile", "-Command", script]).stdout.toString().trim();
+    return out === "" ? NaN : Number(out);
+  }
+  if (process.platform === "linux") {
+    for (const entry of readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      try {
+        const stat = readFileSync(`/proc/${entry}/stat`, "utf8");
+        // The parent's id is the second field after the command's closing parenthesis.
+        if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]) === parent) return Number(entry);
+      } catch {
+        // The process ended while it was read.
+      }
+    }
+  }
+  return NaN;
+}
+
 /** The CPU time every thread of the process spent so far, as one line, or why there is no figure. */
 function cpu(pid: number): string {
   if (process.platform === "win32") {
@@ -574,6 +604,19 @@ async function measure(exe: string, args: Args): Promise<number> {
   }
   let pending = Buffer.alloc(0);
   let stdin: { write(text: string): void; end(): void; pid: number } | null = null;
+  // The analysis process: the front's child, from the last replacement's log line or else the system.
+  let analysisPid = NaN;
+  const analysis = () => {
+    if (Number.isNaN(analysisPid)) analysisPid = childOf(stdin!.pid);
+    return analysisPid;
+  };
+  // The front's own live heap, from its line at rest after the last replacement.
+  let frontLive = NaN;
+  /** `figure` of the front and of the analysis process, as one line. */
+  const both = (figure: (pid: number) => string) => {
+    const live = Number.isNaN(frontLive) ? "" : `, live heap ${frontLive} bytes`;
+    return `front ${figure(stdin!.pid)}${live}; analysis ${figure(analysis())}`;
+  };
   const report: string[] = [];
   let work: string | null = null;
   let symbolsDone = openUri === null;
@@ -665,8 +708,8 @@ async function measure(exe: string, args: Args): Promise<number> {
     report.push(`after ${what}: ${at()}`);
     report.push(lastWork!);
     report.push(`checked by the ${what.replace(/^\d+ /, "")}' runs: ${checkedOf(lastWork!) - checkedOf(from)}`);
-    report.push(`memory after ${what}: ${memory(stdin!.pid)}`);
-    report.push(`cpu time after ${what}: ${cpu(stdin!.pid)}`);
+    report.push(`memory after ${what}: ${both(memory)}`);
+    report.push(`cpu time after ${what}: ${both(cpu)}`);
   };
   /** Whether the memory is sampled after `done` edits or walks: before the first, every `--every`, at `--warm` and at the last. */
   const due = (done: number) =>
@@ -674,7 +717,7 @@ async function measure(exe: string, args: Args): Promise<number> {
   /** Samples the memory after `done` edits or walks, when it is due. */
   const sample = (done: number) => {
     if (!due(done) || samples.has(done)) return;
-    const priv = privateBytes(stdin!.pid);
+    const priv = privateBytes(analysis());
     const last = [...samples.values()].at(-1) ?? priv;
     const first = samples.get(0) ?? priv;
     if (samples.size === 0) {
@@ -715,7 +758,7 @@ async function measure(exe: string, args: Args): Promise<number> {
   };
   /** Prints the server's memory at the rest after burst `burst`, from the rest line that just came. */
   const restSample = (burst: number) => {
-    const priv = privateBytes(stdin!.pid);
+    const priv = privateBytes(analysis());
     const live = restHeap?.live ?? NaN;
     const first = rests.get(1) ?? { priv, live };
     rests.set(burst, { priv, live });
@@ -875,8 +918,8 @@ async function measure(exe: string, args: Args): Promise<number> {
     sample(walksInAll);
     report.push(`after ${walksInAll} walks: ${at()}`);
     report.push(...walkReport(latency, errors, walkWork));
-    report.push(`memory after ${walksInAll} walks: ${memory(stdin!.pid)}`);
-    report.push(`cpu time after ${walksInAll} walks: ${cpu(stdin!.pid)}`);
+    report.push(`memory after ${walksInAll} walks: ${both(memory)}`);
+    report.push(`cpu time after ${walksInAll} walks: ${both(cpu)}`);
     if (sampling) bounds();
     if (args.rest && args.bursts > 1) trend();
     close();
@@ -885,8 +928,8 @@ async function measure(exe: string, args: Args): Promise<number> {
     if (closing) return;
     if (round === 0) {
       if (!indexed || !symbolsDone || work === null) return;
-      report.push(`memory after indexing: ${memory(stdin!.pid)}`);
-      report.push(`cpu time after indexing: ${cpu(stdin!.pid)}`);
+      report.push(`memory after indexing: ${both(memory)}`);
+      report.push(`cpu time after indexing: ${both(cpu)}`);
       if (args.walk > 0) {
         round = 1;
         void walks();
@@ -927,6 +970,15 @@ async function measure(exe: string, args: Args): Promise<number> {
     }
     if (method === "window/logMessage") {
       const text = (message.params as Json).message as string;
+      const replaced = /It is generation \d+\. Its process id is (\d+)\./.exec(text);
+      if (replaced) {
+        analysisPid = Number(replaced[1]);
+        return;
+      }
+      if (text.startsWith("nvs lsp front at rest; live ")) {
+        frontLive = Number(/; live (-?\d+)/.exec(text)?.[1] ?? NaN);
+        return;
+      }
       if (text.startsWith("long idle: analysis state dropped")) {
         const live = Number(/; live (-?\d+)/.exec(text)?.[1] ?? NaN);
         restHeap = { live, committed: NaN };

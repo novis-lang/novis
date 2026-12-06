@@ -109,7 +109,11 @@ child now, the `nvs/test/crash` request ends the child at once with exit code 70
 `initializationOptions.test.ceiling` sets a
 ceiling in bytes in place of the computed one. The front's live heap is read as the child's is, through
 the counting line of `window/logMessage` when `initializationOptions.count.work` is on, under a prefix
-of its own.
+of its own (`front::AT_REST`). The front logs it once per replacement, at its first rest: the new child
+rested, no message waits, and nothing is outstanding either way. So two readings compare to the byte,
+and `the_front_grows_nothing_over_ten_replacements` holds the second and the tenth equal. Each
+replacement's line also names the new child's process id, which `bun nv lsp-start` reads to print the
+memory of both processes.
 
 **What it costs.**
 
@@ -119,8 +123,11 @@ of its own.
 - **Latency:** one more pipe hop each way, and one scan of each message's bytes to read its `id` and
   `method`, measured on the largest answer the server sends.
 - **A replacement:** one warm start. The child reads every record and the index back from the store, as
-  the long idle's read-back does, and parses no file the store has. At the long idle the user is away.
-  Over the ceiling and after a crash, the next answer waits for that warm start.
+  the long idle's read-back does. It parses each open document once for its tree and checks no file
+  the store has a record of (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`), the same
+  counts as a warm start with the same documents open (`the_replacement_checks_no_file_the_store_has`).
+  At the long idle the user is away. Over the ceiling and after a crash, the next answer waits for that
+  warm start.
 
 **Declined:**
 
