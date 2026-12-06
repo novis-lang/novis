@@ -32,6 +32,14 @@ pub(crate) struct Args {
     /// The server accepts this flag and ignores it.
     #[arg(long)]
     stdio: bool,
+    /// Runs the analysis itself on standard input and output. `nvs lsp`
+    /// starts its own analysis process with this flag.
+    #[arg(long, hide = true)]
+    analysis: bool,
+    /// Which analysis process this is, counted from 1 by the `nvs lsp` that
+    /// started it.
+    #[arg(long, hide = true, default_value_t = 1, requires = "analysis")]
+    generation: u64,
 }
 
 impl Args {
@@ -40,11 +48,20 @@ impl Args {
         // `stdio` names the transport the client chose and there is no other
         // one to choose, so it selects nothing here.
         let _ = self.stdio;
-        // The data folder's store keeps each file's record, which the server
-        // reads back after its long idle freed the analysis state.
-        let store = crate::cache::from_config(&nvs_config::Config::default())
-            .map(|cache| std::sync::Arc::new(cache) as std::sync::Arc<dyn nvs_lsp::Store>);
-        match nvs_lsp::run_with(store) {
+        // Without `--analysis` this process is the front, which owns the
+        // editor's stdio and runs the analysis in a child of this binary
+        // (`rule:ide/the-analysis-runs-in-a-child-the-front-replaces`).
+        let served = if self.analysis {
+            // The data folder's store keeps each file's record, which the
+            // server reads back after its long idle freed the analysis state,
+            // and which a replacement child reads back at its start.
+            let store = crate::cache::from_config(&nvs_config::Config::default())
+                .map(|cache| std::sync::Arc::new(cache) as std::sync::Arc<dyn nvs_lsp::Store>);
+            nvs_lsp::run_with(store, self.generation)
+        } else {
+            nvs_lsp::front::run()
+        };
+        match served {
             Ok(()) => ExitCode::SUCCESS,
             // stderr, and never stdout: the writer thread owns stdout and a
             // line printed there would be read as a protocol frame

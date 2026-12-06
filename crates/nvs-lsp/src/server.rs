@@ -213,18 +213,24 @@ pub type ServerError = Box<dyn Error + Sync + Send>;
 /// Returns the first protocol or io failure. Both are terminal: a framing
 /// error means the stream's position is no longer known.
 pub fn run() -> Result<(), ServerError> {
-    run_with(None)
+    run_with(None, 1)
 }
 
 /// [`run`], keeping each file's record in `store` between analyses
-/// (`crate::records`). `nvs lsp` gives it the data folder's store.
+/// (`crate::records`), as the analysis child of `generation`. `nvs lsp
+/// --analysis` gives it the data folder's store and the generation the front
+/// counted (`crate::front`). The generation goes into every id and token this
+/// process makes, so no two children of one front send the same one.
 ///
 /// # Errors
 ///
 /// As [`run`].
-pub fn run_with(store: Option<std::sync::Arc<dyn crate::Store>>) -> Result<(), ServerError> {
+pub fn run_with(
+    store: Option<std::sync::Arc<dyn crate::Store>>,
+    generation: u64,
+) -> Result<(), ServerError> {
     let (connection, io_threads) = Connection::stdio();
-    serve_with(&connection, store)?;
+    serve_generation(&connection, store, generation)?;
     drop(connection);
     io_threads.join()?;
     Ok(())
@@ -253,6 +259,16 @@ pub fn serve(connection: &Connection) -> Result<(), ServerError> {
 pub fn serve_with(
     connection: &Connection,
     store: Option<std::sync::Arc<dyn crate::Store>>,
+) -> Result<(), ServerError> {
+    serve_generation(connection, store, 1)
+}
+
+/// [`serve_with`], as the analysis child of `generation`, which every id and
+/// token this server makes names.
+fn serve_generation(
+    connection: &Connection,
+    store: Option<std::sync::Arc<dyn crate::Store>>,
+    generation: u64,
 ) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = serde_json::from_value(params)?;
@@ -293,7 +309,7 @@ pub fn serve_with(
     // What the client is shown while the tree below is read and indexed. It
     // begins before the survey, because the survey is the first of that work,
     // and the loop ends it once no entry waits ([`Indexing`]).
-    let mut indexing = Indexing::new(settings.client.work_done_progress);
+    let mut indexing = Indexing::new(settings.client.work_done_progress, generation);
     if walks_tree(&settings) {
         indexing.begin(connection)?;
     }
@@ -726,7 +742,7 @@ pub fn serve_with(
                         applied += 1;
                         connection.sender.send(
                             Request::new(
-                                RequestId::from(format!("{APPLY_EDIT}/{applied}")),
+                                RequestId::from(format!("{APPLY_EDIT}/{generation}.{applied}")),
                                 ApplyWorkspaceEdit::METHOD.to_owned(),
                                 ApplyWorkspaceEditParams { label: None, edit },
                             )
@@ -910,9 +926,28 @@ pub fn serve_with(
 /// behind it. Every message the channel already holds is moved into `backlog`
 /// first, without waiting for more. The backlog is never longer than what the
 /// client has sent and this thread has not handled yet.
+///
+/// A closed channel counts as a cancel: the client is gone, so the request has
+/// nobody to answer.
 fn cancelled(connection: &Connection, backlog: &mut VecDeque<Message>, id: &RequestId) -> bool {
-    backlog.extend(connection.receiver.try_iter());
-    take_cancel(backlog, id)
+    !drain(connection, backlog) || take_cancel(backlog, id)
+}
+
+/// Moves every message the channel holds into `backlog` without waiting, and
+/// returns whether the channel is still open.
+///
+/// A closed channel is a client that is gone, or `nvs lsp`'s front that
+/// closed this child's standard input. Each stop point that drains the channel
+/// then stops its work, and the loop's next read ends the server
+/// (`rule:ide/the-analysis-runs-in-a-child-the-front-replaces`). **Cost:** one
+/// non-blocking read past the last message.
+fn drain(connection: &Connection, backlog: &mut VecDeque<Message>) -> bool {
+    loop {
+        match connection.receiver.try_recv() {
+            Ok(message) => backlog.push_back(message),
+            Err(error) => return !error.is_disconnected(),
+        }
+    }
 }
 
 /// Removes a `$/cancelRequest` naming `id` from `backlog`, and returns whether
@@ -985,15 +1020,15 @@ impl Stopped {
 
 /// One stop point of the request `id`, whose work reads every file. It moves
 /// what the channel holds into `backlog` without waiting, and takes nothing
-/// off the order the client sent. A cancel naming `id` stops it, and so does
-/// an edit of any document. **Cost:** one non-blocking read of the channel.
+/// off the order the client sent. A cancel naming `id` stops it, and so do an
+/// edit of any document and a closed channel. **Cost:** one non-blocking read
+/// of the channel.
 fn stop_request(
     connection: &Connection,
     backlog: &mut VecDeque<Message>,
     id: &RequestId,
 ) -> Option<Stopped> {
-    backlog.extend(connection.receiver.try_iter());
-    if take_cancel(backlog, id) {
+    if !drain(connection, backlog) || take_cancel(backlog, id) {
         return Some(Stopped::Cancelled);
     }
     edit_queued(backlog, None).then_some(Stopped::Modified)
@@ -1023,10 +1058,10 @@ fn edit_queued(backlog: &VecDeque<Message>, path: Option<&Path>) -> bool {
 /// Whether an edit of the document at `path` is queued behind the one being
 /// handled, after moving what the channel holds into `backlog`. The analysis
 /// the older edit owes is then not started, and the newer edit runs it, as a
-/// keystroke inside the debounce window does.
+/// keystroke inside the debounce window does. A closed channel outdates it
+/// too, because nobody is left to read what it would publish.
 fn outdated(connection: &Connection, backlog: &mut VecDeque<Message>, path: &Path) -> bool {
-    backlog.extend(connection.receiver.try_iter());
-    edit_queued(backlog, Some(path))
+    !drain(connection, backlog) || edit_queued(backlog, Some(path))
 }
 
 /// The `textDocument.uri` a message's params name, if they name one.

@@ -121,6 +121,7 @@ pub mod extract_interface;
 mod file_key;
 pub mod file_kinds;
 pub mod folding;
+pub mod front;
 pub mod generate;
 pub mod grants;
 pub mod graph;

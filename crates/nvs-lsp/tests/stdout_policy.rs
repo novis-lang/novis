@@ -119,13 +119,22 @@ const WRITERS: &[&str] = &["println!(", "print!(", "stdout()"];
 /// macros, which stay an offence in every crate including this one.
 const THE_OUTPUT_SINK: &str = "nvs-runtime";
 
-/// Whether `writer` is a hit this crate is allowed.
+/// The one file of the server that owns standard output: `nvs lsp`'s front,
+/// whose thread writes every framed message the editor reads
+/// (`rule:ide/the-analysis-runs-in-a-child-the-front-replaces`). It is the
+/// same role as `lsp-server`'s writer thread in the analysis child.
+const THE_FRONT: (&str, &str) = ("nvs-lsp", "front.rs");
+
+/// Whether `writer` in `file` is a hit this crate is allowed.
 ///
 /// Only the bare `stdout()` handle, and only in the crate that implements the
-/// sink: a `println!` there would still be a stray byte with no `Ctx` behind
-/// it.
-fn exempt(krate: &str, writer: &str) -> bool {
-    krate == THE_OUTPUT_SINK && writer == "stdout()"
+/// sink or in the front's one file: a `println!` there would still be a stray
+/// byte outside the framing.
+fn exempt(krate: &str, file: &Path, writer: &str) -> bool {
+    writer == "stdout()"
+        && (krate == THE_OUTPUT_SINK
+            || (krate == THE_FRONT.0
+                && file.file_name() == Some(std::ffi::OsStr::new(THE_FRONT.1))))
 }
 
 /// `line` with every span between a pair of backticks taken out, backticks
@@ -169,7 +178,7 @@ fn no_crate_the_server_links_writes_to_stdout() {
                 // middle lines, so the span is the only mark of it there.
                 let printing = outside_backticks(&printing);
                 for writer in WRITERS {
-                    if printing.contains(writer) && !exempt(&krate, writer) {
+                    if printing.contains(writer) && !exempt(&krate, &file, writer) {
                         let path = from_the_root(&crates, &file);
                         offences.push(format!("{}:{}: {code}", path.display(), number + 1));
                     }

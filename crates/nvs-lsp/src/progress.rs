@@ -65,7 +65,10 @@ const TITLE: &str = "Indexing";
 const READING: &str = "Reading the workspace";
 
 /// The start of every run's token, and of the id of the request that creates
-/// it. A run's number follows it, so no token is used twice in a session.
+/// it. The process's generation and the run's number follow it, as
+/// `nvs/indexing/<generation>.<run>`, so no token is used twice in a session,
+/// and a replacement child under `nvs lsp`'s front never reuses one its
+/// predecessor sent (`rule:ide/the-analysis-runs-in-a-child-the-front-replaces`).
 const TOKEN: &str = "nvs/indexing";
 
 /// The progress of the index build, as one client is shown it.
@@ -74,6 +77,8 @@ pub(crate) struct Indexing {
     /// Whether the client declared `window.workDoneProgress`. Nothing is sent
     /// when it did not.
     shown: bool,
+    /// This process's generation under the front, which every token names.
+    generation: u64,
     /// How many runs have begun, which numbers the next run's token.
     runs: u32,
     /// The run the client is showing now, if one is.
@@ -93,10 +98,12 @@ struct Run {
 }
 
 impl Indexing {
-    /// Progress for a client that shows it when `shown` is true.
-    pub(crate) fn new(shown: bool) -> Self {
+    /// Progress for a client that shows it when `shown` is true, from the
+    /// process of `generation`.
+    pub(crate) fn new(shown: bool, generation: u64) -> Self {
         Self {
             shown,
+            generation,
             ..Self::default()
         }
     }
@@ -113,7 +120,7 @@ impl Indexing {
         }
         self.end(connection, None)?;
         self.runs += 1;
-        let name = format!("{TOKEN}/{}", self.runs);
+        let name = format!("{TOKEN}/{}.{}", self.generation, self.runs);
         let token = NumberOrString::String(name.clone());
         connection.sender.send(
             Request::new(

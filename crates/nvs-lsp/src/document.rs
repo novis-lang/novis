@@ -648,17 +648,7 @@ impl Documents {
         let Some(document) = self.buffers.get_mut(uri) else {
             return false;
         };
-        let at = |position: lsp_types::Position| {
-            nvs_diagnostics::SourceFile::offset_in(
-                &document.text,
-                usize::try_from(position.line).unwrap_or(usize::MAX),
-                usize::try_from(position.character).unwrap_or(usize::MAX),
-                encoding,
-            )
-        };
-        let start = at(range.start);
-        let end = at(range.end).max(start);
-        document.text.replace_range(start..end, text);
+        splice(&mut document.text, range, text, encoding);
         document.version = version;
         true
     }
@@ -2004,6 +1994,34 @@ pub fn analyse_current(documents: &Documents, uri: &Uri, version: i32) -> Option
         return None;
     }
     analyse(documents, uri)
+}
+
+/// Replaces the part of `text` that `range` covers with `new`, with the range
+/// counted in `encoding`.
+///
+/// This is one `INCREMENTAL` `didChange` applied to one buffer. The store
+/// applies it with [`Documents::change_range`], and `nvs lsp`'s front applies
+/// it to the copy it keeps for a replacement child (`crate::front`). Both call
+/// this one function, so the two texts stay equal. The offsets are
+/// `nvs_diagnostics`'s (`rule:ide/positions-have-one-home`), and a position
+/// past the end is clamped as that conversion clamps one.
+pub(crate) fn splice(
+    text: &mut String,
+    range: lsp_types::Range,
+    new: &str,
+    encoding: nvs_diagnostics::PositionEncoding,
+) {
+    let at = |position: lsp_types::Position| {
+        nvs_diagnostics::SourceFile::offset_in(
+            text,
+            usize::try_from(position.line).unwrap_or(usize::MAX),
+            usize::try_from(position.character).unwrap_or(usize::MAX),
+            encoding,
+        )
+    };
+    let start = at(range.start);
+    let end = at(range.end).max(start);
+    text.replace_range(start..end, new);
 }
 
 /// The file a `file:` URI names, or `None` for any other scheme.
