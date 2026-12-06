@@ -21,10 +21,22 @@
 //! when it is dropped, which is when the session closes. The cap is `[mail.<name>.limits]
 //! connections`, or 4, per server process. The pool's `max` per core stays a second bound.
 //!
+//! **A throttle reply pauses the account, and it restarts slowly.** [`Accounts::pause`] stops
+//! every send of the account until the pause ends, and [`Accounts::take`] answers
+//! [`Take::Paused`] before any limit is read. A second throttle before the pause and one more of
+//! its length are over doubles the pause, up to [`LONGEST_PAUSE`]. After the pause, the account
+//! sends at most half the messages it sent in the minute before the throttle, and at least one,
+//! in any minute. Each minute after that raises the rate by a quarter, rounded up. The climb ends
+//! at the smallest `messages_per_second` or `messages_per_minute` the block writes, as a count a
+//! minute, or with none written, at the sends of the minute before the throttle. A limit by the
+//! hour or the day keeps counting in its own window, so it is no ceiling of the climb.
+//!
 //! **What it spends:** one table per process with one entry per account the configuration names,
-//! each with 61 counters for every limit any of its blocks writes and one connection count. The
-//! configuration sets the size, and traffic never grows it. A send takes the table's lock once to
-//! check and take its slots, and once to take a connection when it opens one.
+//! each with 61 counters for every limit any of its blocks writes, 61 more for the messages of the
+//! last minute, one connection count and one pause. The configuration sets the size, and traffic
+//! never grows it. A send takes the table's lock once to check and take its slots, and once to
+//! take a connection when it opens one. It counts the last minute's messages even with no limit
+//! written, because a throttle needs that count to set the rate after it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -37,6 +49,16 @@ const SLOTS: usize = 61;
 
 /// The slices a window is cut into.
 const SLICES: u128 = 60;
+
+/// The longest pause, however often it doubles.
+pub(super) const LONGEST_PAUSE: Duration = Duration::from_secs(60 * 60);
+
+/// How often the rate after a pause rises by a quarter.
+const RAISE_EVERY: Duration = Duration::from_secs(60);
+
+/// The most raises one send applies, so an account quiet for days stops at once. The rate passes
+/// any ceiling long before.
+const MOST_RAISES: u32 = 256;
 
 /// The process's one table, shared by every core.
 static PROCESS: LazyLock<Arc<Accounts>> = LazyLock::new(|| Arc::new(Accounts::new()));
@@ -71,6 +93,93 @@ pub(super) enum Take {
     Full { at: Instant, limit: Limit },
     /// The account is paused until `at`, and the send opens no connection.
     Paused { at: Instant },
+    /// The account restarts after a pause and sends at most `rate` messages a minute. The send
+    /// has room at `at`.
+    Slowed { at: Instant, rate: u64 },
+    /// Every limit had room and the send's slots are taken, and it is the first send after a
+    /// pause ended.
+    Resumed,
+}
+
+/// The smallest `messages_per_second` or `messages_per_minute` of `limits`, as messages a minute:
+/// the rate after a pause climbs up to it. `None` when the block writes neither.
+pub(super) fn ceiling(limits: &Limits) -> Option<u64> {
+    limits
+        .windows
+        .iter()
+        .filter(|limit| limit.counted == Counted::Messages)
+        .filter_map(|limit| match limit.period {
+            Period::Second => Some(limit.most.saturating_mul(60)),
+            Period::Minute => Some(limit.most),
+            Period::Hour | Period::Day => None,
+        })
+        .min()
+}
+
+/// The rate after one more quiet minute: a quarter more, rounded up, so it always rises.
+fn raise(rate: u64) -> u64 {
+    rate.saturating_mul(5).div_ceil(4)
+}
+
+/// What [`Accounts::pause`] set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Paused {
+    /// When the pause ends.
+    pub(super) until: Instant,
+    /// How long it is: the reply's wait, or twice the last pause.
+    pub(super) length: Duration,
+}
+
+/// The length of a pause that a throttle sets `now`, after a pause of `last` that ends at `until`:
+/// `wait`, or twice `last` up to [`LONGEST_PAUSE`] while the throttle comes before `until` plus
+/// `last`.
+pub(super) fn next_pause(
+    wait: Duration,
+    last: Option<(Instant, Duration)>,
+    now: Instant,
+) -> Duration {
+    match last {
+        Some((until, length)) if now < until + length => {
+            length.saturating_mul(2).min(LONGEST_PAUSE).max(wait)
+        }
+        _ => wait,
+    }
+}
+
+/// An account's pause, and its slow restart after it.
+#[derive(Debug)]
+struct Pause {
+    until: Instant,
+    length: Duration,
+    /// The messages a minute the account may send while it restarts, or `None` once the rate
+    /// reached its ceiling.
+    rate: Option<u64>,
+    /// When the rate last rose, or the pause's end before the first raise.
+    raised: Instant,
+    /// The messages of the minute before the throttle, the ceiling when the block writes none.
+    before: u64,
+    /// Whether a send has seen the pause end.
+    ended: bool,
+}
+
+impl Pause {
+    /// Raises the rate once for each whole minute since the last raise, and answers it. `None`
+    /// once it reached `ceiling`, or the minute before the throttle's count with none.
+    fn climb(&mut self, now: Instant, ceiling: Option<u64>) -> Option<u64> {
+        let ceiling = ceiling.unwrap_or(self.before).max(1);
+        let mut rate = self.rate?;
+        let mut raises = 0;
+        while rate < ceiling
+            && raises < MOST_RAISES
+            && now.saturating_duration_since(self.raised) >= RAISE_EVERY
+        {
+            rate = raise(rate);
+            self.raised += RAISE_EVERY;
+            raises += 1;
+        }
+        self.rate = (rate < ceiling).then_some(rate);
+        self.rate
+    }
 }
 
 /// What a send does about a full limit.
@@ -132,6 +241,12 @@ impl Window {
         })
     }
 
+    /// The count of the window ending at `t`.
+    fn total(&self, t: u128) -> u64 {
+        let (first, last) = self.range(t);
+        self.counts(first, last).map(|(_, count)| count).sum()
+    }
+
     /// When `n` more fit under `most`, as nanoseconds since the epoch: `t` itself when they fit
     /// now. `None` when `n` alone is over `most`.
     fn free_at(&self, t: u128, n: u64, most: u64) -> Option<u128> {
@@ -139,7 +254,7 @@ impl Window {
             return None;
         }
         let (first, last) = self.range(t);
-        let total: u64 = self.counts(first, last).map(|(_, count)| count).sum();
+        let total = self.total(t);
         if total.saturating_add(n) <= most {
             return Some(t);
         }
@@ -175,11 +290,21 @@ fn to_u64(value: u128) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
 }
 
-/// One account's windows and its open connections.
+/// One account's windows, its open connections and its pause.
 #[derive(Debug, Default)]
 struct Account {
     windows: Vec<Window>,
     open: u32,
+    /// The messages of the last minute, counted for every account, limits or not.
+    sent: Option<Window>,
+    pause: Option<Pause>,
+}
+
+impl Account {
+    fn sent(&mut self) -> &mut Window {
+        self.sent
+            .get_or_insert_with(|| Window::new(Counted::Messages, Period::Minute))
+    }
 }
 
 /// Every account's counts, behind one lock.
@@ -206,8 +331,9 @@ impl Accounts {
         self.epoch + Duration::from_nanos(to_u64(t))
     }
 
-    /// Takes one message and `recipients` addresses from every window of `account`, when each of
-    /// `limits` has room for them at `now`. Otherwise takes nothing and says when there is room.
+    /// Takes one message and `recipients` addresses from every window of `account`, when the
+    /// account is not paused, its rate after a pause has room, and each of `limits` has room for
+    /// them at `now`. Otherwise takes nothing and says when there is room.
     pub(super) fn take(
         &self,
         account: &str,
@@ -215,15 +341,31 @@ impl Accounts {
         recipients: u64,
         now: Instant,
     ) -> Take {
-        if limits.windows.is_empty() {
-            return Take::Taken;
-        }
         let t = self.since(now);
         let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = match table.get_mut(account) {
             Some(entry) => entry,
             None => table.entry(Arc::from(account)).or_default(),
         };
+        let mut resumed = false;
+        if let Some(pause) = &mut entry.pause {
+            if now < pause.until {
+                return Take::Paused { at: pause.until };
+            }
+            if let Some(rate) = pause.climb(now, ceiling(limits)) {
+                let sent = entry
+                    .sent
+                    .get_or_insert_with(|| Window::new(Counted::Messages, Period::Minute));
+                let at = sent.free_at(t, 1, rate).unwrap_or(t);
+                if at > t {
+                    return Take::Slowed {
+                        at: self.at(at),
+                        rate,
+                    };
+                }
+            }
+            resumed = !pause.ended;
+        }
         let mut latest: Option<(u128, Limit)> = None;
         for limit in &limits.windows {
             let index =
@@ -260,7 +402,42 @@ impl Accounts {
             };
             window.add(t, n);
         }
-        Take::Taken
+        entry.sent().add(t, 1);
+        if let Some(pause) = &mut entry.pause {
+            pause.ended = true;
+            // Once the climb is over and a throttle could no longer double the pause, the
+            // account forgets it.
+            if pause.rate.is_none() && now >= pause.until + pause.length {
+                entry.pause = None;
+            }
+        }
+        if resumed { Take::Resumed } else { Take::Taken }
+    }
+
+    /// Pauses every send of `account` after a throttle reply at `now`, for `wait` or twice the
+    /// last pause ([`next_pause`]). The rate after it is half the messages of the minute before,
+    /// and at least one.
+    pub(super) fn pause(&self, account: &str, wait: Duration, now: Instant) -> Paused {
+        let t = self.since(now);
+        let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let entry = match table.get_mut(account) {
+            Some(entry) => entry,
+            None => table.entry(Arc::from(account)).or_default(),
+        };
+        let sent = entry.sent.as_ref().map_or(0, |window| window.total(t));
+        let last = entry.pause.as_ref();
+        let length = next_pause(wait, last.map(|pause| (pause.until, pause.length)), now);
+        let until = last.map_or(now + length, |pause| pause.until.max(now + length));
+        let before = last.map_or(sent, |pause| pause.before.max(sent));
+        entry.pause = Some(Pause {
+            until,
+            length,
+            rate: Some((sent / 2).max(1)),
+            raised: until,
+            before,
+            ended: false,
+        });
+        Paused { until, length }
     }
 
     /// A place for one more open connection of `account`, or `None` when it has `cap` open.

@@ -101,6 +101,9 @@ pub(super) struct Session {
     /// lost from then on is a `SendError` of kind `Unknown`, because the server may have accepted
     /// the message.
     after_dot: bool,
+    /// The code and last line of the last reply that was not the one expected, which
+    /// [`throttled`] reads.
+    refused: Option<(i64, String)>,
 }
 
 /// The stream is not printed: a pooled session is debugged by its place in the pool.
@@ -209,6 +212,9 @@ impl Session {
     ) -> Result<Self, Fault> {
         let budget = until.saturating_duration_since(Instant::now());
         let mut stream = NvsTcp::connect_timeout(address, budget).map_err(|why| {
+            if why.kind() == std::io::ErrorKind::ConnectionRefused {
+                endpoint.throttle("refused the connection");
+            }
             SendError::of(Kind::TryLater)
                 .fault(&format!("{member} could not reach {address}: {why}."))
         })?;
@@ -223,8 +229,13 @@ impl Session {
             held: Vec::new(),
             extensions: Vec::new(),
             after_dot: false,
+            refused: None,
         };
-        session.expect(220, "the greeting", member)?;
+        let greeted = session.expect(220, "the greeting", member);
+        if greeted.is_err() {
+            throttled(endpoint, &session, true);
+        }
+        greeted?;
         Ok(session)
     }
 
@@ -260,7 +271,11 @@ impl Session {
     /// anything between agreeing to it and the handshake (`TryLater`), and when the handshake
     /// does not complete, including a certificate that does not verify (`Rejected`).
     fn secure(mut self, endpoint: &Endpoint, member: &str) -> Result<Self, Fault> {
-        self.command("STARTTLS", 220, "the upgrade", member)?;
+        let agreed = self.command("STARTTLS", 220, "the upgrade", member);
+        if agreed.is_err() {
+            throttled(endpoint, &self, false);
+        }
+        agreed?;
         // The whole reason `held` is inspected anywhere. A man in the middle
         // who writes commands *after* the endpoint's 220 and before the
         // handshake has them buffered here, and a session that carried the
@@ -284,6 +299,7 @@ impl Session {
             held: Vec::new(),
             extensions: Vec::new(),
             after_dot: false,
+            refused: None,
         })
     }
 
@@ -356,6 +372,7 @@ impl Session {
         let (code, reply) = self.reply(what, member)?;
         if code != want {
             let line = reply.last().map_or("", String::as_str);
+            self.refused = Some((code, line.to_owned()));
             return Err(
                 SendError::of_reply(code, line, self.after_dot).fault(&format!(
                     "{member}: the server refused {what} and replied `{line}`."
@@ -662,7 +679,9 @@ pub(super) fn open(
         .split_once('@')
         .map_or("localhost", |(_, d)| d);
     let greeting = format!("EHLO {domain}");
-    let mut extensions = session.command(&greeting, 250, "the greeting", member)?;
+    let mut extensions = session
+        .command(&greeting, 250, "the greeting", member)
+        .inspect_err(|_| throttled(endpoint, &session, true))?;
 
     if endpoint.tls == Tls::StartTls {
         if advertised(&extensions, "STARTTLS").is_none() {
@@ -686,7 +705,9 @@ pub(super) fn open(
         // A second `EHLO`, because the extension list belongs to the session and
         // this is a new one — an endpoint that offers `AUTH` only once the
         // stream is secured is the ordinary case, not an unusual one.
-        extensions = session.command(&greeting, 250, "the greeting", member)?;
+        extensions = session
+            .command(&greeting, 250, "the greeting", member)
+            .inspect_err(|_| throttled(endpoint, &session, true))?;
     }
 
     if endpoint.credential.is_some() || token.is_some() {
@@ -707,7 +728,8 @@ pub(super) fn open(
             &extensions,
             (user, password),
             member,
-        )?;
+        )
+        .inspect_err(|_| throttled(endpoint, &session, true))?;
     }
     if let (Some(grant), Some(token)) = (&endpoint.oauth, &token) {
         bearer(
@@ -716,7 +738,8 @@ pub(super) fn open(
             &extensions,
             (&grant.user, token),
             member,
-        )?;
+        )
+        .inspect_err(|_| throttled(endpoint, &session, true))?;
     }
     session.extensions = extensions;
     Ok(session)
@@ -751,6 +774,7 @@ pub(super) fn transact(
 ) -> Result<(), Fault> {
     let extensions = std::mem::take(&mut session.extensions);
     session.after_dot = false;
+    session.refused = None;
     let sent = transaction(session, endpoint, &extensions, envelope, message, member);
     session.extensions = extensions;
     sent
@@ -782,15 +806,22 @@ fn transaction(
         &endpoint.host,
         member,
     )?;
-    session.command(&mail_from, 250, "the envelope sender", member)?;
+    session
+        .command(&mail_from, 250, "the envelope sender", member)
+        .inspect_err(|_| throttled(endpoint, session, true))?;
     let refused = refusals(session, envelope.recipients, member)?;
+    if let Some(line) = &refused.closing {
+        endpoint.throttle(&format!("replied `{line}` to a recipient"));
+    }
     if !refused.addresses.is_empty() {
         // The transaction ends here, so the server forgets the recipients it
         // did accept and nobody gets part of a message.
         let _ = session.command("RSET", 250, "the reset", member);
         return Err(refused.fault(&endpoint.host, member));
     }
-    session.command("DATA", 354, "the body", member)?;
+    session
+        .command("DATA", 354, "the body", member)
+        .inspect_err(|_| throttled(endpoint, session, true))?;
     session
         .stream
         .write_all(message.as_bytes())
@@ -809,8 +840,21 @@ fn transaction(
                 "{member} could not finish sending the message: {why}."
             ))
         })?;
-    session.expect(250, "the message", member)?;
+    session
+        .expect(250, "the message", member)
+        .inspect_err(|_| throttled(endpoint, session, true))?;
     Ok(())
+}
+
+/// Notes on `endpoint` that the session's last refused reply pauses its account: a `421` to any
+/// command, and any other 4xx where `any_4xx` says the command is one whose 4xx is about the
+/// sender (`rule:core-classes/mail-send-error`).
+fn throttled(endpoint: &Endpoint, session: &Session, any_4xx: bool) {
+    if let Some((code, line)) = &session.refused
+        && (*code == 421 || (any_4xx && (400..=499).contains(code)))
+    {
+        endpoint.throttle(&format!("replied `{line}`"));
+    }
 }
 
 /// The recipients a server refused, and the reply that decides the kind of the error.
@@ -821,6 +865,9 @@ struct Refused {
     said: Vec<String>,
     /// The first 5xx refusal, or the first refusal when none is a 5xx: its code and last line.
     decides: Option<(i64, String)>,
+    /// The line of the first `421` a recipient was answered with. A `421` closes the session and
+    /// pauses the account, where any other 4xx to a recipient pauses nothing.
+    closing: Option<String>,
 }
 
 impl Refused {
@@ -855,6 +902,7 @@ fn refusals(session: &mut Session, recipients: &[String], member: &str) -> Resul
         addresses: Vec::new(),
         said: Vec::new(),
         decides: None,
+        closing: None,
     };
     for recipient in recipients {
         let (code, reply) =
@@ -863,6 +911,9 @@ fn refusals(session: &mut Session, recipients: &[String], member: &str) -> Resul
             continue;
         }
         let line = reply.last().map_or("", String::as_str);
+        if code == 421 && refused.closing.is_none() {
+            refused.closing = Some(line.to_owned());
+        }
         refused.addresses.push(recipient.clone());
         refused.said.push(format!("{recipient} ({line})"));
         let hard = (500..=599).contains(&code);
@@ -1035,6 +1086,7 @@ pub(crate) mod tests {
             auth: None,
             return_path: "noreply@example.com".to_owned(),
             capture: false,
+            throttled: std::cell::RefCell::new(None),
         }
     }
 

@@ -734,6 +734,20 @@ struct Endpoint {
     return_path: String,
     /// `capture = true`: the block keeps its mail and opens no connection, and `host` is empty.
     capture: bool,
+    /// What the server did that pauses the account, such as "replied `421 …`", once
+    /// [`smtp`] met a throttle reply in this send (`rule:core-classes/mail-account-limits`).
+    throttled: std::cell::RefCell<Option<String>>,
+}
+
+impl Endpoint {
+    /// Notes that the server's answer, `said`, pauses the account. The first note of a send
+    /// stays.
+    fn throttle(&self, said: &str) {
+        let mut throttled = self.throttled.borrow_mut();
+        if throttled.is_none() {
+            *throttled = Some(said.to_owned());
+        }
+    }
 }
 
 /// The directive `[mail.<name>] key`, with an empty value read as absent.
@@ -895,6 +909,7 @@ fn endpoint_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Endpoint, Faul
         auth,
         return_path,
         capture,
+        throttled: std::cell::RefCell::new(None),
     })
 }
 
@@ -1281,14 +1296,39 @@ fn send(
     // (`rule:testing/a-test-reads-its-logs-and-mail`). The grant, the block and every address
     // were checked above, as they are in production.
     let test_records = ctx.test_records().cloned();
+    let account = account::key(
+        &configured.host,
+        configured_in(ctx, "mail", endpoint, "user").as_deref(),
+        &configured.from,
+    );
+    // A test's pause belongs to the test: a send during it throws as in production, and the
+    // next test starts with none.
+    if let Some((at, _)) = test_records
+        .as_ref()
+        .and_then(|records| records.mail_paused(&account))
+    {
+        let now = Instant::now();
+        if now < at {
+            return Err(paused(member, endpoint, at.saturating_duration_since(now)));
+        }
+    }
     // A reply `Core\Test::answerMail` gave is the server's answer to this message, so the send
     // throws its `SendError` and keeps nothing. Once every answer is taken, sends are kept again.
+    // A 4xx after the final `.` pauses the account for the rest of the test.
     if let Some(answer) = test_records
         .as_ref()
         .and_then(|records| records.take_mail_answer())
     {
         return Err(match answer {
             nvs_runtime::test_records::MailAnswer::Reply(line) => {
+                if let Some(records) = &test_records
+                    && send_error::answer_code(&line).is_some_and(|code| (400..=499).contains(&code))
+                {
+                    let now = Instant::now();
+                    let last = records.mail_paused(&account);
+                    let length = account::next_pause(send_error::RETRY_AFTER, last, now);
+                    records.pause_mail(&account, now + length, length);
+                }
                 send_error::answered(Some(&line), member)
             }
             nvs_runtime::test_records::MailAnswer::Lost => send_error::answered(None, member),
@@ -1383,11 +1423,6 @@ fn send(
     // The account's `[mail.<name>.limits]` count this send before any connection is opened, and
     // a full limit waits or throws `TryLater` here.
     let limits = limits_of(ctx, endpoint);
-    let account = account::key(
-        &configured.host,
-        configured_in(ctx, "mail", endpoint, "user").as_deref(),
-        &configured.from,
-    );
     let pool = pool_of(ctx, endpoint);
     let store = shared_key(ctx, &account, endpoint, member)?;
     let slots = Slots {
@@ -1404,7 +1439,7 @@ fn send(
     let address = resolve(&configured, member, lookup_until)?;
     let lease = lease_for(ctx, endpoint, &configured.trust, until, member)?;
     let mut connect = || connection_for(ctx, &slots, member);
-    pool::deliver(
+    let sent = pool::deliver(
         lease,
         now,
         address,
@@ -1416,8 +1451,71 @@ fn send(
         &message,
         &mut connect,
         member,
-    )?;
+    );
+    if sent.is_err()
+        && let Some(said) = configured.throttled.take()
+    {
+        pause(ctx, &slots, &said);
+    }
+    sent?;
     Ok(Value::text(&message_id))
+}
+
+/// The `TryLater` a send to a paused account throws, with the time left.
+fn paused(member: &str, endpoint: &str, left: Duration) -> Fault {
+    let mut error = SendError::of(Kind::TryLater);
+    error.wait = Some(left);
+    error.fault(&format!(
+        "{member}: the mail server asked the account of block `{endpoint}` to wait."
+    ))
+}
+
+/// Pauses every send of the account after the server `said` something that throttles it, in
+/// `[cache.shared]` where it is configured and in this process otherwise, and writes one
+/// `warning` record that names the block, the reply and the end of the pause.
+fn pause(ctx: &mut Ctx, slots: &Slots<'_>, said: &str) {
+    let now = Instant::now();
+    let wait = send_error::RETRY_AFTER;
+    let shared = slots.store.and_then(|key| {
+        crate::cache::on_shared(NAME, "send", |open| {
+            shared::drain(open);
+            shared::pause(open, key, wait)
+        })
+        .ok()
+    });
+    // A store that did not answer still pauses this process.
+    let left = shared.unwrap_or_else(|| {
+        let set = account::process().pause(slots.account, wait, now);
+        set.until.saturating_duration_since(now)
+    });
+    let endpoint = slots.endpoint;
+    log_pause(
+        ctx,
+        nvs_render::Level::Warn,
+        &format!(
+            "The mail account of block `{endpoint}` is paused until {}, because the server {said}. \
+             Every send of the account throws `TryLater` until then.",
+            wall_clock(left)
+        ),
+    );
+}
+
+/// The wall-clock time `after` from now, in UTC, such as `2026-12-06T10:15:00Z`.
+fn wall_clock(after: Duration) -> String {
+    let at = SystemTime::now() + after;
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| jiff::Timestamp::from_second(i64::try_from(since.as_secs()).ok()?).ok())
+        .map_or_else(|| format!("{} seconds from now", after.as_secs()), |at| at.to_string())
+}
+
+/// Writes one record about an account's pause with the log's own writer, so it reaches
+/// `[log] target` and the debug viewer.
+fn log_pause(ctx: &mut Ctx, level: nvs_render::Level, line: &str) {
+    let mut record = nvs_render::Record::at(level);
+    record.envelope.message = Some(nvs_render::Rendered::new(line));
+    ctx.stamp_envelope(&mut record.envelope);
+    let _dropped = ctx.write_log_record(&record);
 }
 
 /// The block's `[mail.<name>.limits]`, or no window limit and the default connection cap where
@@ -1538,11 +1636,16 @@ impl Slots<'_> {
         .map_err(|fault| self.unreachable(member, &fault))?;
         Ok(match taken {
             shared::Answer::Taken => account::Take::Taken,
+            shared::Answer::Resumed => account::Take::Resumed,
             shared::Answer::Full { wait, limit } => account::Take::Full {
                 at: now + wait,
                 limit,
             },
             shared::Answer::Paused { left } => account::Take::Paused { at: now + left },
+            shared::Answer::Slowed { wait, rate } => account::Take::Slowed {
+                at: now + wait,
+                rate,
+            },
         })
     }
 
@@ -1589,23 +1692,38 @@ fn take_slots(ctx: &mut Ctx, slots: &Slots<'_>, member: &str) -> Result<(), Faul
     }
     loop {
         let now = Instant::now();
-        let (at, limit) = match slots.take(member, now)? {
+        let (at, reached) = match slots.take(member, now)? {
             account::Take::Taken => return Ok(()),
-            account::Take::Full { at, limit } => (at, limit),
+            account::Take::Resumed => {
+                log_pause(
+                    ctx,
+                    nvs_render::Level::Info,
+                    &format!(
+                        "The pause of the mail account of block `{endpoint}` ended. The account \
+                         sends slowly at first, and faster each minute."
+                    ),
+                );
+                return Ok(());
+            }
+            account::Take::Full { at, limit } => {
+                (at, format!("reached `{} = {}`", limit.key, limit.most))
+            }
+            account::Take::Slowed { at, rate } => (
+                at,
+                format!(
+                    "starts again after a pause, and sends at most {rate} message(s) a minute \
+                     for now"
+                ),
+            ),
             account::Take::Paused { at } => {
-                let mut error = SendError::of(Kind::TryLater);
-                error.wait = Some(at.saturating_duration_since(now));
-                return Err(error.fault(&format!(
-                    "{member}: the mail server asked the account of block `{endpoint}` to wait."
-                )));
+                return Err(paused(member, endpoint, at.saturating_duration_since(now)));
             }
         };
         let full = |wait: Duration| {
             let mut error = SendError::of(Kind::TryLater);
             error.wait = Some(wait);
             error.fault(&format!(
-                "{member}: the account of block `{endpoint}` reached `{} = {}`.",
-                limit.key, limit.most
+                "{member}: the account of block `{endpoint}` {reached}."
             ))
         };
         match account::plan(at, now, slots.acquire, slots.until) {
@@ -1718,6 +1836,8 @@ fn lease_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod mail_pause;
 
     /// `rule:programs/framework-core-half`'s rule, over the two halves that could break it: the
     /// endpoint is a *name* the grant answers about, and there is no parameter

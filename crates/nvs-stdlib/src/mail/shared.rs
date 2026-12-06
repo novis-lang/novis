@@ -22,8 +22,9 @@
 //!
 //! **What it spends:** one store round trip per send, and one more per connection a send opens.
 //! In the store, one hash per account the configuration names, with 61 fields for every limit,
-//! one for the pause and one for the open leases. Each hash expires once its longest window, its
-//! pause and its leases are over. In the process, one queued release per connection closed since
+//! 61 for the last minute's messages, six for the pause and its slow restart, and one for the
+//! open leases. Each hash expires once its longest window, its pause and its leases are over, so
+//! an account quiet for longer than that also ends its slow restart. In the process, one queued release per connection closed since
 //! the core's last store call.
 
 use std::cell::RefCell;
@@ -41,15 +42,25 @@ const PREFIX: &str = "nvs:mail:";
 ///
 /// `ARGV[1]` names the step. Each answers three integers:
 ///
-/// - `take`, then the number of limits, then four values per limit: its id, its length in
-///   microseconds, the amount the send counts, and the most it allows. `{0, 0, 0}` when the
-///   places are taken, `{1, wait, n}` when limit `n` (from 1) is the latest to free and has room
-///   `wait` microseconds from now, `{2, wait, 0}` when the account is paused for `wait` more.
+/// - `take`, the ceiling of the rate after a pause in messages a minute (`0` for none), the number
+///   of limits, then four values per limit: its id, its length in microseconds, the amount the
+///   send counts, and the most it allows. `{0, 0, 0}` when the places are taken, `{3, 0, 0}` when
+///   they are taken by the first send after a pause, `{1, wait, n}` when limit `n` (from 1) is the
+///   latest to free and has room `wait` microseconds from now, `{2, wait, 0}` when the account is
+///   paused for `wait` more, and `{4, wait, rate}` when the rate after a pause is `rate` a minute
+///   and has room `wait` from now. Every send also counts one message in the window `q`, the
+///   last minute, which sets the rate after a throttle.
 /// - `connect`, the cap, the lease id and the lease's length in milliseconds. `{0, 0, open}` when
 ///   the account has `open` leases and that is the cap, `{1, 0, open}` when the lease is taken.
 /// - `release` and the lease id: `{1, 0, open}`.
-/// - `pause` and its length in microseconds: `{1, left, 0}`, where a longer pause already set
-///   stays.
+/// - `pause`, the reply's wait and the longest pause, both in microseconds: `{1, left, length}`.
+///   A throttle before the last pause and one more of its length are over doubles it, up to the
+///   longest. A pause already set that ends later stays. The rate after it is half the last
+///   minute's messages, and at least one.
+///
+/// The pause is the fields `p` (its end), `pl` (its length), `pr` (the rate, absent once the
+/// climb is over), `pt` (the last raise), `pb` (the last minute's messages before the throttle)
+/// and `pe` (`1` once a send saw the pause end).
 ///
 /// A number written into a string is never larger than a millisecond count of the epoch, which
 /// Lua's `tostring` writes exactly. A microsecond instant is only ever passed to `HSET` as a
@@ -63,64 +74,96 @@ local function keep(us)
   local ms = math.ceil(us / 1000) + 1
   if redis.call('PTTL', key) < ms then redis.call('PEXPIRE', key, ms) end
 end
-local function slot(id, held, index)
+local function slot(held, index)
   if held then
     local at, count = string.match(held, '^(%d+):(%d+)$')
     if tonumber(at) == index then return tonumber(count) end
   end
   return 0
 end
+local minute = 60000000
+local function room(id, length, n, most)
+  local slice = math.ceil(length / 60)
+  local first = math.floor(math.max(now - length, 0) / slice)
+  local last = math.floor(now / slice)
+  local fields = {}
+  for index = first, last do fields[#fields + 1] = id .. ':' .. (index % 61) end
+  local held = redis.call('HMGET', key, unpack(fields))
+  local counts, total = {}, 0
+  for j = 1, #fields do
+    counts[j] = slot(held[j], first + j - 1)
+    total = total + counts[j]
+  end
+  if total + n <= most then return now, total end
+  local left = total
+  for j = 1, #counts do
+    left = left - counts[j]
+    if left + n <= most then return (first + j) * slice + length, total end
+  end
+  return now + length, total
+end
+local function add(id, length, n)
+  local last = math.floor(now / math.ceil(length / 60))
+  local field = id .. ':' .. (last % 61)
+  local count = slot(redis.call('HGET', key, field), last)
+  redis.call('HSET', key, field, last .. ':' .. (count + n))
+end
 local op = ARGV[1]
 if op == 'take' then
   local paused = tonumber(redis.call('HGET', key, 'p')) or 0
   if now < paused then return {2, paused - now, 0} end
-  local limits = tonumber(ARGV[2])
-  local latest, which, longest = now, 0, 0
-  for i = 0, limits - 1 do
-    local id = ARGV[3 + i * 4]
-    local length = tonumber(ARGV[4 + i * 4])
-    local n = tonumber(ARGV[5 + i * 4])
-    local most = tonumber(ARGV[6 + i * 4])
-    if length > longest then longest = length end
-    local slice = math.ceil(length / 60)
-    local first = math.floor(math.max(now - length, 0) / slice)
-    local last = math.floor(now / slice)
-    local fields = {}
-    for index = first, last do fields[#fields + 1] = id .. ':' .. (index % 61) end
-    local held = redis.call('HMGET', key, unpack(fields))
-    local counts, total = {}, 0
-    for j = 1, #fields do
-      counts[j] = slot(id, held[j], first + j - 1)
-      total = total + counts[j]
+  local resumed, rate = 0, 0
+  if paused > 0 then
+    rate = tonumber(redis.call('HGET', key, 'pr')) or 0
+    if rate > 0 then
+      local ceiling = tonumber(ARGV[2])
+      if ceiling == 0 then ceiling = tonumber(redis.call('HGET', key, 'pb')) or 1 end
+      if ceiling < 1 then ceiling = 1 end
+      local raised = tonumber(redis.call('HGET', key, 'pt')) or paused
+      local raises = 0
+      while rate < ceiling and raises < 256 and now - raised >= minute do
+        rate = math.ceil(rate * 5 / 4)
+        raised = raised + minute
+        raises = raises + 1
+      end
+      if rate >= ceiling then
+        rate = 0
+        redis.call('HDEL', key, 'pr', 'pt')
+      else
+        redis.call('HSET', key, 'pr', rate, 'pt', raised)
+        local at = room('q', minute, 1, rate)
+        if at > now then return {4, at - now, rate} end
+      end
     end
-    if total + n > most then
-      local at = now + length
-      local left = total
-      for j = 1, #counts do
-        left = left - counts[j]
-        if left + n <= most then
-          at = (first + j) * slice + length
-          break
-        end
-      end
-      if at > latest then
-        latest = at
-        which = i + 1
-      end
+    if redis.call('HGET', key, 'pe') ~= '1' then resumed = 1 end
+  end
+  local limits = tonumber(ARGV[3])
+  local latest, which, longest = now, 0, minute
+  for i = 0, limits - 1 do
+    local at = 4 + i * 4
+    local length = tonumber(ARGV[at + 1])
+    if length > longest then longest = length end
+    local free = room(ARGV[at], length, tonumber(ARGV[at + 2]), tonumber(ARGV[at + 3]))
+    if free > latest then
+      latest = free
+      which = i + 1
     end
   end
   if which > 0 then return {1, latest - now, which} end
   for i = 0, limits - 1 do
-    local id = ARGV[3 + i * 4]
-    local length = tonumber(ARGV[4 + i * 4])
-    local n = tonumber(ARGV[5 + i * 4])
-    local last = math.floor(now / math.ceil(length / 60))
-    local field = id .. ':' .. (last % 61)
-    local count = slot(id, redis.call('HGET', key, field), last)
-    redis.call('HSET', key, field, last .. ':' .. (count + n))
+    local at = 4 + i * 4
+    add(ARGV[at], tonumber(ARGV[at + 1]), tonumber(ARGV[at + 2]))
   end
-  if limits > 0 then keep(longest + math.ceil(longest / 60)) end
-  return {0, 0, 0}
+  add('q', minute, 1)
+  if paused > 0 then
+    redis.call('HSET', key, 'pe', 1)
+    local length = tonumber(redis.call('HGET', key, 'pl')) or 0
+    if rate == 0 and now >= paused + length then
+      redis.call('HDEL', key, 'p', 'pl', 'pb', 'pe')
+    end
+  end
+  keep(longest + math.ceil(longest / 60))
+  return {resumed * 3, 0, 0}
 elseif op == 'connect' or op == 'release' then
   local ms = math.floor(now / 1000)
   local kept, open = '', 0
@@ -147,15 +190,20 @@ elseif op == 'connect' or op == 'release' then
   if lease > 0 then keep(lease * 1000) end
   return {taken, 0, open}
 elseif op == 'pause' then
-  local ends = now + tonumber(ARGV[2])
-  local held = tonumber(redis.call('HGET', key, 'p')) or 0
-  if ends > held then
-    redis.call('HSET', key, 'p', ends)
-    keep(ends - now)
-  else
-    ends = held
+  local wait = tonumber(ARGV[2])
+  local paused = tonumber(redis.call('HGET', key, 'p')) or 0
+  local last = tonumber(redis.call('HGET', key, 'pl')) or 0
+  local length = wait
+  if paused > 0 and now < paused + last then
+    length = math.max(math.min(last * 2, tonumber(ARGV[3])), wait)
   end
-  return {1, ends - now, 0}
+  local ends = math.max(now + length, paused)
+  local _, sent = room('q', minute, 0, 0)
+  local before = math.max(sent, tonumber(redis.call('HGET', key, 'pb')) or 0)
+  redis.call('HSET', key, 'p', ends, 'pl', length, 'pr', math.max(math.floor(sent / 2), 1),
+    'pt', ends, 'pb', before, 'pe', 0)
+  keep(ends - now + length)
+  return {1, ends - now, length}
 end
 return redis.error_reply('unknown step')
 ";
@@ -184,6 +232,10 @@ pub(super) enum Answer {
     Full { wait: Duration, limit: Limit },
     /// The account is paused for `left` more.
     Paused { left: Duration },
+    /// The account restarts after a pause at `rate` messages a minute, and has room after `wait`.
+    Slowed { wait: Duration, rate: u64 },
+    /// The places are taken, by the first send after a pause.
+    Resumed,
 }
 
 /// The id a window is kept under in the hash: what it counts and its length.
@@ -203,8 +255,8 @@ fn wait_of(micros: i64) -> Duration {
     Duration::from_micros(u64::try_from(micros).unwrap_or(0))
 }
 
-/// Reads the pause, and takes one message and `recipients` addresses from every window of
-/// `limits`, when each has room. Otherwise takes nothing.
+/// Reads the pause and the rate after it, and takes one message and `recipients` addresses from
+/// every window of `limits`, when each has room. Otherwise takes nothing.
 ///
 /// # Errors
 ///
@@ -215,7 +267,12 @@ pub(super) fn take(
     limits: &Limits,
     recipients: u64,
 ) -> Result<Answer, String> {
-    let mut argv = vec!["take".to_owned(), limits.windows.len().to_string()];
+    let ceiling = super::account::ceiling(limits).unwrap_or(0);
+    let mut argv = vec![
+        "take".to_owned(),
+        ceiling.to_string(),
+        limits.windows.len().to_string(),
+    ];
     for limit in &limits.windows {
         let n = match limit.counted {
             Counted::Messages => 1,
@@ -243,6 +300,11 @@ pub(super) fn take(
         }
         [2, left, _] => Ok(Answer::Paused {
             left: wait_of(left),
+        }),
+        [3, _, _] => Ok(Answer::Resumed),
+        [4, wait, rate] => Ok(Answer::Slowed {
+            wait: wait_of(wait),
+            rate: u64::try_from(rate).unwrap_or(1),
         }),
         other => Err(format!("the store answered {other:?} to the mail count")),
     }
@@ -286,29 +348,28 @@ pub(super) fn release(open: &mut Connection, key: &[u8], id: &str) -> Result<(),
     .map(drop)
 }
 
-/// Pauses every send of the account for `length`, unless a longer pause is already set. Answers
-/// the pause left.
+/// Pauses every send of the account after a throttle reply that says to wait `wait`, or for twice
+/// the last pause, as [`super::account::next_pause`] does on the store's clock. Answers the pause
+/// left.
 ///
 /// # Errors
 ///
 /// As [`take`].
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the throttle reply that sets a pause is the next stage of the same goal"
-    )
-)]
 pub(super) fn pause(
     open: &mut Connection,
     key: &[u8],
-    length: Duration,
+    wait: Duration,
 ) -> Result<Duration, String> {
     let [_, left, _] = eval(
         open,
         key,
-        &["pause".to_owned(), micros(length)],
-        Replay::Idempotent,
+        &[
+            "pause".to_owned(),
+            micros(wait),
+            micros(super::account::LONGEST_PAUSE),
+        ],
+        // A second pause doubles the first, so a replay could double it twice.
+        Replay::OnlyIfUnsent,
     )?;
     Ok(wait_of(left))
 }
@@ -517,10 +578,10 @@ mod mail_limits_shared {
             panic!("the other process sent during the pause");
         };
         assert!(left <= five && left > Duration::from_secs(290), "{left:?}");
-        let shorter = pause(&mut second, &key, Duration::from_secs(10)).expect("a second pause");
+        let doubled = pause(&mut second, &key, Duration::from_secs(10)).expect("a second pause");
         assert!(
-            shorter > Duration::from_secs(290),
-            "a shorter pause cut the longer one"
+            doubled > Duration::from_secs(590) && doubled <= 2 * five,
+            "a second throttle within the pause doubles it: {doubled:?}"
         );
         drop(first.del(&key));
     }

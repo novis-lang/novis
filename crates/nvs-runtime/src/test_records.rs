@@ -17,6 +17,7 @@
 use std::cell::{Ref, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// One log record, as the test reads it back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +98,9 @@ pub struct TestRecords {
     logs: RefCell<Vec<KeptLog>>,
     mail: RefCell<Vec<KeptMail>>,
     mail_answers: RefCell<VecDeque<MailAnswer>>,
+    /// Each mail account a throttle answer paused in this test: its key, the end of the pause and
+    /// its length.
+    mail_paused: RefCell<Vec<(String, Instant, Duration)>>,
 }
 
 impl TestRecords {
@@ -125,6 +129,28 @@ impl TestRecords {
     /// and the send keeps its mail.
     pub fn take_mail_answer(&self) -> Option<MailAnswer> {
         self.mail_answers.borrow_mut().pop_front()
+    }
+
+    /// The end and the length of the last pause of mail `account` in this test, if it has one.
+    #[must_use]
+    pub fn mail_paused(&self, account: &str) -> Option<(Instant, Duration)> {
+        self.mail_paused
+            .borrow()
+            .iter()
+            .find(|(key, _, _)| key == account)
+            .map(|(_, until, length)| (*until, *length))
+    }
+
+    /// Pauses mail `account` until `until`, for the rest of this test.
+    pub fn pause_mail(&self, account: &str, until: Instant, length: Duration) {
+        let mut paused = self.mail_paused.borrow_mut();
+        match paused.iter_mut().find(|(key, _, _)| key == account) {
+            Some(entry) => {
+                entry.1 = until;
+                entry.2 = length;
+            }
+            None => paused.push((account.to_owned(), until, length)),
+        }
     }
 
     /// Every record kept so far, in the order written.
