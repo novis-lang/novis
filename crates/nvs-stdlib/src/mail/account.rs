@@ -794,8 +794,12 @@ mod mail_limits {
 
     /// Threads take and free connections of one account at once, and no more than the cap are
     /// ever open together.
+    ///
+    /// Under Miri each thread takes 100 turns, because 2000 each take longer than a test may run.
+    /// Miri preempts its threads on its own and each turn yields, so the turns still overlap.
     #[test]
     fn the_connection_count_holds_across_cores() {
+        let turns = if cfg!(miri) { 100 } else { 2000 };
         let accounts = Arc::new(Accounts::new());
         let open = Arc::new(AtomicU32::new(0));
         let most = Arc::new(AtomicU32::new(0));
@@ -806,7 +810,7 @@ mod mail_limits {
                 let most = Arc::clone(&most);
                 std::thread::spawn(move || {
                     let mut got = 0;
-                    for _ in 0..2000 {
+                    for _ in 0..turns {
                         if let Some(connection) = accounts.connect(ACCOUNT, 3) {
                             let now = open.fetch_add(1, Ordering::SeqCst) + 1;
                             most.fetch_max(now, Ordering::SeqCst);
