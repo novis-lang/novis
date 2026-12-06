@@ -26,7 +26,7 @@ stages:
     context: [docs/agent/prose.md, docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/editor/nvs-lsp/details.md, website/src/content/docs/tools/editor/index.mdx, website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: lsp-front
@@ -362,74 +362,29 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 5 is done. The help (`crates/nvs-cli/src/lsp.rs:9`), `about.md` and `details.md`
-(`docs/examples/tools/editor/nvs-lsp/`), the editor page (`website/src/content/docs/tools/editor/index.mdx`,
-under *Settings you may change*) and the first `changes.json` entry say the server starts a second
-`nvs` process that does the checking, and replaces it after a crash and after 10 minutes without work.
-`details.md` has the three triggers and the three-crash wait. A `reader` did the newcomer review, every
-finding is fixed, and the texts are stamped. `site --check stale`, `changes` and `review` are green,
-and `proofs --gate --goal lsp-analysis-child` and `proofs --owed` name nothing.
+Every stage is done. Stage 6 closed the goal: `cargo build` and `cargo clippy --all-targets -- -D
+warnings` are green, `lsp_front` passes 9 of 9 and `lsp_replace` 10 of 10, and `bun nv close --goal
+lsp-analysis-child` is green. Its first run named three reds, each fixed: the rule record
+`data/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.json` is `shipped` with both test files
+as its guards, the two language server pages' search questions are rewritten and stamped, and
+`website/src/data/roadmap.json` has a theme for `post-quantum-hybrids`.
 
-The attack and the bench are a standing decision, "The crash attack and the bench": the crash attack is
-`lsp_replace`'s two crash tests, and no bench file is owed or possible.
-
-The sweep's reds are nightly run 47642876237's, on `d5a5f4ef98`, from before this goal: each is in
-§ *Backlog* or fixed.
-
-Stages 1 to 4 are done. `nvs lsp` is the front (`crates/nvs-lsp/src/front.rs`, with `front/wire.rs`,
-`front/mirror.rs` and, for the child's side, `front/child.rs`), and `nvs lsp --analysis --generation <n>`
-is the child (`crates/nvs-cli/src/lsp.rs`).
+Every standing decision is in `docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md`,
+the crash attack and the bench call included, so this file holds nothing the rule does not.
 
 ### Next
 
-Stage 6, a close and not a full gate: `cargo build`, `cargo clippy --all-targets -- -D warnings`, then
-this goal's tests by name: `cargo test --test lsp_front` and `cargo test --test lsp_replace`. Then
-`bun nv close --goal lsp-analysis-child`, and fix each red it names. Before the goal file is deleted,
-move the standing decisions that only this file holds to
-`docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md` (the crash attack and the bench
-call among them) or to `crates/nvs-lsp/src/front.rs`'s module doc.
+Nothing. The goal is reached, and the driver runs its checks and retires it.
 
 No test is expected to go red.
 
 ### Backlog
 
-CI reds that are not this goal's work. Each also failed a nightly run before this goal began:
-
-- **Heap growth, Linux, aarch64 and macOS:** `crates/nvs-cli/tests/zero_growth.rs:371` and `:278`
-  (every reload, request, failing-request, cancelled and scheduled-job kind) and
-  `cold_memory.rs:1061` and `:1101`, and on macOS `crates/nvs-lsp/tests/lsp_zero_growth.rs:149`
-  (`a_disk_change_grows_nothing`). The deltas pair up: +1203 in one kind and -1203 in the next,
-  +1179/-1179, ±5. So one allocation of about 1.2 KB is in the heap at one rest and not at the next,
-  and it lands in a different kind each run. `cold_memory` reads +336 on Windows and aarch64. The
-  ignore-case session found `every_request_kind_grows_nothing` green alone in WSL. Run it with the
-  verify runner's environment (`NVS_FOOTPRINT_LOG`), and read the playbook's timed-event bullets
-  before bisecting. Candidates: the every-minute job clock, the pool idle close
-  (`nvs_runtime::pool::close_idle`), and the glibc trim in `alloc::return_freed_memory`.
-- **`crates/nvs-codegen/tests/revocable.rs:317`, aarch64 and macOS only:**
-  `a_cycle_of_a_map_and_its_member_is_reclaimed_cleanly` holds 550,916 bytes against its 524,288
-  ceiling. Find which commit raised it (the contains-index value index is a candidate) and fix the
-  growth. Do not raise the ceiling.
-- **Miri `nvs-stdlib 16/18`:** `mail::pool::tests::a_connection_the_server_closed_is_replaced_once`
-  panics at `crates/nvs-stdlib/src/mail/pool.rs:231` after 70 s under Miri, in push run
-  47674895452. It is the second `send` over a new connection. `112fd194dd` (account limits) is the
-  last change to the file. In nightly run 47642876237 the same shard instead timed out
-  `ext_record::tests::the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working` at
-  300 s, with no Miri error. Nothing has touched `crates/nvs-stdlib/src/ext_record.rs` since, so it may
-  come back.
-- **`proofs / windows-x86_64 (part 1/2)`, nightly only:**
-  `tests/hostile/config/limits-fatal_reserve_time/01-...nvs` used 140 ms against 15 ms, 125 ms
-  over, with 115.6 ms explained. This is the first red for this case. Look at whether `used` counts
-  the `onLimit` handler's reserve time before `explainedMs` in `tools/nv/proofs/run.ts:414` is
-  touched.
-
-Nightly run 47642876237 ran on `d5a5f4ef98`, from before this goal. A reader went through its
-Miri reds. Every other one is the `json.rs:8929` retag, the `malloc_trim` call or the
-`stream::tests::Consumer` retag, and `192f0c62ee` fixed all three. The `asan` red is fixed by
-`b157d6e824`.
+The CI reds that are not this goal's work moved to `post-quantum-hybrids`' § *Backlog*.

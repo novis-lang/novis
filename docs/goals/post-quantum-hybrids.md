@@ -311,3 +311,34 @@ that day, and the `ring` provider's groups were read from rustls 0.23.46's sourc
 Stage 1 from its first item. Every check is red until its tests exist.
 
 ### Backlog
+
+CI reds that are not this goal's work, carried from `lsp-analysis-child`. Each failed a nightly run
+before that goal began:
+
+- **Heap growth, Linux, aarch64 and macOS:** `crates/nvs-cli/tests/zero_growth.rs:371` and `:278`
+  (every reload, request, failing-request, cancelled and scheduled-job kind) and
+  `cold_memory.rs:1061` and `:1101`, and on macOS `crates/nvs-lsp/tests/lsp_zero_growth.rs:149`
+  (`a_disk_change_grows_nothing`). The deltas pair up: +1203 in one kind and -1203 in the next,
+  +1179/-1179, ±5. So one allocation of about 1.2 KB is in the heap at one rest and not at the next,
+  and it lands in a different kind each run. `cold_memory` reads +336 on Windows and aarch64. The
+  ignore-case session found `every_request_kind_grows_nothing` green alone in WSL. Run it with the
+  verify runner's environment (`NVS_FOOTPRINT_LOG`), and read the playbook's timed-event bullets
+  before bisecting. Candidates: the every-minute job clock, the pool idle close
+  (`nvs_runtime::pool::close_idle`), and the glibc trim in `alloc::return_freed_memory`.
+- **`crates/nvs-codegen/tests/revocable.rs:317`, aarch64 and macOS only:**
+  `a_cycle_of_a_map_and_its_member_is_reclaimed_cleanly` holds 550,916 bytes against its 524,288
+  ceiling. Find which commit raised it (the contains-index value index is a candidate) and fix the
+  growth. Do not raise the ceiling.
+- **Miri `nvs-stdlib 16/18`:** `mail::pool::tests::a_connection_the_server_closed_is_replaced_once`
+  panics at `crates/nvs-stdlib/src/mail/pool.rs:231` after 70 s under Miri, in push run
+  47674895452. It is the second `send` over a new connection. `112fd194dd` (account limits) is the
+  last change to the file. In nightly run 47642876237 the same shard instead timed out
+  `ext_record::tests::the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working` at
+  300 s, with no Miri error.
+- **`proofs / windows-x86_64 (part 1/2)`, nightly only:**
+  `tests/hostile/config/limits-fatal_reserve_time/01-...nvs` used 140 ms against 15 ms, 125 ms
+  over, with 115.6 ms explained. Look at whether `used` counts the `onLimit` handler's reserve time
+  before `explainedMs` in `tools/nv/proofs/run.ts:414` is touched.
+
+Nightly run 47642876237's other Miri reds were fixed by `192f0c62ee`, and its `asan` red by
+`b157d6e824`.
