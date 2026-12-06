@@ -2,6 +2,8 @@
 `Core\Queue::status` returns a `Core\Queue\JobStatus` with the state, the attempts used and allowed, the next run while `Pending`, the time of death while `Dead`, and the last error with its retry wait — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
+// covers: Core\Queue::status, Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+// covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
 use Core\Queue;
 
 // `workers = 0`, so no worker runs a job. The case writes the rows the way the

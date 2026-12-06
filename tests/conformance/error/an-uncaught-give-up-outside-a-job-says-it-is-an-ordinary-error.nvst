@@ -1,0 +1,11 @@
+--TEST--
+an uncaught `Core\Queue\GiveUp` thrown outside a queued job ends the program like any error, and its message says it moves only a queued job to the dead-letter table — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// covers: Core\Queue\GiveUp
+echo "before\n";
+throw new Core\Queue\GiveUp("the account is gone");
+--EXPECT--
+before
+--EXPECTF-ERROR--
+{"level":"error","msg":"the account is gone. `Core\\Queue\\GiveUp` moves a queued job to the dead-letter table. Thrown anywhere else, it is an ordinary error.","fields":{"class":"Core\\Queue\\GiveUp"%A}%A

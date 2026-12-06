@@ -1397,7 +1397,7 @@ pub(crate) mod tests {
 
         /// A `451` to `MAIL FROM` is `TryLater`, with five minutes to wait and the reply's code
         /// and enhanced status.
-        // covers: Core\Mail::send
+        // covers: Core\Mail::send, Core\Mail\SendError, Core\Mail\SendError::Kind
         #[test]
         fn a_451_reply_is_try_later_for_five_minutes() {
             let fault = failed(

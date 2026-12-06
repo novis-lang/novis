@@ -1,0 +1,11 @@
+--TEST--
+an uncaught `Core\Queue\TryLater` thrown outside a queued job ends the program like any error, and its message says it changes the retry only in a queued job — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// covers: Core\Queue\TryLater
+echo "before\n";
+throw new Core\Queue\TryLater("the shop API is busy", {after: Core\Time\Duration::minutes(10)});
+--EXPECT--
+before
+--EXPECTF-ERROR--
+{"level":"error","msg":"the shop API is busy. `Core\\Queue\\TryLater` sets when a queued job runs again. Thrown anywhere else, it is an ordinary error.","fields":{"class":"Core\\Queue\\TryLater"%A}%A

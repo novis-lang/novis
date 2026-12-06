@@ -5874,6 +5874,37 @@ fn instant_of_millis(millis: i64) -> Value {
         .map_or_else(Value::null, crate::time::instant_built)
 }
 
+/// The text of the last entry of a JSON array, or `None` for an empty array or a text that is not
+/// an array.
+///
+/// Every earlier entry is checked and skipped as a borrowed slice of `errors`, so no entry but
+/// the last is built. **What it spends:** no allocation per entry. The time still grows with the
+/// array, which is at most `maxAttempts` entries of at most [`MESSAGE_CAP`] characters each.
+fn last_entry(errors: &str) -> Option<&serde_json::value::RawValue> {
+    use serde::de::{Deserializer as _, SeqAccess, Visitor};
+    use serde_json::value::RawValue;
+
+    struct Last;
+    impl<'de> Visitor<'de> for Last {
+        type Value = Option<&'de RawValue>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an array")
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut last = None;
+            while let Some(entry) = seq.next_element::<&'de RawValue>()? {
+                last = Some(entry);
+            }
+            Ok(last)
+        }
+    }
+
+    let mut reader = serde_json::Deserializer::from_str(errors);
+    let last = reader.deserialize_seq(Last).ok()?;
+    reader.end().ok()?;
+    last
+}
+
 /// The last entry of a job's `errors` document as a `Core\Queue\AttemptError`, or `None` when the
 /// document has no entry this reader understands.
 ///
@@ -5882,25 +5913,29 @@ fn instant_of_millis(millis: i64) -> Value {
 /// than failing on it. A status that threw over its error history would hide the state, which is
 /// the part a caller always needs.
 fn last_attempt_error(errors: &str) -> Option<Value> {
-    let parsed: serde_json::Value = serde_json::from_str(errors).ok()?;
-    let last = parsed.as_array()?.last()?.as_object()?;
+    let parsed: serde_json::Value = serde_json::from_str(last_entry(errors)?.get()).ok()?;
+    let last = parsed.as_object()?;
     let class = last.get("class")?.as_str()?;
     let message = last.get("message")?.as_str()?;
     let started_at =
         crate::time::instant_at_nanos(i128::from(last.get("at")?.as_i64()?) * 1_000_000)?;
     // Milliseconds, as [`attempt_errors`] writes them, and absent for an error with no hint and
     // for a give-up, which has no wait.
+    // A wait below zero is no wait, and only a hand-written row can hold one.
     let retry_after = last
         .get("retryAfter")
         .and_then(serde_json::Value::as_i64)
+        .filter(|millis| *millis >= 0)
         .map_or_else(Value::null, |millis| {
             crate::time::duration_of(millis.saturating_mul(1_000_000))
         });
+    // The worker caps every message it writes, and the reader caps again, so a row written by
+    // hand cannot give a longer one.
     Some(crate::instance::build(
         &ATTEMPT_ERROR,
         [
             Value::text(class),
-            Value::text(message),
+            Value::text(&capped(message)),
             crate::time::instant_built(started_at),
             retry_after,
         ],
@@ -9180,6 +9215,64 @@ mod tests {
             subject.release();
             id.release();
             formatted.release();
+        }
+    }
+
+    /// `lastError` reads the newest entry of the `errors` document and nothing before it: its
+    /// class, its message capped at [`super::MESSAGE_CAP`], its start, and its wait, which is
+    /// `null` when absent or below zero. A document it cannot read gives no error.
+    // covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
+    #[test]
+    fn the_last_error_is_the_newest_entry_capped_and_checked() {
+        let long = "é".repeat(super::MESSAGE_CAP + 50);
+        let errors = format!(
+            r#"[{{"at":1,"class":"RuntimeError","message":"old","retryAfter":5}},
+                {{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"{long}","retryAfter":300000}}]"#
+        );
+        let error = super::last_attempt_error(&errors).expect("the newest entry reads");
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        let read = |helper, ctx: &mut nvs_runtime::Ctx| {
+            nvs_runtime::call(helper, ctx, &[error]).expect("a built AttemptError reads")
+        };
+        let class = read(super::nvs_core_queue_attempt_error_error_class::HELPER, &mut ctx);
+        let message = read(super::nvs_core_queue_attempt_error_message::HELPER, &mut ctx);
+        let started = read(super::nvs_core_queue_attempt_error_started_at::HELPER, &mut ctx);
+        let wait = read(super::nvs_core_queue_attempt_error_retry_after::HELPER, &mut ctx);
+        assert_eq!(class.as_text(), Some("Core\\Mail\\SendError"));
+        assert_eq!(
+            message.as_text().map(|text| text.chars().count()),
+            Some(super::MESSAGE_CAP)
+        );
+        assert_eq!(
+            crate::time::nanos_of(&[wait], 0, "retryAfter").ok(),
+            Some(300_000 * 1_000_000)
+        );
+        assert_ne!(started.bits(), nvs_runtime::Value::null().bits());
+
+        let negative = super::last_attempt_error(
+            r#"[{"at":1,"class":"RuntimeError","message":"m","retryAfter":-300000}]"#,
+        )
+        .expect("an entry with a negative wait still reads");
+        let no_wait = nvs_runtime::call(
+            super::nvs_core_queue_attempt_error_retry_after::HELPER,
+            &mut ctx,
+            &[negative],
+        )
+        .expect("a built AttemptError reads");
+        assert_eq!(no_wait.bits(), nvs_runtime::Value::null().bits());
+
+        for unreadable in ["", "[]", "{}", "[1]", "[{\"class\":\"X\"}]", "[{}] x"] {
+            assert!(super::last_attempt_error(unreadable).is_none(), "{unreadable}");
+        }
+        #[expect(
+            unsafe_code,
+            reason = "this test owns each reference it built, and every helper borrowed \
+                      rather than consumed its arguments"
+        )]
+        unsafe {
+            for value in [error, class, message, started, wait, negative, no_wait] {
+                value.release();
+            }
         }
     }
 

@@ -122,7 +122,15 @@ use crate::value::Value;
 /// failed.
 #[must_use]
 pub fn uncaught(thrown: &Thrown) -> Record {
-    let mut record = note(Level::Error, &thrown.message());
+    let mut message = thrown.message();
+    if let Some(sentence) = thrown.queue_note() {
+        if !message.ends_with(['.', '!', '?']) {
+            message.push('.');
+        }
+        message.push(' ');
+        message.push_str(sentence);
+    }
+    let mut record = note(Level::Error, &message);
     record
         .envelope
         .fields

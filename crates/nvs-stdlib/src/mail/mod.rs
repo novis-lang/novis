@@ -1301,20 +1301,11 @@ fn send(
         configured_in(ctx, "mail", endpoint, "user").as_deref(),
         &configured.from,
     );
-    // A test's pause belongs to the test: a send during it throws as in production, and the
-    // next test starts with none.
-    if let Some((at, _)) = test_records
-        .as_ref()
-        .and_then(|records| records.mail_paused(&account))
-    {
-        let now = Instant::now();
-        if now < at {
-            return Err(paused(member, endpoint, at.saturating_duration_since(now)));
-        }
-    }
     // A reply `Core\Test::answerMail` gave is the server's answer to this message, so the send
     // throws its `SendError` and keeps nothing. Once every answer is taken, sends are kept again.
-    // A 4xx after the final `.` pauses the account for the rest of the test.
+    // A 4xx after the final `.` pauses the account for the rest of the test. An answer is taken
+    // before the pause is read: the test asked for each answer, so a pause an earlier answer
+    // started does not hide the ones after it.
     if let Some(answer) = test_records
         .as_ref()
         .and_then(|records| records.take_mail_answer())
@@ -1333,6 +1324,17 @@ fn send(
             }
             nvs_runtime::test_records::MailAnswer::Lost => send_error::answered(None, member),
         });
+    }
+    // A test's pause belongs to the test: a send during it throws as in production, and the
+    // next test starts with none.
+    if let Some((at, _)) = test_records
+        .as_ref()
+        .and_then(|records| records.mail_paused(&account))
+    {
+        let now = Instant::now();
+        if now < at {
+            return Err(paused(member, endpoint, at.saturating_duration_since(now)));
+        }
     }
     if test_records.is_some() || configured.capture {
         let addresses = |list: &[Mailbox]| {

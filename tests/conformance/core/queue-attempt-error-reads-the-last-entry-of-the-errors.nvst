@@ -1,0 +1,137 @@
+--TEST--
+`Core\Queue\AttemptError` is the newest `errors` entry of the job: its class, its message, its start to the millisecond and its `retryAfter` milliseconds as a `Duration`, `null` without one; an entry `status` cannot read gives `lastError()` `null` and no error, and the object is read once — `rule:concurrency/queue-four-members`, `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter
+use Core\Queue;
+
+// `workers = 0`, so no worker runs a job. The case writes the `errors`
+// document by hand, the way the worker writes it after each failed attempt.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text,
+    primary key (id)
+)
+SQL, []);
+
+var $id = Queue::push("jobs/send.nvs", {queue: "mail", maxAttempts: 5});
+
+class Show
+{
+    // Writes `$errors` on the job and prints the four members of `lastError()`.
+    public static function errors(Core\Db\Connection $db, Core\Queue\Id $id, string $label, string $errors): void
+    {
+        $db->execute("update nvs_jobs set attempts = 1, errors = ?", [$errors]);
+        var $error = Queue::status($id)->lastError();
+        if ($error == null) {
+            echo $label, ": null\n";
+            return;
+        }
+        tainted string $message = $error->message();
+        echo $label, ": ", $error->errorClass(), " | ", $message, " | ",
+            $error->startedAt()->toEpochMillis(), " | ",
+            $error->retryAfter()?->toMilliseconds() ?? "none", "\n";
+    }
+}
+
+// The newest entry is the last one in the array, whatever came before it.
+Show::errors($db, $id, "last", <<<'JSON'
+[{"at":1767225000000,"class":"RuntimeError","message":"first","retryAfter":60000},
+ {"at":1767225012345,"class":"Core\\Queue\\TryLater","message":"second","retryAfter":1500}]
+JSON);
+
+// No `retryAfter`, and a give-up, have no wait.
+Show::errors($db, $id, "no wait", '[{"at":0,"class":"RuntimeError","message":"busy"}]');
+Show::errors($db, $id, "give up", '[{"at":0,"class":"E","message":"gone","giveUp":true}]');
+
+// A `retryAfter` that is not a whole number is no wait. The error is still read.
+Show::errors($db, $id, "text wait", '[{"at":0,"class":"E","message":"m","retryAfter":"300"}]');
+Show::errors($db, $id, "fraction wait", '[{"at":0,"class":"E","message":"m","retryAfter":1.5}]');
+
+// The message is returned as it was saved: markup, quotes and a line break.
+Show::errors($db, $id, "markup", '[{"at":0,"class":"E","message":"<b>\"x\"</b>\ny"}]');
+
+// A document `status` cannot read gives `null`, and `status` itself does not throw.
+Show::errors($db, $id, "empty", "[]");
+Show::errors($db, $id, "not json", "not json");
+Show::errors($db, $id, "object", '{"at":0,"class":"E","message":"m"}');
+Show::errors($db, $id, "no class", '[{"at":0,"message":"m"}]');
+Show::errors($db, $id, "no message", '[{"at":0,"class":"E"}]');
+Show::errors($db, $id, "no at", '[{"class":"E","message":"m"}]');
+Show::errors($db, $id, "class number", '[{"at":0,"class":7,"message":"m"}]');
+Show::errors($db, $id, "at out of range", '[{"at":9223372036854775807,"class":"E","message":"m"}]');
+Show::errors($db, $id, "last broken", '[{"at":0,"class":"E","message":"m"},5]');
+echo "state: ", Queue::status($id)->state() == Queue::State::Pending ? "Pending" : "other", "\n";
+
+// The error is read once, so a later change of the row does not change it.
+$db->execute("update nvs_jobs set errors = ?", ['[{"at":1000,"class":"Before","message":"kept","retryAfter":2000}]']);
+var $kept = Queue::status($id)->lastError();
+$db->execute("update nvs_jobs set errors = ?", ['[{"at":0,"class":"After","message":"new"}]']);
+echo "kept: ", $kept?->errorClass() ?? "none", " ", $kept?->startedAt()?->toEpochMillis() ?? 0,
+    " ", $kept?->retryAfter()?->toMilliseconds() ?? 0, "\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+last: Core\Queue\TryLater | second | 1767225012345 | 1500
+no wait: RuntimeError | busy | 0 | none
+give up: E | gone | 0 | none
+text wait: E | m | 0 | none
+fraction wait: E | m | 0 | none
+markup: E | <b>"x"</b>
+y | 0 | none
+empty: null
+not json: null
+object: null
+no class: null
+no message: null
+no at: null
+class number: null
+at out of range: null
+last broken: null
+state: Pending
+kept: Before 1000 2000

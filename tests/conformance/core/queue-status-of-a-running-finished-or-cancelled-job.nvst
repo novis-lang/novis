@@ -1,0 +1,135 @@
+--TEST--
+`Core\Queue\JobStatus` of a job that is `Claimed`, `Succeeded` or `Cancelled` has no next run and no time of death, keeps its attempts and its last error, takes `maxAttempts` from `[queue] max_attempts` when `push` gave none, and gives a `null` `lastError` for an `errors` document it cannot read — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+use Core\Queue;
+use Core\Queue\JobStatus;
+
+// `workers = 0`, so no worker runs a job. The case writes the rows the way the
+// worker writes them.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text,
+    primary key (id)
+)
+SQL, []);
+
+class Show
+{
+    public static function state(Queue::State $state): string
+    {
+        return match ($state) {
+            Queue::State::Pending => "Pending",
+            Queue::State::Claimed => "Claimed",
+            Queue::State::Succeeded => "Succeeded",
+            Queue::State::Dead => "Dead",
+            Queue::State::Cancelled => "Cancelled",
+        };
+    }
+
+    public static function line(string $label, JobStatus $status): string
+    {
+        return $label . ": " . Show::state($status->state())
+            . " " . $status->attempts() . "/" . $status->maxAttempts()
+            . " next " . ($status->nextRunAt() == null ? "null" : "set")
+            . " failed " . ($status->failedAt() == null ? "null" : "set")
+            . " error " . ($status->lastError()?->errorClass() ?? "none");
+    }
+}
+
+// No `maxAttempts` option, so the limit is `[queue] max_attempts`.
+var $plain = Queue::push("jobs/send.nvs", {queue: "plain"});
+echo Show::line("default", Queue::status($plain)), "\n";
+
+// A worker runs the job's second attempt. The first attempt failed. A running
+// job has no next run, and it keeps the error of the failed attempt.
+var $running = Queue::push("jobs/send.nvs", {queue: "running", maxAttempts: 4});
+$db->execute(<<<'SQL'
+update nvs_jobs set state = 1, attempts = 2, claimed_at = 1767225600000,
+    errors = '[{"at":1767225000000,"class":"RuntimeError","message":"busy"}]'
+where queue = 'running'
+SQL, []);
+echo Show::line("running", Queue::status($running)), "\n";
+
+// The second attempt succeeded. The error of the first one is still there.
+$db->execute("update nvs_jobs set state = 2 where queue = 'running'", []);
+echo Show::line("succeeded", Queue::status($running)), "\n";
+
+// A cancelled job never ran.
+var $cancelled = Queue::push("jobs/send.nvs", {queue: "cancelled"});
+echo "cancel: ", Queue::cancel($cancelled) ? "true" : "false", "\n";
+echo Show::line("cancelled", Queue::status($cancelled)), "\n";
+
+// A waiting job whose `errors` document `status` cannot read: the state and
+// the counts are still read, and `lastError()` is `null`.
+var $odd = Queue::push("jobs/send.nvs", {queue: "odd", maxAttempts: 2});
+$db->execute(
+    "update nvs_jobs set attempts = 1, errors = ? where queue = 'odd'",
+    ['{"class":"RuntimeError"}'],
+);
+echo Show::line("unreadable", Queue::status($odd)), "\n";
+$db->execute(
+    "update nvs_jobs set errors = ? where queue = 'odd'",
+    ['[{"at":1767225000000,"message":"no class"}]'],
+);
+echo Show::line("no class", Queue::status($odd)), "\n";
+$db->execute("update nvs_jobs set errors = '[]' where queue = 'odd'", []);
+echo Show::line("empty", Queue::status($odd)), "\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+max_attempts = 3
+--EXPECT--
+default: Pending 0/3 next set failed null error none
+running: Claimed 2/4 next null failed null error RuntimeError
+succeeded: Succeeded 2/4 next null failed null error RuntimeError
+cancel: true
+cancelled: Cancelled 0/3 next null failed null error none
+unreadable: Pending 1/2 next set failed null error none
+no class: Pending 1/2 next set failed null error none
+empty: Pending 1/2 next set failed null error none

@@ -631,6 +631,61 @@ fn a_sqlite_status_reads_the_live_state_and_then_the_dead_letter_ordinal() {
     );
 }
 
+/// Every column `STATUS_SQLITE` returns for one receipt: the state, the attempts used and
+/// allowed, the next run, the time of death and the `errors` document, in that order.
+fn status_row(conn: &SqliteConn, id: i64) -> Vec<SqliteValue> {
+    let token = stored_token(conn, id);
+    let mut read = rows(
+        conn,
+        queue::STATUS_SQLITE,
+        vec![
+            SqliteValue::Int(id),
+            SqliteValue::Text(String::from(QUEUE)),
+            SqliteValue::Text(token.clone()),
+            SqliteValue::Int(id),
+            SqliteValue::Text(String::from(QUEUE)),
+            SqliteValue::Text(token),
+        ],
+    );
+    assert_eq!(read.len(), 1, "one receipt is one row");
+    read.remove(0)
+}
+
+/// The row `Core\Queue\JobStatus` is built from: a waiting job has its next run and no time of
+/// death, and a dead one has its time of death and the `errors` document the move wrote, whose
+/// last entry `lastError` reads.
+// covers: Core\Queue\JobStatus::state, Core\Queue\JobStatus::attempts, Core\Queue\JobStatus::maxAttempts, Core\Queue\JobStatus::nextRunAt, Core\Queue\JobStatus::failedAt, Core\Queue\JobStatus::lastError
+#[test]
+fn a_sqlite_status_row_has_every_column_job_status_reads() {
+    let (worker, reader) = two_connections("nvs-stdlib-queue-status-columns");
+    let pushed = push(&worker, NOW + 60_000, 0, 2, None);
+
+    let waiting = status_row(&reader, pushed);
+    assert_eq!(waiting.len(), 6, "{waiting:?}");
+    assert_eq!(int(&waiting[0]), 0, "`State::Pending`'s ordinal");
+    assert_eq!(int(&waiting[1]), 2, "the attempts used");
+    assert!(int(&waiting[2]) >= 1, "the attempts allowed: {waiting:?}");
+    assert_eq!(int(&waiting[3]), NOW + 60_000, "the next run");
+    assert!(
+        matches!(waiting[4], SqliteValue::Null),
+        "a waiting job has no time of death: {waiting:?}"
+    );
+
+    let claimed = claim(&worker, NOW + 60_000, NOW + 60_000).expect("the job is due");
+    assert_eq!(int(&claimed[0]), pushed);
+    dead_letter(&worker, pushed, NOW + 60_000);
+    let dead = status_row(&reader, pushed);
+    assert_eq!(int(&dead[0]), 3, "`State::Dead`'s ordinal");
+    assert!(
+        !matches!(dead[4], SqliteValue::Null),
+        "a dead job has its time of death: {dead:?}"
+    );
+    match &dead[5] {
+        SqliteValue::Text(errors) => assert!(errors.contains("the last attempt threw"), "{errors}"),
+        other => panic!("the dead row keeps its errors document: {other:?}"),
+    }
+}
+
 /// `CANCEL_SQLITE`'s answer for one receipt: the affected count, which is what
 /// this backend has in place of a `returning` row.
 fn cancel(conn: &SqliteConn, id: i64) -> u64 {

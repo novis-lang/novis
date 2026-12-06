@@ -1,5 +1,5 @@
 --TEST--
-`Core\Test::answerMail` makes the next send throw the `Core\Mail\SendError` its reply gives: `451 4.7.1` is `TryLater` for five minutes, `550 5.1.1` is `Rejected`, `lost: true` is `Unknown`, each answer is taken once in order, a failed send keeps no mail, and the send after them is captured as before — `rule:core-classes/mail-send-error`
+`Core\Test::answerMail` makes the next send throw the `Core\Mail\SendError` its reply gives: `451 4.7.1` is `TryLater` for five minutes, `550 5.1.1` is `Rejected`, `lost: true` is `Unknown`, each answer is taken once in order, a failed send keeps no mail, an answer is taken even while an earlier `4xx` answer paused the account, and the send after them is paused after a `4xx` and captured after a `5xx` — `rule:core-classes/mail-send-error`
 --RUN--
 test
 --FILE--
@@ -49,11 +49,28 @@ final class AnswerMailTest {
             Test::assertNull($e->status);
         }
 
-        // No answer is left, so this send is kept. The failed sends kept nothing.
-        Core\Mail::send("site", ["ada@example.org"], "Hello", "Four.");
+        // No answer is left. The `451` paused the account for the rest of the test, so this
+        // send throws `TryLater` with no reply code. The failed sends kept nothing.
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "Four.");
+            Test::assertTrue(false);
+        } catch (SendError $e) {
+            Test::assertSame($e->kind, SendError::Kind::TryLater);
+            Test::assertSame($e->code, 0);
+        }
+        Test::assertCount(Core\Test::sentMail(), 0);
+    }
+
+    #[Test]
+    public function aSendAfterTheLastAnswerIsKept(): void {
+        Test::answerMail("550 5.1.1 No such user");
+        Test::assertThrows(fn() => Core\Mail::send("site", ["ada@example.org"], "Hello", "One."), SendError::class);
+
+        // A `5xx` pauses nothing, so the send after the last answer is kept.
+        Core\Mail::send("site", ["ada@example.org"], "Hello", "Two.");
         array<Core\Test\SentMail> $sent = Core\Test::sentMail();
         Test::assertCount($sent, 1);
-        Test::assertSame($sent[0]->text(), "Four.");
+        Test::assertSame($sent[0]->text(), "Two.");
     }
 
     #[Test]
@@ -79,6 +96,7 @@ send = ["site"]
 --EXPECTF--
   AnswerMailTest
     ✓ eachAnswerFailsOneSend           %f ms
+    ✓ aSendAfterTheLastAnswerIsKept    %f ms
     ✓ aReplyThatDoesNotFailASendIsAnError %f ms
     ✓ aTestWithoutAnAnswerStillCaptures %f ms
 

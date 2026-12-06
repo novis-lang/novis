@@ -905,6 +905,29 @@ impl Thrown {
         }
     }
 
+    /// The sentence an uncaught `Core\Queue\TryLater` or `Core\Queue\GiveUp`
+    /// adds to its message, or `None` for every other class.
+    ///
+    /// Both change the retry only when a queued job throws them, and anywhere
+    /// else they are ordinary errors
+    /// (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`). The
+    /// sentence is true in both places, so the uncaught record needs no
+    /// knowledge of where it was thrown.
+    #[must_use]
+    pub fn queue_note(&self) -> Option<&'static str> {
+        match self.class_name().as_str() {
+            TRY_LATER_NAME => Some(
+                "`Core\\Queue\\TryLater` sets when a queued job runs again. Thrown anywhere \
+                 else, it is an ordinary error.",
+            ),
+            GIVE_UP_NAME => Some(
+                "`Core\\Queue\\GiveUp` moves a queued job to the dead-letter table. Thrown \
+                 anywhere else, it is an ordinary error.",
+            ),
+            _ => None,
+        }
+    }
+
     /// The `backtrace` property rendered `#0`-first, the form
     /// `nvs run`'s uncaught report prints.
     ///

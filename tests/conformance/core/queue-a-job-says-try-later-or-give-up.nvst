@@ -2,6 +2,7 @@
 `Core\Queue\TryLater` and `Core\Queue\GiveUp` are `RuntimeError`s a program builds with `new`, `TryLater`'s `after` fills its `retryAfter`, and an `after` outside one second to one day throws a `RuntimeError` — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
+// covers: Core\Queue\TryLater, Core\Queue\GiveUp
 // `after` is optional. Without it, `retryAfter` is `null`.
 try {
     throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)});
