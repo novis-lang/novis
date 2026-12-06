@@ -32,7 +32,7 @@ which emits the fast form directly:
 | `Core\Regex::match(s, p)` used only in `== null`, `!= null` or `is null` | `Core\Regex::matches(s, p)` | no `from` option |
 | `Core\Arr::count` of `keys(a)` or `values(a)` | `Core\Arr::count(a)` | always |
 | `Core\Arr::first` of `keys(a)`, `first` of `values(a)` | `firstKey(a)`, `first(a)` | always |
-| `Core\Arr::contains(Core\Arr::keys(m), k)` | `Core\Arr::hasKey(m, k)` | `k`'s static type is `string`: every key is a string, so an `int` needle stays as written |
+| `Core\Arr::contains(Core\Arr::keys(m), k)` | `Core\Arr::hasKey(m, k)` | `m` is not keyed by an enum, so `keys(m)` is an `array<string>` and `k` is a `string`. `hasKey` takes no case, so an `array<E, T>` stays as written |
 | `Core\Arr::contains(Core\Arr::values(m), v)` | `Core\Arr::contains(m, v)` | always |
 | `Core\Arr::filter(a, fn(x) => !Core\Arr::contains(b, x))`, and the same without `!` | `difference(a, b)`, `intersection(a, b)` | `b` is not assigned in the function, and the element type is not an array |
 | `try { $v = X as T; } catch (C) { $v = null; }` | `$v = X as ?T;` | below |

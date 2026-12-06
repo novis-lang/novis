@@ -5522,6 +5522,24 @@ impl<'a> Lowering<'a> {
                 }
                 return lowered;
             }
+            // Rows `contains-of-keys` and `contains-of-values`. The fast call
+            // is over `m` and the written needle, so its argument list is a
+            // copy of those two written arguments. While compiling, that
+            // spends one clone of each argument's tree per matched call.
+            if cheaper_forms_on()
+                && let Some(contains) =
+                    crate::forms::contains_over_keys_or_values(expr, self.exprs, self.checked_types)
+            {
+                let fast_args =
+                    CallArgs::List(vec![contains.subject.clone(), contains.needle.clone()]);
+                let form = crate::forms::CoreForm {
+                    method: contains.method,
+                    args: &fast_args,
+                    arity: None,
+                    returns: None,
+                };
+                return self.lower_core_call(call, symbol, args, Some(form), expr.span, env, cur);
+            }
             let form = if cheaper_forms_on() {
                 crate::forms::over_keys_or_values(expr, self.exprs)
             } else {

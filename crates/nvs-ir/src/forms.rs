@@ -41,7 +41,7 @@ use nvs_syntax::ast::{
     StmtKind, Type, UnaryOp,
 };
 use nvs_types::expr_table::{ExprInfo, ExprTypeTable};
-use nvs_types::ty::TypeInterner;
+use nvs_types::ty::{Ty as CheckedTy, TypeInterner};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::effects::{Summaries, Touches};
@@ -237,6 +237,25 @@ pub const ROWS: &[Row] = &[
         id: "first-of-keys-or-values",
         written: "`Core\\Arr::first` of `keys(a)`, `first` of `values(a)`",
         fast: "`firstKey(a)`, `first(a)`",
+        proof: Proof::Static(&[]),
+        folder: Folder::Calls,
+        stage: 2,
+    },
+    Row {
+        id: "contains-of-keys",
+        written: "`Core\\Arr::contains(Core\\Arr::keys(m), k)`",
+        fast: "`Core\\Arr::hasKey(m, k)`",
+        proof: Proof::Static(&[Condition {
+            case: "enum-keys",
+            fails_when: "`m` is an `array<E, T>`, so its keys and `k` are cases of the enum `E`",
+        }]),
+        folder: Folder::Calls,
+        stage: 2,
+    },
+    Row {
+        id: "contains-of-values",
+        written: "`Core\\Arr::contains(Core\\Arr::values(m), v)`",
+        fast: "`Core\\Arr::contains(m, v)`",
         proof: Proof::Static(&[]),
         folder: Folder::Calls,
         stage: 2,
@@ -482,6 +501,62 @@ pub(crate) fn over_keys_or_values<'a>(
         args: inner_args,
         arity: None,
         returns: None,
+    })
+}
+
+/// Rows `contains-of-keys` and `contains-of-values`, matched on the written
+/// tree: `expr` is `Core\Arr::contains(Core\Arr::keys(m), k)` or
+/// `Core\Arr::contains(Core\Arr::values(m), v)`. The fast form is
+/// `hasKey(m, k)` or `contains(m, v)`, over `m` and the written needle, so
+/// the array of every key or value is never built.
+///
+/// The `keys` row holds where `keys(m)` is an `array<string>`, so the checker
+/// has made `k` a `string`. An `array<E, T>`'s keys are the cases of the enum
+/// `E`, and `k` is then a case. `hasKey` takes a `string` or an `int` key,
+/// not a case, so that call stays as written.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ContainsForm<'a> {
+    /// `hasKey` for the `keys` row, and `contains` for the `values` row.
+    pub method: &'static str,
+    /// The written `m`.
+    pub subject: &'a Arg,
+    /// The written needle.
+    pub needle: &'a Arg,
+}
+
+/// See [`ContainsForm`].
+pub(crate) fn contains_over_keys_or_values<'a>(
+    expr: &'a Expr,
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+) -> Option<ContainsForm<'a>> {
+    const ARR: &str = r"Core\Arr";
+    let [haystack, needle] = positional(core_call(expr, exprs, ARR, "contains")?, 2)? else {
+        return None;
+    };
+    let (method, inner_args) = [("keys", "hasKey"), ("values", "contains")]
+        .into_iter()
+        .find_map(|(inner, fast)| {
+            core_call(&haystack.value, exprs, ARR, inner).map(|args| (fast, args))
+        })?;
+    if method == "hasKey" {
+        let Some(ExprInfo::Call(keys)) = exprs.lookup(haystack.value.span) else {
+            return None;
+        };
+        let CheckedTy::Array(element, _) = checked_types.get(keys.return_ty) else {
+            return None;
+        };
+        if !matches!(checked_types.get(*element), CheckedTy::String) {
+            return None;
+        }
+    }
+    let [subject] = positional(inner_args, 1)? else {
+        return None;
+    };
+    Some(ContainsForm {
+        method,
+        subject,
+        needle,
     })
 }
 

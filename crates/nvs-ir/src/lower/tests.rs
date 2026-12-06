@@ -6985,6 +6985,32 @@ fn a_count_or_first_of_keys_or_values_reads_the_array_itself() {
     assert_eq!(count_of(&off, "nvs_core_arr_first_key"), 0, "{off:?}");
 }
 
+/// Rows `contains-of-keys` and `contains-of-values`: no `keys` or `values`
+/// array is built. `contains` of the keys with a `string` needle is `hasKey`,
+/// and `contains` of the values is `contains` of the array. An array keyed by
+/// an enum keeps `contains` of the keys as written.
+#[test]
+fn a_contains_of_keys_or_values_reads_the_array_itself() {
+    let src = "<?nvs\nenum P { Low = 0, High = 9 }\nfinal class T {\n  \
+               public static function m(array<int> $a, string $k, int $n, array<P, int> $e): void {\n    \
+               echo Core\\Arr::contains(Core\\Arr::keys($a), $k) ? 1 : 0;\n    \
+               echo Core\\Arr::contains(Core\\Arr::keys($a), \"b\") ? 1 : 0;\n    \
+               echo Core\\Arr::contains(Core\\Arr::values($a), $n) ? 1 : 0;\n    \
+               echo Core\\Arr::contains(Core\\Arr::keys($e), P::High) ? 1 : 0;\n  }\n}\n";
+    // A `keys` or `values` whose subject is sole is its owning variant.
+    let built =
+        |calls: &[&str], member: &str| calls.iter().filter(|call| call.starts_with(member)).count();
+    let (on, off) = core_calls_both_ways(src);
+    assert_eq!(count_of(&on, "nvs_core_arr_has_key"), 2, "{on:?}");
+    assert_eq!(built(&on, "nvs_core_arr_keys"), 1, "{on:?}");
+    assert_eq!(built(&on, "nvs_core_arr_values"), 0, "{on:?}");
+    assert_eq!(count_of(&on, "nvs_core_arr_contains"), 2, "{on:?}");
+    assert_eq!(count_of(&off, "nvs_core_arr_has_key"), 0, "{off:?}");
+    assert_eq!(built(&off, "nvs_core_arr_keys"), 3, "{off:?}");
+    assert_eq!(built(&off, "nvs_core_arr_values"), 1, "{off:?}");
+    assert_eq!(count_of(&off, "nvs_core_arr_contains"), 4, "{off:?}");
+}
+
 /// Rows `caught-conversion` and `caught-parse`: a `try` that converts a
 /// variable and assigns `null` in its one `catch` arm takes no thrown value at
 /// all. `as int` is the conversion that returns `null`, and `Core\Uuid::parse`

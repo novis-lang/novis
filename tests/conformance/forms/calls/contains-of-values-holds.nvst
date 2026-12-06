@@ -1,0 +1,25 @@
+--TEST--
+`Core\Arr::contains` of `Core\Arr::values` is true when the array has that value — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+final class Values {
+    public static function has(array<int> $m, int $v): string {
+        return Core\Arr::contains(Core\Arr::values($m), $v) ? "yes" : "no";
+    }
+}
+
+array<int> $prices = ['tea' => 3, 'cake' => 0];
+// `0` is a value. This prints `yes`.
+echo Values::has($prices, 0), "\n";
+// `4` is not a value, so this prints `no`.
+echo Values::has($prices, 4), "\n";
+// A float needle compares by number, so `3.0` finds `3`.
+array<float> $weights = ['a' => 1.5, 'b' => 3.0];
+echo Core\Arr::contains(Core\Arr::values($weights), 3) ? "yes" : "no", "\n";
+// An empty array has no values.
+echo Values::has([], 0), "\n";
+--EXPECT--
+yes
+no
+yes
+no

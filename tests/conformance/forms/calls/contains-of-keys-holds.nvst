@@ -1,0 +1,27 @@
+--TEST--
+`Core\Arr::contains` of `Core\Arr::keys` with a `string` needle is true when the array has that key — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+final class Keys {
+    public static function has(array<int> $m, string $k): string {
+        return Core\Arr::contains(Core\Arr::keys($m), $k) ? "yes" : "no";
+    }
+}
+
+array<int> $prices = ['tea' => 3, 'cake' => 0];
+// `cake` is a key. Its value is `0`, and the result is still `yes`.
+echo Keys::has($prices, 'cake'), "\n";
+// `3` is a value, not a key, so this prints `no`.
+echo Keys::has($prices, '3'), "\n";
+// A list has the keys `"0"` and `"1"`. `"01"` is a different key.
+echo Keys::has([5, 6], '1'), " ", Keys::has([5, 6], '01'), "\n";
+// A literal needle.
+echo Core\Arr::contains(Core\Arr::keys($prices), 'tea') ? "yes" : "no", "\n";
+// An empty array has no keys.
+echo Keys::has([], ''), "\n";
+--EXPECT--
+yes
+no
+yes no
+yes
+no
