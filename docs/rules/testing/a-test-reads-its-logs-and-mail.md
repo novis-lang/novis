@@ -21,7 +21,10 @@ never reaches a real person. What it spends: the messages of one test, freed wit
 again later`, gives as if the server sent it after the final `.` (`rule:core-classes/mail-send-error`).
 `lost: true` gives the `Unknown` case instead, a connection lost before any reply. Each call adds one
 answer, and each send takes the oldest one left; once none is left, sends are captured again. A
-failed send is not kept in `sentMail`. What it spends: the answers of one test, freed with it.
+failed send is not kept in `sentMail`. `$reply` is one line that starts with a 4xx or 5xx code, and
+with `lost: true` it is `''`; any other `$reply`, and a call outside `nvs test`, throws a
+`LogicError`, because each is an answer no send could meet. What it spends: the answers of one
+test, freed with it.
 
 A test that reads mail opens an `[imap.<name>] directory` block, a folder of `.eml` files, because an
 `[imap.<name>]` server block is opened under `nvs test` like any other network door

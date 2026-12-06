@@ -212,6 +212,30 @@ impl<'a> SendError<'a> {
     }
 }
 
+/// The reply code of a line `Core\Test::answerMail` may give: three digits from `400` to `599`,
+/// then a space or the end of the line, and no line break anywhere. `None` for any other line.
+pub(crate) fn answer_code(line: &str) -> Option<i64> {
+    let code = line.get(..3)?.parse::<i64>().ok()?;
+    let ends = matches!(line.as_bytes().get(3), None | Some(b' '));
+    let one_line = !line.contains(['\r', '\n']);
+    (ends && one_line && (400..=599).contains(&code)).then_some(code)
+}
+
+/// The `SendError` a test's answer throws: the error the same reply after the final `.` gives in
+/// [`super::smtp`], with the same message. `None` is a connection that closed before the reply.
+pub(super) fn answered(reply: Option<&str>, member: &str) -> Fault {
+    match reply {
+        Some(line) => {
+            SendError::of_reply(answer_code(line).unwrap_or(0), line, true).fault(&format!(
+                "{member}: the server refused the message and replied `{line}`."
+            ))
+        }
+        None => SendError::of(Kind::Unknown).fault(&format!(
+            "{member}: the endpoint closed the connection during the message."
+        )),
+    }
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -278,6 +302,18 @@ pub(super) mod tests {
         assert_eq!(enhanced_status("451 4.1234.1 too long"), None);
         assert_eq!(enhanced_status("451 4.7.1.2 four parts"), None);
         assert_eq!(enhanced_status("451"), None);
+    }
+
+    #[test]
+    fn an_answer_code_is_a_4xx_or_5xx_on_one_line() {
+        assert_eq!(answer_code("451 4.7.1 Try again later"), Some(451));
+        assert_eq!(answer_code("550"), Some(550));
+        assert_eq!(answer_code("250 2.0.0 Ok"), None);
+        assert_eq!(answer_code("600 no such class"), None);
+        assert_eq!(answer_code("451-more to come"), None);
+        assert_eq!(answer_code("451 one\r\n250 two"), None);
+        assert_eq!(answer_code("try later"), None);
+        assert_eq!(answer_code(""), None);
     }
 
     #[test]

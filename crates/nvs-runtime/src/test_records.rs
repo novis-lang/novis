@@ -8,10 +8,14 @@
 //! the message, and the fields as the JSON object a `[log]` line writes for them. `nvs_stdlib`
 //! builds the test's own values from that text when the test reads it.
 //!
-//! **What it spends:** the records and messages of one test, freed with it. Nothing on a context
-//! no test armed.
+//! It also keeps the mail server replies `Core\Test::answerMail` gave, oldest first. Each send
+//! takes the oldest one left and throws the error that reply gives, in place of keeping the mail.
+//!
+//! **What it spends:** the records, messages and replies of one test, freed with it. Nothing on a
+//! context no test armed.
 
 use std::cell::{Ref, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 /// One log record, as the test reads it back.
@@ -75,11 +79,24 @@ pub struct KeptPart {
     pub content_id: Option<String>,
 }
 
-/// The log records and mail of one test, in the order each was written.
+/// What the next `Core\Mail::send` of a test meets in place of a server that accepts the mail:
+/// one `Core\Test::answerMail` call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MailAnswer {
+    /// The server replied this line after the final `.`, such as `451 4.7.1 Try again later`.
+    /// Its code is a 4xx or a 5xx, checked where the answer was given.
+    Reply(String),
+    /// The connection closed after the final `.` and before any reply.
+    Lost,
+}
+
+/// The log records and mail of one test, in the order each was written, and the mail answers
+/// not yet taken.
 #[derive(Debug, Default)]
 pub struct TestRecords {
     logs: RefCell<Vec<KeptLog>>,
     mail: RefCell<Vec<KeptMail>>,
+    mail_answers: RefCell<VecDeque<MailAnswer>>,
 }
 
 impl TestRecords {
@@ -97,6 +114,17 @@ impl TestRecords {
     /// Keeps one message.
     pub fn mail(&self, message: KeptMail) {
         self.mail.borrow_mut().push(message);
+    }
+
+    /// Adds one answer, after every answer not yet taken.
+    pub fn answer_mail(&self, answer: MailAnswer) {
+        self.mail_answers.borrow_mut().push_back(answer);
+    }
+
+    /// Removes and returns the oldest answer not yet taken. `None` means every answer was taken,
+    /// and the send keeps its mail.
+    pub fn take_mail_answer(&self) -> Option<MailAnswer> {
+        self.mail_answers.borrow_mut().pop_front()
     }
 
     /// Every record kept so far, in the order written.

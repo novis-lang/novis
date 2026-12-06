@@ -6,12 +6,20 @@
 //! request's values may not cross into the test's isolate. This module builds the
 //! test's own instances from that text each time the test reads them.
 //!
+//! `Core\Test::answerMail` is here too: it adds a server reply to the same store, and the
+//! next send throws the `Core\Mail\SendError` that reply gives.
+//!
 //! **What it spends:** per call, one instance for each record or message kept, freed
-//! with the list it returns.
+//! with the list it returns. An answer is one line of text, freed with the test or the
+//! send that takes it.
 
-use nvs_runtime::{Fault, NvsArray, Value};
+use nvs_runtime::test_records::MailAnswer;
+use nvs_runtime::{Fault, NvsArray, ThrownClass, Value};
 
-use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, TextOrigin};
+use crate::registry::{
+    ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
+    TextOrigin,
+};
 
 /// `Core\Test\LogRecord`'s fully-qualified name.
 pub(crate) const LOG_RECORD_NAME: &str = r"Core\Test\LogRecord";
@@ -234,6 +242,91 @@ pub(crate) const SENT_MAIL_DOC: MethodDoc = MethodDoc {
           nothing was sent.",
     errors: &[],
 };
+
+/// `Core\Test::answerMail`'s one option: the connection closed before the reply.
+pub(crate) const ANSWER_MAIL: &[CoreOption] = &[CoreOption {
+    name: "lost",
+    ty: CoreTy::Bool,
+    default: Const::Bool(false),
+}];
+
+/// `Core\Test::answerMail`'s reference card — `rule:core-api/reference-card`.
+pub(crate) const ANSWER_MAIL_DOC: MethodDoc = MethodDoc {
+    short: "Makes the next `Core\\Mail::send` in this test fail with a reply from the mail \
+            server. The send throws the `Core\\Mail\\SendError` that this reply gives in \
+            production. The mail is not in `Core\\Test::sentMail`.",
+    params: &[
+        ParamDoc {
+            name: "reply",
+            desc: "The line the server replies after the whole message was sent, such as \
+                   `451 4.7.1 Try again later`. It starts with a code from `400` to `599`. A \
+                   `4xx` code gives the kind `TryLater`, and a `5xx` code gives `Rejected`. \
+                   Give `''` together with `lost`.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "lost",
+            desc: "With `true`, the connection closes before the server replies. The send \
+                   throws a `SendError` of kind `Unknown`, because the mail may have been \
+                   delivered.",
+            shape: &[],
+        },
+    ],
+    ret: "Nothing. Each call adds one more reply. Each send uses the oldest reply that is left. \
+          When no reply is left, sends are kept in `Core\\Test::sentMail` again.",
+    errors: &[ErrorDoc {
+        error: "LogicError",
+        desc: "The call does not run under `nvs test`. Or `reply` is not one line that starts \
+               with a code from `400` to `599`. Or the call gives `lost: true` with a `reply` \
+               that is not `''`.",
+    }],
+};
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::answerMail(string $reply, {lost?: bool}): void` — adds one answer to the
+    /// test's list in [`nvs_runtime::test_records::TestRecords`]. The send that takes it throws
+    /// what `crate::mail`'s classifier builds from the reply, as if the server sent the reply
+    /// after the final `.`.
+    ///
+    /// **Only under `nvs test`.** A context with no test records has no test to scope the answer
+    /// to, so the call throws.
+    fn nvs_core_test_answer_mail(ctx, args: [2]) {
+        let member = "Core\\Test::answerMail";
+        let reply = args[0].as_text().ok_or_else(|| {
+            // Unreachable from source: the row's parameter is `CoreTy::Text`.
+            Fault::fatal(format!("{member} expected a `string` reply, got tag {}", args[0].tag_byte()))
+        })?;
+        let lost = args[1].as_bool().ok_or_else(|| {
+            Fault::fatal(format!("{member} expected a `bool` for `lost`, got tag {}", args[1].tag_byte()))
+        })?;
+        let logic = |text: String| Fault::thrown_as(ThrownClass::Logic, text);
+        let Some(records) = ctx.test_records() else {
+            return Err(logic(format!(
+                "{member}(): this runs only under `nvs test`. Outside a test, a send goes to the \
+                 mail server."
+            )));
+        };
+        let answer = if lost {
+            if !reply.is_empty() {
+                return Err(logic(format!(
+                    "{member}(): with `lost: true` the server sends no reply, so `$reply` is `''`. \
+                     It is `{reply}`."
+                )));
+            }
+            MailAnswer::Lost
+        } else {
+            if crate::mail::answer_code(reply).is_none() {
+                return Err(logic(format!(
+                    "{member}(): `{reply}` is not a reply that fails a send. A reply is one line \
+                     that starts with a code from 400 to 599, such as `451 4.7.1 Try again later`."
+                )));
+            }
+            MailAnswer::Reply(reply.to_owned())
+        };
+        records.answer_mail(answer);
+        Ok(Value::null())
+    }
+}
 
 /// `Core\Test\LogRecord`'s class card — `rule:core-api/reference-card`.
 const LOG_RECORD_CARD: ClassDoc = ClassDoc {
@@ -680,6 +773,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         }
         "nvs_core_test_logs" => (nvs_core_test_logs as *const ()).cast(),
         "nvs_core_test_sent_mail" => (nvs_core_test_sent_mail as *const ()).cast(),
+        "nvs_core_test_answer_mail" => (nvs_core_test_answer_mail as *const ()).cast(),
         "nvs_core_test_log_record_level" => (nvs_core_test_log_record_level as *const ()).cast(),
         "nvs_core_test_log_record_message" => {
             (nvs_core_test_log_record_message as *const ()).cast()

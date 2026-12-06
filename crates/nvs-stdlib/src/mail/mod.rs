@@ -146,6 +146,7 @@ use nvs_host::tls::CallPolicy;
 use nvs_runtime::spool::Outcome;
 use nvs_runtime::{Ctx, Fault, Tag, TraceKind, Value};
 use nvs_syntax::duration;
+pub(crate) use send_error::answer_code;
 use send_error::{Kind, SendError};
 
 use crate::registry::{
@@ -1278,6 +1279,19 @@ fn send(
     // (`rule:testing/a-test-reads-its-logs-and-mail`). The grant, the block and every address
     // were checked above, as they are in production.
     let test_records = ctx.test_records().cloned();
+    // A reply `Core\Test::answerMail` gave is the server's answer to this message, so the send
+    // throws its `SendError` and keeps nothing. Once every answer is taken, sends are kept again.
+    if let Some(answer) = test_records
+        .as_ref()
+        .and_then(|records| records.take_mail_answer())
+    {
+        return Err(match answer {
+            nvs_runtime::test_records::MailAnswer::Reply(line) => {
+                send_error::answered(Some(&line), member)
+            }
+            nvs_runtime::test_records::MailAnswer::Lost => send_error::answered(None, member),
+        });
+    }
     if test_records.is_some() || configured.capture {
         let addresses = |list: &[Mailbox]| {
             list.iter()

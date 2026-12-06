@@ -1,0 +1,85 @@
+--TEST--
+`Core\Test::answerMail` makes the next send throw the `Core\Mail\SendError` its reply gives: `451 4.7.1` is `TryLater` for five minutes, `550 5.1.1` is `Rejected`, `lost: true` is `Unknown`, each answer is taken once in order, a failed send keeps no mail, and the send after them is captured as before — `rule:core-classes/mail-send-error`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::answerMail
+use Core\Mail\SendError;
+use Core\Test;
+
+final class AnswerMailTest {
+    #[Test]
+    public function eachAnswerFailsOneSend(): void {
+        Test::answerMail("451 4.7.1 Try again later");
+        Test::answerMail("550 5.1.1 No such user");
+        Test::answerMail("", {lost: true});
+
+        // The first send takes the oldest answer: a 4xx reply.
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "One.");
+            Test::assertTrue(false);
+        } catch (SendError $e) {
+            Test::assertSame($e->kind, SendError::Kind::TryLater);
+            Test::assertSame($e->retryAfter?->toSeconds(), 300);
+            Test::assertSame($e->code, 451);
+            Test::assertSame($e->status, "4.7.1");
+            Test::assertCount($e->rejected, 0);
+        }
+
+        // The second send takes the 5xx reply. A rejected send has no wait.
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "Two.");
+            Test::assertTrue(false);
+        } catch (SendError $e) {
+            Test::assertSame($e->kind, SendError::Kind::Rejected);
+            Test::assertNull($e->retryAfter);
+            Test::assertSame($e->code, 550);
+            Test::assertSame($e->status, "5.1.1");
+        }
+
+        // The third send loses the connection before the reply.
+        try {
+            Core\Mail::send("site", ["ada@example.org"], "Hello", "Three.");
+            Test::assertTrue(false);
+        } catch (SendError $e) {
+            Test::assertSame($e->kind, SendError::Kind::Unknown);
+            Test::assertNull($e->retryAfter);
+            Test::assertSame($e->code, 0);
+            Test::assertNull($e->status);
+        }
+
+        // No answer is left, so this send is kept. The failed sends kept nothing.
+        Core\Mail::send("site", ["ada@example.org"], "Hello", "Four.");
+        array<Core\Test\SentMail> $sent = Core\Test::sentMail();
+        Test::assertCount($sent, 1);
+        Test::assertSame($sent[0]->text(), "Four.");
+    }
+
+    #[Test]
+    public function aReplyThatDoesNotFailASendIsAnError(): void {
+        Test::assertThrows(fn() => Test::answerMail("250 2.0.0 Ok"), LogicError::class);
+        Test::assertThrows(fn() => Test::answerMail("try later"), LogicError::class);
+        Test::assertThrows(fn() => Test::answerMail("451 later", {lost: true}), LogicError::class);
+    }
+
+    #[Test]
+    public function aTestWithoutAnAnswerStillCaptures(): void {
+        Core\Mail::send("site", ["ada@example.org"], "Hello", "Kept.");
+        Test::assertCount(Core\Test::sentMail(), 1);
+    }
+}
+--FILE nvs.toml--
+[mail.site]
+capture = true
+from = "hello@example.com"
+
+[capabilities.mail]
+send = ["site"]
+--EXPECTF--
+  AnswerMailTest
+    ✓ eachAnswerFailsOneSend           %f ms
+    ✓ aReplyThatDoesNotFailASendIsAnError %f ms
+    ✓ aTestWithoutAnAnswerStillCaptures %f ms
+
+  0 failed, 3 passed, 0 skipped, 0 flaky in %d ms

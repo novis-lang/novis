@@ -889,6 +889,21 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&records::SENT_MAIL_DOC),
         },
         CoreMethod {
+            name: "answerMail",
+            names: &["reply"],
+            // `Qual::Sink` for `answerHttp`'s reason: the reply decides what the program's sends
+            // meet, so it is the test's own text.
+            params: &[
+                CoreTy::Text(Qual::Sink),
+                CoreTy::Options(records::ANSWER_MAIL),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Void,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_answer_mail",
+            doc: Some(&records::ANSWER_MAIL_DOC),
+        },
+        CoreMethod {
             name: "answerHttp",
             names: &["url", "status"],
             // `Qual::Sink`, which is the mark that refuses a `tainted` argument
