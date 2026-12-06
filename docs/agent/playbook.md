@@ -773,10 +773,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `layout --check` in turn. After a red doc step, run the rest of `DOC_CHECKS` by hand before the
   next run: `bun nv render --check`, `rules --render --check`, `links`, `layout --check`,
   `release --check`. See `tools/nv/cmd/verify.ts` `DOC_CHECKS`.
-- **Miri does not run on the Windows host.** `cargo +nightly miri test` stops at `cargo uses an
-  argfile to invoke rustc, which is not supported by cargo-miri`, after minutes of building into
-  `target/miri`. A Miri timeout cannot be timed here: cut the `cfg!(miri)` input by a wide margin,
-  delete `target/miri`, and let the next nightly judge it. See `156f11a7ca`.
+- **A local Miri run judges only the test it runs first.** With the installed nightlies, Miri on
+  Windows and in WSL reports Stacked Borrows UB inside libtest's own name formatting. It appears after
+  the first two tests of an nvs-runtime run, or while nextest lists the tests, so its stack names no Novis
+  frame. Run one test by its full name with `cargo +nightly miri test` and read only that result. In
+  `class-values`' first session, a json helper's fix was checked this way in WSL, at
+  `/var/tmp/nvs-target-wsl-src/mnt-e-mwl` after `bun nv linux-test` synced it. A Miri timeout cannot
+  be timed here: cut the `cfg!(miri)` input by a wide margin and let the next nightly judge it.
 - **`git add <file> && git commit` commits everything already staged, and a writing subagent's
   `git mv` stages its moves.** A one-file Miri fix took 46 renames and deletions two subagents had
   staged in the same tree. While writing subagents run, commit a slice with `git commit -F <msg>
