@@ -501,6 +501,10 @@ impl Ctx {
         child.test_env = self.test_env.clone();
         child.test_records = self.test_records.clone();
         child.statics = self.statics;
+        // A task runs on its request's core and runs the same code, so it reads
+        // the core's constant arrays the request was armed with.
+        // **Cost:** one reference count per spawn.
+        child.constant_arrays.clone_from(&self.constant_arrays);
         child.debug = self.debug;
         child.debug_ceiling = self.debug;
         child.stmt_hits = self.stmt_hits.clone();
@@ -1663,6 +1667,26 @@ mod tests {
         #[expect(unsafe_code, reason = "the child is dropped before its parent")]
         let task = unsafe { request.child() };
         assert_eq!(task.run_kind(), RunKind::Request);
+    }
+
+    /// A task runs its request's code on its request's core, so it reads the
+    /// same constant arrays. Unarmed, it would read every slot as `[]`.
+    #[test]
+    fn a_task_reads_its_requests_constant_arrays() {
+        let mut request = Ctx::buffered();
+        request.install_constant_arrays(&std::sync::Arc::from(vec![FieldDefault::Array(vec![(
+            "0".to_owned(),
+            FieldDefault::Int(1),
+        )])]));
+        // SAFETY: `task` is dropped at the end of this scope, before `request`,
+        // and nothing runs on it.
+        #[expect(unsafe_code, reason = "the child is dropped before its parent")]
+        let task = unsafe { request.child() };
+        let (ours, theirs) = (
+            request.constant_arrays().expect("armed"),
+            task.constant_arrays().expect("the task is armed too"),
+        );
+        assert!(std::rc::Rc::ptr_eq(ours, theirs));
     }
 
     /// Every way a context makes another one carries its tree's app folder
