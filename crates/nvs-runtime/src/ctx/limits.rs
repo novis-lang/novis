@@ -758,6 +758,11 @@ impl Ctx {
     /// runs it under one. In every build, the in-flight collector skips a walk
     /// whose scratch would carry the request past it
     /// ([`crate::object::collect`]).
+    ///
+    /// The crossing [`crate::budget::affords`] serves is inside it: an ask
+    /// from at or under the ceiling is served only while it lands at most
+    /// [`crate::budget::CROSSING`] past the ceiling, and that is 64 KiB of
+    /// the 8 MiB slack.
     pub(crate) fn overshoot_bound(&self) -> Option<usize> {
         const SLACK: usize = 8 << 20;
         if self.memory_limit == 0 {

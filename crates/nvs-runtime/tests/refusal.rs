@@ -35,6 +35,12 @@ fn ctx_under(bytes: usize) -> Ctx {
     ctx
 }
 
+/// How many entries an array needs for the copy a write to it makes, once it
+/// is shared, to land more than [`budget::CROSSING`] past a 64-byte ceiling.
+/// A crossing that small is served and the next poll decides it, so only a
+/// larger one is refused in front of itself.
+const PAST_THE_CROSSING: usize = 2 * budget::CROSSING / size_of::<Value>();
+
 /// An ask larger than the whole remaining budget is refused in front of the
 /// allocation, and the poll that follows reports it.
 ///
@@ -94,6 +100,57 @@ fn a_single_operation_past_the_ceiling_never_allocates_what_it_asked_for() {
         matches!(ctx.memory_breach(), Some(nvs_runtime::Fault::Fatal(_))),
         "the poll a refusal wakes does not report it, so `rule:errors/on-limit`'s `FATAL` never arrives",
     );
+}
+
+/// A small crossing asked from under the ceiling is served as a growth through
+/// the global allocator is: it raises the memory and collect bits and records
+/// no refusal, so the next poll collects before it decides. The ask after it,
+/// from over the ceiling, is refused. A strict ask refuses the same crossing.
+#[test]
+fn a_small_crossing_from_under_the_ceiling_is_served_and_the_poll_decides_it() {
+    let ctx = ctx_under(16 << 10);
+    let room = budget::headroom().expect("the request has a ceiling");
+    assert!(
+        !budget::affords_strictly(room + 64),
+        "a strict ask past the ceiling was served",
+    );
+    assert!(
+        ctx.over_memory_limit(),
+        "the strict ask recorded no refusal"
+    );
+    drop(ctx);
+
+    let ctx = ctx_under(16 << 10);
+    let room = budget::headroom().expect("the request has a ceiling");
+    assert!(
+        budget::affords(room + 64),
+        "a crossing of 64 bytes from under the ceiling was refused, so the collector never runs for it",
+    );
+    assert!(
+        !budget::refused() && !ctx.over_memory_limit(),
+        "the served crossing recorded a refusal, which no collection can take back",
+    );
+    let flags = ctx.safepoint_flags();
+    assert!(
+        flags.contains(SafepointFlags::MEMORY_LIMIT | SafepointFlags::COLLECT),
+        "the served crossing asked for no poll and no collection: {flags:?}",
+    );
+    assert!(
+        !budget::affords(room + budget::CROSSING + 1),
+        "an ask landing past the crossing allowance was served",
+    );
+    drop(ctx);
+
+    // Over the ceiling, by a growth the budget was not asked for, every ask
+    // that does not fit is refused.
+    let ctx = ctx_under(16 << 10);
+    let held = vec![0_u8; 32 << 10];
+    assert!(
+        !budget::affords(64),
+        "an ask from over the ceiling was served"
+    );
+    assert!(ctx.over_memory_limit());
+    drop(held);
 }
 
 /// The seam every count-shaped `Core` argument passes through refuses an ask
@@ -430,8 +487,8 @@ fn an_array_set_past_the_ceiling_neither_writes_nor_separates() {
     drop(ctx_under(1 << 20));
 
     let mut array = NvsArray::new();
-    for entry in 0..16 {
-        array.append(Value::int(entry));
+    for entry in 0..PAST_THE_CROSSING {
+        array.append(Value::int(i64::try_from(entry).expect("a small count")));
     }
     let shared = array.clone();
     let raw = array.into_raw();
@@ -480,7 +537,7 @@ fn an_array_set_past_the_ceiling_neither_writes_nor_separates() {
     );
     assert_eq!(
         shared.count(),
-        16,
+        PAST_THE_CROSSING,
         "a refused write changed what the array holds",
     );
     assert!(
@@ -509,8 +566,8 @@ fn an_array_append_past_the_ceiling_refuses_through_the_status_it_already_has() 
     drop(ctx_under(1 << 20));
 
     let mut array = NvsArray::new();
-    for entry in 0..16 {
-        array.append(Value::int(entry));
+    for entry in 0..PAST_THE_CROSSING {
+        array.append(Value::int(i64::try_from(entry).expect("a small count")));
     }
     let shared = array.clone();
     let raw = array.into_raw();
@@ -539,7 +596,7 @@ fn an_array_append_past_the_ceiling_refuses_through_the_status_it_already_has() 
 
     assert_eq!(
         shared.count(),
-        16,
+        PAST_THE_CROSSING,
         "a refused append landed in the array it answered unchanged",
     );
     assert!(
@@ -566,8 +623,8 @@ fn a_refused_write_leaves_a_live_foreach_cursor_on_its_own_snapshot() {
     drop(ctx_under(1 << 20));
 
     let mut array = NvsArray::new();
-    for entry in 0..8 {
-        array.append(Value::int(entry));
+    for entry in 0..PAST_THE_CROSSING {
+        array.append(Value::int(i64::try_from(entry).expect("a small count")));
     }
     // What `foreach` retains for the walk, and what the program's own variable
     // holds — the same allocation until a served write separates them.
@@ -608,7 +665,7 @@ fn a_refused_write_leaves_a_live_foreach_cursor_on_its_own_snapshot() {
 
     assert_eq!(
         walked,
-        (0..8).collect::<Vec<i64>>(),
+        (0..i64::try_from(PAST_THE_CROSSING).expect("a small count")).collect::<Vec<i64>>(),
         "the walk over a refused write's array missed an entry or answered a written one",
     );
     assert!(

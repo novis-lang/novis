@@ -1087,7 +1087,7 @@ impl std::error::Error for CaptureRefused {}
 /// what they would have held.
 fn refused_capture(ctx: &Ctx, member: &str, err: &std::io::Error) -> Option<Fault> {
     let refused = err.get_ref()?.downcast_ref::<CaptureRefused>()?;
-    let _ = nvs_runtime::budget::affords(refused.wanted);
+    let _ = nvs_runtime::budget::affords_strictly(refused.wanted);
     Some(
         ctx.memory_breach()
             .unwrap_or_else(|| Fault::fatal(format!("{member}: {refused}"))),

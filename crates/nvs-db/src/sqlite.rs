@@ -2136,7 +2136,7 @@ fn overran(held: usize) -> io::Error {
 /// refuses.
 fn charge_overrun(error: &io::Error) {
     if let Some(Overran(held)) = error.get_ref().and_then(|why| why.downcast_ref()) {
-        let _ = nvs_runtime::budget::affords(*held);
+        let _ = nvs_runtime::budget::affords_strictly(*held);
     }
 }
 

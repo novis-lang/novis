@@ -248,11 +248,13 @@ pub(crate) fn load(path: &Path, app: &[u8], id: &str) -> io::Result<Option<Recor
             }
             let (Some(key), Some(value)) = (key, value) else {
                 if total > 0 {
-                    nvs_runtime::affordable(Some(total), "Core\\Session").map_err(|_| {
-                        io::Error::other(
+                    // The session is never read here, so a crossing the ceiling
+                    // would serve records nothing. This ask records the breach.
+                    if !nvs_runtime::budget::affords_strictly(total) {
+                        return Err(io::Error::other(
                             "the stored session is larger than the request's memory limit has left",
-                        )
-                    })?;
+                        ));
+                    }
                     // The headroom was read before the query, which allocates too.
                     return Err(io::Error::other(
                         "the stored session did not fit the memory the request had left",

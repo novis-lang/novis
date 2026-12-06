@@ -3651,12 +3651,14 @@ mod tests {
     /// it writes anything. Past the ceiling it allocates nothing, answers the
     /// static empty string and records the breach. The ceiling is a quarter of
     /// the source, so not even the first part fits under it, while a one-digit
-    /// join under the same ceiling succeeds.
+    /// join under the same ceiling succeeds. The source is larger than
+    /// [`crate::budget::CROSSING`], so the join lands further past the ceiling
+    /// than the one crossing the budget serves.
     #[test]
     fn a_join_past_the_memory_limit_is_refused_before_a_byte_is_copied() {
         use crate::counting_alloc::allocated_bytes;
 
-        const SOURCE: usize = 4 << 10;
+        const SOURCE: usize = 2 * crate::budget::CROSSING;
         let source = NvsStr::new(&vec![b'<'; SOURCE]).into_raw();
         let mut ctx = crate::Ctx::buffered();
         ctx.set_memory_limit(SOURCE / 4);
