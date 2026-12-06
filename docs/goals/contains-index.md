@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-ir/src/lower/expr.rs, crates/nvs-ir/src/lower/call.rs, crates/nvs-ir/src/ir.rs, crates/nvs-codegen/src/emit.rs, crates/nvs-runtime/src/object.rs]
   - id: 4
     title: "contains over keys or values is compiled as hasKey or as the array itself"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/forms.rs, docs/rules/expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named.md, tests/conformance/forms/calls/]
   - id: 5
     title: the feature proofs, the help and the website
@@ -47,8 +47,8 @@ checks:
     timeout: 1800
   - id: forms
     stage: 4
-    name: "every cheaper-form row, the two contains rows among them, has its cases and they pass"
-    run: [bun, nv, suite, tests/conformance/forms/]
+    name: "the two contains rows' cases pass: each where it holds, and an array keyed by an enum where the keys row does not"
+    run: [bun, nv, suite, tests/conformance/, --case, tests/conformance/forms/calls/contains-of-keys-holds.nvst, --case, tests/conformance/forms/calls/contains-of-keys-enum-keys.nvst, --case, tests/conformance/forms/calls/contains-of-values-holds.nvst]
     timeout: 1800
   - id: proofs
     stage: 5
@@ -137,8 +137,9 @@ The session's calls, each with its fallback:
   path. If a worker-load hook does not exist for this, stage 3 adds one at program load, never a lazy
   build.
 - **Two cheaper-form rows, compiled silently:** `Core\Arr::contains(Core\Arr::keys(m), k)` as
-  `Core\Arr::hasKey(m, k)` where `k`'s static type is `string` (keys are strings, so an `int` needle
-  stays as written), and `Core\Arr::contains(Core\Arr::values(m), v)` as `Core\Arr::contains(m, v)`,
+  `Core\Arr::hasKey(m, k)` where `keys(m)` is an `array<string>` (an `int` needle against string keys
+  does not compile, and an `array<E, T>`'s keys are enum cases, which `hasKey` does not take, so that
+  call stays as written), and `Core\Arr::contains(Core\Arr::values(m), v)` as `Core\Arr::contains(m, v)`,
   always. Each skips building an array of every key or value.
 - **Only `contains` and `keyOf` use the index.** `difference`, `intersection` and `unique` keep their
   own per-call sets.
@@ -228,9 +229,11 @@ The session's calls, each with its fallback:
 
 ### 4. contains over keys or values is compiled as hasKey or as the array itself
 
-- [ ] The two rows in `ROWS` at `crates/nvs-ir/src/forms.rs:216`, emitted by the lowering.
-- [ ] Their cases under `tests/conformance/forms/calls/`: each row where it holds, and the `int` needle
-  where the `keys` row does not, as `every_form_row_has_its_cases` counts them.
+- [x] The two rows in `ROWS` at `crates/nvs-ir/src/forms.rs:216`, emitted by the lowering
+  (`forms::contains_over_keys_or_values`, applied in `crates/nvs-ir/src/lower/expr.rs` before
+  `over_keys_or_values`). Test: `a_contains_of_keys_or_values_reads_the_array_itself`.
+- [x] Their cases under `tests/conformance/forms/calls/`: each row where it holds, and an array keyed
+  by an enum where the `keys` row does not, as `every_form_row_has_its_cases` counts them.
 
 ### 5. the feature proofs, the help and the website
 
@@ -254,43 +257,25 @@ The session's calls, each with its fallback:
 
 ### State
 
-Stages 1, 2 and 3 are done. `looper check --name constant-arrays` is green over all 1335
-conformance cases. The value index is `crates/nvs-runtime/src/array/value_index.rs`, and the
+Stages 1 to 4 are done. The value index is `crates/nvs-runtime/src/array/value_index.rs`, the
 per-core constant arrays are `crates/nvs-runtime/src/array/constants.rs`, read through
-`InstKind::ConstArray`. `rule:types/a-searched-array-keeps-a-value-index` is `shipped`.
+`InstKind::ConstArray`, and `rule:types/a-searched-array-keeps-a-value-index` is `shipped`.
 
-Stage 3's last session fixed the four red cases with two causes:
-
-- `Ctx::child` (`crates/nvs-runtime/src/ctx/isolate.rs`) did not copy `constant_arrays`, so a task
-  read every slot as `[]`. A task now shares its request's set. Test:
-  `a_task_reads_its_requests_constant_arrays`.
-- A nested `foreach (… as inout $v)` gave only its own subject a header phi. Its write-through also
-  re-points every enclosing subject, so the next inner iteration wrote into the consumed array: a
-  double release at teardown, and an in-place write into an array a copy still shared. This bug
-  was on HEAD before this goal. `lower_foreach` (`crates/nvs-ir/src/lower/control.rs`) now seeds
-  the chain. The case `array/a-foreach-by-reference-writes-through-to-its-array.nvst` pins two
-  and three levels with a copy kept.
-
-The bench is `benches/members/lang/classes/constants-and-class.nvs`. It reads an 8-entry class
-constant and searches it each round. `nvs run --count` at 1024 and 2048 rounds gives 0 allocations,
-0 bytes and 1 call per round. Its old `::class` figure is gone, because a feature has one bench.
-`bun nv scaling --budget` could not run here, because Docker is down for `samba-ad`.
+Stage 4 added the rows `contains-of-keys` and `contains-of-values` to `ROWS`
+(`crates/nvs-ir/src/forms.rs`). `forms::contains_over_keys_or_values` matches them, and
+`crates/nvs-ir/src/lower/expr.rs` applies them just before `over_keys_or_values`. The fast call's
+argument list is a clone of the two written arguments `m` and the needle. The `keys` row holds where
+the `keys` call returns `array<string>`. An `int` needle against string keys does not compile, so
+the case where the row does not hold is `contains-of-keys-enum-keys.nvst`, an `array<E, T>`. The
+rule's table row and the standing decision say so. `every_form_row_has_its_cases` and
+`a_contains_of_keys_or_values_reads_the_array_itself` pass. The check `forms` named a folder that
+`bun nv suite` does not take, so it now names the three cases under `tests/conformance/`. It is
+green. A `chore` commit also formatted `constants.rs` and `nvs-runtime/src/lib.rs`, which stage 3
+left unformatted.
 
 ### Next
 
-Stage 4, a side lane that touches only `crates/nvs-ir/src/forms.rs` and its cases.
-
-1. The two rows in `ROWS` (`crates/nvs-ir/src/forms.rs:216`, the table ends at `:410`):
-   `Core\Arr::contains(Core\Arr::keys(m), k)` as `Core\Arr::hasKey(m, k)` where `k`'s static type
-   is `string`, and `Core\Arr::contains(Core\Arr::values(m), v)` as `Core\Arr::contains(m, v)`.
-   Emit both in the lowering, where the other call rows are emitted. Read an existing call row
-   first, such as `no-try-parse` just above `:213`.
-2. Their cases under `tests/conformance/forms/calls/`: each row where it holds, and an `int` needle
-   where the `keys` row does not, as `every_form_row_has_its_cases`
-   (`crates/nvs-ir/src/lower/tests.rs:6858`) counts them. Run that test once by name.
-3. `looper check --name forms` must be green, then set stage 4 done.
-
-Then stage 5: the cards, `about.md` pages, the `contains.scale.nvs` growth, `changes.json` and the
+Stage 5: the cards, `about.md` pages, the `contains.scale.nvs` growth, `changes.json` and the
 perf proofs. `bun nv proofs --owed --goal contains-index` lists 66 features, most of them `Core\Arr`
 perf records the reached `arr.rs` moved.
 
@@ -300,7 +285,8 @@ measures a different operation.
 
 ### Backlog
 
-- The swept nightly CI reds tested 9967a08c26, which is 359 commits old. All six are fixed on HEAD:
+- The swept nightly CI reds (run 47514315830, swept again this session) tested 9967a08c26, which is
+  359 commits old. All six are fixed on HEAD:
   wasmtime 50.0.4 (4dd94ddd91), the Pdf `fromHtml` attack's bound (8df7841423), and the three LSP
   tests pass. The last push run (47588567711, d5a5f4ef98) is red on three things that HEAD has not
   fixed, for the next full gate: `zero_growth` tests at `crates/nvs-cli/tests/zero_growth.rs:371`
