@@ -1,6 +1,6 @@
 ---
 title: Error types
-covers: ['lang:errors/the-throwable-tree', 'lang:errors/properties-not-accessors', 'lang:errors/constructing-and-subclassing', 'Throwable', 'LogicError', 'RuntimeError', 'IOError', 'ParseError', 'TimeoutError', 'RecursionError', 'ArithmeticError', 'Core\Cli\NotInteractive', 'Core\Db\DbError', 'Core\Db\RolledBack', 'Core\Script\Finished', 'ExtensionError', 'Core\Ldap\LdapError', 'Core\DeprecatedError', 'RevokedObjectError']
+covers: ['lang:errors/the-throwable-tree', 'lang:errors/properties-not-accessors', 'lang:errors/constructing-and-subclassing', 'Throwable', 'LogicError', 'RuntimeError', 'IOError', 'ParseError', 'TimeoutError', 'RecursionError', 'ArithmeticError', 'Core\Cli\NotInteractive', 'Core\Db\DbError', 'Core\Mail\SendError', 'Core\Mail\SendError::Kind', 'Core\Queue\TryLater', 'Core\Queue\GiveUp', 'Core\Db\RolledBack', 'Core\Script\Finished', 'ExtensionError', 'Core\Ldap\LdapError', 'Core\DeprecatedError', 'RevokedObjectError']
 description: The classes an error can have, the properties every error has, and how to write your own error class.
 ---
 import FeatureSection from '@components/FeatureSection.astro'
@@ -25,6 +25,9 @@ Each built-in failure throws one of them.
 | `Core\Db\DbError` | `RuntimeError` | a database that does not accept a query or a commit. A failed connection is an `IOError` |
 | `Core\Db\RolledBack` | `RuntimeError` | a transaction that your own code rolled back |
 | `Core\Ldap\LdapError` | `RuntimeError` | a directory server that does not accept an operation, or that cannot be reached |
+| `Core\Mail\SendError` | `IOError` | a mail server that does not accept a message, or that cannot be reached |
+| `Core\Queue\TryLater` | `RuntimeError` | a queued job that should run again later. You throw it yourself |
+| `Core\Queue\GiveUp` | `RuntimeError` | a queued job that should not run again. You throw it yourself |
 | `Core\DeprecatedError` | `LogicError` | a use of deprecated code, when `[errors] deprecated` is `"throw"` |
 | `RevokedObjectError` | `LogicError` | a use of an object after `revoke()` was called on it |
 | `ExtensionError` | `RuntimeError` | an extension that crashed |
@@ -35,7 +38,8 @@ class it expects.
 <FeatureSection examples="lang/errors/properties-not-accessors" heading="Properties" id="properties" />
 
 `Core\Db\DbError` also has `kind`, `sql` and `serverMessage`, and `Core\Db\RolledBack` has `reason`. `Core\Ldap\LdapError` has
-`kind` and `code`.
+`kind` and `code`. `Core\Mail\SendError` has `kind`, `retryAfter`, `code`, `status` and `rejected`.
+Its `kind` is a `Core\Mail\SendError::Kind`: `TryLater`, `Rejected` or `Unknown`.
 
 <FeatureSection examples="lang/errors/constructing-and-subclassing" heading="Your own error class" id="your-own-error-class" />
 

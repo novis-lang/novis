@@ -358,14 +358,14 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "7971c0415bbe0949",
+    "hash": "40891d61115ee26d",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
       "Show a company logo inside an HTML email",
       "Add a one-click unsubscribe button to a newsletter",
-      "Send an email without making the visitor wait for the page",
-      "See the emails my app sent on my own computer"
+      "Stay under the sending limits of my email provider",
+      "Retry an email later when the provider says too many"
     ]
   },
   "/guides/how-to-use/tainted-input/": {
@@ -600,7 +600,7 @@
   },
   "/guides/testing/test-doubles/": {
     "feature": "guides/testing/test-doubles.mdx",
-    "hash": "f0e7dd18591bb5b4",
+    "hash": "aa68ea7ed9553714",
     "questions": [
       "How do I fake a mail server in a test?",
       "Mock an HTTP API so tests run without a network",
@@ -8811,14 +8811,14 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "920dabb3827c6045",
+    "hash": "41d95c526b2e085e",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
       "Add hidden copy recipients to an email",
       "Make my reply show in the same conversation as the first email",
       "Get the message id of an email to match its replies later",
-      "Send a copy to an address a user typed into a form"
+      "What happens when the mail server is down or busy?"
     ]
   },
   "/reference/core/mail-address/": {
@@ -12873,7 +12873,7 @@
   },
   "/reference/core/queue/cancel/": {
     "feature": "Core\\Queue::cancel",
-    "hash": "e5b27d02952428ed",
+    "hash": "42638da523af1626",
     "questions": [
       "How do I cancel a background job before it runs?",
       "Stop a scheduled job that has not started",
@@ -12895,7 +12895,7 @@
   },
   "/reference/core/queue/purge/": {
     "feature": "Core\\Queue::purge",
-    "hash": "92f31eac837ccc4e",
+    "hash": "cb64a8e70cff27ff",
     "questions": [
       "How do I clean up old finished jobs?",
       "Delete many jobs from a queue at once",
@@ -12928,13 +12928,64 @@
   },
   "/reference/core/queue/status/": {
     "feature": "Core\\Queue::status",
-    "hash": "18d0e78af772b74d",
+    "hash": "163a7065d4d5c678",
     "questions": [
       "How do I check if a background job has finished?",
       "Is my job still waiting or running?",
-      "Show the progress of a queued job to the user",
+      "When will a failed job run again?",
       "Find out if a job failed for good",
-      "Why does status throw an error for a job id?"
+      "Why does status throw an error for a job id?",
+      "Show the last error of a background job"
+    ]
+  },
+  "/reference/core/queue-attempterror/": {
+    "feature": "Core\\Queue\\AttemptError",
+    "hash": "8d5e07602de4f42e",
+    "questions": [
+      "Read the error of the last failed attempt of a job",
+      "Which exception made my background job fail?",
+      "When did the failed attempt of a job start?",
+      "Did the last error of a job ask for a later retry?"
+    ]
+  },
+  "/reference/core/queue-attempterror/errorclass/": {
+    "feature": "Core\\Queue\\AttemptError::errorClass",
+    "hash": "28ecd76688ae1b23",
+    "questions": [
+      "Get the class name of the error that failed a job",
+      "Was my job stopped by a mail error or a database error?",
+      "Group failed jobs by the type of their error",
+      "Is the error class of a failed job safe to print?"
+    ]
+  },
+  "/reference/core/queue-attempterror/message/": {
+    "feature": "Core\\Queue\\AttemptError::message",
+    "hash": "1c40c21e11214968",
+    "questions": [
+      "Read the error message of a failed background job",
+      "Why is the message of a failed job tainted?",
+      "Show why a job failed on an admin page",
+      "How long can the stored message of a failed job be?"
+    ]
+  },
+  "/reference/core/queue-attempterror/retryafter/": {
+    "feature": "Core\\Queue\\AttemptError::retryAfter",
+    "hash": "a8477d466f4db5e4",
+    "questions": [
+      "How long did the error ask the job to wait?",
+      "Did a mail server ask my job to retry later?",
+      "Read the retry delay that a failed attempt gave",
+      "Why is the retry delay of a failed attempt null?"
+    ]
+  },
+  "/reference/core/queue-attempterror/startedat/": {
+    "feature": "Core\\Queue\\AttemptError::startedAt",
+    "hash": "706d91546ddf538a",
+    "questions": [
+      "When did the last attempt of a job start?",
+      "How long ago did a background job last fail?",
+      "Get the start time of a failed attempt",
+      "Show the time of the last job error to a user"
     ]
   },
   "/reference/core/queue-id/": {
@@ -12951,7 +13002,7 @@
   },
   "/reference/core/queue-id/format/": {
     "feature": "Core\\Queue\\Id::format",
-    "hash": "26b8e26478c4f72b",
+    "hash": "ecb006273544c5c2",
     "questions": [
       "How does a job id get written into a link?",
       "Put a job id in the query string of a link",
@@ -12961,7 +13012,7 @@
   },
   "/reference/core/queue-id/parse/": {
     "feature": "Core\\Queue\\Id::parse",
-    "hash": "e428b5a2ef45c7d1",
+    "hash": "cb6943eabdaf19a7",
     "questions": [
       "How do I read a job id from a string?",
       "Turn a job id from the URL back into an id",
@@ -12972,7 +13023,7 @@
   },
   "/reference/core/queue-id/tostring/": {
     "feature": "Core\\Queue\\Id::toString",
-    "hash": "a845178fffd68bc4",
+    "hash": "1d508c256ee847c7",
     "questions": [
       "How do I convert a job id to a string?",
       "Put a job id in a link or a JSON response",
@@ -12988,6 +13039,76 @@
       "Get null instead of an error for a wrong job id",
       "Validate a job id from a query parameter",
       "Which strings are not a job id?"
+    ]
+  },
+  "/reference/core/queue-jobstatus/": {
+    "feature": "Core\\Queue\\JobStatus",
+    "hash": "eeb980b21016fa77",
+    "questions": [
+      "Get the full status of one queued job",
+      "Show the attempts and the next run of a job",
+      "What can I read about a job after I push it?",
+      "Read the state, the attempts and the last error together"
+    ]
+  },
+  "/reference/core/queue-jobstatus/attempts/": {
+    "feature": "Core\\Queue\\JobStatus::attempts",
+    "hash": "163ca5818024fdc6",
+    "questions": [
+      "How many times did a background job run already?",
+      "Count the failed tries of a queued job",
+      "Does a job that is running count as an attempt?",
+      "Show the number of tries of a job on a page"
+    ]
+  },
+  "/reference/core/queue-jobstatus/failedat/": {
+    "feature": "Core\\Queue\\JobStatus::failedAt",
+    "hash": "614944c55635879a",
+    "questions": [
+      "When did a job fail for the last time?",
+      "Find the time a job moved to the dead-letter table",
+      "Why is the fail time of a pending job null?",
+      "Show when a background job stopped trying"
+    ]
+  },
+  "/reference/core/queue-jobstatus/lasterror/": {
+    "feature": "Core\\Queue\\JobStatus::lastError",
+    "hash": "60823c2f51d6ac35",
+    "questions": [
+      "Why did my background job fail?",
+      "Read the error a job threw in its last try",
+      "Does a job that never failed have a last error?",
+      "Show the reason of a job failure to an admin"
+    ]
+  },
+  "/reference/core/queue-jobstatus/maxattempts/": {
+    "feature": "Core\\Queue\\JobStatus::maxAttempts",
+    "hash": "7015d08561b03427",
+    "questions": [
+      "How many tries does a queued job get in total?",
+      "How many retries are left for a job?",
+      "Read the attempt limit set when the job was pushed",
+      "Show tries used out of tries allowed for a job"
+    ]
+  },
+  "/reference/core/queue-jobstatus/nextrunat/": {
+    "feature": "Core\\Queue\\JobStatus::nextRunAt",
+    "hash": "be61cf7c952942a2",
+    "questions": [
+      "When will a waiting job run next?",
+      "Show the time of the next retry of a job",
+      "Why is the next run time of a dead job null?",
+      "Is a delayed job due now or later?"
+    ]
+  },
+  "/reference/core/queue-jobstatus/state/": {
+    "feature": "Core\\Queue\\JobStatus::state",
+    "hash": "3bec86ac62fb0b68",
+    "questions": [
+      "Is a queued job pending, running, done or dead?",
+      "Check if a job finished with one comparison",
+      "Use a match over the state of a job",
+      "Read the state from the status of a job"
     ]
   },
   "/reference/core/queue-stats/": {
@@ -13033,7 +13154,7 @@
   },
   "/reference/core/queue-stats/deadlettered/": {
     "feature": "Core\\Queue\\Stats::deadLettered",
-    "hash": "e0a7f15738dd560c",
+    "hash": "9902fe9fd6067e9b",
     "questions": [
       "How many jobs failed for good?",
       "Alert when background jobs fail",
@@ -16028,7 +16149,7 @@
   },
   "/reference/core/test/": {
     "feature": "Core\\Test",
-    "hash": "04d4df95286d3487",
+    "hash": "6460a40a3a549bd6",
     "questions": [
       "How do I write unit tests in Novis?",
       "Check results inside a test method",
@@ -16068,6 +16189,17 @@
       "Stop tests from making real network calls",
       "Return a fixed JSON reply for a URL in tests",
       "Test how my client handles a 404 or 500 from a service"
+    ]
+  },
+  "/reference/core/test/answermail/": {
+    "feature": "Core\\Test::answerMail",
+    "hash": "53ac1c433aa72a4b",
+    "questions": [
+      "Make sending an email fail in a test",
+      "Fake a busy mail server that replies 451",
+      "Test what my code does when an email is rejected",
+      "Fake a connection lost after the email was sent",
+      "Check that a sign-up works when the welcome mail fails"
     ]
   },
   "/reference/core/test/answersocket/": {
@@ -19514,6 +19646,27 @@
       "When does a delivery report count as a bounce?"
     ]
   },
+  "/reference/types/mail-senderror/": {
+    "feature": "Core\\Mail\\SendError",
+    "hash": "d3d4a72e33a3fe48",
+    "questions": [
+      "Catch the error when an email could not be sent",
+      "Should I try sending a failed email again?",
+      "Which addresses did the mail server reject?",
+      "Read the reply code a mail server gave",
+      "Is a mail error also an IOError?"
+    ]
+  },
+  "/reference/types/mail-senderror-kind/": {
+    "feature": "Core\\Mail\\SendError::Kind",
+    "hash": "4b315c8676c5d9cc",
+    "questions": [
+      "Tell a temporary mail failure from a permanent one",
+      "What does the kind Unknown of a mail error mean?",
+      "Was the email maybe delivered after the connection closed?",
+      "Use a match over the kind of a mail error"
+    ]
+  },
   "/reference/types/mime-type/": {
     "feature": "Core\\Mime::Type",
     "hash": "9ac357aabc2ca5a9",
@@ -19940,15 +20093,35 @@
       "Why is my property observer called again and again?"
     ]
   },
+  "/reference/types/queue-giveup/": {
+    "feature": "Core\\Queue\\GiveUp",
+    "hash": "a95e9cf5ee422f6d",
+    "questions": [
+      "Stop a background job from retrying",
+      "Send a job to the dead-letter table at once",
+      "Fail a job for good when the account no longer exists",
+      "Which error ends a job with retries still left?"
+    ]
+  },
   "/reference/types/queue-state/": {
     "feature": "Core\\Queue\\State",
-    "hash": "3051f283dff6d2d0",
+    "hash": "72e9558212826a76",
     "questions": [
       "How do I check the status of a background job?",
       "Did my queued job run or is it still waiting?",
       "Why is there no failed state for a job?",
       "What does a dead job mean?",
       "Can I cancel a job that a worker is already running?"
+    ]
+  },
+  "/reference/types/queue-trylater/": {
+    "feature": "Core\\Queue\\TryLater",
+    "hash": "1d4d7c7914088c65",
+    "questions": [
+      "Make a job retry after ten minutes",
+      "Tell the queue that an outside API is busy",
+      "Set the wait before the next try of a job",
+      "What is the longest wait a job can ask for?"
     ]
   },
   "/reference/types/recursionerror/": {
@@ -20609,7 +20782,7 @@
   },
   "/syntax/errors/error-types/": {
     "feature": "syntax/errors/error-types.mdx",
-    "hash": "e747bfeda6d5bdb3",
+    "hash": "6c926c2fea39afb5",
     "questions": [
       "Which error classes exist and when is each one thrown?",
       "How do I write my own error class?",
@@ -20870,7 +21043,7 @@
   },
   "/syntax/values/enums/": {
     "feature": "syntax/values/enums.mdx",
-    "hash": "4241d03e1a868dd5",
+    "hash": "64b3e8c515c51d71",
     "questions": [
       "How do I declare an enum in Novis?",
       "Convert an enum case to its number and back",

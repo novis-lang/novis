@@ -234,10 +234,12 @@ connections = 3
 
 Each limit counts the messages of the last minute, hour or day, counted back from now. It does not
 count a calendar day. So with `messages_per_day = 10000`, no 24 hours in a row have more than 10,000
-messages. When a limit is full, `send` waits up to five seconds until it can send. If the wait is
-longer, `send` throws a `Core\Mail\SendError` of kind `TryLater`. Its
-`retryAfter` is the time until the account can send again, and its message names the limit. A queued job then
-runs again after that time.
+messages.
+
+When a limit is full, `send` waits up to five seconds until it can send. If the wait is longer,
+`send` throws a `Core\Mail\SendError` of kind `TryLater`. Its `retryAfter` is the time until the
+account can send again, and its message names the limit. A queued job then runs again after that
+time.
 
 Only the person who runs the server writes this table. A program can read a value with
 `Core\Config::get`, such as `Core\Config::get('mail.shop.limits.messages_per_minute')`. It cannot
