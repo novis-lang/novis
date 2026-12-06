@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp"
+      ],
+      "text": "`nvs lsp` starts a second `nvs` process that does the checking. If the checking process crashes, the server starts a new one with your open files, and the editor keeps working. After 10 minutes without work, the server replaces the checking process, and the system gets all of the old process's memory back."
+    },
+    {
+      "kind": "changed",
       "breaking": true,
       "features": [
         "Core\\Queue::push"

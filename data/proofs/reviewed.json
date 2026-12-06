@@ -1865,8 +1865,8 @@
   "docs/examples/tools/config/the-blocks-the-binary-accepts/about.md": "f0ee692916f6ac50",
   "docs/examples/tools/config/the-file-and-where-it-is-read-from/01-where-a-setting-comes-from.nvs": "aa7303661f14e0de",
   "docs/examples/tools/config/trust/01-what-a-program-can-change.nvs": "e900f09ff1259285",
-  "docs/examples/tools/editor/nvs-lsp/about.md": "810c8b0e94d8865a",
-  "docs/examples/tools/editor/nvs-lsp/details.md": "ba18392a67b26e90",
+  "docs/examples/tools/editor/nvs-lsp/about.md": "b74ec8a04d125d66",
+  "docs/examples/tools/editor/nvs-lsp/details.md": "5f8f17b5f41462aa",
   "docs/examples/tools/editor/the-vs-code-extension/about.md": "6f8bb8e00ac0fcc7",
   "docs/examples/tools/install/what-novis-checks/01-list-the-paths-each-command-checks.nvs": "bf35aba0bb20a71a",
   "docs/examples/tools/packages/restrictions-where-a-class-or-method-may-be-used/03-an-application-forbids-a-method-everywhere.nvs": "8af876a6f1f00f88",
@@ -3053,8 +3053,8 @@
   "website/src/content/docs/tools/api-document/index.mdx": "3f87a1064fddeacd",
   "website/src/content/docs/tools/cli/index.mdx": "18ce0a1174bf9a47",
   "website/src/content/docs/tools/debug-viewer/index.mdx": "a8f61ad4e30b89ef",
-  "website/src/content/docs/tools/editor/index.mdx": "bb10c9621056bc16",
+  "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "0105ab2f7eba71b1"
+  "website/src/data/changes.json": "b0c50ee8a33e21c3"
 }

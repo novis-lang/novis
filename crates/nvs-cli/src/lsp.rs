@@ -20,6 +20,12 @@ use std::process::ExitCode;
 /// with no edit, it frees the check results that no open document uses.
 /// After 10 minutes, it saves every check result on disk and frees it.
 ///
+/// The server starts a second `nvs` process that does the checking. If
+/// the checking process crashes, the server starts a new one with your
+/// open files, and the editor keeps working. After 10 minutes without
+/// work, the server also replaces the checking process. The old process
+/// ends, so the system gets all of its memory back.
+///
 /// The command has no settings of its own. The editor sends its settings
 /// in `initialize` and in `workspace/didChangeConfiguration`.
 ///

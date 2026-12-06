@@ -371,6 +371,12 @@ extension `0.4.2` works with `nvs` `0.4.0`, and does not work with `nvs` `0.5.0`
 A change to `nvs.path` or `nvs.lsp.enable` restarts the server. After a change to another setting,
 run **Novis: Restart Language Server**.
 
+The server starts a second `nvs` process that does the checking. The checking process may crash.
+The server then starts a new one with your open files, and the errors come back after a moment. You
+do not need to restart the server yourself. If the checking process crashes three times in three
+minutes, the server waits until you edit or save a file. Until then, the errors that the editor
+shows do not change.
+
 ## Which files the editor reads
 
 The editor reads every `.nvs` file in the folder you opened and in its subfolders. It skips these
