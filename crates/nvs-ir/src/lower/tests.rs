@@ -6854,6 +6854,11 @@ fn every_replacement_form_has_a_case() {
 /// `bun nv suite tests/conformance/ --no-cheaper-forms-too` compares every row
 /// both ways. The test fails naming each missing case, and each case in a
 /// folder that starts with a row's id and names none of its outcomes.
+///
+/// It also lowers each case's program and reads its `I1001` infos. A row with
+/// an [`crate::forms::Row::info`] raises its info in the case where the fast
+/// form is compiled, and in no other case of the row. A row with none raises
+/// it in no case.
 #[test]
 fn every_form_row_has_its_cases() {
     let root = nvs_repo::path(crate::forms::CASES_DIR);
@@ -6911,6 +6916,103 @@ fn every_form_row_has_its_cases() {
         missing.join("\n  "),
         stray.join("\n  "),
     );
+    let mut wrong = Vec::new();
+    for row in crate::forms::ROWS {
+        for case in row.cases() {
+            let path = root.join(row.folder.name()).join(&case.file);
+            let text = std::fs::read_to_string(&path).expect("the case is on disk");
+            let program = program_of_case(&text);
+            let infos = lower_whole_file_with_src(program)
+                .0
+                .forms
+                .iter()
+                .filter(|form| form.info && form.row == row.id)
+                .count();
+            let owed = row.info.is_some() && case.outcome == crate::forms::Outcome::Fast;
+            if owed != (infos > 0) {
+                wrong.push(format!(
+                    "{}/{}: {} the row's info, and raised it {infos} time(s)",
+                    row.folder.name(),
+                    case.file,
+                    if owed { "owes" } else { "must not raise" },
+                ));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} case(s) of the table of cheaper forms raise the wrong `I1001` infos:\n  {}",
+        wrong.len(),
+        wrong.join("\n  "),
+    );
+}
+
+/// The program of a `.nvst` case: its `--FILE--` section, up to the next
+/// section.
+fn program_of_case(case: &str) -> &str {
+    let (_, from) = case
+        .split_once("--FILE--\n")
+        .expect("a case has a `--FILE--` section");
+    let end = from
+        .match_indices("\n--")
+        .find(|(at, _)| {
+            from[at + 3..]
+                .split_once('\n')
+                .is_some_and(|(head, _)| head.ends_with("--") && head.len() > 2)
+        })
+        .map_or(from.len(), |(at, _)| at + 1);
+    &from[..end]
+}
+
+/// A form the compiler applied silently is an `I1001` info over the written
+/// form. Its one fix is the clearer form's text, as an ordinary fix that
+/// `nvs check --fix` applies, and the fixed program raises no info.
+#[test]
+fn an_applied_form_is_an_info_whose_fix_is_the_clearer_form() {
+    let src = "<?nvs\nfinal class T {\n  public static function m(array<int> $a, string $s): void {\n    \
+               echo Core\\Arr::count(Core\\Arr::values($a));\n    \
+               echo Core\\Regex::match($s, 'b') == null ? 1 : 0;\n    \
+               foreach ($a as string $k => int $v) {\n      echo $v;\n    }\n    \
+               ?int $n = null;\n    \
+               try {\n      $n = $s as int;\n    } catch (RuntimeError) {\n      $n = null;\n    }\n    \
+               echo $n ?? 0;\n  }\n}\n";
+    let program = lower_whole_file_with_src(src).0;
+    let infos = crate::forms::warnings(&program.forms);
+    let rows: Vec<&str> = program.forms.iter().map(|form| form.row).collect();
+    assert_eq!(
+        rows,
+        [
+            "count-of-keys-or-values",
+            "match-null-test",
+            "unread-foreach-key",
+            "caught-conversion"
+        ],
+        "{infos:#?}"
+    );
+    let mut edits = Vec::new();
+    for info in &infos {
+        assert_eq!(info.code, Some(nvs_diagnostics::code::I_CLEARER_FORM));
+        assert_eq!(info.severity, nvs_diagnostics::Severity::Info);
+        let [fix] = info.suggestions.as_slice() else {
+            panic!("one fix: {info:#?}");
+        };
+        assert!(fix.safe && !fix.alternative, "{fix:#?}");
+        edits.push((fix.span.start as usize, fix.span.end as usize, fix.replacement.clone()));
+    }
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
+    let mut fixed = src.to_owned();
+    for (start, end, text) in edits {
+        fixed.replace_range(start..end, &text);
+    }
+    for clearer in [
+        "echo Core\\Arr::count($a);",
+        "echo !Core\\Regex::matches($s, 'b') ? 1 : 0;",
+        "foreach ($a as int $v) {",
+        "$n = $s as ?int;\n    echo",
+    ] {
+        assert!(fixed.contains(clearer), "{clearer}\n{fixed}");
+    }
+    assert!(lower_whole_file_with_src(&fixed).0.forms.is_empty(), "{fixed}");
 }
 
 /// The symbol of every `Core` call `src` lowers to, with the table of cheaper
@@ -7115,7 +7217,11 @@ fn a_proven_callback_form_compiles_as_its_fast_member() {
     assert_eq!(count_of(&on, "nvs_core_arr_any"), 3, "{on:?}");
     assert_eq!(filters_in(&off), 5, "{off:?}");
     assert_eq!(count_of(&off, "nvs_core_arr_any"), 0, "{off:?}");
-    assert!(lower_whole_file_with_src(src).0.forms.is_empty());
+    let forms = lower_whole_file_with_src(src).0.forms;
+    assert!(
+        forms.len() == 5 && forms.iter().all(|form| form.info),
+        "each proven form is an info: {forms:#?}"
+    );
 }
 
 /// A callback that writes nothing but can fail keeps its form, because the
@@ -7130,7 +7236,11 @@ fn a_callback_that_can_fail_keeps_the_form_and_is_recorded() {
     assert_eq!(filters_in(&on), 2, "{on:?}");
     assert_eq!(count_of(&on, "nvs_core_arr_find"), 0, "{on:?}");
     let forms = lower_whole_file_with_src(src).0.forms;
-    let rows: Vec<(&str, &str)> = forms.iter().map(|f| (f.row, f.fast.as_str())).collect();
+    let rows: Vec<(&str, &str)> = forms
+        .iter()
+        .filter(|f| !f.info)
+        .map(|f| (f.row, f.fast.as_str()))
+        .collect();
     assert_eq!(
         rows,
         [
@@ -7473,7 +7583,12 @@ fn a_comparator_of_one_expression_sorts_by_it() {
     let off = crate::lower::without_cheaper_forms(|| lower_whole_file_with_src(src).0);
     assert_eq!(by_objects(&on), 3);
     assert_eq!(by_objects(&off), 0);
-    let rows: Vec<(&str, &str)> = on.forms.iter().map(|f| (f.row, f.fast.as_str())).collect();
+    let rows: Vec<(&str, &str)> = on
+        .forms
+        .iter()
+        .filter(|f| !f.info)
+        .map(|f| (f.row, f.fast.as_str()))
+        .collect();
     assert_eq!(
         rows,
         [(

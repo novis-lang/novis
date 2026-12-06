@@ -79,17 +79,29 @@ codec_struct!(KeptCopy { span, reason, fix });
 
 impl Codec for Recorded {
     fn put(&self, w: &mut Writer<'_>) {
-        let Self { span, row, fast } = self;
+        let Self {
+            span,
+            row,
+            fast,
+            info,
+        } = self;
         span.put(w);
         row.to_owned().put(w);
         fast.put(w);
+        info.put(w);
     }
     fn take(r: &mut Reader<'_>) -> Option<Self> {
         let span = Codec::take(r)?;
         let id = String::take(r)?;
         let row = crate::forms::ROWS.iter().find(|row| row.id == id)?.id;
         let fast = Codec::take(r)?;
-        Some(Self { span, row, fast })
+        let info = Codec::take(r)?;
+        Some(Self {
+            span,
+            row,
+            fast,
+            info,
+        })
     }
 }
 
@@ -163,6 +175,7 @@ impl Codec for Function {
             param_checks,
             own_entry_loops,
             form_candidates,
+            form_infos,
             stub,
         } = self;
         let Some(stub) = stub else {
@@ -174,6 +187,7 @@ impl Codec for Function {
             || !debug_catches.is_empty()
             || !own_entry_loops.is_empty()
             || !form_candidates.is_empty()
+            || !form_infos.is_empty()
         {
             w.fail();
             return;
@@ -203,6 +217,7 @@ impl Codec for Function {
             param_checks: Codec::take(r)?,
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
+            form_infos: Vec::new(),
             stub: Some(Codec::take(r)?),
         })
     }

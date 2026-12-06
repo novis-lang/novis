@@ -600,7 +600,10 @@ impl<'a> Lowering<'a> {
         } else {
             lhs
         };
-        if let Some(found) = self.lower_null_tested_match(operand, op == BinaryOp::Eq, env, cur) {
+        let test = lhs.span.to(rhs.span);
+        if let Some(found) =
+            self.lower_null_tested_match(operand, test, op == BinaryOp::Eq, env, cur)
+        {
             return found;
         }
         let (v, ty) = self.lower_expr(operand, None, env, cur);

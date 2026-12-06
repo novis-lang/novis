@@ -1674,8 +1674,9 @@ fn front_end_in(
     // (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
     // They come from the ownership pass's, the forms pass's and the rereads' own tables, so
     // the program is lowered as `nvs run` lowers it. Before the secret literals are concealed, so a warning's
-    // snippet hides them too.
-    if matches!(sink, Sink::Check { .. })
+    // snippet hides them too. `nvs check --fix` takes the forms' infos alone: each fix gives the
+    // same result, and the warnings' fixes are a person's choice.
+    if matches!(sink, Sink::Check { .. } | Sink::Fix)
         && let Some(layouts) = &layouts
     {
         let files: Vec<_> = loaded
@@ -1693,10 +1694,18 @@ fn front_end_in(
             &enums,
             layouts,
         );
-        let mut copies = nvs_ir::copies::warnings(&program.copies, &map);
-        copies.extend(nvs_ir::forms::warnings(&program.forms));
-        copies.extend(nvs_ir::rereads::warnings(&program.rereads));
-        copies.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
+        let copies = if matches!(sink, Sink::Fix) {
+            nvs_ir::forms::warnings(&program.forms)
+                .into_iter()
+                .filter(|form| form.severity == nvs_diagnostics::Severity::Info)
+                .collect()
+        } else {
+            let mut copies = nvs_ir::copies::warnings(&program.copies, &map);
+            copies.extend(nvs_ir::forms::warnings(&program.forms));
+            copies.extend(nvs_ir::rereads::warnings(&program.rereads));
+            copies.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
+            copies
+        };
         drop(files);
         diags.extend(copies.into_iter().filter(|warning| {
             warning

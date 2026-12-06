@@ -815,6 +815,7 @@ pub(crate) fn lower_generator_factory(
         debug_catches,
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        form_infos: Vec::new(),
         stub: None,
         param_checks: crate::ir::ParamChecks::default(),
         debug_returns_secret: true,
@@ -957,6 +958,7 @@ pub(crate) fn lower_generator_advance(
     let shapes = std::mem::take(&mut low.shapes);
     let own_entry_loops = std::mem::take(&mut low.own_entry_loops);
     let form_candidates = std::mem::take(&mut low.form_candidates);
+    let form_infos = std::mem::take(&mut low.form_infos);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     let (anon_fns, mut classes) =
         drain_anon_fns(pending, callables, src, exprs, checked_types, enums);
@@ -975,6 +977,7 @@ pub(crate) fn lower_generator_advance(
                 debug_catches,
                 own_entry_loops,
                 form_candidates,
+                form_infos,
                 stub: None,
                 param_checks: crate::ir::ParamChecks::default(),
                 debug_returns_secret: true,
@@ -1136,6 +1139,7 @@ pub(crate) fn lower_generator_current(
         debug_catches,
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        form_infos: Vec::new(),
         stub: None,
         param_checks: crate::ir::ParamChecks::default(),
         debug_returns_secret: true,
@@ -1291,6 +1295,7 @@ pub(crate) fn lower_generator_unwind(
         debug_catches,
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        form_infos: Vec::new(),
         stub: None,
         param_checks: crate::ir::ParamChecks::default(),
         debug_returns_secret: true,

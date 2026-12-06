@@ -230,7 +230,7 @@ which emits the fast form directly:
 | `Core\Arr::first` of `keys(a)`, `first` of `values(a)` | `firstKey(a)`, `first(a)` | always | `firstKey(a)`, `first(a)` |
 | `Core\Arr::contains(Core\Arr::keys(m), k)` | `Core\Arr::hasKey(m, k)` | `m` is not keyed by an enum, so `keys(m)` is an `array<string>` and `k` is a `string`. `hasKey` takes no case, so an `array<E, T>` stays as written | `Core\Arr::hasKey(m, k)` |
 | `Core\Arr::contains(Core\Arr::values(m), v)` | `Core\Arr::contains(m, v)` | always | `Core\Arr::contains(m, v)` |
-| `Core\Arr::filter(a, fn(x) => !Core\Arr::contains(b, x))`, and the same without `!` | `difference(a, b)`, `intersection(a, b)` | `b` is not assigned in the function, and the element type is not an array | `difference(a, b)`, `intersection(a, b)` |
+| `Core\Arr::filter(a, fn(x) => !Core\Arr::contains(b, x))`, and the same without `!` | `difference(a, b)`, `intersection(a, b)` | the element type is not an array. The callback captures `b` when the filter runs, so an assignment to `b` in the function gives both forms the same `b` | `difference(a, b)`, `intersection(a, b)` |
 | `try { $v = X as T; } catch (C) { $v = null; }` | `$v = X as ?T;` | below | `$v = X as ?T;` |
 | `try { $v = K::parse(X); } catch (C) { $v = null; }` | `$v = K::tryParse(X);` | below, and `K` declares `tryParse` | `$v = K::tryParse(X);` |
 | `foreach (Core\Arr::keys(m) as $k)`, `foreach (Core\Arr::values(m) as $v)` | the loop over `m` itself, binding the key or the value | always: a loop walks the array it began with | the `values` half only: `foreach (m as $v)` |

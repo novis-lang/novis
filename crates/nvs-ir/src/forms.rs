@@ -123,6 +123,10 @@ pub struct Row {
     pub folder: Folder,
     /// The goal stage of `cheaper-forms` that applies the row.
     pub stage: u8,
+    /// The written form an `I1001` info gives as its fix where the fast form is
+    /// compiled silently, as the rule's *Info* column says, and `None` where
+    /// the form as written is already the natural one and no info is raised.
+    pub info: Option<&'static str>,
 }
 
 /// One case a row owes: its file name under the row's folder, and what the
@@ -216,6 +220,7 @@ const CAUGHT_PARSE: &[Condition] = &[
 pub const ROWS: &[Row] = &[
     Row {
         id: "match-null-test",
+        info: Some("`Core\\Regex::matches(s, p)`"),
         written: "`Core\\Regex::match(s, p)` used only in `== null`, `!= null` or `is null`",
         fast: "`Core\\Regex::matches(s, p)`",
         proof: Proof::Static(&[Condition {
@@ -227,6 +232,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "count-of-keys-or-values",
+        info: Some("`Core\\Arr::count(a)`"),
         written: "`Core\\Arr::count` of `keys(a)` or `values(a)`",
         fast: "`Core\\Arr::count(a)`",
         proof: Proof::Static(&[]),
@@ -235,6 +241,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "first-of-keys-or-values",
+        info: Some("`Core\\Arr::firstKey(a)`, `Core\\Arr::first(a)`"),
         written: "`Core\\Arr::first` of `keys(a)`, `first` of `values(a)`",
         fast: "`firstKey(a)`, `first(a)`",
         proof: Proof::Static(&[]),
@@ -243,6 +250,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "contains-of-keys",
+        info: Some("`Core\\Arr::hasKey(m, k)`"),
         written: "`Core\\Arr::contains(Core\\Arr::keys(m), k)`",
         fast: "`Core\\Arr::hasKey(m, k)`",
         proof: Proof::Static(&[Condition {
@@ -254,6 +262,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "contains-of-values",
+        info: Some("`Core\\Arr::contains(m, v)`"),
         written: "`Core\\Arr::contains(Core\\Arr::values(m), v)`",
         fast: "`Core\\Arr::contains(m, v)`",
         proof: Proof::Static(&[]),
@@ -262,23 +271,19 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "filter-contains",
+        info: Some("`Core\\Arr::difference(a, b)`, `Core\\Arr::intersection(a, b)`"),
         written: "`Core\\Arr::filter(a, fn(x) => !Core\\Arr::contains(b, x))`, and the same without `!`",
         fast: "`difference(a, b)`, `intersection(a, b)`",
-        proof: Proof::Static(&[
-            Condition {
-                case: "b-assigned",
-                fails_when: "`b` is assigned in the function",
-            },
-            Condition {
-                case: "array-elements",
-                fails_when: "the element type is an array",
-            },
-        ]),
+        proof: Proof::Static(&[Condition {
+            case: "array-elements",
+            fails_when: "the element type is an array",
+        }]),
         folder: Folder::Calls,
         stage: 2,
     },
     Row {
         id: "caught-conversion",
+        info: Some("`$v = X as ?T;`"),
         written: "`try { $v = X as T; } catch (C) { $v = null; }`",
         fast: "`$v = X as ?T;`",
         proof: Proof::Static(CAUGHT),
@@ -287,6 +292,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "caught-parse",
+        info: Some("`$v = K::tryParse(X);`"),
         written: "`try { $v = K::parse(X); } catch (C) { $v = null; }`",
         fast: "`$v = K::tryParse(X);`",
         proof: Proof::Static(CAUGHT_PARSE),
@@ -295,6 +301,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "foreach-keys-or-values",
+        info: Some("`foreach (m as $v)`, for a loop over `values(m)` alone"),
         written: "`foreach (Core\\Arr::keys(m) as $k)`, `foreach (Core\\Arr::values(m) as $v)`",
         fast: "the loop over `m` itself, binding the key or the value",
         proof: Proof::Static(&[]),
@@ -303,6 +310,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "foreach-range",
+        info: None,
         written: "`foreach (Core\\Arr::range(a, b, step) as $i)`",
         fast: "a counted loop whose direction is decided once, before the first step",
         proof: Proof::Static(&[Condition {
@@ -314,6 +322,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "unread-foreach-key",
+        info: Some("the loop without its key"),
         written: "a `foreach` key binding the body never reads",
         fast: "no key is made",
         proof: Proof::Static(&[]),
@@ -322,6 +331,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "constant-key-literal",
+        info: None,
         written: "an array literal whose keys are all constants, no two equal, with no spread",
         fast: "one `ArrayNew` with its entries",
         proof: Proof::Static(&[
@@ -343,6 +353,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "static-member",
+        info: None,
         written: "`static::m()` and `static::NAME`",
         fast: "the direct call and the constant",
         proof: Proof::Static(&[
@@ -360,6 +371,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "named-method-call",
+        info: None,
         written: "`$x->m()` on a receiver of static class `C`",
         fast: "the direct call",
         proof: Proof::Static(&[Condition {
@@ -371,6 +383,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "property-getter",
+        info: None,
         written: "`$x->m()` where the one body of `m` is `return $this->p;`",
         fast: "the read of `p`",
         proof: Proof::Static(&[
@@ -388,6 +401,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "first-of-filter",
+        info: Some("`Core\\Arr::find(a, p)`, where the callback is proven"),
         written: "`Core\\Arr::first(Core\\Arr::filter(a, p))`",
         fast: "`Core\\Arr::find(a, p)`",
         proof: Proof::Callback,
@@ -396,6 +410,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "first-key-of-filter",
+        info: Some("`Core\\Arr::findKey(a, p)`, where the callback is proven"),
         written: "`Core\\Arr::firstKey(Core\\Arr::filter(a, p))`",
         fast: "`Core\\Arr::findKey(a, p)`",
         proof: Proof::Callback,
@@ -404,6 +419,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "any-of-filter",
+        info: Some("`Core\\Arr::any(a, p)`, where the callback is proven"),
         written: "`Core\\Arr::count(Core\\Arr::filter(a, p))` compared with `0`, and `Core\\Arr::isEmpty` of it",
         fast: "`Core\\Arr::any(a, p)`, negated where the test is for none",
         proof: Proof::Callback,
@@ -412,6 +428,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "comparator-by",
+        info: Some("the member with `by: fn(x) => E(x)`, where the callback is proven"),
         written: "`sort`, `difference` or `intersection` with `comparator: fn(x, y) => E(x) <=> E(y)`",
         fast: "the same member with `by: fn(x) => E(x)`",
         proof: Proof::Callback,
@@ -420,6 +437,7 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "comparator-by-desc",
+        info: Some("`by: fn(x) => E(x)` with `order: Core\\Arr::Order::Desc`, where the callback is proven"),
         written: "`sort` with `comparator: fn(x, y) => E(y) <=> E(x)` and no `order` option",
         fast: "`by: fn(x) => E(x)` with `order: Core\\Arr::Order::Desc`",
         proof: Proof::Callback,
@@ -1240,8 +1258,10 @@ fn by_expression_ty(e: &Expr, exprs: &ExprTypeTable, checked_types: &TypeInterne
     matches!(ty, Ty::Int | Ty::Uint | Ty::Str).then_some(ty)
 }
 
-/// A callback form whose callback writes nothing but can fail. It is compiled
-/// as written, and is kept so `nvs check` can name its fast form.
+/// A form `nvs check` names. A warning's form is a callback form whose
+/// callback writes nothing but can fail: it is compiled as written, and its
+/// fast form is a choice for a person. An info's form was compiled as its fast
+/// form, and its fast form is the clearer way to write it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recorded {
     /// The written form's span.
@@ -1250,6 +1270,21 @@ pub struct Recorded {
     pub row: &'static str,
     /// The fast form as the program would write it.
     pub fast: String,
+    /// Whether the form was compiled as its fast form, so it is an `I1001`
+    /// info and not a `W1034` warning.
+    pub info: bool,
+}
+
+impl Recorded {
+    /// An applied form of `row` at `span`, whose clearer text is `fast`.
+    pub(crate) fn info(span: Span, row: &'static str, fast: String) -> Self {
+        Self {
+            span,
+            row,
+            fast,
+            info: true,
+        }
+    }
 }
 
 /// The pass that decides every recorded callback form. It runs after the
@@ -1261,29 +1296,36 @@ pub struct Recorded {
 ///   still alive. The outer member's instruction becomes a relabelling of that
 ///   result (`find`, `findKey`) or its negation (`!any`), and the filter's
 ///   releases are removed.
+///   Its row is returned as an info.
 /// - [`Outcome::Warning`]: the form stays, and its row is returned.
 /// - [`Outcome::AsWritten`]: the form stays, and nothing is returned.
+///
+/// Each function's [`Function::form_infos`], the static rows the lowering
+/// applied, are returned first, as infos.
 ///
 /// A stub ([`crate::ir::Stub`]) keeps the rows its last link gave it. A form whose judgement
 /// would read a stub's instructions gives `None`, and the program is lowered again whole.
 ///
 /// **What it spends:** while compiling, one effect summary for each function
-/// when some function recorded a candidate, and nothing otherwise, and one
-/// empty pair of lists per function.
+/// when some function recorded a candidate, and nothing otherwise, one
+/// empty pair of lists per function, and one row per applied form.
 pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
     let mut ran = Ran {
         recorded: Vec::new(),
         by_function: vec![(Vec::new(), Vec::new()); functions.len()],
     };
-    if functions.iter().all(|f| {
-        f.form_candidates.is_empty()
-            && f.stub
-                .as_ref()
-                .is_none_or(|stub| stub.linked.forms.is_empty())
-    }) {
+    let judging = functions.iter().any(|f| !f.form_candidates.is_empty());
+    if !judging
+        && functions.iter().all(|f| {
+            f.form_infos.is_empty()
+                && f.stub
+                    .as_ref()
+                    .is_none_or(|stub| stub.linked.forms.is_empty())
+        })
+    {
         return Some(ran);
     }
-    let summaries = Summaries::of(functions);
+    let summaries = judging.then(|| Summaries::of(functions));
     let by_name: FxHashMap<&str, &Function> =
         functions.iter().map(|f| (f.name.as_str(), f)).collect();
     let mut fast: Vec<(usize, Rewrite)> = Vec::new();
@@ -1298,20 +1340,29 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
             ran.recorded.extend(stub.linked.forms.iter().cloned());
             continue;
         }
+        rows.extend(f.form_infos.iter().cloned());
+        let Some(summaries) = &summaries else {
+            ran.recorded.extend(rows.iter().cloned());
+            continue;
+        };
         for candidate in &f.form_candidates {
-            let row = || Recorded {
+            let row = |info| Recorded {
                 span: candidate.span,
                 row: candidate.row,
                 fast: candidate.text.clone(),
+                info,
             };
             if let Some(twin) = &candidate.by {
                 let Some(retarget) = Retarget::of(f, candidate.result, twin) else {
                     continue;
                 };
                 let by = format!("{}::invoke", twin.class);
-                match judge(&by, &by_name, &summaries, reads)? {
-                    Outcome::Fast => retargets.push((at, retarget)),
-                    Outcome::Warning => rows.push(row()),
+                match judge(&by, &by_name, summaries, reads)? {
+                    Outcome::Fast => {
+                        retargets.push((at, retarget));
+                        rows.push(row(true));
+                    }
+                    Outcome::Warning => rows.push(row(false)),
                     Outcome::AsWritten => {}
                 }
                 continue;
@@ -1319,9 +1370,12 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
             let Some(rewrite) = Rewrite::of(f, candidate) else {
                 continue;
             };
-            match judge(&rewrite.callback, &by_name, &summaries, reads)? {
-                Outcome::Fast => fast.push((at, rewrite)),
-                Outcome::Warning => rows.push(row()),
+            match judge(&rewrite.callback, &by_name, summaries, reads)? {
+                Outcome::Fast => {
+                    fast.push((at, rewrite));
+                    rows.push(row(true));
+                }
+                Outcome::Warning => rows.push(row(false)),
                 Outcome::AsWritten => {}
             }
         }
@@ -1335,6 +1389,7 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
     }
     for f in functions.iter_mut() {
         f.form_candidates.clear();
+        f.form_infos.clear();
     }
     Some(ran)
 }
@@ -1346,13 +1401,15 @@ pub(crate) struct Ran {
     pub(crate) by_function: Vec<(Vec<Recorded>, Vec<String>)>,
 }
 
-/// The `W1034` warning of each recorded form: the written form is its span,
-/// its message names the member to use, and its one fix is the fast form's
-/// text, marked an alternative so no batch applies it
-/// (`rule:ide/a-quick-fix-is-a-diagnostics-own-suggestion`). It is raised
-/// from [`run`]'s own decision and from nothing else, so `nvs check` and the
+/// The `W1034` warning or the `I1001` info of each recorded form: the written
+/// form is its span, and its message names the member to use. A warning's one
+/// fix is the fast form's text, marked an alternative so no batch applies it
+/// (`rule:ide/a-quick-fix-is-a-diagnostics-own-suggestion`). An info's one fix
+/// is the same text as an ordinary fix, because the compiler already runs it,
+/// so `nvs check --fix` applies it. Both are raised from the lowering's and
+/// [`run`]'s own decisions and from nothing else, so `nvs check` and the
 /// editor cannot disagree. A span recorded twice, as a body lowered twice
-/// records it, warns once.
+/// records it, is named once.
 ///
 /// **What it spends:** one diagnostic per recorded form, while checking.
 #[must_use]
@@ -1360,8 +1417,11 @@ pub fn warnings(recorded: &[Recorded]) -> Vec<Diagnostic> {
     let mut seen = FxHashSet::default();
     recorded
         .iter()
-        .filter(|form| seen.insert(form.span))
+        .filter(|form| seen.insert((form.span, form.info)))
         .map(|form| {
+            if form.info {
+                return info(form);
+            }
             let (message, label, fix) = if form.row.starts_with("comparator-by") {
                 (
                     "this comparator compares one value of each side, and `by` gives the same \
@@ -1387,6 +1447,27 @@ pub fn warnings(recorded: &[Recorded]) -> Vec<Diagnostic> {
                 .with_alternative_fix(form.span, form.fast.clone(), fix)
         })
         .collect()
+}
+
+/// The `I1001` info of a form the compiler applied: its message names what to
+/// write, and its one fix writes it.
+fn info(form: &Recorded) -> Diagnostic {
+    let message = match form.row {
+        "caught-conversion" => "a nullable conversion with `as ?` gives the same result \
+                                without `try`"
+            .to_owned(),
+        "caught-parse" => "`tryParse` gives the same result without `try`".to_owned(),
+        "foreach-keys-or-values" => "this loop can walk the array itself".to_owned(),
+        "unread-foreach-key" => "this loop never reads its key".to_owned(),
+        "match-null-test" => "`Core\\Regex::matches` tests the same thing".to_owned(),
+        row if row.starts_with("comparator-by") => {
+            "`by` gives the same order with a shorter function".to_owned()
+        }
+        _ => format!("`{}` gives the same result", fast_member(&form.fast)),
+    };
+    Diagnostic::info(code::I_CLEARER_FORM, message)
+        .with_primary(form.span, "the compiler already runs the clearer form")
+        .with_fix(form.span, form.fast.clone(), "write the clearer form")
 }
 
 /// The member a fast form's text calls: `Core\Arr::any` of

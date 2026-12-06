@@ -299,6 +299,7 @@ pub(crate) fn lower_anon_fn(
     let shapes = std::mem::take(&mut low.shapes);
     let own_entry_loops = std::mem::take(&mut low.own_entry_loops);
     let form_candidates = std::mem::take(&mut low.form_candidates);
+    let form_infos = std::mem::take(&mut low.form_infos);
     let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = low.finish();
     (
         Function {
@@ -313,6 +314,7 @@ pub(crate) fn lower_anon_fn(
             debug_catches,
             own_entry_loops,
             form_candidates,
+            form_infos,
             stub: None,
             param_checks: crate::ir::ParamChecks {
                 pending: declared,
@@ -872,6 +874,7 @@ pub(crate) fn lower_callable(
                     debug_catches,
                     own_entry_loops: Vec::new(),
                     form_candidates: Vec::new(),
+                    form_infos: Vec::new(),
                     stub: None,
                     param_checks: crate::ir::ParamChecks {
                         pending,
@@ -1134,6 +1137,7 @@ pub(crate) fn lower_callable(
             debug_catches,
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
+            form_infos: Vec::new(),
             stub: None,
             param_checks: crate::ir::ParamChecks {
                 pending,

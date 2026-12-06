@@ -409,6 +409,7 @@ impl Function {
             param_checks: self.param_checks.clone(),
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
+            form_infos: Vec::new(),
             stub: Some(Box::new(Stub {
                 ir,
                 query_sites: self.query_sites().map(|(_, span)| span).collect(),
@@ -915,6 +916,10 @@ pub struct Function {
     /// `crate::forms::run` decides and then empties. The lowering records the
     /// form and decides nothing.
     pub form_candidates: Vec<FormCandidate>,
+    /// Each form of a static row the lowering compiled as its fast form,
+    /// where that form is also the clearer way to write it. `crate::forms::run`
+    /// moves them into the function's form rows and then empties it.
+    pub form_infos: Vec<crate::forms::Recorded>,
     /// What stands in for the blocks of a function whose source file a reload did not lower
     /// again, and `None` for a function lowered now. A stub has no blocks: every reader of the
     /// linked program reads its counts and rows from here ([`Function::to_stub`]).

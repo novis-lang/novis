@@ -460,10 +460,30 @@ impl<'a> Lowering<'a> {
         if !cheaper_forms_on() || self.debug.is_some() {
             return false;
         }
+        // The `try` statement, which the row's `I1001` info replaces.
+        let statement = self.cur_stmt_span;
         let Some(caught) = crate::forms::caught_null(body, catches, finally, self.exprs, self.src)
         else {
             return false;
         };
+        let text = |span: Span| span_text(self.src, span);
+        let target = text(caught.target.span);
+        let info = match caught.fast {
+            crate::forms::CaughtFast::Conversion { operand, ty } => Some((
+                "caught-conversion",
+                format!("{target} = {} as ?{};", text(operand.span), text(ty.span)),
+            )),
+            crate::forms::CaughtFast::Parse { call, .. } => {
+                let written = text(call.span);
+                written.contains("::parse(").then(|| {
+                    (
+                        "caught-parse",
+                        format!("{target} = {};", written.replacen("::parse(", "::tryParse(", 1)),
+                    )
+                })
+            }
+        }
+        .filter(|_| text(statement).starts_with("try"));
         if !matches!(
             self.caught_class_label(caught.caught).as_str(),
             "RuntimeError" | "Throwable"
@@ -500,6 +520,10 @@ impl<'a> Lowering<'a> {
             }
         };
         self.lower_store(caught.target, &Stored::Value(v, ty), false, env, cur);
+        if let Some((row, fast)) = info {
+            self.form_infos
+                .push(crate::forms::Recorded::info(statement, row, fast));
+        }
         true
     }
 
@@ -1361,6 +1385,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         debug_catches: Vec::new(),
         own_entry_loops: Vec::new(),
         form_candidates: Vec::new(),
+        form_infos: Vec::new(),
         stub: None,
         param_checks: crate::ir::ParamChecks::default(),
     }

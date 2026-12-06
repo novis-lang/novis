@@ -3027,6 +3027,8 @@ pub(crate) struct Lowering<'a> {
     pub(crate) own_entry_loops: Vec<crate::ir::OwnEntryLoop>,
     /// The table [`crate::ir::Function::form_candidates`] receives.
     pub(crate) form_candidates: Vec<crate::ir::FormCandidate>,
+    /// The table [`crate::ir::Function::form_infos`] receives.
+    pub(crate) form_infos: Vec<crate::forms::Recorded>,
     /// A comparator row's `by` function, set while its call is lowered: the
     /// comparator's span, the function, and what it gives. The comparator's
     /// own lowering takes it ([`Self::lower_anon_fn_expr`]) and lowers the
@@ -3392,6 +3394,7 @@ impl<'a> Lowering<'a> {
             foreach_seq: 0,
             own_entry_loops: Vec::new(),
             form_candidates: Vec::new(),
+            form_infos: Vec::new(),
             by_twin: None,
             twin_made: None,
             switch_seq: 0,
@@ -5211,6 +5214,7 @@ impl<'a> Lowering<'a> {
         let ret = self.ret_ty;
         let own_entry_loops = std::mem::take(&mut self.own_entry_loops);
         let form_candidates = std::mem::take(&mut self.form_candidates);
+        let form_infos = std::mem::take(&mut self.form_infos);
         let (blocks, stmt_spans, edge_spans, debug_slots, debug_catches) = self.finish();
         let (anon_fns, mut classes) =
             drain_anon_fns(pending, callables, src, exprs, checked_types, enums);
@@ -5229,6 +5233,7 @@ impl<'a> Lowering<'a> {
                 debug_catches,
                 own_entry_loops,
                 form_candidates,
+                form_infos,
                 stub: None,
                 param_checks: crate::ir::ParamChecks::default(),
             },

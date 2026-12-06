@@ -952,6 +952,7 @@ impl<'a> Lowering<'a> {
         let forms_on = crate::lower::cheaper_forms_on();
         // Row `unread-foreach-key`: a key the body never names is not made.
         // Under the debug switch every binding stays visible.
+        let written_key = key;
         let key = key.filter(|k| {
             !forms_on
                 || self.debug.is_some()
@@ -960,6 +961,13 @@ impl<'a> Lowering<'a> {
                     strip_sigil(span_text(self.src, k.name)),
                 )
         });
+        if let (Some(dropped), None) = (written_key, key) {
+            self.form_infos.push(crate::forms::Recorded::info(
+                dropped.span.to(value.span),
+                "unread-foreach-key",
+                span_text(self.src, value.span).to_owned(),
+            ));
+        }
         // Row `foreach-range`: a by-value `int` loop with no key over a direct
         // `range` call counts, and builds no list.
         if forms_on
@@ -983,6 +991,15 @@ impl<'a> Lowering<'a> {
                     && !value_inout
                     && (walk == crate::forms::Walk::Values || value_ty == Ty::Str) =>
             {
+                // Only the `values` loop has a clearer form: a loop over the
+                // array's keys is written with `keys(m)`.
+                if walk == crate::forms::Walk::Values {
+                    self.form_infos.push(crate::forms::Recorded::info(
+                        subject.span,
+                        "foreach-keys-or-values",
+                        span_text(self.src, walked.span).to_owned(),
+                    ));
+                }
                 (walked, Some(walk))
             }
             _ => (subject, None),

@@ -5472,6 +5472,17 @@ impl<'a> Lowering<'a> {
                 && let Some(set) = crate::forms::filter_contains(expr, self.exprs, self.src)
                 && let Some(lowered) = self.lower_set_form(call, set, env, cur)
             {
+                let text = format!(
+                    r"Core\Arr::{}({}, {})",
+                    set.method,
+                    span_text(self.src, set.a.span),
+                    span_text(self.src, set.b.span)
+                );
+                self.form_infos.push(crate::forms::Recorded::info(
+                    expr.span,
+                    "filter-contains",
+                    text,
+                ));
                 return lowered;
             }
             // Rows `first-of-filter`, `first-key-of-filter` and
@@ -5538,6 +5549,19 @@ impl<'a> Lowering<'a> {
                     arity: None,
                     returns: None,
                 };
+                let text = format!(
+                    r"Core\Arr::{}({}, {})",
+                    contains.method,
+                    span_text(self.src, contains.subject.span),
+                    span_text(self.src, contains.needle.span)
+                );
+                let row = if contains.method == "hasKey" {
+                    "contains-of-keys"
+                } else {
+                    "contains-of-values"
+                };
+                self.form_infos
+                    .push(crate::forms::Recorded::info(expr.span, row, text));
                 return self.lower_core_call(call, symbol, args, Some(form), expr.span, env, cur);
             }
             let form = if cheaper_forms_on() {
@@ -5545,6 +5569,23 @@ impl<'a> Lowering<'a> {
             } else {
                 None
             };
+            if let Some(form) = form
+                && let CallArgs::List(list) = form.args
+                && let [arg] = list.as_slice()
+            {
+                let text = format!(
+                    r"Core\Arr::{}({})",
+                    form.method,
+                    span_text(self.src, arg.span)
+                );
+                let row = if form.method == "count" {
+                    "count-of-keys-or-values"
+                } else {
+                    "first-of-keys-or-values"
+                };
+                self.form_infos
+                    .push(crate::forms::Recorded::info(expr.span, row, text));
+            }
             return self.lower_core_call(call, symbol, args, form, expr.span, env, cur);
         }
         // A loaded extension's method is its export's trampoline, which borrows its arguments
@@ -5690,9 +5731,12 @@ impl<'a> Lowering<'a> {
     /// `Core\Regex::match` call with no `from` option is `matches`, negated
     /// where the test is for `null`. `None` where the row does not hold or the
     /// table is off, and the test is lowered as written.
+    ///
+    /// `test` is the whole null test, which the row's `I1001` info replaces.
     pub(crate) fn lower_null_tested_match(
         &mut self,
         operand: &Expr,
+        test: Span,
         is_null: bool,
         env: &mut Env,
         cur: &mut BlockId,
@@ -5705,6 +5749,18 @@ impl<'a> Lowering<'a> {
             return None;
         };
         let symbol = nvs_types::core_symbol_of(&call.class, &call.method)?;
+        if let CallArgs::List(list) = form.args
+            && let [s, p] = list.as_slice()
+        {
+            let text = format!(
+                r"{}Core\Regex::matches({}, {})",
+                if is_null { "!" } else { "" },
+                span_text(self.src, s.span),
+                span_text(self.src, p.span)
+            );
+            self.form_infos
+                .push(crate::forms::Recorded::info(test, "match-null-test", text));
+        }
         let (found, _) =
             self.lower_core_call(call, symbol, form.args, Some(form), operand.span, env, cur);
         if !is_null {
@@ -7913,7 +7969,7 @@ impl<'a> Lowering<'a> {
         };
         if let TestOperand::Type(tested) = against
             && matches!(tested.kind, TypeKind::Atom(TypeAtom::Null))
-            && let Some(found) = self.lower_null_tested_match(inner, true, env, cur)
+            && let Some(found) = self.lower_null_tested_match(inner, expr.span, true, env, cur)
         {
             return found;
         }
