@@ -347,6 +347,20 @@ pub const CLASS: CoreClass = CoreClass {
             doc: Some(&COMPARE_DOC),
         },
         CoreMethod {
+            name: "equals",
+            names: &["a", "b"],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(EQUALS_OPTIONS),
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_str_equals",
+            doc: Some(&EQUALS_DOC),
+        },
+        CoreMethod {
             name: "before",
             names: &["s", "needle"],
             params: &[
@@ -871,18 +885,13 @@ const INDEX_OF_DOC: MethodDoc = MethodDoc {
                    The default is `0`.",
             shape: &[],
         },
-        ParamDoc {
-            name: "caseInsensitive",
-            desc: "When `true`, upper-case and lower-case letters match each other. Each \
-                   character is compared by its lower-case form, so `ß` does not match `SS`. \
-                   The default is `false`.",
-            shape: &[],
-        },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The position of the first match at or after `from`, counted in characters as \
           `Core\\Str::length` counts them. You can pass it to `Core\\Str::slice`. The result is \
           `null` when there is no match.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::lastIndexOf`'s reference card — `rule:core-api/reference-card`.
@@ -907,16 +916,12 @@ const LAST_INDEX_OF_DOC: MethodDoc = MethodDoc {
                    is the whole string.",
             shape: &[],
         },
-        ParamDoc {
-            name: "caseInsensitive",
-            desc: "When `true`, upper-case and lower-case letters count as the same. The \
-                   default is `false`.",
-            shape: &[],
-        },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The position of the last match, or `null` when there is none. Matches may overlap, \
           so `lastIndexOf(\"aaa\", \"aa\")` returns `1`.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::countOf`'s reference card — `rule:core-api/reference-card`.
@@ -956,12 +961,8 @@ const COMPARE_DOC: MethodDoc = MethodDoc {
             desc: "The second string.",
             shape: &[],
         },
-        ParamDoc {
-            name: "caseInsensitive",
-            desc: "When `true`, upper and lower case letters are equal. `ß` and `SS` are still \
-                   different. The default is `false`.",
-            shape: &[],
-        },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
         ParamDoc {
             name: "natural",
             desc: "When `true`, digits inside the strings are compared as numbers, so \
@@ -971,7 +972,53 @@ const COMPARE_DOC: MethodDoc = MethodDoc {
     ],
     ret: "`-1` when `$a` comes first, `0` when the two are equal, and `1` when `$b` comes \
           first.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
+};
+
+/// `Core\Str::equals`'s reference card — `rule:core-api/reference-card`.
+const EQUALS_DOC: MethodDoc = MethodDoc {
+    short: "Checks whether two strings are equal. With a case option, upper-case and \
+            lower-case letters can be equal too.",
+    params: &[
+        ParamDoc {
+            name: "a",
+            desc: "The first string. It must not be `secret`. Use `==` to compare secrets.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "b",
+            desc: "The second string. It must not be `secret`.",
+            shape: &[],
+        },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
+    ],
+    ret: "`true` when the two strings are equal, and `false` otherwise. With no option, this \
+          is the same as `$a == $b`.",
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
+};
+
+/// The `ignoreCase` option's text, the same on every card that has it.
+const IGNORE_CASE_DOC: ParamDoc = ParamDoc {
+    name: "ignoreCase",
+    desc: "When `true`, upper-case and lower-case letters are equal. The text is compared as \
+           `Core\\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`.",
+    shape: &[],
+};
+
+/// The `ignoreCaseByLetter` option's text, the same on every card that has it.
+const IGNORE_CASE_BY_LETTER_DOC: ParamDoc = ParamDoc {
+    name: "ignoreCaseByLetter",
+    desc: "When `true`, each letter is compared by its lower-case form, as \
+           `Core\\Str::lower` changes it. `ß` and `SS` are different. Use it to match a \
+           system that compares lower-case text. The default is `false`.",
+    shape: &[],
+};
+
+/// The error every card with both case options lists.
+const BOTH_CASE_OPTIONS_ERROR: ErrorDoc = ErrorDoc {
+    error: "RuntimeError",
+    desc: "`ignoreCase` and `ignoreCaseByLetter` are both `true`.",
 };
 
 /// `Core\Str::before`'s reference card — `rule:core-api/reference-card`.
@@ -1233,12 +1280,8 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
             desc: "The text that replaces each match.",
             shape: &[],
         },
-        ParamDoc {
-            name: "caseInsensitive",
-            desc: "If `true`, upper-case and lower-case letters match each other, so `\"A\"` \
-                   finds `\"a\"`. The default is `false`.",
-            shape: &[],
-        },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
         ParamDoc {
             name: "limit",
             desc: "The most matches to replace, counted from the left. `0` replaces nothing. \
@@ -1247,7 +1290,7 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "The changed string. If nothing matched, the result is `$s` unchanged.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::replaceAll`'s reference card — `rule:core-api/reference-card`.
@@ -1266,20 +1309,17 @@ const REPLACE_ALL_DOC: MethodDoc = MethodDoc {
             name: "pairs",
             desc: "The replacements. Each key is the text to find, and its value is the text \
                    that replaces it. An empty key is ignored. A key matches only where it \
-                   does not split a character, so `\"\\r\"` does not match inside `\"\\r\\n\"`.",
+                   does not split a character, so `\"\\r\"` does not match inside `\"\\r\\n\"`. \
+                   If two keys match the same text when case is ignored, the key written \
+                   first is used.",
             shape: &[],
         },
-        ParamDoc {
-            name: "caseInsensitive",
-            desc: "If `true`, upper-case and lower-case letters match each other. If two keys \
-                   then match the same text, the key written first is used. The default is \
-                   `false`.",
-            shape: &[],
-        },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The changed string. If `$pairs` is empty or nothing matched, the result is `$s` \
           unchanged.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::replaceRange`'s reference card — `rule:core-api/reference-card`.
@@ -1700,17 +1740,34 @@ const TRIM_OPTIONS: &[CoreOption] = &[CoreOption {
     default: Const::Str(" \t\n\r\0\u{0b}"),
 }];
 
-/// `Core\Str::replace`'s `{ caseInsensitive?: bool, limit?: uint }`.
+/// `ignoreCase` and `ignoreCaseByLetter`, the two case options every member
+/// that compares or searches text takes, in the order they flatten
+/// (`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`).
+/// [`case_option`] reads them.
+const IGNORE_CASE: CoreOption = CoreOption {
+    name: "ignoreCase",
+    ty: CoreTy::Bool,
+    default: Const::Bool(false),
+};
+
+/// See [`IGNORE_CASE`].
+const IGNORE_CASE_BY_LETTER: CoreOption = CoreOption {
+    name: "ignoreCaseByLetter",
+    ty: CoreTy::Bool,
+    default: Const::Bool(false),
+};
+
+/// `Core\Str::equals`'s `{ ignoreCase?: bool, ignoreCaseByLetter?: bool }`.
+const EQUALS_OPTIONS: &[CoreOption] = &[IGNORE_CASE, IGNORE_CASE_BY_LETTER];
+
+/// `Core\Str::replace`'s `{ ignoreCase?: bool, ignoreCaseByLetter?: bool, limit?: uint }`.
 ///
-/// [`nvs_core_str_replace`]'s own docs own both defaults — in particular why
-/// "every occurrence" is spelled as `uint`'s maximum rather than as a sentinel
-/// `0` or a `null` the registry cannot state yet.
+/// [`nvs_core_str_replace`]'s own docs own `limit`'s default — in particular
+/// why "every occurrence" is spelled as `uint`'s maximum rather than as a
+/// sentinel `0` or a `null` the registry cannot state yet.
 const REPLACE_OPTIONS: &[CoreOption] = &[
-    CoreOption {
-        name: "caseInsensitive",
-        ty: CoreTy::Bool,
-        default: Const::Bool(false),
-    },
+    IGNORE_CASE,
+    IGNORE_CASE_BY_LETTER,
     CoreOption {
         name: "limit",
         ty: CoreTy::Uint,
@@ -1718,19 +1775,15 @@ const REPLACE_OPTIONS: &[CoreOption] = &[
     },
 ];
 
-/// `Core\Str::replaceAll`'s `{ caseInsensitive?: bool }`.
+/// `Core\Str::replaceAll`'s `{ ignoreCase?: bool, ignoreCaseByLetter?: bool }`.
 ///
 /// Deliberately **not** [`REPLACE_OPTIONS`]: a `limit` over a whole
 /// substitution table would have to say *which* pair it counts, and the
 /// published signature does not offer one. `replace` keeps its `limit` because there is
 /// exactly one needle to count.
-const REPLACE_ALL_OPTIONS: &[CoreOption] = &[CoreOption {
-    name: "caseInsensitive",
-    ty: CoreTy::Bool,
-    default: Const::Bool(false),
-}];
+const REPLACE_ALL_OPTIONS: &[CoreOption] = &[IGNORE_CASE, IGNORE_CASE_BY_LETTER];
 
-/// `Core\Str::indexOf`'s `{ from?: int, caseInsensitive?: bool }`.
+/// `Core\Str::indexOf`'s `{ from?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }`.
 ///
 /// `from` is a **position**, so it obeys `rule:core-api/shape-rules` R8's sign rule and reads
 /// through [`crate::granularity::Unit::byte_of_signed_index`] — the same option,
@@ -1743,14 +1796,11 @@ const INDEX_OF_OPTIONS: &[CoreOption] = &[
         ty: CoreTy::Int,
         default: Const::Int(0),
     },
-    CoreOption {
-        name: "caseInsensitive",
-        ty: CoreTy::Bool,
-        default: Const::Bool(false),
-    },
+    IGNORE_CASE,
+    IGNORE_CASE_BY_LETTER,
 ];
 
-/// `Core\Str::lastIndexOf`'s `{ before?: int, caseInsensitive?: bool }` — the
+/// `Core\Str::lastIndexOf`'s `{ before?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }` — the
 /// mirror of [`INDEX_OF_OPTIONS`], whose bound runs the other way.
 ///
 /// The default is `int`'s maximum rather than a sentinel, which
@@ -1763,27 +1813,20 @@ const LAST_INDEX_OF_OPTIONS: &[CoreOption] = &[
         ty: CoreTy::Int,
         default: Const::Int(i64::MAX),
     },
-    CoreOption {
-        name: "caseInsensitive",
-        ty: CoreTy::Bool,
-        default: Const::Bool(false),
-    },
+    IGNORE_CASE,
+    IGNORE_CASE_BY_LETTER,
 ];
 
-/// `Core\Str::compare`'s `{ caseInsensitive?: bool, natural?: bool }`.
+/// `Core\Str::compare`'s `{ ignoreCase?: bool, ignoreCaseByLetter?: bool, natural?: bool }`.
 ///
-/// The two are independent, and all four combinations name one of PHP's four
-/// comparison functions: neither is `strcmp`, `caseInsensitive` alone is
-/// `strcasecmp`, `natural` alone is `strnatcmp`, and both together are
-/// `strnatcasecmp`. `natural` selects a **different ordering** rather than a
-/// variant of the same one; [`nvs_core_str_compare`] owns what that
-/// ordering is.
+/// A case option and `natural` are independent. Neither is PHP's `strcmp`,
+/// a case option alone is `strcasecmp`, `natural` alone is `strnatcmp`, and
+/// both together are `strnatcasecmp`, each with Unicode's mapping in place of
+/// ASCII's. `natural` selects a **different ordering** rather than a variant
+/// of the same one; [`nvs_core_str_compare`] owns what that ordering is.
 const COMPARE_OPTIONS: &[CoreOption] = &[
-    CoreOption {
-        name: "caseInsensitive",
-        ty: CoreTy::Bool,
-        default: Const::Bool(false),
-    },
+    IGNORE_CASE,
+    IGNORE_CASE_BY_LETTER,
     CoreOption {
         name: "natural",
         ty: CoreTy::Bool,
@@ -2188,7 +2231,7 @@ nvs_runtime::nvs_helper! {
         let haystack = text(&args[0], "contains", "the subject")?;
         let needle = text(&args[1], "contains", "the needle")?;
         let walk = &mut Walk::new(ctx, r"Core\Str::contains");
-        Ok(Value::bool(find_from(haystack, needle, false, walk)?.is_some()))
+        Ok(Value::bool(find_from(haystack, needle, Case::Exact, walk)?.is_some()))
     }
 }
 
@@ -2385,7 +2428,7 @@ fn split_pieces(
         // `count` is at least one, and the last piece is the remainder.
         let mut rest = 0usize;
         for _ in 1..count {
-            let Some((at, matched)) = find_from(&subject[rest..], separator, false, walk)? else {
+            let Some((at, matched)) = find_from(&subject[rest..], separator, Case::Exact, walk)? else {
                 break;
             };
             out.append(Value::text(&subject[rest..rest + at]));
@@ -2477,7 +2520,7 @@ fn separated<'a>(
     let mut rest = Some(subject);
     std::iter::from_fn(move || {
         let text = rest?;
-        match find_from(text, separator, false, walk) {
+        match find_from(text, separator, Case::Exact, walk) {
             Ok(Some((at, matched))) => {
                 rest = Some(&text[at + matched..]);
                 Some(Ok(&text[..at]))
@@ -2922,16 +2965,120 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// How a member compares text: by its characters, or without case by one of
+/// the two mappings `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+/// defines.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Case {
+    /// Character for character, which for UTF-8 is byte for byte.
+    Exact,
+    /// `{ ignoreCase: true }`: each character as [`nvs_core_str_fold`] maps
+    /// it, so `ß` is `ss`.
+    Fold,
+    /// `{ ignoreCaseByLetter: true }`: each character as [`nvs_core_str_lower`]
+    /// maps it, word-final `Σ` included, so `ß` and `SS` differ.
+    Letter,
+}
+
+/// The [`Case`] a member's `ignoreCase` and `ignoreCaseByLetter` options name.
+///
+/// # Errors
+///
+/// A thrown error when both are `true`, naming `member`; and `boolean`'s
+/// `FATAL` for an argument that is not a `bool`.
+fn case_option(fold: &Value, letter: &Value, member: &str) -> Result<Case, Fault> {
+    let fold = boolean(fold, member, "the `ignoreCase` option")?;
+    let letter = boolean(letter, member, "the `ignoreCaseByLetter` option")?;
+    match (fold, letter) {
+        (true, true) => Err(Fault::thrown(format!(
+            "Core\\Str::{member}(): `ignoreCase` and `ignoreCaseByLetter` cannot both be \
+             `true`. Choose one of them."
+        ))),
+        (true, false) => Ok(Case::Fold),
+        (false, true) => Ok(Case::Letter),
+        (false, false) => Ok(Case::Exact),
+    }
+}
+
+/// One original character's mapping under a [`Case`]: one to three `char`s.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Mapped {
+    chars: [char; 3],
+    len: usize,
+}
+
+impl Mapped {
+    fn one(c: char) -> Self {
+        Self {
+            chars: [c, '\0', '\0'],
+            len: 1,
+        }
+    }
+
+    fn of(mapping: impl Iterator<Item = char>) -> Self {
+        let mut out = Self {
+            chars: ['\0'; 3],
+            len: 0,
+        };
+        // Neither full mapping gives more than three characters.
+        for (slot, c) in out.chars.iter_mut().zip(mapping) {
+            *slot = c;
+            out.len += 1;
+        }
+        out
+    }
+
+    fn as_slice(&self) -> &[char] {
+        &self.chars[..self.len]
+    }
+}
+
+/// The character `c` at byte `at` of `subject`, mapped under `case`. `subject`
+/// is the whole string, because [`Case::Letter`] reads `Σ`'s neighbours
+/// ([`word_final_sigma`]). An ASCII character maps to its ASCII lower case
+/// under both mappings.
+fn map_char(subject: &str, at: usize, c: char, case: Case) -> Mapped {
+    use caseless::Caseless as _;
+    match case {
+        Case::Exact => Mapped::one(c),
+        _ if c.is_ascii() => Mapped::one(c.to_ascii_lowercase()),
+        Case::Fold => Mapped::of(std::iter::once(c).default_case_fold()),
+        Case::Letter => {
+            let c = match c {
+                'Σ' if word_final_sigma(subject, at) => 'ς',
+                'Σ' => 'σ',
+                c => c,
+            };
+            Mapped::of(c.to_lowercase())
+        }
+    }
+}
+
+/// Every character of `text` mapped under `case`, in order, without building a
+/// second string.
+fn mapped_text(text: &str, case: Case) -> impl Iterator<Item = char> + '_ {
+    text.char_indices()
+        .flat_map(move |(at, c)| map_char(text, at, c, case))
+}
+
+impl IntoIterator for Mapped {
+    type Item = char;
+    type IntoIter = std::iter::Take<std::array::IntoIter<char, 3>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.chars.into_iter().take(self.len)
+    }
+}
+
 /// Where `needle` next occurs in `haystack`, and how many bytes it matched —
 /// the two halves a replacement needs, and the reason this is not just
-/// `str::find`: a case-insensitive match can be a different byte length from
-/// the needle it matched (`İ` is two bytes more than `i`), so the length has to
-/// come out of the match rather than out of the pattern.
+/// `str::find`: a match without case can be a different byte length from the
+/// needle it matched (`straße` matches `STRASSE`), so the length has to come
+/// out of the match rather than out of the pattern.
 ///
-/// Case-insensitivity is compared one `char` at a time through Unicode's
-/// simple lowercase mapping, not full case folding — so `ß` does not match
-/// `SS`. That is the same boundary [`map_first`] already sits on, and it is
-/// what keeps a match's byte length derivable from the subject alone.
+/// Without case, the search maps both sides by [`map_char`] and looks for
+/// the mapped needle in the mapped haystack. **A match starts and ends on a
+/// whole original character**, so the needle `"s"` never matches half of `ß`.
 ///
 /// **A match starts and ends on a grapheme boundary**, or it is not a match:
 /// every position in a `string` is a grapheme (`rule:types/string-is-utf8`),
@@ -2941,12 +3088,12 @@ nvs_runtime::nvs_helper! {
 /// `startsWith` and `endsWith` make the same test at their one cut with
 /// [`on_boundary`], and `replaceAll` with [`whole_clusters`] at each match.
 ///
-/// The scan is Knuth–Morris–Pratt over per-`char` keys, so it is linear in the
+/// The scan is Knuth–Morris–Pratt over mapped `char`s, so it is linear in the
 /// haystack plus the needle. Trying the needle at every start is the haystack's
 /// length times the needle's, which a request reaches with one long needle
 /// that almost matches — or, case-sensitively, one whose every occurrence
-/// starts inside a cluster. The tables cost about 28 bytes per needle `char`,
-/// per call, freed before it returns. A case-sensitive search tries
+/// starts inside a cluster. The tables cost about 20 bytes per mapped needle
+/// `char`, per call, freed before it returns. A case-sensitive search tries
 /// `str::find` first, and pays for the tables only when that first occurrence
 /// is not on boundaries.
 ///
@@ -2962,10 +3109,10 @@ nvs_runtime::nvs_helper! {
 fn find_from(
     haystack: &str,
     needle: &str,
-    case_insensitive: bool,
+    case: Case,
     walk: &mut Walk<'_>,
 ) -> Result<Option<(usize, usize)>, Fault> {
-    find_counted(haystack, needle, case_insensitive, walk, &mut || {})
+    find_counted(haystack, 0, needle, case, walk, &mut || {})
 }
 
 /// How many steps a search or a comparison in this module takes between two
@@ -3097,82 +3244,87 @@ fn plain_rfind(haystack: &str, needle: &str, walk: &mut Walk<'_>) -> Result<Opti
     }
 }
 
-/// [`find_from`], calling `step` once per character the scan reads and once per
-/// fallback it takes, in the table and in the scan. A test counts the steps to
-/// check the scan is linear on any machine. [`find_from`] passes a closure that
-/// does nothing, so the count costs nothing outside a test.
+/// A mapped character that is not the first of its original character's
+/// mapping, in [`find_counted`]'s ring of starts, or not the last, in
+/// [`rfind_in`]'s ring of ends. No match may start or end there.
+const INSIDE: usize = usize::MAX;
+
+/// [`find_from`] over `subject` from byte `from`, which is a grapheme boundary,
+/// with offsets in `subject`. The whole of `subject` is the context
+/// [`Case::Letter`] reads `Σ`'s neighbours in.
+///
+/// It calls `step` once per character the scan reads and once per fallback it
+/// takes, in the table and in the scan. A test counts the steps to check the
+/// scan is linear on any machine. [`find_from`] passes a closure that does
+/// nothing, so the count costs nothing outside a test.
 fn find_counted(
-    haystack: &str,
+    subject: &str,
+    from: usize,
     needle: &str,
-    case_insensitive: bool,
+    case: Case,
     walk: &mut Walk<'_>,
     step: &mut impl FnMut(),
 ) -> Result<Option<(usize, usize)>, Fault> {
-    if !case_insensitive {
+    let haystack = &subject[from..];
+    if case == Case::Exact {
         let Some(at) = plain_find(haystack, needle, walk)? else {
             return Ok(None);
         };
-        if whole_clusters(haystack, at, at + needle.len()) {
-            return Ok(Some((at, needle.len())));
+        if whole_clusters(subject, from + at, from + at + needle.len()) {
+            return Ok(Some((from + at, needle.len())));
         }
     }
     // Where the table's scan starts. A plain-ASCII scan that reaches a byte
     // outside ASCII has checked every match that ends before that byte.
-    let mut from = 0usize;
-    if case_insensitive && plain_needle(needle) {
+    let mut scan = from;
+    if case != Case::Exact && plain_needle(needle) {
         match ascii_find(haystack, needle.as_bytes(), walk, step)? {
-            Ascii::Found(at) => return Ok(at.map(|at| (at, needle.len()))),
-            Ascii::Outside(at) => from = at.saturating_sub(needle.len() - 1),
+            Ascii::Found(at) => return Ok(at.map(|at| (from + at, needle.len()))),
+            Ascii::Outside(at) => scan = from + at.saturating_sub(needle.len() - 1),
         }
     }
-    let wanted: Vec<Lowered> = needle.chars().map(|c| key(c, case_insensitive)).collect();
+    let wanted: Vec<char> = mapped_text(needle, case).collect();
     if wanted.is_empty() {
-        return Ok(Some((0, 0)));
+        return Ok(Some((from, 0)));
     }
+    let n = wanted.len();
     let fallback = fallback_counted(&wanted, walk, step)?;
-    // The byte offsets of the last `wanted.len()` characters, so a match's
-    // start is known when its last character is read.
-    let mut starts = vec![0usize; wanted.len()];
+    // Where the original character of each of the last `n` mapped characters
+    // starts, or `INSIDE` for one that is not the first of its mapping, so a
+    // match's start is known when its last character is read.
+    let mut starts = vec![INSIDE; n];
     let mut q = 0usize;
-    for (j, (at, found)) in haystack[from..].char_indices().enumerate() {
-        let at = from + at;
+    let mut j = 0usize;
+    for (at, found) in subject[scan..].char_indices() {
+        let at = scan + at;
         step();
         walk.walked(1)?;
-        starts[j % wanted.len()] = at;
-        let next = key(found, case_insensitive);
-        while q > 0 && next != wanted[q] {
-            step();
-            q = fallback[q - 1];
-        }
-        if next == wanted[q] {
-            q += 1;
-        }
-        if q == wanted.len() {
-            let start = starts[(j + 1 - wanted.len()) % wanted.len()];
-            let end = at + found.len_utf8();
-            if whole_clusters(haystack, start, end) {
-                return Ok(Some((start, end - start)));
+        let mapped = map_char(subject, at, found, case);
+        let end = at + found.len_utf8();
+        for (i, &next) in mapped.as_slice().iter().enumerate() {
+            starts[j % n] = if i == 0 { at } else { INSIDE };
+            while q > 0 && next != wanted[q] {
+                step();
+                q = fallback[q - 1];
             }
-            q = fallback[q - 1];
+            if next == wanted[q] {
+                q += 1;
+            }
+            if q == n {
+                let start = starts[(j + 1 - n) % n];
+                if i + 1 == mapped.len && start != INSIDE && whole_clusters(subject, start, end) {
+                    return Ok(Some((start, end - start)));
+                }
+                q = fallback[q - 1];
+            }
+            j += 1;
         }
     }
     Ok(None)
 }
 
 /// Where the **last** occurrence of `needle` that lies wholly inside
-/// `haystack` begins — [`find_from`] run from the end, with the same two
-/// matching modes and the same grapheme-boundary test.
-///
-/// A match compares one `char` with one `char`, so every match spans the
-/// needle's `char` count, and the match that ends last is also the one that
-/// starts last. The scan therefore runs Knuth–Morris–Pratt over the reversed
-/// needle and the haystack's characters read backwards, and stops at the first
-/// match on boundaries it completes. That keeps it linear, where finding every
-/// overlapping match from the front and keeping the last costs the haystack's
-/// length times the needle's when the needle matches almost everywhere.
-///
-/// The search polls the request's deadline through `walk`, as [`find_from`]
-/// does.
+/// `haystack` begins — [`rfind_in`] over the whole of it.
 ///
 /// # Errors
 ///
@@ -3180,14 +3332,45 @@ fn find_counted(
 fn rfind_from(
     haystack: &str,
     needle: &str,
-    case_insensitive: bool,
+    case: Case,
     walk: &mut Walk<'_>,
 ) -> Result<Option<usize>, Fault> {
-    if !case_insensitive {
+    rfind_in(haystack, haystack.len(), needle, case, walk)
+}
+
+/// Where the **last** occurrence of `needle` inside `subject[..to]` begins —
+/// [`find_counted`] run from the end, with the same matching modes and the
+/// same grapheme-boundary test. `to` is a grapheme boundary, and the whole of
+/// `subject` is the context [`Case::Letter`] reads.
+///
+/// Every match spans the mapped needle's `char` count in the mapped haystack,
+/// so the match that ends last is also the one that starts last. The scan
+/// therefore runs Knuth–Morris–Pratt over the reversed mapped needle and the
+/// haystack's mapped characters read backwards, and stops at the first match
+/// on whole characters and boundaries it completes. That keeps it linear,
+/// where finding every overlapping match from the front and keeping the last
+/// costs the haystack's length times the needle's when the needle matches
+/// almost everywhere.
+///
+/// The search polls the request's deadline through `walk`, as [`find_from`]
+/// does.
+///
+/// # Errors
+///
+/// The deadline's [`Fault::Fatal`], naming `walk`'s member.
+fn rfind_in(
+    subject: &str,
+    to: usize,
+    needle: &str,
+    case: Case,
+    walk: &mut Walk<'_>,
+) -> Result<Option<usize>, Fault> {
+    let haystack = &subject[..to];
+    if case == Case::Exact {
         let Some(at) = plain_rfind(haystack, needle, walk)? else {
             return Ok(None);
         };
-        if whole_clusters(haystack, at, at + needle.len()) {
+        if whole_clusters(subject, at, at + needle.len()) {
             return Ok(Some(at));
         }
     }
@@ -3195,42 +3378,45 @@ fn rfind_from(
     // reaches a byte outside ASCII has checked every match that starts after
     // that byte. Each byte after it is one character, so a match that holds
     // it ends at most `needle.len() - 1` bytes later.
-    let mut to = haystack.len();
-    if case_insensitive && plain_needle(needle) {
+    let mut scan = to;
+    if case != Case::Exact && plain_needle(needle) {
         match ascii_rfind(haystack, needle.as_bytes(), walk)? {
             Ascii::Found(at) => return Ok(at),
-            Ascii::Outside(at) => to = haystack.len().min(at + needle.len()),
+            Ascii::Outside(at) => scan = to.min(at + needle.len()),
         }
     }
-    let wanted: Vec<Lowered> = needle
-        .chars()
-        .rev()
-        .map(|c| key(c, case_insensitive))
-        .collect();
+    let mut wanted: Vec<char> = mapped_text(needle, case).collect();
+    wanted.reverse();
     if wanted.is_empty() {
-        return Ok(Some(haystack.len()));
+        return Ok(Some(to));
     }
+    let n = wanted.len();
     let fallback = fallback_counted(&wanted, walk, &mut || {})?;
-    // The byte offsets the last `wanted.len()` characters read end at, so a
+    // Where the original character of each of the last `n` mapped characters
+    // read ends, or `INSIDE` for one that is not the last of its mapping, so a
     // match's end is known when its first character is read.
-    let mut ends = vec![0usize; wanted.len()];
+    let mut ends = vec![INSIDE; n];
     let mut q = 0usize;
-    for (j, (at, found)) in haystack[..to].char_indices().rev().enumerate() {
+    let mut j = 0usize;
+    for (at, found) in subject[..scan].char_indices().rev() {
         walk.walked(1)?;
-        ends[j % wanted.len()] = at + found.len_utf8();
-        let next = key(found, case_insensitive);
-        while q > 0 && next != wanted[q] {
-            q = fallback[q - 1];
-        }
-        if next == wanted[q] {
-            q += 1;
-        }
-        if q == wanted.len() {
-            let end = ends[(j + 1 - wanted.len()) % wanted.len()];
-            if whole_clusters(haystack, at, end) {
-                return Ok(Some(at));
+        let mapped = map_char(subject, at, found, case);
+        for (i, &next) in mapped.as_slice().iter().rev().enumerate() {
+            ends[j % n] = if i == 0 { at + found.len_utf8() } else { INSIDE };
+            while q > 0 && next != wanted[q] {
+                q = fallback[q - 1];
             }
-            q = fallback[q - 1];
+            if next == wanted[q] {
+                q += 1;
+            }
+            if q == n {
+                let end = ends[(j + 1 - n) % n];
+                if i + 1 == mapped.len && end != INSIDE && whole_clusters(subject, at, end) {
+                    return Ok(Some(at));
+                }
+                q = fallback[q - 1];
+            }
+            j += 1;
         }
     }
     Ok(None)
@@ -3368,16 +3554,6 @@ fn on_boundary(haystack: &str, at: usize) -> bool {
         .unwrap_or(false)
 }
 
-/// The key one haystack or needle `char` is compared by: its [`lowered`]
-/// mapping when the search ignores case, and the `char` itself otherwise.
-fn key(c: char, case_insensitive: bool) -> Lowered {
-    if case_insensitive {
-        lowered(c)
-    } else {
-        [c, '\0', '\0']
-    }
-}
-
 #[cfg(test)]
 thread_local! {
     /// How many failure tables [`fallback_counted`] built on this thread. A
@@ -3391,7 +3567,7 @@ thread_local! {
 /// Each entry is one step of `walk`, and `step` is called once per entry and
 /// once per fallback, as [`find_counted`] does.
 fn fallback_counted(
-    wanted: &[Lowered],
+    wanted: &[char],
     walk: &mut Walk<'_>,
     step: &mut impl FnMut(),
 ) -> Result<Vec<usize>, Fault> {
@@ -3414,40 +3590,35 @@ fn fallback_counted(
     Ok(fallback)
 }
 
-/// One `char`'s simple lowercase mapping, which is at most three `char`s,
-/// padded with `'\0'`. Only `'\0'` maps to a mapping that contains `'\0'`, so
-/// the padding never makes two different mappings equal.
-type Lowered = [char; 3];
-
-fn lowered(c: char) -> Lowered {
-    let mut key = ['\0'; 3];
-    for (slot, mapped) in key.iter_mut().zip(c.to_lowercase()) {
-        *slot = mapped;
-    }
-    key
-}
-
-/// How many bytes of `rest` `needle` matches at its start, case-insensitively,
-/// or `None` for no match — see [`find_from`]. Each character compared is one
-/// step of `walk`.
+/// How many bytes of `subject` from byte `at` the mapped needle `wanted`
+/// matches under `case`, or `None` for no match — see [`find_from`]. The match
+/// must end at the end of an original character's mapping. Each character
+/// compared is one step of `walk`.
 ///
 /// # Errors
 ///
 /// The deadline's [`Fault::Fatal`], naming `walk`'s member.
-fn match_at(rest: &str, needle: &str, walk: &mut Walk<'_>) -> Result<Option<usize>, Fault> {
-    let mut subject = rest.char_indices();
-    let mut matched = 0usize;
-    for wanted in needle.chars() {
+fn match_at(
+    subject: &str,
+    at: usize,
+    wanted: &[char],
+    case: Case,
+    walk: &mut Walk<'_>,
+) -> Result<Option<usize>, Fault> {
+    let mut rest = wanted;
+    for (offset, found) in subject[at..].char_indices() {
+        if rest.is_empty() {
+            return Ok(Some(offset));
+        }
         walk.walked(1)?;
-        let Some((at, found)) = subject.next() else {
-            return Ok(None);
-        };
-        if lowered(found) != lowered(wanted) {
+        let mapped = map_char(subject, at + offset, found, case);
+        let mapped = mapped.as_slice();
+        if mapped.len() > rest.len() || mapped != &rest[..mapped.len()] {
             return Ok(None);
         }
-        matched = at + found.len_utf8();
+        rest = &rest[mapped.len()..];
     }
-    Ok(Some(matched))
+    Ok(rest.is_empty().then_some(subject.len() - at))
 }
 
 nvs_runtime::nvs_helper! {
@@ -3472,12 +3643,12 @@ nvs_runtime::nvs_helper! {
     /// * **An empty `$search` replaces nothing**, rather than inserting the
     ///   replacement between every character or looping forever. PHP returns
     ///   the subject unchanged too.
-    fn nvs_core_str_replace(ctx, args: [5]) -> Rewritten, owns NvsStr {
+    fn nvs_core_str_replace(ctx, args: [6]) -> Rewritten, owns NvsStr {
+        let case = case_option(&args[3], &args[4], "replace")?;
         let subject = text(&args[0], "replace", "the subject")?;
         let search = text(&args[1], "replace", "the search string")?;
         let replacement = text(&args[2], "replace", "the replacement")?;
-        let case_insensitive = boolean(&args[3], "replace", "the `caseInsensitive` option")?;
-        let limit = unsigned(&args[4], "replace", "the `limit` option")?;
+        let limit = unsigned(&args[5], "replace", "the `limit` option")?;
 
         if search.is_empty() || limit == 0 {
             return Ok(Rewritten::Unchanged);
@@ -3491,18 +3662,20 @@ nvs_runtime::nvs_helper! {
         // it saves.
         let walk = &mut Walk::new(ctx, r"Core\Str::replace");
         scratch_walked(subject.len(), |out| {
-            let mut rest = subject;
+            // The search reads the whole subject from a cursor, so a
+            // word-final `Σ` keeps the context before the cursor.
+            let mut cursor = 0usize;
             let mut done = 0u64;
             while done < limit {
-                let Some((at, matched)) = find_from(rest, search, case_insensitive, walk)? else {
+                let Some((at, matched)) = find_at(subject, search, case, cursor, walk)? else {
                     break;
                 };
-                out.push_str(&rest[..at]);
+                out.push_str(&subject[cursor..at]);
                 out.push_str(replacement);
-                rest = &rest[at + matched..];
+                cursor = at + matched;
                 done += 1;
             }
-            out.push_str(rest);
+            out.push_str(&subject[cursor..]);
             Ok(())
         })
         .map(Rewritten::Built)
@@ -3554,7 +3727,8 @@ nvs_runtime::nvs_helper! {
     /// in every use this library has, and an Aho-Corasick automaton would
     /// spend more building itself than it saves. Revisit against a measured
     /// call site, not against this comment.
-    fn nvs_core_str_replace_all(ctx, args: [3]) -> Rewritten, owns NvsStr {
+    fn nvs_core_str_replace_all(ctx, args: [4]) -> Rewritten, owns NvsStr {
+        let case = case_option(&args[2], &args[3], "replaceAll")?;
         let subject = text(&args[0], "replaceAll", "the subject")?;
         // Unreachable from source: parameter 1 is `array<string>` in `CLASS`
         // above, so a non-container table is `E0401: expected array<string>,
@@ -3568,12 +3742,12 @@ nvs_runtime::nvs_helper! {
                 args[1].tag_byte()
             ))
         })?;
-        let case_insensitive = boolean(&args[2], "replaceAll", "the `caseInsensitive` option")?;
-
         // Copied out rather than borrowed: a key is handed over as its own
         // reference, and holding one per entry for the length of the scan
-        // would owe a release on every early return below.
-        let mut table: Vec<(String, String)> = Vec::new();
+        // would owe a release on every early return below. Without case, each
+        // needle is kept as its mapped characters, which is what a match
+        // compares.
+        let mut table: Vec<(String, String, Vec<char>)> = Vec::new();
         for (key, value) in Entries::of(pairs) {
             // An array key is `int|string` and neither form can be invalid
             // UTF-8: `nvs_runtime`'s `key_at` renders a packed slot's key as
@@ -3591,7 +3765,11 @@ nvs_runtime::nvs_helper! {
             })?;
             let replacement = text(&value, "replaceAll", "a replacement")?;
             if !needle.is_empty() {
-                table.push((needle.to_owned(), replacement.to_owned()));
+                let mapped = match case {
+                    Case::Exact => Vec::new(),
+                    _ => mapped_text(needle, case).collect(),
+                };
+                table.push((needle.to_owned(), replacement.to_owned(), mapped));
             }
         }
         if table.is_empty() {
@@ -3614,9 +3792,9 @@ nvs_runtime::nvs_helper! {
                 walk.walked(1)?;
                 let rest = &subject[at..];
                 let mut best: Option<(usize, &str)> = None;
-                for (needle, replacement) in &table {
-                    let matched = if case_insensitive {
-                        match_at(rest, needle, walk)?
+                for (needle, replacement, mapped) in &table {
+                    let matched = if case != Case::Exact {
+                        match_at(subject, at, mapped, case, walk)?
                     } else {
                         walk.walked(needle.len())?;
                         rest.starts_with(needle.as_str()).then_some(needle.len())
@@ -3787,17 +3965,14 @@ nvs_runtime::nvs_helper! {
 fn find_at(
     haystack: &str,
     needle: &str,
-    case_insensitive: bool,
+    case: Case,
     cursor: usize,
     walk: &mut Walk<'_>,
 ) -> Result<Option<(usize, usize)>, Fault> {
-    let Some(rest) = haystack.get(cursor..) else {
+    if cursor > haystack.len() {
         return Ok(None);
-    };
-    Ok(
-        find_from(rest, needle, case_insensitive, walk)?
-            .map(|(at, matched)| (cursor + at, matched)),
-    )
+    }
+    find_counted(haystack, cursor, needle, case, walk, &mut || {})
 }
 
 /// The byte offset a scan resumes at after a match of `matched` bytes at `at`.
@@ -3840,15 +4015,15 @@ nvs_runtime::nvs_helper! {
     /// The answer counts in [`crate::granularity::DEFAULT`], so it is directly
     /// usable as `Core\Str::slice`'s offset — the property that would break if
     /// this reported the engine's byte offset instead.
-    fn nvs_core_str_index_of(ctx, args: [4]) {
+    fn nvs_core_str_index_of(ctx, args: [5]) {
+        let case = case_option(&args[3], &args[4], "indexOf")?;
         let subject = text(&args[0], "indexOf", "the subject")?;
         let needle = text(&args[1], "indexOf", "the needle")?;
         let from = integer(&args[2], "indexOf", "the `from` option")?;
-        let case_insensitive = boolean(&args[3], "indexOf", "the `caseInsensitive` option")?;
 
         let start = crate::granularity::DEFAULT.byte_of_signed_index_of(&args[0], subject, from);
         let walk = &mut Walk::new(ctx, r"Core\Str::indexOf");
-        match find_at(subject, needle, case_insensitive, start, walk)? {
+        match find_at(subject, needle, case, start, walk)? {
             None => Ok(Value::null()),
             Some((at, _)) => position(&args[0], subject, at),
         }
@@ -3870,16 +4045,16 @@ nvs_runtime::nvs_helper! {
     /// its default is `int`'s maximum. The search runs backwards from that end
     /// through [`rfind_from`], so its cost is linear however many overlapping
     /// occurrences the window holds.
-    fn nvs_core_str_last_index_of(ctx, args: [4]) {
+    fn nvs_core_str_last_index_of(ctx, args: [5]) {
+        let case = case_option(&args[3], &args[4], "lastIndexOf")?;
         let subject = text(&args[0], "lastIndexOf", "the subject")?;
         let needle = text(&args[1], "lastIndexOf", "the needle")?;
         let before = integer(&args[2], "lastIndexOf", "the `before` option")?;
-        let case_insensitive = boolean(&args[3], "lastIndexOf", "the `caseInsensitive` option")?;
 
         let bound = crate::granularity::DEFAULT.byte_of_signed_index_of(&args[0], subject, before);
-        let window = subject.get(..bound).unwrap_or(subject);
+        let bound = bound.min(subject.len());
         let walk = &mut Walk::new(ctx, r"Core\Str::lastIndexOf");
-        match rfind_from(window, needle, case_insensitive, walk)? {
+        match rfind_in(subject, bound, needle, case, walk)? {
             None => Ok(Value::null()),
             Some(at) => position(&args[0], subject, at),
         }
@@ -3906,7 +4081,7 @@ nvs_runtime::nvs_helper! {
         let walk = &mut Walk::new(ctx, r"Core\Str::countOf");
         let mut found = 0u64;
         let mut cursor = 0usize;
-        while let Some((at, matched)) = find_at(subject, needle, false, cursor, walk)? {
+        while let Some((at, matched)) = find_at(subject, needle, Case::Exact, cursor, walk)? {
             found += 1;
             cursor = after_match(subject, at, matched);
         }
@@ -3925,8 +4100,8 @@ fn char_at(subject: &str, at: usize) -> Option<char> {
 ///
 /// A digit run is ASCII by definition here: what makes one a *number* rather
 /// than ordinary characters is that this member adds it up, and `٣` is not a
-/// digit it knows how to add up. Every other character goes down
-/// [`compare_chars`], where it is ordered rather than counted.
+/// digit it knows how to add up. Every other character is ordered by
+/// [`natural_order`] rather than counted.
 fn digit_at(subject: &str, at: usize) -> Option<u8> {
     subject
         .as_bytes()
@@ -4017,28 +4192,30 @@ fn compare_fractional(
     }
 }
 
-/// One character against another, case-folded or not — Unicode's *simple*
-/// lower-case mapping, the same boundary [`match_at`] already sits on.
-fn compare_chars(a: char, b: char, case_insensitive: bool) -> Ordering {
-    if case_insensitive {
-        a.to_lowercase().cmp(b.to_lowercase())
-    } else {
-        a.cmp(&b)
+/// The ordering without case: [`map_char`]'s characters of `a` against those
+/// of `b`, in order, as `Iterator::cmp` compares them, with no copy of either.
+/// While both sides are ASCII, it compares their bytes by ASCII lower case
+/// and maps nothing. It stops at the first difference. Each pair of bytes or
+/// characters is one step of `walk`.
+fn mapped_order(a: &str, b: &str, case: Case, walk: &mut Walk<'_>) -> Result<Ordering, Fault> {
+    let (ab, bb) = (a.as_bytes(), b.as_bytes());
+    let mut at = 0usize;
+    while at < ab.len() && at < bb.len() && ab[at].is_ascii() && bb[at].is_ascii() {
+        let (x, y) = (ab[at].to_ascii_lowercase(), bb[at].to_ascii_lowercase());
+        if x != y {
+            return Ok(x.cmp(&y));
+        }
+        walk.walked(1)?;
+        at += 1;
     }
-}
-
-/// A subject as the sequence of characters its case-insensitive ordering
-/// compares — [`compare_chars`]'s mapping over the whole of it, without
-/// building a second string to hold the result.
-fn folded(subject: &str) -> impl Iterator<Item = char> + '_ {
-    subject.chars().flat_map(char::to_lowercase)
-}
-
-/// `{ caseInsensitive: true }`'s ordering: [`folded`]'s characters of `a`
-/// against those of `b`, in order, as `Iterator::cmp` compares them. Each pair
-/// of characters is one step of `walk`.
-fn folded_order(a: &str, b: &str, walk: &mut Walk<'_>) -> Result<Ordering, Fault> {
-    let (mut left, mut right) = (folded(a), folded(b));
+    // Every byte before `at` is ASCII on both sides, so `at` is a character
+    // boundary of each.
+    let mut left = a[at..]
+        .char_indices()
+        .flat_map(|(i, c)| map_char(a, at + i, c, case));
+    let mut right = b[at..]
+        .char_indices()
+        .flat_map(|(i, c)| map_char(b, at + i, c, case));
     loop {
         match (left.next(), right.next()) {
             (None, None) => return Ok(Ordering::Equal),
@@ -4073,6 +4250,77 @@ fn byte_order(a: &str, b: &str, walk: &mut Walk<'_>) -> Result<Ordering, Fault> 
     Ok(a.len().cmp(&b.len()))
 }
 
+/// One subject as [`natural_order`] reads it: the byte offset of its next
+/// original character, and the part of the current character's mapping that
+/// is not compared yet. A case mapping never gives a digit or whitespace, so
+/// the digit runs and the whitespace skips read the original bytes, and only
+/// the comparison of other characters reads the mapping.
+struct Side<'s> {
+    text: &'s str,
+    at: usize,
+    case: Case,
+    tail: Mapped,
+    used: usize,
+}
+
+impl<'s> Side<'s> {
+    fn new(text: &'s str, case: Case) -> Self {
+        Self {
+            text,
+            at: 0,
+            case,
+            tail: Mapped {
+                chars: ['\0'; 3],
+                len: 0,
+            },
+            used: 0,
+        }
+    }
+
+    fn in_tail(&self) -> bool {
+        self.used < self.tail.len
+    }
+
+    /// The next mapped character, or `None` at the end of the subject.
+    fn peek(&self) -> Option<char> {
+        if self.in_tail() {
+            return Some(self.tail.chars[self.used]);
+        }
+        char_at(self.text, self.at).map(|c| map_char(self.text, self.at, c, self.case).chars[0])
+    }
+
+    /// Past the next mapped character. Nothing at the end of the subject.
+    fn advance(&mut self) {
+        if self.in_tail() {
+            self.used += 1;
+        } else if let Some(c) = char_at(self.text, self.at) {
+            self.tail = map_char(self.text, self.at, c, self.case);
+            self.used = 1;
+            self.at += c.len_utf8();
+        }
+    }
+
+    /// The ASCII digit next, or `None` for anything else.
+    fn digit(&self) -> Option<u8> {
+        if self.in_tail() {
+            None
+        } else {
+            digit_at(self.text, self.at)
+        }
+    }
+
+    fn skip_whitespace(&mut self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+        if !self.in_tail() {
+            self.at = skip_whitespace(self.text, self.at, walk)?;
+        }
+        Ok(())
+    }
+
+    fn at_end(&self) -> bool {
+        !self.in_tail() && self.at >= self.text.len()
+    }
+}
+
 /// `{ natural: true }`'s ordering: a run of digits compares as a number and
 /// everything else compares as characters, which is what puts `img2` before
 /// `img12`.
@@ -4094,44 +4342,37 @@ fn byte_order(a: &str, b: &str, walk: &mut Walk<'_>) -> Result<Ordering, Fault> 
 ///   than equal to it after the whitespace skip.
 ///
 /// Two deliberate widenings, both the same one the rest of this module makes:
-/// whitespace is Unicode's `White_Space` rather than C's `isspace`, and case
-/// folding is Unicode's simple lower-case mapping rather than ASCII
-/// `toupper`. Both agree with PHP over ASCII and are better outside it.
+/// whitespace is Unicode's `White_Space` rather than C's `isspace`, and a
+/// case option compares [`map_char`]'s full mappings rather than ASCII
+/// `toupper`. Both agree with PHP over ASCII and are better outside it. Under
+/// a case option the characters between digit runs are compared one mapped
+/// character at a time, so `straße` and `STRASSE` are equal under `ignoreCase`.
 ///
 /// Each character the walk reads is one step of `walk`, so a long subject
 /// polls the request's deadline.
-fn natural_order(
-    a: &str,
-    b: &str,
-    case_insensitive: bool,
-    walk: &mut Walk<'_>,
-) -> Result<Ordering, Fault> {
+fn natural_order(a: &str, b: &str, case: Case, walk: &mut Walk<'_>) -> Result<Ordering, Fault> {
     if a.is_empty() || b.is_empty() {
         return Ok(a.len().cmp(&b.len()));
     }
-    let (mut ai, mut bi) = (
-        skip_leading_zeros(a, 0, walk)?,
-        skip_leading_zeros(b, 0, walk)?,
-    );
+    let (mut l, mut r) = (Side::new(a, case), Side::new(b, case));
+    l.at = skip_leading_zeros(a, 0, walk)?;
+    r.at = skip_leading_zeros(b, 0, walk)?;
     loop {
         walk.walked(1)?;
-        ai = skip_whitespace(a, ai, walk)?;
-        bi = skip_whitespace(b, bi, walk)?;
-        let (mut ca, mut cb) = (char_at(a, ai), char_at(b, bi));
+        l.skip_whitespace(walk)?;
+        r.skip_whitespace(walk)?;
+        let (mut ca, mut cb) = (l.peek(), r.peek());
 
-        if let (Some(x), Some(y)) = (ca, cb)
-            && x.is_ascii_digit()
-            && y.is_ascii_digit()
-        {
-            let run = if x == '0' || y == '0' {
-                compare_fractional(a, &mut ai, b, &mut bi, walk)?
+        if let (Some(x), Some(y)) = (l.digit(), r.digit()) {
+            let run = if x == b'0' || y == b'0' {
+                compare_fractional(a, &mut l.at, b, &mut r.at, walk)?
             } else {
-                compare_integral(a, &mut ai, b, &mut bi, walk)?
+                compare_integral(a, &mut l.at, b, &mut r.at, walk)?
             };
             if run != Ordering::Equal {
                 return Ok(run);
             }
-            match (ai == a.len(), bi == b.len()) {
+            match (l.at == a.len(), r.at == b.len()) {
                 (true, true) => return Ok(Ordering::Equal),
                 (true, false) => return Ok(Ordering::Less),
                 (false, true) => return Ok(Ordering::Greater),
@@ -4142,22 +4383,22 @@ fn natural_order(
             // skipped: `"1\t"` is less than `"1 "` where `"a\t"` and `"a "`
             // are equal. PHP's own loop has this asymmetry and programs sort
             // by it.
-            ca = char_at(a, ai);
-            cb = char_at(b, bi);
+            ca = l.peek();
+            cb = r.peek();
         }
 
         let ord = match (ca, cb) {
             (None, None) => Ordering::Equal,
             (None, Some(_)) => Ordering::Less,
             (Some(_), None) => Ordering::Greater,
-            (Some(x), Some(y)) => compare_chars(x, y, case_insensitive),
+            (Some(x), Some(y)) => x.cmp(&y),
         };
         if ord != Ordering::Equal {
             return Ok(ord);
         }
-        ai += ca.map_or(0, char::len_utf8);
-        bi += cb.map_or(0, char::len_utf8);
-        match (ai >= a.len(), bi >= b.len()) {
+        l.advance();
+        r.advance();
+        match (l.at_end(), r.at_end()) {
             (true, true) => return Ok(Ordering::Equal),
             (true, false) => return Ok(Ordering::Less),
             (false, true) => return Ok(Ordering::Greater),
@@ -4179,31 +4420,57 @@ nvs_runtime::nvs_helper! {
     /// come to depend on without it meaning anything.
     ///
     /// The default ordering is over characters, which for UTF-8 is also over
-    /// bytes; `{ caseInsensitive: true }` compares Unicode's simple lower-case
-    /// mapping of each instead, the same boundary [`match_at`] sits on, so
-    /// `ß` and `SS` are still different. `{ natural: true }` is a **different
-    /// ordering** rather than a variant of this one — [`natural_order`] owns
-    /// what it is, and `compare("img12", "img2")` is the sign that flips.
+    /// bytes. `ignoreCase` and `ignoreCaseByLetter` compare [`map_char`]'s
+    /// mapping of each side instead ([`mapped_order`]), so `ß` and `SS` are
+    /// equal under the first and differ under the second. `{ natural: true }`
+    /// is a **different ordering** rather than a variant of this one —
+    /// [`natural_order`] owns what it is, and `compare("img12", "img2")` is the
+    /// sign that flips.
     ///
     /// There is no locale-sensitive third ordering: `strcoll` has nothing to
     /// read a locale from here (`rule:core-api/tier-placement`).
-    fn nvs_core_str_compare(ctx, args: [4]) {
+    fn nvs_core_str_compare(ctx, args: [5]) {
+        let case = case_option(&args[2], &args[3], "compare")?;
         let left = text(&args[0], "compare", "the first subject")?;
         let right = text(&args[1], "compare", "the second subject")?;
-        let case_insensitive = boolean(&args[2], "compare", "the `caseInsensitive` option")?;
-        let natural = boolean(&args[3], "compare", "the `natural` option")?;
+        let natural = boolean(&args[4], "compare", "the `natural` option")?;
 
         let walk = &mut Walk::new(ctx, r"Core\Str::compare");
-        let ordering = match (natural, case_insensitive) {
-            (true, fold) => natural_order(left, right, fold, walk)?,
-            (false, true) => folded_order(left, right, walk)?,
-            (false, false) => byte_order(left, right, walk)?,
+        let ordering = match (natural, case) {
+            (true, case) => natural_order(left, right, case, walk)?,
+            (false, Case::Exact) => byte_order(left, right, walk)?,
+            (false, case) => mapped_order(left, right, case, walk)?,
         };
         Ok(Value::int(match ordering {
             Ordering::Less => -1,
             Ordering::Equal => 0,
             Ordering::Greater => 1,
         }))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Str::equals(string $a, string $b, { ignoreCase?: bool, ignoreCaseByLetter?: bool }): bool`
+    /// — `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`.
+    ///
+    /// With neither option it compares bytes, as `==` does: two lengths that
+    /// differ answer at once. With either it streams both mapped sides through
+    /// [`mapped_order`] and stops at the first difference, with no copy. Both
+    /// parameters are `Qual::Neutral`, so a `secret` is refused at the call:
+    /// this comparison stops early, and `==` on secrets is the constant-time
+    /// one.
+    fn nvs_core_str_equals(ctx, args: [4]) {
+        let case = case_option(&args[2], &args[3], "equals")?;
+        let left = text(&args[0], "equals", "the first subject")?;
+        let right = text(&args[1], "equals", "the second subject")?;
+
+        let walk = &mut Walk::new(ctx, r"Core\Str::equals");
+        let ordering = match case {
+            Case::Exact if left.len() != right.len() => Ordering::Less,
+            Case::Exact => byte_order(left, right, walk)?,
+            case => mapped_order(left, right, case, walk)?,
+        };
+        Ok(Value::bool(ordering == Ordering::Equal))
     }
 }
 
@@ -4219,9 +4486,9 @@ fn cut_at(
     walk: &mut Walk<'_>,
 ) -> Result<Option<(usize, usize)>, Fault> {
     if !last {
-        return find_from(subject, needle, false, walk);
+        return find_from(subject, needle, Case::Exact, walk);
     }
-    Ok(rfind_from(subject, needle, false, walk)?.map(|at| (at, needle.len())))
+    Ok(rfind_from(subject, needle, Case::Exact, walk)?.map(|at| (at, needle.len())))
 }
 
 nvs_runtime::nvs_helper! {
@@ -5906,6 +6173,7 @@ mod tests {
                     s(search),
                     s(replacement),
                     Value::bool(false),
+                    Value::bool(false),
                     Value::uint(u64::MAX),
                 ],
             )
@@ -5936,15 +6204,20 @@ mod tests {
 
     /// `replaceAll` is one left-to-right pass: the longest needle wins at each
     /// position, a replacement is never rescanned, and an empty needle is
-    /// skipped. Under `caseInsensitive` a tie goes to the pair written first.
+    /// skipped. Under `ignoreCaseByLetter` a tie goes to the pair written first.
     // covers: Core\Str::replaceAll
     #[test]
     fn replace_all_takes_the_longest_needle_in_one_pass() {
-        let replaced_all = |subject: &str, table: &[(&str, &str)], case_insensitive: bool| {
+        let replaced_all = |subject: &str, table: &[(&str, &str)], by_letter: bool| {
             taken(
                 run(
                     super::nvs_core_str_replace_all::HELPER,
-                    &[s(subject), pairs(table), Value::bool(case_insensitive)],
+                    &[
+                        s(subject),
+                        pairs(table),
+                        Value::bool(false),
+                        Value::bool(by_letter),
+                    ],
                 )
                 .expect("replaceAll never fails under no limit"),
             )
@@ -5981,6 +6254,7 @@ mod tests {
         let args = [
             s(&"a".repeat(LIMIT / PIECE + 1)),
             pairs(&[("a", &"x".repeat(PIECE))]),
+            Value::bool(false),
             Value::bool(false),
         ];
         let result = call(super::nvs_core_str_replace_all::HELPER, &mut ctx, &args);
@@ -6433,7 +6707,7 @@ mod tests {
         assert_eq!(before("aaaa", "aa", true).as_deref(), Some("aa"));
     }
 
-    /// The `caseInsensitive` option is what makes this member subsume
+    /// The `ignoreCase` option is what makes this member subsume
     /// `str_ireplace` as well, and the match's byte length comes out of the
     /// subject — the whole reason `find_from` returns one.
     #[test]
@@ -6447,6 +6721,7 @@ mod tests {
                         s("hello"),
                         s("hi"),
                         Value::bool(ci),
+                        Value::bool(false),
                         Value::uint(u64::MAX),
                     ],
                 )
@@ -6470,6 +6745,7 @@ mod tests {
                         s("a-b-c-d"),
                         s("-"),
                         s("+"),
+                        Value::bool(false),
                         Value::bool(false),
                         Value::uint(limit),
                     ],
@@ -6892,6 +7168,7 @@ mod tests {
                 s(""),
                 Value::int(i64::MAX),
                 Value::bool(false),
+                Value::bool(false),
             ],
         )
         .expect("no failure");
@@ -6918,6 +7195,7 @@ mod tests {
                     s(subject),
                     s(needle),
                     Value::int(0),
+                    Value::bool(false),
                     Value::bool(case_insensitive),
                 ],
             )
@@ -6931,6 +7209,7 @@ mod tests {
                     s(subject),
                     s(needle),
                     Value::int(i64::MAX),
+                    Value::bool(false),
                     Value::bool(case_insensitive),
                 ],
             )
@@ -6993,6 +7272,7 @@ mod tests {
                         s("e"),
                         s("x"),
                         Value::bool(false),
+                        Value::bool(false),
                         Value::uint(u64::MAX),
                     ],
                 )
@@ -7041,11 +7321,16 @@ mod tests {
         assert!(ask(starts_with, "e\u{301}", ""));
         assert!(ask(ends_with, "e\u{301}", ""));
 
-        let replaced_all = |subject: &str, table: &[(&str, &str)], case_insensitive: bool| {
+        let replaced_all = |subject: &str, table: &[(&str, &str)], by_letter: bool| {
             taken(
                 run(
                     super::nvs_core_str_replace_all::HELPER,
-                    &[s(subject), pairs(table), Value::bool(case_insensitive)],
+                    &[
+                        s(subject),
+                        pairs(table),
+                        Value::bool(false),
+                        Value::bool(by_letter),
+                    ],
                 )
                 .expect("replaceAll never fails under no limit"),
             )
@@ -7177,7 +7462,13 @@ mod tests {
         ] {
             let found = run(
                 super::nvs_core_str_last_index_of::HELPER,
-                &[s(haystack), s(needle), Value::int(before), Value::bool(ci)],
+                &[
+                    s(haystack),
+                    s(needle),
+                    Value::int(before),
+                    Value::bool(false),
+                    Value::bool(ci),
+                ],
             )
             .expect("no failure");
             assert_eq!(found.as_uint(), want, "{needle:?} before {before}");
@@ -7232,7 +7523,13 @@ mod tests {
         for &(left, right, want) in rows {
             let answer = run(
                 super::nvs_core_str_compare::HELPER,
-                &[s(left), s(right), Value::bool(false), Value::bool(true)],
+                &[
+                    s(left),
+                    s(right),
+                    Value::bool(false),
+                    Value::bool(false),
+                    Value::bool(true),
+                ],
             )
             .expect("no failure");
             assert_eq!(answer.as_int(), Some(want), "compare({left:?}, {right:?})");
@@ -7240,38 +7537,143 @@ mod tests {
     }
 
     /// Without `natural`, `compare` orders characters, which for UTF-8 is also
-    /// bytes, and answers only the sign; `caseInsensitive` folds each side
-    /// through the simple lower-case mapping, so `ß` and `SS` still differ.
+    /// bytes, and answers only the sign. `ignoreCaseByLetter` maps each side
+    /// by `lower`, so `ß` and `SS` still differ, and `ignoreCase` by `fold`,
+    /// so they are equal.
     // covers: Core\Str::compare
     #[test]
     fn compare_answers_the_sign_of_a_character_ordering_folded_or_not() {
-        let rows: &[(&str, &str, bool, i64)] = &[
-            ("apple", "banana", false, -1),
-            ("banana", "apple", false, 1),
-            ("same", "same", false, 0),
-            ("", "a", false, -1),
-            ("abc", "ab", false, 1),
-            ("Zebra", "apple", false, -1),
-            ("z", "a", false, 1),
-            ("img12", "img2", false, -1),
-            ("\u{e9}", "z", false, 1),
-            ("Zebra", "apple", true, 1),
-            ("HELLO", "hello", true, 0),
-            ("\u{c9}COLE", "\u{e9}cole", true, 0),
-            ("Stra\u{df}e", "STRASSE", true, 1),
+        use super::Case::{Exact, Fold, Letter};
+        let rows: &[(&str, &str, super::Case, i64)] = &[
+            ("apple", "banana", Exact, -1),
+            ("banana", "apple", Exact, 1),
+            ("same", "same", Exact, 0),
+            ("", "a", Exact, -1),
+            ("abc", "ab", Exact, 1),
+            ("Zebra", "apple", Exact, -1),
+            ("z", "a", Exact, 1),
+            ("img12", "img2", Exact, -1),
+            ("\u{e9}", "z", Exact, 1),
+            ("Zebra", "apple", Letter, 1),
+            ("HELLO", "hello", Letter, 0),
+            ("\u{c9}COLE", "\u{e9}cole", Letter, 0),
+            ("Stra\u{df}e", "STRASSE", Letter, 1),
+            ("Zebra", "apple", Fold, 1),
+            ("\u{c9}COLE", "\u{e9}cole", Fold, 0),
+            ("Stra\u{df}e", "STRASSE", Fold, 0),
+            ("Stra\u{df}e", "STRASSEN", Fold, -1),
+            ("\u{fb01}le", "FILE", Fold, 0),
+            ("\u{fb01}le", "FILE", Letter, 1),
         ];
-        for &(left, right, fold, want) in rows {
+        for &(left, right, case, want) in rows {
             let answer = run(
                 super::nvs_core_str_compare::HELPER,
-                &[s(left), s(right), Value::bool(fold), Value::bool(false)],
+                &[
+                    s(left),
+                    s(right),
+                    Value::bool(case == Fold),
+                    Value::bool(case == Letter),
+                    Value::bool(false),
+                ],
             )
             .expect("no failure");
             assert_eq!(
                 answer.as_int(),
                 Some(want),
-                "compare({left:?}, {right:?}, caseInsensitive: {fold})"
+                "compare({left:?}, {right:?}, {case:?})"
             );
         }
+    }
+
+    /// `ignoreCase` maps both sides as `fold` does and `ignoreCaseByLetter` as
+    /// `lower` does, in every member that takes them. A search answers in the
+    /// original string, a match never ends inside one original character, and
+    /// both options together throw before the text is read.
+    // covers: Core\Str::equals, Core\Str::indexOf, Core\Str::lastIndexOf, Core\Str::replace, Core\Str::replaceAll, Core\Str::compare
+    #[test]
+    fn ignore_case_folds_and_ignore_case_by_letter_lowercases_in_every_member() {
+        use super::Case::{self, Exact, Fold, Letter};
+        let flags = |case: Case| [Value::bool(case == Fold), Value::bool(case == Letter)];
+        let equals = |a: &str, b: &str, case: Case| {
+            let [fold, letter] = flags(case);
+            run(super::nvs_core_str_equals::HELPER, &[s(a), s(b), fold, letter])
+                .expect("equals never fails")
+                .as_bool()
+        };
+        let index_of = |hay: &str, needle: &str, case: Case| {
+            let [fold, letter] = flags(case);
+            let found = run(
+                super::nvs_core_str_index_of::HELPER,
+                &[s(hay), s(needle), Value::int(0), fold, letter],
+            )
+            .expect("indexOf never fails");
+            found.as_uint()
+        };
+        let last_index_of = |hay: &str, needle: &str, case: Case| {
+            let [fold, letter] = flags(case);
+            let found = run(
+                super::nvs_core_str_last_index_of::HELPER,
+                &[s(hay), s(needle), Value::int(i64::MAX), fold, letter],
+            )
+            .expect("lastIndexOf never fails");
+            found.as_uint()
+        };
+        let replace = |hay: &str, needle: &str, with: &str, case: Case| {
+            let [fold, letter] = flags(case);
+            let every = Value::uint(u64::MAX);
+            taken(
+                run(
+                    super::nvs_core_str_replace::HELPER,
+                    &[s(hay), s(needle), s(with), fold, letter, every],
+                )
+                .expect("replace never fails"),
+            )
+        };
+        let replace_all = |hay: &str, table: &[(&str, &str)], case: Case| {
+            let [fold, letter] = flags(case);
+            taken(
+                run(
+                    super::nvs_core_str_replace_all::HELPER,
+                    &[s(hay), pairs(table), fold, letter],
+                )
+                .expect("replaceAll never fails"),
+            )
+        };
+
+        assert_eq!(equals("STRASSE", "stra\u{df}e", Fold), Some(true));
+        assert_eq!(equals("STRASSE", "stra\u{df}e", Letter), Some(false));
+        assert_eq!(equals("STRASSE", "strasse", Exact), Some(false));
+        assert_eq!(equals("\u{fb01}le", "FILE", Fold), Some(true));
+        assert_eq!(equals("\u{fb01}le", "FILE", Letter), Some(false));
+        assert_eq!(equals("same", "same", Exact), Some(true));
+        // A word-final `Σ` lowers to `ς`, and one inside a word to `σ`.
+        assert_eq!(equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c2}", Letter), Some(true));
+        assert_eq!(equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c3}", Letter), Some(false));
+        assert_eq!(equals("\u{39f}\u{3a3}", "\u{3bf}\u{3c3}", Fold), Some(true));
+
+        assert_eq!(index_of("in der Stra\u{df}e", "STRASSE", Fold), Some(7));
+        assert_eq!(index_of("in der Stra\u{df}e", "STRASSE", Letter), None);
+        assert_eq!(index_of("a \u{fb01}le", "FILE", Fold), Some(2));
+        // `"s"` never matches half of `ß`, and the match after it is found.
+        assert_eq!(index_of("\u{df}s", "s", Fold), Some(1));
+        assert_eq!(index_of("\u{df}", "s", Fold), None);
+        assert_eq!(index_of("\u{df}", "ss", Fold), Some(0));
+        assert_eq!(last_index_of("STRASSE stra\u{df}e", "strasse", Fold), Some(8));
+        assert_eq!(last_index_of("STRASSE stra\u{df}e", "strasse", Letter), Some(0));
+        assert_eq!(last_index_of("s\u{df}", "s", Fold), Some(0));
+
+        assert_eq!(replace("Stra\u{df}e!", "strasse", "Weg", Fold), "Weg!");
+        assert_eq!(replace("Stra\u{df}e!", "strasse", "Weg", Letter), "Stra\u{df}e!");
+        assert_eq!(replace("\u{39f}\u{3a3} \u{3bf}\u{3c3}", "\u{3bf}\u{3c2}", "x", Letter), "x \u{3bf}\u{3c3}");
+        assert_eq!(replace_all("\u{fb01}le FILE", &[("file", "doc")], Fold), "doc doc");
+        assert_eq!(replace_all("\u{fb01}le FILE", &[("file", "doc")], Letter), "\u{fb01}le doc");
+
+        let both = run(
+            super::nvs_core_str_equals::HELPER,
+            &[s("a"), s("a"), Value::bool(true), Value::bool(true)],
+        )
+        .expect_err("both options together are refused");
+        assert_eq!(both, nvs_runtime::THROWN);
     }
 
     /// `fold` is Unicode's full case folding: it expands `ß`, ligatures and
@@ -7406,6 +7808,7 @@ mod tests {
                     s(haystack),
                     s(needle),
                     Value::int(from),
+                    Value::bool(false),
                     Value::bool(case_insensitive),
                 ],
             )
@@ -7475,8 +7878,15 @@ mod tests {
             (format!("{haystack}b"), Some((hay - near, near + 1))),
         ] {
             let mut steps = 0usize;
-            let found = super::find_counted(&subject, &needle, true, walk, &mut || steps += 1)
-                .expect("the deadline has not passed");
+            let found = super::find_counted(
+                &subject,
+                0,
+                &needle,
+                super::Case::Letter,
+                walk,
+                &mut || steps += 1,
+            )
+            .expect("the deadline has not passed");
             assert_eq!(found, want);
             assert!(
                 steps <= bound,
@@ -7523,10 +7933,12 @@ mod tests {
         let built = || super::TABLES_BUILT.with(std::cell::Cell::get);
         let before = built();
         let find = |hay: &str, needle: &str, walk: &mut super::Walk<'_>| {
-            super::find_from(hay, needle, true, walk).expect("the deadline has not passed")
+            super::find_from(hay, needle, super::Case::Fold, walk)
+                .expect("the deadline has not passed")
         };
         let rfind = |hay: &str, needle: &str, walk: &mut super::Walk<'_>| {
-            super::rfind_from(hay, needle, true, walk).expect("the deadline has not passed")
+            super::rfind_from(hay, needle, super::Case::Fold, walk)
+                .expect("the deadline has not passed")
         };
         assert_eq!(
             find("Content-Type: text", "content-TYPE", walk),
@@ -7549,8 +7961,15 @@ mod tests {
         let haystack = "a".repeat(1 << 14);
         let needle = format!("{}B", "A".repeat(super::ASCII_NEEDLE - 1));
         let mut steps = 0usize;
-        let found = super::find_counted(&haystack, &needle, true, walk, &mut || steps += 1)
-            .expect("the deadline has not passed");
+        let found = super::find_counted(
+            &haystack,
+            0,
+            &needle,
+            super::Case::Fold,
+            walk,
+            &mut || steps += 1,
+        )
+        .expect("the deadline has not passed");
         assert_eq!(found, None);
         assert!(steps <= 2 * (haystack.len() + 1), "{steps} steps");
     }
@@ -7594,16 +8013,19 @@ mod tests {
             super::nvs_core_str_count_of::HELPER,
             vec![large, needle],
         );
-        for flag in [false, true] {
-            let flagged = Value::bool(flag);
+        for (fold, letter) in [(false, false), (true, false), (false, true)] {
+            let flagged = Value::bool(fold || letter);
+            let (fold, letter) = (Value::bool(fold), Value::bool(letter));
             let every = Value::uint(u64::MAX);
-            let args = vec![large, needle, needle, flagged, every];
+            let args = vec![large, needle, needle, fold, letter, every];
             add("replace", super::nvs_core_str_replace::HELPER, args);
-            let args = vec![large, table, flagged];
+            let args = vec![large, table, fold, letter];
             add("replaceAll", super::nvs_core_str_replace_all::HELPER, args);
-            let args = vec![large, needle, Value::int(0), flagged];
+            let args = vec![large, needle, Value::int(0), fold, letter];
             add("indexOf", super::nvs_core_str_index_of::HELPER, args);
-            let args = vec![large, needle, Value::int(i64::MAX), flagged];
+            let args = vec![large, large, fold, letter];
+            add("equals", super::nvs_core_str_equals::HELPER, args);
+            let args = vec![large, needle, Value::int(i64::MAX), fold, letter];
             add(
                 "lastIndexOf",
                 super::nvs_core_str_last_index_of::HELPER,
@@ -7620,7 +8042,7 @@ mod tests {
                 vec![large, needle, flagged],
             );
             for natural in [false, true] {
-                let args = vec![large, large, flagged, Value::bool(natural)];
+                let args = vec![large, large, fold, letter, Value::bool(natural)];
                 add("compare", super::nvs_core_str_compare::HELPER, args);
             }
         }
