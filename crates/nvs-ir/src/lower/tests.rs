@@ -6997,7 +6997,11 @@ fn an_applied_form_is_an_info_whose_fix_is_the_clearer_form() {
             panic!("one fix: {info:#?}");
         };
         assert!(fix.safe && !fix.alternative, "{fix:#?}");
-        edits.push((fix.span.start as usize, fix.span.end as usize, fix.replacement.clone()));
+        edits.push((
+            fix.span.start as usize,
+            fix.span.end as usize,
+            fix.replacement.clone(),
+        ));
     }
     edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
     let mut fixed = src.to_owned();
@@ -7012,7 +7016,10 @@ fn an_applied_form_is_an_info_whose_fix_is_the_clearer_form() {
     ] {
         assert!(fixed.contains(clearer), "{clearer}\n{fixed}");
     }
-    assert!(lower_whole_file_with_src(&fixed).0.forms.is_empty(), "{fixed}");
+    assert!(
+        lower_whole_file_with_src(&fixed).0.forms.is_empty(),
+        "{fixed}"
+    );
 }
 
 /// The symbol of every `Core` call `src` lowers to, with the table of cheaper

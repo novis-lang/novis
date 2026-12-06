@@ -319,7 +319,9 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "literal-compared",
-        info: Some("`Core\\Str::equals(a, \"x\", { ignoreCaseByLetter: true })`, and `ignoreCase` for `fold`"),
+        info: Some(
+            "`Core\\Str::equals(a, \"x\", { ignoreCaseByLetter: true })`, and `ignoreCase` for `fold`",
+        ),
         written: "`Core\\Str::lower(a) == \"x\"` where `lower(\"x\")` is `\"x\"`, the `fold` form, and `!=`",
         fast: "a comparison of `a` with the literal by the same mapping, with no copy",
         proof: Proof::Static(&[Condition {
@@ -467,7 +469,9 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         id: "comparator-by-desc",
-        info: Some("`by: fn(x) => E(x)` with `order: Core\\Arr::Order::Desc`, where the callback is proven"),
+        info: Some(
+            "`by: fn(x) => E(x)` with `order: Core\\Arr::Order::Desc`, where the callback is proven",
+        ),
         written: "`sort` with `comparator: fn(x, y) => E(y) <=> E(x)` and no `order` option",
         fast: "`by: fn(x) => E(x)` with `order: Core\\Arr::Order::Desc`",
         proof: Proof::Callback,

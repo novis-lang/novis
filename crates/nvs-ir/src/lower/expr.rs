@@ -5992,8 +5992,7 @@ impl<'a> Lowering<'a> {
             self.lower_call_args(&args, &sig, checked_types, ArgOwnership::Borrowed, env, cur);
         // `ignoreCase`, then `ignoreCaseByLetter`, as `equals` declares them.
         for option in [form.folds(), !form.folds()] {
-            let (v, ty) =
-                self.emit_const_arg(&nvs_types::ConstArg::Bool(option), None, env, *cur);
+            let (v, ty) = self.emit_const_arg(&nvs_types::ConstArg::Bool(option), None, env, *cur);
             self.account_for_arg(v, ty, ArgOwnership::Borrowed, false, *cur);
             lowered.values.push(v);
         }

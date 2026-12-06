@@ -478,7 +478,10 @@ impl<'a> Lowering<'a> {
                 written.contains("::parse(").then(|| {
                     (
                         "caught-parse",
-                        format!("{target} = {};", written.replacen("::parse(", "::tryParse(", 1)),
+                        format!(
+                            "{target} = {};",
+                            written.replacen("::parse(", "::tryParse(", 1)
+                        ),
                     )
                 })
             }
