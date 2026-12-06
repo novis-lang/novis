@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-diagnostics/src/code/warnings.rs, tests/conformance/forms/calls/, crates/nvs-ir/src/lower/tests.rs]
   - id: 6
     title: the feature proofs, the help and the website
-    status: open
+    status: done
     context: [docs/agent/testing.md, docs/agent/prose.md, docs/examples/core/Str/, benches/members/core/Str/, website/src/data/changes.json]
   - id: 7
     title: "the goal is verified once, and every failure is fixed"
@@ -260,16 +260,16 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### 6. the feature proofs, the help and the website
 
-- [ ] `docs/examples/core/Str/equals/`: `about.md` and three examples (a status label typed in any case,
+- [x] `docs/examples/core/Str/equals/`: `about.md` and three examples (a status label typed in any case,
   `straße` against `STRASSE`, and `ignoreCaseByLetter` where `ß` and `SS` must stay different), with
   their `.out` files. Comments follow AGENTS.md § *Text an end user reads*.
-- [ ] `benches/members/core/Str/equals.nvs` and its `.scale.nvs`, with `// bench: allocations 0`.
-- [ ] The `about.md` of `compare`, `indexOf`, `lastIndexOf`, `replace`, `replaceAll`, `fold` and `lower`
+- [x] `benches/members/core/Str/equals.nvs` and its `.scale.nvs`, with `// bench: allocations 0`.
+- [x] The `about.md` of `compare`, `indexOf`, `lastIndexOf`, `replace`, `replaceAll`, `fold` and `lower`
   under `docs/examples/core/Str/` are reread. `lower` and `fold` say to compare with `equals`.
-- [ ] `website/src/data/changes.json` entries: new `Core\Str::equals`; changed `Core\Str::compare`,
+- [x] `website/src/data/changes.json` entries: new `Core\Str::equals`; changed `Core\Str::compare`,
   `indexOf`, `lastIndexOf`, `replace` and `replaceAll`; new info diagnostics; new `W1040`.
   `bun nv site --check stale changes review` green.
-- [ ] `bun nv proofs --owed --goal ignore-case` names nothing.
+- [x] `bun nv proofs --owed --goal ignore-case` names nothing.
 
 ### 7. the goal is verified once, and every failure is fixed
 
@@ -280,32 +280,32 @@ contain the word, and `Core\Regex` calls among them stay. Writing subagents take
 
 ### State
 
-Stages 1 to 5 are done. `Core\Str::equals` is `nvs_core_str_equals` in
+Stages 1 to 6 are done. `Core\Str::equals` is `nvs_core_str_equals` in
 `crates/nvs-stdlib/src/str.rs`, and both options `true` is `E1025`
-(`crates/nvs-types/src/case_options.rs`). Every program in the tree writes the new options, and
-`I1001` is raised for every applied form that owes one (`7c6d84076c`, `0fd388f63d`).
+(`crates/nvs-types/src/case_options.rs`). `I1001` is raised for every applied form that owes one,
+and `W1040` by `check_mapped_literal`. The case rows are `lower-compared`, `fold-compared` and
+`literal-compared` in `crates/nvs-ir/src/forms.rs` (`84531630ea`).
 
-Stage 5 is `84531630ea`. Rows `lower-compared`, `fold-compared` and `literal-compared` in
-`crates/nvs-ir/src/forms.rs` are matched by `case_mapped_compared` and lowered by
-`lower_case_compared` (`crates/nvs-ir/src/lower/expr.rs`) as one `nvs_core_str_equals` call
-with the option that names the mapping. `W1040` is raised by `check_mapped_literal` in
-`crates/nvs-types/src/case_options.rs`, which reads `nvs_stdlib::str::case_mapped_text`. The
-rule's table and Declined list carry the figures. `every_form_row_has_its_cases`, the new
-`crates/nvs-types/tests/mapped_literal.rs` and the four new cases (both ways) pass, and clippy is
-green.
+Stage 6 added `docs/examples/core/Str/equals/` (about, three examples), its attack under
+`tests/hostile/core/Str/equals/` and its bench under `benches/members/core/Str/`. Every example
+that wrote `lower(a) == lower(b)`, `fold(a) == fold(b)` or `lower(x) == 'literal'` now writes
+`Core\Str::equals`, so no published program raises `I1001`. `changes.json` has four entries, and
+ten `Str` members whose tests alone moved are `unseen`. The `Str` perf figures were recorded again,
+and the newcomer review ran over all 36 texts. `site --check stale changes review` and
+`proofs --gate --goal ignore-case` are green, and `website/src/data/core.json` is rendered on a
+fresh binary.
 
-The nightly sweep run 47514315830 (sha `9967a08c26`) was named again. Its six reds were fixed on
-HEAD before stage 4: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`,
+The sweep named nightly run 47514315830 (sha `9967a08c26`) a third time. Its six reds were fixed
+on HEAD before stage 4: wasmtime 50.0.4 (`4dd94ddd91`), the LSP tests (`b366c0bc31`,
 `ac287f70b1`) and the PDF hostile bound (`8df7841423`).
 
 ### Next
 
-Stage 6. Run `bun nv render --website` on a fresh binary (`bun nv relink --build`):
-`website/src/data/core.json` and `website/public/llms-full.txt` still print `caseInsensitive` for
-`Core\Str`. `site --check changes` will name the six members, `equals`, `I1001` and `W1040`.
-The `I1001` and `W1040` cards are user text, so reread them there. The `forms` check now runs
-`bun nv suite tests/conformance/ --no-cheaper-forms-too`, because `nv suite` takes only a tree
-directly under `tests/`.
+Stage 7, a close (the full gate runs at a later goal): `cargo build`, `cargo clippy --all-targets
+-- -D warnings`, the goal's own tests by name (`every_form_row_has_its_cases`,
+`crates/nvs-types/tests/mapped_literal.rs`,
+`ignore_case_folds_and_ignore_case_by_letter_lowercases_in_every_member`), then
+`bun nv close --goal ignore-case` and every red it names. Then the goal file is deleted.
 
 Tests that may go red at the gate: none expected. A `.lspt` or `nvs check` snapshot that compares
 `lower(..)` with a capitalised literal would now show `warning[W1040]`.
