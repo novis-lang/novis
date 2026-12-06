@@ -309,24 +309,18 @@ Every stage is done. The full gate is green.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
   are the user's steps, outside any session.
-- The first refused DONE's `floor-debt` ran 5877 atoms with none red, and left 9382 owed because
-  uncommitted work outside this loop moved the tree while it ran.
-- The second refused DONE has the same cause, and none of its reds is this goal's code. Other
-  sessions were working in this tree at the same time, with uncommitted edits to `revocable.rs`
-  (a temporary `zz_temp_ceiling_sweep` test), `nvs-runtime/src/budget.rs`, `ctx/limits.rs`,
-  `nvs-db/src/sqlite.rs`, `session/sqlite.rs` and `nvs-stdlib/src/process.rs`. `zero-growth-serve`
-  and `note-hybrid` were void because those files changed during the run. `proofs` and `close` were
-  red only on the perf figures of ten `Core\Process` features. The reason is the one-line
-  `affords` → `affords_strictly` edit in `process.rs:1090`, which changed that file's impl hash.
-  This session left those files untouched and claims DONE again.
+- All three refused DONEs had one cause: other sessions had uncommitted edits in this tree
+  (`budget.rs`, `ctx/limits.rs`, `process.rs`, `str.rs` and others) while the sweep ran. Those
+  edits voided runs and made `proofs` and `close` red on `Core\Process` perf and `Core\Str` stamps.
+  None of those reds came from this goal's code.
+- Those edits were committed as `353f23f033` and reverted exactly by `7748eea34d`. On the clean tree
+  that left, `bun nv proofs --gate` and `bun nv close` are green, and every perf figure is current.
+  One `close` run crashed in `site apps` with `EBUSY`: another process briefly held
+  `apps/poll/poll.sqlite`. The rerun was green.
 
 ### Next
 
-Nothing for this goal's own work, and the chain has no goal after it. If `proofs` is still red on
-`Core\Process` once the `process.rs` edit is committed, run `bun nv proofs --record-perf --id
-'Core\Process::run'` for each feature it names, then commit the `data/perf/` records. That edit's own
-work owes those records, so they are not recorded while the edit is still uncommitted. No test is
-expected red.
+Nothing for this goal's own work, and the chain has no goal after it. No test is expected red.
 
 ### Backlog
 
