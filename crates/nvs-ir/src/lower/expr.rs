@@ -335,6 +335,10 @@ impl<'a> Lowering<'a> {
                 self.lower_null_identity(*op, lhs, rhs, env, cur)
             }
             ExprKind::Binary { op, lhs, rhs } => {
+                if let Some(lowered) = self.lower_case_compared(*op, lhs, rhs, expr.span, env, cur)
+                {
+                    return lowered;
+                }
                 match self.lower_count_of_filter(*op, lhs, rhs, expr.span, env, cur) {
                     Some(lowered) => lowered,
                     None => self.lower_binary(expr, expected, env, cur),
@@ -5924,6 +5928,99 @@ impl<'a> Lowering<'a> {
             return converted;
         }
         result
+    }
+
+    /// Rows `lower-compared`, `fold-compared` and `literal-compared` of
+    /// `crate::forms`: `lower(a) == lower(b)`, its `fold` form and a mapped
+    /// call against a literal its mapping keeps are one `Core\Str::equals`
+    /// call over `a` and `b`, with the option that names the same mapping, and
+    /// negated for `!=`. `None` where the row does not hold, an operand is
+    /// `secret` or the table is off, and the comparison is lowered as written.
+    ///
+    /// **What it spends:** while compiling, one clone of each operand's tree
+    /// per matched comparison. At run time, nothing: the two mapped copies the
+    /// written form builds are not built.
+    pub(crate) fn lower_case_compared(
+        &mut self,
+        op: BinaryOp,
+        lhs: &Expr,
+        rhs: &Expr,
+        span: Span,
+        env: &mut Env,
+        cur: &mut BlockId,
+    ) -> Option<(ValueId, Ty)> {
+        if !cheaper_forms_on()
+            || !matches!(op, BinaryOp::Eq | BinaryOp::NotEq)
+            || matches!(self.exprs.lookup(span), Some(ExprInfo::SecretEquality))
+        {
+            return None;
+        }
+        let form = crate::forms::case_mapped_compared(lhs, rhs, self.exprs, self.src)?;
+        let Some(ExprInfo::Call(call)) = self.exprs.lookup(form.call.span) else {
+            return None;
+        };
+        let string = *call.param_tys.first()?;
+        let symbol = nvs_types::core_symbol_of(&call.class, "equals")?;
+        let negated = op == BinaryOp::NotEq;
+        self.form_infos.push(crate::forms::Recorded::info(
+            span,
+            form.row,
+            form.text(self.src, negated),
+        ));
+        let sig = ArgSig {
+            param_tys: vec![string, string],
+            inout: vec![false, false],
+            variadic: false,
+            defaults: vec![None, None],
+            arg_slots: vec![
+                nvs_types::expr_table::ArgSlot::Param(0),
+                nvs_types::expr_table::ArgSlot::Param(1),
+            ],
+            helper: true,
+        };
+        let arg = |value: &Expr| nvs_syntax::ast::Arg {
+            name: None,
+            spread: false,
+            inout: false,
+            value: value.clone(),
+            span: value.span,
+        };
+        let args = CallArgs::List(vec![arg(form.a), arg(form.b)]);
+        let checked_types = self.checked_types;
+        let mark = self.temporaries_mark();
+        let mut lowered =
+            self.lower_call_args(&args, &sig, checked_types, ArgOwnership::Borrowed, env, cur);
+        // `ignoreCase`, then `ignoreCaseByLetter`, as `equals` declares them.
+        for option in [form.folds(), !form.folds()] {
+            let (v, ty) =
+                self.emit_const_arg(&nvs_types::ConstArg::Bool(option), None, env, *cur);
+            self.account_for_arg(v, ty, ArgOwnership::Borrowed, false, *cur);
+            lowered.values.push(v);
+        }
+        let (equal, _) = self.emit_fallible(
+            *cur,
+            Ty::Bool,
+            InstKind::CoreCall {
+                symbol,
+                args: lowered.values,
+                subject: Some(0),
+                proven: 0,
+                plain: 0,
+            },
+            env,
+        );
+        self.release_temporaries_since(mark, *cur);
+        if !negated {
+            return Some((equal, Ty::Bool));
+        }
+        Some(self.emit(
+            *cur,
+            Ty::Bool,
+            InstKind::UnOp {
+                op: crate::ir::UnOp::Not,
+                operand: equal,
+            },
+        ))
     }
 
     /// Row `any-of-filter` for a count of a filter compared with `0`

@@ -421,4 +421,15 @@ codes! {
          class has that name. No class above it or below it has it either. So the comparison is \
          never true. Check the spelling of the name.",
     );
+    /// A `Core\Str::lower`, `upper` or `fold` call compared with `==` or `!=`
+    /// against a string literal that the same member changes
+    /// (`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`).
+    /// `nvs_types::case_options` raises it from the written tree. A warning
+    /// with no fix, because the intended literal is not known.
+    pub const W_MAPPED_NEVER_EQUALS_LITERAL: Code = Code::new("W1040").card(
+        "This code compares the result of `Core\\Str::lower`, `Core\\Str::upper` or \
+         `Core\\Str::fold` with a string. The function never returns that string. For example, \
+         `Core\\Str::lower($role) == \"Admin\"` is never true, because the result of `lower` has \
+         no capital letters. Write the string the function returns, such as `\"admin\"`.",
+    );
 }

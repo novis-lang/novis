@@ -1,0 +1,28 @@
+--TEST--
+`Core\Str::lower(a) == "x"` and `Core\Str::fold(a) == "x"` are true when `a` maps to the string — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+final class Roles {
+    public static function isAdmin(string $role): string {
+        return Core\Str::lower($role) == "admin" ? "yes" : "no";
+    }
+
+    public static function isStreet(string $name): string {
+        return "strasse" == Core\Str::fold($name) ? "yes" : "no";
+    }
+
+    public static function isNotStreet(string $name): string {
+        return Core\Str::lower($name) != "straße" ? "yes" : "no";
+    }
+}
+
+// `ADMIN` is `admin` in lower case, so this prints `yes`.
+echo Roles::isAdmin("ADMIN"), " ", Roles::isAdmin("Admins"), "\n";
+// `Straße` folds to `strasse`, so this prints `yes`.
+echo Roles::isStreet("Straße"), " ", Roles::isStreet("STRASSE"), "\n";
+// The lower case of `STRASSE` is `strasse`, not `straße`. This prints `yes`, then `no`.
+echo Roles::isNotStreet("STRASSE"), " ", Roles::isNotStreet("STRAßE"), "\n";
+--EXPECT--
+yes no
+yes yes
+yes no

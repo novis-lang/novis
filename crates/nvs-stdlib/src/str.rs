@@ -3056,6 +3056,25 @@ fn map_char(subject: &str, at: usize, c: char, case: Case) -> Mapped {
     }
 }
 
+/// What `Core\Str::lower`, `Core\Str::upper` or `Core\Str::fold` returns for
+/// `text`, by the same mappings as those members, and `None` for any other
+/// `member`. The compiler reads it for a literal a mapped call is compared
+/// with: `nvs_types` warns where the literal is not its own mapping, and
+/// `nvs_ir` compares without a copy where it is.
+#[must_use]
+pub fn case_mapped_text(member: &str, text: &str) -> Option<String> {
+    use caseless::Caseless as _;
+    Some(match member {
+        "lower" => text
+            .char_indices()
+            .flat_map(|(at, c)| map_char(text, at, c, Case::Letter))
+            .collect(),
+        "upper" => text.chars().flat_map(char::to_uppercase).collect(),
+        "fold" => text.chars().default_case_fold().collect(),
+        _ => return None,
+    })
+}
+
 /// Every character of `text` mapped under `case`, in order, without building a
 /// second string.
 fn mapped_text(text: &str, case: Case) -> impl Iterator<Item = char> + '_ {

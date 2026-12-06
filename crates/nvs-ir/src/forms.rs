@@ -300,6 +300,36 @@ pub const ROWS: &[Row] = &[
         stage: 2,
     },
     Row {
+        id: "lower-compared",
+        info: Some("`Core\\Str::equals(a, b, { ignoreCaseByLetter: true })`"),
+        written: "`Core\\Str::lower(a) == Core\\Str::lower(b)`, and `!=`",
+        fast: "a comparison by `lower`'s mapping, with no copy",
+        proof: Proof::Static(&[]),
+        folder: Folder::Calls,
+        stage: 2,
+    },
+    Row {
+        id: "fold-compared",
+        info: Some("`Core\\Str::equals(a, b, { ignoreCase: true })`"),
+        written: "`Core\\Str::fold(a) == Core\\Str::fold(b)`, and `!=`",
+        fast: "a comparison by `fold`'s mapping, with no copy",
+        proof: Proof::Static(&[]),
+        folder: Folder::Calls,
+        stage: 2,
+    },
+    Row {
+        id: "literal-compared",
+        info: Some("`Core\\Str::equals(a, \"x\", { ignoreCaseByLetter: true })`, and `ignoreCase` for `fold`"),
+        written: "`Core\\Str::lower(a) == \"x\"` where `lower(\"x\")` is `\"x\"`, the `fold` form, and `!=`",
+        fast: "a comparison of `a` with the literal by the same mapping, with no copy",
+        proof: Proof::Static(&[Condition {
+            case: "literal-changed",
+            fails_when: "the mapping changes the literal, so the comparison is never true and warns with `W1040`",
+        }]),
+        folder: Folder::Calls,
+        stage: 2,
+    },
+    Row {
         id: "foreach-keys-or-values",
         info: Some("`foreach (m as $v)`, for a loop over `values(m)` alone"),
         written: "`foreach (Core\\Arr::keys(m) as $k)`, `foreach (Core\\Arr::values(m) as $v)`",
@@ -576,6 +606,105 @@ pub(crate) fn contains_over_keys_or_values<'a>(
         subject,
         needle,
     })
+}
+
+/// Rows `lower-compared`, `fold-compared` and `literal-compared`, matched on
+/// the written tree of a `==` or `!=`: both sides are `Core\Str::lower` calls,
+/// or both `Core\Str::fold` calls, or one is such a call and the other a
+/// string literal that the call's mapping does not change. The fast form is
+/// `Core\Str::equals` over the two strings the program mapped, with the case
+/// option that names the same mapping, so neither mapped copy is built.
+///
+/// `lower` maps each character as `ignoreCaseByLetter` does, and `fold` as
+/// `ignoreCase` does (`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`),
+/// so the two forms give the same result. A literal that its mapping changes
+/// is never equal, and `nvs_types` warns about it, so that comparison stays as
+/// written. `lower` and `fold` take no `secret`, so no operand is one, and the
+/// site still keeps the written form of a comparison the checker made
+/// constant-time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CaseForm<'a> {
+    /// The row's id.
+    pub row: &'static str,
+    /// `lower` or `fold`.
+    pub member: &'static str,
+    /// One of the mapped calls, whose resolved call names the string type.
+    pub call: &'a Expr,
+    /// The string the program mapped on the left.
+    pub a: &'a Expr,
+    /// The string the program mapped on the right, or the literal.
+    pub b: &'a Expr,
+}
+
+impl CaseForm<'_> {
+    /// Whether the fast form folds, which is the `ignoreCase` option. It
+    /// lowercases otherwise, which is the `ignoreCaseByLetter` option.
+    pub(crate) fn folds(&self) -> bool {
+        self.member == "fold"
+    }
+
+    /// The `equals` call an `I1001` info gives as its fix, negated for `!=`.
+    pub(crate) fn text(&self, src: &SourceFile, negated: bool) -> String {
+        format!(
+            r"{}Core\Str::equals({}, {}, {{ {}: true }})",
+            if negated { "!" } else { "" },
+            span_text(src, self.a.span),
+            span_text(src, self.b.span),
+            if self.folds() {
+                "ignoreCase"
+            } else {
+                "ignoreCaseByLetter"
+            },
+        )
+    }
+}
+
+/// See [`CaseForm`].
+pub(crate) fn case_mapped_compared<'a>(
+    lhs: &'a Expr,
+    rhs: &'a Expr,
+    exprs: &ExprTypeTable,
+    src: &SourceFile,
+) -> Option<CaseForm<'a>> {
+    const STR: &str = r"Core\Str";
+    let mapped = |e: &'a Expr| {
+        let e = e.unparenthesized();
+        ["lower", "fold"].into_iter().find_map(|member| {
+            let [arg] = positional(core_call(e, exprs, STR, member)?, 1)? else {
+                return None;
+            };
+            Some((member, e, &arg.value))
+        })
+    };
+    let literal = |member: &'static str, call: &'a Expr, a: &'a Expr, other: &'a Expr| {
+        let ExprKind::Str(span) = other.unparenthesized().kind else {
+            return None;
+        };
+        let text = crate::lower::cook_str_literal(src, span);
+        (nvs_stdlib::str::case_mapped_text(member, &text)? == text).then_some(CaseForm {
+            row: "literal-compared",
+            member,
+            call,
+            a,
+            b: other.unparenthesized(),
+        })
+    };
+    match (mapped(lhs), mapped(rhs)) {
+        (Some((member, call, a)), Some((other, _, b))) if member == other => Some(CaseForm {
+            row: if member == "lower" {
+                "lower-compared"
+            } else {
+                "fold-compared"
+            },
+            member,
+            call,
+            a,
+            b,
+        }),
+        (Some((member, call, a)), None) => literal(member, call, a, rhs),
+        (None, Some((member, call, b))) => literal(member, call, b, lhs),
+        _ => None,
+    }
 }
 
 /// Row `filter-contains`, matched on the written tree: `expr` is

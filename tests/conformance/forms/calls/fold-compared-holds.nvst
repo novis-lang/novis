@@ -1,0 +1,27 @@
+--TEST--
+`Core\Str::fold(a) == Core\Str::fold(b)` is true when both strings are equal after case folding — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+final class Names {
+    public static function same(string $a, string $b): string {
+        return Core\Str::fold($a) == Core\Str::fold($b) ? "yes" : "no";
+    }
+
+    public static function differ(string $a, string $b): string {
+        return Core\Str::fold($a) != Core\Str::fold($b) ? "yes" : "no";
+    }
+}
+
+// Both strings are `content-type` after folding, so this prints `yes`.
+echo Names::same("Content-Type", "content-TYPE"), "\n";
+// Folding turns `ß` into `ss`, so this prints `yes`.
+echo Names::same("straße", "STRASSE"), "\n";
+// `ς` and `σ` both fold to `σ`, so this prints `yes`.
+echo Names::same("ΟΔΟΣ", "οδοσ"), "\n";
+// `!=` gives the opposite result: `no`, then `yes`.
+echo Names::differ("Ärger", "ÄRGER"), " ", Names::differ("a", "ab"), "\n";
+--EXPECT--
+yes
+yes
+yes
+no yes

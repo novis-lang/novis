@@ -9,8 +9,9 @@
 
 use nvs_diagnostics::{Diagnostic, code};
 use nvs_hir::QName;
-use nvs_syntax::ast::{CallArgs, ExprKind};
+use nvs_syntax::ast::{CallArgs, Expr, ExprKind};
 
+use crate::expr_table::ExprInfo;
 use crate::{Env, span_text};
 
 /// The declaring class.
@@ -52,6 +53,53 @@ pub(crate) fn check_call(owner: &QName, args: &CallArgs, env: &mut Env<'_>) {
                 "`ignoreCase` treats `ß` and `SS` as equal, and `ignoreCaseByLetter` does not. \
                  Delete one of them",
             ),
+        );
+    }
+}
+
+/// `W1040` at a `==` or `!=` between a `Core\Str::lower`, `upper` or `fold`
+/// call and a string literal that the same member changes: `lower($x) ==
+/// "Admin"` is never `true`. Each mapping returns its own result unchanged,
+/// so a literal that is not its own mapping is never the call's result. The
+/// warning has no fix, because the intended literal is not known.
+///
+/// **What it spends:** checking time only, one mapping of the literal per
+/// matched comparison.
+pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, env: &mut Env<'_>) {
+    for (call, literal) in [(lhs, rhs), (rhs, lhs)] {
+        let ExprKind::Str(span) = literal.unparenthesized().kind else {
+            continue;
+        };
+        let Some(ExprInfo::Call(resolved)) = env.exprs.lookup(call.unparenthesized().span) else {
+            continue;
+        };
+        if resolved.class.to_string() != OWNER
+            || !matches!(call.unparenthesized().kind, ExprKind::StaticCall { .. })
+        {
+            continue;
+        }
+        let member = resolved.method.clone();
+        let text = crate::string_lit::cook_string_literal(env.src, span);
+        let Some(mapped) = nvs_stdlib::str::case_mapped_text(&member, &text) else {
+            continue;
+        };
+        if mapped == text {
+            continue;
+        }
+        let what = match member.as_str() {
+            "lower" => "lower case",
+            "upper" => "upper case",
+            _ => "folded",
+        };
+        env.diags.report(
+            Diagnostic::warning(
+                code::W_MAPPED_NEVER_EQUALS_LITERAL,
+                format!("`Core\\Str::{member}` never returns this string, so the comparison is never true"),
+            )
+            .with_primary(literal.span, format!("this string is not {what}"))
+            .with_help(format!(
+                "`Core\\Str::{member}` returns `{mapped}` for this string. Compare with the string it returns"
+            )),
         );
     }
 }

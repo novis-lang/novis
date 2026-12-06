@@ -1,0 +1,16 @@
+--TEST--
+`Core\Str::lower(a) == "Admin"` is never true, because `lower` never returns a capital letter — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+final class Roles {
+    public static function isAdmin(string $role): string {
+        return Core\Str::lower($role) == "Admin" ? "yes" : "no";
+    }
+}
+
+// `lower` returns `admin`, which is not `Admin`. Both lines print `no`.
+echo Roles::isAdmin("Admin"), "\n";
+echo Roles::isAdmin("ADMIN"), "\n";
+--EXPECT--
+no
+no

@@ -1,0 +1,33 @@
+--TEST--
+`Core\Str::lower(a) == Core\Str::lower(b)` is true when both strings are equal in lower case — `rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`
+--FILE--
+<?nvs
+final class Names {
+    public static function same(string $a, string $b): string {
+        return Core\Str::lower($a) == Core\Str::lower($b) ? "yes" : "no";
+    }
+
+    public static function differ(string $a, string $b): string {
+        return Core\Str::lower($a) != Core\Str::lower($b) ? "yes" : "no";
+    }
+}
+
+// Both strings are `content-type` in lower case, so this prints `yes`.
+echo Names::same("Content-Type", "content-TYPE"), "\n";
+// The lower case of `SS` is `ss`, and `ß` stays `ß`. This prints `no`.
+echo Names::same("straße", "STRASSE"), "\n";
+// A `Σ` at the end of a word is `ς` in lower case, so this prints `yes`.
+echo Names::same("ΟΔΟΣ", "οδος"), "\n";
+// `σ` is not `ς`, so this prints `no`.
+echo Names::same("ΟΔΟΣ", "οδοσ"), "\n";
+// `!=` gives the opposite result: `no`, then `yes`.
+echo Names::differ("Ärger", "ÄRGER"), " ", Names::differ("a", "ab"), "\n";
+// Two empty strings are equal.
+echo Names::same("", ""), "\n";
+--EXPECT--
+yes
+no
+yes
+no
+no yes
+yes

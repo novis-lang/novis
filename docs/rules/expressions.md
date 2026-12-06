@@ -240,17 +240,21 @@ which emits the fast form directly:
 | `static::m()` and `static::NAME` | the direct call and the constant | no class in the program overrides `m` or declares `NAME` again | none |
 | `$x->m()` on a receiver of static class `C` | the direct call | `m` has exactly one body at or below `C` | none |
 | `$x->m()` where the one body of `m` is `return $this->p;` | the read of `p` | the call is direct, and `p` has no hook | none |
-| `Core\Str::lower(a) == Core\Str::lower(b)`, and `!=` | a comparison by `lower`'s mapping that copies neither string | neither operand is `secret` | `Core\Str::equals(a, b, { ignoreCaseByLetter: true })` |
-| `Core\Str::fold(a) == Core\Str::fold(b)`, and `!=` | a comparison by `fold`'s mapping that copies neither string | neither operand is `secret` | `Core\Str::equals(a, b, { ignoreCase: true })` |
-| `Core\Str::upper(a) == Core\Str::upper(b)`, and `!=` | a comparison by `upper`'s mapping that copies neither string | neither operand is `secret` | none: no option gives `upper`'s answer, since `ı` and `i` are equal in upper case |
-| `Core\Str::lower(a) == "x"`, and the `fold` form | the same comparison against the literal, with no copy | neither operand is `secret`, and the mapping leaves `"x"` as it is | the `equals` form with the literal |
-| `Core\Str::equals(a, b)` with no case option | `a == b` | neither operand is `secret` | `a == b` |
+| `Core\Str::lower(a) == Core\Str::lower(b)`, and `!=` | `Core\Str::equals(a, b, { ignoreCaseByLetter: true })`, which copies neither string | always | the fast form |
+| `Core\Str::fold(a) == Core\Str::fold(b)`, and `!=` | `Core\Str::equals(a, b, { ignoreCase: true })` | always | the fast form |
+| `Core\Str::lower(a) == "x"`, the `fold` form, and `!=` | the `equals` form with the literal | the mapping leaves `"x"` as it is | the fast form |
 
 A case row's comparison maps each side one character at a time, exactly as the written member maps
 it, word-final `Σ` included for `lower`, and stops at the first difference
-([`core-classes/ignore-case-folds-and-by-letter-lowercases`](core-classes.md#core-classes-ignore-case-folds-and-by-letter-lowercases)). A `secret` operand keeps the written
-form, because `==` on a secret is the constant-time comparison
-([`security/secret-comparison-is-constant-time`](security.md#security-secret-comparison-is-constant-time)) and the mapped comparison stops early.
+([`core-classes/ignore-case-folds-and-by-letter-lowercases`](core-classes.md#core-classes-ignore-case-folds-and-by-letter-lowercases)). `lower` and `fold` take no `secret`,
+so no operand of a case row is one. The site still keeps the written form of a comparison the checker
+made constant-time ([`security/secret-comparison-is-constant-time`](security.md#security-secret-comparison-is-constant-time)), because the mapped comparison
+stops early.
+
+Measured on the release `nvs`, one million comparisons of five mixed pairs, start-up taken off: the
+`fold` row 432 ms written against 166 ms, the literal row 165 ms against 61 ms. The `lower` row
+measures 250 ms against 197 ms, 1.27x, under the 2x bar. It is built because the user decided that
+`lower(a) == lower(b)` compiles without copies and names its clearer form.
 
 A caught conversion holds when the `try` body is exactly that one assignment, `X` is a local, a
 parameter, a literal or a property with no hook (so the conversion is the body's only failure), there
@@ -419,6 +423,12 @@ cache, session and file call; with it off, the flag test a query site already ma
   would make the program no clearer, so the info would only be noise to suppress.
 - **A silent row with no info, as every row was before infos.** The program is fast either way, and
   a hint that shows the clearer form costs the author nothing and teaches the member.
+- **`Core\Str::upper(a) == Core\Str::upper(b)` as a comparison with no copy.** Measured on the
+  release `nvs` over the same million comparisons as the case rows: 263 ms written, against 197 ms
+  for the `lower` row's fast form, which does the same walk. That is about 1.3x, under the 2x bar,
+  and the fast form would need a mapping no option names.
+- **`Core\Str::equals(a, b)` with no case option as `a == b`.** Measured: 60 ms against 47 ms for a
+  million comparisons, 1.28x. The member already compares the lengths first and then the bytes.
 
 <sub>See also [`types/a-replaced-value-is-changed-in-place`](types.md#types-a-replaced-value-is-changed-in-place), [`ide/a-quick-fix-is-a-diagnostics-own-suggestion`](ide.md#ide-a-quick-fix-is-a-diagnostics-own-suggestion), [`expressions/misread-grouping-warns`](expressions.md#expressions-misread-grouping-warns), [`observability/a-query-span-names-its-call-site`](observability.md#observability-a-query-span-names-its-call-site).</sub>
 
