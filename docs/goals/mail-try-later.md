@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-stdlib/src/ratelimit.rs, docs/rules/core-classes/ratelimit-gcra.md, docs/rules/core-classes/ratelimit-unreachable-store-throws.md, crates/nvs-stdlib/src/mail/mod.rs]
   - id: 8
     title: "a throttle reply pauses every send of the account, and it restarts slowly"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/pool.rs]
   - id: 9
     title: the examples, the feature proofs and the website
@@ -343,6 +343,25 @@ The user's calls (2026-12-03), not to be reopened:
   `take_slots` throws as `TryLater` with the time left before any connection. The startup log is
   `nvs_stdlib::mail_limits_notes`, written by `serve.rs`'s `mail_limits` as `info` records.
 
+- **Settled in stage 8.** The SMTP code marks a throttle on the send's `Endpoint`
+  (`throttled`, a `RefCell<Option<String>>` holding what the server did), because a `Fault` has no
+  room for it and a thread-local would mix two tasks on one core. `Session::refused` keeps the last
+  refused reply, and `smtp::throttled` reads it at each call site: any 4xx to the greeting, `EHLO`,
+  `AUTH`, `MAIL FROM`, `DATA` and after the final `.`, a `421` to `STARTTLS` or to a `RCPT TO`, and
+  a refused connection. `RSET` marks nothing. `send` sets the pause after `pool::deliver` fails
+  (`mod.rs`, `pause`), in the store or, when the store does not answer, in the process.
+  "Within one pause" means before the pause's end plus its length, so the first sends after a pause
+  can double it. A pause is never shortened. The climb's ceiling is the smallest
+  `messages_per_second` (times 60) or `messages_per_minute`; an hour or day limit is no ceiling.
+  With none, the ceiling is the sends of the minute before the throttle. Every send counts the
+  account's last minute (`Account::sent`, the store's window `q`), even with no limits, and the
+  process table now takes its lock on every send. The `info` record is written by the first send
+  taken after the pause (`Take::Resumed`), the `warning` by the send that met the throttle; the end
+  time is UTC from `jiff`. Under `nvs test`, `TestRecords::pause_mail` keeps the test's pauses, and
+  any 4xx answer pauses. The store's `pause` step is `Replay::OnlyIfUnsent`, since a replay would
+  double twice. The store's restart state ends when its hash expires (61 s after the last send at
+  least).
+
 **Lanes:** one lane. Stages 2, 3 and 5 all write `crates/nvs-hir/src/errors.rs`, stages 3 and 4 both
 write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 `crates/nvs-stdlib/src/mail/mod.rs`.
@@ -471,15 +490,15 @@ write `crates/nvs-stdlib/src/queue.rs`, and stages 2, 5, 6, 7 and 8 all write
 
 ### 8. a throttle reply pauses every send of the account, and it restarts slowly
 
-- [ ] Stage 2's classifier marks the replies that pause the account. The send path sets the pause in
+- [x] Stage 2's classifier marks the replies that pause the account. The send path sets the pause in
   `account.rs`, in the process or in the store, and doubles it on a second throttle within one pause.
-- [ ] A send to a paused account throws `TryLater` with the time left and opens no connection.
-- [ ] The slow restart: the rate after a pause, the quarter added each quiet minute, and the configured
+- [x] A send to a paused account throws `TryLater` with the time left and opens no connection.
+- [x] The slow restart: the rate after a pause, the quarter added each quiet minute, and the configured
   limits as its ceiling.
-- [ ] The two log records, written with the log's own writer so they reach `[log] target` and the
+- [x] The two log records, written with the log's own writer so they reach `[log] target` and the
   debug viewer.
-- [ ] Under `nvs test`, `Core\Test::answerMail('421 …')` pauses the account for that test only.
-- [ ] The Rust tests the check `mail-pause` names, in a `mod mail_pause`.
+- [x] Under `nvs test`, `Core\Test::answerMail('421 …')` pauses the account for that test only.
+- [x] The Rust tests the check `mail-pause` names, in a `mod mail_pause`.
 
 ### 9. the examples, the feature proofs and the website
 
@@ -523,70 +542,40 @@ stages 2 to 8 have landed. The session writes the website pages and `changes.jso
 
 ### State
 
-Stages 1 to 7 are done. Stage 7 (`8e8ea4f832`): `crates/nvs-stdlib/src/mail/shared.rs` holds the
-store `SCRIPT` (steps `take`, `connect`, `release`, `pause`), `key`, `take`, `connect`, `release`,
-`pause`, `lease_id`, and the per-core release queue (`released`, `drain`). In `mail/mod.rs`,
-`shared_key` opens the store through `cache::open_for_runtime` (no grant asked), `Slots::take` and
-`Slots::connect` choose the process table or the store, and `unreachable_store` is the one-minute
-`TryLater`. `account::Take::Paused` exists and `take_slots` throws it; only the store sets a pause
-so far. `account::Connection` is now a `Place::Process` or a `Place::Shared` lease.
-`nvs_config::mail::Limits` gained `connections_written`. `serve.rs`'s `mail_limits` writes
-`nvs_stdlib::mail_limits_notes` as `info` records at start. `default.toml` and the rule fragment
-`mail-account-limits.md` say where the count is kept; `bun nv directives --check-template` and
-`bun nv rules --check` are green. Build and clippy are green.
+Stages 1 to 8 are done. Stage 8: `account.rs` has `Pause`, `Accounts::pause`, `next_pause`,
+`ceiling`, `LONGEST_PAUSE`, and `Take::Slowed` and `Take::Resumed`. `shared.rs`'s `SCRIPT` gained
+the rate and the doubling (fields `p`, `pl`, `pr`, `pt`, `pb`, `pe` and the window `q`), and
+`take` sends the ceiling as `ARGV[2]`. `smtp.rs` marks throttles on `Endpoint::throttled` through
+`throttled`. `mod.rs` has `pause`, `paused`, `log_pause` and `wall_clock`, and the test-mode pause
+through `TestRecords::mail_paused` and `pause_mail` (`crates/nvs-runtime/src/test_records.rs`).
+The nine `mail_pause` cases are in `crates/nvs-stdlib/src/mail/tests/mail_pause.rs` and pass. The
+rule fragment `mail-account-limits.md` says the doubling window, the ceiling and the test pause.
+Build and clippy are green, and `bun nv rules --check` is green.
 
-**The four store cases of `mail_limits_shared` assert nothing on this machine**: no Redis on port
-16379 (Docker Desktop is stopped, and WSL has none). They skip with a stderr line, as
-`cache::redis`'s lease cases do, and pass. Only `an_unreachable_store_throws_try_later_for_one_minute`
-and `the_key_holds_a_hash_of_the_account` asserted here. CI's test jobs run a Redis, so the first CI
-run after this commit is the first real run of the Lua script. If it is red, the script is the
-suspect, not the cases.
+**The store script is still unrun here**: no Redis (Docker Desktop is stopped). Its four
+`mail_limits_shared` cases skip, and `a_pause_reaches_every_process` now expects the second pause to
+double (590 s to 600 s left). The first CI run is the first real run of the Lua script; if a store
+case is red, the script is the suspect.
 
-The sweep's nightly 47514315830 reds were checked again: the backlog's fixes are all ancestors of
-HEAD, so nothing was done for them.
+The sweep's nightly 47514315830 reds were not worked: as the backlog says, their fixes are
+ancestors of HEAD, and a newer nightly replaces that run.
 
 ### Next
 
-Stage 8: the pause and the slow restart. Before anything, run `mail_limits_shared` against a real
-store if one can be started (`docker compose -f tests/db/compose.yaml up -d --wait redis`), and
-fix the script if a case fails.
+Stage 9: the examples, the feature proofs and the website, as the stage's `**Split:**` says. It
+also owes stage 3's uncaught-message line for `Core\Queue\TryLater` and `GiveUp` thrown outside a
+job. The new user-facing texts to reread there: the `warning` and `info` records in `mod.rs`
+(`pause`, `take_slots`) and the `Slowed` message "starts again after a pause, and sends at most N
+message(s) a minute for now".
 
-The process half of the pause goes in `account.rs`'s `Account` beside `windows` and `open`, and
-`Accounts::take` returns `Take::Paused { at }` from it before any window, as the store's `take`
-step already does (`shared.rs`, `if now < paused`). The store half is `shared::pause`, which
-keeps the longer of two pauses; stage 8 adds the doubling (a second throttle within one pause
-doubles it, up to one hour), most simply by a `pause` argument that says "double", in the same
-script. The rate after a pause is stored with the pause: in the hash as one more field, and in
-`Account` as one more value. Remove `shared::pause`'s `expect(dead_code)` once a caller exists.
-An answered reply is a reply after the final `.`, so a 4xx answer must pause the account like a
-real one (the stage's last-but-one item). The answer branch runs after `configured` is resolved,
-so stage 8 can set the pause there. The classifier for which replies pause is stage 2's
-`send_error::kind_of_code` plus the command the reply answered, in `smtp.rs`.
-
-Still owed from stage 3: the rule's "the uncaught message says they change the retry only in a
-queued job" is not built. It is a user call, so build it where an uncaught throw is reported
-outside a job (stage 9 at the latest).
-
-Tests expected to go red at the gate: the lowering test that lists every synthesized constructor
-(`crates/nvs-ir/src/lower/tests.rs:4767`), the stdlib symbol-count test in
-`crates/nvs-stdlib/src/lib.rs`, `throwing.rs`'s slot agreement test and `errors.rs`'s
-constructor-roster test, all updated in stage 3. Any mail test that matched an `IOError` class or
-the old wording "the endpoint refused {what} — {line}". From stage 4: any roster test that counts
-`Core` classes or method rows (two classes and ten methods added), the reference-card and
-proofs checks for `JobStatus` and `AttemptError` (stage 9 pays them), `bun nv site --check changes`
-for `Core\Queue::status`'s card, and `crates/nvs-stdlib/tests/queue.rs`'s PostgreSQL, MySQL and
-SQL Server runs of the six-column `status` statements, which no local run reached (SQLite did).
-From stage 5: any roster test that counts `Core\Test` methods (one added), the reference-card and
-proofs checks for `Core\Test::answerMail` (stage 9 pays them), and `bun nv site --check changes`
-for the `Core\Test\SentMail` readers credited by `records.rs`'s tests (the playbook's card-edit
-bullet: record them with `bun nv site --changes --unseen`).
-From stage 6: any test that counts the `nvs.toml` keys or the `defaults.rs` rows (nine keys and one
-row added), the reference-card and proofs checks for `[mail.<name>.limits]` (stage 9 pays them),
-and `bun nv site --check changes` for the config keys.
-From stage 7: any test that matched the old connection-cap message ("in this server process, and
-none closed in time. Nothing was sent.") or the limit message ending "Nothing was sent." twice;
-both now say it once, from `SendError::fault`. Any boot-log test of `nvs serve` that counts its
-start records, for a config with a `[mail.<name>.limits]` table (one `info` record each).
+Tests expected to go red at the gate: those listed by earlier stages (the lowering constructor
+list `crates/nvs-ir/src/lower/tests.rs:4767`, the stdlib symbol count, `throwing.rs`'s slot
+agreement, `errors.rs`'s constructor roster, `Core` class and method roster counts, the
+reference-card and proofs checks for `JobStatus`, `AttemptError`, `Core\Test::answerMail` and
+`[mail.<name>.limits]`, `bun nv site --check changes`, the queue's PostgreSQL, MySQL and SQL Server
+`status` runs, and tests that count `nvs.toml` keys, `defaults.rs` rows or `nvs serve` start
+records). From stage 8: any `mail_limits` case that assumed `Accounts::take` returns at once with
+no limits (it now counts every send), and the `mail_limits_shared` store cases on CI.
 
 ### Backlog
 
