@@ -311,8 +311,11 @@ subagent once the wire module's framing exists. It shares no file with the front
   - [x] `front::AT_REST`, logged once per replacement when the front is at rest (`Front::rest`)
   - [x] the child reader thread has one name in every generation, and frees its buffer before its end
   - [x] the test, green in about 3 s
-- [ ] `tools/nv/cmd/lsp-start.ts:1` reads the memory of the front and of its child, and prints both.
+- [x] `tools/nv/cmd/lsp-start.ts:1` reads the memory of the front and of its child, and prints both.
   The child's process id comes from the front's replacement log line.
+  - [x] the replacement line names `Its process id is <pid>.`
+  - [x] before any replacement, the front's one child (`childOf`), since generation 1 has no line
+  - [x] `--copies 16` on the release binary: front 11.5 MB private, analysis 873.2 MB
 - [ ] Measure the scan of the largest answer (§ *What it costs*) with `bun nv lsp-start --copies 16` on
   the release binary, and write the figure into the new rule's cost paragraph.
 
@@ -345,40 +348,42 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### State
 
+Stage 4's first three items are done (`c031c9608f`, `047895d419`); its scan measurement is left.
+
+- `front::AT_REST` (`crates/nvs-lsp/src/front.rs`, `Front::rest`): with `count.work`, the front logs
+  its live heap once per replacement, when the new child rested, no message waits and `in_flight`,
+  `asked` and `own` are empty. The child reader thread is named `nvs-lsp-front-child` in every
+  generation (a numbered name changed the heap by a byte at generation 10), and drops its buffer
+  before `ChildEnded`. `the_front_grows_nothing_over_ten_replacements` is green, in about 3 s.
+- `the_replacement_checks_no_file_the_store_has` replaces the planned `..._parses_...`: a record
+  skips the check, not the parse, so a replacement parses the open document once, like a warm start
+  with it open. The check `lsp-replace-cost`, the summary and the rule say "checks".
+- `bun nv lsp-start` prints `front ...; analysis ...` for memory and CPU. The replacement line ends
+  `It is generation <n>. Its process id is <pid>.`
+- `docs/goals/README.md` holds a `looper render` of the new summary that the guard would not let this
+  session stage (it named another session's claim). Stage it with the next goal-file commit.
+
 Stages 1, 2 and 3 are done. `nvs lsp` is the front (`crates/nvs-lsp/src/front.rs`, with
 `front/wire.rs`, `front/mirror.rs` and, for the child's side, `front/child.rs`), and
 `nvs lsp --analysis --generation <n>` is the child (`crates/nvs-cli/src/lsp.rs`). The nine
-`lsp_front` tests and the eight `lsp_replace` tests pass, the latter in about 6 s.
-
-What stage 3 built beyond the standing decisions, each now in the rule fragment
-`docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md` or the module docs:
-
-- **`--generation` is an `Option`:** `Some` means a front started the process, which then sends the
-  `nvs/child/*` notifications (`server.rs`, `run_with`). `--analysis` by hand sends none.
-- **A third notification, `nvs/child/rested {live}`,** at each rest not over the ceiling, so every
-  replacement's log line, a crash's too, names the last live heap. None is forwarded.
-- **A child rests only after work:** the handshake consumes `initialized`, so the first rest follows
-  the first `didOpen` or the replay. The ceiling tests open a document first.
-- **Editor work** excludes `initialize`, `initialized`, `nvs/idle` and answers (`front.rs`, `NOT_WORK`).
-- **`State::Stopped`** follows three crashes. An edit is queued and starts `Reason::Edit`'s child.
-- Every replacement's line ends `It is generation <n>.`, which the tests wait on.
+`lsp_front` tests and the ten `lsp_replace` tests pass. What stage 3 built beyond the standing
+decisions is in the rule fragment and the module docs.
 
 ### Next
 
-Stage 4, in `crates/nvs-cli/tests/lsp_replace.rs` and `crates/nvs-lsp/src/front.rs`:
+Stage 4's last item, then stage 5.
 
-- `the_replacement_parses_no_file_the_store_has`: open a document with `count.work` on, replace with
-  `nvs/test/replace`, and compare the new child's `index work: parsed=` line (`counting.rs`) with a
-  warm start's on the same tree (`crates/nvs-lsp/src/records.rs:1`).
-- The front's own live-heap line: when the saved `initialize` has `count.work`, the front logs
-  `budget::process_live_bytes()` under a prefix of its own after each replacement, once its queue is
-  empty (`Front::start_next`). Then `the_front_grows_nothing_over_ten_replacements`.
-- `tools/nv/cmd/lsp-start.ts:1` reads the front's and the child's memory. The child's process id is
-  not in the log line yet: add it to `Front::start_next`'s line (`Child::id`).
-- The scan measurement goes in the rule's § *What it costs*.
+- The scan of the largest answer: `Header::of` (`crates/nvs-lsp/src/front/wire.rs:160`) on the
+  semantic-tokens answer of the largest file of `.agent-tmp/lsp-start/tree/`. The crate has no bench
+  harness, and a debug test's timing means nothing. One way: `bun nv lsp-start --copies 16 --open
+  <largest file>` sends `textDocument/semanticTokens/full`, prints the answer's bytes, and times it
+  through the front and through `nvs lsp --analysis` (`--exe`-style switch). The scan is one borrowed
+  pass with no allocation, so the figure is bytes and a time per MB. Write it into the rule's
+  § *What it costs* (`docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md`, *Latency*).
+- Then set stage 4 `done` and take stage 5.
 
-No test is expected to go red. The front ran under every existing `nvs lsp` test before this stage, and
-`--analysis` alone still sends nothing new.
+No test is expected to go red. `rest-lsp` and every `lsp-start` sample now read the analysis process's
+private bytes by its id, as they read the single server's before the front.
 
 ### Backlog
 
