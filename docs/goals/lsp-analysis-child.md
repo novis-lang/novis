@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-lsp/src/counting.rs, crates/nvs-lsp/src/records.rs, tools/nv/cmd/lsp-start.ts, crates/nvs-lsp/tests/lsp_zero_growth.rs]
   - id: 5
     title: "the help, the feature proofs and the website"
-    status: open
+    status: done
     context: [docs/agent/prose.md, docs/examples/tools/editor/nvs-lsp/about.md, docs/examples/tools/editor/nvs-lsp/details.md, website/src/content/docs/tools/editor/index.mdx, website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
@@ -240,6 +240,21 @@ The front's live heap is read the way the child's is: through `counting.rs`'s `w
 when `initializationOptions.count.work` is on (`crates/nvs-lsp/src/counting.rs:166`). The front writes
 its own line with a different prefix.
 
+**The crash attack and the bench** (stage 5's call):
+
+- **The crash attack is `lsp_replace`'s crash tests, not a file under `tests/hostile/`.** A hostile
+  case is a program `nvs run` runs, and none reaches the front. A `.cmd` case could run `nvs lsp` with
+  an `.in` feed, but git writes the feed with LF line ends (`.gitattributes`), and LSP framing needs
+  CRLF. That run would also write records to the user's data folder. No document crashes the release
+  analysis, because one that did would be a checker bug, and the crash hook is debug-only. So
+  `a_crashed_child_is_replaced_and_its_requests_get_content_modified` and
+  `three_crashes_in_three_minutes_wait_for_the_next_edit` are the attack, as `overshootScan`'s doc
+  allows where no `.nvs` program reaches the code. The two hostile cases still attack the checker.
+- **No bench file.** A `tool` feature owes no bench (`tools/nv/proofs/collect.ts`, `tool:` row), and a
+  `benches/members` program cannot reach the front. The front's cost is linear in a message's bytes:
+  one scan of its top-level keys. The rule's *Latency* paragraph records 0.08 ms on 26 KB, about
+  3 ms per MB, which is that growth.
+
 **Lanes:** one lane. Stages 2, 3 and 4 all write `crates/nvs-lsp/src/front.rs` and the two test files.
 Stage 5 is prose and can run as a side goal once stage 3 has landed.
 
@@ -327,21 +342,23 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 **Split:** the attack and the bench can go to one writing subagent once the help text has landed.
 
-- [ ] `crates/nvs-cli/src/lsp.rs:9`'s help: one short paragraph that the server runs its checks in a
+- [x] `crates/nvs-cli/src/lsp.rs:9`'s help: one short paragraph that the server runs its checks in a
   second process, which it starts again after a crash and after 10 minutes without work. Held to
   AGENTS.md § *Text an end user reads*.
-- [ ] `docs/examples/tools/editor/nvs-lsp/about.md:1`: two or three sentences on the same. What a user
+- [x] `docs/examples/tools/editor/nvs-lsp/about.md:1`: two or three sentences on the same. What a user
   sees: a crash does not stop the server, and memory is returned after 10 minutes without work.
   `details.md` gets the triggers and the three-crash wait.
-- [ ] An attack for `nvs lsp`: a document that crashes the analysis each time it is checked. The server
+- [x] An attack for `nvs lsp`: a document that crashes the analysis each time it is checked. The server
   stays up, answers with an error, and checks again after the next edit. Its shape and path come from
-  `bun nv proofs --id` for the feature.
-- [ ] A bench: one message's time through the front, with its growth by message size.
-- [ ] `website/src/content/docs/tools/editor/index.mdx:372`: where the page tells the user to restart
+  `bun nv proofs --id` for the feature. *Met by the Rust tests, as § Standing decisions'
+  "The crash attack and the bench" says.*
+- [x] A bench: one message's time through the front, with its growth by message size. *Declined as a
+  `benches/members` file, as the same decision says.*
+- [x] `website/src/content/docs/tools/editor/index.mdx:372`: where the page tells the user to restart
   the server, say that a crash restarts the checks on its own. Reread and stamp the page with
   `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json`: a changed entry for `nvs lsp`.
-- [ ] `bun nv proofs --owed --goal lsp-analysis-child` names nothing.
+- [x] `website/src/data/changes.json`: a changed entry for `nvs lsp`.
+- [x] `bun nv proofs --owed --goal lsp-analysis-child` names nothing.
 
 ### 6. the goal is verified once, and every failure is fixed
 
@@ -352,42 +369,34 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### State
 
-Stage 4 is done. Its last item measured the front's latency: `bun nv lsp-start --copies 16 --open
-.agent-tmp/lsp-start/tree/src/C16/App.nvs --tokens 1000`, with and without `--analysis`. The
-semantic-tokens answer is 25,966 bytes, and its median is 0.916 ms through the front and 0.836 ms
-without it, so the front adds 0.08 ms (about 3 ms per MB). The rule's *Latency* paragraph has it.
+Stage 5 is done. The help (`crates/nvs-cli/src/lsp.rs:9`), `about.md` and `details.md`
+(`docs/examples/tools/editor/nvs-lsp/`), the editor page (`website/src/content/docs/tools/editor/index.mdx`,
+under *Settings you may change*) and the first `changes.json` entry say the server starts a second
+`nvs` process that does the checking, and replaces it after a crash and after 10 minutes without work.
+`details.md` has the three triggers and the three-crash wait. A `reader` did the newcomer review, every
+finding is fixed, and the texts are stamped. `site --check stale`, `changes` and `review` are green,
+and `proofs --gate --goal lsp-analysis-child` and `proofs --owed` name nothing.
 
-The sweep's reds are nightly run 47642876237's, on `d5a5f4ef98`: each is in § *Backlog* or fixed.
+The attack and the bench are a standing decision, "The crash attack and the bench": the crash attack is
+`lsp_replace`'s two crash tests, and no bench file is owed or possible.
 
-- `front::AT_REST` (`crates/nvs-lsp/src/front.rs`, `Front::rest`): with `count.work`, the front logs
-  its live heap once per replacement, when the new child rested, no message waits and `in_flight`,
-  `asked` and `own` are empty. The child reader thread is named `nvs-lsp-front-child` in every
-  generation (a numbered name changed the heap by a byte at generation 10), and drops its buffer
-  before `ChildEnded`. `the_front_grows_nothing_over_ten_replacements` is green, in about 3 s.
-- `the_replacement_checks_no_file_the_store_has` replaces the planned `..._parses_...`: a record
-  skips the check, not the parse, so a replacement parses the open document once, like a warm start
-  with it open. The check `lsp-replace-cost`, the summary and the rule say "checks".
-- `bun nv lsp-start` prints `front ...; analysis ...` for memory and CPU. The replacement line ends
-  `It is generation <n>. Its process id is <pid>.`
+The sweep's reds are nightly run 47642876237's, on `d5a5f4ef98`, from before this goal: each is in
+§ *Backlog* or fixed.
 
-Stages 1, 2 and 3 are done. `nvs lsp` is the front (`crates/nvs-lsp/src/front.rs`, with
-`front/wire.rs`, `front/mirror.rs` and, for the child's side, `front/child.rs`), and
-`nvs lsp --analysis --generation <n>` is the child (`crates/nvs-cli/src/lsp.rs`). The nine
-`lsp_front` tests and the ten `lsp_replace` tests pass. What stage 3 built beyond the standing
-decisions is in the rule fragment and the module docs.
+Stages 1 to 4 are done. `nvs lsp` is the front (`crates/nvs-lsp/src/front.rs`, with `front/wire.rs`,
+`front/mirror.rs` and, for the child's side, `front/child.rs`), and `nvs lsp --analysis --generation <n>`
+is the child (`crates/nvs-cli/src/lsp.rs`).
 
 ### Next
 
-Stage 5, in its order. The help text first (`crates/nvs-cli/src/lsp.rs:9`), then `about.md` and
-`details.md` (`docs/examples/tools/editor/nvs-lsp/`), then the attack and the bench, which its
-**Split:** line lets one writing subagent take. Run `bun nv proofs --id '<feature>'` for `nvs lsp`
-first, for the attack's and the bench's paths and shapes. For the bench, `lsp-start --tokens` shows a
-real figure (0.08 ms on 26 KB). The bench's growth is by message size, so it sends messages of
-several sizes through the front. Then the website page (`website/src/content/docs/tools/editor/index.mdx:372`)
-and its stamp, then `changes.json`, then `bun nv proofs --owed --goal lsp-analysis-child`.
+Stage 6, a close and not a full gate: `cargo build`, `cargo clippy --all-targets -- -D warnings`, then
+this goal's tests by name: `cargo test --test lsp_front` and `cargo test --test lsp_replace`. Then
+`bun nv close --goal lsp-analysis-child`, and fix each red it names. Before the goal file is deleted,
+move the standing decisions that only this file holds to
+`docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md` (the crash attack and the bench
+call among them) or to `crates/nvs-lsp/src/front.rs`'s module doc.
 
-No test is expected to go red. `rest-lsp` and every `lsp-start` sample now read the analysis process's
-private bytes by its id, as they read the single server's before the front.
+No test is expected to go red.
 
 ### Backlog
 
