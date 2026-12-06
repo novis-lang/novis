@@ -4081,14 +4081,13 @@ mod tests {
             "the refusal is recorded on the request"
         );
         // The FATAL's message is made after the refusal, so the peak may pass
-        // the limit by that message and the one crossing the budget serves,
-        // and nothing more.
+        // the limit by that message and nothing more.
         let message = match &fault {
             nvs_runtime::Fault::Fatal(message) => message.len(),
             _ => 0,
         };
         assert!(
-            ctx.memory_peak() <= limit + nvs_runtime::budget::CROSSING + message,
+            ctx.memory_peak() <= limit + message,
             "the parse held no more than the limit and its report: peak {} against {limit}",
             ctx.memory_peak()
         );

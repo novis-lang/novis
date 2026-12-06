@@ -1248,10 +1248,9 @@ mod tests {
         let fault = failed.expect_err("the read is past the limit");
         assert!(format!("{fault:?}").contains("memory limit"), "{fault:?}");
         // The read holds at most the limit and one piece past it, and growing
-        // its buffer briefly holds the old and the new copy together. The
-        // growth that crosses the limit may be served as one crossing.
+        // its buffer briefly holds the old and the new copy together.
         assert!(
-            peak < 3 * limit + nvs_runtime::budget::CROSSING,
+            peak < 3 * limit,
             "the read stopped at the limit: peak {peak}"
         );
         drop(source);

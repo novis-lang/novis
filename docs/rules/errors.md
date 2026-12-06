@@ -336,19 +336,6 @@ ceiling is asked twice: once behind every growing allocation, where crossing it 
 in the word compiled code polls, and once in front of a value allocation, where the size is known and
 the caller is ours.
 
-**A small crossing from under the ceiling is served, and the next poll decides it.** An ask from a
-balance at or under the ceiling that lands at most `budget::CROSSING`, 64 KiB, past it is the
-crossing the global allocator would have published. So `budget::affords` serves it as that path
-does: it raises the memory bit and the collect bit, and the next poll reclaims the request's cyclic
-garbage before the counters decide whether the request stops. A refusal is final and the collector
-never runs for it, so refusing that ask would make whether a program whose live data fits is stopped
-depend on which allocator crossed first. Once the balance is past the ceiling, or after a refusal,
-every ask that does not fit is refused, and so is any ask that would land further past. What it
-spends: at most 64 KiB past `[limits] memory` per request until its next poll, inside the overshoot
-bound's 8 MiB slack. `budget::affords_strictly` serves no crossing. It is for bytes another thread
-already stopped at the headroom it was handed, where a served crossing would record nothing: a pool
-thread's SQLite read, a process's output readers and the SQLite session store's load.
-
 **The refusal is not in the global allocator.** A null there reaches a `Vec`'s or `Box`'s own path
 and `handle_alloc_error`, which aborts the process and every request on it — worse than the breach.
 It sits one level up, in the allocators that make a Novis `string`, `array` or object.
@@ -428,7 +415,7 @@ unbounded — and they stay bounded by the published flag.
 
 The check is one load from the counter struct the allocation has already looked up, and one compare,
 per growing allocation, in front of a heap round
-trip that costs far more; the crossing's second compare runs only for an ask that does not fit; a request whose `memory` is `false` arms zero and stops at the first compare.
+trip that costs far more; a request whose `memory` is `false` arms zero and stops at the first compare.
 
 **Declined:**
 - **A status return on the primitives that carry no `ctx`.** It would put a new argument and a new

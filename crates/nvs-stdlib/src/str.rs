@@ -6002,10 +6002,8 @@ mod tests {
     #[test]
     fn lines_refuses_a_list_past_the_memory_limit_before_building_it() {
         const LIMIT: usize = 64 << 10;
-        // One line more than `LIMIT` and the one crossing the budget serves
-        // hold in entries.
-        const LINES: usize =
-            (LIMIT + nvs_runtime::budget::CROSSING) / std::mem::size_of::<Value>() + 1;
+        // One line more than `LIMIT` holds in entries.
+        const LINES: usize = LIMIT / std::mem::size_of::<Value>() + 1;
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
         let subject = s(&"\n".repeat(LINES));
@@ -6275,12 +6273,9 @@ mod tests {
         const PIECE: usize = 1024;
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
-        // The one growth that crosses `LIMIT` may be served, so the peak may
-        // pass the limit by that crossing and no more.
-        const PAST: usize = LIMIT + nvs_runtime::budget::CROSSING;
-        // One replacement more than `PAST` holds.
+        // One replacement more than `LIMIT` holds.
         let args = [
-            s(&"a".repeat(PAST / PIECE + 1)),
+            s(&"a".repeat(LIMIT / PIECE + 1)),
             pairs(&[("a", &"x".repeat(PIECE))]),
             Value::bool(false),
             Value::bool(false),
@@ -6291,12 +6286,12 @@ mod tests {
             "a result larger than the limit fit under it"
         );
         assert!(
-            ctx.memory_peak() < PAST,
+            ctx.memory_peak() < LIMIT,
             "the result was built past the limit before the refusal: {} bytes",
             ctx.memory_peak()
         );
         if let Ok(prefix) = result {
-            assert!(taken(prefix).len() < PAST);
+            assert!(taken(prefix).len() < LIMIT);
         }
         drop(ctx);
         for arg in args {
@@ -6455,9 +6450,8 @@ mod tests {
     #[test]
     fn split_refuses_a_list_past_the_memory_limit_before_building_it() {
         let limit: usize = 16 << 10;
-        // One separator more than `limit` and the one crossing the budget
-        // serves hold in entries.
-        let separators = (limit + nvs_runtime::budget::CROSSING) / std::mem::size_of::<Value>() + 1;
+        // One separator more than `limit` holds in entries.
+        let separators = limit / std::mem::size_of::<Value>() + 1;
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(limit);
         let args = [s(&",".repeat(separators)), s(","), Value::int(i64::MAX)];
@@ -7152,12 +7146,9 @@ mod tests {
         const PIECE: usize = 1024;
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(LIMIT);
-        // The one growth that crosses `LIMIT` may be served, so the peak may
-        // pass the limit by that crossing and no more.
-        const PAST: usize = LIMIT + nvs_runtime::budget::CROSSING;
-        // One line break more than `PAST` holds.
+        // One line break more than `LIMIT` holds.
         let args = [
-            s(&"a ".repeat(PAST / PIECE + 1)),
+            s(&"a ".repeat(LIMIT / PIECE + 1)),
             Value::uint(1),
             s(&"-".repeat(PIECE)),
             Value::bool(false),
@@ -7168,12 +7159,12 @@ mod tests {
             "a result larger than the limit fit under it"
         );
         assert!(
-            ctx.memory_peak() < PAST,
+            ctx.memory_peak() < LIMIT,
             "the result was built past the limit before the refusal: {} bytes",
             ctx.memory_peak()
         );
         if let Ok(prefix) = result {
-            assert!(taken(prefix).len() < PAST);
+            assert!(taken(prefix).len() < LIMIT);
         }
         drop(ctx);
         for arg in args {

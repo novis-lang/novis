@@ -161,24 +161,6 @@
 //! until its next poll — the ask is refused in front of the allocation, where
 //! [`add_to`]'s compare could only have caught the *second* such operation.
 //!
-//! **A small crossing from under the ceiling is served, and the poll decides
-//! it.** An ask that takes a balance at or under the ceiling no more than
-//! [`CROSSING`] past it is the crossing [`add_to`] would have seen, so
-//! [`affords`] answers it as [`add_to`] does: it raises the poll flag and the
-//! collect flag together, and the next poll reclaims the request's cyclic
-//! garbage before the counters decide whether it stops. Refusing it outright
-//! would make the verdict final before the collector ran, so whether a program
-//! whose live data fits is stopped would depend on which allocator happened to
-//! cross first. One crossing per poll is all it serves: once the balance is
-//! past the ceiling every further ask is refused, and so is any ask after a
-//! refusal. An ask that would land further past is refused as before.
-//! [`affords_strictly`] keeps the plain refusal, for bytes another thread
-//! already stopped at the headroom it was handed.
-//!
-//! **What it spends:** at most [`CROSSING`] bytes past `[limits] memory` per
-//! request, until its next poll, which `Ctx::overshoot_bound`'s 8 MiB slack
-//! covers many times over.
-//!
 //! # Whose bytes they are
 //!
 //! A per-*thread* balance reads as a per-*request* one only while every byte on
@@ -1116,7 +1098,7 @@ fn settle_idle(tree: &crate::TreeState, balance: isize) {
 /// `Ctx::collect_if_asked` is the door it goes through.
 ///
 /// Out of line from [`add_to`], because it is reached only by an allocation that
-/// has already crossed the ceiling, or by one [`affords`] serves as it crosses. It allocates nothing and takes no lock,
+/// has already crossed the ceiling. It allocates nothing and takes no lock,
 /// which is what lets the global allocator be the caller.
 fn publish() {
     let word = POLLED.with(Cell::get);
@@ -1153,7 +1135,7 @@ fn publish() {
 /// [`Ctx::over_memory_limit`](crate::Ctx::over_memory_limit) reads it.
 ///
 /// Private, so that a refusal cannot be recorded without the arithmetic in
-/// [`affords`] and [`affords_strictly`] that justifies it. Only the first refusal is kept: it is the
+/// [`affords`] that justifies it. Only the first refusal is kept: it is the
 /// breach, and anything the request asks for after it is a consequence.
 fn refuse(asked: isize, live: isize) {
     REFUSED.with(|refused| {
@@ -1654,29 +1636,8 @@ pub fn armed_ceiling() -> isize {
     }
 }
 
-/// How far past its ceiling one ask through [`affords`] may take a request
-/// that asks from at or under it: 64 KiB.
-///
-/// The module doc's *small crossing*. Enough for any one value a program makes
-/// one at a time: a string, an object, an array header or a small array's
-/// growth. A larger ask that crosses is refused in front of itself, as before.
-/// It is far inside `Ctx::overshoot_bound`'s 8 MiB slack, so a request
-/// served one crossing still reads well under the bound the debug backstop
-/// and `bun nv proofs --overshoot` hold it to.
-pub const CROSSING: usize = 64 << 10;
-
 /// Whether the running request can still afford `bytes` — and the refusal
 /// itself where it cannot.
-///
-/// **A crossing of at most [`CROSSING`] bytes, asked from at or under the
-/// ceiling, is served.** It raises
-/// [`SafepointFlags::MEMORY_LIMIT`](crate::SafepointFlags) and
-/// [`SafepointFlags::COLLECT`](crate::SafepointFlags) exactly as [`add_to`]
-/// does for a growth through the global allocator, so the next poll collects
-/// the request's cyclic garbage and then reads the counters. A refusal here is
-/// final, and the collector would never run for it. The caller allocates what
-/// it asked for and the poll decides. Once the balance is past the ceiling, or
-/// after a refusal, every ask that does not fit is refused.
 ///
 /// **A `false` answer has already recorded the breach.** What the caller owes
 /// is to allocate nothing and hand back a value that cost nothing: the request
@@ -1696,26 +1657,6 @@ pub const CROSSING: usize = 64 << 10;
 /// [`Detached`] bracket, whose bytes are not the request's to be refused.
 #[must_use]
 pub fn affords(bytes: usize) -> bool {
-    asks(bytes, CROSSING)
-}
-
-/// [`affords`] with no crossing served: `bytes` must fit under the ceiling, or
-/// the refusal is recorded.
-///
-/// For bytes this thread will not hold, because the work that needed them
-/// already stopped on another thread at the [`headroom`] it was handed. A pool
-/// thread's statement or a process's readers stop there, and the caller asks
-/// for what they reached so that the breach is recorded. A served crossing
-/// would record nothing, and the poll would find the request under its
-/// ceiling, since the bytes were never charged here.
-#[must_use]
-pub fn affords_strictly(bytes: usize) -> bool {
-    asks(bytes, 0)
-}
-
-/// [`affords`] and [`affords_strictly`]: whether `bytes` fit, serving a
-/// crossing of at most `crossing` bytes past the ceiling.
-fn asks(bytes: usize, crossing: usize) -> bool {
     let Some((ceiling, live)) = with_counters(|c| {
         let ceiling = c.ceiling.get();
         if ceiling == 0 || c.detaching.get() {
@@ -1732,16 +1673,7 @@ fn asks(bytes: usize, crossing: usize) -> bool {
     // the balance's own type is one no request can afford, so it must not wrap
     // into a number that fits.
     let ask = isize::try_from(bytes).unwrap_or(isize::MAX);
-    let after = live.saturating_add(ask);
-    if after <= ceiling {
-        return true;
-    }
-    // The crossing `add_to` would have seen: from at or under the ceiling, to
-    // no more than `crossing` past it, and never after a refusal. It raises
-    // the same two flags, so the next poll collects and then decides.
-    let past = isize::try_from(crossing).unwrap_or(isize::MAX);
-    if live <= ceiling && after <= ceiling.saturating_add(past) && !refused() {
-        publish();
+    if live.saturating_add(ask) <= ceiling {
         return true;
     }
     refuse(ask, live.wrapping_sub(FOREIGN.with(Cell::get)));
@@ -1755,8 +1687,8 @@ fn asks(bytes: usize, crossing: usize) -> bool {
 /// `nvs_host::blocking`'s pool allocates on a thread armed with no ceiling, and
 /// what it builds is carried onto this balance only when it returns. So the job
 /// is handed this figure before it starts and stops once it holds more, and the
-/// caller then asks [`affords_strictly`] for what the job reached, which records
-/// the refusal. `None` in the cases [`affords`] answers without reading the
+/// caller then asks [`affords`] for what the job reached, which records the
+/// refusal. `None` in the cases [`affords`] answers without reading the
 /// balance: an uncapped request, and a thread inside [`Reporting`] or
 /// [`Detached`].
 #[must_use]
@@ -2641,35 +2573,31 @@ mod tests {
     }
 
     /// Stage 3's two growth seams under a 16 KiB ceiling. Each is asked to
-    /// grow well past `CEILING`, stops near it, and the request's next poll
-    /// reports the breach. The growth that crosses the ceiling is served
-    /// when it lands at most [`CROSSING`] past it, and the next is refused,
-    /// so each keeps no more than `CEILING` and `CROSSING` together.
+    /// grow one step past `CEILING`, stops near it, and records the breach
+    /// the request's next poll reports. Every append past the ceiling is
+    /// refused one at a time, so each asks for no more than crosses it.
     mod a_buffer_stops_at_its_ceiling {
-        use crate::budget::{ByteWriter, CROSSING, Stopped};
+        use crate::budget::{ByteWriter, Stopped};
 
         const CEILING: usize = 16 << 10;
-        /// What one growth past the ceiling may hold at once: the old block
-        /// and the new, as the 1.5x below always allowed, and the crossing.
-        const PEAK: usize = CEILING + CEILING / 2 + CROSSING;
 
         #[test]
         fn an_array_a_producer_fills_stops_growing_at_the_ceiling() {
             let mut ctx = crate::Ctx::buffered();
             ctx.set_memory_limit(CEILING);
             let mut out = crate::NvsArray::new();
-            // One entry more than `CEILING` and two crossings of entries.
-            let entries = (CEILING + 2 * CROSSING) / size_of::<crate::Value>() + 1;
+            // One entry more than `CEILING` bytes of entries.
+            let entries = CEILING / size_of::<crate::Value>() + 1;
             for at in 0..entries {
                 out.append(crate::Value::int(i64::try_from(at).expect("fits")));
             }
             let kept = out.count() * size_of::<crate::Value>();
             assert!(
-                kept <= CEILING + CROSSING,
+                kept <= CEILING,
                 "the array kept {kept} bytes of entries under a {CEILING}-byte ceiling"
             );
             assert!(
-                ctx.memory_peak() <= PEAK,
+                ctx.memory_peak() <= CEILING + CEILING / 2,
                 "the array's growth peaked at {} bytes",
                 ctx.memory_peak()
             );
@@ -2686,18 +2614,18 @@ mod tests {
             ctx.set_memory_limit(CEILING);
             let mut out = ByteWriter::new();
             let chunk = [7_u8; 4096];
-            // One chunk more than `CEILING` and two crossings of bytes.
-            for _ in 0..(CEILING + 2 * CROSSING) / chunk.len() + 1 {
+            // One chunk more than `CEILING` bytes.
+            for _ in 0..CEILING / chunk.len() + 1 {
                 out.put(&chunk);
             }
             assert_eq!(out.stopped(), Some(Stopped::Refused));
             assert!(
-                out.len() <= CEILING + CROSSING,
+                out.len() <= CEILING,
                 "the writer kept {} bytes under a {CEILING}-byte ceiling",
                 out.len()
             );
             assert!(
-                ctx.memory_peak() <= PEAK,
+                ctx.memory_peak() <= CEILING + CEILING / 2,
                 "the writer's growth peaked at {} bytes",
                 ctx.memory_peak()
             );
