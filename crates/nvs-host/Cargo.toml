@@ -54,6 +54,12 @@ mio.workspace = true
 # `rule:packaging/a-c-dependency-answers-two-questions`, including the part that is spent rather than met.
 rustls.workspace = true
 webpki-roots.workspace = true
+# `src/tls/hybrid.rs`: the X25519MLKEM768 group every session offers first.
+# `libcrux-ml-kem` is its ML-KEM-768, and `ring`'s `SystemRandom` draws every
+# random byte it takes. The workspace `Cargo.toml` owns why each crate. On
+# Windows `ring` also gives `src/endpoint/windows.rs` the reload pipe's name bits.
+libcrux-ml-kem.workspace = true
+ring.workspace = true
 # `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`'s `tlsPin`,
 # which is the SHA-256 of the peer's
 # SubjectPublicKeyInfo and reaches `src/tls.rs` as the `sha256//<base64>`
@@ -88,8 +94,6 @@ libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
-# `src/endpoint/windows.rs`: the reload pipe's 128 random name bits, from the OS CSPRNG.
-ring.workspace = true
 
 [dev-dependencies]
 # `tests/limits.rs`'s capability case builds the snapshot a request reads and hands it to

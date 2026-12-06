@@ -447,7 +447,16 @@ interface Package {
 }
 interface Dep {
   pkg: string;
-  dep_kinds: { kind: string | null }[];
+  dep_kinds: { kind: string | null; target?: string | null }[];
+}
+
+// A dependency behind one of these `cfg` flags is never compiled: no Novis build passes the flag.
+// `hax` and `valgrind_ct_test` are the libcrux crates' proof and constant-time test builds.
+const NEVER_SET_CFGS = new Set(["cfg(hax)", "cfg(valgrind_ct_test)"]);
+
+/** Whether a normal or build edge of the shipped binary's graph is ever compiled. */
+function linked(k: Dep["dep_kinds"][number]): boolean {
+  return (k.kind === null || k.kind === "build") && !NEVER_SET_CFGS.has(k.target ?? "");
 }
 interface Node {
   id: string;
@@ -484,7 +493,7 @@ function shippedPackages(meta: Metadata, roots?: string[]): Package[] {
     if (seen.has(id)) continue;
     seen.add(id);
     for (const dep of nodes.get(id)!.deps) {
-      if (dep.dep_kinds.some((k) => k.kind === null || k.kind === "build")) stack.push(dep.pkg);
+      if (dep.dep_kinds.some(linked)) stack.push(dep.pkg);
     }
   }
   // A workspace member is one of Novis's own crates, covered by LICENSE. Every other package is

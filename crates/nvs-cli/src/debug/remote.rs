@@ -531,7 +531,7 @@ fn client_config(
     pin: Option<[u8; 32]>,
     seen: &Arc<Mutex<Option<[u8; 32]>>>,
 ) -> Result<rustls::ClientConfig, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = nvs_host::tls::provider();
     let builder = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|err| format!("cannot use TLS 1.3: {err}"))?;

@@ -245,14 +245,12 @@ fn build(
     cert: &Path,
     key: &Path,
 ) -> Result<rustls::ServerConfig, String> {
-    let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|err| err.to_string())?
-    .with_no_client_auth()
-    .with_single_cert(chain, private)
-    .map_err(|err| unusable(&err, cert, key))?;
+    let mut config = rustls::ServerConfig::builder_with_provider(nvs_host::tls::provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|err| err.to_string())?
+        .with_no_client_auth()
+        .with_single_cert(chain, private)
+        .map_err(|err| unusable(&err, cert, key))?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(config)
 }
@@ -880,7 +878,7 @@ pub(crate) fn remote_config(
 ) -> Result<Arc<rustls::ServerConfig>, String> {
     let chain = chain(&read(cert, "tls_cert_file")?, cert)?;
     let private = private_key(&read(key, "tls_key_file")?, key)?;
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = nvs_host::tls::provider();
     let verifier = Arc::new(Verifier {
         gate,
         algorithms: provider.signature_verification_algorithms,

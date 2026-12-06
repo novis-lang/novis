@@ -360,6 +360,10 @@ windows-sys = { version = "0.61", features = [
 # implementation: the handshake tests' peers, and the chain
 # `Core\Test::tlsSession` describes, which puts it in the shipped
 # binary. It is reached from that one member and never from a request.
+# Every session offers the hybrid post-quantum group X25519MLKEM768 first:
+# `ring`'s X25519 with `libcrux-ml-kem`'s ML-KEM-768 below, in
+# `crates/nvs-host/src/tls/hybrid.rs`
+# (`rule:security/every-key-exchange-is-hybrid-post-quantum-first`).
 rustls = { version = "0.23.46", default-features = false, features = [
     "std",
     "ring",
@@ -931,6 +935,23 @@ pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 # one construction, and a second implementation of the other primitives beside
 # it would be a second record to answer for (`crates/nvs-ssh/Cargo.toml`).
 ring = "0.17"
+
+# --- ML-KEM-768, the post-quantum half of every key exchange ---
+# `libcrux-ml-kem`, Apache-2.0, Cryspen's ML-KEM (FIPS 203). It is pure Rust:
+# the build scripts of `libcrux-sha3` and `libcrux-intrinsics` only turn on the
+# SIMD code for the target's architecture and compile no C, so
+# `rule:packaging/a-c-dependency-answers-two-questions` is answered as for any
+# Rust crate. Its code is formally verified with hax and
+# F* for panic freedom, functional correctness and secret independence, and the
+# same verified code is in OpenSSH, NSS and Firefox. `ring` has no ML-KEM, and
+# switching `rustls` to `aws-lc-rs` for this one primitive would bring back the
+# C and `cmake` dependency the `rustls` block refuses. Only the `mlkem768`
+# parameter set is built, and its `rand` feature is off: every call takes its randomness
+# as an argument, which `ring`'s `SystemRandom` draws, the generator the
+# handshake already uses. `crates/nvs-host/src/tls/hybrid.rs` is the TLS group.
+# If it cannot be built on one of CI's targets, RustCrypto's `ml-kem` takes its
+# place behind the same module.
+libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
 
 # --- SSH private keys (`nvs-ssh`'s sign-in) ---
 # `ssh-key`, MIT OR Apache-2.0, RustCrypto's parser of the OpenSSH private-key

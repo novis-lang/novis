@@ -143,6 +143,17 @@
 //! Everything **above** the primitives, which is where TLS's historical
 //! failures actually live — state machine, record framing, certificate path
 //! building, name verification — is `rustls` and `rustls-webpki`, pure Rust.
+//!
+//! # Every session offers the hybrid post-quantum group first
+//!
+//! [`provider`] is the one provider every client and server config in the
+//! shipped binary is built over, and it lists four key exchange groups in this
+//! order: X25519MLKEM768 ([`hybrid`]), X25519, P-256 and P-384
+//! (`rule:security/every-key-exchange-is-hybrid-post-quantum-first`). A client's
+//! ClientHello carries two key shares, the hybrid and a plain X25519 one from the
+//! same X25519 key, so a server without the hybrid picks X25519 with no
+//! HelloRetryRequest. A server picks the hybrid whenever the client offers it.
+//! A TLS 1.2 session never offers the hybrid. There is no setting to turn it off.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -169,6 +180,7 @@ use x509_parser::prelude::{FromDer, X509Certificate};
 use crate::net::NvsTcp;
 
 mod diagnosis;
+mod hybrid;
 
 pub use diagnosis::{Diagnosis, Flaw, Upgrade, diagnosis, not_offered};
 
@@ -1833,15 +1845,28 @@ fn anchors_of(pem: &str) -> io::Result<RootCertStore> {
     Ok(store)
 }
 
-/// The `ring` provider, one per session that relaxes anything.
+/// The `ring` provider with the hybrid post-quantum group first: every client
+/// and server config in the shipped binary is built over it.
 ///
-/// The same provider [`floored`] builds the shipped sessions over, named here
-/// as well because a custom verifier is handed the signature algorithms
-/// directly: a relaxed session verifies the handshake signature with exactly
-/// the implementation a strict one does, and there is no second answer to
-/// which algorithms are acceptable.
-fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+/// Its key exchange groups are X25519MLKEM768, X25519, P-256 and P-384, in that
+/// order (`rule:security/every-key-exchange-is-hybrid-post-quantum-first`).
+/// Everything else is `ring`'s default provider. A relaxed session's custom
+/// verifier is handed the same signature algorithms, so it verifies the
+/// handshake signature with exactly the implementation a strict one does.
+///
+/// Each call builds a new provider, a few small vectors. A caller that keeps
+/// its config keeps the provider with it.
+pub fn provider() -> Arc<CryptoProvider> {
+    use rustls::crypto::ring::kx_group;
+    Arc::new(CryptoProvider {
+        kx_groups: vec![
+            hybrid::X25519MLKEM768,
+            kx_group::X25519,
+            kx_group::SECP256R1,
+            kx_group::SECP384R1,
+        ],
+        ..rustls::crypto::ring::default_provider()
+    })
 }
 
 /// `sha256//<base64>` — `curl --pinnedpubkey`'s spelling — as the 32 bytes it
