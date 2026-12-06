@@ -19,7 +19,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Duration;
 
 use nvs_ssh::{Config, Event, HostKeys, Transport};
@@ -47,7 +47,7 @@ fn tools() -> Option<(PathBuf, PathBuf)> {
     let why = match (found("sshd"), found("ssh-keygen")) {
         (Some(sshd), Some(keygen)) => {
             // `sshd -V` prints a line such as `OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5`.
-            let out = Command::new(&sshd)
+            let out = nvs_repo::spawn(&sshd, &[])
                 .arg("-V")
                 .output()
                 .expect("`sshd -V` did not start");
@@ -99,13 +99,13 @@ fn openssh_agrees_on_the_hybrid_key_exchange() {
     };
     let dir = scratch();
     let host_key = dir.join("host_ed25519");
-    let made = Command::new(&keygen)
+    let made = nvs_repo::spawn(&keygen, &[])
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&host_key)
         .status()
         .expect("`ssh-keygen` did not start");
     assert!(made.success(), "ssh-keygen could not make the host key");
-    let listed = Command::new(&keygen)
+    let listed = nvs_repo::spawn(&keygen, &[])
         .args(["-l", "-E", "sha256", "-f"])
         .arg(host_key.with_extension("pub"))
         .output()
@@ -135,7 +135,7 @@ fn openssh_agrees_on_the_hybrid_key_exchange() {
     let output = input.try_clone().expect("the socket is duplicated");
     let log = dir.join("sshd.log");
     let _server = Running(
-        Command::new(&sshd)
+        nvs_repo::spawn(&sshd, &[])
             .args(["-i", "-e", "-f"])
             .arg(&config)
             .stdin(Stdio::from(input))

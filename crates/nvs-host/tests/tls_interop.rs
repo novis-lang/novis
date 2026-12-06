@@ -18,7 +18,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Arc;
 
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
@@ -38,7 +38,7 @@ fn openssl() -> Option<PathBuf> {
     let why = match &found {
         None => "no `openssl` on PATH".to_owned(),
         Some(program) => {
-            let out = Command::new(program)
+            let out = nvs_repo::spawn(program, &[])
                 .arg("version")
                 .output()
                 .expect("`openssl version` did not start");
@@ -113,7 +113,7 @@ fn openssl_s_server_negotiates_the_hybrid_group() {
     let key_file = file(&dir, "key.pem", &issued.signing_key.serialize_pem());
 
     let mut server = Running(
-        Command::new(openssl)
+        nvs_repo::spawn(openssl, &[])
             .args([
                 "s_server",
                 "-accept",
@@ -221,7 +221,7 @@ fn openssl_s_client_negotiates_the_hybrid_group() {
     });
 
     // Its standard input is empty, so `s_client` ends once the handshake is done.
-    let out = Command::new(openssl)
+    let out = nvs_repo::spawn(openssl, &[])
         .args([
             "s_client",
             "-connect",

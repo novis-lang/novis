@@ -57,6 +57,8 @@ base64.workspace = true
 # The integration tests drive a client against the test server in the same
 # process, so they need this crate with `test-server` on.
 nvs-ssh = { path = ".", features = ["test-server"] }
+# `tests/ssh_interop.rs` starts `sshd` and `ssh-keygen` through `nvs_repo::spawn`.
+nvs-repo.workspace = true
 
 [lints]
 workspace = true
