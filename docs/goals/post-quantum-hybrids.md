@@ -22,7 +22,7 @@ stages:
     context: [docs/rules/core-classes/crypto-interop-tier.md, website/src/data/changes.json]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: tls-hybrid
@@ -295,39 +295,28 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 - [x] The newcomer review, [prose.md](../agent/prose.md) § *A newcomer reads it*, over the entries and
   pages stage 4 wrote.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done and their checks green: `tls_hybrid` (4), `tls_interop` (2, OpenSSL 3.5.5
-in WSL), `ssh_transport` (14), `ssh_interop` (1, OpenSSH 10.2p1 in WSL), `cargo test --bin nvs
--- package::note` (16, the five `note-hybrid` names among them) and `bun nv proofs --gate --goal
-post-quantum-hybrids` (nothing owed, two features).
+Every stage is done. The full gate is green.
 
-- Stage 4's three `changes.json` entries are `highlight: true`: no test credited to their features
-  moved, and `site --check changes` takes an unmoved id only on such an entry. Their newcomer
-  review and the transparency log's `about.md` review are stamped, and `site --check` is green.
-- `libcrux-ml-kem` 0.0.12 (`mlkem768`) and `libcrux-ml-dsa` 0.0.12 (`mldsa65`, no SIMD) are in.
-  `cargo deny check advisories` is green, `--check-c-deps` stays at 11 through `NEVER_SET_CFGS`,
-  and `THIRD-PARTY-LICENSES.txt` is regenerated. Every random draw is `ring`'s `SystemRandom`.
-- The hybrid key type is `0xff` and `ed25519+mldsa65`, recorded in `note.rs`'s module doc.
-- The registry fixtures call `Signer::generate`, so they run the hybrid path with no edit.
-  `registry_log.rs:12` and `package_audit.rs:26` pin Go's Ed25519 vector on purpose.
-- The sweep's nightly reds are all run 47642876237's, which the Backlog already holds.
-- CI's Linux test job installs `openssl` beside `openssh-server`, under `NVS_INTEROP`. The
-  interop files are `#[cfg(unix)]`, so CI's Linux clippy is their first lint.
+- The first `looper verify` was red on one thing: verify's impact check refused `tls_interop` and
+  `ssh_interop` for starting programs with `Command::new`. `80e6c746a4` moves them to
+  `nvs_repo::spawn`, with `nvs-repo` as `nvs-ssh`'s dev-dependency, and syncs `fuzz/Cargo.lock`
+  with the `libcrux` rows. Both interop tests pass in WSL (3 cases), and the second verify is green.
+- `bun nv close --goal post-quantum-hybrids`, `bun nv verify --doc` and `bun nv ci --check` are green.
+- The registry suites ran their first hybrid-key run in that verify, and none went red.
+- The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
+- Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
+  are the user's steps, outside any session.
 
 ### Next
 
-Stage 5, the gate. Its newcomer review is ticked. The pack names whether this goal is a full gate
-(it is the chain's last goal, so expect `looper verify` in the background, then `bun nv close
---goal post-quantum-hybrids`, `bun nv verify --doc` and `bun nv ci --check`). The registry suites (`package_client`,
-`package_fetch`, `package_download`, `registry_log`, `package_audit`) and the `package::index`
-unit tests now sign with hybrid keys and ran no test this stage. Stage 5's verify is their first
-run; none is expected red, since every key size limit is 64 KB or more.
+Nothing: the goal is reached, and the chain has no goal after it. No test is expected red.
 
 ### Backlog
 
