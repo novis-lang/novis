@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Options checked like arguments",
-      "text": "An option, such as `headers` in `Core\\Http\\Client::get`, is checked the same way as an argument. A `tainted` value is allowed where the option accepts one.",
-      "goals": [
-        "option-marks"
-      ]
-    },
-    {
       "title": "Output after the response",
       "text": "On a server, `echo` in work that runs after the response goes to the log. With `nvs run`, it still prints to the terminal.",
       "goals": [
