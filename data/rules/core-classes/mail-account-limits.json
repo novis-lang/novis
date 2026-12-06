@@ -1,12 +1,16 @@
 {
   "title": "A mail account keeps to its `[mail.<name>.limits]` in every window, a throttle reply pauses the whole account, and it restarts at half its rate",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "core-classes/mail-transport",
     "core-classes/mail-send-error",
     "core-classes/ratelimit-unreachable-store-throws",
     "config/cache-shared-is-the-grant-over-the-configured-store"
   ],
-  "guardedBy": [],
-  "goal": "mail-try-later"
+  "guardedBy": [
+    "crates/nvs-config/src/mail.rs",
+    "crates/nvs-stdlib/src/mail/account.rs",
+    "crates/nvs-stdlib/src/mail/shared.rs",
+    "crates/nvs-stdlib/src/mail/tests/mail_pause.rs"
+  ]
 }

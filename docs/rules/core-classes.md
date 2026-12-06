@@ -3,8 +3,6 @@
 
 # The Core classes
 
-*2 of 140 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="core-classes-cli-arguments"></a>
 
 ## `Core\Cli::arguments` is how a program reads the words it was started with, at every depth
@@ -4240,7 +4238,7 @@ never reaches the disk. A captured message is not signed.
 
 <a id="core-classes-mail-send-error"></a>
 
-## Every server or network failure of `Core\Mail::send` is one `Core\Mail\SendError`, an `IOError` whose kind and `retryAfter` say whether a retry can work  *(designed — owned by goal mail-try-later)*
+## Every server or network failure of `Core\Mail::send` is one `Core\Mail\SendError`, an `IOError` whose kind and `retryAfter` say whether a retry can work
 
 `rule:core-classes/mail-send-error`
 
@@ -4295,7 +4293,7 @@ refused recipients. A send that succeeds does no new work.
 
 <a id="core-classes-mail-account-limits"></a>
 
-## A mail account keeps to its `[mail.<name>.limits]` in every window, a throttle reply pauses the whole account, and it restarts at half its rate  *(designed — owned by goal mail-try-later)*
+## A mail account keeps to its `[mail.<name>.limits]` in every window, a throttle reply pauses the whole account, and it restarts at half its rate
 
 `rule:core-classes/mail-account-limits`
 
