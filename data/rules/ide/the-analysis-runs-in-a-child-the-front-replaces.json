@@ -1,12 +1,14 @@
 {
   "title": "`nvs lsp` is a front that runs the analysis in a child of the same binary and replaces it at the long idle, over its ceiling and after a crash, without the editor seeing a restart",
-  "status": "designed",
+  "status": "shipped",
   "seeAlso": [
     "ide/the-server-is-synchronous",
     "ide/stdout-belongs-to-the-protocol",
     "ide/the-extension-runs-a-copy-of-the-binary",
     "programs/memory-comes-back-to-its-baseline"
   ],
-  "guardedBy": [],
-  "goal": "lsp-analysis-child"
+  "guardedBy": [
+    "crates/nvs-cli/tests/lsp_front.rs",
+    "crates/nvs-cli/tests/lsp_replace.rs"
+  ]
 }

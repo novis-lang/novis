@@ -115,6 +115,18 @@ and `the_front_grows_nothing_over_ten_replacements` holds the second and the ten
 replacement's line also names the new child's process id, which `bun nv lsp-start` reads to print the
 memory of both processes.
 
+**The feature's attack and bench.** The crash attack is `lsp_replace`'s two crash tests,
+`a_crashed_child_is_replaced_and_its_requests_get_content_modified` and
+`three_crashes_in_three_minutes_wait_for_the_next_edit`, not a file under `tests/hostile/`. A hostile
+case is a program `nvs run` runs, and none reaches the front. A `.cmd` case could run `nvs lsp` with an
+`.in` feed, but git writes the feed with LF line ends (`.gitattributes`) where LSP framing needs CRLF,
+and the run would write records to the user's data folder. No document crashes the release analysis,
+since one that did would be a checker bug, and the crash hook is debug-only. `overshootScan`'s doc
+allows a test as the attack where no `.nvs` program reaches the code. No bench file is owed: a `tool`
+feature owes none (`tools/nv/proofs/collect.ts`, the `tool:` row), and a `benches/members` program
+cannot reach the front. The front's growth is the *Latency* figure below: one scan, linear in a
+message's bytes.
+
 **What it costs.**
 
 - **Memory:** one more process. Its code pages are the same file's and are shared. Its private heap is

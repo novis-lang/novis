@@ -3,8 +3,6 @@
 
 # The editor
 
-*1 of 91 rules below are **designed** rather than shipped, and are marked where they appear.*
-
 <a id="ide-one-grammar-one-tree"></a>
 
 ## The resilient parse is the one grammar's AST plus a trivia layer and an offset index, never a second tree
@@ -4404,7 +4402,7 @@ implementation and separately checks that nothing under the server wires one.
 
 <a id="ide-the-analysis-runs-in-a-child-the-front-replaces"></a>
 
-## `nvs lsp` is a front that runs the analysis in a child of the same binary and replaces it at the long idle, over its ceiling and after a crash, without the editor seeing a restart  *(designed — owned by goal lsp-analysis-child)*
+## `nvs lsp` is a front that runs the analysis in a child of the same binary and replaces it at the long idle, over its ceiling and after a crash, without the editor seeing a restart
 
 `rule:ide/the-analysis-runs-in-a-child-the-front-replaces`
 
@@ -4480,18 +4478,22 @@ editor's capabilities allow it, so the editor asks again.
 
 1. **At the long idle, after editor work.** The child's long idle saves the records and the index and
    does its own drop, as `programs/memory-comes-back-to-its-baseline` says, and then sends the front
-   `nvs/child/longIdle`. The front replaces the child only if the editor sent any message since this
-   child's replay ended; otherwise each replacement would start the next one ten minutes later,
-   forever. The in-process drop stays: it is tested, it is on the floor, it is the whole mechanism when
-   `nvs lsp --analysis` runs alone, and it costs milliseconds before the child ends. It replaces at
-   every long idle and not only when the heap grew, because the open documents change between two long
-   idles, so no exact baseline exists to compare against, and a replacement while the user is away
+   `nvs/child/longIdle`. The front replaces the child only if the editor sent work since this child's
+   replay ended; otherwise each replacement would start the next one ten minutes later, forever. Work is
+   any request or notification but `initialize`, `initialized` and `nvs/idle`; an answer to a request
+   is not work. A child kept at its long idle is logged too. The in-process drop stays: it is tested,
+   it is on the floor, it is the whole mechanism when `nvs lsp --analysis` runs alone,
+   and it costs milliseconds before the child ends. It replaces at every long idle and not only when
+   the heap grew, because the open documents change between two long idles, so no exact baseline exists to compare against, and a replacement while the user is away
    costs nothing they wait for.
 2. **Over the ceiling, at rest.** When the child comes to rest after work, it reads
    `budget::process_live_bytes()`. The ceiling is the larger of 4 × the live heap at its first rest and
-   that heap + 1 GiB. Over it, the child sends `nvs/child/overCeiling` with both figures, and the front
-   replaces it once no request from the editor is in flight. The heap is read at rest only, never during
-   work, so a large check's real peak never triggers it. Before its first rest, a child has no ceiling.
+   that heap + 1 GiB. Over it, the child sends `nvs/child/overCeiling` with both figures, once, and the
+   front replaces it once no request from the editor is in flight. At every other rest it sends
+   `nvs/child/rested` with the live heap, which the front keeps for its log line. The heap is read at
+   rest only, never during work, so a large check's real peak never triggers it. Before its first rest,
+   a child has no ceiling. A child rests only after work: `initialized` is part of the handshake, so the
+   first rest follows the first document the editor opens, or the replayed ones.
    After two ceiling replacements in one hour the front does not do a third: it logs an error with the
    figures, because a project whose resting memory really is that large would otherwise be replaced in
    a loop. Both numbers are constants with no setting, for the reason
@@ -4503,15 +4505,35 @@ editor's capabilities allow it, so the editor asks again.
    no child runs, every request gets `RequestFailed` (-32803) with a message that says the next edit
    starts the analysis again, and the editor gets one `window/showMessage` error.
 
-Every replacement is logged with its reason through `window/logMessage`.
+Every replacement is logged through one `window/logMessage` at the `Log` level: its reason, the ended
+child's live heap at its last rest, and the new generation. The front forwards none of the child's
+`nvs/child/*` notifications to the editor. `crates/nvs-lsp/src/front/child.rs` is the child's
+side, and `crates/nvs-lsp/src/front.rs` the front's.
 
 **Tests.** The front's tests start the real binary, wait on messages and never on time, and move the
 idle clock with the `nvs/idle` notification. Three test-only hooks are honoured only in a debug build
 (`cfg(debug_assertions)`), so the release binary has none: `nvs/test/replace` to the front replaces the
-child now, `nvs/test/crash` to the child aborts it, and `initializationOptions.test.ceiling` sets a
+child now, the `nvs/test/crash` request ends the child at once with exit code 70, and
+`initializationOptions.test.ceiling` sets a
 ceiling in bytes in place of the computed one. The front's live heap is read as the child's is, through
 the counting line of `window/logMessage` when `initializationOptions.count.work` is on, under a prefix
-of its own.
+of its own (`front::AT_REST`). The front logs it once per replacement, at its first rest: the new child
+rested, no message waits, and nothing is outstanding either way. So two readings compare to the byte,
+and `the_front_grows_nothing_over_ten_replacements` holds the second and the tenth equal. Each
+replacement's line also names the new child's process id, which `bun nv lsp-start` reads to print the
+memory of both processes.
+
+**The feature's attack and bench.** The crash attack is `lsp_replace`'s two crash tests,
+`a_crashed_child_is_replaced_and_its_requests_get_content_modified` and
+`three_crashes_in_three_minutes_wait_for_the_next_edit`, not a file under `tests/hostile/`. A hostile
+case is a program `nvs run` runs, and none reaches the front. A `.cmd` case could run `nvs lsp` with an
+`.in` feed, but git writes the feed with LF line ends (`.gitattributes`) where LSP framing needs CRLF,
+and the run would write records to the user's data folder. No document crashes the release analysis,
+since one that did would be a checker bug, and the crash hook is debug-only. `overshootScan`'s doc
+allows a test as the attack where no `.nvs` program reaches the code. No bench file is owed: a `tool`
+feature owes none (`tools/nv/proofs/collect.ts`, the `tool:` row), and a `benches/members` program
+cannot reach the front. The front's growth is the *Latency* figure below: one scan, linear in a
+message's bytes.
 
 **What it costs.**
 
@@ -4519,10 +4541,18 @@ of its own.
   the mirror: the text of the open documents a second time (kilobytes to a few MB), the saved start
   messages and the registrations. All of it is O(open documents), and none of it grows with work.
 - **Latency:** one more pipe hop each way, and one scan of each message's bytes to read its `id` and
-  `method`, measured on the largest answer the server sends.
+  `method`. The largest answer the server sends is the semantic tokens of the largest file of the
+  16-copy tree, `src/C16/App.nvs` (57 KB): 25,966 bytes. Over 1000 requests on the release binary on
+  Windows, its median time to the answer is 0.916 ms through the front and 0.836 ms from
+  `nvs lsp --analysis` alone (`bun nv lsp-start --copies 16 --open <file> --tokens 1000`, with and
+  without `--analysis`). So the front adds 0.08 ms to that answer, both hops and both scans included,
+  about 3 ms per MB. The scan is one borrowed pass with no allocation (`Header::of`).
 - **A replacement:** one warm start. The child reads every record and the index back from the store, as
-  the long idle's read-back does, and parses no file the store has. At the long idle the user is away.
-  Over the ceiling and after a crash, the next answer waits for that warm start.
+  the long idle's read-back does. It parses each open document once for its tree and checks no file
+  the store has a record of ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end)), the same
+  counts as a warm start with the same documents open (`the_replacement_checks_no_file_the_store_has`).
+  At the long idle the user is away. Over the ceiling and after a crash, the next answer waits for that
+  warm start.
 
 **Declined:**
 
