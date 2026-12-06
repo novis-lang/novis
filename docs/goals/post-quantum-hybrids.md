@@ -309,18 +309,21 @@ Every stage is done. The full gate is green.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
   are the user's steps, outside any session.
-- All three refused DONEs had one cause: other sessions had uncommitted edits in this tree
-  (`budget.rs`, `ctx/limits.rs`, `process.rs`, `str.rs` and others) while the sweep ran. Those
-  edits voided runs and made `proofs` and `close` red on `Core\Process` perf and `Core\Str` stamps.
-  None of those reds came from this goal's code.
-- Those edits were committed as `353f23f033` and reverted exactly by `7748eea34d`. On the clean tree
-  that left, `bun nv proofs --gate` and `bun nv close` are green, and every perf figure is current.
-  One `close` run crashed in `site apps` with `EBUSY`: another process briefly held
-  `apps/poll/poll.sqlite`. The rerun was green.
+- All four refused DONEs had one cause: a worker outside this loop has uncommitted edits in this
+  tree while the sweep runs. The fourth time, these were the memory-ceiling work in
+  `crates/nvs-runtime/src/` (`budget.rs`, `abi.rs`, `ctx/*.rs`, `object.rs`, `lib.rs`),
+  `docs/rules/errors.md` and its fragment. They were written minutes before the repair session
+  started. `close` was red only on rustfmt in that `budget.rs`, and `note-hybrid` passed all 16 tests.
+  Its result was void because `revocable.rs` changed while it ran.
+- An earlier session committed that worker's edits as `353f23f033` and reverted them in
+  `7748eea34d`. That was wrong, and it is not repeated: the edits are somebody else's live work.
+  The playbook bullet *Another worker's uncommitted edits void the DONE sweep* records this.
 
 ### Next
 
 Nothing for this goal's own work, and the chain has no goal after it. No test is expected red.
+Claim `DONE` again once `git status --short` lists no edits outside this goal. The loop waits on
+the parked decision until the outside worker commits or stashes its edits.
 
 ### Backlog
 
