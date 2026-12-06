@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "A language server that restarts itself",
-      "text": "`nvs lsp` runs its analysis in a second process. When that process crashes, uses too much memory or stays idle for a long time, `nvs lsp` starts a new one. Your editor keeps the same connection and does not see a restart.",
-      "goals": [
-        "lsp-analysis-child"
-      ]
-    },
-    {
       "title": "Post-quantum key exchange and signatures",
       "text": "Every TLS and SSH connection that Novis opens offers a hybrid post-quantum key exchange first. A registry key signs each package note with Ed25519 and ML-DSA-65 together, and a note is valid only when both signatures verify.",
       "goals": [

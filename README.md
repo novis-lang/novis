@@ -130,8 +130,7 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **A language server that restarts itself.** *Working on it now.* `nvs lsp` runs its analysis in a second process. When that process crashes, uses too much memory or stays idle for a long time, `nvs lsp` starts a new one. Your editor keeps the same connection and does not see a restart.
-2. **Post-quantum key exchange and signatures.** Every TLS and SSH connection that Novis opens offers a hybrid post-quantum key exchange first. A registry key signs each package note with Ed25519 and ML-DSA-65 together, and a note is valid only when both signatures verify.
+1. **Post-quantum key exchange and signatures.** *Working on it now.* Every TLS and SSH connection that Novis opens offers a hybrid post-quantum key exchange first. A registry key signs each package note with Ed25519 and ML-DSA-65 together, and a note is valid only when both signatures verify.
 <!-- roadmap:end -->
 
 ## Contributing
