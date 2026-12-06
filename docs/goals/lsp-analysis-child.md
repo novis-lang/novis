@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/document.rs, crates/nvs-lsp/src/progress.rs, crates/nvs-lsp/src/settings.rs, crates/nvs-cli/src/main.rs]
   - id: 3
     title: "the front replaces the child at the long idle, over its ceiling and after a crash"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/counting.rs, crates/nvs-runtime/src/budget/registry.rs]
   - id: 4
     title: "a replacement costs a warm start, and the front grows nothing"
@@ -224,7 +224,9 @@ test-only hooks are honoured only in a debug build (`cfg(debug_assertions)`), so
 none:
 
 - `nvs/test/replace` to the front: replace the child now;
-- `nvs/test/crash` to the child: abort the process;
+- the `nvs/test/crash` request to the child: the child exits at once with code 70. A request and not a
+  notification, so the hook is itself in flight when the child ends and gets `ContentModified`, which
+  makes the crash test deterministic. An exit and not an abort, so no system crash report runs;
 - `initializationOptions.test.ceiling`: a ceiling in bytes in place of the computed one.
 
 The front's live heap is read the way the child's is: through `counting.rs`'s `window/logMessage` line
@@ -274,17 +276,17 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### 3. the front replaces the child at the long idle, over its ceiling and after a crash
 
-- [ ] The child sends `nvs/child/longIdle` after its long idle (`crates/nvs-lsp/src/server.rs:502`), and
+- [x] The child sends `nvs/child/longIdle` after its long idle (`crates/nvs-lsp/src/server.rs:502`), and
   only when it runs as a child.
-- [ ] The ceiling: the first rest's live heap kept, the read at each `Returned` rest
+- [x] The ceiling: the first rest's live heap kept, the read at each `Returned` rest
   (`crates/nvs-lsp/src/server.rs:531`), `nvs/child/overCeiling` sent once per child, and the
   `initializationOptions.test.ceiling` hook.
-- [ ] The `nvs/test/crash` hook in the child (debug builds only).
-- [ ] `crates/nvs-lsp/src/front.rs`: the three triggers, the editor-work flag, the two-per-hour ceiling
+- [x] The `nvs/test/crash` hook in the child (debug builds only).
+- [x] `crates/nvs-lsp/src/front.rs`: the three triggers, the editor-work flag, the two-per-hour ceiling
   bound, the crash count with its wait for the next edit, `RequestFailed` while no child runs, and one
   `window/logMessage` line per replacement: the reason, the generation, and the ended child's last live
   heap.
-- [ ] `crates/nvs-cli/tests/lsp_replace.rs:1` with the tests the check `lsp-replace` names. Run them
+- [x] `crates/nvs-cli/tests/lsp_replace.rs:1` with the tests the check `lsp-replace` names. Run them
   once: `cargo test --test lsp_replace`.
 
 ### 4. a replacement costs a warm start, and the front grows nothing
@@ -329,39 +331,40 @@ subagent once the wire module's framing exists. It shares no file with the front
 
 ### State
 
-Stages 1 and 2 are done. `nvs lsp` is now the front (`crates/nvs-lsp/src/front.rs`, with
-`front/wire.rs` and `front/mirror.rs`), and `nvs lsp --analysis --generation <n>` is the child
-(`crates/nvs-cli/src/lsp.rs`). The nine `lsp_front` tests pass, in under a second.
+Stages 1, 2 and 3 are done. `nvs lsp` is the front (`crates/nvs-lsp/src/front.rs`, with
+`front/wire.rs`, `front/mirror.rs` and, for the child's side, `front/child.rs`), and
+`nvs lsp --analysis --generation <n>` is the child (`crates/nvs-cli/src/lsp.rs`). The nine
+`lsp_front` tests and the eight `lsp_replace` tests pass, the latter in about 6 s.
 
-What stage 2 built that the standing decisions do not say:
+What stage 3 built beyond the standing decisions, each now in the rule fragment
+`docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md` or the module docs:
 
-- **The front passes its resolved data folder to the child as `--data`** (`front.rs`, `spawn`), so
-  every child reads and writes the same store.
-- **A crash is already replaced at once, with no bound** (`front.rs`, `serve`, `Reason::Crash`).
-  Stage 3 adds the three-in-three-minutes count, the wait for the next edit and `RequestFailed`.
-- **Every replacement already sends one `window/logMessage`** at the `Log` level that ends
-  `It is generation <n>.` (`Front::start_next`). The tests wait on that line. Stage 3 adds the ended
-  child's last live heap to it.
-- **The front's refresh ids are `nvs/front/<method>/<generation>`**, and their answers are dropped.
-- **`didChange` uses one shared function now:** `crate::document::splice`, called by
-  `Documents::change_range` and by the mirror.
-- **A closed channel is a stop** through `server.rs`'s new `drain`, which `cancelled`,
-  `stop_request` and `outdated` all call.
-- **`crates/nvs-lsp/tests/stdout_policy.rs` exempts `stdout()` in `nvs-lsp`'s `front.rs` alone**
-  (`THE_FRONT`), because the front's thread is the editor's protocol writer.
+- **`--generation` is an `Option`:** `Some` means a front started the process, which then sends the
+  `nvs/child/*` notifications (`server.rs`, `run_with`). `--analysis` by hand sends none.
+- **A third notification, `nvs/child/rested {live}`,** at each rest not over the ceiling, so every
+  replacement's log line, a crash's too, names the last live heap. None is forwarded.
+- **A child rests only after work:** the handshake consumes `initialized`, so the first rest follows
+  the first `didOpen` or the replay. The ceiling tests open a document first.
+- **Editor work** excludes `initialize`, `initialized`, `nvs/idle` and answers (`front.rs`, `NOT_WORK`).
+- **`State::Stopped`** follows three crashes. An edit is queued and starts `Reason::Edit`'s child.
+- Every replacement's line ends `It is generation <n>.`, which the tests wait on.
 
 ### Next
 
-Stage 3. Start with the child side in `crates/nvs-lsp/src/server.rs`: `nvs/child/longIdle` after the
-long idle (`server.rs:502`, the `Rest::ShortIdle` timeout arm), the ceiling read at the
-`Rest::Returned` arm, `nvs/child/overCeiling`, the `initializationOptions.test.ceiling` hook and the
-`nvs/test/crash` hook. The child needs to know it runs under a front, so pass that in beside the
-generation in `serve_generation`. Then the front's triggers in `front.rs`: `Reason` gains `LongIdle`,
-`OverCeiling`, and the crash bound, and `Front::editor_sent` sets the editor-work flag. Tests go in
-`crates/nvs-cli/tests/lsp_replace.rs`, with the shared client in `crates/nvs-cli/tests/lsp_client/mod.rs`.
+Stage 4, in `crates/nvs-cli/tests/lsp_replace.rs` and `crates/nvs-lsp/src/front.rs`:
 
-No test is expected to go red. The progress token is now `nvs/indexing/<g>.<n>`, and no test outside
-`progress.rs` named the old form.
+- `the_replacement_parses_no_file_the_store_has`: open a document with `count.work` on, replace with
+  `nvs/test/replace`, and compare the new child's `index work: parsed=` line (`counting.rs`) with a
+  warm start's on the same tree (`crates/nvs-lsp/src/records.rs:1`).
+- The front's own live-heap line: when the saved `initialize` has `count.work`, the front logs
+  `budget::process_live_bytes()` under a prefix of its own after each replacement, once its queue is
+  empty (`Front::start_next`). Then `the_front_grows_nothing_over_ten_replacements`.
+- `tools/nv/cmd/lsp-start.ts:1` reads the front's and the child's memory. The child's process id is
+  not in the log line yet: add it to `Front::start_next`'s line (`Child::id`).
+- The scan measurement goes in the rule's § *What it costs*.
+
+No test is expected to go red. The front ran under every existing `nvs lsp` test before this stage, and
+`--analysis` alone still sends nothing new.
 
 ### Backlog
 
