@@ -313,6 +313,11 @@ Every stage is done. The full gate is green.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
   are the user's steps, outside any session.
+- The refused DONE's `floor-debt` ran 5877 atoms with none red. 9382 were left owed because the tree
+  moved while it ran: `66e264c27d` landed, and uncommitted `nvs-stdlib` edits from work outside this
+  loop on the Backlog's Miri items (`mail/pool.rs`, `mail/account.rs`, `ext_record.rs`) and
+  `revocable.rs` were in the tree. A change under `nvs-stdlib` owes every proof and case again. This
+  session leaves those files untouched and claims DONE again, so looper pays the debt again.
 
 ### Next
 
