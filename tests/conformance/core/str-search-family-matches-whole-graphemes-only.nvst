@@ -5,7 +5,7 @@ Every `Core\Str` search member skips an occurrence that starts or ends inside a 
 // "e\u{301}" is one grapheme: the letter e with an accent mark on it.
 // The plain "e" that is part of it is not a match for any of these methods.
 echo (Core\Str::lastIndexOf("e e\u{301}", "e") ?? 99) as string, "\n";
-echo (Core\Str::lastIndexOf("e E\u{301}", "e", {caseInsensitive: true}) ?? 99) as string, "\n";
+echo (Core\Str::lastIndexOf("e E\u{301}", "e", {ignoreCase: true}) ?? 99) as string, "\n";
 echo Core\Str::contains("cafe\u{301}", "fe") as string, "|\n";
 echo Core\Str::countOf("e\u{301} e ee\u{301}", "e") as string, "\n";
 

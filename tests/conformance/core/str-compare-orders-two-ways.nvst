@@ -10,7 +10,7 @@ echo Core\Str::compare("Zoo", "apple"), "\n";
 
 // One option folds case; it does not change the ordering.
 echo Core\Str::compare("HELLO", "hello"), "\n";
-echo Core\Str::compare("HELLO", "hello", {caseInsensitive: true}), "\n";
+echo Core\Str::compare("HELLO", "hello", {ignoreCase: true}), "\n";
 
 // The other selects a *different* ordering. On this pair the sign flips
 // because a digit run compares as a number.
@@ -21,7 +21,7 @@ echo Core\Str::compare("file10.txt", "file9.txt", {natural: true}), "\n";
 
 // Both together replace `strnatcasecmp`, which is the comparator behind
 // `natcasesort`.
-echo Core\Str::compare("IMG2", "img12", {caseInsensitive: true, natural: true}), "\n";
+echo Core\Str::compare("IMG2", "img12", {ignoreCase: true, natural: true}), "\n";
 
 // Leading zeros are dropped at the start of the subject and nowhere else: a
 // run that begins with one compares as the digits after a decimal point, so
@@ -37,8 +37,8 @@ echo Core\Str::compare("a b", "a  b", {natural: true}), "\n";
 echo Core\Str::compare(" 1", "1"), "\n";
 
 // Folding is Unicode's, not ASCII's, exactly as `Core\Str::lower` is.
-echo Core\Str::compare("STRASSE", "strasse", {caseInsensitive: true}), "\n";
-echo Core\Str::compare("ÄRGER", "ärger", {caseInsensitive: true}), "\n";
+echo Core\Str::compare("STRASSE", "strasse", {ignoreCase: true}), "\n";
+echo Core\Str::compare("ÄRGER", "ärger", {ignoreCase: true}), "\n";
 --EXPECT--
 -1 1 0
 -1

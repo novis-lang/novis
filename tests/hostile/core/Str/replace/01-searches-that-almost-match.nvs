@@ -14,13 +14,13 @@ class Attack
         return Core\Str::length(Core\Str::replace($text, '', 'x', { limit: 18446744073709551615 }));
     }
 
-    /// 2. Searches 1 MiB of `a` for 1000 `a` and one `b`, with and without `caseInsensitive`.
+    /// 2. Searches 1 MiB of `a` for 1000 `a` and one `b`, with and without `ignoreCase`.
     public static function almostMatches(): uint
     {
         string $text = Core\Str::repeat('a', 1048576);
         string $search = Core\Str::repeat('a', 1000) . 'b';
         string $exact = Core\Str::replace($text, $search, 'x');
-        string $ignoringCase = Core\Str::replace($text, $search, 'x', { caseInsensitive: true });
+        string $ignoringCase = Core\Str::replace($text, $search, 'x', { ignoreCase: true });
         return Core\Str::length($exact) + Core\Str::length($ignoringCase);
     }
 
@@ -28,7 +28,7 @@ class Attack
     public static function differentSizes(): string
     {
         string $text = Core\Str::repeat("\u{212A}", 1000);
-        string $done = Core\Str::replace($text, 'k', 'K', { caseInsensitive: true });
+        string $done = Core\Str::replace($text, 'k', 'K', { ignoreCase: true });
         return Core\Str::replace($done, 'KK', '', { limit: 499 });
     }
 

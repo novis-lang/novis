@@ -16,11 +16,12 @@ echo Core\Str::fold("ΟΔΥΣΣΕΥΣ"), "\n";
 echo Core\Str::fold("Οδυσσευς"), "\n";
 echo Core\Str::compare(Core\Str::fold("ΟΔΥΣΣΕΥΣ"), Core\Str::fold("Οδυσσευς")), "\n";
 
-// `compare`'s own option is a per-character simple mapping, so it cannot see
-// `ß` and `SS` as the same string. Folding first is the caseless test that
-// does, which is why both members exist.
-echo Core\Str::compare("STRASSE", "straße", {caseInsensitive: true}), "\n";
+// `compare`'s `ignoreCase` compares by this same mapping, so it sees `ß` and
+// `SS` as the same string. `ignoreCaseByLetter` compares by `lower`, which
+// does not.
+echo Core\Str::compare("STRASSE", "straße", {ignoreCase: true}), "\n";
 echo Core\Str::compare(Core\Str::fold("STRASSE"), Core\Str::fold("straße")), "\n";
+echo Core\Str::compare("STRASSE", "straße", {ignoreCaseByLetter: true}), "\n";
 
 // Nothing to fold, and nothing there.
 echo Core\Str::fold("already lower"), "|", Core\Str::fold(""), "|\n";
@@ -32,6 +33,7 @@ file
 οδυσσευσ
 οδυσσευσ
 0
--1
 0
+0
+-1
 already lower||

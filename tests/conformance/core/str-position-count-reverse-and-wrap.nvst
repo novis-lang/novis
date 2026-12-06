@@ -14,10 +14,10 @@ echo (Core\Str::lastIndexOf("abc", "") ?? 99) as string, "|\n";
 // the same way, as `Core\Regex::match`'s.
 echo (Core\Str::indexOf("a-b-a-b", "b", {from: 4}) ?? 99) as string, "|\n";
 echo (Core\Str::indexOf("a-b-a-b", "b", {from: -1}) ?? 99) as string, "|\n";
-// `caseInsensitive` is an option rather than a second member name, which is
+// `ignoreCase` is an option rather than a second member name, which is
 // what makes this one member subsume `stripos` and `mb_stripos` as well.
 echo (Core\Str::indexOf("HELLO", "l") ?? 99) as string, "|\n";
-echo (Core\Str::indexOf("HELLO", "l", {caseInsensitive: true}) ?? 99) as string, "|\n";
+echo (Core\Str::indexOf("HELLO", "l", {ignoreCase: true}) ?? 99) as string, "|\n";
 
 // `lastIndexOf` walks overlapping occurrences — the last *position*, not the
 // last piece of a partition, so this is 1 and not 0 (PHP's `strrpos` agrees).

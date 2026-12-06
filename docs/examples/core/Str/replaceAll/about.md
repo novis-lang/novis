@@ -14,6 +14,8 @@ line ending, and it counts as one character. So the key `"\r"` does not match in
 `["\r" => ""]` leaves Windows line ends unchanged. To change them, add `"\r\n"` as a key of its own:
 `["\r\n" => "\n", "\r" => ""]`.
 
-`caseInsensitive: true` lets upper-case and lower-case letters match each other.
+`ignoreCase: true` lets upper-case and lower-case letters match each other, and `"ß"` matches
+`"SS"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `"ß"` does not match
+`"SS"`.
 
 To replace one text, use `Core\Str::replace`.

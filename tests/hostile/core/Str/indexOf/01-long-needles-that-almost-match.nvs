@@ -10,7 +10,7 @@ class Attack
     {
         var $hay = Core\Str::repeat(Core\Str::repeat('a', 1048576), $mib);
         var $needle = Core\Str::repeat('A', 65536) . 'B';
-        return (Core\Str::indexOf($hay, $needle, { caseInsensitive: true }) ?? 'none') . '';
+        return (Core\Str::indexOf($hay, $needle, { ignoreCase: true }) ?? 'none') . '';
     }
 
     /// 2. Does the same search with case, where upper and lower case must match.
@@ -25,7 +25,7 @@ class Attack
     public static function needleLongerThanText(): string
     {
         var $needle = Core\Str::repeat('é', 1000000);
-        return (Core\Str::indexOf('é', $needle, { caseInsensitive: true }) ?? 'none') . '';
+        return (Core\Str::indexOf('é', $needle, { ignoreCase: true }) ?? 'none') . '';
     }
 
     /// 4. Starts the search at the smallest and the largest possible `from`.
@@ -41,7 +41,7 @@ class Attack
     public static function halfACharacter(uint $count): string
     {
         var $s = Core\Str::repeat("e\u{301}", $count) . 'x';
-        return (Core\Str::indexOf($s, "\u{301}x", { caseInsensitive: true }) ?? 'none') . '';
+        return (Core\Str::indexOf($s, "\u{301}x", { ignoreCase: true }) ?? 'none') . '';
     }
 }
 

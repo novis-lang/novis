@@ -6,7 +6,7 @@ class Search
     // This puts `[` and `]` around the first match. If there is no match, the name stays the same.
     public static function mark(string $name, string $term): string
     {
-        var $at = Core\Str::indexOf($name, $term, { caseInsensitive: true });
+        var $at = Core\Str::indexOf($name, $term, { ignoreCase: true });
         if ($at == null) {
             return $name;
         }

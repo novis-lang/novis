@@ -9,7 +9,7 @@ class Attack
     public static function lateDifference(uint $mib): int
     {
         var $s = Core\Str::repeat(Core\Str::repeat('a', 1048576), $mib);
-        return Core\Str::compare($s . 'a', $s . 'b', { caseInsensitive: true });
+        return Core\Str::compare($s . 'a', $s . 'b', { ignoreCase: true });
     }
 
     /// 2. Compares two numbers of one million digits each with `{ natural: true }`.
@@ -27,7 +27,7 @@ class Attack
         return Core\Str::compare(
             $spaces . 'x' . $zeros . '1',
             'x0' . $spaces . '1',
-            { natural: true, caseInsensitive: true },
+            { natural: true, ignoreCase: true },
         );
     }
 
@@ -35,7 +35,7 @@ class Attack
     public static function growingCase(uint $count): int
     {
         var $s = Core\Str::repeat("\u{130}", $count);
-        return Core\Str::compare($s, Core\Str::lower($s), { caseInsensitive: true });
+        return Core\Str::compare($s, Core\Str::lower($s), { ignoreCase: true });
     }
 }
 

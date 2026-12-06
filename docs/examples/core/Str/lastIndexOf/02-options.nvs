@@ -1,5 +1,5 @@
 <?nvs
-// Shows the two options: `before` ends the search early, and `caseInsensitive` ignores case.
+// Shows the two options: `before` ends the search early, and `ignoreCase` ignores case.
 
 var $text = 'one-two-three-four';
 
@@ -13,7 +13,7 @@ echo Core\Str::lastIndexOf($text, '-', { before: 10 }) ?? 0, "\n";
 echo Core\Str::lastIndexOf($text, '-', { before: -5 }) ?? 0, "\n";
 
 // With case, only the lower-case "tea" at 5 matches. This prints `5`.
-// With `caseInsensitive: true`, "TEA" at 10 matches too. This prints `10`.
+// With `ignoreCase: true`, "TEA" at 10 matches too. This prints `10`.
 var $drinks = 'Tea, tea, TEA';
 echo Core\Str::lastIndexOf($drinks, 'tea') ?? 0, "\n";
-echo Core\Str::lastIndexOf($drinks, 'tea', { caseInsensitive: true }) ?? 0, "\n";
+echo Core\Str::lastIndexOf($drinks, 'tea', { ignoreCase: true }) ?? 0, "\n";

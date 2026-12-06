@@ -1,10 +1,10 @@
 --TEST--
-Core\Str::replace replaces at most `limit` matches from the start, with and without `caseInsensitive`
+Core\Str::replace replaces at most `limit` matches from the start, with and without `ignoreCase`
 --FILE--
 <?nvs
 echo Core\Str::replace("aAaA", "a", "-"), "\n";
-echo Core\Str::replace("aAaA", "a", "-", {caseInsensitive: true}), "\n";
-echo Core\Str::replace("aAaA", "a", "-", {caseInsensitive: true, limit: 2}), "\n";
+echo Core\Str::replace("aAaA", "a", "-", {ignoreCase: true}), "\n";
+echo Core\Str::replace("aAaA", "a", "-", {ignoreCase: true, limit: 2}), "\n";
 echo Core\Str::replace("aaaa", "a", "-", {limit: 1}), "\n";
 --EXPECT--
 -A-A

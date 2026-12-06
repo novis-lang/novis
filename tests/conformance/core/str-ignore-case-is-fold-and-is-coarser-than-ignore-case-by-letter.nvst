@@ -1,0 +1,95 @@
+--TEST--
+`compare`'s `{ignoreCase: true}` is the same caseless equality as `Core\Str::fold` then `Core\Str::compare`, it contains `{ignoreCaseByLetter: true}` and is strictly coarser than it, and folding a key again changes nothing — `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+--FILE--
+<?nvs
+// `ignoreCase` compares as `fold` maps the text, and `ignoreCaseByLetter` as
+// `lower` maps it. That is a claim about three *relations*, and a single pair
+// cannot tell a strict containment from a coincidence: it needs every ordered
+// pair counted. `ignoreCase` and folding never disagree, nothing
+// `ignoreCaseByLetter` calls equal is different under folding, and something
+// folding calls equal is different under `ignoreCaseByLetter`.
+array<string> $table = [
+    "straße",
+    "STRASSE",
+    "Strasse",
+    "ﬁle",
+    "FILE",
+    "ΟΔΥΣΣΕΥΣ",
+    "Οδυσσευς",
+    "ǅungla",
+    "ǆungla",
+];
+
+int $n = Core\Arr::count($table) as int;
+int $pairs = 0;
+int $optionEqual = 0;   // compare($a, $b, {ignoreCaseByLetter: true}) == 0
+int $foldEqual = 0;     // compare(fold($a), fold($b)) == 0
+int $escapes = 0;       // by letter said equal, folding did not — must be 0
+int $coarser = 0;       // folding said equal, by letter did not
+int $disagree = 0;      // ignoreCase and folding differ — must be 0
+for (int $i = 0; $i < $n; $i = $i + 1) {
+    for (int $j = 0; $j < $n; $j = $j + 1) {
+        string $a = $table[$i as string];
+        string $b = $table[$j as string];
+        $pairs = $pairs + 1;
+        bool $byOption = Core\Str::compare($a, $b, {ignoreCaseByLetter: true}) == 0;
+        bool $byFold = Core\Str::compare(Core\Str::fold($a), Core\Str::fold($b)) == 0;
+        if ((Core\Str::compare($a, $b, {ignoreCase: true}) == 0) != $byFold) {
+            $disagree = $disagree + 1;
+        }
+        if ($byOption) {
+            $optionEqual = $optionEqual + 1;
+        }
+        if ($byFold) {
+            $foldEqual = $foldEqual + 1;
+        }
+        if ($byOption && (!$byFold)) {
+            $escapes = $escapes + 1;
+        }
+        if ($byFold && (!$byOption)) {
+            $coarser = $coarser + 1;
+        }
+    }
+}
+// 81 ordered pairs. `ignoreCaseByLetter` calls 15 of them equal and folding
+// calls 21, with no pair in the first set outside the second: the containment
+// is what the fourth number being zero says. The 6 extra pairs are two
+// families that `lower` keeps apart: `ß` against `ss` (4 pairs, the two
+// spellings each way) and the `ﬁ` ligature against `fi` (2). The two Greek
+// sigmas are equal under both, because `lower` writes a `Σ` at the end of a
+// word as `ς`. The last number is `ignoreCase` against folding, and it is 0.
+echo $pairs, " ", $optionEqual, " ", $foldEqual, " ", $escapes, " ", $coarser, " ", $disagree, "\n";
+
+// A folded string is already a key, so folding it again is the identity — the
+// property that lets a caller fold once and compare many times.
+// Asserted over the same table, plus the two extremes the table has no row
+// for.
+array<string> $keys = [
+    "straße", "STRASSE", "ﬁle", "ΟΔΥΣΣΕΥΣ", "ǅungla", "ſatz", "ÄRGER", "", "plain ascii",
+];
+int $idempotent = 0;
+int $stable = 0;
+foreach ($keys as string $k) {
+    string $once = Core\Str::fold($k);
+    if (Core\Str::fold($once) == $once) {
+        $idempotent = $idempotent + 1;
+    }
+    // Stronger, and the property `fold` is written for: a key is invariant
+    // under either case mapping applied to it first, so the whole case-variant
+    // family of a word reaches one key rather than a family of keys.
+    if ((Core\Str::fold(Core\Str::upper($k)) == $once) && (Core\Str::fold(Core\Str::lower($k)) == $once)) {
+        $stable = $stable + 1;
+    }
+}
+echo $idempotent, " ", $stable, " of ", Core\Arr::count($keys), "\n";
+
+// The pair that separates the two relations, read out loud: `ignoreCase` and
+// folding see `ß` as `ss`, and `ignoreCaseByLetter` does not.
+echo Core\Str::compare("STRASSE", "straße", {ignoreCaseByLetter: true}), " ",
+     Core\Str::compare("STRASSE", "straße", {ignoreCase: true}), " ",
+     Core\Str::compare(Core\Str::fold("STRASSE"), Core\Str::fold("straße")), " ",
+     Core\Str::compare("STRASSE", "Strasse", {ignoreCaseByLetter: true}), "\n";
+--EXPECT--
+81 15 21 0 6 0
+9 9 of 9
+-1 0 0 0

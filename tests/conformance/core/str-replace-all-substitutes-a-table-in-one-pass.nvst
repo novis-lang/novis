@@ -20,8 +20,8 @@ echo Core\Str::replaceAll("banana", $none), "\n";
 echo Core\Str::replaceAll("abc", ["" => "x", "b" => "B"]), "\n";
 
 // The one option, and the tie only it can produce: the pair written first wins.
-echo Core\Str::replaceAll("Hello World", ["hello" => "hi"], {caseInsensitive: true}), "\n";
-echo Core\Str::replaceAll("Ab", ["AB" => "1", "ab" => "2"], {caseInsensitive: true}), "\n";
+echo Core\Str::replaceAll("Hello World", ["hello" => "hi"], {ignoreCase: true}), "\n";
+echo Core\Str::replaceAll("Ab", ["AB" => "1", "ab" => "2"], {ignoreCase: true}), "\n";
 
 // A needle advances by characters, never by bytes.
 echo Core\Str::replaceAll("naïve café", ["ï" => "i", "é" => "e"]), "\n";

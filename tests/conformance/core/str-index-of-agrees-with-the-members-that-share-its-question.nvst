@@ -51,7 +51,7 @@ while ($i < $rows) {
 
     ?uint $at = Core\Str::indexOf($h, $n);
     ?uint $last = Core\Str::lastIndexOf($h, $n);
-    ?uint $ci = Core\Str::indexOf($h, $n, {caseInsensitive: true});
+    ?uint $ci = Core\Str::indexOf($h, $n, {ignoreCase: true});
 
     if (Core\Str::contains($h, $n) == ($at != null)) {
         $containsAgrees = $containsAgrees + 1;

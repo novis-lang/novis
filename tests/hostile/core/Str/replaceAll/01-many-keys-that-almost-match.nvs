@@ -33,7 +33,7 @@ class Attack
         }
         string $text = Core\Str::repeat('a', 8192);
         string $exact = Core\Str::replaceAll($text, $pairs);
-        string $ignoringCase = Core\Str::replaceAll($text, $pairs, { caseInsensitive: true });
+        string $ignoringCase = Core\Str::replaceAll($text, $pairs, { ignoreCase: true });
         return Core\Str::length($exact) + Core\Str::length($ignoringCase);
     }
 
@@ -41,7 +41,7 @@ class Attack
     public static function differentSizes(): string
     {
         string $text = Core\Str::repeat("\u{212A}", 1000) . 'end';
-        return Core\Str::replaceAll($text, ['k' => '', 'K' => 'x', 'END' => '!'], { caseInsensitive: true });
+        return Core\Str::replaceAll($text, ['k' => '', 'K' => 'x', 'END' => '!'], { ignoreCase: true });
     }
 
     /// 5. Calls it one million times on a short text and keeps none of the results.
