@@ -1,6 +1,6 @@
 ---
 looper: 1
-chain: [lsp-analysis-child]
+chain: [lsp-analysis-child, post-quantum-hybrids]
 floor:
   - id: ci-check
     name: "every check the full gate's push runs is green"
@@ -52,11 +52,12 @@ floor:
 
 # Goals
 
-The chain holds 1 goal(s). `lsp-analysis-child` is live.
+The chain holds 2 goal(s). `lsp-analysis-child` is live.
 
 | # | Goal | Reached when | Stages |
 |---|---|---|---|
 | 1 | [`lsp-analysis-child`](lsp-analysis-child.md) **live** | Reached when nvs lsp is a front process that owns the editor's stdio and runs the analysis in a child of the same binary, the front replaces the child at its long idle, past its memory ceiling and after a crash without the editor seeing a restart, a replacement re-opens every document from the store without parsing what the store has, the front's own memory grows nothing, and the rules, the proofs and the website say so. | 1 ✓ the rules say what the front does and when it replaces the child · 2 ✓ nvs lsp is a front that runs the analysis in a child and can replace it · 3 ✓ the front replaces the child at the long idle, over its ceiling and after a crash · **4 a replacement costs a warm start, and the front grows nothing** · 5 the help, the feature proofs and the website · 6 the goal is verified once, and every failure is fixed |
+| 2 | [`post-quantum-hybrids`](post-quantum-hybrids.md) | Reached when every TLS session and SSH connection Novis opens offers a hybrid ML-KEM key exchange first and negotiates it with OpenSSL 3.5 and OpenSSH 10, and a registry key signs and verifies a note with Ed25519 and ML-DSA-65 together. | **1 every TLS session offers X25519MLKEM768 first, on both ends** · 2 the SSH client and server offer mlkem768x25519-sha256 first · 3 a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both halves verify · 4 the rules, the website and the feature proofs · 5 the goal is verified once, and every failure is fixed |
 
 Off the chain (side goals): [`left-out-routes`](left-out-routes.md), [`property-changes`](property-changes.md), [`release-green`](release-green.md), [`zip-writer`](zip-writer.md).
 
