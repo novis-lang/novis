@@ -7,20 +7,16 @@ Its `state()` is one of the five `Core\Queue::State` cases:
 - `Claimed`: a worker is running the job now.
 - `Succeeded`: the job ran to the end without an error.
 - `Dead`: the job failed and will not run again.
-- `Cancelled`: `Core\Queue::cancel` cancelled the job while it was waiting. No worker will run it.
+- `Cancelled`: `Core\Queue::cancel` stopped the job before it ran.
 
-`attempts()` and `maxAttempts()` give the attempts used and allowed. `nextRunAt()` is when a
-`Pending` job runs next, and `failedAt()` is when a `Dead` job stopped. `lastError()` returns the
-error of the last failed attempt, or `null`.
+The other methods of `Core\Queue\JobStatus` give the attempts, the time of the next run and the
+last error.
 
-`status` reads the database each time you call it. A job that failed once is tried again, and stays
-`Pending` until it runs again. It becomes `Dead` when it has used all its attempts, or at once when
-it throws `Core\Queue\GiveUp`.
+`status` reads the database each time you call it. A failed job is `Pending` until it runs again.
+It is `Dead` after its last attempt, or at once after it throws `Core\Queue\GiveUp`.
 
-**Good to know:** a job can run twice. For example, a worker can stop after the work and before it
-saves the result. Another worker then runs the job again. So `Succeeded` says that one run ended
-without an error. Write each job so that a second run does no harm. If `delete` removed the job,
-`status` throws an error for it.
+**Good to know:** a job can run twice, for example when a worker stops before it saves the result.
+Write each job so that a second run does no harm.
 
 **The examples** on this page read a new job, show a cancelled job, and turn each state into a
 message for the user.

@@ -5439,7 +5439,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "4dd07cc7c18a0bd0",
+    "Core\\Mail::send": "3c98ac0840988e95",
     "Core\\Mail\\Address::of": "fddfdb42321ebbc0",
     "Core\\Mail\\Attachment::fromBytes": "e66e04c2e9b3562d",
     "Core\\Mail\\Attachment::fromFile": "6d36b14e34ba1d3b",
@@ -7220,7 +7220,7 @@
     "Core\\Mail::preview": "e7cf9d6315b489d2"
   },
   "help:Core\\Mail::send": {
-    "Core\\Mail::send": "8192c2119fb89880"
+    "Core\\Mail::send": "6c39be875031bdb9"
   },
   "help:Core\\Mail\\Address::address": {
     "Core\\Mail\\Address::address": "b3a613ed1c41bcac"
@@ -7787,13 +7787,13 @@
     "Core\\Queue::stats": "e2f1914f664b7f8b"
   },
   "help:Core\\Queue::status": {
-    "Core\\Queue::status": "3fa6415214b2a76f"
+    "Core\\Queue::status": "860d7447a32e0260"
   },
   "help:Core\\Queue\\AttemptError::errorClass": {
     "Core\\Queue\\AttemptError::errorClass": "103c38c9c41279db"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "6f8db5e1992eff7c"
+    "Core\\Queue\\AttemptError::message": "13a1fecf9e7f0e9e"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
     "Core\\Queue\\AttemptError::retryAfter": "819aa760e150ed66"
