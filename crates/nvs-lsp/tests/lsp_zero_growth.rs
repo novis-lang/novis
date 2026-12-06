@@ -267,9 +267,18 @@ fn misses_twice(message: &Message, open: &Uri) -> bool {
     })
 }
 
-/// Whether `message` publishes diagnostics of `open`, and there are none.
-fn is_clean(message: &Message, open: &Uri) -> bool {
-    diagnostics(message, open).is_some_and(<[serde_json::Value]>::is_empty)
+/// Whether `message` publishes diagnostics of `open`, and none of them is an error.
+///
+/// A hint may be there: once the index has settled, the server greys `Part1::label`, which
+/// nothing uses. Whether a publish comes before or after that settle depends on how fast the
+/// previous change settled, so a wait for no diagnostics at all waits on timing.
+fn has_no_error(message: &Message, open: &Uri) -> bool {
+    let error = json!(lsp_types::DiagnosticSeverity::ERROR);
+    diagnostics(message, open).is_some_and(|diagnostics| {
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic["severity"] != error)
+    })
 }
 
 /// The diagnostics of `open`, if `message` publishes them.
@@ -543,12 +552,12 @@ fn a_disk_change_grows_nothing() {
     // write, and Windows can report them as two events. So a publish of the text before, or of
     // the empty file, can come between the two. The empty file has no `Helper`, so its
     // diagnostics do not name `twice` either, and the wait after the write back takes only a
-    // publish with no diagnostics.
+    // publish with no error. Only the text written back has none.
     let bytes = growth(&mut client, |client| {
         dir.write("src/Helper.nvs", &renamed);
         client.wait_for(|message| misses_twice(message, &open));
         dir.write("src/Helper.nvs", HELPER);
-        client.wait_for(|message| is_clean(message, &open));
+        client.wait_for(|message| has_no_error(message, &open));
     });
     assert_none_grew(&[("a change on disk", bytes)]);
 }
