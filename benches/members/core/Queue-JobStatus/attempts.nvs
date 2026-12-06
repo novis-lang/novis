@@ -1,0 +1,52 @@
+<?nvs
+// Reads the attempts of a job from its status, as an admin page that lists failed jobs does.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: calls 1
+// bench: complexity constant
+use Core\Queue;
+use Core\Queue\JobStatus;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(array<JobStatus> $all, uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The next status depends on the attempts read so far.
+            $total = $total + $all[($total % 2) as int]->attempts();
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// The first job has used 3 attempts and the second has used 1.
+var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
+var $export = Queue::push('jobs/export.nvs', { queue: 'exports' });
+$db->execute("update nvs_jobs set attempts = 3 where queue = 'mail'", []);
+$db->execute("update nvs_jobs set attempts = 1 where queue = 'exports'", []);
+
+// Both numbers are odd, so the rounds read the two statuses in turn.
+// The program prints `2048`.
+echo Bench::run([Queue::status($mail), Queue::status($export)], 1024), "\n";

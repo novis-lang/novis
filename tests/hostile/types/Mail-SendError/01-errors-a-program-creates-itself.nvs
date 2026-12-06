@@ -1,0 +1,39 @@
+<?nvs
+// Attack: a program creates its own `SendError` that looks like a busy server, so that a
+// queued job tries again forever. The error should have the kind `Unknown` and no wait,
+// and a queued job that throws it is not tried again.
+// hostile: ends-early 4 Core\Mail\SendError
+// hostile: timeout-ms 60000
+
+use Core\Mail\SendError;
+
+// Step 1: one hundred thousand errors whose message copies a busy reply.
+uint $looksBusy = 0;
+uint $i = 0;
+while ($i < 100000) {
+    SendError $fake = new SendError('451 4.7.1 Try again later');
+    if ($fake->kind == SendError::Kind::TryLater || $fake->retryAfter != null || $fake->code != 0) {
+        $looksBusy = $looksBusy + 1;
+    }
+    $i = $i + 1;
+}
+echo 'step 1 busy errors: ', $looksBusy, "\n";
+
+// Step 2: a chain of ten thousand errors, each with the one before as `previous`.
+SendError $chain = new SendError('first');
+uint $depth = 0;
+while ($depth < 10000) {
+    $chain = new SendError('again', { previous: $chain });
+    $depth = $depth + 1;
+}
+echo 'step 2 kind is Unknown: ', $chain->kind == SendError::Kind::Unknown ? 'yes' : 'no', "\n";
+
+// Step 3: a message of 16 megabytes, and a message with line breaks and fake reply lines.
+SendError $big = new SendError(Core\Str::repeat('451 ', 4194304));
+echo 'step 3 length: ', Core\Str::length($big->message), "\n";
+SendError $lines = new SendError("421 4.7.0 busy\r\n250 2.0.0 Ok\r\n\0");
+echo 'step 3 refused addresses: ', Core\Arr::count($lines->rejected), "\n";
+
+// Step 4: the error is thrown and not caught, as in a queued job that fails.
+echo "step 4\n";
+throw new SendError('451 4.7.1 Try again later');

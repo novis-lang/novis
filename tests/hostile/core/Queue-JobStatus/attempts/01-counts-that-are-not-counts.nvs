@@ -1,0 +1,87 @@
+<?nvs
+// Attack: the attempts column of a job is changed to values that are not a count. `attempts()`
+// should return a whole number or throw an error. The program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    public static function attempts(Id $job): string
+    {
+        try {
+            return Queue::status($job)->attempts() as string;
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+var $job = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+// 1. The attempts are -1. A `uint` has no negative numbers.
+$db->execute('update nvs_jobs set attempts = -1 where id = 1', []);
+echo '1: ', Show::attempts($job), "\n";
+
+// 2. The attempts are the smallest 64-bit number.
+$db->execute('update nvs_jobs set attempts = -9223372036854775808 where id = 1', []);
+echo '2: ', Show::attempts($job), "\n";
+
+// 3. The attempts are the largest 64-bit number, and one more is added in the program.
+$db->execute('update nvs_jobs set attempts = 9223372036854775807 where id = 1', []);
+try {
+    echo '3: ', Queue::status($job)->attempts() + 1, "\n";
+} catch (Throwable $e) {
+    echo "3: error\n";
+}
+
+// 4. The attempts are a number too large for 64 bits. SQLite saves it with a fraction.
+$db->execute('update nvs_jobs set attempts = 99999999999999999999 where id = 1', []);
+echo '4: ', Show::attempts($job), "\n";
+
+// 5. The attempts are the text `three`.
+$db->execute("update nvs_jobs set attempts = 'three' where id = 1", []);
+echo '5: ', Show::attempts($job), "\n";
+
+// 6. The attempts are bytes.
+$db->execute("update nvs_jobs set attempts = x'00ff00ff' where id = 1", []);
+echo '6: ', Show::attempts($job), "\n";
+
+// 7. The attempts are more than the limit of attempts.
+$db->execute('update nvs_jobs set attempts = 500, max_attempts = 5 where id = 1', []);
+var $status = Queue::status($job);
+echo '7: ', $status->attempts(), '/', $status->maxAttempts(), "\n";
+
+// 8. The limit is subtracted from the attempts, which goes below zero for a `uint`.
+try {
+    echo '8: ', $status->maxAttempts() - $status->attempts(), "\n";
+} catch (Throwable $e) {
+    echo "8: error\n";
+}
+
+// 9. `attempts()` is called 1000000 times on one result.
+uint $total = 0;
+int $i = 0;
+while ($i < 1000000) {
+    $total = ($total + $status->attempts()) % 1000003;
+    $i = $i + 1;
+}
+echo '9: ', $total, "\n";

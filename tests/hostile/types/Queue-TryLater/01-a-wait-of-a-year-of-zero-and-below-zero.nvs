@@ -1,0 +1,50 @@
+<?nvs
+// Attack: a job tries to wait a year before its next run, or no time at all, or a negative time.
+// Each wait is outside 1 second to 1 day, so creating each error should throw a `RuntimeError`.
+
+use Core\Queue\TryLater;
+use Core\Time\Duration;
+
+final class Wait
+{
+    // Creates the error with this wait. Returns `refused` when that throws a `RuntimeError`.
+    public static function try(Duration $after): string
+    {
+        try {
+            var $later = new TryLater('the shop API is busy', {after: $after});
+            return 'created with ' . ($later->retryAfter?->toString() ?? 'no wait');
+        } catch (TryLater $wrong) {
+            return 'a TryLater was thrown';
+        } catch (RuntimeError $e) {
+            return 'refused';
+        }
+    }
+}
+
+// 1. A wait of one year.
+echo 'a year: ', Wait::try(Duration::days(365)), "\n";
+
+// 2. A wait of 0 seconds, which would run the job again at once.
+echo 'zero: ', Wait::try(Duration::seconds(0)), "\n";
+
+// 3. A negative wait, which would put the next run in the past.
+echo 'negative: ', Wait::try(Duration::seconds(-60)), "\n";
+
+// 4. One nanosecond more than one day, and one nanosecond less than one second.
+echo 'a day and a bit: ', Wait::try(Duration::days(1)->plus(Duration::nanoseconds(1))), "\n";
+echo 'almost a second: ', Wait::try(Duration::seconds(1)->minus(Duration::nanoseconds(1))), "\n";
+
+// 5. The longest and the most negative wait that a `Duration` can have.
+echo 'longest: ', Wait::try(Duration::nanoseconds(9223372036854775807)), "\n";
+echo 'most negative: ', Wait::try(Duration::nanoseconds(-9223372036854775807 - 1)), "\n";
+
+// 6. 100,000 refused waits in a row. Each thrown error should be freed.
+int $refused = 0;
+int $i = 0;
+while ($i < 100000) {
+    if (Wait::try(Duration::days(365 + $i)) == 'refused') {
+        $refused = $refused + 1;
+    }
+    $i = $i + 1;
+}
+echo 'refused in a row: ', $refused, "\n";

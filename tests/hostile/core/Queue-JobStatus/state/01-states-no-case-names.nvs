@@ -1,0 +1,108 @@
+<?nvs
+// Attack: the state column of a job is changed to values that are not a state. `state()`
+// should return a state case or throw an error. The program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    public static function state(Id $job): string
+    {
+        try {
+            return match (Queue::status($job)->state()) {
+                Queue::State::Pending => 'Pending',
+                Queue::State::Claimed => 'Claimed',
+                Queue::State::Succeeded => 'Succeeded',
+                Queue::State::Dead => 'Dead',
+                Queue::State::Cancelled => 'Cancelled',
+            };
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+var $job = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+// 1. The state is 7, one more than the largest state number.
+$db->execute('update nvs_jobs set state = 7 where id = 1', []);
+echo '1: ', Show::state($job), "\n";
+
+// 2. The state is -1.
+$db->execute('update nvs_jobs set state = -1 where id = 1', []);
+echo '2: ', Show::state($job), "\n";
+
+// 3. The state is the largest 64-bit number.
+$db->execute('update nvs_jobs set state = 9223372036854775807 where id = 1', []);
+echo '3: ', Show::state($job), "\n";
+
+// 4. The state is the text `Dead`, the name of a state.
+$db->execute("update nvs_jobs set state = 'Dead' where id = 1", []);
+echo '4: ', Show::state($job), "\n";
+
+// 5. The state is 1.5, between two states.
+$db->execute('update nvs_jobs set state = 1.5 where id = 1', []);
+echo '5: ', Show::state($job), "\n";
+
+// 6. The jobs table says `Dead` but the job is not in the dead-letter table.
+$db->execute('update nvs_jobs set state = 3 where id = 1', []);
+echo '6: ', Show::state($job), ' ', Queue::status($job)->failedAt() == null ? 'no time' : 'time', "\n";
+
+// 7. The job is in both tables at once, with two different states.
+$db->execute('update nvs_jobs set state = 0 where id = 1', []);
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, 5, 0, 0, 0, 0, '[]', token from nvs_jobs where id = 1
+SQL, []);
+echo '7: ', Show::state($job), "\n";
+
+// 8. Another queue has a row with the same id. The program reads the job 10000 times
+// while it changes the state of that other row.
+$db->execute('delete from nvs_dead_jobs', []);
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, 'other', script, 5, 5, 0, 0, 0, 0, '[]', token from nvs_jobs where id = 1
+SQL, []);
+int $changed = 0;
+int $i = 0;
+while ($i < 10000) {
+    $db->execute('update nvs_jobs set state = ? where id = 1', [$i % 5]);
+    if (Queue::status($job)->state() == Queue::State::Dead) {
+        $changed = $changed + 1;
+    }
+    $i = $i + 1;
+}
+echo '8: ', $changed, "\n";
+
+// 9. `state()` is called 1000000 times on one result.
+var $status = Queue::status($job);
+int $pending = 0;
+$i = 0;
+while ($i < 1000000) {
+    if ($status->state() == Queue::State::Pending) {
+        $pending = $pending + 1;
+    }
+    $i = $i + 1;
+}
+echo '9: ', $pending, "\n";

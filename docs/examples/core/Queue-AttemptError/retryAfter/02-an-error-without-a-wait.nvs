@@ -1,0 +1,39 @@
+<?nvs
+// Shows that an error which did not ask for a wait gives `null`.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/resize-photo.nvs', { queue: 'images', backoff: Core\Time\Duration::seconds(30) });
+
+// A `RuntimeError` does not ask for a wait. No worker runs here, so SQL saves the error.
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"RuntimeError","message":"the disk is full"}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+
+// The error gave no wait, so the result is `null`.
+// The worker then waits the job's `backoff` before the next try. This prints `wait: none`.
+var $error = Queue::status($id)->lastError();
+if ($error != null) {
+    echo 'wait: ', $error->retryAfter()?->toString() ?? 'none', "\n";
+}

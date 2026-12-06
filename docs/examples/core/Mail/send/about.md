@@ -1,19 +1,20 @@
 Sends one email and returns its Message-ID, a random ID in the header.
 
-The first argument is the name of a `[mail.<name>]` block in `nvs.toml`. The block has the
-server, password and sender.
+The first argument names a `[mail.<name>]` block in `nvs.toml`, with the server, password and
+sender.
 
 A `string` body is sent as plain text. A `Core\Html\Markup` body is sent as HTML, with a
-plain-text version made from it. Text from outside the program, such as a form field, is
-`tainted`. A `tainted` body is always sent as plain text.
+plain-text version made from it. A `tainted` body, such as a form field, is always plain text.
 
 Options add `cc`, `bcc`, `replyTo`, `attachments` and more.
 
-A `tainted` address compiles in `to`, `cc`, `bcc` and `replyTo`. `send` checks every address.
-An address with a line break, a space or a second `@` throws a `RuntimeError`. A server that
-cannot be reached throws an `IOError`.
+Every address may be `tainted`, and `send` checks each one.
+An address with a line break, a space or a second `@` throws a `RuntimeError`.
 
-A reply has the Message-ID in its `In-Reply-To` header. Save the ID to match replies to messages.
+A server that is down or refuses the message throws a `Core\Mail\SendError`, which is an
+`IOError`. A queued job tries the send again only when its `kind` is `TryLater`.
+
+Save the Message-ID to match replies. A reply has it in its `In-Reply-To` header.
 
 ## Styling a mail
 

@@ -1,0 +1,15 @@
+# The mail server of the shop. The example only reads the settings and sends no mail.
+[mail.shop]
+host = "smtp.example.com"
+from = "shop@example.com"
+
+# The limits of the mail provider for this account. Check each value against your own account.
+[mail.shop.limits]
+messages_per_minute = 30
+messages_per_day = 10000
+recipients_per_day = 10000
+connections = 2
+
+# The program may send mail through the `shop` block.
+[capabilities.mail]
+send = ["shop"]

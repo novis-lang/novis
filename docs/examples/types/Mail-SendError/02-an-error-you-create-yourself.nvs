@@ -1,0 +1,28 @@
+<?nvs
+// Shows the properties of a `SendError` that your code creates with `new`.
+
+use Core\Mail\SendError;
+
+SendError $error = new SendError('the mail could not be sent');
+
+// The kind is `Unknown`, so this prints `Unknown`.
+echo match ($error->kind) {
+    SendError::Kind::TryLater => 'TryLater',
+    SendError::Kind::Rejected => 'Rejected',
+    SendError::Kind::Unknown => 'Unknown',
+}, "\n";
+
+// There is no reply, so the code is `0` and the status is `null`.
+echo 'code: ', $error->code, "\n";
+echo 'status: ', $error->status ?? 'null', "\n";
+
+// There is no wait. A queued job that throws this error is not tried again.
+echo 'retryAfter: ', $error->retryAfter?->toString() ?? 'null', "\n";
+echo 'refused addresses: ', Core\Arr::count($error->rejected), "\n";
+
+// A `SendError` is an `IOError`, so this `catch` block catches it.
+try {
+    throw $error;
+} catch (IOError $caught) {
+    echo 'caught: ', $caught->message, "\n";
+}

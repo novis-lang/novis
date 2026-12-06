@@ -1,0 +1,46 @@
+<?nvs
+// Shows what your code gets when the mail server asks it to try again later.
+// proof: test
+
+use Core\Mail\SendError;
+use Core\Test;
+
+class Receipt
+{
+    // Sends a receipt and returns what happened.
+    public static function send(string $email): string
+    {
+        try {
+            Core\Mail::send('shop', [$email], 'Your receipt', 'Thank you for your order.');
+            return 'sent';
+        } catch (SendError $error) {
+            if ($error->kind == SendError::Kind::TryLater) {
+                return 'TryLater, wait ' . ($error->retryAfter?->toString() ?? 'no time');
+            }
+            return 'not sent';
+        }
+    }
+}
+
+class ReceiptTest
+{
+    #[Test]
+    public function theServerIsBusy(): void
+    {
+        // The next send gets this reply. A busy server sends a reply like this.
+        Test::answerMail('451 4.7.1 Try again later');
+
+        // `kind` is `TryLater`, and `retryAfter` is 5 minutes.
+        // So `send` returns `TryLater, wait 5m`.
+        Test::assertEquals(Receipt::send('anna@example.com'), 'TryLater, wait 5m');
+
+        // The mail was not sent, so the test has no mail.
+        Test::assertCount(Test::sentMail(), 0);
+    }
+
+    #[Test]
+    public function theServerIsReady(): void
+    {
+        Test::assertEquals(Receipt::send('anna@example.com'), 'sent');
+    }
+}

@@ -1,0 +1,51 @@
+<?nvs
+// Shows a morning report that lists the jobs that failed for good, with the time of each failure.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// The program keeps the id of each nightly job, with its name.
+var $nightly = [
+    'backup' => Queue::push('jobs/backup.nvs', { queue: 'nightly' }),
+    'invoices' => Queue::push('jobs/invoices.nvs', { queue: 'nightly' }),
+    'sitemap' => Queue::push('jobs/sitemap.nvs', { queue: 'nightly' }),
+];
+
+// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
+// The invoices are done. The backup and the sitemap failed and moved to the dead-letter table.
+$db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 2', []);
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, max_attempts, backoff_ms, run_at, created_at,
+    case id when 1 then 1898568000000 else 1898582400000 end, '[]', token
+from nvs_jobs where id in (1, 3)
+SQL, []);
+$db->execute('delete from nvs_jobs where id in (1, 3)', []);
+
+// This prints one line for each failed job. The invoices job is not in the report.
+foreach ($nightly as var $name => var $job) {
+    var $failed = Queue::status($job)->failedAt();
+    if ($failed != null) {
+        echo $name, ' failed at ', $failed->toIso(), "\n";
+    }
+}

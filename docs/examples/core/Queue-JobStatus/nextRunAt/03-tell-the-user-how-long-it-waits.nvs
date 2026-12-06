@@ -1,0 +1,50 @@
+<?nvs
+// Shows a page that tells the user how long their export waits before it starts.
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Time\Instant;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class ExportPage
+{
+    // Returns the text the user sees. A real page passes `Core\Time::now()` as `$now`.
+    public static function message(Id $export, Instant $now): string
+    {
+        var $next = Queue::status($export)->nextRunAt();
+        if ($next == null) {
+            return 'Your export is not waiting.';
+        }
+        if ($next->compareTo($now) <= 0) {
+            return 'Your export starts soon.';
+        }
+        return 'Your export starts in ' . $next->since($now)->toString() . '.';
+    }
+}
+
+var $now = Instant::fromIso('2030-03-01T09:00:00Z');
+var $orders = Queue::push('jobs/export.nvs', { queue: 'exports', runAt: $now });
+var $users = Queue::push('jobs/export.nvs', { queue: 'exports', runAt: $now->plus(15m) });
+
+// This prints `Your export starts soon.` and then `Your export starts in 15m.`
+echo ExportPage::message($orders, $now), "\n";
+echo ExportPage::message($users, $now), "\n";

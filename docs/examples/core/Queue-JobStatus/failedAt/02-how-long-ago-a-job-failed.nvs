@@ -1,0 +1,48 @@
+<?nvs
+// Shows how long ago a job failed for good.
+use Core\Queue;
+use Core\Time\Instant;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $job = Queue::push('jobs/import-orders.nvs', { queue: 'imports' });
+
+// On a real server, the worker moves the job to the dead-letter table after its
+// last attempt. No worker runs here, so SQL moves the row.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, max_attempts, backoff_ms, run_at, created_at,
+    1898582400000, -- 2030-03-01T08:00:00Z, in milliseconds
+    '[]', token
+from nvs_jobs where id = 1
+SQL, []);
+$db->execute('delete from nvs_jobs where id = 1', []);
+
+// A real program uses `Core\Time::now()`. A fixed time keeps the output the same.
+var $now = Instant::fromIso('2030-03-01T10:30:00Z');
+
+// This prints `the import failed 2h30m ago`.
+var $failed = Queue::status($job)->failedAt();
+if ($failed != null) {
+    echo 'the import failed ', $now->since($failed)->toString(), " ago\n";
+}

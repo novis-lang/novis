@@ -1,0 +1,14 @@
+<?nvs
+// Attack: a program runs the message of a failed job as an SQL statement. A server wrote part of
+// that message, so the program should not compile.
+// hostile: expect-refusal
+use Core\Queue;
+
+var $db = Core\Db::connect('jobs');
+var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+// 1. The message is the text of the statement.
+var $error = Queue::status($id)->lastError();
+if ($error != null) {
+    $db->execute($error->message(), []);
+}

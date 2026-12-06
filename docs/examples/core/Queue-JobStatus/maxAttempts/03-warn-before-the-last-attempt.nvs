@@ -1,0 +1,51 @@
+<?nvs
+// Shows a check that warns when the next attempt of a job is its last one.
+use Core\Queue;
+use Core\Queue\Id;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Check
+{
+    // Returns a warning when the job waits and has one attempt left. Otherwise it returns `ok`.
+    public static function lastTry(Id $job): string
+    {
+        var $status = Queue::status($job);
+        if ($status->state() == Queue::State::Pending
+            && $status->attempts() + 1 == $status->maxAttempts()) {
+            return 'warning: the next attempt is the last one';
+        }
+        return 'ok';
+    }
+}
+
+var $invoice = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maxAttempts: 3 });
+var $receipt = Queue::push('jobs/send-receipt.nvs', { queue: 'mail', maxAttempts: 3 });
+
+// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
+// The invoice failed two times. The receipt failed one time.
+$db->execute('update nvs_jobs set attempts = 2 where id = 1', []);
+$db->execute('update nvs_jobs set attempts = 1 where id = 2', []);
+
+// This prints a warning for the invoice and `ok` for the receipt.
+echo 'invoice: ', Check::lastTry($invoice), "\n";
+echo 'receipt: ', Check::lastTry($receipt), "\n";

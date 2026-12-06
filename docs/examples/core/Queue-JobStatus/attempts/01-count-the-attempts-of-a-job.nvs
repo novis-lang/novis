@@ -1,0 +1,34 @@
+<?nvs
+// Shows how many times a job has started, before and after a failed attempt.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $job = Queue::push('jobs/send-welcome.nvs', { queue: 'mail', arguments: ['user' => 42] });
+
+// No worker has started the job yet. This prints `attempts: 0`.
+echo 'attempts: ', Queue::status($job)->attempts(), "\n";
+
+// On a real server, a worker runs the job and it fails. No worker runs here,
+// so SQL changes the row. This prints `attempts: 1`.
+$db->execute('update nvs_jobs set attempts = 1 where id = 1', []);
+echo 'attempts: ', Queue::status($job)->attempts(), "\n";

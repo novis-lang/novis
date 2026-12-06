@@ -1,0 +1,67 @@
+<?nvs
+// Measures `Core\Queue::status` on a job that failed many times, at growing numbers of failed attempts.
+// It shows how the cost of `status` grows when the list of errors of a job grows.
+// bench: start 4
+// bench: max 64
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(uint $size): uint
+    {
+        // Each error has a message of 1,024 characters, the longest message the queue keeps.
+        string $message = 'x';
+        int $d = 0;
+        while ($d < 10) {
+            $message = $message . $message;
+            $d = $d + 1;
+        }
+        string $entry = '{"at":1767225000000,"class":"Core\\\\Queue\\\\TryLater","message":"'
+            . $message . '","retryAfter":600000}';
+        string $errors = '[' . $entry;
+        uint $n = 1;
+        while ($n < $size) {
+            $errors = $errors . ',' . $entry;
+            $n = $n + 1;
+        }
+        $errors = $errors . ']';
+
+        // Two jobs have failed `$size` times. The queue writes the same row after each failure.
+        Id $first = Queue::push('jobs/sync-stock.nvs', { queue: 'first', maxAttempts: $size + 1 });
+        Id $second = Queue::push('jobs/sync-stock.nvs', { queue: 'second', maxAttempts: $size + 1 });
+        var $db = Core\Db::connect('jobs');
+        $db->execute('update nvs_jobs set attempts = ?, errors = ?', [$size as int, $errors]);
+
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < 256) {
+            // Which job is read depends on the previous round.
+            Id $job = $total % 2 == 0 ? $first : $second;
+            $total = $total + (Queue::status($job)->lastError()?->retryAfter() == null ? (2 as uint) : (1 as uint));
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(4), "\n";

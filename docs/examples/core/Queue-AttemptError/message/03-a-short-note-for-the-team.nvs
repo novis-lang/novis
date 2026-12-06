@@ -1,0 +1,50 @@
+<?nvs
+// Shows a one-line note about a failed job that keeps only the first line of a long message.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class FailureNote
+{
+    // Returns one line: the class of the error and the first line of its message.
+    public static function of(Core\Queue\Id $id): tainted string
+    {
+        var $error = Queue::status($id)->lastError();
+        if ($error == null) {
+            return 'no error';
+        }
+        tainted string $message = $error->message();
+        tainted string $first = Core\Str::before($message, "\n") ?? $message;
+        return $error->errorClass() . ': ' . $first;
+    }
+}
+
+var $id = Queue::push('jobs/send-report.nvs', { queue: 'mail' });
+
+// The mail server sent a reply of three lines. No worker runs here, so SQL saves the error.
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"550 5.1.1 the mailbox does not exist\n550 5.1.1 check the address\n550 5.1.1 see the help page"}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+
+// This prints `Core\Mail\SendError: 550 5.1.1 the mailbox does not exist`.
+echo FailureNote::of($id), "\n";

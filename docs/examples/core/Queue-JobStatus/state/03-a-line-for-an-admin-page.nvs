@@ -1,0 +1,61 @@
+<?nvs
+// Shows an admin page that prints one line for each job, built from its state.
+use Core\Queue;
+use Core\Queue\Id;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class AdminPage
+{
+    // `match` needs one arm for each of the five states.
+    public static function line(string $name, Id $job): string
+    {
+        var $status = Queue::status($job);
+        return $name . ': ' . match ($status->state()) {
+            Queue::State::Pending => $status->attempts() == 0
+                ? 'waiting'
+                : 'waiting to try again',
+            Queue::State::Claimed => 'running',
+            Queue::State::Succeeded => 'done',
+            Queue::State::Dead => 'failed, needs a person',
+            Queue::State::Cancelled => 'cancelled',
+        };
+    }
+}
+
+var $orders = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['table' => 'orders'] });
+var $users = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['table' => 'users'] });
+var $stock = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['table' => 'stock'] });
+var $prices = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['table' => 'prices'] });
+Queue::cancel($prices);
+
+// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
+// The first export is done, the second is running and the third failed once.
+$db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 1', []);
+$db->execute('update nvs_jobs set state = 1, attempts = 1 where id = 2', []);
+$db->execute('update nvs_jobs set attempts = 1 where id = 3', []);
+
+// This prints one line for each export.
+echo AdminPage::line('orders', $orders), "\n";
+echo AdminPage::line('users', $users), "\n";
+echo AdminPage::line('stock', $stock), "\n";
+echo AdminPage::line('prices', $prices), "\n";

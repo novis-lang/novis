@@ -1,0 +1,93 @@
+<?nvs
+// Attack: the time of the next run of a job is changed to values far outside any real date.
+// `nextRunAt()` should return a time, `null` or throw an error. The program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Time\Instant;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    public static function next(Id $job): string
+    {
+        try {
+            return Queue::status($job)->nextRunAt()?->toIso() ?? 'null';
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+// 1. The job is pushed with the latest time an `Instant` can have.
+try {
+    var $far = Queue::push('jobs/a.nvs', { queue: 'far', runAt: Instant::fromIso('9999-12-30T22:00:00Z') });
+    echo '1: ', Show::next($far), "\n";
+} catch (Throwable $e) {
+    echo "1: error\n";
+}
+
+var $job = Queue::push('jobs/a.nvs', { queue: 'q' });
+int $id = $db->query("select id from nvs_jobs where queue = 'q'", [])->first()?->int('id') ?? 0;
+
+// 2. The next run is the largest 64-bit number of milliseconds.
+$db->execute('update nvs_jobs set run_at = 9223372036854775807 where id = ?', [$id]);
+echo '2: ', Show::next($job), "\n";
+
+// 3. The next run is the smallest 64-bit number of milliseconds.
+$db->execute('update nvs_jobs set run_at = -9223372036854775808 where id = ?', [$id]);
+echo '3: ', Show::next($job), "\n";
+
+// 4. The next run is one millisecond before 1970.
+$db->execute('update nvs_jobs set run_at = -1 where id = ?', [$id]);
+echo '4: ', Show::next($job), "\n";
+
+// 5. The next run is a date written as text.
+$db->execute("update nvs_jobs set run_at = '2030-03-01T09:00:00Z' where id = ?", [$id]);
+echo '5: ', Show::next($job), "\n";
+
+// 6. The next run is a number with a fraction.
+$db->execute('update nvs_jobs set run_at = 1.5 where id = ?', [$id]);
+echo '6: ', Show::next($job), "\n";
+
+// 7. A running job has a next run in its row. The result should still be `null`.
+$db->execute('update nvs_jobs set state = 1, run_at = 0 where id = ?', [$id]);
+echo '7: ', Show::next($job), "\n";
+
+// 8. The next run is the latest time an `Instant` can have, and the program adds one second.
+$db->execute('update nvs_jobs set state = 0, run_at = 253402207200000 where id = ?', [$id]);
+try {
+    echo '8: ', Queue::status($job)->nextRunAt()?->plus(1s)?->toIso() ?? 'null', "\n";
+} catch (Throwable $e) {
+    echo "8: error\n";
+}
+
+// 9. `nextRunAt()` is called 1000000 times on one result.
+$db->execute('update nvs_jobs set run_at = 0 where id = ?', [$id]);
+var $status = Queue::status($job);
+int $set = 0;
+int $i = 0;
+while ($i < 1000000) {
+    if ($status->nextRunAt() != null) {
+        $set = $set + 1;
+    }
+    $i = $i + 1;
+}
+echo '9: ', $set, "\n";

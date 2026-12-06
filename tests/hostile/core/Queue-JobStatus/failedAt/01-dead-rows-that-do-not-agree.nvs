@@ -1,0 +1,103 @@
+<?nvs
+// Attack: the dead-letter row of a job has a failure time outside any real date, or does not
+// agree with the jobs table. `failedAt()` should return a time, `null` or throw an error. The
+// program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    public static function failed(Id $job): string
+    {
+        try {
+            return Queue::status($job)->failedAt()?->toIso() ?? 'null';
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+var $job = Queue::push('jobs/a.nvs', { queue: 'q' });
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, 5, 0, 0, 0, 1898582400000, '[]', token from nvs_jobs where id = 1
+SQL, []);
+$db->execute('delete from nvs_jobs where id = 1', []);
+echo 'start: ', Show::failed($job), "\n";
+
+// 1. The failure time is the largest 64-bit number of milliseconds.
+$db->execute('update nvs_dead_jobs set failed_at = 9223372036854775807', []);
+echo '1: ', Show::failed($job), "\n";
+
+// 2. The failure time is the smallest 64-bit number of milliseconds.
+$db->execute('update nvs_dead_jobs set failed_at = -9223372036854775808', []);
+echo '2: ', Show::failed($job), "\n";
+
+// 3. The failure time is text.
+$db->execute("update nvs_dead_jobs set failed_at = 'yesterday'", []);
+echo '3: ', Show::failed($job), "\n";
+
+// 4. The failure time is bytes.
+$db->execute("update nvs_dead_jobs set failed_at = x'ffffffffffffffff'", []);
+echo '4: ', Show::failed($job), "\n";
+
+// 5. The job is back in the jobs table as `Pending`, and is still in the dead-letter table.
+$db->execute('update nvs_dead_jobs set failed_at = 1898582400000', []);
+$db->execute(<<<'SQL'
+insert into nvs_jobs (id, queue, script, state, attempts, max_attempts, backoff_ms, run_at,
+    created_at, token)
+select id, queue, script, 0, 0, 5, 0, 0, 0, token from nvs_dead_jobs
+SQL, []);
+echo '5: ', Show::failed($job), "\n";
+
+// 6. The jobs table says `Dead`, but has no failure time.
+$db->execute('update nvs_jobs set state = 3', []);
+echo '6: ', Show::failed($job), "\n";
+
+// 7. The dead-letter row has a different queue name. The job should not be found.
+$db->execute('delete from nvs_jobs', []);
+$db->execute("update nvs_dead_jobs set queue = 'q '", []);
+echo '7: ', Show::failed($job), "\n";
+
+// 8. The dead-letter row has the right queue again, and a different token.
+$db->execute("update nvs_dead_jobs set queue = 'q', token = 'forged'", []);
+echo '8: ', Show::failed($job), "\n";
+
+// 9. `failedAt()` is called 1000000 times on the result of another dead job.
+var $again = Queue::push('jobs/a.nvs', { queue: 'again' });
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, 5, 0, 0, 0, 1898582400000, '[]', token from nvs_jobs
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+var $status = Queue::status($again);
+int $set = 0;
+int $i = 0;
+while ($i < 1000000) {
+    if ($status->failedAt() != null) {
+        $set = $set + 1;
+    }
+    $i = $i + 1;
+}
+echo '9: ', $set, "\n";

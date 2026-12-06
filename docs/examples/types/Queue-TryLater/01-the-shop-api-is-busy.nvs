@@ -1,0 +1,28 @@
+<?nvs
+// Shows how a job tells the queue to run it again in ten minutes.
+use Core\Queue\TryLater;
+use Core\Time\Duration;
+
+final class StockSync
+{
+    // `$status` is the HTTP status code that the shop API returned.
+    public static function handle(int $status): string
+    {
+        if ($status == 503) {
+            // 503 means that the API is busy. The same call works later, so the job waits.
+            throw new TryLater('the shop API is busy', {after: Duration::minutes(10)});
+        }
+        return 'stock updated';
+    }
+}
+
+// A queued job does not catch the error. The queue catches it and waits for `retryAfter`.
+// This program catches it to show what the queue reads. The second line prints `600`.
+array<int> $answers = [200, 503];
+foreach ($answers as int $status) {
+    try {
+        echo StockSync::handle($status), "\n";
+    } catch (TryLater $later) {
+        echo $later->message, ', run again in ', $later->retryAfter?->toSeconds() ?? 0, " seconds\n";
+    }
+}

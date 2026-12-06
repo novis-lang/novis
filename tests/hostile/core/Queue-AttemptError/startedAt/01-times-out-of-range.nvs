@@ -1,0 +1,79 @@
+<?nvs
+// Attack: the saved start time of a failed attempt is edited by hand. It is the largest or smallest
+// number, a fraction, text, or the last millisecond of year 9999. `lastError()` should return `null`
+// or an error with a time. The program must not crash.
+use Core\Queue;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+class Step
+{
+    // Saves an error with the start time `$at` and prints that time, or `null`.
+    // Every error is caught, so the step after it still runs.
+    public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $at): void
+    {
+        try {
+            $db->execute('update nvs_jobs set attempts = 1, errors = ?', ['[{"at":' . $at . ',"class":"E","message":"m"}]']);
+            var $error = Queue::status($id)->lastError();
+            if ($error == null) {
+                echo $step, ': null', "\n";
+                return;
+            }
+            var $started = $error->startedAt();
+            echo $step, ': ', $started->toIso(), "\n";
+            // Adds one hundred years to the time.
+            echo $step, ' later: ', $started->plus(Core\Time\Duration::days(36500))->toIso(), "\n";
+        } catch (Throwable $e) {
+            echo $step, ': error', "\n";
+        }
+    }
+}
+
+// 1. The largest whole number, and then the smallest.
+Step::run($db, $id, '1a', '9223372036854775807');
+Step::run($db, $id, '1b', '-9223372036854775808');
+
+// 2. A number larger than any whole number.
+Step::run($db, $id, '2', '1e300');
+
+// 3. A fraction, text, `true` and `null`.
+Step::run($db, $id, '3a', '1.5');
+Step::run($db, $id, '3b', '"1767225000000"');
+Step::run($db, $id, '3c', 'true');
+Step::run($db, $id, '3d', 'null');
+
+// 4. One millisecond before 1970.
+Step::run($db, $id, '4', '-1');
+
+// 5. The last millisecond of year 9999.
+Step::run($db, $id, '5', '253402300799999');
+
+// 6. `startedAt()` is called 1000000 times on one result.
+$db->execute('update nvs_jobs set errors = ?', ['[{"at":1767225000000,"class":"E","message":"m"}]']);
+var $last = Queue::status($id)->lastError();
+int $total = 0;
+int $i = 0;
+while ($i < 1000000) {
+    $total = ($total + ($last?->startedAt()?->toEpochSeconds() ?? 0)) % 1000003;
+    $i = $i + 1;
+}
+echo '6: ', $total, "\n";

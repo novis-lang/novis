@@ -1,0 +1,49 @@
+<?nvs
+// Shows how a newsletter decides what to do with each mail that fails.
+// proof: test
+
+use Core\Mail\SendError;
+use Core\Test;
+
+class Newsletter
+{
+    // Sends the newsletter to one reader and returns what to do next.
+    public static function sendTo(string $email): string
+    {
+        try {
+            Core\Mail::send('shop', [$email], 'News from the shop', 'Our new mugs are here.');
+            return 'done';
+        } catch (SendError $error) {
+            return match ($error->kind) {
+                SendError::Kind::TryLater => 'send again in ' . ($error->retryAfter?->toString() ?? '1m'),
+                SendError::Kind::Rejected => 'remove the reader, the server replied ' . $error->code,
+                SendError::Kind::Unknown => 'do not send again, it may have arrived',
+            };
+        }
+    }
+}
+
+class NewsletterTest
+{
+    #[Test]
+    public function aBusyServerMeansSendAgainLater(): void
+    {
+        Test::answerMail('451 4.7.1 Try again later');
+        Test::assertEquals(Newsletter::sendTo('ada@example.com'), 'send again in 5m');
+    }
+
+    #[Test]
+    public function aMailboxThatDoesNotExistIsRemoved(): void
+    {
+        Test::answerMail('550 5.1.1 No such user');
+        Test::assertEquals(Newsletter::sendTo('old@example.com'), 'remove the reader, the server replied 550');
+    }
+
+    // The connection closed after the whole mail was sent.
+    #[Test]
+    public function aLostConnectionIsNotSentTwice(): void
+    {
+        Test::answerMail('', { lost: true });
+        Test::assertEquals(Newsletter::sendTo('ada@example.com'), 'do not send again, it may have arrived');
+    }
+}

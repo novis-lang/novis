@@ -1,0 +1,37 @@
+<?nvs
+// Shows how to read how long a failed job must wait before its next try.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/send-invoice.nvs', { queue: 'mail' });
+
+// The mail server replied "try again later" and asked for five minutes.
+// No worker runs here, so SQL saves the error. `retryAfter` is in milliseconds.
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"451 4.7.1 try again later","retryAfter":300000}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+
+// `retryAfter()` returns a `Core\Time\Duration`. This prints `wait: 5m`.
+var $wait = Queue::status($id)->lastError()?->retryAfter();
+echo 'wait: ', $wait?->toString() ?? 'none', "\n";

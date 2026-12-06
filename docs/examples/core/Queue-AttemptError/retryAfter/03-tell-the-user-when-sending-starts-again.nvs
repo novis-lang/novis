@@ -1,0 +1,55 @@
+<?nvs
+// Shows a status line for a user whose mail was not sent yet.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class SendingStatus
+{
+    // Returns one line for the user. It names the wait only when the mail server asked for one.
+    public static function of(Core\Queue\Id $id): string
+    {
+        var $status = Queue::status($id);
+        var $wait = $status->lastError()?->retryAfter();
+        if ($wait == null) {
+            return 'Your mail is waiting to be sent.';
+        }
+        string $next = $status->nextRunAt()?->toIso() ?? 'soon';
+        return 'The mail server is busy and asked us to wait ' . $wait->toString()
+            . '. The next try is at ' . $next . '.';
+    }
+}
+
+var $id = Queue::push('jobs/send-welcome.nvs', { queue: 'mail' });
+
+// No attempt has run yet. This prints `Your mail is waiting to be sent.`
+echo SendingStatus::of($id), "\n";
+
+// The server asked for ten minutes, so the worker moved the next try to 00:00.
+// No worker runs here, so SQL saves the error and the time of the next try.
+var $errors = <<<'JSON'
+[{"at":1767224400000,"class":"Core\\Mail\\SendError","message":"421 4.7.0 try again later","retryAfter":600000}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 1, run_at = 1767225600000, errors = ?', [$errors]);
+
+// This prints the wait `10m` and the time `2026-01-01T00:00:00Z`.
+echo SendingStatus::of($id), "\n";

@@ -1,0 +1,36 @@
+<?nvs
+// Shows that a job keeps its number of attempts after it succeeded.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $job = Queue::push('jobs/charge-card.nvs', { queue: 'payments', arguments: ['order' => 1001] });
+
+// On a real server, a worker runs the job. The first two attempts failed and the
+// third one succeeded. No worker runs here, so SQL changes the row.
+$db->execute('update nvs_jobs set state = 2, attempts = 3 where id = 1', []);
+
+// This prints `done after 3 attempts`.
+var $status = Queue::status($job);
+if ($status->state() == Queue::State::Succeeded) {
+    echo 'done after ', $status->attempts(), " attempts\n";
+}

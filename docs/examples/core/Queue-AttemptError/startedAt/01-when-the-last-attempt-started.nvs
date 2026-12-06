@@ -1,0 +1,37 @@
+<?nvs
+// Shows how to read the time when the last failed attempt of a job started.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/export-orders.nvs', { queue: 'exports' });
+
+// On a real server, a worker saves the error when an attempt fails.
+// No worker runs here, so SQL saves it. `at` is the start in milliseconds since 1970.
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"RuntimeError","message":"the export folder is full"}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+
+// `startedAt()` returns a `Core\Time\Instant`. This prints `2025-12-31T23:50:00Z`.
+var $error = Queue::status($id)->lastError();
+echo $error?->startedAt()?->toIso() ?? 'no error', "\n";

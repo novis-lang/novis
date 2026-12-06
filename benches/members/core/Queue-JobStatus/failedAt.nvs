@@ -1,0 +1,59 @@
+<?nvs
+// Reads the failure time of a job from its status, as a report of failed jobs does.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: calls 1
+// bench: complexity constant
+use Core\Queue;
+use Core\Queue\JobStatus;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(array<JobStatus> $all, uint $rounds): uint
+    {
+        uint $one = 1;
+        uint $three = 3;
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The next status depends on the times read so far.
+            $total = $total + ($all[($total % 2) as int]->failedAt() == null ? $three : $one);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// The first job failed for good and is in the dead-letter table. The second one waits.
+var $failed = Queue::push('jobs/backup.nvs', { queue: 'nightly' });
+var $waiting = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, 5, 0, 0, 0, 1898582400000, '[]', token
+from nvs_jobs where queue = 'nightly'
+SQL, []);
+$db->execute("delete from nvs_jobs where queue = 'nightly'", []);
+
+// Each round adds an odd number, so the rounds read the two statuses in turn.
+// The program prints `2048`.
+echo Bench::run([Queue::status($failed), Queue::status($waiting)], 1024), "\n";

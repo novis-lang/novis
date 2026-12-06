@@ -1,0 +1,3 @@
+TryLater: send it again after the wait
+Rejected: fix the address or the message first
+Unknown: do not send it again, it may have arrived

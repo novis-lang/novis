@@ -1,0 +1,3 @@
+without after: null
+one day: 86400
+`after` of `Core\Queue\TryLater` must be between 1 second and 1 day. It is 2d.

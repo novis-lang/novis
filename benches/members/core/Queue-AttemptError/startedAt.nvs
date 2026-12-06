@@ -1,0 +1,64 @@
+<?nvs
+// Reads when the last failed attempt of a job started, as a report of failing jobs does.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: calls 2
+// bench: complexity constant
+use Core\Queue;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(array<Core\Queue\AttemptError> $all, uint $rounds): int
+    {
+        int $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The next error depends on the times read so far.
+            $total = $total + $all[$total % 2]->startedAt()->toEpochSeconds();
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// Two jobs that failed once. No worker runs here, so SQL saves their errors.
+var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
+var $export = Queue::push('jobs/export.nvs', { queue: 'exports' });
+$db->execute("update nvs_jobs set attempts = 1, errors = ? where queue = 'mail'", [<<<'JSON'
+[{"at":1767225001000,"class":"Core\\Mail\\SendError","message":"try again later"}]
+JSON]);
+$db->execute("update nvs_jobs set attempts = 1, errors = ? where queue = 'exports'", [<<<'JSON'
+[{"at":1767218401000,"class":"RuntimeError","message":"the disk is full"}]
+JSON]);
+
+array<Core\Queue\AttemptError> $all = [];
+array<Core\Queue\Id> $ids = [$mail, $export];
+foreach ($ids as Core\Queue\Id $id) {
+    var $error = Queue::status($id)->lastError();
+    if ($error != null) {
+        $all[] = $error;
+    }
+}
+
+// Both times are an odd number of seconds, so the rounds read the two errors in turn.
+// The program prints `1809635021824`.
+echo Bench::run($all, 1024), "\n";

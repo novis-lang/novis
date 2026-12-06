@@ -1,0 +1,33 @@
+<?nvs
+// Attack: a program that is not a test tries to fake replies from the mail server.
+// Outside `nvs test`, every call should throw a `LogicError`, and nothing should change.
+
+use Core\Test;
+
+// Step 1: a busy reply, a rejected reply and a lost connection.
+array<string> $replies = ['451 4.7.1 Try again later', '550 5.1.1 No such user', ''];
+foreach ($replies as string $reply) {
+    // Each error is caught, so the next reply is still tried.
+    try {
+        Test::answerMail($reply, { lost: $reply == '' });
+        echo "accepted\n";
+    } catch (LogicError $error) {
+        echo "LogicError\n";
+    }
+}
+
+// Step 2: ten thousand calls in a loop.
+uint $thrown = 0;
+uint $i = 0;
+while ($i < 10000) {
+    try {
+        Test::answerMail('451 4.7.1 Try again later');
+    } catch (LogicError $error) {
+        $thrown = $thrown + 1;
+    }
+    $i = $i + 1;
+}
+echo $thrown, "\n";
+
+// Step 3: no test reads the mail here, so the list is empty.
+echo Core\Arr::count(Test::sentMail()), "\n";

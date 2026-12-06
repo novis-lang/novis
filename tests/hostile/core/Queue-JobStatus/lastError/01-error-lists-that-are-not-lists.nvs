@@ -1,0 +1,115 @@
+<?nvs
+// Attack: the list of errors saved for a job is broken, very deep, very long or very large.
+// `lastError()` should return an error, `null`, or throw an error. The program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    public static function error(Id $job): string
+    {
+        try {
+            var $error = Queue::status($job)->lastError();
+            if ($error == null) {
+                return 'null';
+            }
+            return $error->errorClass() . ' ' . Core\Str::length($error->message())
+                . ' ' . $error->startedAt()->toIso();
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+var $job = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+// 1. The list is not JSON.
+$db->execute("update nvs_jobs set errors = '[{\"at\":' where id = 1", []);
+echo '1: ', Show::error($job), "\n";
+
+// 2. The list is 100000 brackets deep.
+$db->execute('update nvs_jobs set errors = ? where id = 1', [Core\Str::repeat('[', 100000)
+    . Core\Str::repeat(']', 100000)]);
+echo '2: ', Show::error($job), "\n";
+
+// 3. The last entry has a class that is a number and a message that is a list.
+$db->execute(<<<'SQL'
+update nvs_jobs set errors = '[{"at":1,"class":7,"message":["a","b"]}]' where id = 1
+SQL, []);
+echo '3: ', Show::error($job), "\n";
+
+// 4. The last entry has a start time far outside any real date.
+$db->execute(<<<'SQL'
+update nvs_jobs set errors = '[{"at":9223372036854775807,"class":"RuntimeError","message":"x"}]'
+where id = 1
+SQL, []);
+echo '4: ', Show::error($job), "\n";
+
+// 5. The last entry has a start time with a fraction, and a negative wait.
+$db->execute(<<<'SQL'
+update nvs_jobs set errors =
+    '[{"at":1.5,"class":"RuntimeError","message":"x","retryAfter":-1000}]'
+where id = 1
+SQL, []);
+echo '5: ', Show::error($job), "\n";
+
+// 6. The message is 10 MB long.
+$db->execute('update nvs_jobs set errors = ? where id = 1', [
+    '[{"at":1,"class":"RuntimeError","message":"' . Core\Str::repeat('a', 10000000) . '"}]',
+]);
+echo '6: ', Show::error($job), "\n";
+
+// 7. The list has 100000 entries. Only the last one should be returned.
+$db->execute('update nvs_jobs set errors = ? where id = 1', [
+    '[' . Core\Str::repeat('{"at":1,"class":"RuntimeError","message":"old"},', 99999)
+    . '{"at":2,"class":"IOError","message":"new"}]',
+]);
+echo '7: ', Show::error($job), "\n";
+
+// 8. The message is bytes that are not valid text.
+$db->execute(<<<'SQL'
+update nvs_jobs set errors = cast(x'5b7b226174223a312c22636c617373223a2252756e74696d654572726f72222c226d657373616765223a22fffe227d5d' as text)
+where id = 1
+SQL, []);
+echo '8: ', Show::error($job), "\n";
+
+// 9. The message has escapes for a lone surrogate and for a NUL character.
+$db->execute(<<<'SQL'
+update nvs_jobs set errors = '[{"at":1,"class":"RuntimeError","message":"\ud800 \u0000"}]'
+where id = 1
+SQL, []);
+echo '9: ', Show::error($job), "\n";
+
+// 10. `lastError()` is called 1000000 times on one result.
+$db->execute(<<<'SQL'
+update nvs_jobs set errors = '[{"at":1,"class":"RuntimeError","message":"busy"}]' where id = 1
+SQL, []);
+var $status = Queue::status($job);
+int $set = 0;
+int $i = 0;
+while ($i < 1000000) {
+    if ($status->lastError() != null) {
+        $set = $set + 1;
+    }
+    $i = $i + 1;
+}
+echo '10: ', $set, "\n";

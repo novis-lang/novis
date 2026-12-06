@@ -1,0 +1,28 @@
+<?nvs
+// Shows the three kinds of `SendError`, and whether to send the mail again for each kind.
+
+use Core\Mail\SendError;
+
+class MailFailure
+{
+    // Returns what to do with a mail that failed with this kind.
+    public static function advice(SendError::Kind $kind): string
+    {
+        return match ($kind) {
+            SendError::Kind::TryLater => 'TryLater: send it again after the wait',
+            SendError::Kind::Rejected => 'Rejected: fix the address or the message first',
+            SendError::Kind::Unknown => 'Unknown: do not send it again, it may have arrived',
+        };
+    }
+}
+
+array<SendError::Kind> $kinds = [
+    SendError::Kind::TryLater,
+    SendError::Kind::Rejected,
+    SendError::Kind::Unknown,
+];
+
+// This prints one line for each kind.
+foreach ($kinds as SendError::Kind $kind) {
+    echo MailFailure::advice($kind), "\n";
+}

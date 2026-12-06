@@ -1,0 +1,50 @@
+<?nvs
+// Reads the limit of attempts of a job from its status, as a check for the attempts left does.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: calls 1
+// bench: complexity constant
+use Core\Queue;
+use Core\Queue\JobStatus;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(array<JobStatus> $all, uint $rounds): uint
+    {
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The next status depends on the limits read so far.
+            $total = $total + $all[($total % 2) as int]->maxAttempts();
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+// The first job may use 5 attempts and the second may use 3.
+var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail', maxAttempts: 5 });
+var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maxAttempts: 3 });
+
+// Both limits are odd, so the rounds read the two statuses in turn.
+// The program prints `4096`.
+echo Bench::run([Queue::status($mail), Queue::status($payment)], 1024), "\n";

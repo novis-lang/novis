@@ -1,0 +1,4 @@
+messages per minute: 30
+connections:         2
+messages per hour:   (no limit)
+send 1000 a minute:  not allowed

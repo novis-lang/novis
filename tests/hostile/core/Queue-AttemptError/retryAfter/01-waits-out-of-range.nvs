@@ -1,0 +1,83 @@
+<?nvs
+// Attack: the saved wait of a failed attempt is edited by hand. It is below zero, the largest
+// number, a fraction or text. `retryAfter()` should return a wait or `null`, and adding it to a
+// time should work or throw an error. The program must not crash.
+use Core\Queue;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+class Step
+{
+    // Saves an error with the wait `$wait` and prints it, or `none`.
+    // Every error is caught, so the step after it still runs.
+    public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $wait): void
+    {
+        try {
+            $db->execute('update nvs_jobs set attempts = 1, errors = ?',
+                ['[{"at":1767225000000,"class":"E","message":"m","retryAfter":' . $wait . '}]']);
+            var $error = Queue::status($id)->lastError();
+            if ($error == null) {
+                echo $step, ': null', "\n";
+                return;
+            }
+            var $after = $error->retryAfter();
+            if ($after == null) {
+                echo $step, ': none', "\n";
+                return;
+            }
+            echo $step, ': ', $after->toMilliseconds(), ' ms', "\n";
+            // Adds the wait to the start of the attempt, and then to itself.
+            echo $step, ' next: ', $error->startedAt()->plus($after)->toIso(), "\n";
+            echo $step, ' twice: ', $after->plus($after)->toString(), "\n";
+        } catch (Throwable $e) {
+            echo $step, ': error', "\n";
+        }
+    }
+}
+
+// 1. The wait is below zero.
+Step::run($db, $id, '1', '-300000');
+
+// 2. The wait is the largest whole number, and then the smallest.
+Step::run($db, $id, '2a', '9223372036854775807');
+Step::run($db, $id, '2b', '-9223372036854775808');
+
+// 3. The wait is a fraction, text, `true`, `null` and a list.
+Step::run($db, $id, '3a', '1.5');
+Step::run($db, $id, '3b', '"300000"');
+Step::run($db, $id, '3c', 'true');
+Step::run($db, $id, '3d', 'null');
+Step::run($db, $id, '3e', '[300000]');
+
+// 4. The error gives up and also has a wait.
+Step::run($db, $id, '4', '300000,"giveUp":true');
+
+// 5. `retryAfter()` is called 1000000 times on one result.
+$db->execute('update nvs_jobs set errors = ?', ['[{"at":0,"class":"E","message":"m","retryAfter":45000}]']);
+var $last = Queue::status($id)->lastError();
+int $total = 0;
+int $i = 0;
+while ($i < 1000000) {
+    $total = ($total + ($last?->retryAfter()?->toSeconds() ?? 0)) % 1000003;
+    $i = $i + 1;
+}
+echo '5: ', $total, "\n";

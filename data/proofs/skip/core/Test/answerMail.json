@@ -1,0 +1,4 @@
+{
+  "feature": "Core\\Test::answerMail",
+  "perf": "A bench runs under `nvs run`, where there are no test records, so every `Core\\Test::answerMail` call throws a `LogicError` and the bench would measure only that error. The reply is used only under `nvs test`."
+}

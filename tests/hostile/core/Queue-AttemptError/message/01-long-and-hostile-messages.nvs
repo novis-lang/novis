@@ -1,0 +1,80 @@
+<?nvs
+// Attack: a row edited by hand saves messages the worker never writes. One has a million
+// characters, one has a broken character, one has HTML and zero bytes. `message()` should return
+// the text or `lastError()` should return `null`. The program must not crash.
+use Core\Queue;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+class Step
+{
+    // Saves `$errors` on the job and prints the length of the last message, or `null`.
+    // Every error is caught, so the step after it still runs.
+    public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $errors): void
+    {
+        try {
+            $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+            var $error = Queue::status($id)->lastError();
+            if ($error == null) {
+                echo $step, ': null', "\n";
+                return;
+            }
+            echo $step, ': ', Core\Str::length($error->message()), ' characters', "\n";
+        } catch (Throwable $e) {
+            echo $step, ': error', "\n";
+        }
+    }
+}
+
+// 1. The message has 1000000 characters. The worker keeps only 1024.
+Step::run($db, $id, '1', '[{"at":0,"class":"E","message":"' . Core\Str::repeat('a', 1000000) . '"}]');
+
+// 2. The message has half of a broken character pair.
+Step::run($db, $id, '2', '[{"at":0,"class":"E","message":"a\ud800b"}]');
+
+// 3. The message has a script tag, zero bytes and terminal colour codes.
+Step::run($db, $id, '3', '[{"at":0,"class":"E","message":"<script>x</script>\u0000\u001b[31m"}]');
+
+// 4. The message is `null`, and then a list.
+Step::run($db, $id, '4a', '[{"at":0,"class":"E","message":null}]');
+Step::run($db, $id, '4b', '[{"at":0,"class":"E","message":["a","b"]}]');
+
+// 5. The message is saved again as a bound parameter and read back.
+try {
+    $db->execute('update nvs_jobs set errors = ?', ['[{"at":0,"class":"E","message":"x\' or 1=1 --"}]']);
+    tainted string $text = Queue::status($id)->lastError()?->message() ?? '';
+    $db->execute('update nvs_jobs set tag = ?', [$text]);
+    echo '5: ', $db->query('select count(*) as n from nvs_jobs where tag = ?', [$text])->all()[0]->int('n') ?? -1, "\n";
+} catch (Throwable $e) {
+    echo "5: error\n";
+}
+
+// 6. `message()` is called 1000000 times on one result.
+$db->execute('update nvs_jobs set errors = ?', ['[{"at":0,"class":"E","message":"busy"}]']);
+var $last = Queue::status($id)->lastError();
+uint $total = 0;
+int $i = 0;
+while ($i < 1000000) {
+    $total = ($total + Core\Str::length($last?->message() ?? '')) % 1000003;
+    $i = $i + 1;
+}
+echo '6: ', $total, "\n";

@@ -1,0 +1,15 @@
+<?nvs
+// `[mail.shop.limits]` sets how much mail the `shop` account may send.
+// A program can read these settings, but it cannot change them.
+
+// `nvs.toml` writes these two keys, so this prints `30` and `2`.
+echo 'messages per minute: ', Core\Config::get('mail.shop.limits.messages_per_minute') ?? '(no limit)', "\n";
+echo 'connections:         ', Core\Config::get('mail.shop.limits.connections') ?? '(no value)', "\n";
+
+// `nvs.toml` does not write this key, so there is no limit per hour.
+echo 'messages per hour:   ', Core\Config::get('mail.shop.limits.messages_per_hour') ?? '(no limit)', "\n";
+
+// `Core\Config::set('mail.shop.limits.messages_per_minute', ...)` does not compile.
+// This program keeps the name in a variable, so the call runs and returns `false`.
+string $name = 'mail.shop.limits.messages_per_minute';
+echo 'send 1000 a minute:  ', Core\Config::set($name, '1000') ? 'accepted' : 'not allowed', "\n";

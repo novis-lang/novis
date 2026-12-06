@@ -1,0 +1,45 @@
+<?nvs
+// Shows the time a job failed for good, and the result for a job that did not fail.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $backup = Queue::push('jobs/backup.nvs', { queue: 'nightly', maxAttempts: 3 });
+var $cleanup = Queue::push('jobs/cleanup.nvs', { queue: 'nightly' });
+
+// On a real server, the backup fails 3 times and the worker moves it to the
+// dead-letter table. No worker runs here, so SQL moves the row.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 3, max_attempts, backoff_ms, run_at, created_at,
+    1898582400000, -- 2030-03-01T08:00:00Z, in milliseconds
+    '[]', token
+from nvs_jobs where id = 1
+SQL, []);
+$db->execute('delete from nvs_jobs where id = 1', []);
+
+// This prints `backup failed at 2030-03-01T08:00:00Z`.
+echo 'backup failed at ', Queue::status($backup)->failedAt()?->toIso() ?? 'never', "\n";
+
+// The cleanup is still waiting, so this prints `cleanup failed at never`.
+echo 'cleanup failed at ', Queue::status($cleanup)->failedAt()?->toIso() ?? 'never', "\n";

@@ -1,0 +1,43 @@
+<?nvs
+// Shows the error of a failed attempt, and the result for a job that has not failed.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $job = Queue::push('jobs/resize-photo.nvs', { queue: 'images', arguments: ['photo' => 7] });
+
+// No attempt has failed yet, so this prints `no error`.
+echo Queue::status($job)->lastError() == null ? 'no error' : 'error', "\n";
+
+// On a real server, a worker runs the job and the job throws an error. The worker
+// saves the error in the row. No worker runs here, so SQL writes the same row.
+$db->execute(<<<'SQL'
+update nvs_jobs set attempts = 1,
+    errors = '[{"at":1898586000000,"class":"IOError","message":"photo 7 was not found"}]'
+where id = 1
+SQL, []);
+
+// This prints `IOError: photo 7 was not found`.
+var $error = Queue::status($job)->lastError();
+if ($error != null) {
+    echo $error->errorClass(), ': ', $error->message(), "\n";
+}

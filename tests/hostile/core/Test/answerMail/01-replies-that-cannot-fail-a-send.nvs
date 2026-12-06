@@ -1,0 +1,103 @@
+<?nvs
+// Attack: tests give replies that no mail server sends, very long replies, and many
+// thousands of replies. Each bad reply should throw a `LogicError`, and nothing should crash.
+// proof: test
+// hostile: timeout-ms 60000
+
+use Core\Mail;
+use Core\Mail\SendError;
+use Core\Test;
+
+class AnswerMailAttack
+{
+    /// 1. Replies that are not a failure: a success code, no code, a line break and a zero byte.
+    #[Test]
+    public function repliesThatAreNotAFailure(): void
+    {
+        array<string> $replies = [
+            '250 2.0.0 Ok',
+            '354 Go ahead',
+            '399 almost',
+            '600 too high',
+            '45 short',
+            '4511 long',
+            'try again later',
+            '',
+            ' 451 space first',
+            "451 4.7.1 later\r\n250 2.0.0 Ok",
+            "451 4.7.1 later\n",
+            "451\0 zero byte",
+            '-451 minus',
+        ];
+        uint $thrown = 0;
+        foreach ($replies as string $reply) {
+            // Each error is caught, so the next reply is still tried.
+            try {
+                Test::answerMail($reply);
+            } catch (LogicError $error) {
+                $thrown = $thrown + 1;
+            }
+        }
+        echo '1 thrown ', $thrown, "\n";
+        Test::assertSame($thrown, 13);
+    }
+
+    /// 2. `lost: true` together with a reply.
+    #[Test]
+    public function aLostConnectionWithAReply(): void
+    {
+        Test::assertThrows(fn() => Test::answerMail('451 4.7.1 later', { lost: true }), LogicError::class);
+    }
+
+    /// 3. A reply of one million characters on one line.
+    #[Test]
+    public function aVeryLongReply(): void
+    {
+        Test::answerMail('554 ' . Core\Str::repeat('x', 1000000));
+        try {
+            Mail::send('site', ['ada@example.com'], 'Hello', 'Hi.');
+        } catch (SendError $error) {
+            echo '3 code ', $error->code, ' length ', Core\Str::length($error->message), "\n";
+        }
+        Test::assertCount(Test::sentMail(), 0);
+    }
+
+    /// 4. One hundred thousand replies, and only one send uses one of them.
+    #[Test]
+    public function manyRepliesThatAreNeverUsed(): void
+    {
+        uint $i = 0;
+        while ($i < 100000) {
+            Test::answerMail('550 5.1.1 No such user ' . $i);
+            $i = $i + 1;
+        }
+        Test::assertThrows(fn() => Mail::send('site', ['ada@example.com'], 'Hello', 'Hi.'), SendError::class);
+    }
+
+    /// 5. The test after it starts with no replies, so its send is kept.
+    #[Test]
+    public function theRepliesEndWithTheirTest(): void
+    {
+        Mail::send('site', ['ada@example.com'], 'Hello', 'Hi.');
+        Test::assertCount(Test::sentMail(), 1);
+    }
+
+    /// 6. A busy reply, then twenty thousand sends in the same test.
+    #[Test]
+    public function manySendsAfterABusyReply(): void
+    {
+        Test::answerMail('421 4.7.0 Too many connections');
+        uint $failed = 0;
+        uint $i = 0;
+        while ($i < 20000) {
+            try {
+                Mail::send('site', ['ada@example.com'], 'Hello', 'Hi.');
+            } catch (SendError $error) {
+                $failed = $failed + 1;
+            }
+            $i = $i + 1;
+        }
+        echo '6 failed ', $failed, "\n";
+        Test::assertCount(Test::sentMail(), 0);
+    }
+}

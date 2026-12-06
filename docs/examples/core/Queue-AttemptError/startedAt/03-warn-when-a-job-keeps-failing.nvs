@@ -1,0 +1,58 @@
+<?nvs
+// Shows a check that warns when a job still fails more than an hour after it was pushed.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class FailingCheck
+{
+    // Returns a warning when the last failed attempt started more than an hour after `$pushedAt`.
+    public static function run(Core\Queue\Id $id, Core\Time\Instant $pushedAt): string
+    {
+        var $error = Queue::status($id)->lastError();
+        if ($error == null) {
+            return 'ok';
+        }
+        var $failing = $error->startedAt()->since($pushedAt);
+        if ($failing->compareTo(Core\Time\Duration::hours(1)) <= 0) {
+            return 'ok';
+        }
+        return 'still failing after ' . $failing->toString();
+    }
+}
+
+// The job was pushed at 22:00. On a real server, your program saves this time.
+var $pushedAt = Core\Time\Instant::fromIso('2025-12-31T22:00:00Z');
+var $id = Queue::push('jobs/sync-stock.nvs', { queue: 'shop' });
+
+// The first attempt started at 22:00 and failed. This prints `ok`.
+$db->execute('update nvs_jobs set attempts = 1, errors = ?', [<<<'JSON'
+[{"at":1767218400000,"class":"RuntimeError","message":"the supplier did not reply"}]
+JSON]);
+echo FailingCheck::run($id, $pushedAt), "\n";
+
+// The fourth attempt started at 23:50 and failed too. This prints `still failing after 1h50m`.
+$db->execute('update nvs_jobs set attempts = 4, errors = ?', [<<<'JSON'
+[{"at":1767218400000,"class":"RuntimeError","message":"the supplier did not reply"},
+ {"at":1767225000000,"class":"RuntimeError","message":"the supplier did not reply"}]
+JSON]);
+echo FailingCheck::run($id, $pushedAt), "\n";

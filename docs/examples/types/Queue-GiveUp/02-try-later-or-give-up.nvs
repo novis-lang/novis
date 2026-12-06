@@ -1,0 +1,40 @@
+<?nvs
+// Shows how a job that calls a web API chooses what the queue does next.
+use Core\Queue\GiveUp;
+use Core\Queue\TryLater;
+use Core\Time\Duration;
+
+final class OrderExport
+{
+    // `$status` is the HTTP status code that the API returned.
+    public static function check(int $status): void
+    {
+        if ($status == 429 || $status == 503) {
+            // The API is busy. The same call works later.
+            throw new TryLater("the API returned {$status}", {after: Duration::minutes(2)});
+        }
+        if ($status == 404 || $status == 410) {
+            // The order is gone. No later attempt can work.
+            throw new GiveUp("the API returned {$status}");
+        }
+        if ($status >= 400) {
+            // Any other error uses the queue's normal wait and number of attempts.
+            throw new RuntimeError("the API returned {$status}");
+        }
+    }
+}
+
+// Each line prints what the queue does after this status code.
+array<int> $answers = [200, 503, 404, 500];
+foreach ($answers as int $status) {
+    try {
+        OrderExport::check($status);
+        echo $status, ": done\n";
+    } catch (TryLater $later) {
+        echo $status, ': run again in ', $later->retryAfter?->toSeconds() ?? 0, " seconds\n";
+    } catch (GiveUp $stop) {
+        echo $status, ": stop, and keep the job in the dead-letter table\n";
+    } catch (RuntimeError $e) {
+        echo $status, ": run again after the normal wait\n";
+    }
+}

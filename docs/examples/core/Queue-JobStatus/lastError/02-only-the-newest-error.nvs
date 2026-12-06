@@ -1,0 +1,44 @@
+<?nvs
+// Shows that a job which failed more than once returns the error of its newest attempt.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $job = Queue::push('jobs/fetch-rates.nvs', { queue: 'sync' });
+
+// On a real server, a worker runs the job two times and each attempt fails with
+// another error. No worker runs here, so SQL writes the row the worker writes.
+$db->execute(<<<'SQL'
+update nvs_jobs set attempts = 2, errors = '[
+    {"at":1898586000000,"class":"IOError","message":"the connection timed out"},
+    {"at":1898586060000,"class":"RuntimeError","message":"the rates file is empty"}
+]'
+where id = 1
+SQL, []);
+
+// This prints `attempt 2 failed at 2030-03-01T09:01:00Z: the rates file is empty`.
+var $status = Queue::status($job);
+var $error = $status->lastError();
+if ($error != null) {
+    echo 'attempt ', $status->attempts(), ' failed at ', $error->startedAt()->toIso(), ': ',
+        $error->message(), "\n";
+}

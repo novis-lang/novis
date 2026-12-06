@@ -1,0 +1,41 @@
+<?nvs
+// Shows the time of the next try after an attempt of a job failed.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $job = Queue::push('jobs/fetch-rates.nvs', { queue: 'sync' });
+
+// On a real server, a worker runs the job and it fails. The worker then sets
+// the time of the next try. No worker runs here, so SQL changes the row.
+$db->execute(<<<'SQL'
+update nvs_jobs set attempts = 1,
+    run_at = 1898587800000 -- 2030-03-01T09:30:00Z, in milliseconds
+where id = 1
+SQL, []);
+
+// This prints `next try: 2030-03-01T09:30:00Z`.
+echo 'next try: ', Queue::status($job)->nextRunAt()?->toIso() ?? 'none', "\n";
+
+// A worker starts the next try. A running job has no next try, so this prints `next try: none`.
+$db->execute('update nvs_jobs set state = 1, attempts = 2 where id = 1', []);
+echo 'next try: ', Queue::status($job)->nextRunAt()?->toIso() ?? 'none', "\n";

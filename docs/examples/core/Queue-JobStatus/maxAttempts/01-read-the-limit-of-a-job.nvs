@@ -1,0 +1,34 @@
+<?nvs
+// Shows the limit of attempts of a job, with and without the `maxAttempts` option.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// A newsletter may be tried many times. A payment is tried once, so a card is never charged twice.
+var $newsletter = Queue::push('jobs/send-newsletter.nvs', { queue: 'mail' });
+var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maxAttempts: 1 });
+
+// The newsletter uses the default limit of the `[queue]` block. This prints `newsletter: 5`.
+echo 'newsletter: ', Queue::status($newsletter)->maxAttempts(), "\n";
+
+// This prints `payment: 1`.
+echo 'payment: ', Queue::status($payment)->maxAttempts(), "\n";

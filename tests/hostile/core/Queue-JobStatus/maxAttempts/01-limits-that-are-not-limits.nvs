@@ -1,0 +1,96 @@
+<?nvs
+// Attack: a job is pushed with extreme limits, and its limit column is changed to values that
+// are not a limit. `maxAttempts()` should return a whole number or throw an error. The program
+// must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    public static function limit(Id $job): string
+    {
+        try {
+            return Queue::status($job)->maxAttempts() as string;
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+// 1. The job is pushed with a limit of 0 attempts.
+try {
+    var $none = Queue::push('jobs/a.nvs', { queue: 'q', maxAttempts: 0 });
+    echo '1: ', Show::limit($none), "\n";
+} catch (Throwable $e) {
+    echo "1: error\n";
+}
+
+// 2. The job is pushed with the largest `uint` as its limit, which does not fit in the column.
+try {
+    var $huge = Queue::push('jobs/a.nvs', { queue: 'q', maxAttempts: 18446744073709551615 });
+    echo '2: ', Show::limit($huge), "\n";
+} catch (Throwable $e) {
+    echo "2: error\n";
+}
+
+var $job = Queue::push('jobs/a.nvs', { queue: 'limits' });
+int $id = $db->query("select id from nvs_jobs where queue = 'limits'", [])->first()?->int('id') ?? 0;
+
+// 3. The limit in the row is -5.
+$db->execute('update nvs_jobs set max_attempts = -5 where id = ?', [$id]);
+echo '3: ', Show::limit($job), "\n";
+
+// 4. The limit in the row is the largest 64-bit number.
+$db->execute('update nvs_jobs set max_attempts = 9223372036854775807 where id = ?', [$id]);
+echo '4: ', Show::limit($job), "\n";
+
+// 5. The limit in the row is a number with a fraction.
+$db->execute('update nvs_jobs set max_attempts = 2.5 where id = ?', [$id]);
+echo '5: ', Show::limit($job), "\n";
+
+// 6. The limit in the row is text that looks like a number.
+$db->execute("update nvs_jobs set max_attempts = '5 ' where id = ?", [$id]);
+echo '6: ', Show::limit($job), "\n";
+
+// 7. The limit in the row is an empty piece of bytes.
+$db->execute("update nvs_jobs set max_attempts = x'' where id = ?", [$id]);
+echo '7: ', Show::limit($job), "\n";
+
+// 8. The job is moved to the dead-letter table with a different limit there.
+$db->execute('update nvs_jobs set max_attempts = 3 where id = ?', [$id]);
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 3, 9, 0, 0, 0, 0, '[]', token from nvs_jobs where id = ?
+SQL, [$id]);
+$db->execute('delete from nvs_jobs where id = ?', [$id]);
+echo '8: ', Show::limit($job), "\n";
+
+// 9. `maxAttempts()` is called 1000000 times on one result.
+var $status = Queue::status($job);
+uint $total = 0;
+int $i = 0;
+while ($i < 1000000) {
+    $total = ($total + $status->maxAttempts()) % 1000003;
+    $i = $i + 1;
+}
+echo '9: ', $total, "\n";

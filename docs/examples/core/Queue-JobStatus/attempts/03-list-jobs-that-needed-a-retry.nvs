@@ -1,0 +1,45 @@
+<?nvs
+// Shows a nightly check that lists the jobs that needed more than one attempt.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// The program keeps the id of each report job, with the name of its customer.
+var $reports = [
+    'Shop' => Queue::push('jobs/report.nvs', { queue: 'reports', arguments: ['customer' => 'Shop'] }),
+    'Blog' => Queue::push('jobs/report.nvs', { queue: 'reports', arguments: ['customer' => 'Blog'] }),
+    'Forum' => Queue::push('jobs/report.nvs', { queue: 'reports', arguments: ['customer' => 'Forum'] }),
+];
+
+// On a real server, workers run the jobs. No worker runs here, so SQL changes the rows.
+// Every report is done. The second one needed 2 attempts and the third one needed 4.
+$db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 1', []);
+$db->execute('update nvs_jobs set state = 2, attempts = 2 where id = 2', []);
+$db->execute('update nvs_jobs set state = 2, attempts = 4 where id = 3', []);
+
+// This prints `Blog: 2 attempts` and `Forum: 4 attempts`.
+foreach ($reports as var $customer => var $job) {
+    uint $attempts = Queue::status($job)->attempts();
+    if ($attempts > 1) {
+        echo $customer, ': ', $attempts, " attempts\n";
+    }
+}

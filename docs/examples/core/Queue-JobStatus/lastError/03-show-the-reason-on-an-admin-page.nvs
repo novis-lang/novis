@@ -1,0 +1,58 @@
+<?nvs
+// Shows an admin page that prints each mail job that has an error, with the reason.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $mails = [
+    'ana@example.com' => Queue::push('jobs/send-mail.nvs', { queue: 'mail' }),
+    'ben@example.com' => Queue::push('jobs/send-mail.nvs', { queue: 'mail' }),
+    'eva@example.com' => Queue::push('jobs/send-mail.nvs', { queue: 'mail' }),
+];
+
+// The mail to Ana was sent, and the mail to Ben waits after a failed attempt.
+// The mail to Eva failed for good. No worker runs here, so SQL changes the rows.
+$db->execute('update nvs_jobs set state = 2, attempts = 1 where id = 1', []);
+$db->execute(<<<'SQL'
+update nvs_jobs set attempts = 1, errors = '[{"at":1898586000000,
+    "class":"Core\\Mail\\SendError","message":"the mail server is busy"}]'
+where id = 2
+SQL, []);
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, 5, max_attempts, backoff_ms, run_at, created_at, 1898590000000,
+    '[{"at":1898589000000,"class":"Core\\Mail\\SendError","message":"the mailbox does not exist"}]',
+    token
+from nvs_jobs where id = 3
+SQL, []);
+$db->execute('delete from nvs_jobs where id = 3', []);
+
+// This prints a line for Ben and a line for Eva. The mail to Ana has no error.
+foreach ($mails as var $to => var $job) {
+    var $status = Queue::status($job);
+    var $error = $status->lastError();
+    if ($error != null) {
+        echo $to, ($status->state() == Queue::State::Dead ? ' (gave up): ' : ' (will retry): '),
+            $error->message(), "\n";
+    }
+}

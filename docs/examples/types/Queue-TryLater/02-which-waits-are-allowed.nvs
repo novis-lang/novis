@@ -1,0 +1,20 @@
+<?nvs
+// Shows which waits `TryLater` accepts.
+use Core\Queue\TryLater;
+use Core\Time\Duration;
+
+// Without `after`, `retryAfter` is `null`. The queue then uses its normal wait.
+var $plain = new TryLater('the export server is busy');
+echo 'without after: ', $plain->retryAfter == null ? 'null' : 'a wait', "\n";
+
+// One day is the longest wait. This prints `86400`.
+var $tomorrow = new TryLater('the daily limit is used up', {after: Duration::days(1)});
+echo 'one day: ', $tomorrow->retryAfter?->toSeconds() ?? 0, "\n";
+
+// A wait of two days is too long. Creating the error throws a `RuntimeError`.
+try {
+    var $nextWeek = new TryLater('try again next week', {after: Duration::days(2)});
+    echo 'created: ', $nextWeek->message, "\n";
+} catch (RuntimeError $e) {
+    echo $e->message, "\n";
+}

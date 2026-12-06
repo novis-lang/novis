@@ -1,0 +1,56 @@
+<?nvs
+// Shows how to test that a sign-up still works when the welcome mail cannot be sent.
+// proof: test
+
+use Core\Mail;
+use Core\Mail\SendError;
+use Core\Test;
+
+class SignUp
+{
+    // The addresses whose welcome mail must be sent again later.
+    public static array<string> $later = [];
+
+    // Creates the account, then sends the welcome mail.
+    public static function register(string $email): string
+    {
+        try {
+            Mail::send('site', [$email], 'Welcome', 'Your account is ready.');
+            return 'Your account is ready.';
+        } catch (SendError $error) {
+            if ($error->kind == SendError::Kind::TryLater) {
+                SignUp::$later[] = $email;
+                return 'Your account is ready. The welcome mail comes later.';
+            }
+            return 'Your account is ready. Please check your email address.';
+        }
+    }
+}
+
+class SignUpTest
+{
+    #[Test]
+    public function aBusyServerDoesNotStopTheSignUp(): void
+    {
+        SignUp::$later = [];
+        Test::answerMail('451 4.7.1 Try again later');
+
+        Test::assertEquals(SignUp::register('ada@example.com'), 'Your account is ready. The welcome mail comes later.');
+
+        // A `4xx` reply pauses the mail account for the rest of the test.
+        // So the next send also throws `TryLater`, without a reply of its own.
+        Test::assertEquals(SignUp::register('alan@example.com'), 'Your account is ready. The welcome mail comes later.');
+        Test::assertEquals(SignUp::$later, ['ada@example.com', 'alan@example.com']);
+        Test::assertCount(Test::sentMail(), 0);
+    }
+
+    #[Test]
+    public function anAddressThatDoesNotExistIsNotTriedAgain(): void
+    {
+        SignUp::$later = [];
+        Test::answerMail('550 5.1.1 No such user');
+
+        Test::assertEquals(SignUp::register('nobody@example.com'), 'Your account is ready. Please check your email address.');
+        Test::assertCount(SignUp::$later, 0);
+    }
+}

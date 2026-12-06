@@ -1,0 +1,42 @@
+<?nvs
+// Shows that a job has no error until an attempt fails, and that the last failure is the one you read.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/resize-photo.nvs', { queue: 'images' });
+
+// No attempt has failed yet. This prints `no error yet`.
+var $error = Queue::status($id)->lastError();
+echo $error == null ? 'no error yet' : $error->errorClass(), "\n";
+
+// The job failed twice. The worker adds one entry per failed attempt.
+// No worker runs here, so SQL saves both entries.
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"RuntimeError","message":"the disk is full"},
+ {"at":1767225060000,"class":"Core\\Fs\\FsError","message":"photo.jpg was not found"}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 2, errors = ?', [$errors]);
+
+// You read the newest entry. This prints `Core\Fs\FsError`.
+$error = Queue::status($id)->lastError();
+echo $error == null ? 'no error yet' : $error->errorClass(), "\n";

@@ -1,0 +1,41 @@
+<?nvs
+// Shows how to read the message of the error that stopped the last attempt of a job.
+use Core\Queue;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/send-invoice.nvs', { queue: 'mail' });
+
+// On a real server, a worker saves the error when an attempt fails.
+// No worker runs here, so SQL saves it.
+var $errors = <<<'JSON'
+[{"at":1767225000000,"class":"Core\\Mail\\SendError","message":"the server replied `451 4.7.1 try again later`."}]
+JSON;
+$db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+
+// The mail server wrote part of this message, so it is a `tainted string`.
+// This prints the server's reply.
+var $error = Queue::status($id)->lastError();
+if ($error != null) {
+    tainted string $why = $error->message();
+    echo 'the invoice was not sent: ', $why, "\n";
+}

@@ -1,0 +1,80 @@
+<?nvs
+// Attack: the saved errors of a job are edited by hand. The class is a number, is missing, has a
+// zero byte or is very long. The saved text is also 100000 nested brackets. `lastError()` should
+// return `null` or an error with a class. The program must not crash.
+use Core\Queue;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+var $id = Queue::push('jobs/a.nvs', { queue: 'q' });
+
+class Step
+{
+    // Saves `$errors` on the job and prints the class of the last error, or `null`.
+    // Every error is caught, so the step after it still runs.
+    public static function run(Core\Db\Connection $db, Core\Queue\Id $id, string $step, string $errors): void
+    {
+        try {
+            $db->execute('update nvs_jobs set attempts = 1, errors = ?', [$errors]);
+            var $error = Queue::status($id)->lastError();
+            if ($error == null) {
+                echo $step, ': null', "\n";
+                return;
+            }
+            echo $step, ': ', Core\Str::length($error->errorClass()), ' characters', "\n";
+        } catch (Throwable $e) {
+            echo $step, ': error', "\n";
+        }
+    }
+}
+
+// 1. The class is a number.
+Step::run($db, $id, '1', '[{"at":0,"class":7,"message":"m"}]');
+
+// 2. The first entry is correct, and the last entry has no class.
+Step::run($db, $id, '2', '[{"at":0,"class":"RuntimeError","message":"m"},{"at":0,"message":"m"}]');
+
+// 3. The class has HTML, a zero byte and a line break.
+Step::run($db, $id, '3', '[{"at":0,"class":"<b>X</b>\u0000\nY","message":"m"}]');
+
+// 4. The class has 100000 characters.
+Step::run($db, $id, '4', '[{"at":0,"class":"' . Core\Str::repeat('A', 100000) . '","message":"m"}]');
+
+// 5. The list has 100000 entries, and the last one is read.
+Step::run($db, $id, '5', '[' . Core\Str::repeat('{"at":0,"class":"E","message":"m"},', 99999)
+    . '{"at":0,"class":"Last","message":"m"}]');
+
+// 6. The saved text is 100000 nested brackets.
+Step::run($db, $id, '6', Core\Str::repeat('[', 100000) . Core\Str::repeat(']', 100000));
+
+// 7. The saved text is not JSON, and then it is empty.
+Step::run($db, $id, '7a', 'not json');
+Step::run($db, $id, '7b', '');
+
+// 8. `errorClass()` is called 1000000 times on one result.
+$db->execute('update nvs_jobs set errors = ?', ['[{"at":0,"class":"Core\\\\Queue\\\\GiveUp","message":"m"}]']);
+var $last = Queue::status($id)->lastError();
+uint $total = 0;
+int $i = 0;
+while ($i < 1000000) {
+    $total = ($total + Core\Str::length($last?->errorClass() ?? '')) % 1000003;
+    $i = $i + 1;
+}
+echo '8: ', $total, "\n";

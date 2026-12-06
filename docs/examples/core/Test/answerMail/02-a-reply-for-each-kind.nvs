@@ -1,0 +1,54 @@
+<?nvs
+// Shows which kind of `SendError` each reply gives.
+// proof: test
+
+use Core\Mail;
+use Core\Mail\SendError;
+use Core\Test;
+
+class Outbox
+{
+    // Sends one mail and returns the kind of error, or `sent`.
+    public static function send(): string
+    {
+        try {
+            Mail::send('site', ['ada@example.com'], 'Hello', 'Hi.');
+            return 'sent';
+        } catch (SendError $error) {
+            return match ($error->kind) {
+                SendError::Kind::TryLater => 'TryLater',
+                SendError::Kind::Rejected => 'Rejected',
+                SendError::Kind::Unknown => 'Unknown',
+            };
+        }
+    }
+}
+
+class ReplyKindTest
+{
+    // Each call to `answerMail` fails one send, in the order of the calls.
+    #[Test]
+    public function aRejectedMailAndALostConnection(): void
+    {
+        // A `5xx` code gives `Rejected`. The same send fails again.
+        Test::answerMail('550 5.1.1 No such user');
+        // `lost: true` closes the connection before the reply.
+        // The mail may have arrived, so the kind is `Unknown`.
+        Test::answerMail('', { lost: true });
+
+        Test::assertEquals(Outbox::send(), 'Rejected');
+        Test::assertEquals(Outbox::send(), 'Unknown');
+
+        // No reply is left, so this send works.
+        Test::assertEquals(Outbox::send(), 'sent');
+        Test::assertCount(Test::sentMail(), 1);
+    }
+
+    // A `4xx` code gives `TryLater`.
+    #[Test]
+    public function aBusyServer(): void
+    {
+        Test::answerMail('421 4.7.0 Too many connections, try again later');
+        Test::assertEquals(Outbox::send(), 'TryLater');
+    }
+}
