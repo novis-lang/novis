@@ -18,7 +18,7 @@ stages:
     context: [docs/agent/prose.md, docs/examples/core/Task/runAfterResponse/, website/src/content/docs/guides/how-to-use/sending-mail.mdx, website/src/data/changes.json]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: deferred-output
@@ -148,34 +148,31 @@ The session's calls, each with its fallback:
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
+- [x] Run the check the pack names for this stage: `looper verify` at a full gate, or a build and the tests this goal wrote, by name, at a close.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test, then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 3 are done. `nvs_runtime::deferred::run_deferred_logged` logs each registration's
-output as one `info` record (`origin`, `output`) on the request's ids, for a detached request and
-for `Core\Test::request`; `run_here` appends to `completion.output` for an isolate answering no
-request. `nvs run`'s drain is unchanged. Tests: `cargo test --test deferred` (16, green).
+Every stage is done, and the goal is reached. The close is green: `cargo build`, clippy,
+`cargo test --test deferred` (16), the new
+`tests/conformance/core/after-response-output-is-one-log-record-per-registration.nvst` by name, and
+`bun nv close --goal after-response-output`. Its first run needed two rulebook pages and two
+website data files re-rendered, and four pages' search questions reread and stamped.
 
-Stage 3 found that `Core\Test::logs` did not see the record: `log_output` now keeps it in the
-test's records, as `Core\Log::write` does. The new
-`tests/conformance/core/after-response-output-is-one-log-record-per-registration.nvst` pins it
-under `nvs test`, green by name. The `changes.json` entry names `Core\Test::logs` too. The card
-edit in `crates/nvs-stdlib/src/test/records.rs` moved the hash of the eight `Core\Test\SentMail`
-readers whose Rust tests share that file: they are `unseen` in `changes.json`, restamped. The
-newcomer review is done and stamped. `site --check stale changes review` and `proofs --gate --goal
-after-response-output` are green. No test is expected to go red.
+`nvs_runtime::deferred::run_deferred_logged` logs each registration's output as one `info` record
+on the request's ids, for a detached request and for `Core\Test::request`. `run_here` appends to
+`completion.output` for an isolate answering no request, and `nvs run`'s drain is unchanged.
+`Core\Test::logs` sees the record. Each standing decision has its home in
+`rule:tooling/echo-always-has-a-sink` or in `run_deferred_logged`'s doc comment. No test is
+expected to go red.
 
-The acceptance sweep's six nightly reds were the stale run of `9967a08c26` (2026-12-05) again.
+The sweep's six nightly reds are the scheduled run of the pushed head `9967a08c26`, 335 commits
+behind; the next full gate's push replaces it.
 
 ### Next
 
-Stage 4, a close (the full gate runs at a later goal): `cargo build`, `cargo clippy --all-targets
--- -D warnings`, `cargo test --test deferred`, `nvs test` on the new `.nvst` by name, then
-`bun nv close --goal after-response-output`, and every red it names fixed. Before `DONE`, move any
-decision only this file's prose holds into a rule or a module doc.
+Nothing: the goal is reached. The full gate runs at a later goal on the chain.
 
 ### Backlog
