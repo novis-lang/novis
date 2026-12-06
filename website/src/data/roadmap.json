@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Compare text without case",
-      "text": "`Core\\Str::equals` can ignore upper and lower case. The compiler suggests it when you write `Core\\Str::lower($a) == Core\\Str::lower($b)`.",
-      "goals": [
-        "ignore-case"
-      ]
-    },
-    {
       "title": "Mail that is retried later",
       "text": "When a mail server says to try again later, `Core\\Mail::send` throws an error that says when. A queued mail job waits that long and then sends again. Each mail account keeps to the sending limits you configure for it.",
       "goals": [
