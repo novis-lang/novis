@@ -178,7 +178,7 @@ export const PEERS: Peer[] = [
     stack: "compose.bun.yaml",
     nginx: "http.conf",
     port: 18443,
-    image: "oven/bun:1.4.4-slim",
+    image: "oven/bun:1.4.5-slim",
     env: () => ({}),
     settings: (ctx) => ({ server: "Bun.serve", processes: ctx.cpus, reusePort: true }),
   },
@@ -2414,7 +2414,7 @@ export const DIRECT_RUNS: Record<string, DirectRun> = {
     command: (c) => [`/srv/cases/${c}`],
   },
   bun: {
-    image: "oven/bun:1.4.4-slim",
+    image: "oven/bun:1.4.5-slim",
     mounts: (c) => [[join(COMPARE_DIR, "cases", c), "/app"], [join(COMPARE_DIR, "bun", "serve.ts"), "/srv/serve.ts"]],
     env: { WORKERS: String(DIRECT_CPUS), APP_DIR: "/app" },
     command: () => ["bun", "/srv/serve.ts"],
