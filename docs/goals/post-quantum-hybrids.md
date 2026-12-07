@@ -306,27 +306,21 @@ stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.
 
 ### State
 
-Every stage is done. The full gate is green.
+Every stage is done, and the full gate was green on the goal's last commit, interop in WSL too.
 
-- The second verify, `bun nv close`, `bun nv verify --doc` and `bun nv ci --check` were green on
-  this goal's last commit, with both interop tests green in WSL.
-- The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
-- Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
-  are the user's steps, outside any session.
-- **The tree is dirty again.** An outside worker has the telemetry removal in progress: about 99
-  paths, staged and unstaged, across `apps/telemetry/`, `crates/nvs-cli/src/telemetry.rs`,
-  `data/rules/tooling/`, `docs/rules/` and `docs/agent/playbook.md`. The count grew during this
-  session, so the work is live. Per d34 this session did not commit, revert or stash any of it,
-  and it does not claim `DONE`.
-- **The sweep's `floor-debt` red is load, not a fault this session found.** Its first pass ran
-  7584 atoms at once and named `tests/hostile/core/Db/open/03-a-wait-past-the-time-limit.nvs` and
+- The sweep's nightly reds are all run 47642876237's, which the Backlog holds. The production
+  hybrid key, its `DEFAULT_KEY` pin and the log re-signing are the user's steps.
+- **The tree is dirty.** An outside worker's telemetry removal, 99 paths across `apps/telemetry/`,
+  `crates/nvs-cli/`, `data/rules/` and `docs/`, last written at 10:20 on 2026-12-07. Per d34 no
+  session commits, reverts or stashes it, and none claims `DONE` while it is there. Its deletions
+  are staged, so commit a slice with `git commit -F <msg> -- <its paths>`.
+- **`985d6c1495`: a full run's log says why a proof ran red or stayed owed** (`proofNotes`,
+  `tools/nv/select/seed.ts`), four lines at most.
+- **The sweep's `floor-debt` red ran before `985d6c1495`, so it gives no reason.** It named
+  `tests/hostile/core/Db/open/03-a-wait-past-the-time-limit.nvs` and
   `tests/hostile/core/Task-Channel/close/02-a-wait-past-the-time-limit.nvs` red, and left
-  `tests/hostile/core/Storage/get/02-an-object-larger-than-the-limit.nvs` owed. The log keeps no
-  reason for a proof's red (`tools/nv/cmd/debt.ts:173` records only "ran red"). Each of the three
-  is green alone under `bun nv proofs --run --id <feature> --show`, and the two wall-time attacks
-  stop at 1006 and 1009 ms of 1000, inside their bound.
-- An earlier session committed an outside worker's edits and reverted them (`7748eea34d`). That
-  was wrong. The playbook bullet *Another worker's uncommitted edits void the DONE sweep* says so.
+  `tests/hostile/core/Storage/get/02-an-object-larger-than-the-limit.nvs` owed. Each is green
+  alone, and the two wall-time attacks stop at 1006 and 1009 ms of 1000.
 
 ### Next
 
@@ -339,8 +333,9 @@ Nothing for this goal's own work, and the chain has no goal after it. No test is
    `crates/nvs-runtime/src/ctx/safepoint.rs:1722`). `used` is read later, in
    `wall_time_message` (`crates/nvs-runtime/src/ctx/limits.rs:1125`), after the parked request
    thread wakes. Under load that wake can come more than one `POLL_GAP` after the claim, and
-   nothing measures it. First make `debt.ts` keep a red proof's reason, so the next red says which
-   check failed. Do not widen `explainedMs` to make it pass.
+   nothing measures it. The `floor-debt` log now has a `select: proof:<path> ran red: <why>` line
+   for each red proof, so read it first and fix the check it names. Do not widen `explainedMs` to
+   make it pass.
 
 ### Backlog
 
