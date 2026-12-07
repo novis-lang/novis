@@ -252,7 +252,7 @@ impl Remote {
     ) -> rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
         let pinned = CertificateDer::from_pem_file(self.data.join("debug").join("remote.crt"))
             .expect("the service wrote its certificate");
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(nvs_host::tls::classical_provider());
         let builder = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
             .with_protocol_versions(&[&rustls::version::TLS13])
             .expect("the provider has TLS 1.3")

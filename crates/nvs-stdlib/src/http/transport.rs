@@ -6090,7 +6090,7 @@ pub(crate) mod tests {
     fn serving(cert: CertificateDer<'static>, key: Vec<u8>) -> Arc<rustls::ServerConfig> {
         Arc::new(
             rustls::ServerConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                nvs_host::tls::classical_provider(),
             ))
             .with_safe_default_protocol_versions()
             .expect("the provider refused the shipped versions")

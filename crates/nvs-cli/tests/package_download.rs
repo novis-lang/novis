@@ -90,7 +90,7 @@ impl Host {
         );
         let config = Arc::new(
             rustls::ServerConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                nvs_host::tls::classical_provider(),
             ))
             .with_safe_default_protocol_versions()
             .expect("the provider speaks the default versions")

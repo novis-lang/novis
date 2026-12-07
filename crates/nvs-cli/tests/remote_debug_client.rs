@@ -647,7 +647,7 @@ fn other_side() -> (SocketAddr, Arc<Mutex<usize>>) {
 /// Sends a ClientHello that offers `h2` and `http/1.1` to `addr`, as a browser does, and waits
 /// until the far side closes.
 fn browser_hello(addr: SocketAddr) {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(nvs_host::tls::classical_provider());
     let mut config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("the default versions")

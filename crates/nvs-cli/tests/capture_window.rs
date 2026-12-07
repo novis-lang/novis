@@ -222,7 +222,7 @@ impl Served {
     ) -> (u16, serde_json::Value) {
         let pinned = CertificateDer::from_pem_file(self.data.join("debug").join("remote.crt"))
             .expect("the service wrote its certificate");
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(nvs_host::tls::classical_provider());
         let cert = rcgen::CertificateParams::new(Vec::<String>::new())
             .and_then(|params| params.self_signed(&self.key))
             .expect("a client certificate");

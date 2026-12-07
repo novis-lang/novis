@@ -281,7 +281,7 @@ fn a_server_without_the_hybrid_group_gets_x25519_with_no_retry() {
     let done = handshake(
         client(rustls::ALL_VERSIONS),
         server(
-            Arc::new(rustls::crypto::ring::default_provider()),
+            Arc::new(nvs_host::tls::classical_provider()),
             rustls::ALL_VERSIONS,
         ),
     );

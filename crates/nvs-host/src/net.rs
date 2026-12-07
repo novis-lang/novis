@@ -2984,7 +2984,7 @@ mod tests {
 
         // The provider is named rather than installed: `install_default` is
         // global to the whole test binary, and this test needs no such reach.
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(crate::tls::classical_provider());
         let server_config = rustls::ServerConfig::builder_with_provider(Arc::clone(&provider))
             .with_safe_default_protocol_versions()
             .expect("the provider refused the default versions")

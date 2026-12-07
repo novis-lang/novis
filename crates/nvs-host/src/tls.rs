@@ -1856,6 +1856,10 @@ fn anchors_of(pem: &str) -> io::Result<RootCertStore> {
 ///
 /// Each call builds a new provider, a few small vectors. A caller that keeps
 /// its config keeps the provider with it.
+#[expect(
+    deprecated,
+    reason = "rustls deprecates `ring`'s provider because its groups are classical; this one puts the hybrid group first, and `ring`'s signing and random source have no other public constructor"
+)]
 pub fn provider() -> Arc<CryptoProvider> {
     use rustls::crypto::ring::kx_group;
     Arc::new(CryptoProvider {
@@ -1867,6 +1871,19 @@ pub fn provider() -> Arc<CryptoProvider> {
         ],
         ..rustls::crypto::ring::default_provider()
     })
+}
+
+/// `ring`'s classical key exchange groups alone, over the rest of
+/// [`provider`]: a test peer that offers no hybrid group.
+///
+/// No shipped config is built over it. A test that stands up its own TLS
+/// origin or client takes it, so the one deprecated `ring` constructor stays
+/// in [`provider`].
+pub fn classical_provider() -> CryptoProvider {
+    CryptoProvider {
+        kx_groups: rustls::crypto::ring::DEFAULT_KX_GROUPS.to_vec(),
+        ..CryptoProvider::clone(&provider())
+    }
 }
 
 /// `sha256//<base64>` — `curl --pinnedpubkey`'s spelling — as the 32 bytes it
@@ -2277,7 +2294,7 @@ mod tests {
             .expect("a bound listener had no address");
         let handle = std::thread::spawn(move || {
             let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                crate::tls::classical_provider(),
             ))
             .with_protocol_versions(versions)
             .expect("the provider refused the versions")
@@ -2364,7 +2381,7 @@ mod tests {
     fn a_second_connection_under_one_configuration_resumes_the_first_session() {
         let (cert, key, config) = issued();
         let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            crate::tls::classical_provider(),
         ))
         .with_protocol_versions(rustls::ALL_VERSIONS)
         .expect("the provider refused the versions")
@@ -2424,7 +2441,7 @@ mod tests {
             .expect("a bound listener had no address");
         let joined = std::thread::spawn(move || {
             let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                crate::tls::classical_provider(),
             ))
             .with_safe_default_protocol_versions()
             .expect("the provider refused the default versions")

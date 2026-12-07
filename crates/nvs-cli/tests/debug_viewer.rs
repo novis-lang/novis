@@ -95,7 +95,7 @@ impl Service {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(cert).expect("the certificate is a root");
         let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            nvs_host::tls::classical_provider(),
         ))
         .with_safe_default_protocol_versions()
         .expect("the provider has versions")
