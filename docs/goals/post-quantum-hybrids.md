@@ -313,9 +313,9 @@ Every stage is done, and the full gate was green on the goal's last commit, inte
 - **The tree is dirty.** An outside worker's telemetry removal, 99 paths across `apps/telemetry/`,
   `crates/nvs-cli/`, `data/rules/` and `docs/`. Per d34 no session commits, reverts or stashes
   it, and none claims `DONE` while it is there. Its deletions are staged, so commit a slice with
-  `git commit -F <msg> -- <its paths>`. At 10:29 the worker was still writing:
-  `crates/nvs-cli/src/update_check.rs` and `website/src/content/docs/tools/cli/index.mdx` changed
-  that minute. The sweep's `floor-debt` log was still the 10:05 run.
+  `git commit -F <msg> -- <its paths>`. At 10:30 the worker was still writing:
+  `docs/reference/tools/10-cli.md`, `docs/examples/tools/cli/nvs-update-check/about.md` and
+  `website/src/content/docs/tools/cli/index.mdx` changed that minute. The sweep's `floor-debt` log was still the 10:05 run.
 - **`985d6c1495`: a full run's log says why a proof ran red or stayed owed** (`proofNotes`,
   `tools/nv/select/seed.ts`), four lines at most.
 - **The sweep's `floor-debt` red ran before `985d6c1495`, so it gives no reason.** It named
