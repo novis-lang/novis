@@ -3296,7 +3296,10 @@ fn answer(mut done: Completion) -> Response<Answer> {
     // allocates no header value.
     let content_type = done.content_type.as_deref().map_or_else(
         || HeaderValue::from_static(ECHOED),
-        |declared| HeaderValue::from_str(declared).unwrap_or(HeaderValue::from_static(UNSPELLABLE)),
+        |declared| {
+            HeaderValue::from_bytes(declared.as_bytes())
+                .unwrap_or(HeaderValue::from_static(UNSPELLABLE))
+        },
     );
     let mut response = Response::new(Answer::written(done.output));
     // `Core\Response`'s status, on the same channel and read the same way: the
@@ -3427,8 +3430,8 @@ fn sent(
 /// its own type by construction, the member that opens one takes the type as
 /// its argument.
 fn streamed(head: stream::Opened, cut: DrainCut) -> Response<Answer> {
-    let content_type =
-        HeaderValue::from_str(&head.content_type).unwrap_or(HeaderValue::from_static(UNSPELLABLE));
+    let content_type = HeaderValue::from_bytes(head.content_type.as_bytes())
+        .unwrap_or(HeaderValue::from_static(UNSPELLABLE));
     let mut response = Response::new(Answer::Streaming {
         drain: head.drain,
         alive: None,
@@ -3482,6 +3485,11 @@ const FRAMING: [HeaderName; 4] = [
 /// arrives here — this is [`UNSPELLABLE`]'s arrangement again, kept as a layer
 /// below rather than reduced to a comment about one.
 ///
+/// The value is judged by its bytes, with `HeaderValue::from_bytes`: what this
+/// layer defends is the header line, and obs-text (a byte above 127) cannot end
+/// one. `HeaderValue::from_str` refuses obs-text since `http` 1.6, because
+/// `to_str` cannot give it back, and that is the member's rule, not this one's.
+///
 /// A framing header ([`FRAMING`]) is dropped the same way. `hyper` frames a
 /// body by a `Content-Length` it is handed, so one that disagrees with the
 /// body desynchronises the connection (and trips a debug assertion), and a
@@ -3497,7 +3505,7 @@ const FRAMING: [HeaderName; 4] = [
 fn overrides(response: &mut Response<Answer>, headers: Vec<nvs_runtime::DeclaredHeader>) {
     for declared in headers {
         let name = HeaderName::try_from(&*declared.name);
-        let value = HeaderValue::from_str(&declared.value);
+        let value = HeaderValue::from_bytes(declared.value.as_bytes());
         let (Ok(name), Ok(value)) = (name, value) else {
             continue;
         };
