@@ -1,0 +1,3 @@
+{
+  "playwright-core": "HOLD (revisit 2027-01-07): 1.65 downloads Chromium 159, which has native `<template for>` patching with no flag that turns it off, so `tools/nv/test/html-later-polyfill.test.ts` has no browser to test the polyfill in."
+}
