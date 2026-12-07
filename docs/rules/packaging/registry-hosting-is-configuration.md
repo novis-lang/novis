@@ -55,9 +55,9 @@ source, a daily job reads the previous day's lines, applies the counting rule of
 serves the files itself, as it does locally, it counts as it serves them, through the same function.
 Each CDN writes its own line format, so each source is one parser; Bunny's is the first.
 
-**One host runs each service as its own account.** The deploy guide runs the registry and the
-telemetry collector as two operating-system accounts in two service units, so the registry's database
-and log key are readable by the registry's account alone. The log key is also kept offline, encrypted,
+**The registry runs as its own account.** The deploy guide runs the registry as its own
+operating-system account in its own service unit, so the registry's database and log key are readable
+by that account alone. The log key is also kept offline, encrypted,
 and outside every store, because a lost key cannot sign the next checkpoint.
 
 **Memory:** a publish holds one archive while it writes it to each store, and the repository size

@@ -15,11 +15,11 @@ describe("a `.cmd` example", () => {
   });
 
   test("each `NAME=value` word before `nvs` sets a variable for the command", () => {
-    expect(commandLine("a.cmd", "DO_NOT_TRACK=1 NVS_UPDATE_URL= nvs update-check\n")).toEqual({
-      env: { DO_NOT_TRACK: "1", NVS_UPDATE_URL: "" },
+    expect(commandLine("a.cmd", "FOO=1 NVS_UPDATE_URL= nvs update-check\n")).toEqual({
+      env: { FOO: "1", NVS_UPDATE_URL: "" },
       args: ["update-check"],
     });
-    expect(() => commandArgs("a.cmd", "DO_NOT_TRACK=1 rm x\n")).toThrow("starts with `rm`");
+    expect(() => commandArgs("a.cmd", "FOO=1 rm x\n")).toThrow("starts with `rm`");
   });
 
   test("a relative `--nvs` is made absolute, so it still names the binary from the example's scratch directory", () => {

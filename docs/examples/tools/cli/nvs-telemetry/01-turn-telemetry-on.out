@@ -1,3 +1,0 @@
-telemetry: on
-...
-Nothing is uploaded, because `NVS_TELEMETRY_URL` is not set.

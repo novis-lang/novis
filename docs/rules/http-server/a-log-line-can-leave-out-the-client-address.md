@@ -11,8 +11,7 @@ promise an operator made to the people whose addresses these are, so only the fi
 
 Why it exists: an operator who promises that no address is stored needs a setting that holds for every
 line, including the `5xx` line `rule:http-server/the-access-log-is-a-mode-default` writes
-unconditionally. Turning the access log off is not enough. The telemetry collector is the first program
-that makes this promise (`rule:tooling/the-collector-never-stores-an-address`).
+unconditionally. Turning the access log off is not enough.
 
 - **Memory:** none. The setting removes one field from a record that is written anyway.
 

@@ -1541,18 +1541,6 @@
       "Which of my apps did not compile when the service started?"
     ]
   },
-  "/reference/cli/nvs-telemetry/": {
-    "feature": "tools:cli/nvs-telemetry",
-    "hash": "2bd39131b67069de",
-    "questions": [
-      "How do I turn usage telemetry on or off?",
-      "What data does Novis telemetry collect about my commands?",
-      "See the exact JSON that the next telemetry upload sends",
-      "Stop telemetry on CI machines with DO_NOT_TRACK",
-      "Send my usage counters to a collector from a daily cron job",
-      "Which collector status codes keep a week for the next upload?"
-    ]
-  },
   "/reference/cli/nvs-test/": {
     "feature": "tools:cli/nvs-test",
     "hash": "24a2024aa143e5a9",
@@ -1579,19 +1567,18 @@
   },
   "/reference/cli/nvs-update-check/": {
     "feature": "tools:cli/nvs-update-check",
-    "hash": "d3cda83df0ccbeda",
+    "hash": "3292a3ba742798c2",
     "questions": [
       "How do I check whether a newer Novis version exists?",
       "Check for updates from a cron job and read JSON",
       "Point the update check at my own release server",
       "Why does the update check always exit with status 0?",
-      "Does the update check also send my telemetry counters?",
       "Why does the update check say the release could not be read?"
     ]
   },
   "/reference/cli/one-binary/": {
     "feature": "tools:cli/one-binary",
-    "hash": "6892fbc9724c2026",
+    "hash": "1b8c65a463746230",
     "questions": [
       "What commands does the Novis command-line tool have?",
       "Which command makes a running server use my changed code?",
@@ -21147,14 +21134,13 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "497435735c6959d3",
+    "hash": "de8004f9bc90dc5e",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
       "Rename, move or inline code of my project from the terminal",
       "Where does Novis store compiled code, and how do I clear it?",
-      "How do I find out if a new Novis version is released?",
-      "Does the nvs command send telemetry, and how do I turn it off?"
+      "How do I find out if a new Novis version is released?"
     ]
   },
   "/tools/debug-viewer/": {

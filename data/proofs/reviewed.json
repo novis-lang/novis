@@ -1853,6 +1853,7 @@
   "docs/examples/tools/cli/nvs-test-mutate/04-no-mutate-on-a-view.nvs": "f385116d03b6f7f4",
   "docs/examples/tools/cli/nvs-test-mutate/about.md": "df9e257139bab60d",
   "docs/examples/tools/cli/nvs-test/about.md": "48b3f439c05ffc92",
+  "docs/examples/tools/cli/nvs-update-check/about.md": "14a05f99e309d85a",
   "docs/examples/tools/cli/one-binary/about.md": "a94ffeff885c6a4f",
   "docs/examples/tools/cli/the-compile-cache/about.md": "eea6d9ef4969271b",
   "docs/examples/tools/cli/the-debug-viewer/03-a-handler-that-throws.nvs": "e99450a38009f76c",
@@ -2549,7 +2550,8 @@
   "help:tools:cli/nvs-meta-json": "4604de6103bf11a7",
   "help:tools:cli/nvs-test": "5f38cf5bc7bb990a",
   "help:tools:cli/nvs-test-mutate": "a6bad84031128838",
-  "help:tools:cli/one-binary": "1d9861a50f7b2e6b",
+  "help:tools:cli/nvs-update-check": "46c7c74fb2140748",
+  "help:tools:cli/one-binary": "0873370c69d8b77e",
   "help:tools:cli/the-compile-cache": "20eec613bb6f8672",
   "help:tools:cli/the-debug-viewer": "d8a4fa55c8c32d02",
   "help:tools:config/capabilities": "a94c1119f60903be",
@@ -3052,10 +3054,10 @@
   "website/src/content/docs/syntax/testing/writing-tests.mdx": "663309b50d56941f",
   "website/src/content/docs/syntax/values/enums.mdx": "0d69a96c0e4a02ce",
   "website/src/content/docs/tools/api-document/index.mdx": "3f87a1064fddeacd",
-  "website/src/content/docs/tools/cli/index.mdx": "18ce0a1174bf9a47",
+  "website/src/content/docs/tools/cli/index.mdx": "bd6d8fd1151060c1",
   "website/src/content/docs/tools/debug-viewer/index.mdx": "a8f61ad4e30b89ef",
   "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "3d065cef565639e8"
+  "website/src/data/changes.json": "9c6e780c35f64d55"
 }

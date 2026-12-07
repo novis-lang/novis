@@ -321,7 +321,7 @@ pub use byte_source::{extension_source_range, extension_source_size};
 pub use compress::decompression_ceiling;
 pub use http::{
     ExtensionReply, ToolBounds, ToolRefusal, ToolReply, ToolStream, extension_send, tool_get,
-    tool_post, tool_stream,
+    tool_stream,
 };
 pub use log::extension_line;
 /// The values the test hooks receive, which `nvs_cli`'s test runner is the one builder of.

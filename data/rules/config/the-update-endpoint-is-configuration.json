@@ -1,0 +1,10 @@
+{
+  "title": "The update check reads GitHub's latest release by default, and `NVS_UPDATE_URL` sets another endpoint",
+  "status": "shipped",
+  "seeAlso": [
+    "tooling/update-check-states-the-whole-picture"
+  ],
+  "guardedBy": [
+    "crates/nvs-cli/src/endpoints.rs"
+  ]
+}

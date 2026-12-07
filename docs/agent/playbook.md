@@ -1297,17 +1297,16 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `until: gone data/gaps/nvs-runtime/an-assertion-outside-a-test-grows-the-ledger.json:goal`
 - **`nvs test apps/<app>` from the repository root reads the root's `nvs.toml`, not the app's**, so
   every `Core\Db::connect` fails with "`db.connect` ... is not granted" and the app's tests look
-  broken (`apps/notes` fails the same way). Pass `--config apps/<app>/nvs.toml`, as the
-  `telemetry-service` goal's `app-tests` check does. And `Core\Regex` takes no `tainted` subject, so
-  validate request text with `Core\Str::trim($text, {characters: ...}) == ""` and `Str::split`.
-  `until: gone apps/telemetry/src/Report.nvs:only`
+  broken (`apps/notes` fails the same way). Pass `--config apps/<app>/nvs.toml`. And `Core\Regex`
+  takes no `tainted` subject, so validate request text with
+  `Core\Str::trim($text, {characters: ...}) == ""` and `Str::split`.
+  `until: gone crates/nvs-config/src/resolve.rs:never a walk upward`
 - **An app's tests pass while every request under `nvs serve` is refused a read.** With no
   `[capabilities.fs] read`, `nvs test` reads any file and a request reads only the entry's folder,
-  so `IO::read("../known.toml")` in `apps/telemetry` gave `500` on every report, and a
+  so a request's `IO::read("../known.toml")` gave `500` every time, and a
   `catch (RuntimeError)` around a read hides the refusal completely. Name each file a request reads
-  outside `public/` in `read`, and run the app once under `nvs serve`, as
-  `crates/nvs-cli/tests/telemetry_e2e.rs` does. A relative `read` entry is read from the folder of
-  the `nvs.toml` that has it, so a copy elsewhere needs full paths.
+  outside `public/` in `read`, and run the app once under `nvs serve`. A relative `read` entry is
+  read from the folder of the `nvs.toml` that has it, so a copy elsewhere needs full paths.
   `until: gone crates/nvs-config/src/capability.rs:fn default_of`
 - **A route's `catch (RuntimeError)` turns a session error into an ordinary 400.** `apps/registry`'s
   sign-up failed as "the passkey could not be checked" when the session threw underneath. Two more

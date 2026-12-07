@@ -517,8 +517,8 @@ export function storesDebug(config: string): boolean {
 const ASSIGNMENT_RE = /^([A-Z_][A-Z0-9_]*)=(.*)$/s;
 
 /** The variables a `.cmd` example's command never inherits, because each changes what `nvs` prints
- * and a CI machine sets the first two. A line that needs one sets it before `nvs`. */
-export const COMMAND_UNSET = ["CI", "DO_NOT_TRACK", "NVS_TELEMETRY_URL", "NVS_UPDATE_URL"];
+ * and a CI machine sets the first. A line that needs one sets it before `nvs`. */
+export const COMMAND_UNSET = ["CI", "NVS_UPDATE_URL"];
 
 /**
  * The variables and the arguments of a `.cmd` example: each `NAME=value` word before the `nvs` its one

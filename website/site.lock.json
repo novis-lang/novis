@@ -4886,9 +4886,6 @@
   "docs/examples/tools/cli/nvs-run/about.md": {
     "tools:cli/nvs-run": "a6a4de813e919512"
   },
-  "docs/examples/tools/cli/nvs-telemetry/about.md": {
-    "tools:cli/nvs-telemetry": "9abbb9d86e296fc3"
-  },
   "docs/examples/tools/cli/nvs-test/about.md": {
     "tools:cli/nvs-test": "a0bb055b72a8ed28"
   },
@@ -4896,10 +4893,10 @@
     "tools:cli/nvs-test-mutate": "0259621bd0cc6ac4"
   },
   "docs/examples/tools/cli/nvs-update-check/about.md": {
-    "tools:cli/nvs-update-check": "4b7510f61af71723"
+    "tools:cli/nvs-update-check": "b2771361a5854d94"
   },
   "docs/examples/tools/cli/one-binary/about.md": {
-    "tools:cli/one-binary": "e74a09f1076e8f66"
+    "tools:cli/one-binary": "c36a3fc2387d24f4"
   },
   "docs/examples/tools/cli/profiling/about.md": {
     "tools:cli/profiling": "4e4b27fea75d04d5"
@@ -10273,9 +10270,6 @@
   "help:tools:cli/nvs-run": {
     "tools:cli/nvs-run": "5a8f3516af77b75c"
   },
-  "help:tools:cli/nvs-telemetry": {
-    "tools:cli/nvs-telemetry": "496af1ec2f7fe8bb"
-  },
   "help:tools:cli/nvs-test": {
     "tools:cli/nvs-test": "b394ca30f46890c7"
   },
@@ -10283,7 +10277,7 @@
     "tools:cli/nvs-test-mutate": "a44e3b9b04aa9b93"
   },
   "help:tools:cli/nvs-update-check": {
-    "tools:cli/nvs-update-check": "64113ac656f538fc"
+    "tools:cli/nvs-update-check": "61611257f2bff8d5"
   },
   "help:tools:cli/one-binary": {
     "tools:cli/one-binary": "73faefd325541f1d"
@@ -10852,9 +10846,8 @@
     "tools:cli/nvs-cache": "3b2f83921acf2261",
     "tools:cli/nvs-check": "a83d9b0453ffde5d",
     "tools:cli/nvs-code": "aa510b64508e3879",
-    "tools:cli/nvs-telemetry": "7e43ba1c25912f69",
-    "tools:cli/nvs-update-check": "78ba415a67550879",
-    "tools:cli/one-binary": "b577d68d54c44f3a",
+    "tools:cli/nvs-update-check": "413260cb6639a2b6",
+    "tools:cli/one-binary": "36c9467ff252fcd9",
     "tools:cli/the-compile-cache": "4b4eb265daabed4d"
   },
   "tools/debug-viewer/index.mdx": {

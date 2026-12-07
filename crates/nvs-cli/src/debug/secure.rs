@@ -347,14 +347,12 @@ fn warnings(der: &[u8], now: SystemTime, ip: IpAddr, path: &Path, named: bool) -
     warnings
 }
 
-/// `seconds` after 1970 as `2026-11-01 at 00:00 UTC`.
+/// `seconds` after 1970 as `2026-11-01 at 00:00 UTC`, or the bare number for a time outside the
+/// years -9999 to 9999.
 fn when(seconds: i64) -> String {
-    let (year, month, day) = crate::telemetry::civil(seconds.div_euclid(86_400));
-    let minutes = seconds.rem_euclid(86_400) / 60;
-    format!(
-        "{year:04}-{month:02}-{day:02} at {:02}:{:02} UTC",
-        minutes / 60,
-        minutes % 60
+    jiff::Timestamp::from_second(seconds).map_or_else(
+        |_| seconds.to_string(),
+        |at| at.strftime("%Y-%m-%d at %H:%M UTC").to_string(),
     )
 }
 

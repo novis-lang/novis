@@ -1,9 +1,9 @@
 //! `nvs update-check` — `rule:tooling/update-check-states-the-whole-picture`.
 //!
-//! **One line per step, written as it happens.** The telemetry switch and the local version are
-//! printed before the request goes out, and the request's URL is named before it is sent, so a
-//! slow network shows where the command waits. `--json` prints one document at the end instead,
-//! with `schema` first and its keys in a fixed order.
+//! **One line per step, written as it happens.** The local version is printed before the request
+//! goes out, and the request's URL is named before it is sent, so a slow network shows where the
+//! command waits. `--json` prints one document at the end instead, with `schema` first and its
+//! keys in a fixed order.
 //!
 //! **The exit status is `0` whatever happened.** An update, no update and a request that failed
 //! all exit `0`: a script reads `update_available` and `error` from the JSON, and a cron job does
@@ -12,22 +12,17 @@
 //! **The latest release is GitHub's.** The request is one `GET` of [`endpoints::update_url`]
 //! through [`nvs_stdlib::tool_get`], the transport `Core\Http\Client` uses, and the version is the
 //! document's `tag_name` with a leading `v` removed. A tag that is not version-shaped is an error,
-//! so no byte of the reply but a version reaches the terminal. The switch is [`telemetry::is_on`], printed
-//! beside the upload URL `NVS_TELEMETRY_URL` names.
-//!
-//! **It carries the telemetry upload.** With telemetry on, [`telemetry::report`] sends the
-//! finished week once the release is read, and its line and the upload history follow the
-//! release lines. A failed upload changes neither the exit status nor the release result.
+//! so no byte of the reply but a version reaches the terminal. The request carries only the
+//! `User-Agent` `nvs/<version>` and an `Accept` header, and nothing else is sent.
 //!
 //! Cost: one HTTPS request per run, its reply capped at 1 MiB, and only when a user runs the
-//! command. With telemetry on and a week due, one more request of at most three seconds. Nothing
-//! here runs in a server.
+//! command. Nothing here runs in a server.
 
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use crate::{endpoints, telemetry};
+use crate::endpoints;
 
 /// How long the whole request may take, connecting included.
 const WITHIN: Duration = Duration::from_secs(10);
@@ -40,11 +35,10 @@ const LOCAL: &str = env!("CARGO_PKG_VERSION");
 
 /// Check whether a newer version of Novis is released.
 ///
-/// This prints whether telemetry is on, the version you run and the latest
-/// released version. The latest version is read from GitHub, and
-/// `NVS_UPDATE_URL` replaces that address. When telemetry is on, it also
-/// sends the last finished week if it is due, and prints the upload history.
-/// The command always exits with status 0, so use `--json` in a script.
+/// This prints the version you run and the latest released version. The
+/// latest version is read from GitHub, and `NVS_UPDATE_URL` replaces that
+/// address. The command always exits with status 0, so use `--json` in a
+/// script.
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// Print one JSON document at the end, in place of one line per step.
@@ -55,14 +49,7 @@ pub(crate) struct Args {
 impl Args {
     /// Runs `nvs update-check` against [`endpoints::update_url`].
     pub(crate) fn run(self) -> ExitCode {
-        check(
-            &endpoints::update_url(),
-            telemetry::is_on(),
-            endpoints::telemetry_url().as_deref(),
-            self.json,
-            telemetry::report,
-            &mut std::io::stdout(),
-        )
+        check(&endpoints::update_url(), self.json, &mut std::io::stdout())
     }
 }
 
@@ -74,23 +61,9 @@ struct Found {
     error: Option<String>,
 }
 
-/// The whole command against `url`, with telemetry `on` or off and `upload` as its upload URL,
-/// written to `out`. `report` carries the upload once the release is read. Always
-/// [`ExitCode::SUCCESS`].
-fn check(
-    url: &str,
-    on: bool,
-    upload: Option<&str>,
-    json: bool,
-    report: impl FnOnce() -> Option<telemetry::Report>,
-    out: &mut impl Write,
-) -> ExitCode {
-    let switch = if on { "on" } else { "off" };
+/// The whole command against `url`, written to `out`. Always [`ExitCode::SUCCESS`].
+fn check(url: &str, json: bool, out: &mut impl Write) -> ExitCode {
     if !json {
-        step(
-            out,
-            &format!("telemetry: {switch}, {}", upload_line(upload)),
-        );
         step(out, &format!("this version: {LOCAL}"));
         step(out, &format!("reading the latest release from {url}"));
     }
@@ -105,8 +78,7 @@ fn check(
         },
     };
     if json {
-        let report = report();
-        step(out, &document(&found, switch, upload, report.as_ref()));
+        step(out, &document(&found));
     } else {
         match (&found.latest, &found.error) {
             (Some(latest), _) => {
@@ -125,29 +97,8 @@ fn check(
                 ),
             ),
         }
-        if let Some(report) = report() {
-            if let Some(outcome) = &report.outcome {
-                step(out, &outcome.line());
-            }
-            for line in report.history.lines() {
-                step(out, &line);
-            }
-        }
     }
     ExitCode::SUCCESS
-}
-
-/// The telemetry line's second half.
-fn upload_line(upload: Option<&str>) -> String {
-    upload.map_or_else(
-        || {
-            format!(
-                "and nothing is uploaded because `{}` is not set",
-                endpoints::TELEMETRY_VARIABLE
-            )
-        },
-        |url| format!("and the upload URL is {url}"),
-    )
 }
 
 /// Writes `line` and flushes it, so the user sees each step as it happens. A closed output is
@@ -222,15 +173,8 @@ fn newer(latest: &str, local: &str) -> bool {
     ordered(latest) > ordered(local)
 }
 
-/// `--json`'s document, with `switch` as `"telemetry"` and `report`'s upload and history, which
-/// are `null` while telemetry is off. Written by hand, as `nvs cache`'s is, so the keys keep the
-/// order shown.
-fn document(
-    found: &Found,
-    switch: &str,
-    upload: Option<&str>,
-    report: Option<&telemetry::Report>,
-) -> String {
+/// `--json`'s document. Written by hand, as `nvs cache`'s is, so the keys keep the order shown.
+fn document(found: &Found) -> String {
     let text = |value: Option<&str>| {
         value.map_or_else(
             || "null".to_owned(),
@@ -244,39 +188,11 @@ fn document(
             "false"
         }
     });
-    let sent = report
-        .and_then(|report| report.outcome.as_ref())
-        .map_or_else(
-            || "null".to_owned(),
-            |outcome| {
-                format!(
-                    r#"{{"result":"{}","message":{}}}"#,
-                    outcome.result(),
-                    text(Some(&outcome.line()))
-                )
-            },
-        );
-    let history = report.map(|report| &report.history);
-    let number = |value: Option<u64>| value.map_or_else(|| "null".to_owned(), |n| n.to_string());
     format!(
-        r#"{{"schema":1,"telemetry":"{switch}","telemetry_url":{},"local":{},"latest":{},"update_available":{update},"error":{},"upload":{sent},"last_upload":{},"next_upload":{},"uploads":{},"bytes_sent":{}}}"#,
-        text(upload),
+        r#"{{"schema":2,"local":{},"latest":{},"update_available":{update},"error":{}}}"#,
         text(Some(LOCAL)),
         text(found.latest.as_deref()),
         text(found.error.as_deref()),
-        text(
-            history
-                .and_then(|history| history.last)
-                .map(telemetry::stamp)
-                .as_deref()
-        ),
-        text(
-            history
-                .map(|history| telemetry::stamp(history.next))
-                .as_deref()
-        ),
-        number(history.map(|history| history.uploads)),
-        number(history.map(|history| history.bytes)),
     )
 }
 
@@ -318,20 +234,17 @@ mod tests {
         (url, served)
     }
 
-    /// What the command printed against `url`, with telemetry off.
-    fn printed(url: &str, upload: Option<&str>, json: bool) -> String {
+    /// What the command printed against `url`.
+    fn printed(url: &str, json: bool) -> String {
         let mut out = Vec::new();
-        assert_eq!(
-            check(url, false, upload, json, || None, &mut out),
-            ExitCode::SUCCESS
-        );
+        assert_eq!(check(url, json, &mut out), ExitCode::SUCCESS);
         String::from_utf8(out).expect("the command prints text")
     }
 
     #[test]
     fn a_newer_release_is_reported_as_an_update() {
         let (url, served) = releases("v99.0.0");
-        let out = printed(&url, None, false);
+        let out = printed(&url, false);
         let request = served.join().expect("the listener thread");
         assert!(request.starts_with("GET /repos/novis-lang/novis/releases/latest "));
         assert!(
@@ -342,8 +255,7 @@ mod tests {
         assert_eq!(
             out,
             format!(
-                "telemetry: off, and nothing is uploaded because `NVS_TELEMETRY_URL` is not set\n\
-                 this version: {LOCAL}\n\
+                "this version: {LOCAL}\n\
                  reading the latest release from {url}\n\
                  latest version: 99.0.0\n\
                  an update is available: {LOCAL} to 99.0.0\n"
@@ -354,19 +266,18 @@ mod tests {
     #[test]
     fn the_same_release_is_reported_as_current_and_in_json() {
         let (url, served) = releases(&format!("v{LOCAL}"));
-        let out = printed(&url, Some("http://collector.example/v1"), true);
+        let out = printed(&url, true);
         served.join().expect("the listener thread");
         assert_eq!(
             out,
             format!(
-                "{{\"schema\":1,\"telemetry\":\"off\",\"telemetry_url\":\"http://collector.example/v1\",\
-                 \"local\":\"{LOCAL}\",\"latest\":\"{LOCAL}\",\"update_available\":false,\"error\":null,\
-                 \"upload\":null,\"last_upload\":null,\"next_upload\":null,\"uploads\":null,\"bytes_sent\":null}}\n"
+                "{{\"schema\":2,\"local\":\"{LOCAL}\",\"latest\":\"{LOCAL}\",\
+                 \"update_available\":false,\"error\":null}}\n"
             )
         );
 
         let (url, served) = releases(&format!("v{LOCAL}"));
-        let out = printed(&url, None, false);
+        let out = printed(&url, false);
         served.join().expect("the listener thread");
         assert!(out.ends_with("you have the latest version\n"), "{out}");
     }
@@ -380,75 +291,51 @@ mod tests {
             .port();
         let url = format!("http://127.0.0.1:{port}/latest");
 
-        let out = printed(&url, None, false);
+        let out = printed(&url, false);
         let last = out.lines().last().unwrap_or_default();
         assert!(
             last.starts_with("could not read the latest release: "),
             "{out}"
         );
 
-        let out = printed(&url, None, true);
+        let out = printed(&url, true);
         let document: serde_json::Value = serde_json::from_str(&out).expect("one JSON document");
-        assert_eq!(document["schema"], 1);
+        assert_eq!(document["schema"], 2);
         assert_eq!(document["latest"], serde_json::Value::Null);
         assert_eq!(document["update_available"], serde_json::Value::Null);
         assert!(document["error"].is_string(), "{out}");
     }
 
     #[test]
-    fn with_telemetry_on_the_upload_and_its_history_follow_the_release() {
-        let report = || {
-            Some(telemetry::Report {
-                outcome: Some(telemetry::Outcome::Kept("timeout after 3s".to_owned())),
-                history: telemetry::History {
-                    last: Some(1_761_436_800),
-                    next: 1_762_041_600,
-                    uploads: 2,
-                    bytes: 400,
-                },
-            })
-        };
+    fn the_request_names_only_the_tool_and_the_json_only_the_versions() {
         let (url, served) = releases(&format!("v{LOCAL}"));
-        let mut out = Vec::new();
-        let _ = check(
-            &url,
-            true,
-            Some("http://collector.example/v1"),
-            false,
-            report,
-            &mut out,
+        let out = printed(&url, true);
+        let request = served.join().expect("the listener thread");
+        assert!(request.starts_with("GET "), "{request}");
+        for line in request.lines().skip(1).filter(|line| !line.is_empty()) {
+            let name = line
+                .split_once(':')
+                .map_or(line, |(name, _)| name)
+                .trim()
+                .to_ascii_lowercase();
+            assert!(
+                [
+                    "accept",
+                    "accept-encoding",
+                    "connection",
+                    "host",
+                    "user-agent"
+                ]
+                .contains(&name.as_str()),
+                "the request sends `{name}`: {request}"
+            );
+        }
+        let document: serde_json::Value = serde_json::from_str(&out).expect("one JSON document");
+        assert_eq!(
+            document.as_object().map(serde_json::Map::len),
+            Some(5),
+            "schema, local, latest, update_available and error: {out}"
         );
-        served.join().expect("the listener thread");
-        let out = String::from_utf8(out).expect("text");
-        assert!(
-            out.ends_with(
-                "you have the latest version\n\
-                 telemetry: could not send (timeout after 3s); kept for next time\n\
-                 last upload: 2025-10-26T00:00:00Z\n\
-                 next upload: from 2025-11-02T00:00:00Z\n\
-                 uploads accepted: 2, bytes sent: 400\n"
-            ),
-            "{out}"
-        );
-
-        let (url, served) = releases(&format!("v{LOCAL}"));
-        let mut out = Vec::new();
-        let _ = check(
-            &url,
-            true,
-            Some("http://collector.example/v1"),
-            true,
-            report,
-            &mut out,
-        );
-        served.join().expect("the listener thread");
-        let document: serde_json::Value = serde_json::from_slice(&out).expect("one JSON document");
-        assert_eq!(document["telemetry"], "on");
-        assert_eq!(document["upload"]["result"], "kept");
-        assert_eq!(document["last_upload"], "2025-10-26T00:00:00Z");
-        assert_eq!(document["next_upload"], "2025-11-02T00:00:00Z");
-        assert_eq!(document["uploads"], 2);
-        assert_eq!(document["bytes_sent"], 400);
     }
 
     #[test]

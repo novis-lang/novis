@@ -37,7 +37,6 @@ one file:
 | `nvs tmp clean` | delete the temporary files of a script that was killed |
 | `nvs cache gc` and `nvs cache clear` | delete compiled programs from the compile cache. See [nvs cache](#nvs-cache) |
 | `nvs update-check` | check whether a newer version of Novis is released |
-| `nvs telemetry <verb>` | turn the anonymous usage counters on or off, and show what an upload sends |
 | `nvs info` | build, host and third-party licensing information |
 | `nvs meta --json` | print every `Core` class and function as JSON |
 | `nvs agent <verb>` | the `Core` classes and functions for a coding agent: a primer, an index, a search and one page. `nvs agent init` writes files that tell an agent to use these commands. See [the agents chapter](#tools-agents) |
@@ -1109,141 +1108,34 @@ COMPONENTS (339)
 ...
 ```
 
-# nvs telemetry
-
-    nvs telemetry on|off|status|reset|show|upload
-
-Telemetry counts how often each `nvs` command runs. It is off until you run `nvs telemetry on`. The
-counters are in a plain file in the data folder (see `--data`), and you can read it with any editor.
-
-Telemetry and `nvs update-check` are two separate settings. Turning one on does not turn on the
-other.
-
-| Command | What it does |
-|---|---|
-| `nvs telemetry on` | Starts recording. Each `nvs` command after it adds 1 to its counter. |
-| `nvs telemetry off` | Stops recording. The counters already recorded stay in the file. |
-| `nvs telemetry status` | Prints whether telemetry is on, the path of the counter file, the upload address, the last and next upload, and how many uploads were accepted. |
-| `nvs telemetry reset` | Deletes the `telemetry` folder in the data folder. Telemetry is then off. |
-| `nvs telemetry show` | Prints the exact JSON document that the next upload sends. |
-| `nvs telemetry upload` | Sends the last finished week, if it is due. It prints one line that says what happened. |
-
-Nothing is uploaded unless `NVS_TELEMETRY_URL` is set. Deleting the `telemetry` folder in the data
-folder does the same as `nvs telemetry reset`.
-
-**`DO_NOT_TRACK` and `CI`.** If either variable is set to a value that is not empty, telemetry is off
-for that command. Nothing is recorded and nothing is uploaded. Your setting is not changed, and
-`nvs telemetry status` names the variable. Most CI services set `CI`.
-
-**The counters.** Each command adds 1 to one counter:
-
-- `invocation.<command>` counts one run of a command, such as `invocation.run` or
-  `invocation.serve`. The name of the command comes from the list of commands that `nvs` has.
-- `invocation.unknown` counts a command line that runs no command. This includes a mistyped command,
-  `--help` and `--version`. Your text never becomes a counter name.
-- `internal-error.<command>` counts a crash of `nvs` itself during that command. It is counted once.
-  The error message is not recorded.
-- `internal-error.unknown` is the same for a command line that runs no command.
-
-An error in your program is not an internal error, and it is not counted. `nvs serve` adds 1 to
-`invocation.serve` when it starts. Nothing about requests is counted.
-
-**The upload.** An upload sends one JSON document for one finished week:
-
-```json
-{"schema":1,"version":"0.4.0","os":"linux","arch":"x86_64","week":"2026-W42","first":false,"days_active":3,"counters":{"invocation.run":41,"invocation.serve":2,"internal-error.check":1}}
-```
-
-| Field | What it is |
-|---|---|
-| `schema` | The version of this format. It is `1`. |
-| `version` | The version of `nvs`. |
-| `os` | `linux`, `macos`, `windows` or `other`. |
-| `arch` | `x86_64`, `aarch64` or `other`. |
-| `week` | The week the counters are for, as an ISO week in UTC. A week starts on Monday. |
-| `first` | `true` until one upload from this data folder is accepted. |
-| `days_active` | On how many days of that week `nvs` ran, from 1 to 7. |
-| `counters` | Each counter that is above zero. |
-
-The document contains no machine ID, no time of day, no arguments, no paths and no environment
-variables.
-
-**When an upload is sent.** Only `nvs update-check` and `nvs telemetry upload` send an upload. No
-other command sends one. `nvs serve` never sends one, however long it runs. To send your counters,
-run one of the two commands from a scheduled job, such as a daily cron job.
-
-An upload sends the last finished week, once. It waits until a random time in the first 24 hours
-after the week ends, so that many machines do not send at the same moment. Before that time, the
-command prints when the week can be sent. A week with no counters is not sent.
-
-An upload has 3 seconds. If it fails, the command still does its own work and exits with the same
-status. The upload goes to the collector (the server at `NVS_TELEMETRY_URL`), and the command prints
-one of these lines:
-
-| Line | What happens to the week |
-|---|---|
-| `telemetry: sent week 2026-W43, 180 bytes` | The collector accepted it. It is removed from the file and added to the totals. |
-| `telemetry: could not send (timeout after 3s); kept for next time` | It stays in the file, and the next upload sends it. A status `429`, a `5xx` or any other status does the same. |
-| `telemetry: refused by the collector (400: week); dropped` | It is removed from the file. A status `413` or `415` does the same. |
-
-The upload is one `POST` of the document as `application/json`. It follows no redirect.
-
-**The collector.** The collector is a Novis web app in the folder `apps/telemetry/` of the Novis
-repository. Its `README.md` shows how to run one on your own machine and how to deploy it. It returns
-one of these statuses, and the command does this with the week:
-
-| Status | Meaning | What happens to the week |
-|---|---|---|
-| `204` | The collector added the week to its totals. | It is removed from the file. |
-| `400` | A field of the document is not valid. | It is removed from the file. |
-| `413` | The document is larger than 4 KiB. | It is removed from the file. |
-| `415` | The document is not JSON. | It is removed from the file. |
-| `429` | This address sent too many reports in the last hour. | It stays in the file. |
-| any other | The collector did not handle the document. | It stays in the file. |
-
-The collector saves no report and no address. Every total it has is public on its pages, and as JSON
-and CSV.
-
-`nvs telemetry show` prints the document on standard output. If the week is not finished yet, a note
-on standard error says so. The counter file looks like this:
-
-```text
-# Usage counters of `nvs telemetry`. Run `nvs telemetry show` to see what an upload sends.
-uploads 0
-bytes 0
-week 2026-W43
-days 0000100
-invocation.run 3
-invocation.telemetry 1
-```
-
-`days` has one digit for each day from Monday to Sunday. `1` means that `nvs` ran on that day.
-
-After an upload is accepted, the file also has `last`, the time of that upload. While a finished week
-waits, the file has `pending` with that week's lines, and `due`, the time the week can be sent. Both
-times are seconds since 1970-01-01 in UTC.
-
 # nvs update-check
 
     nvs update-check [--json]
 
-`nvs update-check` checks whether a newer version of Novis is released. It prints whether telemetry
-is on, the version you run and the latest released version. It reads the latest release from
-GitHub. `NVS_UPDATE_URL` replaces that address.
+`nvs update-check` checks whether a newer version of Novis is released. It reads the latest release
+from GitHub. `NVS_UPDATE_URL` replaces that address. The request has no data about your computer
+or about how you use Novis.
 
-Each line is printed as soon as its step is done, so you can see where a slow network waits. The
-command always exits with status `0`. A script uses `--json`, which prints one JSON document:
+The command prints one line for each step, as soon as the step is done. On a slow network, the last
+line shows which step is still running:
+
+| Line | When it is printed |
+|---|---|
+| `this version: 0.4.0` | First. This is the version you run. |
+| `reading the latest release from <address>` | Before the command reads the release. |
+| `latest version: 0.5.0` | When the release was read. |
+| `an update is available: 0.4.0 to 0.5.0` | After `latest version`, when the release is newer. |
+| `you have the latest version` | After `latest version`, when the release is not newer. |
+| `could not read the latest release: <reason>` | When the release could not be read. |
+
+The command always exits with status `0`. A script uses `--json`, which prints one JSON document:
 
 ```json
-{"schema":1,"telemetry":"off","telemetry_url":null,"local":"0.4.0","latest":"0.5.0","update_available":true,"error":null,"upload":null,"last_upload":null,"next_upload":null,"uploads":null,"bytes_sent":null}
+{"schema":2,"local":"0.4.0","latest":"0.5.0","update_available":true,"error":null}
 ```
 
-`latest` and `update_available` are `null` if the release could not be read, and `error` then says
-why. When telemetry is on, the command also sends the last finished week, if it is due (see
-`nvs telemetry`). It then prints the upload line, the time of the last and the next upload, and the
-totals. In the JSON document, `upload` is `{"result":"sent","message":"telemetry: sent week …"}`. Its
-`result` is `sent`, `kept`, `dropped`, `not-due` or `nothing`. `upload` and the four fields after it
-are `null` while telemetry is off.
+`schema` is the version of this format. If the release could not be read, `latest` and
+`update_available` are `null`, and `error` gives the reason.
 
 # nvs meta --json
 

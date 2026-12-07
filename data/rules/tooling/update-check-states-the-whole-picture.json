@@ -1,11 +1,10 @@
 {
-  "title": "`nvs update-check` always reports the telemetry switch, the local and latest versions, and with telemetry on its upload history; `--json` is stable and the exit status is always 0",
+  "title": "`nvs update-check` reports the local and latest versions, runs only when the user runs it, sends nothing about the machine, and exits 0; `--json` is stable",
   "status": "shipped",
   "seeAlso": [
-    "tooling/telemetry-is-two-opt-ins",
-    "tooling/a-failed-upload-never-fails-the-command",
-    "config/telemetry-and-update-endpoints-are-configuration",
-    "tooling/terminal-output-is-a-sink"
+    "config/the-update-endpoint-is-configuration",
+    "tooling/terminal-output-is-a-sink",
+    "packaging/package-toml-is-a-tool-input"
   ],
   "guardedBy": [
     "crates/nvs-cli/src/update_check.rs"

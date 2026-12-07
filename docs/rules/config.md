@@ -3326,38 +3326,29 @@ world-writable directory are the packaging chapter's; this rule is only the rost
 
 <sub>See also [`config/every-schedule-key-is-system`](config.md#config-every-schedule-key-is-system), [`config/set-changes-only-listed-keys`](config.md#config-set-changes-only-listed-keys), [`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class).</sub>
 
-<a id="config-telemetry-and-update-endpoints-are-configuration"></a>
+<a id="config-the-update-endpoint-is-configuration"></a>
 
-## The update check reads GitHub's latest release by default, telemetry has no default upload URL, and `NVS_UPDATE_URL` and `NVS_TELEMETRY_URL` set either
+## The update check reads GitHub's latest release by default, and `NVS_UPDATE_URL` sets another endpoint
 
-`rule:config/telemetry-and-update-endpoints-are-configuration`
+`rule:config/the-update-endpoint-is-configuration`
 
 The update check reads the latest release from the GitHub Releases API of the public repository
-(`https://github.com/novis-lang/novis`), and the telemetry upload has no default URL. The environment
-variables `NVS_UPDATE_URL` and `NVS_TELEMETRY_URL` set either one. Neither is a key in `nvs.toml`:
-they configure the *tool*, not a deployment, and a serving process never uploads anything regardless
-of where the endpoint points.
+(`https://github.com/novis-lang/novis`). The environment variable `NVS_UPDATE_URL` sets another
+endpoint. It is not a key in `nvs.toml`: it configures the *tool*, not a deployment, and a serving
+process never reads it.
 
-With no `NVS_TELEMETRY_URL`, telemetry is complete on the local side and uploads nothing. `nvs telemetry
-on` records counters and says that nothing is uploaded until a collector exists. No collector exists,
-and a default URL would send data to a host nobody runs. The release list is already public and served
-by GitHub, so the update check needs no Novis-run service.
-
-Configurability is what makes the rest of the telemetry design falsifiable. The test suite runs every
-claim — the weekly upload gate, the three-second timeout, the never-uploads-from-serve rule, the exact
-payload `nvs telemetry show` prints — against a local listener, and CI never touches a real host. The
-consents, the counter schema and the two endpoints' contracts are the tooling chapter's.
+Configurability is what makes the update check testable. The tests run a newer release, the same
+release and an unreachable server against a local listener, and CI never touches a real host. The output and its JSON are the tooling chapter's
+([`tooling/update-check-states-the-whole-picture`](tooling.md#tooling-update-check-states-the-whole-picture)).
 
 - **Memory:** none on the request path. The update check reads one small JSON document per run.
 
 The default is `https://api.github.com/repos/novis-lang/novis/releases/latest`. A variable that is
-empty or only whitespace counts as unset. Each is read when a command needs it and never kept, and
-`nvs --help` lists both.
+empty or only whitespace counts as unset. It is read when the command needs it and never kept, and
+`nvs --help` lists it.
 
 **Declined:**
-- **A default telemetry upload URL before a collector exists.** It sends opted-in data to a host nobody
-  runs. A collector is its own decision, and it sets the default when it lands.
 - **A Novis-run update endpoint.** GitHub's Releases API already serves the release list of the public
   repository, and a second service is a second thing to secure.
 
-<sub>See also [`tooling/update-check-states-the-whole-picture`](tooling.md#tooling-update-check-states-the-whole-picture), [`tooling/a-serving-process-never-uploads`](tooling.md#tooling-a-serving-process-never-uploads).</sub>
+<sub>See also [`tooling/update-check-states-the-whole-picture`](tooling.md#tooling-update-check-states-the-whole-picture).</sub>

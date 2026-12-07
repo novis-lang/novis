@@ -2,14 +2,14 @@
 //
 //     bun nv app                          every application, with the address it listens on
 //     bun nv app registry                 serve apps/registry until stopped
-//     bun nv app registry telemetry       serve both, side by side, until stopped
+//     bun nv app registry notes           serve both, side by side, until stopped
 //
 // An application is a folder under `apps/` with `public/index.nvs`. Each runs as `nvs serve
 // public/index.nvs --config nvs.toml` in its own folder, so its relative paths are its own. The address
 // is its `nvs.toml`'s `[server] listen`, the one home of it. Each application has its own port, from
-// 8140 up (the registry, the telemetry collector, notes, paperwork, chat, poll), so all of them run at the same
-// time, and `test/app.test.ts` fails on two that share one. An application with no `listen` gets
-// `nvs serve`'s default, `127.0.0.1:8000`.
+// 8140 up (the registry, notes, paperwork, chat, poll), so all of them run at the same time, and
+// `test/app.test.ts` fails on two that share one. An application with no `listen` gets `nvs serve`'s
+// default, `127.0.0.1:8000`.
 //
 // The `nvs` is the newest built one (`lib/nvs-binary.ts`), or `NVS_BIN` when it is set. A server waits
 // on purpose, so its run has no hang watch and no timeout; Ctrl+C stops it.
@@ -20,7 +20,7 @@ import { newestNvs } from "../lib/nvs-binary.ts";
 import { ROOT } from "../lib/paths.ts";
 import { passthrough } from "../lib/proc.ts";
 
-export const summary = "serve an application under apps/, such as registry or telemetry: nv app [NAME...]";
+export const summary = "serve an application under apps/, such as registry or notes: nv app [NAME...]";
 
 const USAGE = "usage: bun nv app [NAME...]";
 

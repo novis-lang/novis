@@ -15,7 +15,7 @@ describe("nv app", () => {
   });
 
   test("every application listens on its own address, so all of them run at once", () => {
-    expect(apps()).toEqual(expect.arrayContaining(["notes", "paperwork", "registry", "telemetry"]));
+    expect(apps()).toEqual(expect.arrayContaining(["notes", "paperwork", "registry"]));
     const addresses = apps().flatMap((name) => listens(readFileSync(join(ROOT, "apps", name, "nvs.toml"), "utf8")));
     expect(new Set(addresses).size).toBe(addresses.length);
   });

@@ -1,7 +1,7 @@
 ---
 title: The command line
-covers: ['tools:cli/one-binary', 'tools:cli/nvs-check', 'tools:cli/nvs-code', 'tools:cli/the-compile-cache', 'tools:cli/nvs-cache', 'tools:cli/nvs-update-check', 'tools:cli/nvs-telemetry']
-description: Use the nvs program to check code, ask about and change the code of a project, manage the compile cache, look for a new version and control telemetry.
+covers: ['tools:cli/one-binary', 'tools:cli/nvs-check', 'tools:cli/nvs-code', 'tools:cli/the-compile-cache', 'tools:cli/nvs-cache', 'tools:cli/nvs-update-check']
+description: Use the nvs program to check code, ask about and change the code of a project, manage the compile cache and look for a new version.
 ---
 
 import Terminal from '@components/Terminal.astro'
@@ -179,34 +179,12 @@ nvs update-check
 nvs update-check --json
 ```
 
-It prints one line for each step: whether telemetry is on, the version you run and the latest
+It prints one line for each step: the version you run, the address it reads, and the latest
 version. The exit code is always `0`, also when the release cannot be read. A script uses `--json`
 and reads two fields. `update_available` is `true` when a newer version exists. `error` says why the
-release could not be read, and is `null` when it was read. The environment variable `NVS_UPDATE_URL`
-replaces the GitHub address.
+release could not be read, and is `null` when it was read.
 
-## Telemetry
-
-Telemetry counts how often each `nvs` command runs. It is off until you turn it on:
-
-```sh
-nvs telemetry on
-nvs telemetry status
-nvs telemetry show
-```
-
-When telemetry is on, each `nvs` command adds 1 to a counter for that command. The counters are in a
-plain text file in the data folder. They contain no paths, no arguments and no text from your
-programs. `nvs telemetry status` prints whether telemetry is on and where the file is.
-`nvs telemetry show` prints the exact JSON document that an upload sends.
-
-Nothing is uploaded unless the environment variable `NVS_TELEMETRY_URL` is set. Only
-`nvs update-check` and `nvs telemetry upload` send an upload. If `DO_NOT_TRACK` or `CI` has a value,
-`nvs` records nothing and uploads nothing. Most build servers set `CI`.
-
-`nvs telemetry off` stops recording. The counters that are already recorded stay in the file.
-`nvs telemetry reset` deletes them:
-
-<Terminal src="tools/cli/telemetry.term" />
+The environment variable `NVS_UPDATE_URL` replaces the GitHub address. The request has no data about
+your computer or about how you use Novis.
 
 Read more in [Reference: the nvs command](/reference/cli/), with every command and its options.

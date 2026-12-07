@@ -801,8 +801,7 @@ promise an operator made to the people whose addresses these are, so only the fi
 
 Why it exists: an operator who promises that no address is stored needs a setting that holds for every
 line, including the `5xx` line [`http-server/the-access-log-is-a-mode-default`](http-server.md#http-server-the-access-log-is-a-mode-default) writes
-unconditionally. Turning the access log off is not enough. The telemetry collector is the first program
-that makes this promise ([`tooling/the-collector-never-stores-an-address`](tooling.md#tooling-the-collector-never-stores-an-address)).
+unconditionally. Turning the access log off is not enough.
 
 - **Memory:** none. The setting removes one field from a record that is written anyway.
 
@@ -813,7 +812,7 @@ that makes this promise ([`tooling/the-collector-never-stores-an-address`](tooli
 - **Leaving the address out of `Core\Request::clientIp()` too.** The program then cannot limit a rate
   per address at all, and the setting is about what is written, not what is known for one request.
 
-<sub>See also [`http-server/the-access-log-is-a-mode-default`](http-server.md#http-server-the-access-log-is-a-mode-default), [`http-server/trusted-proxies-is-empty-and-empty-reads-nothing`](http-server.md#http-server-trusted-proxies-is-empty-and-empty-reads-nothing), [`errors/log-fields`](errors.md#errors-log-fields), [`tooling/the-collector-never-stores-an-address`](tooling.md#tooling-the-collector-never-stores-an-address).</sub>
+<sub>See also [`http-server/the-access-log-is-a-mode-default`](http-server.md#http-server-the-access-log-is-a-mode-default), [`http-server/trusted-proxies-is-empty-and-empty-reads-nothing`](http-server.md#http-server-trusted-proxies-is-empty-and-empty-reads-nothing), [`errors/log-fields`](errors.md#errors-log-fields).</sub>
 
 <a id="http-server-secure-headers-with-nothing-written"></a>
 

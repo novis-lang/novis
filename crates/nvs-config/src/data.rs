@@ -8,7 +8,6 @@
 //! or replaces it, and this module only owns the default. [`Folder::failed_tests`] has no key: it
 //! is a fact about one machine's last test run, and so is [`Folder::reached_tests`]. `logs/` is the default only for a service: `nvs_cli`'s hosted entry point reads it
 //! when the resolved tree sets no `[log] target`, and the command line keeps `stderr`.
-//! [`Folder::telemetry`] has no key: it belongs to the user who runs `nvs`, not to a deployment.
 //! [`Folder::registry`] has no key either: it is a copy of what each registry last said.
 //! [`Folder::tokens`] has none: a publish token belongs to the user who runs `nvs`.
 //! [`Folder::spool`] and [`Folder::debug_index`] are under `debug/`, which a run with
@@ -204,13 +203,6 @@ impl Folder {
     #[must_use]
     pub fn lsp_root(&self) -> PathBuf {
         self.root.join("lsp")
-    }
-
-    /// `telemetry/`: the consent and counter files of `nvs telemetry`, which only `nvs telemetry
-    /// on` creates. Deleting it deletes everything telemetry recorded.
-    #[must_use]
-    pub fn telemetry(&self) -> PathBuf {
-        self.root.join("telemetry")
     }
 
     /// `registry/`: the last root file `nvs pkg` read from each registry, so it still finds the

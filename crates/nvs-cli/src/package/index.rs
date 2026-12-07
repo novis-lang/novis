@@ -306,16 +306,16 @@ impl Stamp {
     }
 }
 
-/// The Unix time `seconds` as a UTC date and time, such as `2026-10-28 14:05 UTC`.
+/// The Unix time `seconds` as a UTC date and time, such as `2026-10-28 14:05 UTC`, or the bare
+/// number for a time after the year 9999.
 pub(crate) fn time(seconds: u64) -> String {
-    let seconds = i64::try_from(seconds).unwrap_or(i64::MAX);
-    let (year, month, day) = crate::telemetry::civil(seconds.div_euclid(86_400));
-    let minutes = seconds.rem_euclid(86_400) / 60;
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
-        minutes / 60,
-        minutes % 60
-    )
+    i64::try_from(seconds)
+        .ok()
+        .and_then(|second| jiff::Timestamp::from_second(second).ok())
+        .map_or_else(
+            || seconds.to_string(),
+            |at| at.strftime("%Y-%m-%d %H:%M UTC").to_string(),
+        )
 }
 
 /// `file`, a root file or an index file as JSON or as a note `signer` signed before, signed

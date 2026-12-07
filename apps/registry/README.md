@@ -100,20 +100,17 @@ Keep an encrypted copy of `log.key` and `backup.key` on that computer, for examp
 `log.key`, the registry cannot sign the next checkpoint, and every client stops trusting it.
 Without `backup.key`, nobody can read a copy of the database.
 
-### 2. Make two accounts and the folders
+### 2. Make the account and the folders
 
-The registry and the telemetry service (`apps/telemetry`) each run as their own account. Then
-the telemetry service cannot read the database or the keys of the registry.
+The registry runs as its own account. Only this account can read the database and the keys.
 
 ```sh
 useradd --system --home /srv/registry registry
-useradd --system --home /srv/telemetry telemetry
 install -d -o root -g registry -m 0750 /etc/registry
 install -o root -g registry -m 0440 log.key backup.key push.pem /etc/registry/
 ```
 
-Copy `apps/registry` to `/srv/registry`, and `apps/telemetry` to `/srv/telemetry`. Each account
-owns its own folder. Install `nvs` at `/usr/local/bin/nvs`. Set the server's clock to UTC, because
+Copy `apps/registry` to `/srv/registry`. The `registry` account owns this folder. Install `nvs` at `/usr/local/bin/nvs`. Set the server's clock to UTC, because
 the daily job counts the downloads of the day before in UTC.
 
 ### 3. Set up Bunny
@@ -206,7 +203,7 @@ exec = ["/usr/local/bin/nvs"]
 Add `"/etc/registry"` to the `read` list of `[capabilities.fs]`, so the registry can read the keys
 and the passwords.
 
-### 7. Start the two services
+### 7. Start the service
 
 ```ini
 # /etc/systemd/system/registry.service
@@ -224,11 +221,10 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-`telemetry.service` is the same, with `User=telemetry`, `WorkingDirectory=/srv/telemetry` and
-`nvs serve public/index.nvs`. The telemetry service uses port 8141 from its own `nvs.toml`. Then:
+Then:
 
 ```sh
-systemctl enable --now registry telemetry
+systemctl enable --now registry
 ```
 
 Caddy sends `registry.example.com` to `127.0.0.1:8140`. The registry runs its jobs itself, from the

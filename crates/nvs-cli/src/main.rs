@@ -83,12 +83,9 @@
 //! * `nvs reload` — `rule:config/a-reload-command-checks-now-and-waits`: every running
 //!   `nvs serve` of the data folder checks its configuration and loaded programs now, and the
 //!   command prints each server's reply; see [`reload_cmd`].
-//! * `nvs update-check` — `rule:tooling/update-check-states-the-whole-picture`: the telemetry
-//!   switch, this version and the latest release GitHub lists, one line per step or `--json`,
-//!   exit `0` always; see [`update_check`], and [`endpoints`] for the URLs it reads.
-//! * `nvs telemetry on|off|status|reset|show` — `rule:tooling/telemetry-is-two-opt-ins`'s
-//!   consent and the closed counter set every invocation adds to; see [`telemetry`], and
-//!   [`COMMAND_NAMES`] for the table a counter is named from.
+//! * `nvs update-check` — `rule:tooling/update-check-states-the-whole-picture`: this version and
+//!   the latest release GitHub lists, one line per step or `--json`, exit `0` always; see
+//!   [`update_check`], and [`endpoints`] for the URL it reads.
 //! * `nvs serve [<file>]` — one worker per core, every socket `[server] listen`
 //!   names, every request running the entry file as its own isolate; see
 //!   [`serve`].
@@ -223,7 +220,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::builder::styling::{Effects, Style};
-use clap::{CommandFactory, FromArgMatches, Parser as ClapParser, Subcommand};
+use clap::{Parser as ClapParser, Subcommand};
 use nvs_diagnostics::{Diagnostics, Renderer, SourceMap};
 use nvs_syntax::{check_declarations, parse_file};
 
@@ -284,7 +281,6 @@ mod service;
 mod shared;
 mod stop;
 mod stubs;
-mod telemetry;
 #[cfg(test)]
 mod testing;
 mod tmp;
@@ -363,9 +359,7 @@ Environment:
                        `nvs test --probes` sets it for the programs a `.nvst` case runs.
   NOVIS_PARSE_ONLY     Check the command line and exit with 0 if it is valid. Nothing runs.
   NVS_UPDATE_URL       The address `nvs update-check` reads the latest release from. The default
-                       is the GitHub Releases API of the Novis repository.
-  NVS_TELEMETRY_URL    The address telemetry is uploaded to. If it is not set, nothing is uploaded.
-  NVS_FOOTPRINT_LOG    Append each `Core` class looked up, file read, directory listed and path
+                       is the GitHub Releases API of the Novis repository.  NVS_FOOTPRINT_LOG    Append each `Core` class looked up, file read, directory listed and path
                        tested to this file, one line each. Used to record what a test run needs.";
 
 #[derive(ClapParser)]
@@ -545,46 +539,6 @@ fn initializes(command: &Command) -> bool {
     )
 }
 
-/// Whether `command` may carry a telemetry upload (`rule:tooling/a-serving-process-never-uploads`):
-/// only `nvs update-check` and `nvs telemetry upload`. Every variant is named, so a new command
-/// does not compile until it answers, and a command that serves or stays running answers `false`.
-fn carries_upload(command: &Command) -> bool {
-    match command {
-        Command::UpdateCheck(_) => true,
-        Command::Telemetry(args) => args.uploads(),
-        Command::Ast(_)
-        | Command::Check(_)
-        | Command::Run(_)
-        | Command::Serve(_)
-        | Command::Test(_)
-        | Command::Build(_)
-        | Command::Api(_)
-        | Command::Pkg(_)
-        | Command::Registry(_)
-        | Command::Ext(_)
-        | Command::Init(_)
-        | Command::Config(_)
-        | Command::Queue(_)
-        | Command::Schema(_)
-        | Command::Tmp(_)
-        | Command::Cache(_)
-        | Command::Reload(_)
-        | Command::Service(_)
-        | Command::InstallService(_)
-        | Command::Fmt(_)
-        | Command::Lsp(_)
-        | Command::LspTest(_)
-        | Command::Dap(_)
-        | Command::Debug(_)
-        | Command::Info(_)
-        | Command::Meta(_)
-        | Command::Doc(_)
-        | Command::Agent(_)
-        | Command::Code(_)
-        | Command::Stubs(_) => false,
-    }
-}
-
 #[derive(Subcommand)]
 enum Command {
     Ast(ast::Args),
@@ -607,7 +561,6 @@ enum Command {
     Cache(cache_cmd::Args),
     Reload(reload_cmd::Args),
     UpdateCheck(update_check::Args),
-    Telemetry(telemetry::Args),
     Service(service::Args),
     /// Another name for `nvs service install`.
     // The syntax `mysqld --install` and `httpd -k install` made familiar.
@@ -627,72 +580,6 @@ enum Command {
     Agent(agent::Args),
     Code(code::Args),
     Stubs(stubs::Args),
-}
-
-/// Every subcommand's name as clap writes it: the closed set a telemetry counter names
-/// (`rule:tooling/telemetry-counters-are-a-closed-set`). A test holds it equal to [`Command`]'s
-/// table, so a new command that is not listed here fails it, and until then counts as `unknown`.
-const COMMAND_NAMES: [&str; 32] = [
-    "ast",
-    "check",
-    "run",
-    "serve",
-    "test",
-    "build",
-    "api",
-    "pkg",
-    "registry",
-    "ext",
-    "init",
-    "config",
-    "queue",
-    "schema",
-    "tmp",
-    "cache",
-    "reload",
-    "update-check",
-    "telemetry",
-    "service",
-    "install-service",
-    "fmt",
-    "lsp",
-    "lsp-test",
-    "dap",
-    "debug",
-    "info",
-    "meta",
-    "doc",
-    "agent",
-    "code",
-    "stubs",
-];
-
-/// The subcommand `matches` ran, as its [`COMMAND_NAMES`] entry, or [`telemetry::UNKNOWN`]. The
-/// name is the table's own string, never a byte of the command line.
-fn invoked(matches: &clap::ArgMatches) -> &'static str {
-    let name = matches.subcommand_name();
-    COMMAND_NAMES
-        .into_iter()
-        .find(|known| Some(*known) == name)
-        .unwrap_or(telemetry::UNKNOWN)
-}
-
-/// The value of `--data` on this process's command line, read without the parser, for a command
-/// line the parser did not accept.
-fn data_flag() -> Option<PathBuf> {
-    let mut args = std::env::args_os().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--" {
-            break;
-        }
-        if arg == "--data" {
-            return args.next().map(PathBuf::from);
-        }
-        if let Some(value) = arg.to_str().and_then(|arg| arg.strip_prefix("--data=")) {
-            return Some(PathBuf::from(value));
-        }
-    }
-    None
 }
 
 /// `nvs serve`, under the service control manager if it was started by one.
@@ -756,16 +643,6 @@ fn run_hosted(argv: &[String]) -> ExitCode {
     }
     // The line runs as the service would, so it logs where the service does.
     log_like_a_service();
-    // Counted here and not in `main`, because only now is the stored line's data folder named.
-    // A stored line serves or runs a program, so it never carries an upload.
-    telemetry::start(
-        match &cli.command {
-            Some(Command::Serve(_)) => "serve",
-            Some(Command::Run(_)) => "run",
-            _ => telemetry::UNKNOWN,
-        },
-        false,
-    );
     let no_init = std::env::var_os(config::NO_INIT);
     let init = config::init_gate(
         cli.command.as_ref().is_some_and(initializes),
@@ -845,9 +722,7 @@ fn main() -> ExitCode {
     // that request's log. It claims nothing else: every command here is a CLI
     // run with no request beneath it, so its panic goes to stderr through the
     // default hook exactly as it did — `nvs_runtime::floor::install_panic_hook`
-    // owns that split. The telemetry hook goes first, so the floor's hook calls it only for a
-    // panic no served request claimed (`telemetry::install_panic_hook`).
-    telemetry::install_panic_hook();
+    // owns that split.
     nvs_runtime::floor::install_panic_hook();
 
     // Tier 3 of `rule:errors/escalation-ladder` lives in `nvs_host`, above the
@@ -890,17 +765,8 @@ fn main() -> ExitCode {
         nvs_runtime::probe_every_site();
     }
 
-    // A command line that names no command, `--help` and `--version` included, counts
-    // `invocation.unknown` before clap prints and exits.
-    let matches = Cli::command().try_get_matches().unwrap_or_else(|error| {
-        telemetry::unparsed(data_flag().as_deref());
-        error.exit()
-    });
-    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| {
-        telemetry::unparsed(data_flag().as_deref());
-        error.exit()
-    });
-    // Before anything the command does: no elevation, no data folder, no telemetry.
+    let cli = Cli::parse();
+    // Before anything the command does: no elevation and no data folder.
     if std::env::var_os(PARSE_ONLY).is_some() {
         return ExitCode::SUCCESS;
     }
@@ -934,10 +800,6 @@ fn main() -> ExitCode {
     {
         eprintln!("{}", unusable.warning());
     }
-    // [`run_hosted`] counts a stored line itself, once it has named that line's data folder.
-    if !matches!(&command, Command::Service(args) if args.runs_a_stored_line()) {
-        telemetry::start(invoked(&matches), carries_upload(&command));
-    }
 
     // `rule:config/the-root-is-config-else-nvs-toml-else-the-shipped-defaults` step 4's gate,
     // decided once from [`initializes`] and handed down by the arms that resolve a tree.
@@ -969,7 +831,6 @@ fn main() -> ExitCode {
         Command::Cache(args) => args.run(&cli.config),
         Command::Reload(args) => args.run(),
         Command::UpdateCheck(args) => args.run(),
-        Command::Telemetry(args) => args.run(),
         Command::InstallService(args) => args.run(&cli.config),
         Command::Service(args) => args.run(&cli.config),
         Command::Fmt(args) => args.run(),

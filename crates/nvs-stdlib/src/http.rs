@@ -4273,7 +4273,7 @@ pub struct ToolReply {
     pub body: Vec<u8>,
 }
 
-/// The most a [`tool_get`] or [`tool_post`] reply may decode to. A release document is a few KiB.
+/// The most a [`tool_get`] reply may decode to. A release document is a few KiB.
 const TOOL_CEILING: u64 = 1 << 20;
 
 /// One `GET` the `nvs` tool sends for itself, such as `nvs update-check`'s read of the latest
@@ -4295,40 +4295,8 @@ pub fn tool_get(
     headers: Vec<(String, String)>,
     within: Duration,
 ) -> Result<ToolReply, String> {
-    tool_send(member, "GET", url, headers, None, within)
-}
-
-/// One `POST` of `body` as `content_type` the `nvs` tool sends for itself, such as a telemetry
-/// upload, under [`tool_get`]'s terms with one difference: no redirect is followed, so a `3xx`
-/// is the reply and the body goes to the URL that was named and nowhere else. Memory: `body`
-/// and the reply, released on return.
-///
-/// # Errors
-///
-/// [`tool_get`]'s.
-pub fn tool_post(
-    member: &str,
-    url: &str,
-    headers: Vec<(String, String)>,
-    content_type: &str,
-    body: Vec<u8>,
-    within: Duration,
-) -> Result<ToolReply, String> {
-    let body = held(Some(content_type.to_owned()), body);
-    tool_send(member, "POST", url, headers, Some(body), within)
-}
-
-/// [`tool_get`] and [`tool_post`]: one `verb` to `url` with `body`, sent once within `within`.
-fn tool_send(
-    member: &str,
-    verb: &str,
-    url: &str,
-    headers: Vec<(String, String)>,
-    body: Option<transport::Body>,
-    within: Duration,
-) -> Result<ToolReply, String> {
     let anywhere = |_: IpAddr| None;
-    let call = tool_call(member, verb, url, headers, body, within, &anywhere)?;
+    let call = tool_call(member, "GET", url, headers, None, within, &anywhere)?;
     let reply = transport::send(&call, &mut |hop, downgrade| {
         tool_hop(member, hop, downgrade, &anywhere)
     })
@@ -8977,12 +8945,10 @@ mod tests {
             let _ = stream.read(&mut request);
         });
         let started = std::time::Instant::now();
-        let reply = super::tool_post(
+        let reply = super::tool_get(
             "test",
-            &format!("http://{at}/v1/report"),
+            &format!("http://{at}/"),
             Vec::new(),
-            "application/json",
-            b"{}".to_vec(),
             std::time::Duration::from_secs(20),
         )
         .expect("the reply");

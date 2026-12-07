@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "kind": "removed",
+      "features": [
+        "tools:cli/nvs-telemetry"
+      ],
+      "text": "The command `nvs telemetry` is removed. Novis does not count the commands you run, and it sends no usage data.",
+      "instead": "Nothing replaces it. Delete any `nvs telemetry` line from your scripts, and the variables `NVS_TELEMETRY_URL` and `DO_NOT_TRACK` if you set them for Novis."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "tools:cli/nvs-update-check"
+      ],
+      "text": "`nvs update-check` prints the version you run and the latest version, and nothing about usage data. Its `--json` document has `\"schema\":2` and the fields `local`, `latest`, `update_available` and `error`.",
+      "instead": "A script reads `update_available` and `error`. The fields `telemetry`, `telemetry_url`, `upload`, `last_upload`, `next_upload`, `uploads` and `bytes_sent` are removed."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "highlight": true,
