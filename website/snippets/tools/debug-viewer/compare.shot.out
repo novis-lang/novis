@@ -1,4 +1,4 @@
-assets 139a56ba356ddd09
+assets 8b8d794d6253d788
 
 N
 Novis debug
@@ -44,7 +44,7 @@ Duration Differs	<duration>	<duration>
 Request headers
 HEADER	ORIGINAL	OTHER
 connection	keep-alive	keep-alive
-user-agent	Bun/1.4.4	Bun/1.4.4
+user-agent	Bun/1.4.5	Bun/1.4.5
 accept	*/*	*/*
 host	127.0.0.1:<port>	127.0.0.1:<port>
 accept-encoding	gzip, deflate, br, zstd	gzip, deflate, br, zstd

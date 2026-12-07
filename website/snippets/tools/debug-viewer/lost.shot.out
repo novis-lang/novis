@@ -1,4 +1,4 @@
-assets 139a56ba356ddd09
+assets 8b8d794d6253d788
 
 N
 Novis debug
@@ -62,7 +62,7 @@ Each time a browser opens the link with the token, the viewer saves the time, th
 
 Time	Address	Browser
 <date>	127.0.0.1	Mozilla/5.0 (<platform>) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36
-<date>	127.0.0.1	Bun/1.4.4
+<date>	127.0.0.1	Bun/1.4.5
 Index
 
 The viewer reads the records from an index. Discarding it deletes every record the viewer has read.
