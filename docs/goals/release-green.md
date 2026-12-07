@@ -75,7 +75,7 @@ job is never skipped unseen. What stage 1 settled while building it:
   the job runs `cargo run -p nvs-cli`. Release, proof-profile, Miri and sanitizer lines keep the job's
   `-p`, each in its own target directory.
 - **`lint`'s clippy and rustdoc run in WSL**, so code under `cfg(unix)` is linted, as on CI's runner.
-- **`docker` builds its Linux binary in a `rust:1.99.1-bookworm` container**, since WSL's glibc 2.39 is
+- **`docker` builds its Linux binary in a `rust:1.100.1-bookworm` container**, since WSL's glibc 2.39 is
   newer than the images'. Its cargo registry, toolchain and target directory are Docker volumes.
 - **`unsafe-audit` is CI-only**: it writes cargo-geiger's counts to the run summary and is never red.
 - **Miri's units run each crate whole**, where CI splits them into 14 shards.

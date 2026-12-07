@@ -16,7 +16,7 @@
 # compiled under a different rustc than CI does is reporting the compiler, not the tree. Trixie on
 # both halves because the runtime below is trixie too -- a binary built against a newer glibc than
 # the image it runs in fails at exec with a message that says nothing about why.
-FROM rust:1.99.1-slim-trixie AS build
+FROM rust:1.100.1-slim-trixie AS build
 
 # `ring` (via rustls) has a `cc` build script, so the slim image's missing toolchain is a hard
 # failure rather than a fallback to something pure-Rust. `pkg-config` and `perl` are ring's other two
