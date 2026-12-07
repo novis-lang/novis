@@ -1151,7 +1151,7 @@ idna_adapter = "~1.1"
 # `cli` and the stylesheet cache, so it reads nothing from the network or the
 # disk and holds no state between calls. A matcher of our own is declined: a
 # specificity mistake would be silent.
-css-inline = { version = "0.25", default-features = false }
+css-inline = { version = "0.27", default-features = false }
 
 # --- Reading a received message (`Core\Mail\Message`) ---
 # `mail-parser`, Apache-2.0 OR MIT, pure Rust and fuzzed by its authors: reads
