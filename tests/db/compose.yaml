@@ -407,7 +407,7 @@ services:
   # directory lives only as long as the container, so a write lost in a crash costs nothing.
   # ---------------------------------------------------------------------------------------------------
   samba-ad:
-    image: smblds/smblds@sha256:b99c19f3ab7c79f4c5b25a484856eab7babf563f4eed0cbf3bb00026c013e47c
+    image: smblds/smblds@sha256:a87d19772bc4723143bb8ba20652b1457e1ff50a7912af471ea2bafa88b6559d
     hostname: samba-ad
     depends_on:
       certs:
