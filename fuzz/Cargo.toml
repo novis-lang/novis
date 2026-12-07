@@ -16,7 +16,7 @@ cargo-fuzz = true
 [dependencies]
 # The other Markdown engine `rule:core-classes/markdown-to-html` measured, for
 # the `markdown_comrak` differential target alone. BSD-2-Clause.
-comrak = { version = "0.59", default-features = false }
+comrak = { version = "1", default-features = false }
 libfuzzer-sys = "0.4"
 # Every target's check but `markdown_comrak`'s, one function per target, which
 # the root workspace's `cargo test` also replays over `fuzz/seeds/`.
