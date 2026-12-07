@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = "0.63"
+wit-bindgen = "0.64"
 # The syntax highlighter. `default-syntaxes` contains the grammars of many
 # languages. `regex-fancy` uses a regex library written in Rust, which builds
 # for WebAssembly.

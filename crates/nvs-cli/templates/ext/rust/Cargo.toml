@@ -11,7 +11,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = "0.63"
+wit-bindgen = "0.64"
 
 [profile.release]
 opt-level = "s"

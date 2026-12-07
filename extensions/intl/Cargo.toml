@@ -41,7 +41,7 @@ icu_provider = { version = "2.4", features = ["baked"] }
 zerovec = "0.11"
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-wit-bindgen = "0.63"
+wit-bindgen = "0.64"
 
 [profile.release]
 opt-level = 3

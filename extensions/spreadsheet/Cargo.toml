@@ -24,7 +24,7 @@ ryu = "1"
 sha2 = { version = "0.10", default-features = false }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-wit-bindgen = "0.63"
+wit-bindgen = "0.64"
 
 # calamine reads the written files back as a second opinion in `tests/excel.rs`. The component's
 # own reader is ours, so calamine stays on the host and out of the `wasm32-wasip2` graph.

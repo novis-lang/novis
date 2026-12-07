@@ -33,7 +33,7 @@ taffy = { version = "0.15", default-features = false, features = ["std", "flexbo
 usvg = { version = "0.47", default-features = false, features = ["text"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-wit-bindgen = "0.63"
+wit-bindgen = "0.64"
 
 [dev-dependencies]
 png = "0.18"
