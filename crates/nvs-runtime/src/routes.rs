@@ -69,7 +69,7 @@
 //! per capture, which is the segment text it converted, and a second `String`
 //! for a capture typed as a class built from text, which is that class's own
 //! name. A time capture holds its converted `jiff` value instead, and every
-//! [`Param`] is as large as its largest arm, the `jiff::Zoned` of a `DateTime`
+//! [`Param`] is as large as its largest arm, the `jiff::ZonedDateTime` of a `DateTime`
 //! query value. O(in-flight requests), per `rule:programs/memory-priority`.
 //!
 //! **A capture leaves this crate as the segment arrived, still
@@ -376,7 +376,7 @@ pub enum Param {
     Instant(jiff::Timestamp),
     /// A `Core\Time\DateTime` query value, converted, with the zone its text
     /// named.
-    DateTime(jiff::Zoned),
+    DateTime(jiff::ZonedDateTime),
     /// A capture typed as a class built from text, as the two facts the
     /// crossing needs to finish it: the class that claims the segment, and the
     /// segment itself, still exactly as the peer wrote it.

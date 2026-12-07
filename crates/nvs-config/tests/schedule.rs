@@ -15,7 +15,7 @@ fn fires(expression: &str, zone: &str, after: &str) -> Option<String> {
     let after: Timestamp = after.parse().expect("the case names a real instant");
     Cron::parse(expression)
         .expect("the case names an expression in the cron dialect")
-        .next_after(&after.to_zoned(zone))
+        .next_after(&after.to_zoned_datetime(zone))
         .map(|fire| fire.timestamp().to_string())
 }
 

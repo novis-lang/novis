@@ -35,7 +35,7 @@
 //!
 //! What `jiff` buys is that its own types
 //! map one-to-one onto `Core\Time`'s: [`jiff::Timestamp`] is an
-//! `Instant`, [`jiff::tz::TimeZone`] is a `Zone`, and its `Zoned`/`civil`
+//! `Instant`, [`jiff::tz::TimeZone`] is a `Zone`, and its `ZonedDateTime`/`civil`
 //! split is the same absolute-versus-civil distinction `Core\Time` is built on —
 //! so nothing here has to invent a bridging concept. It is pure Rust with no
 //! build script, and on a platform with no IANA database (Windows) it embeds
@@ -197,7 +197,7 @@ use std::time::SystemTime;
 
 use jiff::civil::{self, Weekday};
 use jiff::tz::{Offset, TimeZone};
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use nvs_runtime::host::Woken;
 pub(crate) use nvs_runtime::iso::render_offset;
 /// The id a zone written as text is stored under, read by the checker:
@@ -1875,12 +1875,12 @@ const WITH_OPTIONS: &[CoreOption] = &[
 /// the half of `Core\Time`'s two arithmetics that counts calendar units.
 ///
 /// Three slots: an [`INSTANT`]'s two, plus a [`ZONE`]'s one. That is
-/// [`jiff::Zoned`]'s own state, and it is the representation with no
+/// [`jiff::ZonedDateTime`]'s own state, and it is the representation with no
 /// unrepresentable value in it — a civil datetime stored as seven fields could
 /// hold 02:30 on a spring-forward morning, which is a time that does not
 /// exist, and every member would then have to decide what it meant. Storing
 /// the instant instead settles the ambiguity **once**, where the value is
-/// built, which is exactly what [`jiff::tz::TimeZone::to_zoned`] is for; the
+/// built, which is exactly what [`jiff::tz::TimeZone::to_zoned_datetime`] is for; the
 /// civil fields are derived on read, which is a lookup in the zone's own
 /// transition table rather than a parse.
 ///
@@ -4396,13 +4396,15 @@ pub(crate) fn datetime_of_text(text: &str, offset: i32) -> Option<Value> {
     )
 }
 
-/// The [`Zoned`] `at` names at a fixed offset, which is the whole of what the
+/// The [`ZonedDateTime`] `at` names at a fixed offset, which is the whole of what the
 /// two seams above share.
-fn zoned_at(at: &Civil, offset: i32) -> Option<Zoned> {
+fn zoned_at(at: &Civil, offset: i32) -> Option<ZonedDateTime> {
     let date = civil_date(at.year, at.month, at.day)?;
     let time = civil_time(at.hour, at.minute, at.second, at.nanosecond)?;
     let zone = TimeZone::fixed(Offset::from_seconds(offset).ok()?);
-    civil::DateTime::from_parts(date, time).to_zoned(zone).ok()
+    civil::DateTime::from_parts(date, time)
+        .to_zoned_datetime(zone)
+        .ok()
 }
 
 /// The [`civil::Date`] those three fields name, or `None` for a date no
@@ -4708,7 +4710,7 @@ pub(crate) fn ext_built(class: &str, parts: &[Part]) -> Option<Value> {
         }
         ("Core\\Time\\DateTime", [Part::Int(seconds), Part::Int(nanos), Part::String(zone)]) => {
             let at = Timestamp::new(*seconds, i32::try_from(*nanos).ok()?).ok()?;
-            Some(datetime_built(&Zoned::new(at, resolve_zone(zone)?)))
+            Some(datetime_built(&ZonedDateTime::new(at, resolve_zone(zone)?)))
         }
         ("Core\\Time\\Date", [Part::Int(year), Part::Int(month), Part::Int(day)]) => {
             date_at(i32::try_from(*year).ok()?, small(*month)?, small(*day)?)
@@ -5364,7 +5366,7 @@ nvs_runtime::nvs_helper! {
 /// returns. An offset with seconds, which only a zone's local mean time before
 /// about 1900 has, is written `+HH:MM:SS` by [`render_offset`], so the text
 /// names the moment exactly.
-pub(crate) fn zoned_iso_text(at: &Zoned) -> String {
+pub(crate) fn zoned_iso_text(at: &ZonedDateTime) -> String {
     let local = at.datetime();
     let offset = render_offset(at.offset().seconds());
     let zone = match at.time_zone().iana_name() {
@@ -5501,7 +5503,7 @@ nvs_runtime::nvs_helper! {
 /// from the caller so that every path stores the same spelling: an IANA name
 /// where there is one, and [`render_offset`]'s `±HH:MM[:SS]` where there is
 /// not, which is exactly [`ZONE`]'s rule.
-pub(crate) fn datetime_built(at: &Zoned) -> Value {
+pub(crate) fn datetime_built(at: &ZonedDateTime) -> Value {
     let id = match at.time_zone().iana_name() {
         Some(name) => name.to_owned(),
         None => render_offset(at.offset().seconds()),
@@ -5516,14 +5518,14 @@ pub(crate) fn datetime_built(at: &Zoned) -> Value {
     )
 }
 
-/// The [`Zoned`] the `DateTime` in argument slot `at` holds.
+/// The [`ZonedDateTime`] the `DateTime` in argument slot `at` holds.
 ///
 /// # Errors
 ///
 /// A [`Fault::fatal`] naming the member, for the reason [`count`] gives, and a
 /// [`Fault::thrown`] for a zone id the database no longer has — the same
 /// unreachable-in-practice case [`zone_of`] describes.
-fn zoned_of(args: &[Value], at: usize, member: &str) -> Result<Zoned, Fault> {
+fn zoned_of(args: &[Value], at: usize, member: &str) -> Result<ZonedDateTime, Fault> {
     let object = crate::instance::receiver(args[at], &DATETIME, member)?;
     let read = |index: usize, what: &str| {
         crate::instance::slot(object, index)
@@ -5556,7 +5558,7 @@ fn zoned_of(args: &[Value], at: usize, member: &str) -> Result<Zoned, Fault> {
             "Core\\Time\\DateTime::{member} found an unrepresentable instant: {err}"
         ))
     })?;
-    Ok(Zoned::new(timestamp, zone))
+    Ok(ZonedDateTime::new(timestamp, zone))
 }
 
 /// The [`jiff::Unit`] a `Core\Unit` case names, and how many of it one case
@@ -5698,7 +5700,12 @@ fn floored_date(
 /// number of hours back: `Core\Time`'s calendar arithmetic is civil arithmetic, and
 /// the zone decides afterwards what instant that names. A unit of a day or more
 /// is [`floored_date`]'s, at midnight.
-fn floored(at: &Zoned, unit: jiff::Unit, scale: i64, member: &str) -> Result<Zoned, Fault> {
+fn floored(
+    at: &ZonedDateTime,
+    unit: jiff::Unit,
+    scale: i64,
+    member: &str,
+) -> Result<ZonedDateTime, Fault> {
     let civil = at.datetime();
     let (date, time) = (civil.date(), civil.time());
     let floored = match unit {
@@ -5742,7 +5749,7 @@ fn floored(at: &Zoned, unit: jiff::Unit, scale: i64, member: &str) -> Result<Zon
         }
     };
     at.time_zone()
-        .to_zoned(floored)
+        .to_zoned_datetime(floored)
         .map_err(|err| out_of_range(&format!(r"Core\Time\DateTime::{member}"), &err.to_string()))
 }
 
@@ -5928,7 +5935,7 @@ nvs_runtime::nvs_helper! {
                     Err(_) if unit != jiff::Unit::Week => civil::DateTime::MAX,
                     Err(_) => return Err(past),
                 };
-                at.time_zone().to_zoned(civil_end)
+                at.time_zone().to_zoned_datetime(civil_end)
             })
             .map(|found| datetime_built(&found))
             .map_err(|err| out_of_range(r"Core\Time\DateTime::endOf", &err.to_string()))
@@ -5958,7 +5965,7 @@ nvs_runtime::nvs_helper! {
         let from = zoned_of(args, 0, "difference")?;
         let to = zoned_of(args, 1, "difference")?.with_time_zone(from.time_zone().clone());
         let (unit, scale) = unit_of(args, 2, "Core\\Time\\DateTime::difference")?;
-        let counted = |largest| from.until(jiff::ZonedDifference::new(&to).largest(largest));
+        let counted = |largest| from.until(jiff::ZonedDateTimeDifference::new(&to).largest(largest));
         let span = match counted(unit) {
             Ok(span) => span,
             Err(_) if unit == jiff::Unit::Month => counted(jiff::Unit::Year)
@@ -6214,7 +6221,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_time_instant_in(_ctx, args: [2]) {
         let at = instant_of(args, 0, "in")?;
         let zone = zone_of(args, 1, "in")?;
-        Ok(datetime_built(&Zoned::new(at, zone)))
+        Ok(datetime_built(&ZonedDateTime::new(at, zone)))
     }
 }
 
@@ -6282,7 +6289,7 @@ nvs_runtime::nvs_helper! {
         let zone = zone_of(args, 2, "at")?;
         // Compatible disambiguation resolves every gap and fold, so the one
         // failure left is an instant past either end of the timestamp range.
-        zone.to_zoned(date.to_datetime(time))
+        zone.to_zoned_datetime(date.to_datetime(time))
             .map(|at| datetime_built(&at))
             .map_err(|_| out_of_range(r"Core\Time\DateTime::at", PAST_THE_RANGE))
     }
@@ -7145,7 +7152,7 @@ mod tests {
     fn to_iso_datetime_writes_its_offset_and_zone() {
         let zoned = |text: &str, zone: &str| {
             let at: Timestamp = text.parse().expect("an instant");
-            Zoned::new(at, TimeZone::get(zone).expect("a zone in the database"))
+            ZonedDateTime::new(at, TimeZone::get(zone).expect("a zone in the database"))
         };
         let cases = [
             (
@@ -7174,7 +7181,7 @@ mod tests {
                 "2026-10-25T02:30:00+01:00[Europe/Vienna]",
             ),
             (
-                Zoned::new(
+                ZonedDateTime::new(
                     "2026-01-05T08:30:00Z".parse().expect("an instant"),
                     TimeZone::fixed(Offset::from_seconds(5 * 3_600 + 30 * 60).expect("an offset")),
                 ),
@@ -8121,13 +8128,13 @@ mod tests {
     }
 
     /// `DateTime::fromIso` on `text` in the zone named `zone`, read back as
-    /// the [`Zoned`] it built, or the thrown message.
-    fn datetime_from_iso(text: &str, zone: &str) -> Result<Zoned, String> {
+    /// the [`ZonedDateTime`] it built, or the thrown message.
+    fn datetime_from_iso(text: &str, zone: &str) -> Result<ZonedDateTime, String> {
         datetime_from_iso_with(text, Some(zone))
     }
 
     /// `DateTime::fromIso` on `text`, with `$zone` named `zone` or `null`.
-    fn datetime_from_iso_with(text: &str, zone: Option<&str>) -> Result<Zoned, String> {
+    fn datetime_from_iso_with(text: &str, zone: Option<&str>) -> Result<ZonedDateTime, String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::text(text), zone.map_or_else(Value::null, zone_built)];
         let answer = nvs_runtime::call(nvs_core_time_datetime_from_iso::HELPER, &mut ctx, &args);
@@ -8161,7 +8168,7 @@ mod tests {
     fn zoned_to_iso(at: Timestamp, zone: TimeZone) -> String {
         to_iso_called(
             nvs_core_time_datetime_to_iso::HELPER,
-            datetime_built(&Zoned::new(at, zone)),
+            datetime_built(&ZonedDateTime::new(at, zone)),
         )
     }
 
@@ -9670,7 +9677,7 @@ mod tests {
 
     /// `date` called on the `DateTime` `at` names, the way a compiled call site
     /// calls it. It answers the calendar day the member built.
-    fn datetime_date(at: &Zoned) -> civil::Date {
+    fn datetime_date(at: &ZonedDateTime) -> civil::Date {
         let mut ctx = Ctx::buffered();
         let receiver = datetime_built(at);
         let answer = nvs_runtime::call(nvs_core_time_datetime_date::HELPER, &mut ctx, &[receiver])
@@ -9709,22 +9716,22 @@ mod tests {
             let at = instant
                 .parse::<Timestamp>()
                 .expect("a valid instant")
-                .to_zoned(TimeZone::get(zone).expect("a known zone"));
+                .to_zoned_datetime(TimeZone::get(zone).expect("a known zone"));
             assert_eq!(
                 datetime_date(&at),
                 civil::date(day.0, day.1, day.2),
                 "{instant} in {zone}"
             );
         }
-        let last = Timestamp::MAX.to_zoned(TimeZone::fixed(Offset::MAX));
+        let last = Timestamp::MAX.to_zoned_datetime(TimeZone::fixed(Offset::MAX));
         assert_eq!(datetime_date(&last), civil::date(9999, 12, 31));
-        let first = Timestamp::MIN.to_zoned(TimeZone::fixed(Offset::MIN));
+        let first = Timestamp::MIN.to_zoned_datetime(TimeZone::fixed(Offset::MIN));
         assert_eq!(datetime_date(&first), civil::date(-9999, 1, 1));
     }
 
     /// `dayOfYear` called on the `DateTime` `at` names. It answers the `uint`
     /// the member returned.
-    fn datetime_day_of_year(at: &Zoned) -> u64 {
+    fn datetime_day_of_year(at: &ZonedDateTime) -> u64 {
         let mut ctx = Ctx::buffered();
         let receiver = datetime_built(at);
         let answer = nvs_runtime::call(
@@ -9758,19 +9765,23 @@ mod tests {
             let at = instant
                 .parse::<Timestamp>()
                 .expect("a valid instant")
-                .to_zoned(TimeZone::get(zone).expect("a known zone"));
+                .to_zoned_datetime(TimeZone::get(zone).expect("a known zone"));
             assert_eq!(datetime_day_of_year(&at), ordinal, "{instant} in {zone}");
         }
-        let last = Timestamp::MAX.to_zoned(TimeZone::fixed(Offset::MAX));
+        let last = Timestamp::MAX.to_zoned_datetime(TimeZone::fixed(Offset::MAX));
         assert_eq!(datetime_day_of_year(&last), 365);
-        let first = Timestamp::MIN.to_zoned(TimeZone::fixed(Offset::MIN));
+        let first = Timestamp::MIN.to_zoned_datetime(TimeZone::fixed(Offset::MIN));
         assert_eq!(datetime_day_of_year(&first), 1);
     }
 
     /// `difference` called on `from` with `to` and the `Core\Unit` case at
     /// index `unit`, the way a compiled call site calls it. It answers the
     /// `int` the member returned, or the sentence it threw.
-    fn datetime_difference(from: &Zoned, to: &Zoned, unit: i64) -> Result<i64, String> {
+    fn datetime_difference(
+        from: &ZonedDateTime,
+        to: &ZonedDateTime,
+        unit: i64,
+    ) -> Result<i64, String> {
         let mut ctx = Ctx::buffered();
         let receiver = datetime_built(from);
         let other = datetime_built(to);
@@ -9809,7 +9820,7 @@ mod tests {
             instant
                 .parse::<Timestamp>()
                 .expect("a valid instant")
-                .to_zoned(zone.clone())
+                .to_zoned_datetime(zone.clone())
         };
         let born = at("1990-05-14T22:00:00Z", &berlin);
         assert_eq!(
@@ -9853,7 +9864,7 @@ mod tests {
                     .expect("in range");
                 let months = |largest| {
                     let span = from
-                        .until(jiff::ZonedDifference::new(&to).largest(largest))
+                        .until(jiff::ZonedDateTimeDifference::new(&to).largest(largest))
                         .expect("in range");
                     i64::from(span.get_years()) * 12 + i64::from(span.get_months())
                 };
@@ -9865,8 +9876,8 @@ mod tests {
             }
         }
 
-        let first = Timestamp::MIN.to_zoned(TimeZone::fixed(Offset::MIN));
-        let last = Timestamp::MAX.to_zoned(TimeZone::fixed(Offset::MAX));
+        let first = Timestamp::MIN.to_zoned_datetime(TimeZone::fixed(Offset::MIN));
+        let last = Timestamp::MAX.to_zoned_datetime(TimeZone::fixed(Offset::MAX));
         assert_eq!(datetime_difference(&first, &last, YEAR), Ok(19998));
         assert_eq!(datetime_difference(&first, &last, MONTH), Ok(239_987));
         assert_eq!(datetime_difference(&last, &first, MONTH), Ok(-239_987));
@@ -9887,15 +9898,15 @@ mod tests {
     fn datetime_to_instant_is_the_timestamp_the_value_was_built_from() {
         let skipped = civil::date(2024, 3, 31)
             .at(2, 30, 0, 0)
-            .to_zoned(TimeZone::get("Europe/Berlin").expect("a known zone"))
+            .to_zoned_datetime(TimeZone::get("Europe/Berlin").expect("a known zone"))
             .expect("a skipped wall time resolves forward");
         for at in [
             "2024-07-01T12:30:00Z"
                 .parse::<Timestamp>()
                 .expect("a valid instant")
-                .to_zoned(TimeZone::get("Asia/Kolkata").expect("a known zone")),
-            Timestamp::MAX.to_zoned(TimeZone::fixed(Offset::MAX)),
-            Timestamp::MIN.to_zoned(TimeZone::fixed(Offset::MIN)),
+                .to_zoned_datetime(TimeZone::get("Asia/Kolkata").expect("a known zone")),
+            Timestamp::MAX.to_zoned_datetime(TimeZone::fixed(Offset::MAX)),
+            Timestamp::MIN.to_zoned_datetime(TimeZone::fixed(Offset::MIN)),
             skipped,
         ] {
             let mut ctx = Ctx::buffered();
@@ -9919,19 +9930,19 @@ mod tests {
     /// The four instants the zone-view tests read: a zone off the hour, a wall
     /// time Berlin's clocks skipped, and both ends of the timestamp range at
     /// the widest offsets, which are the first and the last civil second.
-    fn zone_view_samples() -> [Zoned; 4] {
+    fn zone_view_samples() -> [ZonedDateTime; 4] {
         let skipped = civil::date(2024, 3, 31)
             .at(2, 30, 0, 0)
-            .to_zoned(TimeZone::get("Europe/Berlin").expect("a known zone"))
+            .to_zoned_datetime(TimeZone::get("Europe/Berlin").expect("a known zone"))
             .expect("a skipped wall time resolves forward");
         [
             "2024-07-01T12:30:00Z"
                 .parse::<Timestamp>()
                 .expect("a valid instant")
-                .to_zoned(TimeZone::get("Asia/Kolkata").expect("a known zone")),
+                .to_zoned_datetime(TimeZone::get("Asia/Kolkata").expect("a known zone")),
             skipped,
-            Timestamp::MAX.to_zoned(TimeZone::fixed(Offset::MAX)),
-            Timestamp::MIN.to_zoned(TimeZone::fixed(Offset::MIN)),
+            Timestamp::MAX.to_zoned_datetime(TimeZone::fixed(Offset::MAX)),
+            Timestamp::MIN.to_zoned_datetime(TimeZone::fixed(Offset::MIN)),
         ]
     }
 
@@ -9939,7 +9950,7 @@ mod tests {
     /// site calls it, with the answer handed to `read` before it is released.
     fn datetime_view<T>(
         member: nvs_runtime::Helper,
-        at: &Zoned,
+        at: &ZonedDateTime,
         read: impl FnOnce(Value) -> T,
     ) -> T {
         let mut ctx = Ctx::buffered();
@@ -10023,11 +10034,13 @@ mod tests {
             .expect("a valid instant");
         let mut cases = vec![
             (
-                monday_morning.to_zoned(TimeZone::get("Asia/Kolkata").expect("a known zone")),
+                monday_morning
+                    .to_zoned_datetime(TimeZone::get("Asia/Kolkata").expect("a known zone")),
                 0,
             ),
             (
-                monday_morning.to_zoned(TimeZone::get("Pacific/Honolulu").expect("a known zone")),
+                monday_morning
+                    .to_zoned_datetime(TimeZone::get("Pacific/Honolulu").expect("a known zone")),
                 6,
             ),
         ];
@@ -10055,18 +10068,19 @@ mod tests {
         let utc = |text: &str| {
             text.parse::<Timestamp>()
                 .expect("a valid instant")
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
         };
         for (at, leap) in [
             (utc("1900-06-01T00:00:00Z"), false),
             (utc("2000-06-01T00:00:00Z"), true),
             (utc("2100-06-01T00:00:00Z"), false),
             (
-                new_year.to_zoned(TimeZone::get("Asia/Tokyo").expect("a known zone")),
+                new_year.to_zoned_datetime(TimeZone::get("Asia/Tokyo").expect("a known zone")),
                 true,
             ),
             (
-                new_year.to_zoned(TimeZone::get("America/New_York").expect("a known zone")),
+                new_year
+                    .to_zoned_datetime(TimeZone::get("America/New_York").expect("a known zone")),
                 false,
             ),
         ] {
@@ -10078,7 +10092,7 @@ mod tests {
     }
 
     /// The seven field readers called on `at`, year first and `nanoseconds` last.
-    fn datetime_fields(at: &Zoned) -> (Option<i64>, [Option<u64>; 6]) {
+    fn datetime_fields(at: &ZonedDateTime) -> (Option<i64>, [Option<u64>; 6]) {
         let year = datetime_view(nvs_core_time_datetime_year::HELPER, at, |v| v.as_int());
         let rest = [
             nvs_core_time_datetime_month::HELPER,
@@ -10103,7 +10117,8 @@ mod tests {
         let instant = "2024-12-31T23:30:15.123456789Z"
             .parse::<Timestamp>()
             .expect("a valid instant");
-        let in_zone = |zone: &str| instant.to_zoned(TimeZone::get(zone).expect("a known zone"));
+        let in_zone =
+            |zone: &str| instant.to_zoned_datetime(TimeZone::get(zone).expect("a known zone"));
         let [_, _, last, first] = zone_view_samples();
         for (at, year, rest) in [
             (
@@ -10127,7 +10142,7 @@ mod tests {
     /// `format` called on the `DateTime` `at` with `pattern` and the call
     /// site's prepared word `word`. It answers the rendered text, or the
     /// sentence it threw.
-    fn datetime_formatted(at: &Zoned, word: i64, pattern: &str) -> Result<String, String> {
+    fn datetime_formatted(at: &ZonedDateTime, word: i64, pattern: &str) -> Result<String, String> {
         let mut ctx = Ctx::buffered();
         let args = [Value::int(word), datetime_built(at), Value::text(pattern)];
         let answer = match nvs_runtime::call(nvs_core_time_datetime_format::HELPER, &mut ctx, &args)
@@ -10200,10 +10215,10 @@ mod tests {
     /// sentence it threw.
     fn datetime_stepped(
         member: nvs_runtime::Helper,
-        at: &Zoned,
+        at: &ZonedDateTime,
         count: i64,
         unit: i64,
-    ) -> Result<Zoned, String> {
+    ) -> Result<ZonedDateTime, String> {
         datetime_rebuilt(member, at, &[Value::int(count), Value::int(unit)])
     }
 
@@ -10212,9 +10227,9 @@ mod tests {
     /// are called.
     fn datetime_to_weekday(
         member: nvs_runtime::Helper,
-        at: &Zoned,
+        at: &ZonedDateTime,
         weekday: i64,
-    ) -> Result<Zoned, String> {
+    ) -> Result<ZonedDateTime, String> {
         datetime_rebuilt(member, at, &[Value::int(weekday)])
     }
 
@@ -10223,9 +10238,9 @@ mod tests {
     /// it threw.
     fn datetime_rebuilt(
         member: nvs_runtime::Helper,
-        at: &Zoned,
+        at: &ZonedDateTime,
         rest: &[Value],
-    ) -> Result<Zoned, String> {
+    ) -> Result<ZonedDateTime, String> {
         let mut ctx = Ctx::buffered();
         let mut args = vec![datetime_built(at)];
         args.extend_from_slice(rest);
@@ -10264,7 +10279,7 @@ mod tests {
         let (day, month, year) = (6, 8, 10);
         let january = civil::date(2024, 1, 31)
             .at(9, 0, 0, 0)
-            .to_zoned(berlin.clone())
+            .to_zoned_datetime(berlin.clone())
             .expect("a valid wall time");
         let moved = datetime_stepped(nvs_core_time_datetime_plus::HELPER, &january, 1, month)
             .expect("a month from January is in range");
@@ -10273,7 +10288,7 @@ mod tests {
 
         let saturday = civil::date(2024, 3, 30)
             .at(12, 0, 0, 0)
-            .to_zoned(berlin)
+            .to_zoned_datetime(berlin)
             .expect("a valid wall time");
         let sunday = datetime_stepped(nvs_core_time_datetime_plus::HELPER, &saturday, 1, day)
             .expect("a day is in range");
@@ -10312,7 +10327,7 @@ mod tests {
         let (hour, day, month) = (5, 6, 8);
         let march = civil::date(2024, 3, 31)
             .at(9, 0, 0, 0)
-            .to_zoned(berlin.clone())
+            .to_zoned_datetime(berlin.clone())
             .expect("a valid wall time");
         let back = datetime_stepped(nvs_core_time_datetime_minus::HELPER, &march, 1, month)
             .expect("a month before March is in range");
@@ -10321,7 +10336,7 @@ mod tests {
 
         let sunday = civil::date(2024, 10, 27)
             .at(12, 0, 0, 0)
-            .to_zoned(berlin)
+            .to_zoned_datetime(berlin)
             .expect("a valid wall time");
         for (count, unit) in [(1, day), (24, hour), (-1, day), (13, month)] {
             let minus =
@@ -10366,7 +10381,7 @@ mod tests {
         let paris = TimeZone::get("Europe/Paris").expect("a known zone");
         let wednesday = civil::date(2024, 6, 12)
             .at(14, 45, 0, 0)
-            .to_zoned(paris)
+            .to_zoned_datetime(paris)
             .expect("a valid wall time");
         for weekday in 0..7_i64 {
             let later =
@@ -10405,7 +10420,10 @@ mod tests {
     /// `with` called on the `DateTime` `at` with its seven options in order —
     /// year, month, day, hour, minute, second, nanos — where `None` is an
     /// omitted option, which the call site passes as `null`.
-    fn datetime_with(at: &Zoned, options: [Option<i64>; 7]) -> Result<Zoned, String> {
+    fn datetime_with(
+        at: &ZonedDateTime,
+        options: [Option<i64>; 7],
+    ) -> Result<ZonedDateTime, String> {
         let rest = options.map(|option| option.map_or_else(Value::null, Value::int));
         datetime_rebuilt(nvs_core_time_datetime_with::HELPER, at, &rest)
     }
@@ -10421,7 +10439,7 @@ mod tests {
         let berlin = TimeZone::get("Europe/Berlin").expect("a known zone");
         let june = civil::date(2024, 6, 14)
             .at(16, 45, 12, 500)
-            .to_zoned(berlin.clone())
+            .to_zoned_datetime(berlin.clone())
             .expect("a valid wall time");
         let first = datetime_with(&june, [None, None, Some(1), None, None, None, None])
             .expect("the first of June exists");
@@ -10449,7 +10467,7 @@ mod tests {
 
         let spring = civil::date(2024, 3, 31)
             .at(12, 0, 0, 0)
-            .to_zoned(berlin)
+            .to_zoned_datetime(berlin)
             .expect("a valid wall time");
         let skipped = datetime_with(&spring, [None, None, None, Some(2), Some(30), None, None])
             .expect("a skipped wall clock resolves forward");
@@ -10519,7 +10537,7 @@ mod tests {
         let berlin = TimeZone::get("Europe/Berlin").expect("a known zone");
         let friday = civil::date(2024, 6, 14)
             .at(16, 45, 12, 123_456_789)
-            .to_zoned(berlin.clone())
+            .to_zoned_datetime(berlin.clone())
             .expect("a valid wall time");
         let (day, week, quarter) = (6, 7, 9);
         for unit in 0..11_i64 {
@@ -10567,7 +10585,7 @@ mod tests {
 
         let spring = civil::date(2024, 3, 31)
             .at(12, 0, 0, 0)
-            .to_zoned(berlin)
+            .to_zoned_datetime(berlin)
             .expect("a valid wall time");
         let dawn = datetime_rebuilt(
             nvs_core_time_datetime_start_of::HELPER,
@@ -11167,7 +11185,7 @@ mod tests {
     fn moment(second: i64, nanos: i32, id: &str) -> Value {
         let zone = TimeZone::get(id).expect("the zone is in the database");
         let at = Timestamp::new(second, nanos).expect("the moment is in range");
-        datetime_built(&at.to_zoned(zone))
+        datetime_built(&at.to_zoned_datetime(zone))
     }
 
     /// Two dates built apart are one value when their year, month and day are.
@@ -11468,7 +11486,7 @@ mod tests {
         for at in date_calendar_samples() {
             let zoned = at
                 .to_datetime(civil::Time::midnight())
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .expect("a date in the range");
             for unit in [7, 8, 9, 10] {
                 let start =
@@ -11531,7 +11549,7 @@ mod tests {
         let samples = date_calendar_samples();
         let midnight = |at: civil::Date| {
             at.to_datetime(civil::Time::midnight())
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .expect("a date in the range")
         };
         for from in samples {
@@ -11579,7 +11597,7 @@ mod tests {
         for at in date_calendar_samples() {
             let zoned = at
                 .to_datetime(civil::Time::midnight())
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .expect("a date in the range");
             for weekday in 0..7 {
                 for (date_member, datetime_member) in [
@@ -11649,8 +11667,8 @@ mod tests {
         // two different months.
         let instant: Timestamp = "2026-03-31T23:30:00Z".parse().expect("a valid instant");
         let berlin = TimeZone::get("Europe/Berlin").expect("a known zone");
-        let utc = instant.to_zoned(TimeZone::UTC);
-        let local = instant.to_zoned(berlin);
+        let utc = instant.to_zoned_datetime(TimeZone::UTC);
+        let local = instant.to_zoned_datetime(berlin);
         assert_eq!(
             datetime_view(nvs_core_time_datetime_days_in_month::HELPER, &utc, |v| v
                 .as_uint()),
@@ -11684,7 +11702,7 @@ mod tests {
             );
             let zoned = at
                 .to_datetime(civil::Time::midnight())
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .expect("a date in the range");
             assert_eq!(
                 datetime_view(nvs_core_time_datetime_quarter::HELPER, &zoned, |v| v
@@ -11698,7 +11716,7 @@ mod tests {
         assert_eq!(
             datetime_view(
                 nvs_core_time_datetime_quarter::HELPER,
-                &instant.to_zoned(berlin),
+                &instant.to_zoned_datetime(berlin),
                 |v| { v.as_uint() }
             ),
             Some(2)
@@ -11741,8 +11759,8 @@ mod tests {
         let instant: Timestamp = "2025-12-28T23:30:00Z".parse().expect("a valid instant");
         let berlin = TimeZone::get("Europe/Berlin").expect("a known zone");
         for (zoned, week, week_year) in [
-            (instant.to_zoned(TimeZone::UTC), 52, 2025),
-            (instant.to_zoned(berlin), 1, 2026),
+            (instant.to_zoned_datetime(TimeZone::UTC), 52, 2025),
+            (instant.to_zoned_datetime(berlin), 1, 2026),
         ] {
             assert_eq!(
                 datetime_view(nvs_core_time_datetime_iso_week::HELPER, &zoned, |v| v

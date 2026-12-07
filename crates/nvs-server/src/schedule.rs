@@ -125,7 +125,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use nvs_config::capability::Cap;
 use nvs_config::schedule::{Cron, Event, zone_of};
 use nvs_config::tree::{Capabilities, LimitSet, Schedule};
@@ -156,7 +156,7 @@ pub struct Armed {
     ///
     /// Always [`None`] for an `on` entry, which has no instant: so [`Armed::due`] and [`soonest`]
     /// never see one, and no minute runs it.
-    next: Option<Zoned>,
+    next: Option<ZonedDateTime>,
     /// This entry's own fires, spawned and not yet finished — `overlap`'s question, asked per entry
     /// rather than of the process-wide tally the tick keeps for its teardown.
     ///
@@ -438,7 +438,7 @@ impl Armed {
 
     /// The instant this entry fires next, or [`None`] when it never will again.
     #[must_use]
-    pub fn next(&self) -> Option<&Zoned> {
+    pub fn next(&self) -> Option<&ZonedDateTime> {
         self.next.as_ref()
     }
 
@@ -455,7 +455,7 @@ impl Armed {
 
     /// Whether [`FAILED_FLOOR`] has passed at `now` since this entry last started a run. A clock
     /// that stepped back past that run counts as passed, so a step does not silence the entry.
-    fn floor_passed(&self, now: &Zoned) -> bool {
+    fn floor_passed(&self, now: &ZonedDateTime) -> bool {
         self.last_ran.get().is_none_or(|last| {
             let gap = now.timestamp().duration_since(last);
             gap.is_negative() || gap.unsigned_abs() >= FAILED_FLOOR
@@ -463,7 +463,7 @@ impl Armed {
     }
 
     /// Whether `now` has reached this entry's next fire.
-    fn due(&self, now: &Zoned) -> bool {
+    fn due(&self, now: &ZonedDateTime) -> bool {
         self.next
             .as_ref()
             .is_some_and(|next| next.timestamp() <= now.timestamp())
@@ -478,7 +478,7 @@ impl Armed {
     /// and both hosts would win. As a UTC timestamp for the same reason — the same fire written in
     /// two zones is one instant, and `rule:config/a-missed-fire-is-skipped-and-a-dst-edge-fires-once`
     /// already decided the zone question where the civil minute becomes one.
-    fn lease_key(&self, scheduled: &Zoned) -> String {
+    fn lease_key(&self, scheduled: &ZonedDateTime) -> String {
         format!("nvs.schedule.{}@{}", self.name, scheduled.timestamp())
     }
 
@@ -492,7 +492,7 @@ impl Armed {
     ///
     /// [`Duration::ZERO`] when this entry has no next fire — it is retiring, so there is no
     /// interval to hold and nothing after this to protect.
-    fn lease_ttl(&self, scheduled: &Zoned) -> Duration {
+    fn lease_ttl(&self, scheduled: &ZonedDateTime) -> Duration {
         let Trigger::Cron { cron, zone } = &self.trigger else {
             return Duration::ZERO;
         };
@@ -508,7 +508,7 @@ impl Armed {
     /// ran (`rule:config/a-missed-fire-is-skipped-and-a-dst-edge-fires-once`). Answers `false` when
     /// there is no next fire, which is the entry retiring. An `on` entry has no instant to rearm
     /// to, and is never due, so it never reaches this.
-    fn rearm(&mut self, now: &Zoned) -> bool {
+    fn rearm(&mut self, now: &ZonedDateTime) -> bool {
         self.next = match &self.trigger {
             Trigger::Cron { cron, zone } => cron.next_after(&now.with_time_zone(zone.clone())),
             Trigger::On(_) => None,
@@ -636,7 +636,7 @@ pub trait Leases {
 /// reached, so the note exists to make a hole in *that* argument visible rather than silent.
 pub fn arm(
     entries: &[Schedule],
-    now: &Zoned,
+    now: &ZonedDateTime,
     leases: Option<&dyn Leases>,
     mut note: impl FnMut(&str),
 ) -> Vec<Armed> {
@@ -887,9 +887,9 @@ fn carry_over(old: Vec<Armed>, mut fresh: Vec<Armed>) -> Vec<Armed> {
 /// `rule:config/a-scheduled-run-is-a-root-isolate`'s ticker, on the core this is called from: sleep
 /// until the soonest fire, fire everything the clock has reached, and ask again.
 ///
-/// `now` is the clock rather than [`Zoned::now`] called inline, for the reason
+/// `now` is the clock rather than [`ZonedDateTime::now`] called inline, for the reason
 /// [`serve_on_this_core`](crate::serve::serve_on_this_core) takes `keep_serving`: a loop that reads a
-/// global directly can only be tested by waiting for it. `nvs serve` passes `Zoned::now`.
+/// global directly can only be tested by waiting for it. `nvs serve` passes `ZonedDateTime::now`.
 ///
 /// `leases` is the same value [`arm`] was given, until a [`Rearm`] answers a [`Roster`] carrying
 /// another, and is asked once per fire of a `fleet` entry — the
@@ -934,7 +934,7 @@ pub fn tick_on_this_core<F>(
     entries: &mut Vec<Armed>,
     fires: &Rc<F>,
     leases: Option<&Rc<dyn Leases>>,
-    now: impl Fn() -> Zoned,
+    now: impl Fn() -> ZonedDateTime,
     mut rearm: Option<Rearm<'_>>,
     mut keep_ticking: impl FnMut() -> ControlFlow<()>,
     drain: Duration,
@@ -1530,7 +1530,7 @@ impl Renewal {
 ///
 /// Saturating at zero rather than answering a negative: an entry the clock has already passed is due
 /// now, which is the same answer a wait of zero produces and one fewer state for the loop to hold.
-fn soonest(entries: &[Armed], now: &Zoned) -> Option<Duration> {
+fn soonest(entries: &[Armed], now: &ZonedDateTime) -> Option<Duration> {
     entries
         .iter()
         .filter_map(|entry| entry.next.as_ref())
@@ -1611,11 +1611,11 @@ mod tests {
     }
 
     /// An instant written as RFC 3339, in UTC — the spelling `nvs-config`'s own schedule cases use.
-    fn instant(written: &str) -> Zoned {
+    fn instant(written: &str) -> ZonedDateTime {
         written
             .parse::<Timestamp>()
             .expect("the case names a real instant")
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
     }
 
     /// What the ticker did, from the caller's side of [`Fires`].
@@ -2889,7 +2889,7 @@ mod tests {
                         from.timestamp()
                             .checked_add(jiff::SignedDuration::from_secs(step * moved))
                             .expect("the case stays inside the calendar")
-                            .to_zoned(TimeZone::UTC)
+                            .to_zoned_datetime(TimeZone::UTC)
                     },
                     Some(Rearm {
                         every: Duration::from_millis(1),

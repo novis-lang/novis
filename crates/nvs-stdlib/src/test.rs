@@ -2907,11 +2907,17 @@ nvs_runtime::nvs_helper! {
             // reading outside the representable range.
             Fault::fatal(format!("{member} read a fixed clock no instant names"))
         })?;
-        let now = std::time::SystemTime::from(now);
+        // An instant the platform's clock type cannot name throws, as a bad
+        // argument does.
+        let system_time = |at: jiff::Timestamp| {
+            std::time::SystemTime::try_from(at)
+                .map_err(|why| Fault::thrown_as(ThrownClass::Logic, format!("{member}(): {why}")))
+        };
+        let now = system_time(now)?;
         let expiry = if matches!(args[5].tag(), Some(Tag::Null)) {
             now + DEFAULT_TLS_LIFETIME
         } else {
-            std::time::SystemTime::from(crate::time::instant_of(args, 5, member)?)
+            system_time(crate::time::instant_of(args, 5, member)?)?
         };
         let description = nvs_host::tls::Description {
             version: args[0].as_text(),

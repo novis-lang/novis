@@ -45,7 +45,7 @@ use std::path::Path;
 
 use jiff::civil::{Date, DateTime};
 use jiff::tz::{AmbiguousOffset, TimeZone};
-use jiff::{Span, Zoned};
+use jiff::{Span, ZonedDateTime};
 use nvs_diagnostics::{Diagnostic, code};
 
 use crate::capability::{Authority, Cap, Run, Scope};
@@ -552,7 +552,7 @@ impl Cron {
     /// an instant: a minute in a spring-forward gap fires once, at the first instant after the gap;
     /// one in a fall-back repeat fires once, on the first occurrence.
     #[must_use]
-    pub fn next_after(&self, after: &Zoned) -> Option<Zoned> {
+    pub fn next_after(&self, after: &ZonedDateTime) -> Option<ZonedDateTime> {
         let zone = after.time_zone();
         let from = after.datetime();
         // The fire at `after` has happened, so the search opens at the next whole minute. Seconds
@@ -646,8 +646,8 @@ pub fn zone_of(timezone: Option<&str>) -> Result<TimeZone, String> {
 
 /// `rule:config/a-missed-fire-is-skipped-and-a-dst-edge-fires-once`'s two DST rules, in the one
 /// place a civil minute becomes an instant.
-fn at(when: DateTime, zone: &TimeZone) -> Option<Zoned> {
-    let ambiguous = zone.to_ambiguous_zoned(when);
+fn at(when: DateTime, zone: &TimeZone) -> Option<ZonedDateTime> {
+    let ambiguous = zone.to_ambiguous_zoned_datetime(when);
     match ambiguous.offset() {
         AmbiguousOffset::Unambiguous { .. } => ambiguous.unambiguous().ok(),
         // A fall-back repeat: the first occurrence, so "runs once a day" stays true.
@@ -658,7 +658,7 @@ fn at(when: DateTime, zone: &TimeZone) -> Option<Zoned> {
         AmbiguousOffset::Gap { after, .. } => {
             let inside = after.to_timestamp(when).ok()?;
             let transition = zone.following(inside).next()?;
-            Some(transition.timestamp().to_zoned(zone.clone()))
+            Some(transition.timestamp().to_zoned_datetime(zone.clone()))
         }
     }
 }

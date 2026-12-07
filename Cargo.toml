@@ -685,7 +685,7 @@ fancy-regex = "0.19"
 # the distinction § 4 is built on. Pure Rust, no C, and it bundles the IANA
 # database on a platform that has none (Windows) rather than shelling out.
 # `crates/nvs-stdlib/src/time.rs` owns why this crate and not another.
-jiff = "0.2"
+jiff = "1"
 
 # --- JSON ---
 # `serde_json` reads and writes the small documents of a fixed shape: JOSE

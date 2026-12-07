@@ -135,7 +135,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use nvs_config::mount::Mounted;
 use nvs_config::server::{
     Listen, capacity_for, connection_bounds_for, listen_on, waits_for, watchdog_margin_for,
@@ -1629,7 +1629,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     let arm_roster = move |schedule: &[nvs_config::tree::Schedule],
                            lease: Option<&dyn nvs_server::Leases>| {
         let mut notes = Vec::new();
-        let armed = nvs_server::arm(schedule, &Zoned::now(), lease, |note| {
+        let armed = nvs_server::arm(schedule, &ZonedDateTime::now(), lease, |note| {
             say(LogSource::Schedule, &format!("note: {note}"));
             notes.push(note.to_owned());
         });
@@ -1692,7 +1692,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                     leases: held.clone(),
                 })
             };
-            // `Zoned::now` and not a fixed instant: a missed interval is skipped
+            // `ZonedDateTime::now` and not a fixed instant: a missed interval is skipped
             // rather than replayed
             // (`rule:config/a-missed-fire-is-skipped-and-a-dst-edge-fires-once`), which is the ticker asking the clock
             // for every fire and never counting from the last one.
@@ -1700,7 +1700,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                 &mut armed,
                 &fires,
                 lease.as_ref(),
-                Zoned::now,
+                ZonedDateTime::now,
                 Some(nvs_server::Rearm {
                     every: SCHEDULE_POLL,
                     roster: &mut roster,
@@ -2333,7 +2333,7 @@ fn fleet_lease(config: &nvs_config::Config) -> Option<FleetLease> {
     match nvs_stdlib::Lease::open(shared) {
         Ok(store) => Some(FleetLease {
             store: std::cell::RefCell::new(store),
-            token: format!("{}:{}", std::process::id(), Zoned::now()).into_bytes(),
+            token: format!("{}:{}", std::process::id(), ZonedDateTime::now()).into_bytes(),
         }),
         Err(why) => {
             say(
@@ -4075,7 +4075,7 @@ mod tests {
         let mut notes: Vec<String> = Vec::new();
         let armed = nvs_server::arm(
             &config.schedule,
-            &super::Zoned::now(),
+            &super::ZonedDateTime::now(),
             Some(&lease as &dyn nvs_server::Leases),
             |note| notes.push(note.to_owned()),
         );
@@ -4089,9 +4089,14 @@ mod tests {
             "an armed entry is not also refused: {notes:?}"
         );
 
-        let unarmed = nvs_server::arm(&config.schedule, &super::Zoned::now(), None, |note| {
-            notes.push(note.to_owned());
-        });
+        let unarmed = nvs_server::arm(
+            &config.schedule,
+            &super::ZonedDateTime::now(),
+            None,
+            |note| {
+                notes.push(note.to_owned());
+            },
+        );
         assert!(
             unarmed.is_empty(),
             "with no lease to hold, the same entry is left unarmed"
@@ -4175,7 +4180,7 @@ mod tests {
             on: Some("start".to_owned()),
             ..written[0].clone()
         });
-        let armed = nvs_server::arm(&written, &super::Zoned::now(), None, |note| {
+        let armed = nvs_server::arm(&written, &super::ZonedDateTime::now(), None, |note| {
             panic!("both entries are `scope = \"host\"` and need no lease: {note}")
         });
         assert_eq!(
@@ -4296,7 +4301,7 @@ mod tests {
         let granted = firing(&script, Some(&root));
         let armed = nvs_server::arm(
             &config_of(&granted).schedule,
-            &super::Zoned::now(),
+            &super::ZonedDateTime::now(),
             None,
             |note| panic!("a `scope = \"host\"` entry needs no lease and was not armed: {note}"),
         );
@@ -4366,7 +4371,7 @@ mod tests {
         let booted = firing(&script, None);
         let armed = nvs_server::arm(
             &config_of(&booted).schedule,
-            &super::Zoned::now(),
+            &super::ZonedDateTime::now(),
             None,
             |note| panic!("a `scope = \"host\"` entry needs no lease and was not armed: {note}"),
         );
@@ -4443,9 +4448,12 @@ mod tests {
             crate::config::Init::Never,
         )
         .expect("the tree this case wrote resolves");
-        let armed = nvs_server::arm(&host.config.schedule, &super::Zoned::now(), None, |note| {
-            panic!("a `scope = \"host\"` entry needs no lease and was not armed: {note}")
-        });
+        let armed = nvs_server::arm(
+            &host.config.schedule,
+            &super::ZonedDateTime::now(),
+            None,
+            |note| panic!("a `scope = \"host\"` entry needs no lease and was not armed: {note}"),
+        );
         let named = |name: &str| {
             armed
                 .iter()

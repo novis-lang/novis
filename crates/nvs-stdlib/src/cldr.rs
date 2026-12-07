@@ -244,7 +244,7 @@ use std::cmp::Ordering;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil;
 use jiff::tz::{Offset, TimeZone};
 use nvs_runtime::{Fault, ThrownClass, Value};
@@ -1021,7 +1021,7 @@ pub(crate) fn civil_fields_only(pieces: &[Piece]) -> Result<(), String> {
 /// nothing here that can fail once [`compile`] accepted the pattern. `VV`
 /// renders the id `$d->zone()` answers: the IANA name for a region, and the
 /// `±HH:MM[:SS]` spelling for a fixed offset, which has no IANA name.
-pub(crate) fn render(pieces: &[Piece], at: &Zoned) -> String {
+pub(crate) fn render(pieces: &[Piece], at: &ZonedDateTime) -> String {
     let fixed;
     let zone = match at.time_zone().iana_name() {
         Some(name) => name,
@@ -1283,7 +1283,7 @@ fn pad(out: &mut String, value: u64, width: usize) {
 /// A one-sentence reason: text that does not match a literal, a field with no
 /// digits where it needs them, trailing text nothing consumed, or a
 /// combination that is not a real civil time.
-pub(crate) fn read(pieces: &[Piece], text: &str, zone: &TimeZone) -> Result<Zoned, String> {
+pub(crate) fn read(pieces: &[Piece], text: &str, zone: &TimeZone) -> Result<ZonedDateTime, String> {
     read_fields(pieces, text)?.into_zoned(zone)
 }
 
@@ -1360,7 +1360,7 @@ struct Fields {
 
 impl Fields {
     /// The civil time these fields name, placed in `zone`.
-    fn into_zoned(self, zone: &TimeZone) -> Result<Zoned, String> {
+    fn into_zoned(self, zone: &TimeZone) -> Result<ZonedDateTime, String> {
         let mut hour = self.hour.unwrap_or(0);
         if self.twelve_hour {
             hour %= 12;
@@ -1381,7 +1381,7 @@ impl Fields {
         // Compatible disambiguation resolves every gap and fold, so the one
         // failure left is an instant past either end of the timestamp range,
         // worded as `Core\Time\DateTime::at` and `Core\Time\Instant::fromIso` word that bound.
-        zone.to_zoned(at).map_err(|_| {
+        zone.to_zoned_datetime(at).map_err(|_| {
             "the time is outside -9999-01-02T01:59:59Z..=9999-12-30T22:00:00Z".to_owned()
         })
     }
@@ -3258,10 +3258,10 @@ mod tests {
         );
     }
 
-    /// A `Zoned` at the civil time given, in UTC.
-    fn at(y: i16, mo: i8, d: i8, h: i8, mi: i8, s: i8, ns: i32) -> Zoned {
+    /// A `ZonedDateTime` at the civil time given, in UTC.
+    fn at(y: i16, mo: i8, d: i8, h: i8, mi: i8, s: i8, ns: i32) -> ZonedDateTime {
         utc()
-            .to_zoned(civil::DateTime::new(y, mo, d, h, mi, s, ns).unwrap())
+            .to_zoned_datetime(civil::DateTime::new(y, mo, d, h, mi, s, ns).unwrap())
             .unwrap()
     }
 
@@ -3390,7 +3390,7 @@ mod tests {
         for pattern in ["yyyy-MM-dd HH:mm:ss", "d MMMM yyyy HH:mm", "yy/M/d h:mm a"] {
             let pieces = compile(pattern).unwrap();
             let value = utc()
-                .to_zoned(civil::DateTime::new(2024, 7, 15, 14, 5, 0, 0).unwrap())
+                .to_zoned_datetime(civil::DateTime::new(2024, 7, 15, 14, 5, 0, 0).unwrap())
                 .unwrap()
                 .with_time_zone(zone.clone());
             let text = render(&pieces, &value);
@@ -3539,13 +3539,13 @@ mod tests {
         }
     }
 
-    /// A `Zoned` at the civil time given, at a fixed offset of `hours` and
+    /// A `ZonedDateTime` at the civil time given, at a fixed offset of `hours` and
     /// `minutes` — the only way the zone letters render anything but `GMT`.
-    fn at_offset(minutes: i32, h: i8, mi: i8) -> Zoned {
+    fn at_offset(minutes: i32, h: i8, mi: i8) -> ZonedDateTime {
         let offset =
             Offset::from_seconds(minutes * 60).expect("a whole-minute offset inside a day");
         TimeZone::fixed(offset)
-            .to_zoned(civil::DateTime::new(2024, 3, 1, h, mi, 0, 0).unwrap())
+            .to_zoned_datetime(civil::DateTime::new(2024, 3, 1, h, mi, 0, 0).unwrap())
             .expect("a fixed offset has no gap to fall in")
     }
 
@@ -3738,7 +3738,7 @@ mod tests {
     #[test]
     fn a_week_based_year_and_local_weekday_read_the_territorys_week_data() {
         let zone = utc();
-        let show = |pattern: &str, at: &Zoned| render(&compile(pattern).unwrap(), at);
+        let show = |pattern: &str, at: &ZonedDateTime| render(&compile(pattern).unwrap(), at);
 
         // 30 December 2019 is a Monday in ISO week 1 of 2020: the week-based
         // year runs ahead of the calendar one, which is the whole of why the

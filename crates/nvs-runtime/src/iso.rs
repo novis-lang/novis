@@ -25,7 +25,7 @@
 
 use jiff::civil;
 use jiff::tz::{Offset, TimeZone};
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 
 /// Why a reader refuses a time past either end of the timestamp range. It
 /// replaces jiff's own sentence, which names a parameter the program never
@@ -226,7 +226,7 @@ pub fn local(text: &str) -> Result<Local, String> {
 ///
 /// [`local`]'s sentence, the sentence for a text with no zone, [`place`]'s
 /// sentence for an offset the zone does not have, or [`PAST_THE_RANGE`].
-pub fn zoned(text: &str) -> Result<Zoned, String> {
+pub fn zoned(text: &str) -> Result<ZonedDateTime, String> {
     let read = local(text)?;
     let Some((_, zone)) = &read.zone else {
         return Err("the text names no zone. Write one after the time, such as \
@@ -262,9 +262,9 @@ pub fn place(
     civil: civil::DateTime,
     offset: Option<Offset>,
     zone: &TimeZone,
-) -> Result<Zoned, Placed> {
+) -> Result<ZonedDateTime, Placed> {
     let Some(offset) = offset else {
-        return zone.to_zoned(civil).map_err(|_| Placed::Range);
+        return zone.to_zoned_datetime(civil).map_err(|_| Placed::Range);
     };
     let at = offset.to_timestamp(civil).map_err(|_| Placed::Range)?;
     let had = zone.to_offset(at);
@@ -276,7 +276,7 @@ pub fn place(
             render_offset(had.seconds())
         )));
     }
-    Ok(Zoned::new(at, zone.clone()))
+    Ok(ZonedDateTime::new(at, zone.clone()))
 }
 
 /// `date` as `YYYY-MM-DD`, with the year in `fromIso`'s one form: four digits,

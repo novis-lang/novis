@@ -17,7 +17,7 @@
 //! fire, at most [`spool::TEST_MESSAGE_MAX`]. Per arming and per fire, one snapshot built and
 //! handed to [`spool::server_record`], which keeps it only where `[debug] store` is on.
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 use nvs_config::schedule::{Cron, zone_of};
 use nvs_runtime::spool::{self, FireOutcome, Record, ScheduleEntry, ScheduleFire};
@@ -102,7 +102,7 @@ impl Listed {
     }
 
     /// The snapshot as of now: each armed `cron` entry's next minute asked of the clock.
-    pub(crate) fn snapshot(&self, now: &Zoned) -> spool::Schedule {
+    pub(crate) fn snapshot(&self, now: &ZonedDateTime) -> spool::Schedule {
         let entries = self
             .entries
             .iter()
@@ -120,7 +120,7 @@ impl Listed {
 
     /// Hands the snapshot to the server's own writer.
     fn write(&self) {
-        spool::server_record(Record::Schedule(self.snapshot(&Zoned::now())));
+        spool::server_record(Record::Schedule(self.snapshot(&ZonedDateTime::now())));
     }
 }
 
@@ -165,7 +165,7 @@ mod tests {
             Some("jobs/run.nvs does not compile"),
         );
 
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let snapshot = listed.snapshot(&now);
         let names: Vec<&str> = snapshot
             .entries

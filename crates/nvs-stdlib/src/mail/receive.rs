@@ -774,7 +774,7 @@ fn readable_date(
         jiff::civil::Time::new(small(at.hour)?, small(at.minute)?, small(at.second)?, 0).ok()?;
     let zone = jiff::tz::TimeZone::fixed(jiff::tz::Offset::from_seconds(offset).ok()?);
     jiff::civil::DateTime::from_parts(date, time)
-        .to_zoned(zone)
+        .to_zoned_datetime(zone)
         .ok()
         .map(|_| (*at, offset))
 }
