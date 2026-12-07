@@ -500,7 +500,8 @@ fn serve_generation(
                     Err(_) => return Ok(()),
                 },
                 // At rest: nothing waits, so this is the idle period's one
-                // write of the index file, when the index changed.
+                // write of the index file, when the index changed. The long
+                // idle moves the index too, and writes it itself.
                 None => {
                     // A revalidation found every marked file unchanged and
                     // queued nothing, so no settle ran to send the greying
@@ -548,6 +549,15 @@ fn serve_generation(
                                     documents.long_idle();
                                     index.return_owned_files(&documents);
                                     index.compact();
+                                    // Giving files back moves the index, so
+                                    // its file is written here, not on the
+                                    // next turn. The write's buffers are then
+                                    // freed before the pages go back, and the
+                                    // line below is logged at rest.
+                                    if index.generation() != saved && save_index(&index, &settings)
+                                    {
+                                        saved = index.generation();
+                                    }
                                     backlog = VecDeque::new();
                                     nvs_runtime::long_idle::free_caches();
                                     nvs_runtime::budget::return_freed_memory();
@@ -1665,10 +1675,12 @@ const SHORT_IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// How long, after the last message, the server rests before it frees its
 /// whole analysis state ([`Documents::long_idle`]) and the messages it set
-/// aside, and gives the freed pages back. What stays is a function of the tree
-/// and the open buffers, so the live heap after it is the same whatever ran
-/// before. **Cost:** one more wake per quiet period, and the next analysis
-/// parses and checks each file it reads again.
+/// aside, writes the index file the long idle moved, and gives the freed pages
+/// back. What stays is a function of the tree and the open buffers, so the
+/// live heap after it is the same whatever ran before, and the line it logs is
+/// read at rest: no write of the index is still in flight then. **Cost:** one
+/// more wake per quiet period, and the next analysis parses and checks each
+/// file it reads again.
 const LONG_IDLE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live
