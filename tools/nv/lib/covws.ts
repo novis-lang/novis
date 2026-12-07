@@ -12,10 +12,15 @@
 // wrapper also sets `--cfg nvs_coverage`, and `nvs_runtime::capability::keep_coverage_counters` then
 // passes the variable on to the child.
 //
+// Cargo never compiles a crate again because its wrapper changed. So when the wrapper's sources
+// change, the first covws cargo command of a process deletes what the old wrapper compiled for the
+// target (`cargo clean --workspace`), and `target/covws/covwrap.digest` records which sources the
+// crates there were compiled under. Dependencies are kept, since the wrapper never touches them.
+//
 // `llvm-profdata` and `llvm-cov` read the counters. They come with the toolchain's `llvm-tools`
 // component, which `rust-toolchain.toml` names.
 
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { TestExe } from "../accept/accept.ts";
 import { abs, DISCARD_PROFILE } from "./paths.ts";
@@ -75,8 +80,48 @@ export function llvmTool(name: "llvm-profdata" | "llvm-cov"): string {
   return tool;
 }
 
-/** The environment and arguments every cargo command of the `covws` build takes. */
+/** The digest of the wrapper's sources, which names what it adds to a compile. */
+function wrapperDigest(): string {
+  const h = new Bun.CryptoHasher("blake2b256");
+  for (const f of WRAPPER_SOURCES) h.update(readFileSync(abs(f), "utf8").replace(/\r\n/g, "\n")).update("\0");
+  return h.digest("hex");
+}
+
+let compiledUnder = "";
+
+/**
+ * Deletes the workspace's crates compiled for the target in the covws build when another wrapper's
+ * sources compiled them, and records the current wrapper's digest. Cargo does not compile a crate
+ * again for a new wrapper, so without this a wrapper that now instruments a crate it skipped leaves
+ * that crate without counters until its own source changes. Dependencies stay: no wrapper runs for
+ * them. A build that has not started yet has nothing to delete.
+ */
+export function cleanForWrapper(): void {
+  const want = wrapperDigest();
+  if (compiledUnder === want) return;
+  const target = abs(COVWS_TARGET);
+  const stamp = join(target, "covwrap.digest");
+  const held = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : "";
+  if (held !== want && existsSync(join(target, hostTriple()))) {
+    const r = Bun.spawnSync(["cargo", "clean", "--workspace", "--target", hostTriple()], {
+      cwd: abs("."),
+      env: { ...process.env, CARGO_TARGET_DIR: target },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (r.exitCode !== 0) throw new Error(`cargo clean of the covws workspace crates failed:\n${r.stderr.toString()}`);
+  }
+  if (held !== want) {
+    mkdirSync(target, { recursive: true });
+    writeFileSync(stamp, `${want}\n`);
+  }
+  compiledUnder = want;
+}
+
+/** The environment and arguments every cargo command of the `covws` build takes. The first call of a
+ * process deletes what an older wrapper compiled (`cleanForWrapper`). */
 export function covwsCargo(): { env: Record<string, string>; args: string[] } {
+  cleanForWrapper();
   return {
     env: { CARGO_TARGET_DIR: abs(COVWS_TARGET), RUSTC_WORKSPACE_WRAPPER: covwrap() },
     args: ["--target", hostTriple()],
