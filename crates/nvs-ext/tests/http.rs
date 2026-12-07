@@ -455,14 +455,13 @@ fn untrusted(stream: TcpStream) {
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
         issued.signing_key.serialize_der(),
     ));
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        nvs_host::tls::classical_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("the provider speaks the default versions")
-    .with_no_client_auth()
-    .with_single_cert(vec![issued.cert.der().clone()], key)
-    .expect("the certificate and its key match");
+    let config =
+        rustls::ServerConfig::builder_with_provider(Arc::new(nvs_host::tls::classical_provider()))
+            .with_safe_default_protocol_versions()
+            .expect("the provider speaks the default versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![issued.cert.der().clone()], key)
+            .expect("the certificate and its key match");
     let Ok(conn) = rustls::ServerConnection::new(Arc::new(config)) else {
         return;
     };

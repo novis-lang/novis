@@ -2380,14 +2380,13 @@ mod tests {
     #[test]
     fn a_second_connection_under_one_configuration_resumes_the_first_session() {
         let (cert, key, config) = issued();
-        let server = rustls::ServerConfig::builder_with_provider(Arc::new(
-            crate::tls::classical_provider(),
-        ))
-        .with_protocol_versions(rustls::ALL_VERSIONS)
-        .expect("the provider refused the versions")
-        .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
-        .expect("the certificate and the key did not pair");
+        let server =
+            rustls::ServerConfig::builder_with_provider(Arc::new(crate::tls::classical_provider()))
+                .with_protocol_versions(rustls::ALL_VERSIONS)
+                .expect("the provider refused the versions")
+                .with_no_client_auth()
+                .with_single_cert(vec![cert], key)
+                .expect("the certificate and the key did not pair");
         let server = Arc::new(server);
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
         let addr = listener
