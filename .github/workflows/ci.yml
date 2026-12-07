@@ -908,22 +908,22 @@ jobs:
             wasi-sdk: x86_64-linux
             wasi-sdk-sha256: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
             wit-bindgen: x86_64-linux.tar.gz
-            wit-bindgen-sha256: bf4efe883ab70d34a4740253911dda20caf895d58a003af58369506b04684cbe
+            wit-bindgen-sha256: ae58fb92f6ceecff1d602105f18ef6e7c4f2f9f4e27125467057e8b9fe6c22d4
           - name: windows-x86_64
             os: windows-latest
             wasi-sdk: x86_64-windows
             wasi-sdk-sha256: cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f
             wit-bindgen: x86_64-windows.zip
-            wit-bindgen-sha256: 213393e4a8b4875a3f19856e943e43067d0315141fca5743e4cfb7795bc9af14
+            wit-bindgen-sha256: baf6d7e74f28530801a742c0f09f024c4e36b578847ce430dc3637afc2def34c
           - name: macos-aarch64
             os: macos-latest
             wasi-sdk: arm64-macos
             wasi-sdk-sha256: 9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9
             wit-bindgen: aarch64-macos.tar.gz
-            wit-bindgen-sha256: cccbf4b17e00c11b020b389ddfcd4d3a214bc072295566263fc8b358b336815a
+            wit-bindgen-sha256: c078aa30c3b81652450ca96b44d8043bb3f20910224429506b3de4172b56a889
     env:
       WASI_SDK_VERSION: '34'
-      WIT_BINDGEN_VERSION: '0.63.0'
+      WIT_BINDGEN_VERSION: '0.64.0'
       NVS_BIN: ${{ github.workspace }}/target/debug/nvs${{ matrix.os == 'windows-latest' && '.exe' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
