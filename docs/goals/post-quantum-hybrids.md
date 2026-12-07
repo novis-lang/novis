@@ -310,16 +310,10 @@ Every stage is done, and the full gate was green on the goal's last commit, inte
 
 - The sweep's nightly reds are all run 47642876237's, which the Backlog holds. The production
   hybrid key, its `DEFAULT_KEY` pin and the log re-signing are the user's steps.
-- **The tree is dirty.** An outside worker's telemetry removal, 99 paths across `apps/telemetry/`,
-  `crates/nvs-cli/`, `data/rules/` and `docs/`. Per d34 no session commits, reverts or stashes
-  it, and none claims `DONE` while it is there. Its deletions are staged, so commit a slice with
-  `git commit -F <msg> -- <its paths>`. At 10:30 the worker was still writing:
-  `docs/reference/tools/10-cli.md`, `docs/examples/tools/cli/nvs-update-check/about.md` and
-  `website/src/content/docs/tools/cli/index.mdx` changed that minute, and at 10:35 the tree was
-  unchanged, still 99 paths, with no file written after 10:30. The sweep's `floor-debt` log was still the 10:05 run. `looper lint` is
-  red on the worker's uncommitted edit of
-  `docs/agent/playbook/writing-novis/a-core-cache-memory-value-two-novis-tests-both-write-is-shar.md`
-  (it names no path in backticks). That edit is the worker's to fix, and lint is rerun once it lands.
+- **The tree is clean.** The telemetry worker landed its edits as `6b023916de`. Its playbook
+  edit left `looper lint` red (no path in backticks), and this session added the `See` line to
+  `docs/agent/playbook/writing-novis/a-core-cache-memory-value-two-novis-tests-both-write-is-shar.md`.
+  Lint is green.
 - **`985d6c1495`: a full run's log says why a proof ran red or stayed owed** (`proofNotes`,
   `tools/nv/select/seed.ts`), four lines at most.
 - **The sweep's `floor-debt` red ran before `985d6c1495`, so it gives no reason.** It named
@@ -332,8 +326,8 @@ Every stage is done, and the full gate was green on the goal's last commit, inte
 
 Nothing for this goal's own work, and the chain has no goal after it. No test is expected red.
 
-1. Wait until `git status --short` is empty, which means the telemetry worker has landed its edits.
-   Then claim `DONE`. The sweep reruns `floor-debt` over that worker's commits.
+1. This session claimed `DONE` on a clean tree. The sweep reruns `floor-debt` over the worker's
+   commits.
 2. If `floor-debt` names the same two wall-time attacks again, they are load-sensitive. A wall-time
    stop's sweep line is written when the stop is claimed (`write_wall_sweep_line`,
    `crates/nvs-runtime/src/ctx/safepoint.rs:1722`). `used` is read later, in
