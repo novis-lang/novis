@@ -1,7 +1,7 @@
 # The second attack calls the extension `Shop\Chatter`, which writes to the log without end.
 [[extension]]
 path = "chatter.nvsx"
-sha256 = "3cd9fe86889db4d5e918a384edbaf71c795426d5ae5bdb7ee951f5f629c64341"
+sha256 = "35d1fd571fbf4419bc43b3d7c9e065b9f87cc62348bfc926e3c064a1546e2e71"
 
 # The second attack may use at most 32M of memory.
 [[app]]

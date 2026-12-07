@@ -1,4 +1,4 @@
 # Loads the test extension `Shop\Ledger`, whose method `crash` always crashes.
 [[extension]]
 path = "../../../conformance/ext/fixtures/ledger.nvsx"
-sha256 = "3112cf3359166c7a83a052ca0f21537ef8e1f87a6873d0b4c7d96b8b7fd4e1b6"
+sha256 = "4d964a2fa6a4f5e2c0cff8f6ea9fc2e2e28c31be4fef6b4f17992f36403e8997"

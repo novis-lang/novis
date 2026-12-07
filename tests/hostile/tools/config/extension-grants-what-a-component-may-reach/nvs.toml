@@ -3,13 +3,13 @@
 # It asks to read files and to connect to `tiles.example.com` and `routes.example.com`.
 [[extension]]
 path = "../../../../../docs/examples/tools/config/extension-grants-what-a-component-may-reach/atlas.nvsx"
-sha256 = "8bb2081b5d76340eb1cdc2cf22b0eaa2144bb7851b83abb5662c1b369ce9694b"
+sha256 = "a640d628b9a72524f36832e7b08558d885c7d03a6e300c43c21e1ed18168adb5"
 grants = { read = ["data/geo/"], write = ["data/geo/"], connect = ["tiles.example.com", "maps.example.com"] }
 
 # The fifth attack calls `Geo\Notes\Reader`, which comes with the extension `Geo\Notes`.
 [[extension]]
 path = "notes.nvsx"
-sha256 = "b953d9caf0a98fa69bb6e4476edfd24be4fa51a8f876e0e2a208b51e0ecc61a4"
+sha256 = "087ab41e454b66b652a903dcc10d6c27dbe92303674b3b815549696039edfbac"
 
 # The attacks may read and write the folder `data/`, and connect to any host.
 [capabilities.fs]

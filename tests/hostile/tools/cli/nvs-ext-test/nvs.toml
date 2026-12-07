@@ -1,4 +1,4 @@
 # `nvs ext test` loads the built `.nvsx` file with an entry like this one. It has no `grants`.
 [[extension]]
 path = "../../../../../docs/examples/tools/config/extension-grants-what-a-component-may-reach/atlas.nvsx"
-sha256 = "8bb2081b5d76340eb1cdc2cf22b0eaa2144bb7851b83abb5662c1b369ce9694b"
+sha256 = "a640d628b9a72524f36832e7b08558d885c7d03a6e300c43c21e1ed18168adb5"

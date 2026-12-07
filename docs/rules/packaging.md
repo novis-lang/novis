@@ -856,7 +856,7 @@ Every string is a fact the tree already states, read at build time and never wri
 | `ProductVersion` | `<version>+<commit>`, `-dirty` included | the same commit [`packaging/a-build-records-no-timestamp`](packaging.md#packaging-a-build-records-no-timestamp) records |
 | `CompanyName` | the authors | `[workspace.package]`'s `authors` |
 | `LegalCopyright` | `LICENSE`'s copyright line, and the license's name | `LICENSE`, `license` |
-| `Comments` | the project's description and its homepage | `[workspace.package]` |
+| `Comments` | the project's description and its homepage | `[workspace.metadata.novis]`'s `description`, `[workspace.package]`'s `homepage` |
 | `InternalName`, `OriginalFilename` | `nvs`, `nvs.exe` | the `[[bin]]` name |
 
 `VS_FF_PRERELEASE` is set when the version has a pre-release tag. The date fields are zero, which is
@@ -3958,7 +3958,7 @@ size does not count. A call that needs an instance when every place is held thro
 A reload cannot resize a pool that exists: after a reload that raises `max_in_flight` or adds a
 class, a call that needs an instance past the boot's size throws `ExtensionError` until the next boot.
 
-**The cap is what the table pool commits.** wasmtime 50 maps its table pool readable and writable at
+**The cap is what the table pool commits.** wasmtime 51 maps its table pool readable and writable at
 the engine's start, and on Windows that commits every byte against the page file. A place has two
 tables of 160 KiB, so 4,096 places commit 1.25 GiB. The default `max_in_flight` of 10,000 times the
 built-in classes is 40,000 places, which would commit 12.2 GiB, and the engine did not start on
