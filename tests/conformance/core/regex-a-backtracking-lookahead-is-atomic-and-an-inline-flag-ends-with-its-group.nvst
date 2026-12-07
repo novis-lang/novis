@@ -1,0 +1,29 @@
+--TEST--
+On the backtracking tier a lookahead is atomic, an inline flag ends with its group, and \xHH above 0x7F is that code point
+--FILE--
+<?nvs
+// covers: Core\Regex::compile, Core\Regex::matches, Core\Regex::replace
+// covers: Core\Regex::match, Core\Regex::split
+echo (Core\Regex::matches("xx", "(?=x|(x))\\1x") as string), "|\n";
+echo (Core\Regex::matches("xxx", "(?=x|(x))\\1x") as string), "|\n";
+Core\Regex\Pattern $atomic = Core\Regex::compile("(?=x|(x))\\1x");
+echo (Core\Regex::matches("xx", $atomic) as string), "|\n";
+echo (Core\Regex::matches("aBc", "^(?=a)(a(?i)b)c$") as string), "|\n";
+echo (Core\Regex::matches("aBC", "^(?=a)(a(?i)b)c$") as string), "|\n";
+echo Core\Regex::replace("aBC aBc", "(?=a)(a(?i)b)c", "-"), "\n";
+echo Core\Regex::match("café", "(?=c)caf\\xE9")?->text() ?? "none", "\n";
+echo Core\Regex::match("cafe", "(?=c)caf\\xE9")?->text() ?? "none", "\n";
+foreach (Core\Regex::split("1é2é3", "(?<=\\d)\\xE9") as string $piece) {
+    echo $piece, "|";
+}
+echo "\n";
+--EXPECT--
+|
+|
+|
+1|
+|
+aBC -
+café
+none
+1|2|3|

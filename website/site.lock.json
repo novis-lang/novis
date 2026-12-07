@@ -63,7 +63,7 @@
     "directive:errors.deprecated": "6eaf2fb655808f20"
   },
   "docs/examples/config/ext/about.md": {
-    "directive:ext": "7a9205a4046d123a"
+    "directive:ext": "03521f6d96d2901d"
   },
   "docs/examples/config/extension/about.md": {
     "directive:extension": "c7b0fb316e8c1bec"
@@ -2634,28 +2634,28 @@
     "Core\\Reflect\\PropertyInfo::type": "0c065f30d425892e"
   },
   "docs/examples/core/Regex/compile/about.md": {
-    "Core\\Regex::compile": "ba9a06640b1ed0fb"
+    "Core\\Regex::compile": "51961d9961acff42"
   },
   "docs/examples/core/Regex/match/about.md": {
-    "Core\\Regex::match": "74cfb4a1afd9feb8"
+    "Core\\Regex::match": "8d49ac01f1f86dd0"
   },
   "docs/examples/core/Regex/matchAll/about.md": {
     "Core\\Regex::matchAll": "b1e128dac6203fbc"
   },
   "docs/examples/core/Regex/matches/about.md": {
-    "Core\\Regex::matches": "d99c18aeed46831e"
+    "Core\\Regex::matches": "9ea0b1859844fc70"
   },
   "docs/examples/core/Regex/quote/about.md": {
     "Core\\Regex::quote": "394d695cab62698b"
   },
   "docs/examples/core/Regex/replace/about.md": {
-    "Core\\Regex::replace": "d9653acdfcbbe517"
+    "Core\\Regex::replace": "98351daaa3c51498"
   },
   "docs/examples/core/Regex/replaceWith/about.md": {
     "Core\\Regex::replaceWith": "bb0221ebd7c7e44b"
   },
   "docs/examples/core/Regex/split/about.md": {
-    "Core\\Regex::split": "306c97f21da83630"
+    "Core\\Regex::split": "baa17b7bf04b7bef"
   },
   "docs/examples/core/Regex-Match/group/about.md": {
     "Core\\Regex\\Match::group": "7f6f058b579a9557"
@@ -3408,13 +3408,13 @@
     "Core\\Time\\Date::dayOfYear": "1f17c1ecdf0b6776"
   },
   "docs/examples/core/Time-Date/daysInMonth/about.md": {
-    "Core\\Time\\Date::daysInMonth": "86e8fc88dc5191fb"
+    "Core\\Time\\Date::daysInMonth": "b58f2874ed98e8c9"
   },
   "docs/examples/core/Time-Date/difference/about.md": {
-    "Core\\Time\\Date::difference": "25cbfdadef3e0586"
+    "Core\\Time\\Date::difference": "12b3cc446e325120"
   },
   "docs/examples/core/Time-Date/endOf/about.md": {
-    "Core\\Time\\Date::endOf": "b5a9e33474adc030"
+    "Core\\Time\\Date::endOf": "0b62646c73366b7a"
   },
   "docs/examples/core/Time-Date/format/about.md": {
     "Core\\Time\\Date::format": "e42059e19f1bf0ea"
@@ -3426,10 +3426,10 @@
     "Core\\Time\\Date::isLeapYear": "364898ef2c74cc7d"
   },
   "docs/examples/core/Time-Date/isoWeek/about.md": {
-    "Core\\Time\\Date::isoWeek": "a0932719db8ec643"
+    "Core\\Time\\Date::isoWeek": "ddc7406ef6b55435"
   },
   "docs/examples/core/Time-Date/isoWeekYear/about.md": {
-    "Core\\Time\\Date::isoWeekYear": "0ac14c417d78073b"
+    "Core\\Time\\Date::isoWeekYear": "c2866c232697abba"
   },
   "docs/examples/core/Time-Date/minus/about.md": {
     "Core\\Time\\Date::minus": "b24568b2433201a8"
@@ -3438,7 +3438,7 @@
     "Core\\Time\\Date::month": "38ba16d6365ff146"
   },
   "docs/examples/core/Time-Date/next/about.md": {
-    "Core\\Time\\Date::next": "db4584b35f75d1e8"
+    "Core\\Time\\Date::next": "1b660655bd886ee2"
   },
   "docs/examples/core/Time-Date/parse/about.md": {
     "Core\\Time\\Date::parse": "4de235d9598026ef"
@@ -3447,16 +3447,16 @@
     "Core\\Time\\Date::plus": "8cf02d9e2570de95"
   },
   "docs/examples/core/Time-Date/previous/about.md": {
-    "Core\\Time\\Date::previous": "1a817db00896dfed"
+    "Core\\Time\\Date::previous": "77afc0e62ab1ab43"
   },
   "docs/examples/core/Time-Date/quarter/about.md": {
-    "Core\\Time\\Date::quarter": "2e1ed4b42f41e4c1"
+    "Core\\Time\\Date::quarter": "a196e8f6c68cd192"
   },
   "docs/examples/core/Time-Date/range/about.md": {
     "Core\\Time\\Date::range": "b0a834bcd0abefef"
   },
   "docs/examples/core/Time-Date/startOf/about.md": {
-    "Core\\Time\\Date::startOf": "b76e039dce6816fa"
+    "Core\\Time\\Date::startOf": "6dc0324d47b6b9b5"
   },
   "docs/examples/core/Time-Date/toIso/about.md": {
     "Core\\Time\\Date::toIso": "e2cdd8b826ea50aa"
@@ -3477,22 +3477,22 @@
     "Core\\Time\\DateTime::compareTo": "7bea9c79123bc357"
   },
   "docs/examples/core/Time-DateTime/date/about.md": {
-    "Core\\Time\\DateTime::date": "f10f2e08740c6122"
+    "Core\\Time\\DateTime::date": "2ffd99fa0ae4c97c"
   },
   "docs/examples/core/Time-DateTime/day/about.md": {
-    "Core\\Time\\DateTime::day": "fd5e836340137abd"
+    "Core\\Time\\DateTime::day": "7d4218d127b4dd66"
   },
   "docs/examples/core/Time-DateTime/dayOfYear/about.md": {
-    "Core\\Time\\DateTime::dayOfYear": "0928445d906e59cf"
+    "Core\\Time\\DateTime::dayOfYear": "e912aeb30123aca5"
   },
   "docs/examples/core/Time-DateTime/daysInMonth/about.md": {
-    "Core\\Time\\DateTime::daysInMonth": "786c8204c6a6651a"
+    "Core\\Time\\DateTime::daysInMonth": "6c72aa9925a895a4"
   },
   "docs/examples/core/Time-DateTime/difference/about.md": {
-    "Core\\Time\\DateTime::difference": "b373d17e5a4749fd"
+    "Core\\Time\\DateTime::difference": "bcaebd5fd684e15a"
   },
   "docs/examples/core/Time-DateTime/endOf/about.md": {
-    "Core\\Time\\DateTime::endOf": "448d7eef8dd7735d"
+    "Core\\Time\\DateTime::endOf": "1c4789f7de013bd3"
   },
   "docs/examples/core/Time-DateTime/format/about.md": {
     "Core\\Time\\DateTime::format": "3bef74e018a5e5d1"
@@ -3501,70 +3501,70 @@
     "Core\\Time\\DateTime::fromIso": "4f99a61be2221fcc"
   },
   "docs/examples/core/Time-DateTime/hour/about.md": {
-    "Core\\Time\\DateTime::hour": "04471d0d4e6be19a"
+    "Core\\Time\\DateTime::hour": "a4c5f6a65f83ac7f"
   },
   "docs/examples/core/Time-DateTime/isLeapYear/about.md": {
-    "Core\\Time\\DateTime::isLeapYear": "296d4aa50cc80f6c"
+    "Core\\Time\\DateTime::isLeapYear": "2fa8b8a811090e3a"
   },
   "docs/examples/core/Time-DateTime/isoWeek/about.md": {
-    "Core\\Time\\DateTime::isoWeek": "84af93043d4463a3"
+    "Core\\Time\\DateTime::isoWeek": "a4f94d8ef82815db"
   },
   "docs/examples/core/Time-DateTime/isoWeekYear/about.md": {
-    "Core\\Time\\DateTime::isoWeekYear": "1877f24f21583a29"
+    "Core\\Time\\DateTime::isoWeekYear": "8773fe02b99bc545"
   },
   "docs/examples/core/Time-DateTime/minus/about.md": {
-    "Core\\Time\\DateTime::minus": "e104a520dd33f94a"
+    "Core\\Time\\DateTime::minus": "0a363e403ca17e70"
   },
   "docs/examples/core/Time-DateTime/minute/about.md": {
-    "Core\\Time\\DateTime::minute": "7242c2ba69df147b"
+    "Core\\Time\\DateTime::minute": "a520958c0ae146e5"
   },
   "docs/examples/core/Time-DateTime/month/about.md": {
-    "Core\\Time\\DateTime::month": "62efdb587ad2fa1b"
+    "Core\\Time\\DateTime::month": "e738dff2cc7ffa3a"
   },
   "docs/examples/core/Time-DateTime/nanoseconds/about.md": {
-    "Core\\Time\\DateTime::nanoseconds": "06b03f438a5d428c"
+    "Core\\Time\\DateTime::nanoseconds": "01060f0517ca43c2"
   },
   "docs/examples/core/Time-DateTime/next/about.md": {
-    "Core\\Time\\DateTime::next": "dff920ee0fb006af"
+    "Core\\Time\\DateTime::next": "b52fddb167fd3fab"
   },
   "docs/examples/core/Time-DateTime/parse/about.md": {
     "Core\\Time\\DateTime::parse": "667a8dce6a9ef30d"
   },
   "docs/examples/core/Time-DateTime/plus/about.md": {
-    "Core\\Time\\DateTime::plus": "9bd01edf3c7cf683"
+    "Core\\Time\\DateTime::plus": "70a7a6e4d84721e2"
   },
   "docs/examples/core/Time-DateTime/previous/about.md": {
-    "Core\\Time\\DateTime::previous": "deeb584f1e589206"
+    "Core\\Time\\DateTime::previous": "6ce87ccd943cb4d1"
   },
   "docs/examples/core/Time-DateTime/quarter/about.md": {
-    "Core\\Time\\DateTime::quarter": "b19d35b16662e8c2"
+    "Core\\Time\\DateTime::quarter": "df92e65a08cde811"
   },
   "docs/examples/core/Time-DateTime/second/about.md": {
-    "Core\\Time\\DateTime::second": "1759eca643461146"
+    "Core\\Time\\DateTime::second": "a3b0a6c2cd4ebbf9"
   },
   "docs/examples/core/Time-DateTime/startOf/about.md": {
-    "Core\\Time\\DateTime::startOf": "d44e8a2fbd4e2725"
+    "Core\\Time\\DateTime::startOf": "769bee7dd4885b4b"
   },
   "docs/examples/core/Time-DateTime/timeOfDay/about.md": {
     "Core\\Time\\DateTime::timeOfDay": "4145c7a062d41910"
   },
   "docs/examples/core/Time-DateTime/toInstant/about.md": {
-    "Core\\Time\\DateTime::toInstant": "70313385366183eb"
+    "Core\\Time\\DateTime::toInstant": "0325994425c3fa44"
   },
   "docs/examples/core/Time-DateTime/toIso/about.md": {
-    "Core\\Time\\DateTime::toIso": "82b8b0778a53df2b"
+    "Core\\Time\\DateTime::toIso": "6d03b5d11342313d"
   },
   "docs/examples/core/Time-DateTime/weekday/about.md": {
-    "Core\\Time\\DateTime::weekday": "8ed03771f27f2d39"
+    "Core\\Time\\DateTime::weekday": "2b3cf67ddc2d2ad1"
   },
   "docs/examples/core/Time-DateTime/with/about.md": {
-    "Core\\Time\\DateTime::with": "a54e2838f48965a8"
+    "Core\\Time\\DateTime::with": "7139b6ae49e43190"
   },
   "docs/examples/core/Time-DateTime/withTime/about.md": {
     "Core\\Time\\DateTime::withTime": "97cb90d66925b969"
   },
   "docs/examples/core/Time-DateTime/year/about.md": {
-    "Core\\Time\\DateTime::year": "29e12aba085b99f3"
+    "Core\\Time\\DateTime::year": "561d6cd02d252504"
   },
   "docs/examples/core/Time-DateTime/zone/about.md": {
     "Core\\Time\\DateTime::zone": "c12606861f10b310"
@@ -4866,13 +4866,13 @@
     "tools:cli/nvs-debug-to-test": "4a070caa1a51b89d"
   },
   "docs/examples/tools/cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin/about.md": {
-    "tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin": "2acd6239ec909971"
+    "tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin": "441ce935f0f42591"
   },
   "docs/examples/tools/cli/nvs-ext-new-and-nvs-ext-build/about.md": {
-    "tools:cli/nvs-ext-new-and-nvs-ext-build": "4e55fa0530671d64"
+    "tools:cli/nvs-ext-new-and-nvs-ext-build": "04903e1cfd9c79f5"
   },
   "docs/examples/tools/cli/nvs-ext-test/about.md": {
-    "tools:cli/nvs-ext-test": "29c75bba3c25e930"
+    "tools:cli/nvs-ext-test": "5141cbca0dc982bf"
   },
   "docs/examples/tools/cli/nvs-fmt/about.md": {
     "tools:cli/nvs-fmt": "5f3aa3859ff40fce"
@@ -4917,7 +4917,7 @@
     "tools:config/capabilities": "1fcdbbe8b7e45644"
   },
   "docs/examples/tools/config/extension-grants-what-a-component-may-reach/about.md": {
-    "tools:config/extension-grants-what-a-component-may-reach": "483d144e111bb5f5"
+    "tools:config/extension-grants-what-a-component-may-reach": "3bd0cd36140a93f6"
   },
   "docs/examples/tools/config/include-a-tree-of-files/about.md": {
     "tools:config/include-a-tree-of-files": "ef87002150c0a9b6"
@@ -8042,28 +8042,28 @@
     "Core\\Reflect\\PropertyInfo::type": "b4e11deb62ecb926"
   },
   "help:Core\\Regex::compile": {
-    "Core\\Regex::compile": "7deb38b5103c67ad"
+    "Core\\Regex::compile": "a4cdd728bb23915d"
   },
   "help:Core\\Regex::match": {
-    "Core\\Regex::match": "d63693eb9fd223f3"
+    "Core\\Regex::match": "bd8e9e6df0dd09df"
   },
   "help:Core\\Regex::matchAll": {
     "Core\\Regex::matchAll": "8cdecae09b2949a1"
   },
   "help:Core\\Regex::matches": {
-    "Core\\Regex::matches": "1ffd52836c67c70f"
+    "Core\\Regex::matches": "96bb297ec5a82d0e"
   },
   "help:Core\\Regex::quote": {
     "Core\\Regex::quote": "e8c558f978b5fd4f"
   },
   "help:Core\\Regex::replace": {
-    "Core\\Regex::replace": "cfc1488db6f50059"
+    "Core\\Regex::replace": "b2836e36657408e1"
   },
   "help:Core\\Regex::replaceWith": {
     "Core\\Regex::replaceWith": "e23cf48c5719a048"
   },
   "help:Core\\Regex::split": {
-    "Core\\Regex::split": "45a5ecc657d9688f"
+    "Core\\Regex::split": "6982aa066e095ac9"
   },
   "help:Core\\Regex\\Match::group": {
     "Core\\Regex\\Match::group": "d7c19e60d47e8fbd"
@@ -8846,13 +8846,13 @@
     "Core\\Time\\Date::dayOfYear": "f11dfc4dc065f817"
   },
   "help:Core\\Time\\Date::daysInMonth": {
-    "Core\\Time\\Date::daysInMonth": "981d6f0e3e1ea3b4"
+    "Core\\Time\\Date::daysInMonth": "aa243a8006994eb1"
   },
   "help:Core\\Time\\Date::difference": {
-    "Core\\Time\\Date::difference": "577311e415046dd0"
+    "Core\\Time\\Date::difference": "070def6234b6b327"
   },
   "help:Core\\Time\\Date::endOf": {
-    "Core\\Time\\Date::endOf": "5bed3e34d12cc139"
+    "Core\\Time\\Date::endOf": "eed3a499b3732d64"
   },
   "help:Core\\Time\\Date::format": {
     "Core\\Time\\Date::format": "52ef60ec06e2314c"
@@ -8864,10 +8864,10 @@
     "Core\\Time\\Date::isLeapYear": "4c16cdb0a3abb66c"
   },
   "help:Core\\Time\\Date::isoWeek": {
-    "Core\\Time\\Date::isoWeek": "6395ddb1288043e1"
+    "Core\\Time\\Date::isoWeek": "7b40b6bb1938683e"
   },
   "help:Core\\Time\\Date::isoWeekYear": {
-    "Core\\Time\\Date::isoWeekYear": "5493f8c21e7ab14e"
+    "Core\\Time\\Date::isoWeekYear": "62829ce964c2aead"
   },
   "help:Core\\Time\\Date::minus": {
     "Core\\Time\\Date::minus": "d749cfb363ffbb64"
@@ -8876,7 +8876,7 @@
     "Core\\Time\\Date::month": "8fb4b9f82f8d035a"
   },
   "help:Core\\Time\\Date::next": {
-    "Core\\Time\\Date::next": "813562d442070127"
+    "Core\\Time\\Date::next": "90332a5afc569312"
   },
   "help:Core\\Time\\Date::parse": {
     "Core\\Time\\Date::parse": "7a58a8ca903d20ab"
@@ -8885,16 +8885,16 @@
     "Core\\Time\\Date::plus": "192a6a5f7843a7d8"
   },
   "help:Core\\Time\\Date::previous": {
-    "Core\\Time\\Date::previous": "7e114f4ae2ecf2b2"
+    "Core\\Time\\Date::previous": "a02b5c65392500e2"
   },
   "help:Core\\Time\\Date::quarter": {
-    "Core\\Time\\Date::quarter": "589c76b064cc6791"
+    "Core\\Time\\Date::quarter": "d4de96d79c373e54"
   },
   "help:Core\\Time\\Date::range": {
     "Core\\Time\\Date::range": "8cc71316f6cd2551"
   },
   "help:Core\\Time\\Date::startOf": {
-    "Core\\Time\\Date::startOf": "7ce606ce0c328dc9"
+    "Core\\Time\\Date::startOf": "78dcc727de070a58"
   },
   "help:Core\\Time\\Date::toIso": {
     "Core\\Time\\Date::toIso": "29fa78566df22b56"
@@ -8915,22 +8915,22 @@
     "Core\\Time\\DateTime::compareTo": "2f6d9629c27f2cfa"
   },
   "help:Core\\Time\\DateTime::date": {
-    "Core\\Time\\DateTime::date": "2dd101cc320d35f4"
+    "Core\\Time\\DateTime::date": "74c684843fb02354"
   },
   "help:Core\\Time\\DateTime::day": {
-    "Core\\Time\\DateTime::day": "934dbea70caccc99"
+    "Core\\Time\\DateTime::day": "eb83ae6995dd829b"
   },
   "help:Core\\Time\\DateTime::dayOfYear": {
-    "Core\\Time\\DateTime::dayOfYear": "907527b8d3922de0"
+    "Core\\Time\\DateTime::dayOfYear": "cbab6fcec855ac64"
   },
   "help:Core\\Time\\DateTime::daysInMonth": {
-    "Core\\Time\\DateTime::daysInMonth": "cb3b786bf82417fe"
+    "Core\\Time\\DateTime::daysInMonth": "423c7b5ccc694cb2"
   },
   "help:Core\\Time\\DateTime::difference": {
-    "Core\\Time\\DateTime::difference": "52dbe4575294a4f2"
+    "Core\\Time\\DateTime::difference": "ab33a9646913abe8"
   },
   "help:Core\\Time\\DateTime::endOf": {
-    "Core\\Time\\DateTime::endOf": "a7e4783333bfeede"
+    "Core\\Time\\DateTime::endOf": "c17622e104a32cdd"
   },
   "help:Core\\Time\\DateTime::format": {
     "Core\\Time\\DateTime::format": "f183f9b054624e5b"
@@ -8939,70 +8939,70 @@
     "Core\\Time\\DateTime::fromIso": "e589e9845c8e96a0"
   },
   "help:Core\\Time\\DateTime::hour": {
-    "Core\\Time\\DateTime::hour": "345c40be3cf0aeec"
+    "Core\\Time\\DateTime::hour": "b4c0a807b9219649"
   },
   "help:Core\\Time\\DateTime::isLeapYear": {
-    "Core\\Time\\DateTime::isLeapYear": "5834c7a250c713ab"
+    "Core\\Time\\DateTime::isLeapYear": "c7240eb04a697e8c"
   },
   "help:Core\\Time\\DateTime::isoWeek": {
-    "Core\\Time\\DateTime::isoWeek": "de294bd7aa4fa1fb"
+    "Core\\Time\\DateTime::isoWeek": "d7ebc212186159cb"
   },
   "help:Core\\Time\\DateTime::isoWeekYear": {
-    "Core\\Time\\DateTime::isoWeekYear": "60dd50b27da1cc44"
+    "Core\\Time\\DateTime::isoWeekYear": "0331e016b311b1be"
   },
   "help:Core\\Time\\DateTime::minus": {
-    "Core\\Time\\DateTime::minus": "46a13a8cdfee3287"
+    "Core\\Time\\DateTime::minus": "31e524cae87e1031"
   },
   "help:Core\\Time\\DateTime::minute": {
-    "Core\\Time\\DateTime::minute": "91e146ef6bae14e0"
+    "Core\\Time\\DateTime::minute": "2fa209ea4fd01149"
   },
   "help:Core\\Time\\DateTime::month": {
-    "Core\\Time\\DateTime::month": "bc64c7883e2bac6a"
+    "Core\\Time\\DateTime::month": "b96e7e1b69a3816a"
   },
   "help:Core\\Time\\DateTime::nanoseconds": {
-    "Core\\Time\\DateTime::nanoseconds": "9778d7e70253af84"
+    "Core\\Time\\DateTime::nanoseconds": "d5028e4bcce434ef"
   },
   "help:Core\\Time\\DateTime::next": {
-    "Core\\Time\\DateTime::next": "040904a5b73d31a2"
+    "Core\\Time\\DateTime::next": "d454fa4be72c830b"
   },
   "help:Core\\Time\\DateTime::parse": {
     "Core\\Time\\DateTime::parse": "21743f3a46465ed4"
   },
   "help:Core\\Time\\DateTime::plus": {
-    "Core\\Time\\DateTime::plus": "ebec6066c607c896"
+    "Core\\Time\\DateTime::plus": "688e010879b604d0"
   },
   "help:Core\\Time\\DateTime::previous": {
-    "Core\\Time\\DateTime::previous": "c466604238fbc34d"
+    "Core\\Time\\DateTime::previous": "da5c4d48cd80cb13"
   },
   "help:Core\\Time\\DateTime::quarter": {
-    "Core\\Time\\DateTime::quarter": "980fb05ed0c9d4c3"
+    "Core\\Time\\DateTime::quarter": "bd90e1e51decf6ad"
   },
   "help:Core\\Time\\DateTime::second": {
-    "Core\\Time\\DateTime::second": "5487dd94e9f5e50e"
+    "Core\\Time\\DateTime::second": "6eafb56463cce900"
   },
   "help:Core\\Time\\DateTime::startOf": {
-    "Core\\Time\\DateTime::startOf": "b2b479efbbe90cbe"
+    "Core\\Time\\DateTime::startOf": "1e4ff13f9324bf31"
   },
   "help:Core\\Time\\DateTime::timeOfDay": {
     "Core\\Time\\DateTime::timeOfDay": "1e551d71d56d0699"
   },
   "help:Core\\Time\\DateTime::toInstant": {
-    "Core\\Time\\DateTime::toInstant": "4f08285548ac1593"
+    "Core\\Time\\DateTime::toInstant": "20966afd96f267f5"
   },
   "help:Core\\Time\\DateTime::toIso": {
-    "Core\\Time\\DateTime::toIso": "2f118c7b943744be"
+    "Core\\Time\\DateTime::toIso": "23d90223ac40ef67"
   },
   "help:Core\\Time\\DateTime::weekday": {
-    "Core\\Time\\DateTime::weekday": "3c32265292ef32ef"
+    "Core\\Time\\DateTime::weekday": "589ad122b98d02ad"
   },
   "help:Core\\Time\\DateTime::with": {
-    "Core\\Time\\DateTime::with": "a4b06b2dabad97b9"
+    "Core\\Time\\DateTime::with": "b6344daa3b31c701"
   },
   "help:Core\\Time\\DateTime::withTime": {
     "Core\\Time\\DateTime::withTime": "0079f76e0e55ed43"
   },
   "help:Core\\Time\\DateTime::year": {
-    "Core\\Time\\DateTime::year": "92ac95f555c7e52d"
+    "Core\\Time\\DateTime::year": "5586b7a83b3c252a"
   },
   "help:Core\\Time\\DateTime::zone": {
     "Core\\Time\\DateTime::zone": "cbeabc2b6c587314"
@@ -9443,7 +9443,7 @@
     "directive:errors.deprecated": "413185d1f5bd6405"
   },
   "help:directive:ext": {
-    "directive:ext": "76d9429e7ede6db8"
+    "directive:ext": "1909580d9f99af31"
   },
   "help:directive:extension": {
     "directive:extension": "83286e1b80fb7245"
@@ -10250,13 +10250,13 @@
     "tools:cli/nvs-debug-to-test": "eda1aa9e435b35fa"
   },
   "help:tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin": {
-    "tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin": "35dcc089d0ac0879"
+    "tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin": "3bedeed85f391af6"
   },
   "help:tools:cli/nvs-ext-new-and-nvs-ext-build": {
-    "tools:cli/nvs-ext-new-and-nvs-ext-build": "838a67b271985489"
+    "tools:cli/nvs-ext-new-and-nvs-ext-build": "1885a27340eb97cd"
   },
   "help:tools:cli/nvs-ext-test": {
-    "tools:cli/nvs-ext-test": "c9a5ff6de441329f"
+    "tools:cli/nvs-ext-test": "ecc779d3ff8bffce"
   },
   "help:tools:cli/nvs-fmt": {
     "tools:cli/nvs-fmt": "01790a657f10d81d"
@@ -10301,7 +10301,7 @@
     "tools:config/capabilities": "be52c2eae5b3316c"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
-    "tools:config/extension-grants-what-a-component-may-reach": "a9a5db03c66925e3"
+    "tools:config/extension-grants-what-a-component-may-reach": "e4f81677966a9651"
   },
   "help:tools:config/include-a-tree-of-files": {
     "tools:config/include-a-tree-of-files": "2a6d9358b888440f"

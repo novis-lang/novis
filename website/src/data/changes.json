@@ -468,6 +468,33 @@
       ],
       "text": "`Core\\Html::attributes` writes the attributes of an HTML tag. It no longer writes a space before the first attribute, so you write the space after the tag name, as in `<a <?= Core\\Html::attributes($attrs) ?>>`. With this space, a code editor colors the tag name and the attributes correctly.",
       "instead": "Put one space after the tag name: write `<a {$attrs}>`, not `<a{$attrs}>`."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Regex::compile",
+        "Core\\Regex::matches"
+      ],
+      "text": "A lookahead `(?=...)` checks the text that comes next without moving past it. In a `Core\\Regex` pattern, a lookahead now keeps the first way it matches and never tries another. `Core\\Regex::matches` now returns `false` for the pattern `(?=x|(x))\\1x` and the text `xx`."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Regex::compile",
+        "Core\\Regex::replace"
+      ],
+      "text": "The inline flag `(?i)` makes the rest of a `Core\\Regex` pattern ignore upper and lower case. When `(?i)` is inside a group `(...)`, the flag now stops at the end of that group. In the pattern `(?=a)(a(?i)b)c`, the `c` after the group now matches only a lowercase `c`."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Regex::match",
+        "Core\\Regex::split"
+      ],
+      "text": "In a pattern, `\\xE9` is the character with the hexadecimal number E9, which is `é`. In a `Core\\Regex` pattern with a lookahead, a lookbehind or a backreference, `\\xE9` now matches `é`. Every escape from `\\x80` to `\\xFF` now matches its character in these patterns too."
     }
   ],
   "unseen": {
@@ -1106,6 +1133,142 @@
     "Core\\Test\\SentMail::to": {
       "hash": "7baab721d50d35c8",
       "why": "the answerMail help card in the same file was reworded; the SentMail readers do not change"
+    },
+    "Core\\Time\\Date::daysInMonth": {
+      "hash": "2d32241410740137",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::difference": {
+      "hash": "eeb7fb7bef1f02c4",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::endOf": {
+      "hash": "5a4af7013fc3a9d0",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::isoWeek": {
+      "hash": "96bbc2a267be86da",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::isoWeekYear": {
+      "hash": "96bbc2a267be86da",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::next": {
+      "hash": "ab1f6b6dc1c94e5d",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::previous": {
+      "hash": "ab1f6b6dc1c94e5d",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::quarter": {
+      "hash": "8e8def8d284bcac5",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\Date::startOf": {
+      "hash": "5a4af7013fc3a9d0",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::date": {
+      "hash": "e960288caa721cf5",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::day": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::dayOfYear": {
+      "hash": "880a0c78ff92bff3",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::daysInMonth": {
+      "hash": "b5d8921056487e60",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::difference": {
+      "hash": "ad8ffe0f0600a24d",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::endOf": {
+      "hash": "746b68897b8ed359",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::hour": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::isLeapYear": {
+      "hash": "054a4e63f309487f",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::isoWeek": {
+      "hash": "7afa7a2244d8a7ec",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::isoWeekYear": {
+      "hash": "7afa7a2244d8a7ec",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::minus": {
+      "hash": "3c3a8a0a37c45c18",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::minute": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::month": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::nanoseconds": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::next": {
+      "hash": "5bfb92ec844876d5",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::plus": {
+      "hash": "bf562271e435e927",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::previous": {
+      "hash": "5bfb92ec844876d5",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::quarter": {
+      "hash": "5d93d5f710386917",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::second": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::startOf": {
+      "hash": "746b68897b8ed359",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::toInstant": {
+      "hash": "12b9f0ac4b813d3b",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::toIso": {
+      "hash": "d05cc5778a65012a",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::weekday": {
+      "hash": "8d160b0b5d20a979",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::with": {
+      "hash": "ecf34dab063cd856",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
+    },
+    "Core\\Time\\DateTime::year": {
+      "hash": "92277f87591577ed",
+      "why": "The Rust tests use the new type names of the time library. What they check is the same."
     },
     "Core\\WebPush::applicationServerKey": {
       "hash": "0fa129bf5fdc3f30",
