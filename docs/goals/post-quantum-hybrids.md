@@ -310,10 +310,13 @@ Every stage is done, and the full gate was green on the goal's last commit, inte
 
 - The sweep's nightly reds are all run 47642876237's, which the Backlog holds. The production
   hybrid key, its `DEFAULT_KEY` pin and the log re-signing are the user's steps.
-- **The tree is clean.** The telemetry worker landed its edits as `6b023916de`. Its playbook
-  edit left `looper lint` red (no path in backticks), and this session added the `See` line to
-  `docs/agent/playbook/writing-novis/a-core-cache-memory-value-two-novis-tests-both-write-is-shar.md`.
-  Lint is green.
+- **The refused DONE's `proofs` and `close` reds are fixed (`7fc98beea4`).** The worker's
+  `7889e2ea42` changed the Config restore and Storage get memory-limit attacks with no review.
+  Their new comment is two plain lines now, reviewed and stamped. The LSP greying fix
+  `494b06ff9e` moved `tools:editor/nvs-lsp`'s hash. Its page, `about.md` and help still
+  describe the behaviour correctly, and they are restamped. `bun nv close` is green.
+- **`ci --check`'s `advisories` red was RUSTSEC-2026-0649 in `serde_json` 1.0.154.** Every
+  lockfile now takes 1.0.157: the root, the four extensions, `fuzz` and the highlight extension.
 - **`985d6c1495`: a full run's log says why a proof ran red or stayed owed** (`proofNotes`,
   `tools/nv/select/seed.ts`), four lines at most.
 - **The sweep's `floor-debt` red ran before `985d6c1495`, so it gives no reason.** It named
@@ -326,8 +329,8 @@ Every stage is done, and the full gate was green on the goal's last commit, inte
 
 Nothing for this goal's own work, and the chain has no goal after it. No test is expected red.
 
-1. This session claimed `DONE` on a clean tree. The sweep reruns `floor-debt` over the worker's
-   commits.
+1. This session claimed `DONE` again with `close` and `ci --check` green. The sweep reruns
+   `floor-debt` over the worker's commits.
 2. If `floor-debt` names the same two wall-time attacks again, they are load-sensitive. A wall-time
    stop's sweep line is written when the stop is claimed (`write_wall_sweep_line`,
    `crates/nvs-runtime/src/ctx/safepoint.rs:1722`). `used` is read later, in
