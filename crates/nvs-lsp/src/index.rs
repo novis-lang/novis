@@ -885,6 +885,10 @@ pub struct SymbolIndex {
     /// and the rows the file had before. Once the owner's turn is over, the
     /// readers its moved rows reach wait ([`reach_moved`](Self::reach_moved)).
     rows_before: BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
+    /// Whether a [`revalidate`](Self::revalidate) took back every mark and
+    /// queued no entry since [`take_unmarked`](Self::take_unmarked) last read
+    /// it. One byte.
+    unmarked: bool,
     /// The work of every analysis [`absorb`](Self::absorb) ran since the last
     /// [`take_work`](Self::take_work): those of [`refresh`](Self::refresh)
     /// and of [`settle_one`](Self::settle_one) alike, because queued work is
@@ -1540,7 +1544,9 @@ impl SymbolIndex {
     /// queues nothing ([`unchanged_on_disk`](Self::unchanged_on_disk)), and
     /// costs one read and one hash. Any other mark costs one `metadata` call.
     pub fn revalidate(&mut self, documents: &Documents) -> bool {
-        for (key, before) in std::mem::take(&mut self.marked) {
+        let marked = std::mem::take(&mut self.marked);
+        let took_marks = !marked.is_empty();
+        for (key, before) in marked {
             if open_document(documents, &key).is_some() {
                 continue;
             }
@@ -1561,6 +1567,9 @@ impl SymbolIndex {
                     }
                 }
             }
+        }
+        if took_marks && self.pending.is_empty() {
+            self.unmarked = true;
         }
         !self.pending.is_empty()
     }
@@ -2698,24 +2707,43 @@ impl SymbolIndex {
     }
 
     /// What [`dimmed`](Self::dimmed) reads besides the index, or `None` while
-    /// an entry waits and before [`read_project`](Self::read_project) ran.
+    /// the index is not settled ([`is_settled`](Self::is_settled)) and before
+    /// [`read_project`](Self::read_project) ran.
     #[must_use]
     pub fn project(&self) -> Option<&Unused> {
-        self.project.as_ref().filter(|_| self.pending.is_empty())
+        self.project.as_ref().filter(|_| self.is_settled())
+    }
+
+    /// Whether every change the index was told of is indexed: no entry waits,
+    /// and no file a [`refresh`](Self::refresh) marked waits for the
+    /// [`revalidate`](Self::revalidate) that queues its owner. A marked file
+    /// may have a use its record in the index does not have yet.
+    fn is_settled(&self) -> bool {
+        self.pending.is_empty() && self.marked.is_empty()
     }
 
     /// The declarations in `path` an editor greys: [`unused`](Self::unused)
-    /// over the project [`read_project`](Self::read_project) read, while no
-    /// entry waits, and the unused private declarations in `path` otherwise.
+    /// over the project [`read_project`](Self::read_project) read, while the
+    /// index is settled, and the unused private declarations in `path`
+    /// otherwise.
     ///
     /// A public declaration is greyed only over a settled index, since a
-    /// waiting entry may hold its one use, and a doubtful case is a use.
+    /// waiting entry or a marked file may hold its one use, and a doubtful case
+    /// is a use.
     #[must_use]
     pub fn dimmed(&self, path: &Path) -> Vec<&Declaration> {
         match &self.project {
-            Some(project) if self.pending.is_empty() => self.unused(path, project),
+            Some(project) if self.is_settled() => self.unused(path, project),
             _ => self.unused_private(path),
         }
+    }
+
+    /// Whether a [`revalidate`](Self::revalidate) took back every mark and
+    /// queued no entry since the last call. The index is settled again with
+    /// no turn run, so no settle republishes the greying a mark held back,
+    /// and the server does it when this is `true`.
+    pub fn take_unmarked(&mut self) -> bool {
+        std::mem::take(&mut self.unmarked)
     }
 
     /// The declarations in `path` that nothing the index can see uses, in

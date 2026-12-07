@@ -502,6 +502,20 @@ fn serve_generation(
                 // At rest: nothing waits, so this is the idle period's one
                 // write of the index file, when the index changed.
                 None => {
+                    // A revalidation found every marked file unchanged and
+                    // queued nothing, so no settle ran to send the greying
+                    // the marks held back (`SymbolIndex::take_unmarked`).
+                    // Only a document whose publish moved is sent.
+                    if index.take_unmarked() {
+                        republish_dimming(
+                            connection,
+                            &documents,
+                            &index,
+                            &completion_files,
+                            settings.scope,
+                            encoding,
+                        )?;
+                    }
                     if index.generation() != saved && save_index(&index, &settings) {
                         saved = index.generation();
                     }

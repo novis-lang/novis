@@ -724,6 +724,54 @@ fn a_surface_edit_on_disk_to_a_closed_file_checks_only_the_files_it_reaches() {
     );
 }
 
+/// The symbols [`SymbolIndex::dimmed`] greys in `path`.
+fn greyed(index: &SymbolIndex, path: &Path) -> Vec<String> {
+    index
+        .dimmed(path)
+        .into_iter()
+        .map(|declared| declared.symbol.clone())
+        .collect()
+}
+
+/// A change on disk to a closed file is only marked until the next idle turn
+/// queues its owner. Until that turn has indexed it, the index may miss a use
+/// the file now has, so no public declaration is greyed. Here `Shop`'s
+/// `Helper` starts to call `Part2::next`, which nothing called before.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn a_public_method_is_not_greyed_while_a_change_on_disk_waits() {
+    let dir = tree(2, 4);
+    let (mut documents, mut index) = index_of(&dir);
+    index.read_project(Some(dir.root()));
+    let library = dir.at(&part(2));
+    let next = "Framework\\Part2::next".to_owned();
+    assert!(
+        greyed(&index, &library).contains(&next),
+        "nothing calls `Part2::next` yet: {:?}",
+        greyed(&index, &library)
+    );
+
+    let helper = dir.at("Shop/src/Helper.nvs");
+    let text = fs::read_to_string(&helper).expect("a fixture file");
+    let calls_next = text.replacen("$part->value($n)", "$part->next($n)", 1);
+    assert_ne!(calls_next, text, "`Helper` still calls `value`");
+    fs::write(&helper, calls_next).expect("a writable scratch file");
+    documents.resurvey(&helper);
+    index.refresh(&documents, &helper);
+    assert_eq!(
+        greyed(&index, &library),
+        Vec::<String>::new(),
+        "a public method was greyed before the changed file was indexed again"
+    );
+
+    index.settle(&documents);
+    assert!(
+        !greyed(&index, &library).contains(&next),
+        "`Helper` calls `Part2::next` now: {:?}",
+        greyed(&index, &library)
+    );
+}
+
 /// An edit of a document's whole text.
 type Rewrite = fn(&str) -> String;
 
