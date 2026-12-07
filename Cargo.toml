@@ -97,7 +97,7 @@ rqrr = { version = "0.11", default-features = false }
 datamatrix = { version = "0.3.3", default-features = false }
 # Dev-only: opens the PDF component's encrypted output with its password, in `nvs-ext`'s
 # `pdf_standards` test, so the encryption is checked by a reader that is not its writer.
-hayro-syntax = { version = "0.8", default-features = false, features = ["std"] }
+hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
 # Dev-only: a second reader of the same encrypted output, in the same test. It opens the file with
 # the user password, and its file key decrypts `/Perms` through `aes` by hand.
 lopdf = { version = "0.48", default-features = false }
