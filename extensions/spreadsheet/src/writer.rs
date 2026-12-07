@@ -1479,20 +1479,20 @@ impl Writer {
         types.push_str(
             "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>",
         );
-        for at in 0..count {
+        for (at, sheet) in self.sheets.iter().enumerate() {
             let _ = write!(
                 types,
                 "<Override PartName=\"/xl/worksheets/sheet{}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>",
                 at + 1
             );
-            if self.sheets[at].notes {
+            if sheet.notes {
                 let _ = write!(
                     types,
                     "<Override PartName=\"/xl/comments{}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml\"/>",
                     at + 1
                 );
             }
-            if self.sheets[at].drawing {
+            if sheet.drawing {
                 let _ = write!(
                     types,
                     "<Override PartName=\"/xl/drawings/drawing{}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>",

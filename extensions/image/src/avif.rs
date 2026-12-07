@@ -973,10 +973,8 @@ impl Stream {
         if p.w <= 0 || p.h <= 0 || !matches!(p.bpc, 8 | 10 | 12) || picture.0.seq_hdr.is_none() {
             return Err(parse("the AV1 frame has no usable size or bit depth"));
         }
-        for plane in 0..picture.planes() {
-            if picture.0.data[plane].is_none() {
-                return Err(parse("the AV1 frame is missing a plane"));
-            }
+        if picture.0.data[..picture.planes()].iter().any(Option::is_none) {
+            return Err(parse("the AV1 frame is missing a plane"));
         }
         Ok(picture)
     }
