@@ -28,8 +28,9 @@
 //! and a compile never waits on the boost.
 //!
 //! **Cost:** the threads are started per compile and joined before it returns,
-//! so an idle server holds none. At most two jobs per thread are in flight, each
-//! one function's Cranelift context, and they are freed with the pool. There is
+//! each one until it has ended ([`run`]), so an idle server holds none. At most
+//! two jobs per thread are in flight, each one function's Cranelift context,
+//! and they are freed with the pool. There is
 //! no setting: [`std::thread::available_parallelism`] already respects a
 //! container's CPU quota. [`with_compile_threads`] fixes the count for a test.
 
@@ -187,10 +188,19 @@ impl<J, R> Lanes<J, R> {
 /// panic on the calling thread.
 ///
 /// **Each thread hands its heap back before it ends**, as every thread that
-/// ends does (`nvs_runtime::budget::run_then_release_pooled_blocks`). The scope
-/// returns once each thread's closure has returned, and the allocator's own
-/// end of the thread runs after that, so the caller's collect cannot count on
-/// it. Cost: one collect per thread per compile, off the request path.
+/// ends does (`nvs_runtime::budget::run_then_release_pooled_blocks`). Cost: one
+/// collect per thread per compile, off the request path.
+///
+/// **It returns once every thread has ended**, because it joins each one. A
+/// scope alone waits only until each thread's closure returns, and the thread
+/// frees its handle and its thread-local state after that. A thread lowered
+/// below the caller can wait a long time for a core on a busy host. On loaded
+/// macOS runners, a server's first rest after its boot compile read 160 bytes
+/// more than a later rest (`rule:programs/memory-comes-back-to-its-baseline`),
+/// and holding the ends of the boot compile's eight threads past that rest made
+/// the same step on Linux, 528 bytes. Joined, every byte the compile's threads
+/// hold is freed before the compile ends. Cost: one join per thread, which
+/// waits for the few frees a thread makes as it ends.
 ///
 /// When `drive` returns early, the jobs still in
 /// flight finish and their results are dropped. Once `stop` says stop,
@@ -212,12 +222,12 @@ where
     let job_rx = Mutex::new(job_rx);
     let (result_tx, result_rx) = mpsc::channel();
     std::thread::scope(|scope| {
+        let mut started = Vec::with_capacity(threads);
         for _ in 0..threads {
             let result_tx = result_tx.clone();
             let (job_rx, work) = (&job_rx, &work);
-            // The thread gives its heap back before its closure ends, which is
-            // when the scope may return.
-            scope.spawn(move || {
+            // The thread gives its heap back before its closure ends.
+            started.push(scope.spawn(move || {
                 nvs_runtime::budget::run_then_release_pooled_blocks(|| {
                     lower_current_thread_priority();
                     loop {
@@ -231,7 +241,7 @@ where
                         }
                     }
                 });
-            });
+            }));
         }
         drop(result_tx);
         let mut lanes = Lanes {
@@ -246,6 +256,13 @@ where
         let out = drive(&mut lanes);
         // Ends every thread once it finishes the job it is on.
         lanes.jobs = None;
+        // A join waits until the thread has ended, its own frees included, which the scope's
+        // wait for each closure does not.
+        for thread in started {
+            if let Err(panicked) = thread.join() {
+                panic::resume_unwind(panicked);
+            }
+        }
         out
     })
 }
