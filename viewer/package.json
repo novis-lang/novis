@@ -3,12 +3,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "solid-js": "^1.9.17"
+    "solid-js": "^1.9.20"
   },
   "devDependencies": {
-    "@babel/core": "^7",
-    "@babel/preset-typescript": "^7",
+    "@babel/core": "^7.29.17",
+    "@babel/preset-typescript": "^7.29.17",
     "@types/babel__core": "^7.20.5",
-    "babel-preset-solid": "^1.9.16"
+    "babel-preset-solid": "^1.9.19"
   }
 }
