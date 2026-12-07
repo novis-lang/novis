@@ -23,6 +23,7 @@ hypher = "0.1.8"
 krilla = { version = "0.8", default-features = false, features = ["pdf", "raster-images"] }
 krilla-svg = "0.8.1"
 kurbo = "0.13"
+# HOLD (revisit 2027-01-07): 0.14 is out, and from 0.13 each in-flow inline box must sit on a U+FFFC in the text, so the layout's zero-width side boxes, `inline-block`s and leaders need their own characters and every byte offset remapped.
 parley = { version = "0.12", default-features = false, features = ["std"] }
 precomputed-hash = "0.1"
 roxmltree = "0.21"
