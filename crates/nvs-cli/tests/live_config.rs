@@ -2707,6 +2707,21 @@ fn a_boot_with_an_extension_entry_that_does_not_load_refuses_to_start() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("the `nvs` binary this test was built beside starts");
+    // Both pipes are read while the server runs, so a server that writes more than a pipe
+    // holds is never stopped by its own write, and a server that does not exit is reported
+    // with what it printed.
+    let mut stderr = child.stderr.take().expect("standard error is piped");
+    let mut stdout = child.stdout.take().expect("standard output is piped");
+    let said = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    });
+    let out = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.read_to_string(&mut text);
+        text
+    });
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().expect("the child can be waited on") {
@@ -2716,22 +2731,17 @@ fn a_boot_with_an_extension_entry_that_does_not_load_refuses_to_start() {
             let _ = child.kill();
             let _ = child.wait();
             let _ = std::fs::remove_dir_all(&dir);
-            panic!("`nvs serve` with an extension that does not load kept running");
+            let said = said.join().unwrap_or_default();
+            let out = out.join().unwrap_or_default();
+            panic!(
+                "`nvs serve` with an extension that does not load kept running:\n\
+                 stderr: {said}\nstdout: {out}"
+            );
         }
         thread::sleep(POLL);
     };
-    let mut said = String::new();
-    let mut out = String::new();
-    let _ = child
-        .stderr
-        .take()
-        .expect("standard error is piped")
-        .read_to_string(&mut said);
-    let _ = child
-        .stdout
-        .take()
-        .expect("standard output is piped")
-        .read_to_string(&mut out);
+    let said = said.join().expect("the standard error reader ends");
+    let out = out.join().expect("the standard output reader ends");
     let _ = std::fs::remove_dir_all(&dir);
     assert!(!status.success(), "the boot succeeded: {said}");
     assert!(
