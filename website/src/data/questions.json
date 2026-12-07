@@ -1405,7 +1405,7 @@
   },
   "/reference/cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin/": {
     "feature": "tools:cli/nvs-ext-inspect-nvs-ext-verify-and-nvs-ext-pin",
-    "hash": "7ea2fdc06ba7b463",
+    "hash": "9b5040e6cf12a620",
     "questions": [
       "Is it safe to load an extension somebody else built?",
       "See which folders and hosts an extension wants to access",
@@ -1416,7 +1416,7 @@
   },
   "/reference/cli/nvs-ext-new-and-nvs-ext-build/": {
     "feature": "tools:cli/nvs-ext-new-and-nvs-ext-build",
-    "hash": "9218095f4c921bf3",
+    "hash": "9d955e3b53326e1f",
     "questions": [
       "How do I write an extension in C or another compiled language?",
       "Create a new WebAssembly extension project",
@@ -1427,7 +1427,7 @@
   },
   "/reference/cli/nvs-ext-test/": {
     "feature": "tools:cli/nvs-ext-test",
-    "hash": "96e526cbf9193054",
+    "hash": "a596534946a2822d",
     "questions": [
       "How do I run unit tests for my extension?",
       "Test an extension with folder and network permissions",
@@ -1720,7 +1720,7 @@
   },
   "/reference/config/ext/": {
     "feature": "directive:ext",
-    "hash": "339ad5e74105073d",
+    "hash": "e7ab0cb1d0e591eb",
     "questions": [
       "How do I configure options for a loaded extension?",
       "Pass settings to an extension from the configuration file",
@@ -1742,7 +1742,7 @@
   },
   "/reference/config/extension-grants-what-a-component-may-reach/": {
     "feature": "tools:config/extension-grants-what-a-component-may-reach",
-    "hash": "67cdaa782c04bf86",
+    "hash": "e549d6c59df0415e",
     "questions": [
       "How do I let an extension read files in a folder?",
       "Allow an extension to send HTTP requests to one host",
