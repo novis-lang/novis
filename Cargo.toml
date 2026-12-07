@@ -675,8 +675,8 @@ unicode-width = { version = "0.2", default-features = false }
 # `regex` picks from do not change.
 regex = "1"
 regex-automata = { version = "0.4", default-features = false, features = ["syntax", "nfa-thompson"] }
-# HOLD (revisit 2026-11-30): 0.20 is out, and `jsonschema` 0.60.2, the latest, needs ^0.19, so 0.20 would build a second copy.
-fancy-regex = "0.19"
+# HOLD (revisit 2027-01-07): 0.21 is out, and `jsonschema` 0.64.1, the latest, needs ^0.20.2, so 0.21 would build a second copy.
+fancy-regex = "0.20"
 
 # --- dates, times and the IANA zone database (`Core\Time`, named by the user) ---
 # `jiff`'s type set maps almost one-to-one onto that section's
@@ -1336,7 +1336,7 @@ criterion = "0.8"
 # the official OpenAPI 3.1 schema, vendored beside the test. No default
 # features, so it carries no network or file resolver and reads only the
 # schemas the test registers. A dev-dependency of one crate, so no binary links it.
-jsonschema = { version = "0.60", default-features = false }
+jsonschema = { version = "0.64", default-features = false }
 
 # ---------------------------------------------------------------------------
 # Lint policy, and the one home for it. Most crates take it wholesale with
@@ -1487,14 +1487,14 @@ html5ever = { path = "vendor/html5ever" }
 # `pulldown-cmark` row above resolves to this copy unchanged, and upgrading
 # means carrying the patches onto the new release.
 pulldown-cmark = { path = "vendor/pulldown-cmark" }
-# The published 0.19.2 with one patch, for
+# The published 0.20.2 with one patch, for
 # `rule:http-server/time-is-bounded-inside-a-helper`: the backtracking VM counts
 # its work, one unit per instruction and one per 64 bytes of a delegated
-# search's span, and calls a poll function set on the builder every 4,096
-# units. A poll that returns `true` ends the search with
-# `RuntimeError::Interrupted`. `crates/nvs-stdlib/src/regex.rs` sets it to read
-# the request's deadline, so a backtracking search stops at the CPU limit. No
-# release has it. The version stays 0.19.2, so the `fancy-regex` row above and
+# search's span or a hard lookbehind's reverse scan, and calls a poll function
+# set on the builder every 4,096 units. A poll that returns `true` ends the
+# search with `RuntimeError::Interrupted`. `crates/nvs-stdlib/src/regex.rs` sets
+# it to read the request's deadline, so a backtracking search stops at the CPU
+# limit. No release has it. The version stays 0.20.2, so the `fancy-regex` row above and
 # `jsonschema`'s own resolve to this copy unchanged, and upgrading means
 # carrying the patch onto the new release.
 fancy-regex = { path = "vendor/fancy-regex" }

@@ -10,10 +10,10 @@
 # See Cargo.toml.orig for the original contents.
 
 [package]
-edition = "2018"
+edition = "2021"
 rust-version = "1.66"
 name = "fancy-regex"
-version = "0.19.2"
+version = "0.20.2"
 authors = [
     "Raph Levien <raph@google.com>",
     "Robin Stocker <robin@nibor.org>",
@@ -82,4 +82,3 @@ default-features = false
 [dependencies.regex-syntax]
 version = "0.8"
 default-features = false
-

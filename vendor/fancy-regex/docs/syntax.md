@@ -2,6 +2,8 @@
 
 The regex syntax is based on the [regex] crate's and on Oniguruma, with some additional supported syntax.
 Where the two conflict, there is a flag to prefer Oniguruma parsing rules. (By default `regex` crate compatible parsing is used.)
+For current Oniguruma feature parity details and known gaps, see the
+"Oniguruma compatibility" section in the crate documentation.
 
 Escapes:
 
@@ -11,6 +13,8 @@ Escapes:
 : not hex digit (`[^0-9A-Fa-f]`) \
 `\e`
 : escape control character (`\x1B`) \
+`\cX` or `\C-X`
+: control character for *X*, e.g. `\ca` or `\C-a` is `\x01` and `\c?` is `\x7F`. Use `\c\\` for `\x1C`. Only in Oniguruma mode \
 `\K`
 : keep text matched so far out of the overall match ([docs](https://www.regular-expressions.info/keep.html))\
 `\G`

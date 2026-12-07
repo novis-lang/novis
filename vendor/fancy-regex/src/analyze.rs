@@ -31,7 +31,9 @@ use bit_set::BitSet;
 use crate::alloc::string::ToString;
 use crate::parse::ExprTree;
 use crate::vm::CaptureGroupRange;
-use crate::{Assertion, AstNode, CaptureGroupTarget, CompileError, Error, Expr, Result};
+use crate::{
+    Assertion, AstNode, CaptureGroupTarget, CompileError, Error, Expr, LookAround, Result,
+};
 
 #[cfg(not(feature = "std"))]
 use alloc::collections::BTreeMap as Map;
@@ -92,6 +94,7 @@ impl<'a> Info<'a> {
     pub(crate) fn is_literal_get_casei(&self) -> Option<bool> {
         match *self.expr {
             Expr::Literal { casei, .. } => Some(casei),
+            Expr::LiteralBytes { .. } => None, // LiteralBytes counts as not a literal so that we compile a VM instruction for it
             Expr::Concat(_) => self.children.iter().try_fold(false, |any, child| {
                 child.is_literal_get_casei().map(|c| any || c)
             }),
@@ -161,11 +164,23 @@ struct Analyzer<'a> {
     leftmost_longest: bool,
     /// Oniguruma's `^` rejects the empty match at the absolute end of the haystack after a trailing
     /// newline when it anchors the match itself. When used as a sub-assertion inside a lookaround,
-    /// it behaves as a plain line start. So we need to track when we are analyzing inside a lookaround.
-    in_lookaround: bool,
+    /// it behaves as a plain line start.
+    in_lookahead: bool,
+    /// Whether we are currently analyzing the child of a lookbehind. Word
+    /// boundaries are only hard here: regex-automata's reverse DFA can't run
+    /// a variable-length lookbehind, so the whole lookbehind is compiled on
+    /// the VM. Lookaheads have no such restriction.
+    in_lookbehind: bool,
 }
 
 impl<'a> Analyzer<'a> {
+    /// Whether we are currently analyzing inside any lookaround (lookahead or
+    /// lookbehind). Derived from the two flags so callers can ask the
+    /// question without caring which kind of lookaround we're in.
+    fn in_lookaround(&self) -> bool {
+        self.in_lookahead || self.in_lookbehind
+    }
+
     // enclosing_group: The group that currently contains the expression being analyzed.
     // This is used to track which group "owns" any subroutine calls found,
     // and to determine if we're at the root level (group 0).
@@ -187,10 +202,18 @@ impl<'a> Analyzer<'a> {
         let mut hard = false;
         match *expr {
             Expr::Assertion(assertion) if assertion.is_always_hard() => {
+                // Word boundaries are only hard when they appear inside a
+                // lookbehind: regex-automata's reverse DFA can't run a
+                // variable-length lookbehind on unicode haystacks, so the
+                // whole lookbehind is compiled on the VM.
+                // A word boundary is const-size and can be delegated when
+                // outside a lookbehind, which is what keeps patterns like
+                // `\b(?:foo|bar|baz)\b` a single delegate instead of a branch
+                // per alternative.
                 const_size = true;
-                hard = true;
+                hard = assertion.is_hard_in_lookbehind(self.in_lookbehind);
             }
-            Expr::Assertion(Assertion::StartLineOniguruma { .. }) if !self.in_lookaround => {
+            Expr::Assertion(Assertion::StartLineOniguruma { .. }) if !self.in_lookaround() => {
                 const_size = true;
                 hard = true;
             }
@@ -206,7 +229,7 @@ impl<'a> Analyzer<'a> {
                 const_size = true;
                 hard = true; // NOTE: \Z is already considered hard and covered in the branch above
             }
-            Expr::Assertion(Assertion::EndText) if self.find_not_empty && !self.in_lookaround => {
+            Expr::Assertion(Assertion::EndText) if self.find_not_empty && !self.in_lookaround() => {
                 const_size = true;
                 hard = true;
             }
@@ -231,6 +254,12 @@ impl<'a> Analyzer<'a> {
                 min_size = 1;
                 const_size = literal_const_size(val, casei);
                 max_size = 1;
+            }
+            Expr::LiteralBytes { ref bytes, .. } => {
+                min_size = bytes.len();
+                const_size = true;
+                max_size = min_size;
+                hard = true;
             }
             Expr::Concat(ref v) => {
                 const_size = true;
@@ -298,13 +327,21 @@ impl<'a> Analyzer<'a> {
                 hard = child_info.hard | self.backrefs.contains(group);
                 children.push(child_info);
             }
-            Expr::LookAround(ref child, _) => {
-                let was_in_lookaround = self.in_lookaround;
-                self.in_lookaround = true;
+            Expr::LookAround(ref child, la) => {
+                let was_in_lookbehind = self.in_lookbehind;
+                let was_in_lookahead = self.in_lookahead;
+                // Word boundaries are only hard inside a lookbehind:
+                // regex-automata's reverse DFA can't run a variable-length
+                // lookbehind, so the whole lookbehind is compiled on the VM.
+                // Lookaheads have no such restriction.
+                self.in_lookbehind =
+                    matches!(la, LookAround::LookBehind | LookAround::LookBehindNeg);
+                self.in_lookahead = !self.in_lookbehind;
                 // NOTE: min_pos_in_group might seem weird for lookbehinds
                 let child_info =
                     self.visit(child, min_pos_in_group, inside_zero_rep, enclosing_group)?;
-                self.in_lookaround = was_in_lookaround;
+                self.in_lookbehind = was_in_lookbehind;
+                self.in_lookahead = was_in_lookahead;
                 // min_size = 0
                 const_size = true;
                 hard = true;
@@ -649,7 +686,7 @@ impl<'a> Analyzer<'a> {
     }
 
     /// Check for left-recursive subroutine calls using depth-first search
-    fn check_left_recursion(&self, named_groups: &Map<String, usize>) -> Result<()> {
+    fn check_left_recursion(&self, named_groups: &Map<String, Vec<usize>>) -> Result<()> {
         // Compute which groups are reachable from the root (group 0)
         let reachable_groups = self.compute_reachable_groups();
 
@@ -667,8 +704,10 @@ impl<'a> Analyzer<'a> {
                 // Build reverse mapping from group number to group name (if any)
                 // so we can give friendly error messages
                 let mut group_names: Map<usize, String> = Map::new();
-                for (name, &group_num) in named_groups.iter() {
-                    group_names.insert(group_num, name.clone());
+                for (name, groups) in named_groups.iter() {
+                    for &group_num in groups {
+                        group_names.insert(group_num, name.clone());
+                    }
                 }
 
                 let group_desc = if let Some(name) = group_names.get(&start_group) {
@@ -858,10 +897,11 @@ impl<'a> Analyzer<'a> {
     }
 }
 
-fn literal_const_size(_: &str, _: bool) -> bool {
-    // Right now, regex doesn't do sophisticated case folding,
-    // test below will fail when that changes, then we need to
-    // do something fancier here.
+fn literal_const_size(_literal: &str, _casei: bool) -> bool {
+    // regex-automata and fancy-regex currently don't do sophisticated case folding
+    // so we always return const size
+    // the case_folding_safe test should fail if it changes in regex-automata,
+    // then we would change this implementation
     true
 }
 
@@ -952,7 +992,8 @@ pub fn analyze<'a>(tree: &'a ExprTree, ctx: AnalyzeContext) -> Result<Info<'a>> 
         allow_input_assertion_overrides,
         #[cfg(feature = "leftmost_longest")]
         leftmost_longest,
-        in_lookaround: false,
+        in_lookahead: false,
+        in_lookbehind: false,
     };
 
     let mut analyzed = analyzer.visit(&tree.expr, 0, false, 0)?;
@@ -1009,10 +1050,11 @@ pub fn can_compile_as_anchored(root_expr: &Expr) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::literal_const_size;
     use super::{analyze, AnalyzeContext};
-    // use super::literal_const_size;
     use crate::parse::ExprTree;
     use crate::{can_compile_as_anchored, CompileError, Error, Expr};
+    use alloc::vec::Vec;
     use matches::assert_matches;
 
     #[cfg_attr(feature = "track_caller", track_caller)]
@@ -1056,19 +1098,38 @@ mod tests {
         );
     }
 
-    // #[test]
-    // fn case_folding_safe() {
-    //     let re = regex::Regex::new("(?i:ß)").unwrap();
-    //     if re.is_match("SS") {
-    //         assert!(!literal_const_size("ß", true));
-    //     }
+    #[test]
+    fn case_folding_safe() {
+        // ß has a full case fold (ß → ss), so its byte length can change.
+        let re = regex::Regex::new("(?i:ß)").unwrap();
+        if re.is_match("SS") {
+            assert!(!literal_const_size("ß", true));
+        }
+        // check the same in reverse
+        let re = regex::Regex::new("(?i:ss)").unwrap();
+        if re.is_match("ß") {
+            assert!(!literal_const_size("ss", true));
+        }
 
-    //     // Another tricky example, Armenian ECH YIWN
-    //     let re = regex::Regex::new("(?i:\\x{0587})").unwrap();
-    //     if re.is_match("\u{0565}\u{0582}") {
-    //         assert!(!literal_const_size("\u{0587}", true));
-    //     }
-    // }
+        // Another tricky example, Armenian ECH YIWN folds to a 2-char sequence.
+        let re = regex::Regex::new("(?i:\\x{0587})").unwrap();
+        if re.is_match("\u{0565}\u{0582}") {
+            assert!(!literal_const_size("\u{0587}", true));
+        }
+    }
+
+    #[test]
+    fn chars_without_full_case_folding_are_const_size() {
+        // Characters without full case folding are still const-size.
+        // as well as case sensitive characters
+        assert!(literal_const_size("a", true));
+        assert!(literal_const_size("A", true));
+        assert!(literal_const_size("ą", true));
+        assert!(literal_const_size("Ą", true));
+        assert!(literal_const_size("\u{00DF}", false));
+        assert!(literal_const_size("\u{0587}", false));
+        assert!(literal_const_size("ß", false));
+    }
 
     #[test]
     fn invalid_backref_zero() {
@@ -1444,6 +1505,26 @@ mod tests {
     #[test]
     fn is_literal_casei() {
         let tree = Expr::parse_tree("(?i)abc").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        assert_eq!(info.is_literal_get_casei(), Some(true));
+    }
+
+    #[test]
+    fn is_literal_casei_byte_ascii_mode() {
+        let tree = Expr::parse_tree_with_flags(r"(?i)\xFF", 0).unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        assert_eq!(info.is_literal_get_casei(), None);
+        assert_eq!(
+            info.expr,
+            &Expr::LiteralBytes {
+                bytes: [255].to_vec()
+            }
+        );
+    }
+
+    #[test]
+    fn is_literal_casei_high_byte_unicode_mode() {
+        let tree = Expr::parse_tree(r"(?i)\xFF").unwrap();
         let info = analyze(&tree, AnalyzeContext::default()).unwrap();
         assert_eq!(info.is_literal_get_casei(), Some(true));
     }
@@ -2373,5 +2454,149 @@ mod tests {
         let end_text_info = &info.children[0];
         assert!(!end_text_info.hard);
         assert!(end_text_info.const_size);
+    }
+
+    // Tests for word-boundary hardness (hard only inside a lookbehind).
+
+    #[test]
+    fn word_boundary_is_easy_at_root() {
+        // `\b` is const-size and easy at the root, so it delegates to the
+        // regex-automata engine instead of forcing the pattern onto the VM.
+        let tree = Expr::parse_tree(r"\b").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        assert!(info.const_size);
+        assert!(!info.hard);
+        assert_matches!(info.expr, Expr::Assertion(crate::Assertion::WordBoundary));
+    }
+
+    #[test]
+    fn not_word_boundary_is_easy_at_root() {
+        let tree = Expr::parse_tree(r"\B").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        assert!(info.const_size);
+        assert!(!info.hard);
+    }
+
+    #[test]
+    fn word_boundary_is_easy_inside_lookahead() {
+        // Lookaheads have no restriction on word boundaries: regex-automata
+        // can run them, so the boundary stays easy and the lookahead's child
+        // is what makes the lookaround hard.
+        let tree = Expr::parse_tree(r"(?=\b)").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        let wb_info = &info.children[0];
+        assert!(wb_info.const_size);
+        assert!(!wb_info.hard);
+        assert_matches!(
+            wb_info.expr,
+            Expr::Assertion(crate::Assertion::WordBoundary)
+        );
+    }
+
+    #[test]
+    fn word_boundary_is_hard_inside_lookbehind() {
+        // regex-automata's reverse DFA can't run a variable-length lookbehind,
+        // so the whole lookbehind is compiled on the VM and `\b` is hard there.
+        let tree = Expr::parse_tree(r"(?<=\b)").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        let wb_info = &info.children[0];
+        assert!(wb_info.const_size);
+        assert!(wb_info.hard);
+    }
+
+    #[test]
+    fn word_boundary_is_hard_inside_negated_lookbehind() {
+        let tree = Expr::parse_tree(r"(?<!\b)").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        let wb_info = &info.children[0];
+        assert!(wb_info.const_size);
+        assert!(wb_info.hard);
+    }
+
+    #[test]
+    fn word_boundary_in_nested_lookbehind_is_hard() {
+        // A word boundary nested inside a lookbehind (e.g. inside a group or
+        // alternation within the lookbehind) is still hard, because the whole
+        // lookbehind is compiled on the VM.
+        let tree = Expr::parse_tree(r"(?<=\b(?:foo|bar))").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        let lookbehind_info = &info.children[0];
+        let wb_info = &lookbehind_info.children[0];
+        assert!(wb_info.const_size);
+        assert!(wb_info.hard);
+    }
+
+    #[test]
+    fn word_boundary_inside_lookahead_inside_lookbehind_is_easy() {
+        // A lookahead nested inside a lookbehind resets the lookbehind
+        // context: the lookahead is evaluated forward, so a word boundary
+        // inside it is easy even though its enclosing lookbehind is compiled
+        // on the VM. The VM's Assertion(WordBoundary) instruction handles it.
+        let tree = Expr::parse_tree(r"(?<=(?=\b))").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        // root -> LookAround(LookBehind, child=LookAround(LookAhead, child=Assertion(WordBoundary)))
+        let lookaround_info = &info.children[0];
+        assert!(lookaround_info.hard);
+        assert_eq!(lookaround_info.children.len(), 1);
+        let wb_info = &lookaround_info.children[0];
+        assert!(wb_info.const_size);
+        assert!(!wb_info.hard);
+        assert_matches!(
+            wb_info.expr,
+            Expr::Assertion(crate::Assertion::WordBoundary)
+        );
+    }
+
+    #[test]
+    fn half_boundaries_are_always_hard() {
+        // `\<half` and `\>half` have no regex-automata look, so they are hard
+        // everywhere, including at the root and inside a lookahead.
+        for pattern in [r"\b{start-half}", r"\b{end-half}"] {
+            let tree = Expr::parse_tree(pattern).unwrap();
+            let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+            assert!(info.const_size);
+            assert!(info.hard, "expected {} to be hard", pattern);
+        }
+    }
+
+    #[test]
+    fn half_boundary_inside_lookahead_is_hard() {
+        let tree = Expr::parse_tree(r"(?=\b{start-half})").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        let hb_info = &info.children[0];
+        assert!(hb_info.const_size);
+        assert!(hb_info.hard);
+    }
+
+    #[test]
+    fn word_boundary_easiness_preserved_in_concatenation() {
+        // A word boundary on either side of an easy alternation stays easy, so
+        // the whole concat delegates as one engine.
+        let tree = Expr::parse_tree(r"\b(?:foo|bar)\b").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        assert!(!info.hard);
+        assert!(info.const_size);
+        assert_eq!(info.children.len(), 3);
+        for child in &info.children {
+            assert!(!child.hard);
+        }
+    }
+
+    #[test]
+    fn word_boundary_easiness_preserved_in_concatenation_with_hard() {
+        // When the concat is hard for another reason (a backref), the word
+        // boundaries are still easy — only the backref forces the VM path.
+        let tree = Expr::parse_tree(r"(\w)\b\1\b").unwrap();
+        let info = analyze(&tree, AnalyzeContext::default()).unwrap();
+        assert!(info.hard);
+        let wb_children: Vec<_> = info
+            .children
+            .iter()
+            .filter(|c| matches!(c.expr, Expr::Assertion(crate::Assertion::WordBoundary)))
+            .collect();
+        assert_eq!(wb_children.len(), 2);
+        for wb in wb_children {
+            assert!(!wb.hard);
+        }
     }
 }

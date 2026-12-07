@@ -36,9 +36,11 @@ use crate::{
 };
 
 #[cfg(not(feature = "std"))]
-pub(crate) type NamedGroups = alloc::collections::BTreeMap<String, usize>;
+use alloc::collections::BTreeMap as Map;
 #[cfg(feature = "std")]
-pub(crate) type NamedGroups = std::collections::HashMap<String, usize>;
+use std::collections::HashMap as Map;
+
+pub(crate) type NamedGroups = Map<String, Vec<usize>>;
 
 #[derive(Debug, Clone)]
 pub struct ExprTree {
@@ -85,7 +87,7 @@ impl<'a> Parser<'a> {
 
         let mut resolver = Resolver {
             named_groups: NamedGroups::default(),
-            named_group_positions: NamedGroups::default(),
+            named_group_positions: Map::default(),
             ignore_numbered_groups: p.flag(FLAG_IGNORE_NUMBERED_GROUPS_WHEN_NAMED_GROUPS_EXIST)
                 && p.has_named_groups,
             next_group_index: 1,
@@ -168,15 +170,15 @@ impl<'a> Parser<'a> {
     ) -> Result<(usize, Expr)> {
         let mut ix = self.optional_whitespace(ix)?;
         if ix < self.re.len() {
-            let (mut lo, mut hi, user_specified) = match self.re.as_bytes()[ix] {
-                b'?' => (0, 1, false),
-                b'*' => (0, usize::MAX, false),
-                b'+' => (1, usize::MAX, false),
+            let (mut lo, mut hi, user_specified, fixed) = match self.re.as_bytes()[ix] {
+                b'?' => (0, 1, false, false),
+                b'*' => (0, usize::MAX, false, false),
+                b'+' => (1, usize::MAX, false, false),
                 b'{' => {
                     match self.parse_repeat(ix) {
-                        Ok((next, lo, hi)) => {
+                        Ok((next, lo, hi, fixed)) => {
                             ix = next - 1;
-                            (lo, hi, true)
+                            (lo, hi, true, fixed)
                         }
                         Err(_) => {
                             // Invalid repeat syntax, which results in `{` being treated as a literal
@@ -201,15 +203,21 @@ impl<'a> Parser<'a> {
                 }
             }
             ix = self.optional_whitespace(ix + 1)?;
+            // In Oniguruma, an interval with its limits swapped (like `{3,2}`) is
+            // possessive, and a `?` after it is another quantifier, not a lazy modifier
+            let swapped = self.flag(FLAG_ONIGURUMA_MODE) && hi < lo;
+            // A `?` after a fixed interval like `{3}` is another quantifier too, so
+            // `a{3}?` is `(?:a{3})?`
+            let greedy_only = swapped || (fixed && self.flag(FLAG_ONIGURUMA_MODE));
             let mut greedy = true;
-            if ix < self.re.len() && self.re.as_bytes()[ix] == b'?' {
+            if !greedy_only && ix < self.re.len() && self.re.as_bytes()[ix] == b'?' {
                 greedy = false;
                 ix += 1;
             }
             greedy ^= self.flag(FLAG_SWAP_GREED);
             let mut atomic_group = false;
             if self.flag(FLAG_ONIGURUMA_MODE) {
-                if hi < lo {
+                if swapped {
                     (lo, hi) = (hi, lo);
                     atomic_group = true;
                 } else if !user_specified && ix < self.re.len() && self.re.as_bytes()[ix] == b'+' {
@@ -257,7 +265,9 @@ impl<'a> Parser<'a> {
             let mut adjacent = 0;
             loop {
                 let before = ix;
-                let (next_ix, next_repeat) = self.parse_quantifier(ix, before, repeat)?;
+                // Pass the start of the piece, so that a quantifier after a dropped
+                // `(?:)` repeat is dropped too instead of having nothing to target
+                let (next_ix, next_repeat) = self.parse_quantifier(ix, start, repeat)?;
                 ix = next_ix;
                 repeat = next_repeat;
                 if ix == before {
@@ -287,15 +297,16 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // ix, lo, hi
-    fn parse_repeat(&self, ix: usize) -> Result<(usize, usize, usize)> {
+    // ix, lo, hi, fixed (an interval with no comma, like `{3}`)
+    fn parse_repeat(&self, ix: usize) -> Result<(usize, usize, usize, bool)> {
         let ix = self.optional_whitespace(ix + 1)?; // skip opening '{'
         let bytes = self.re.as_bytes();
         if ix == self.re.len() {
             return Err(Error::ParseError(ix, ParseError::InvalidRepeat));
         }
         let mut end = ix;
-        let lo = if bytes[ix] == b',' {
+        let lo_omitted = bytes[ix] == b',';
+        let lo = if lo_omitted {
             0
         } else if let Some((next, lo)) = parse_usize(self.re, ix) {
             end = next;
@@ -308,6 +319,7 @@ impl<'a> Parser<'a> {
             return Err(Error::ParseError(ix, ParseError::InvalidRepeat));
         }
         end = ix;
+        let fixed = bytes[ix] == b'}';
         let hi = match bytes[ix] {
             b'}' => lo,
             b',' => {
@@ -315,6 +327,9 @@ impl<'a> Parser<'a> {
                 if let Some((next, hi)) = parse_usize(self.re, end) {
                     end = next;
                     hi
+                } else if lo_omitted && self.flag(FLAG_ONIGURUMA_MODE) {
+                    // Oniguruma needs at least one of the limits, so `{,}` is literal text
+                    return Err(Error::ParseError(end, ParseError::InvalidRepeat));
                 } else {
                     usize::MAX
                 }
@@ -325,7 +340,7 @@ impl<'a> Parser<'a> {
         if ix == self.re.len() || bytes[ix] != b'}' {
             return Err(Error::ParseError(ix, ParseError::InvalidRepeat));
         }
-        Ok((ix + 1, lo, hi))
+        Ok((ix + 1, lo, hi, fixed))
     }
 
     fn parse_atom(&mut self, ix: usize, depth: usize) -> Result<(usize, Expr)> {
@@ -618,13 +633,13 @@ impl<'a> Parser<'a> {
             )
         } else if b == b'x' {
             let end = self.optional_whitespace(end)?;
-            return self.parse_hex(end, 2);
+            return self.parse_hex(end, 2, true);
         } else if b == b'u' {
             let end = self.optional_whitespace(end)?;
-            return self.parse_hex(end, 4);
+            return self.parse_hex(end, 4, false);
         } else if b == b'U' {
             let end = self.optional_whitespace(end)?;
-            return self.parse_hex(end, 8);
+            return self.parse_hex(end, 8, false);
         } else if (b | 32) == b'p' && end != bytes.len() {
             let mut end = end;
             let b = bytes[end];
@@ -697,6 +712,10 @@ impl<'a> Parser<'a> {
             } else {
                 self.parse_delimited_subroutine_call(end, "<", ">", true)?
             }
+        } else if b == b'c' && self.flag(FLAG_ONIGURUMA_MODE) {
+            self.parse_control_char(ix, end)?
+        } else if b == b'C' && bytes.get(end) == Some(&b'-') && self.flag(FLAG_ONIGURUMA_MODE) {
+            self.parse_control_char(ix, end + 1)?
         } else {
             // printable ASCII (including space, see issue #29)
             (
@@ -732,8 +751,27 @@ impl<'a> Parser<'a> {
         })
     }
 
+    // ix points to \ character, end points after `\c` or `\C-`
+    fn parse_control_char(&self, ix: usize, end: usize) -> Result<(usize, Expr)> {
+        let bytes = self.re.as_bytes();
+        let (end, b) = match bytes.get(end) {
+            Some(&b'\\') if bytes.get(end + 1) == Some(&b'\\') => (end + 2, b'\\'),
+            Some(&b) if b.is_ascii() && b != b'\\' => (end + 1, b),
+            _ => {
+                return Err(Error::ParseError(
+                    ix,
+                    ParseError::InvalidEscape(self.re[ix..end].to_string()),
+                ))
+            }
+        };
+        // As in Oniguruma, `\c?` is DEL, otherwise bits 5 and 6 are cleared,
+        // so `\ca` and `\cA` are both 0x01
+        let c = if b == b'?' { 0x7f } else { b & 0x9f };
+        Ok((end, make_literal(&char::from(c).to_string())))
+    }
+
     // ix points after '\x', eg to 'A0' or '{12345}', or after `\u` or `\U`
-    fn parse_hex(&self, ix: usize, digits: usize) -> Result<(usize, Expr)> {
+    fn parse_hex(&self, ix: usize, digits: usize, byte_escape: bool) -> Result<(usize, Expr)> {
         if ix >= self.re.len() {
             // Incomplete escape sequence
             return Err(Error::ParseError(ix, ParseError::InvalidHex));
@@ -743,7 +781,7 @@ impl<'a> Parser<'a> {
         // Parse fixed-width hex (e.g., \xAB)
         if ix + digits <= self.re.len() && bytes[ix..ix + digits].iter().all(|&b| is_hex_digit(b)) {
             let hex_str = &self.re[ix..ix + digits];
-            return self.hex_to_literal(ix, ix + digits, hex_str);
+            return self.hex_to_literal(ix, ix + digits, hex_str, byte_escape);
         }
         // Parse brace-enclosed hex (e.g., \u{00AB})
         if b == b'{' {
@@ -757,7 +795,10 @@ impl<'a> Parser<'a> {
                 }
                 let b = bytes[pos];
                 if b == b'}' && !hex_chars.is_empty() {
-                    return self.hex_to_literal(ix, pos + 1, &hex_chars);
+                    let is_byte = byte_escape
+                        && u32::from_str_radix(&hex_chars, 16)
+                            .map_or(false, |v| v > 0x7F && v <= 0xFF);
+                    return self.hex_to_literal(ix, pos + 1, &hex_chars, is_byte);
                 }
                 if is_hex_digit(b) && hex_chars.len() < 8 {
                     hex_chars.push(b as char);
@@ -770,9 +811,22 @@ impl<'a> Parser<'a> {
         Err(Error::ParseError(ix, ParseError::InvalidHex))
     }
 
-    fn hex_to_literal(&self, ix: usize, end: usize, hex_str: &str) -> Result<(usize, Expr)> {
-        let codepoint = u32::from_str_radix(hex_str, 16).unwrap();
-        if let Some(c) = char::from_u32(codepoint) {
+    fn hex_to_literal(
+        &self,
+        ix: usize,
+        end: usize,
+        hex_str: &str,
+        byte_escape: bool,
+    ) -> Result<(usize, Expr)> {
+        let value = u32::from_str_radix(hex_str, 16).unwrap();
+        if byte_escape && value > 0x7F && !self.flag(FLAG_UNICODE) {
+            Ok((
+                end,
+                Expr::LiteralBytes {
+                    bytes: vec![value as u8],
+                },
+            ))
+        } else if let Some(c) = char::from_u32(value) {
             Ok((
                 end,
                 Expr::Literal {
@@ -895,6 +949,11 @@ impl<'a> Parser<'a> {
                             debug_assert_eq!(val.chars().count(), 1);
                             escape_into(&val, &mut class);
                         }
+                        Expr::LiteralBytes { bytes, .. } => {
+                            for b in bytes {
+                                class.push_str(&format!("\\x{b:02X}"));
+                            }
+                        }
                         Expr::Delegate { inner, .. } => {
                             // Check if this is a negated property that needs && prefix
                             // A negated property is a nested character class that starts with [^ and contains
@@ -969,6 +1028,8 @@ impl<'a> Parser<'a> {
             return Err(Error::ParseError(ix, ParseError::RecursionExceeded));
         }
         let open_paren_ix = ix; // position of the opening `(`
+                                // Flags set inside the group, e.g. `(a(?i)b)`, only apply until the group is closed
+        let oldflags = self.flags;
         let ix = self.optional_whitespace(ix + 1)?;
         let mut group_name = None;
         let (la, skip) = if self.re[ix..].starts_with("?=") {
@@ -1006,11 +1067,15 @@ impl<'a> Parser<'a> {
             // Backref using Python syntax: (?P=name)
             return self.parse_delimited_backref(ix + 3, "", ")", false);
         } else if self.re[ix..].starts_with("?~") {
-            return self.parse_absent(ix + 1, depth);
+            let result = self.parse_absent(ix + 1, depth);
+            self.flags = oldflags;
+            return result;
         } else if self.re[ix..].starts_with("?>") {
             (None, 2)
         } else if self.re[ix..].starts_with("?(") {
-            return self.parse_conditional(ix + 2, depth);
+            let result = self.parse_conditional(ix + 2, depth);
+            self.flags = oldflags;
+            return result;
         } else if self.re[ix..].starts_with("?P>") {
             return self.parse_unrestricted_subroutine_call(ix + 3, "", ")");
         } else if self.re[ix..].starts_with("*") {
@@ -1023,6 +1088,7 @@ impl<'a> Parser<'a> {
         let ix = ix + skip;
         let (ix, child) = self.parse_re(ix, depth)?;
         let ix = self.check_for_close_paren(ix)?;
+        self.flags = oldflags;
         let result = match (la, skip) {
             (Some(la), _) => Expr::LookAround(Box::new(child), la),
             (None, 2) => Expr::AtomicGroup(Box::new(child)),
@@ -1186,7 +1252,16 @@ impl<'a> Parser<'a> {
             let (next, condition) = self.parse_re(ix, depth)?;
             (self.check_for_close_paren(next)?, condition)
         };
-        let (end, child) = self.parse_re(next, depth)?;
+        // Only a `|` at this level ends the true branch. Parsing the whole body with
+        // `parse_re` would also split an alternation inside a group, because
+        // `(?(1)(?:a|b))` and `(?(1)a|b)` give the same `Expr::Alt`.
+        let (end, if_true) = self.parse_branch(next, depth)?;
+        let end = self.optional_whitespace(end)?;
+        let (end, if_false) = if self.re[end..].starts_with('|') {
+            self.parse_re(end + 1, depth)?
+        } else {
+            (end, Expr::Empty)
+        };
         if end == next {
             // The condition had no branches, so it is a backref-exists-only condition
             // (e.g. `(?(1))`). The delimited paths already produce AstNode::BackrefExistsCondition
@@ -1205,22 +1280,6 @@ impl<'a> Parser<'a> {
                     )
                 ));
             }
-        }
-        let if_true: Expr;
-        let mut if_false: Expr = Expr::Empty;
-        if let Expr::Alt(mut alternatives) = child {
-            // the truth branch will be the first alternative
-            if_true = alternatives.remove(0);
-            // if there is only one alternative left, take it out the Expr::Alt
-            if alternatives.len() == 1 {
-                if_false = alternatives.pop().expect("expected 2 alternatives");
-            } else {
-                // otherwise the remaining branches become the false branch
-                if_false = Expr::Alt(alternatives);
-            }
-        } else {
-            // there is only one branch - the truth branch. i.e. "if" without "else"
-            if_true = child;
         }
         let inner_condition = condition;
 
@@ -1385,7 +1444,7 @@ struct Resolver {
     /// Used to enforce that named backrefs (`\k<name>`) cannot refer to groups that appear
     /// later in the pattern (forward references by name are not supported for backrefs,
     /// only for subroutine calls).
-    named_group_positions: NamedGroups,
+    named_group_positions: Map<String, usize>,
     ignore_numbered_groups: bool,
     next_group_index: usize,
     /// Total number of capture groups in the pattern, set after the first resolution pass.
@@ -1418,7 +1477,9 @@ impl Resolver {
             if let Expr::AstNode(AstNode::AstGroup { name, inner }, ix) = node {
                 let group_index = if let Some(name) = name {
                     self.named_groups
-                        .insert(name.clone(), self.next_group_index);
+                        .entry(name.clone())
+                        .or_default()
+                        .push(self.next_group_index);
                     self.named_group_positions.insert(name, ix);
                     Some(self.next_group_index)
                 } else if !self.ignore_numbered_groups {
@@ -1475,7 +1536,10 @@ impl Resolver {
                 })
             }
             CaptureGroupTarget::ByName(name) => {
-                let group = self.named_groups.get(name.as_str()).copied();
+                let group = self
+                    .named_groups
+                    .get(name.as_str())
+                    .and_then(|groups| groups.last().copied());
                 // For backrefs, reject forward references: the group's opening `(` must appear
                 // before the backref in the pattern.
                 if let (Some(backref_ix), Some(group_ix)) = (
@@ -1543,10 +1607,18 @@ impl Resolver {
                     }
                 }
                 AstNode::SubroutineCall(target) => {
-                    // TODO: if multiple groups with this name, don't resolve
-                    // and instead just leave it as an AstNode for the analyzer to complain about
-                    if let Some(resolved_group) = self.resolve_target(target, None) {
-                        *expr = Expr::SubroutineCall(resolved_group);
+                    // If a by-name target matches multiple capture groups sharing
+                    // that name, don't resolve it: a subroutine call has no defined
+                    // meaning across several groups. Leave it as an AstNode so the
+                    // analyzer reports SubroutineCallTargetNotFound. Single-group
+                    // names (and by-number/relative targets) resolve as before, so
+                    // matching behaviour is unchanged.
+                    let ambiguous = matches!(target, CaptureGroupTarget::ByName(name)
+                        if self.named_groups.get(name.as_str()).map_or(false, |g| g.len() > 1));
+                    if !ambiguous {
+                        if let Some(resolved_group) = self.resolve_target(target, None) {
+                            *expr = Expr::SubroutineCall(resolved_group);
+                        }
                     }
                 }
                 AstNode::BackrefExistsCondition {
@@ -2022,6 +2094,7 @@ mod tests {
         assert_eq!(p("\\'"), make_literal("'"));
         assert_eq!(p("\\\""), make_literal("\""));
         assert_eq!(p("\\ "), make_literal(" "));
+        assert_eq!(p("\\x41"), make_literal("A"));
         assert_eq!(p("\\xA0"), make_literal("\u{A0}"));
         assert_eq!(p("\\x{1F4A9}"), make_literal("\u{1F4A9}"));
         assert_eq!(p("\\x{000000B7}"), make_literal("\u{B7}"));
@@ -2030,6 +2103,23 @@ mod tests {
         assert_eq!(p("\\u21D2x"), p("\u{21D2}x"));
         assert_eq!(p("\\U0001F60A"), make_literal("\u{1F60A}"));
         assert_eq!(p("\\U{0001F60A}"), make_literal("\u{1F60A}"));
+        assert_eq!(p("\\xFF"), make_literal("ÿ"));
+    }
+
+    #[test]
+    fn literal_escape_ascii_mode() {
+        fn p(s: &str) -> Expr {
+            Expr::parse_tree_with_flags(s, 0).unwrap().expr
+        }
+
+        assert_eq!(p("\\xFF"), Expr::LiteralBytes { bytes: vec![255] });
+        assert_eq!(
+            p(r"[a-z\n\xFF]"),
+            Expr::Delegate {
+                inner: "[a-z\n\\xFF]".to_string(),
+                casei: false
+            }
+        );
     }
 
     #[test]
@@ -2051,12 +2141,67 @@ mod tests {
     }
 
     #[test]
+    fn control_escape_oniguruma_mode() {
+        let p = |s| parse_oniguruma(s).unwrap();
+        assert_eq!(p("\\ca"), make_literal("\x01"));
+        assert_eq!(p("\\cA"), make_literal("\x01"));
+        assert_eq!(p("\\cz"), make_literal("\x1a"));
+        assert_eq!(p("\\c@"), make_literal("\x00"));
+        assert_eq!(p("\\c["), make_literal("\x1b"));
+        assert_eq!(p("\\c?"), make_literal("\x7f"));
+        assert_eq!(p("\\c\\\\"), make_literal("\x1c"));
+        assert_eq!(p("\\C-b"), make_literal("\x02"));
+        assert_eq!(p("\\C-\\\\"), make_literal("\x1c"));
+        assert_eq!(
+            p("\\cab"),
+            Expr::Concat(vec![make_literal("\x01"), make_literal("b")])
+        );
+        assert_eq!(
+            p("[\\ca\\C-b]"),
+            Expr::Delegate {
+                inner: "[\x01\x02]".to_string(),
+                casei: false,
+            }
+        );
+        assert_eq!(
+            p("[\\c\\\\]"),
+            Expr::Delegate {
+                inner: "[\x1c]".to_string(),
+                casei: false,
+            }
+        );
+    }
+
+    #[test]
+    fn invalid_control_escape_oniguruma_mode() {
+        let cases = [
+            ("\\c", "\\c"),
+            ("\\c\\", "\\c"),
+            ("\\c\\n", "\\c"),
+            ("\\cé", "\\c"),
+            ("\\C", "\\C"),
+            ("\\Cb", "\\C"),
+            ("\\C-", "\\C-"),
+        ];
+        for (pattern, escape) in cases {
+            assert_error_oniguruma(
+                pattern,
+                &format!("Parsing error at position 0: Invalid escape: {}", escape),
+            );
+        }
+    }
+
+    #[test]
     fn invalid_escape() {
         assert_error(
             "\\",
             "Parsing error at position 0: Backslash without following character",
         );
         assert_error("\\q", "Parsing error at position 0: Invalid escape: \\q");
+        // control escapes are only supported in Oniguruma mode
+        assert_error("\\ca", "Parsing error at position 0: Invalid escape: \\c");
+        assert_error("\\C-b", "Parsing error at position 0: Invalid escape: \\C");
+        assert_error("[\\ca]", "Parsing error at position 1: Invalid escape: \\c");
         assert_error("\\u", "Parsing error at position 2: Invalid hex escape");
         assert_error("\\U", "Parsing error at position 2: Invalid hex escape");
         assert_error("\\x", "Parsing error at position 2: Invalid hex escape");
@@ -2138,14 +2283,57 @@ mod tests {
 
         // Name that looks numeric with hyphens (treated as named, not numeric)
         let tree = Expr::parse_tree("(?<1-2>a)").unwrap();
-        assert_eq!(tree.named_groups.get("1-2"), Some(&1));
+        assert_eq!(tree.named_groups.get("1-2"), Some(&vec![1]));
 
         // Verify named_groups map is populated correctly for hyphenated names
         let tree = Expr::parse_tree("(?<foo-bar>a)").unwrap();
-        assert_eq!(tree.named_groups.get("foo-bar"), Some(&1));
+        assert_eq!(tree.named_groups.get("foo-bar"), Some(&vec![1]));
 
         let tree = Expr::parse_tree("(?P<data-value>a)").unwrap();
-        assert_eq!(tree.named_groups.get("data-value"), Some(&1));
+        assert_eq!(tree.named_groups.get("data-value"), Some(&vec![1]));
+    }
+
+    #[test]
+    fn multiple_groups_with_same_name() {
+        let tree = Expr::parse_tree("(?<a>x)(?<b>y)(?<a>z)").unwrap();
+        assert_eq!(tree.named_groups.get("a"), Some(&vec![1, 3]));
+        assert_eq!(tree.named_groups.get("b"), Some(&vec![2]));
+        assert_eq!(tree.total_groups, 3);
+
+        // A backref by name still resolves to the last group with that name.
+        let tree = Expr::parse_tree("(?<a>x)(?<a>y)\\k<a>").unwrap();
+        assert_eq!(
+            tree.expr,
+            Expr::Concat(vec![
+                make_group(make_literal("x")),
+                make_group(make_literal("y")),
+                Expr::Backref {
+                    group: 2,
+                    casei: false
+                },
+            ])
+        );
+        assert!(tree.backrefs.contains(2));
+        assert!(!tree.backrefs.contains(1));
+
+        // A subroutine call by name is NOT resolved when several groups share
+        // that name: it has no defined single target, so it is left as an
+        // unresolved AstNode for the analyzer to reject.
+        let tree = Expr::parse_tree("(?<a>x)(?<a>y)\\g<a>").unwrap();
+        match &tree.expr {
+            Expr::Concat(parts) => match parts.last() {
+                Some(Expr::AstNode(
+                    crate::parse::AstNode::SubroutineCall(
+                        crate::parse::CaptureGroupTarget::ByName(name),
+                    ),
+                    _,
+                )) => {
+                    assert_eq!(name, "a");
+                }
+                other => panic!("expected unresolved SubroutineCall AstNode, got {other:?}"),
+            },
+            other => panic!("expected Concat, got {other:?}"),
+        }
     }
 
     #[test]
@@ -2721,6 +2909,74 @@ mod tests {
                 },
             ])
         );
+        assert_eq!(
+            p("((?s).)."),
+            Expr::Concat(vec![
+                make_group(Expr::Any {
+                    newline: true,
+                    crlf: false
+                }),
+                Expr::Any {
+                    newline: false,
+                    crlf: false
+                },
+            ])
+        );
+        assert_eq!(
+            p("(?<name>(?s).)."),
+            Expr::Concat(vec![
+                make_group(Expr::Any {
+                    newline: true,
+                    crlf: false
+                }),
+                Expr::Any {
+                    newline: false,
+                    crlf: false
+                },
+            ])
+        );
+        assert_eq!(
+            p("(?>(?s).)."),
+            Expr::Concat(vec![
+                Expr::AtomicGroup(Box::new(Expr::Any {
+                    newline: true,
+                    crlf: false
+                })),
+                Expr::Any {
+                    newline: false,
+                    crlf: false
+                },
+            ])
+        );
+        assert_eq!(
+            p("(?=(?s).)."),
+            Expr::Concat(vec![
+                Expr::LookAround(
+                    Box::new(Expr::Any {
+                        newline: true,
+                        crlf: false
+                    }),
+                    LookAhead
+                ),
+                Expr::Any {
+                    newline: false,
+                    crlf: false
+                },
+            ])
+        );
+        assert_eq!(
+            p("(?~(?s).)."),
+            Expr::Concat(vec![
+                Expr::Absent(Absent::Repeater(Box::new(Expr::Any {
+                    newline: true,
+                    crlf: false
+                }))),
+                Expr::Any {
+                    newline: false,
+                    crlf: false
+                },
+            ])
+        );
     }
 
     #[test]
@@ -3150,6 +3406,75 @@ mod tests {
     }
 
     #[test]
+    fn question_mark_after_swapped_quantifier_oniguruma_mode() {
+        // A swapped interval is possessive, so a `?` after it is another
+        // quantifier instead of making it lazy
+        let possessive = Expr::AtomicGroup(Box::new(Expr::Repeat {
+            child: Box::new(make_literal("a")),
+            lo: 2,
+            hi: 3,
+            greedy: true,
+        }));
+        let optional = |greedy| Expr::Repeat {
+            child: Box::new(possessive.clone()),
+            lo: 0,
+            hi: 1,
+            greedy,
+        };
+        assert_eq!(parse_oniguruma("a{3,2}?").unwrap(), optional(true));
+        assert_eq!(parse_oniguruma("(?x)a{3,2} ?").unwrap(), optional(true));
+        assert_eq!(parse_oniguruma("a{3,2}??").unwrap(), optional(false));
+
+        // The quantifiers after a dropped `(?:)` repeat are dropped too
+        assert_eq!(parse_oniguruma("(?:){3,2}?").unwrap(), Expr::Empty);
+        assert_eq!(parse_oniguruma("(?:){3,2}+").unwrap(), Expr::Empty);
+        assert_eq!(parse_oniguruma("(?:)**").unwrap(), Expr::Empty);
+
+        // An interval in order can still be lazy
+        assert_eq!(
+            parse_oniguruma("a{2,3}?").unwrap(),
+            Expr::Repeat {
+                child: Box::new(make_literal("a")),
+                lo: 2,
+                hi: 3,
+                greedy: false,
+            }
+        );
+    }
+
+    #[test]
+    fn question_mark_after_fixed_quantifier_oniguruma_mode() {
+        // A `?` after a fixed interval like `{3}` is another quantifier
+        // instead of making it lazy
+        let fixed = Expr::Repeat {
+            child: Box::new(make_literal("a")),
+            lo: 3,
+            hi: 3,
+            greedy: true,
+        };
+        let optional = |greedy| Expr::Repeat {
+            child: Box::new(fixed.clone()),
+            lo: 0,
+            hi: 1,
+            greedy,
+        };
+        assert_eq!(parse_oniguruma("a{3}?").unwrap(), optional(true));
+        assert_eq!(parse_oniguruma("(?x)a{3} ?").unwrap(), optional(true));
+        assert_eq!(parse_oniguruma("a{3}??").unwrap(), optional(false));
+        assert_eq!(parse_oniguruma("(?:){3}?").unwrap(), Expr::Empty);
+
+        // `{3,3}` can still be lazy, and so can `{3}` outside Oniguruma mode
+        let lazy = Expr::Repeat {
+            child: Box::new(make_literal("a")),
+            lo: 3,
+            hi: 3,
+            greedy: false,
+        };
+        assert_eq!(parse_oniguruma("a{3,3}?").unwrap(), lazy);
+        assert_eq!(p("a{3}?"), lazy);
+    }
+
+    #[test]
     fn plus_after_user_specified_quantifier_oniguruma_mode() {
         assert_eq!(
             parse_oniguruma("x{2}+").unwrap(),
@@ -3161,6 +3486,55 @@ mod tests {
                     greedy: true,
                 }),
                 lo: 1,
+                hi: usize::MAX,
+                greedy: true,
+            }
+        );
+    }
+
+    #[test]
+    fn empty_interval_oniguruma_mode() {
+        // Oniguruma doesn't accept `{,}` as an interval, so it is literal text
+        let literal_braces = Expr::Concat(vec![
+            make_literal("a"),
+            make_literal("{"),
+            make_literal(","),
+            make_literal("}"),
+        ]);
+        assert_eq!(parse_oniguruma("a{,}").unwrap(), literal_braces);
+        assert_eq!(parse_oniguruma("(?x)a{ , }").unwrap(), literal_braces);
+        assert_eq!(
+            parse_oniguruma("a{2}{,}").unwrap(),
+            Expr::Concat(vec![
+                Expr::Repeat {
+                    child: Box::new(make_literal("a")),
+                    lo: 2,
+                    hi: 2,
+                    greedy: true,
+                },
+                make_literal("{"),
+                make_literal(","),
+                make_literal("}"),
+            ])
+        );
+
+        // `{,n}` is still `{0,n}`
+        assert_eq!(
+            parse_oniguruma("a{,2}").unwrap(),
+            Expr::Repeat {
+                child: Box::new(make_literal("a")),
+                lo: 0,
+                hi: 2,
+                greedy: true,
+            }
+        );
+
+        // Outside Oniguruma mode `{,}` is the same as `{0,}`
+        assert_eq!(
+            p("a{,}"),
+            Expr::Repeat {
+                child: Box::new(make_literal("a")),
+                lo: 0,
                 hi: usize::MAX,
                 greedy: true,
             }
@@ -3396,6 +3770,30 @@ mod tests {
                         Expr::Concat(vec![make_literal("x"), make_literal("y"),]),
                         make_literal("z"),
                     ])),
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_true_branch_can_be_a_group_with_alternatives() {
+        // The `|` inside the group belongs to the true branch; there is no false branch.
+        assert_eq!(
+            p("(h)?(?(1)(?:i|x))"),
+            Expr::Concat(vec![
+                Expr::Repeat {
+                    child: Box::new(make_group(make_literal("h"))),
+                    lo: 0,
+                    hi: 1,
+                    greedy: true
+                },
+                Expr::Conditional {
+                    condition: Box::new(Expr::BackrefExistsCondition {
+                        group: 1,
+                        relative_recursion_level: None
+                    }),
+                    true_branch: Box::new(Expr::Alt(vec![make_literal("i"), make_literal("x")])),
+                    false_branch: Box::new(Expr::Empty),
                 },
             ])
         );
@@ -4418,6 +4816,17 @@ mod tests {
                 },
                 Expr::SubroutineCall(1),
             ])
+        );
+    }
+
+    #[test]
+    fn char_class() {
+        assert_eq!(
+            p(r"[a-z\n\xFF]"),
+            Expr::Delegate {
+                inner: "[a-z\nÿ]".to_string(),
+                casei: false
+            }
         );
     }
 }

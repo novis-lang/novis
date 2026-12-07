@@ -1331,7 +1331,7 @@ fn build(
 /// `regex-syntax`'s own default, 250 in 0.8, written here so an upgrade cannot
 /// move it. The limit bounds the passes over the syntax tree that recurse. A
 /// pattern nested deeper is a syntax error there, and the backtracking engine
-/// reads it next, whose parser stops at 64 levels (`fancy-regex` 0.19).
+/// reads it next, whose parser stops at 64 levels (`fancy-regex` 0.20).
 const NEST_LIMIT: u32 = 250;
 
 /// What a parse of `pattern` may allocate, at most, which [`compiled_prepared`]
