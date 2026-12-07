@@ -5,6 +5,21 @@ ceiling is asked twice: once behind every growing allocation, where crossing it 
 in the word compiled code polls, and once in front of a value allocation, where the size is known and
 the caller is ours.
 
+**The cycle collector runs before the ceiling, because a refusal is final and the collector never runs
+for it.** A capped request arms a collect threshold an eighth of its limit below the ceiling. A growing
+allocation that passes it raises the collect bit alone, and the next poll collects while the request
+is still under its ceiling. Collecting only at a crossing left it to luck: a growth through the global
+allocator crossed first, and a value allocation made before the next poll was refused in front of bytes
+the collector would have freed, so a program whose live data fits was stopped. The compare behind each
+growing allocation reads the collect threshold in place of the ceiling, which it never exceeds, so it
+is still one compare and a request far below its limit pays nothing more. The ask moves the threshold
+up to the ceiling, and the collect moves it back to a sixteenth of the limit above what the collect
+left, never under the eighth. What it spends: latency only, and only near the limit. A request that
+stays under seven eighths of its limit makes no extra collect, and above that it makes at most one per
+sixteenth of its limit that its balance grows. Memory: nothing. Security: unchanged, because the
+ceiling, the refusal and the overshoot bound are the same numbers. `crates/nvs-runtime/src/budget.rs`
+§ *Collecting before the ceiling* is the code's home.
+
 **The refusal is not in the global allocator.** A null there reaches a `Vec`'s or `Box`'s own path
 and `handle_alloc_error`, which aborts the process and every request on it — worse than the breach.
 It sits one level up, in the allocators that make a Novis `string`, `array` or object.

@@ -947,7 +947,7 @@ where
             // (`crate::object::collect`), and the counter is read again after it:
             // bytes a dead cycle was holding are the request's again, and the
             // member's body runs. `Ctx::collect_if_asked` owns why the ask can
-            // only have come from a crossing of this very ceiling.
+            // only have come from this ceiling or the collect threshold under it.
             let breach = if ctx.collect_if_asked() {
                 ctx.memory_breach()
             } else {

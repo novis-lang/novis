@@ -343,14 +343,18 @@ impl Ctx {
     /// (`crate::budget::held_by_cores`).
     pub(super) fn arm_memory_ceiling(&mut self) {
         crate::budget::arm(if self.memory_limit == 0 {
-            crate::budget::Armed::new(0, self.safepoint)
+            crate::budget::Armed::new(0, 0, self.safepoint)
         } else {
             // Absolute, and saturating for the reason [`Self::memory_used`]
             // floors at zero: the threshold is a balance rather than a size, so
             // a ceiling that cannot be added to this request's baseline is one
             // no allocation on this thread will reach.
             let ceiling = isize::try_from(self.memory_limit).unwrap_or(isize::MAX);
-            crate::budget::Armed::new(self.memory_base.saturating_add(ceiling), self.safepoint)
+            crate::budget::Armed::new(
+                self.memory_base.saturating_add(ceiling),
+                ceiling,
+                self.safepoint,
+            )
         });
     }
 

@@ -557,8 +557,9 @@ impl Ctx {
     }
 
     /// Counts one in-flight collection under [`DebugFlags::COUNT`]. A
-    /// collection runs only where an allocation crossed the memory ceiling, and
-    /// both are decided by what the program allocated, so the count is the same
+    /// collection runs only where an allocation came within an eighth of the
+    /// memory ceiling or crossed it, and both are decided by what the program
+    /// allocated, so the count is the same
     /// on every run of the same program.
     pub(crate) fn count_gc_cycle(&mut self) {
         if self.debug.contains(DebugFlags::COUNT) {

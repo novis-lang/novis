@@ -133,8 +133,8 @@
 //! [`add_to`] compares every *growing* allocation against it. A crossing raises
 //! [`SafepointFlags::MEMORY_LIMIT`](crate::SafepointFlags) — and beside it
 //! [`SafepointFlags::COLLECT`](crate::SafepointFlags), which is where the
-//! in-flight cycle collector runs and the only place it does ([`publish`]) —
-//! in the word that
+//! in-flight cycle collector runs ([`publish`]), as it also does a little
+//! earlier (*collecting before the ceiling* below) — in the word that
 //! request's tree polls, which is why a loop allocating only through the
 //! ctx-less helpers — `nvs_str_concat`, `nvs_array_append` — stops at its own
 //! next back edge rather than at whatever member it happens to call next. The
@@ -160,6 +160,49 @@
 //! for its whole ceiling twice over in a single operation and hold the bytes
 //! until its next poll — the ask is refused in front of the allocation, where
 //! [`add_to`]'s compare could only have caught the *second* such operation.
+//!
+//! # Collecting before the ceiling
+//!
+//! A refusal is final, and the collector never runs for it. So the collector
+//! has to run while the request is still under its ceiling, or a program whose
+//! live data fits is stopped by the cycles it has already dropped. Collecting
+//! only at a crossing leaves that to luck: a growth through the global
+//! allocator crosses first, often by kilobytes, and an ordinary value
+//! allocation made before the next poll is refused in front of the bytes
+//! the collector would have given back.
+//!
+//! So a capped request arms a second threshold, [`Counters::collect_at`], an
+//! eighth of its limit below the ceiling. A growing allocation that passes it
+//! raises [`SafepointFlags::COLLECT`](crate::SafepointFlags) alone, and the
+//! next poll collects while the request is under its ceiling. The compare is
+//! the one [`add_to`] already made: it reads the collect threshold in place of
+//! the ceiling, and the cold [`crossed`] tells the two apart. A request far
+//! below its limit pays exactly what it paid before.
+//!
+//! **It asks again only after a collect.** The ask moves the threshold up to
+//! the ceiling, and [`rearm_collect`], after the walk, moves it back to a
+//! sixteenth of the limit above the balance the walk left, never under the
+//! eighth and never over the ceiling. So two collects the threshold asks for
+//! are always at least a sixteenth of the limit of growth apart. A request
+//! that never holds more than seven eighths of its limit makes no extra
+//! collect at all. Above that it makes at most one per sixteenth of its limit
+//! that its balance grows. A balance that settles within a sixteenth of the
+//! ceiling is asked for a collect only at a crossing, as before.
+//!
+//! An eighth, because the threshold must sit further below the ceiling than
+//! what a request grows between two polls, and that growth is a value or an
+//! object, or one doubling of a vector that holds a share of what the request
+//! holds. A global-allocator growth in the map cycles of `nvs-codegen`'s
+//! `revocable` tests crosses the ceiling by about 21 KB of a 512 KiB limit,
+//! a twenty-fifth of it.
+//!
+//! **What it spends.** Latency: the extra collects above, only for a request
+//! within an eighth of its limit. Memory: nothing, since the collector
+//! frees bytes earlier and holds none longer, and the threshold is one hot
+//! cell of [`Counters`] and one cold one. Security: unchanged. The ceiling,
+//! the refusal in [`affords`] and the overshoot bound are the same numbers,
+//! and the threshold only asks for a collect, which a request inside its
+//! ceiling was always allowed to have.
 //!
 //! # Whose bytes they are
 //!
@@ -223,10 +266,10 @@
 //! ordering puts request isolation above latency, and a cap nothing counts
 //! against is not a cap.
 //!
-//! The ceiling above it is three more cells of the same set — the threshold,
-//! the address a crossing publishes into, and the bit a refusal is remembered
-//! in — and on the allocation path one load from [`Counters`] and one compare
-//! per *growing* allocation. A request under no ceiling arms `0` and stops at that
+//! The ceiling above it is five more cells of the same set — the threshold,
+//! the collect threshold and its step, the address a crossing publishes into,
+//! and the bit a refusal is remembered in — and on the allocation path one
+//! load from [`Counters`] and one compare per *growing* allocation. A request under no ceiling arms `0` and stops at that
 //! compare, which is why the sentinel is zero rather than a maximum: the
 //! uncapped case is the one that must stay shortest. [`affords`] is one more
 //! load and an add, paid only by an allocator that asks it, and each
@@ -338,6 +381,13 @@ struct Counters {
     /// for [`credit_turn`], which moves it with [`FOREIGN`] so the ceiling in
     /// the tree's own units stays where it is.
     ceiling: Cell<isize>,
+    /// The [`live`](Counters::live) balance past which a growing allocation
+    /// asks the next poll to collect, or `0` where
+    /// [`ceiling`](Counters::ceiling) is `0`. Never above the ceiling, so the
+    /// one compare in [`shift`] against it is also the compare that notices a
+    /// crossing of the ceiling. The module doc's *collecting before the
+    /// ceiling* owns where it is armed and how it moves.
+    collect_at: Cell<isize>,
     /// Monotonic: how many allocation requests this thread has made.
     requests: Cell<usize>,
     /// Monotonic: how many bytes those requests asked for.
@@ -356,6 +406,10 @@ struct Counters {
     detached: Balance,
     /// [`detached`](Counters::detached) at this thread's last publish.
     detached_mark: Cell<isize>,
+    /// How far a collect moves [`collect_at`](Counters::collect_at) above the
+    /// balance it left: a sixteenth of the armed request's limit. Read only
+    /// after a collect, so it sits outside the hot cells.
+    collect_step: Cell<isize>,
 }
 
 impl Counters {
@@ -366,11 +420,13 @@ impl Counters {
             live_mark: Cell::new(registry::FAR),
             peak: Cell::new(0),
             ceiling: Cell::new(0),
+            collect_at: Cell::new(0),
             requests: Cell::new(0),
             total: Cell::new(0),
             detaching: Cell::new(false),
             detached: Balance::new(),
             detached_mark: Cell::new(registry::FAR),
+            collect_step: Cell::new(0),
         }
     }
 }
@@ -641,11 +697,25 @@ impl OffCore {
 ///
 /// The two travel together because arming one without the other is either a
 /// threshold nothing can report or an address nothing will reach.
+///
+/// The collect threshold travels with them, as it stands. A task that parks
+/// after a collect asked from the threshold, and before the collect ran, keeps
+/// its threshold where that ask left it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Armed {
     ceiling: isize,
+    /// [`Counters::collect_at`] in the same units as `ceiling`. Meaningless
+    /// where `ceiling` is `0`.
+    collect_at: isize,
+    /// [`Counters::collect_step`].
+    step: isize,
     word: *const std::sync::atomic::AtomicU64,
 }
+
+/// The collect threshold sits this many halvings of the limit below the
+/// ceiling: an eighth of the limit. The module doc's *collecting before the
+/// ceiling* says why an eighth.
+const COLLECT_SHIFT: u32 = 3;
 
 impl Armed {
     /// Nothing armed: no threshold, and no word to publish a crossing into —
@@ -654,15 +724,43 @@ impl Armed {
     /// running out can still stop it (`gauge`'s module doc).
     pub(crate) const NONE: Self = Self {
         ceiling: 0,
+        collect_at: 0,
+        step: 0,
         word: std::ptr::null(),
     };
 
-    /// The threshold `ceiling` published into `word`.
+    /// The threshold `ceiling` published into `word`, for a request whose
+    /// limit is `limit` bytes above its baseline. The collect threshold is
+    /// armed an eighth of `limit` below `ceiling`.
     ///
     /// `word` must be the address of an `AtomicU64` that outlives the arming —
     /// [`arm`] owns what the caller owes for that.
-    pub(crate) const fn new(ceiling: isize, word: *const std::sync::atomic::AtomicU64) -> Self {
-        Self { ceiling, word }
+    pub(crate) const fn new(
+        ceiling: isize,
+        limit: isize,
+        word: *const std::sync::atomic::AtomicU64,
+    ) -> Self {
+        let step = if limit > 0 {
+            limit >> (COLLECT_SHIFT + 1)
+        } else {
+            0
+        };
+        Self {
+            ceiling,
+            collect_at: ceiling.saturating_sub(step.saturating_mul(2)),
+            step,
+            word,
+        }
+    }
+}
+
+/// `units`, a threshold in the running stack's units, as the absolute balance
+/// the counters compare against. A threshold that lands on the `0` sentinel is
+/// moved one byte up, so a capped request never reads as uncapped.
+fn absolute(units: isize) -> isize {
+    match units.saturating_add(FOREIGN.with(Cell::get)) {
+        0 => 1,
+        raw => raw,
     }
 }
 
@@ -681,17 +779,21 @@ impl Armed {
 /// `next.ceiling` is in the running stack's own units, as [`live_bytes`] is,
 /// and the ceiling is stored against the thread's live balance so the compare
 /// in [`carry`] subtracts nothing. A threshold that lands on the `0` sentinel is
-/// moved one byte up, so a capped request never reads as uncapped.
+/// moved one byte up, so a capped request never reads as uncapped. The collect
+/// threshold is held at or under the ceiling, so the compare against it alone
+/// still notices every crossing of the ceiling.
 pub(crate) fn arm(next: Armed) {
-    let ceiling = if next.ceiling == 0 {
-        0
+    let (ceiling, collect_at) = if next.ceiling == 0 {
+        (0, 0)
     } else {
-        match next.ceiling.saturating_add(FOREIGN.with(Cell::get)) {
-            0 => 1,
-            raw => raw,
-        }
+        let ceiling = absolute(next.ceiling);
+        (ceiling, absolute(next.collect_at).min(ceiling))
     };
-    with_counters(|c| c.ceiling.set(ceiling));
+    with_counters(|c| {
+        c.ceiling.set(ceiling);
+        c.collect_at.set(collect_at);
+        c.collect_step.set(next.step);
+    });
     POLLED.with(|polled| polled.set(next.word));
 }
 
@@ -701,8 +803,11 @@ pub(crate) fn arm(next: Armed) {
 /// another takes the thread's arming with its own and carries the enclosing
 /// pair until it drops.
 pub(crate) fn displace(next: Armed) -> Armed {
+    let (collect_at, step) = with_counters(|c| (c.collect_at.get(), c.collect_step.get()));
     let displaced = Armed {
         ceiling: armed_ceiling(),
+        collect_at: collect_at.wrapping_sub(FOREIGN.with(Cell::get)),
+        step,
         word: POLLED.with(Cell::get),
     };
     arm(next);
@@ -741,7 +846,7 @@ pub(crate) fn displace(next: Armed) -> Armed {
 /// **Cost:** eight thread-local moves per park and eight per resume, one
 /// relaxed store at a park and one relaxed load at a resume, against a switch
 /// that already costs a stack change, and nothing on the allocation path.
-/// **Memory:** eight words per parked task, O(in-flight).
+/// **Memory:** twelve words per parked task, O(in-flight).
 #[derive(Debug)]
 #[must_use = "the task's arming is off the thread until this is restored"]
 pub struct ArmedStack {
@@ -992,19 +1097,22 @@ pub(crate) fn running_turn() -> *const crate::TreeState {
 /// For bytes this turn allocated that another tree's last turn frees: a
 /// context a spawn hands to a task of its own tree
 /// ([`Ctx::hand_over_its_making`](crate::Ctx::hand_over_its_making)). Left on
-/// this tree, they are a charge nobody frees, one per task spawned. The mark
-/// and the ceiling move with the balance, so in the tree's units only the
-/// balance moves.
+/// this tree, they are a charge nobody frees, one per task spawned. The mark,
+/// the ceiling and the collect threshold move with the balance, so in the
+/// tree's units only the balance moves.
 pub(crate) fn credit_turn(bytes: isize) {
     FOREIGN.with(|cell| cell.set(cell.get().wrapping_add(bytes)));
     with_counters(|c| {
         c.peak.set(c.peak.get().wrapping_add(bytes));
         let raw = c.ceiling.get();
         if raw != 0 {
-            c.ceiling.set(match raw.saturating_add(bytes) {
+            let moved = |at: isize| match at.saturating_add(bytes) {
                 0 => 1,
                 moved => moved,
-            });
+            };
+            let ceiling = moved(raw);
+            c.ceiling.set(ceiling);
+            c.collect_at.set(moved(c.collect_at.get()).min(ceiling));
         }
     });
 }
@@ -1091,16 +1199,68 @@ fn settle_idle(tree: &crate::TreeState, balance: isize) {
 /// request's tree polls.
 ///
 /// **Both bits, because this is the only place that knows the ceiling was
-/// crossed**, and the collector is the one that runs only there: the poll the
-/// first bit brings the request to is where the second is answered, so a cycle
-/// holding the bytes is reclaimed before the counter decides whether the
-/// request stops. `crate::object::collect` owns what that walk costs and
+/// crossed**: the poll the first bit brings the request to is where the second
+/// is answered, so a cycle holding the bytes is reclaimed before the counter
+/// decides whether the request stops. The collect threshold under the ceiling
+/// ([`crossed`]) usually asked for a collect already, and this is the ask for
+/// the growth that passed both at once. `crate::object::collect` owns what that walk costs and
 /// `Ctx::collect_if_asked` is the door it goes through.
 ///
 /// Out of line from [`add_to`], because it is reached only by an allocation that
 /// has already crossed the ceiling. It allocates nothing and takes no lock,
 /// which is what lets the global allocator be the caller.
 fn publish() {
+    raise(crate::SafepointFlags::MEMORY_LIMIT | crate::SafepointFlags::COLLECT);
+}
+
+/// What a growing allocation does once the balance has passed
+/// [`Counters::collect_at`]: [`publish`] where it has also passed the
+/// ceiling, and otherwise a request for a collect alone.
+///
+/// The collect threshold is moved up to the ceiling as it asks, so the
+/// allocations between here and the poll compare against the ceiling alone and
+/// ask nothing more. The collect moves it back down ([`rearm_collect`]). So a
+/// request that sits above its threshold asks once, not once per allocation.
+///
+/// Out of line and cold for [`publish`]'s reason, and safe from the global
+/// allocator for the same one.
+#[cold]
+#[inline(never)]
+fn crossed(counters: &Counters, live: isize) {
+    let ceiling = counters.ceiling.get();
+    if live > ceiling {
+        publish();
+        return;
+    }
+    counters.collect_at.set(ceiling);
+    raise(crate::SafepointFlags::COLLECT);
+}
+
+/// Moves the collect threshold to its place after a collect: `step` above the
+/// balance the collect left, and never under the eighth of the limit it was
+/// armed at, nor over the ceiling.
+///
+/// `Ctx::collect_if_asked` calls it after every walk, whatever raised the ask.
+/// The next collect the threshold asks for therefore comes only after the
+/// balance has grown `step` bytes, a sixteenth of the limit, past what this
+/// one left. A balance that stays within `step` of the ceiling arms the
+/// threshold at the ceiling, which asks for a collect at a crossing alone.
+pub(crate) fn rearm_collect() {
+    with_counters(|c| {
+        let ceiling = c.ceiling.get();
+        if ceiling == 0 {
+            return;
+        }
+        let step = c.collect_step.get();
+        let floor = ceiling.saturating_sub(step.saturating_mul(2));
+        let next = c.live.get().saturating_add(step).max(floor).min(ceiling);
+        c.collect_at.set(if next == 0 { ceiling } else { next });
+    });
+}
+
+/// Sets `flags` in the word the armed request's tree polls. Nothing where no
+/// word is armed.
+fn raise(flags: crate::SafepointFlags) {
     let word = POLLED.with(Cell::get);
     if word.is_null() {
         return;
@@ -1118,10 +1278,7 @@ fn publish() {
     // context, so a `&mut Ctx` on this thread grants no unique access to it
     // and this shared reference does not alias one.
     let word = unsafe { &*word };
-    word.fetch_or(
-        (crate::SafepointFlags::MEMORY_LIMIT | crate::SafepointFlags::COLLECT).bits(),
-        std::sync::atomic::Ordering::Relaxed,
-    );
+    word.fetch_or(flags.bits(), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Records that an allocation was refused, and asks for the poll that reports
@@ -2235,10 +2392,12 @@ fn shift(counters: &Counters, bytes: isize) {
         // through the ctx-less primitives reaches no other question until it
         // calls something. A release is deliberately outside this branch —
         // bytes given back cannot cross a ceiling, exactly as they cannot raise
-        // the mark above.
-        let ceiling = counters.ceiling.get();
-        if ceiling != 0 && live > ceiling {
-            publish();
+        // the mark above. The compare is against the collect threshold, which
+        // is never above the ceiling, so it notices both, and `crossed` tells
+        // them apart.
+        let collect_at = counters.collect_at.get();
+        if collect_at != 0 && live > collect_at {
+            crossed(counters, live);
         }
     }
 }
@@ -2432,6 +2591,68 @@ mod tests {
         assert_eq!(peak_bytes(), reached, "the release lowered the mark");
     }
 
+    /// The module doc's *collecting before the ceiling*. A growth past seven
+    /// eighths of the limit asks for a collect alone, and asks once. After a
+    /// collect, the next ask comes a sixteenth of the limit further on. Within
+    /// a sixteenth of the ceiling, only the crossing asks, with both bits.
+    #[test]
+    fn a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let collect = crate::SafepointFlags::COLLECT.bits();
+        let crossing =
+            (crate::SafepointFlags::COLLECT | crate::SafepointFlags::MEMORY_LIMIT).bits();
+        let word = std::sync::atomic::AtomicU64::new(0);
+        let limit: usize = 1 << 20;
+        let step = limit / 16;
+        let outside = ArmedStack::take();
+        let wide = isize::try_from(limit).expect("a mebibyte fits");
+        arm(Armed::new(live_bytes() + wide, wide, &raw const word));
+
+        let past = vec![0_u8; limit / 8 * 7 + 4096];
+        assert_eq!(
+            word.swap(0, Relaxed),
+            collect,
+            "a growth past seven eighths did not ask for a collect alone"
+        );
+        let more = vec![0_u8; 4096];
+        assert_eq!(
+            word.load(Relaxed),
+            0,
+            "the threshold asked again before a collect"
+        );
+
+        rearm_collect();
+        let under_a_step = vec![0_u8; step - 4096];
+        assert_eq!(
+            word.load(Relaxed),
+            0,
+            "the threshold asked within a sixteenth of the last collect"
+        );
+        let past_a_step = vec![0_u8; 8192];
+        assert_eq!(
+            word.swap(0, Relaxed),
+            collect,
+            "a sixteenth of growth past the last collect did not ask for one"
+        );
+
+        // Within a sixteenth of the ceiling, the threshold is the ceiling.
+        rearm_collect();
+        assert_eq!(
+            with_counters(|c| c.collect_at.get()),
+            with_counters(|c| c.ceiling.get())
+        );
+        let crossed = vec![0_u8; step];
+        assert_eq!(
+            word.swap(0, Relaxed),
+            crossing,
+            "the crossing did not ask for the collect and the limit"
+        );
+
+        drop((past, more, under_a_step, past_a_step, crossed));
+        drop(ArmedStack::take());
+        outside.restore();
+    }
+
     /// A tree whose balance starts where this stack stands, so its first turn
     /// reads what the stack read.
     fn tree_here() -> std::sync::Arc<crate::TreeState> {
@@ -2452,7 +2673,11 @@ mod tests {
         let outside_before = live_bytes();
         let tree = tree_here();
         begin_turn(&tree);
-        arm(Armed::new(live_bytes() + (1 << 20), std::ptr::null()));
+        arm(Armed::new(
+            live_bytes() + (1 << 20),
+            1 << 20,
+            std::ptr::null(),
+        ));
         let before = live_bytes();
         let ceiling = armed_ceiling();
         let parked = ArmedStack::take();

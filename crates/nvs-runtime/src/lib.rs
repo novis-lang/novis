@@ -182,7 +182,7 @@
 //! compose with, since nothing unwinds across a stack switch (`rule:errors/propagation`). `rule:security/arena-is-an-ownership-root`
 //! rejects a region per isolate, so [`object`]'s per-context live list plus its
 //! walk are the ownership root instead — run at teardown by [`object::sweep`],
-//! and while the request is still going by the collection a crossing of
+//! and while the request is still going by the collection the approach to
 //! `rule:errors/on-limit`'s memory ceiling asks for. That module's docs are the
 //! home of the walk, of the two moments it is worth running, and of what each
 //! spends.

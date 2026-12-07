@@ -521,15 +521,18 @@ impl Ctx {
     ///
     /// **The one door into the in-flight collector**, and the whole of what
     /// makes it a collector that runs only near the memory ceiling: the flag
-    /// is raised by [`crate::budget`]'s threshold, at the allocation that
-    /// crossed the ceiling and nowhere else, so a request inside its ceiling
-    /// reaches this and finds nothing to do — and the two callers that ask at
-    /// all ([`crate::nvs_safepoint`] and [`crate::run_helper`]) ask only where
-    /// they were about to report the breach.
+    /// is raised by [`crate::budget`]'s thresholds, at the allocation that
+    /// passed the collect threshold an eighth of the limit below the ceiling,
+    /// or crossed the ceiling, and nowhere else. A request that stays under
+    /// seven eighths of its ceiling finds nothing to do here.
+    /// [`crate::nvs_safepoint`] asks at every slow poll, and
+    /// [`crate::run_helper`] only where it was about to report the breach.
     ///
     /// Lowered before the walk rather than after it, so that the allocations
     /// the walk itself makes can raise the flag again for the crossing they
-    /// are, rather than being answered by the walk that provoked them.
+    /// are, rather than being answered by the walk that provoked them. After
+    /// the walk, [`crate::budget::rearm_collect`] puts the collect threshold
+    /// back, which is the only way it comes down after an ask.
     ///
     /// The list is this context's alone. A request tree shares the word this
     /// reads, so a crossing anywhere under it brings *whichever* isolate is
@@ -556,6 +559,7 @@ impl Ctx {
             .overshoot_bound()
             .map(|bound| bound.saturating_sub(self.memory_held(crate::budget::live_bytes())));
         let freed = crate::object::collect(&self.live, room);
+        crate::budget::rearm_collect();
         if let Some(started) = started {
             self.close_gc_pause(started, freed);
         }
@@ -1432,11 +1436,12 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
         }
     }
     // Ahead of the memory branch below, which is the whole point of it: the
-    // flag was raised by the allocation that crossed
-    // `rule:errors/on-limit`'s ceiling, and reclaiming the cyclic garbage
-    // before the counter is read is what turns hitting the ceiling into
-    // collecting and carrying on. [`Ctx::collect_if_asked`] owns why this
-    // costs a request inside its ceiling one load.
+    // flag was raised by the allocation that passed the collect threshold
+    // under `rule:errors/on-limit`'s ceiling, or crossed the ceiling itself,
+    // and reclaiming the cyclic garbage before the counter is read is what
+    // turns nearing the ceiling into collecting and carrying on.
+    // [`Ctx::collect_if_asked`] owns why this costs a request far inside its
+    // ceiling one load.
     ctx.collect_if_asked();
     // `rule:errors/on-limit`'s memory limit, asked here as well as at every helper
     // boundary ([`crate::run_helper`]): this poll sits between two Novis

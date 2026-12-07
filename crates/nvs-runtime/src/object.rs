@@ -249,8 +249,9 @@
 //!
 //! **The shape teardown does not reach is collected in flight instead**: a
 //! long-running script that builds cycles *between* teardowns has them
-//! reclaimed by [`collect`], from the poll at which its allocations crossed
-//! `rule:errors/on-limit`'s memory ceiling. Two bounds come with that door and
+//! reclaimed by [`collect`], from the poll at which its allocations came within
+//! an eighth of `rule:errors/on-limit`'s memory ceiling (`crate::budget`'s
+//! *collecting before the ceiling*), or crossed it. Two bounds come with that door and
 //! neither is a gap. A request under **no** ceiling arms no threshold, so
 //! nothing ever asks it to collect and its cycles wait for teardown as before;
 //! and a request *refused* an allocation is over its ceiling by
@@ -4264,11 +4265,12 @@ pub(crate) fn sweep(list: &LiveList) {
 /// it sits on belongs to a context that goes on allocating into it.
 ///
 /// **Reached only near the memory ceiling**, which is the decision this
-/// collector is built under. [`crate::budget`]'s threshold raises
+/// collector is built under. [`crate::budget`]'s collect threshold raises
 /// [`SafepointFlags::COLLECT`](crate::SafepointFlags) at the allocation that
-/// crossed the ceiling, and `Ctx::collect_if_asked` — the one door in — runs
-/// this from the poll that would otherwise have reported the breach. A request
-/// that stays under its ceiling walks no list, and a request under no ceiling
+/// passed an eighth of the limit below the ceiling, its ceiling at the
+/// allocation that crossed it, and `Ctx::collect_if_asked` — the one door
+/// in — runs this from the next poll. A request that stays under seven
+/// eighths of its ceiling walks no list, and a request under no ceiling
 /// arms no threshold and therefore never asks, which is what the normal
 /// request path pays for a collector: nothing.
 ///
