@@ -24,7 +24,7 @@ harfrust = { version = "0.12", default-features = false, features = ["std"] }
 # Rasterises a PDF page (`rule:core-classes/pdf-page-is-an-image-source`): pure Rust, and it builds
 # for `wasm32-wasip2`. Its default features are off: the Liberation fonts under `extensions/fonts/`
 # replace `embed-fonts`, and `embed-cmaps` and `simd` are not taken.
-hayro = { version = "0.8", default-features = false }
+hayro = { version = "0.9", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 jxl-oxide = { version = "0.12", default-features = false }
 kamadak-exif = "0.6"

@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 
 use hayro::hayro_interpret::font::{FontData, FontQuery, StandardFont};
 use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_interpret::{InterpreterSettings, InterpreterWarning};
+use hayro::hayro_interpret::{InterpreterSettings, InterpreterWarning, RenderContent};
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -163,11 +163,16 @@ fn settings(seen: &Arc<Mutex<Option<InterpreterWarning>>>) -> InterpreterSetting
             Some((data, 0))
         }),
         cmap_resolver: Arc::new(|_| None),
+        // An annotation whose appearance does not load is left out of the page, and its warning
+        // is not kept, so a font or an image that fails after it still fails the page.
         warning_sink: Arc::new(move |warning| {
+            if matches!(warning, InterpreterWarning::UnresolvedAnnotationAppearance) {
+                return;
+            }
             let mut first = sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             first.get_or_insert(warning);
         }),
-        render_annotations: true,
+        render_content: RenderContent::all(),
     }
 }
 
