@@ -13,5 +13,6 @@ Core\Storage::delete('files', 'larger-than-the-limit.bin');
 if ($result->ok) {
     throw new RuntimeError('the started script read 24 MB under a limit of 16 MB');
 }
-// The error message ends with byte counts. They change from run to run, so this prints only the part before them.
+// The error message ends with byte counts, and they change from run to run.
+// `Core\Str::before` keeps only the text before the counts.
 echo 'the started script stopped: ', Core\Str::before($result->error?->message ?? '', ' — ') ?? 'no message', "\n";
