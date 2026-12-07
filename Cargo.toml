@@ -100,7 +100,7 @@ datamatrix = { version = "0.3.3", default-features = false }
 hayro-syntax = { version = "0.8", default-features = false, features = ["std"] }
 # Dev-only: a second reader of the same encrypted output, in the same test. It opens the file with
 # the user password, and its file key decrypts `/Perms` through `aes` by hand.
-lopdf = { version = "0.46", default-features = false }
+lopdf = { version = "0.48", default-features = false }
 aes = { version = "0.9", default-features = false }
 # What an `nvs` process resolved and read, written when `NVS_FOOTPRINT_LOG` names a log.
 nvs-footprint = { path = "crates/nvs-footprint", version = "0.0.6" }
