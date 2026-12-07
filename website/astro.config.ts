@@ -87,6 +87,10 @@ export default defineConfig({
   // src/lib/base.ts. Unset, the site builds for the webroot as before.
   base: process.env.ASTRO_BASE,
   trailingSlash: 'ignore',
+  // Scoped styles compile to `:where(.astro-HASH)`, which adds no specificity, so a rule in
+  // `src/styles/` and a component's scoped rule of the same selector meet as equals. Starlight
+  // leaves the strategy to the site, and Astro's own default is the attribute selector.
+  scopedStyleStrategy: 'where',
   integrations: [
     configFiles(),
     baseLinks(),
