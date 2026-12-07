@@ -194,6 +194,11 @@ mod abi;
 // module's doc states.
 #[cfg(any(test, not(debug_assertions)))]
 mod alloc;
+// Cargo cannot make a dependency depend on `debug_assertions`, so a build
+// whose `alloc` takes the platform heap still lists mimalloc. Naming the crate
+// here tells Cargo the dependency is meant.
+#[cfg(not(all(not(debug_assertions), not(feature = "sanitizer"), not(miri))))]
+use mimalloc as _;
 pub mod arith;
 pub mod array;
 mod beneath;

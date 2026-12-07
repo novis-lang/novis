@@ -235,7 +235,8 @@ mod tests {
 
     fn printed(root: &Path, dry_run: bool) -> String {
         let mut out = Vec::new();
-        clean_root(root, dry_run, &mut out);
+        // These tests read the paths printed, not the exit status.
+        let _status = clean_root(root, dry_run, &mut out);
         String::from_utf8(out).expect("this command writes paths and English")
     }
 

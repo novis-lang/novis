@@ -14,7 +14,7 @@ Every string is a fact the tree already states, read at build time and never wri
 | `ProductVersion` | `<version>+<commit>`, `-dirty` included | the same commit `rule:packaging/a-build-records-no-timestamp` records |
 | `CompanyName` | the authors | `[workspace.package]`'s `authors` |
 | `LegalCopyright` | `LICENSE`'s copyright line, and the license's name | `LICENSE`, `license` |
-| `Comments` | the project's description and its homepage | `[workspace.package]` |
+| `Comments` | the project's description and its homepage | `[workspace.metadata.novis]`'s `description`, `[workspace.package]`'s `homepage` |
 | `InternalName`, `OriginalFilename` | `nvs`, `nvs.exe` | the `[[bin]]` name |
 
 `VS_FF_PRERELEASE` is set when the version has a pre-release tag. The date fields are zero, which is

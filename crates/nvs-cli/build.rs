@@ -187,7 +187,7 @@ fn copyright(workspace: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// The `description` under `[workspace.package]` in the root manifest, which
+/// The `description` under `[workspace.metadata.novis]` in the root manifest, which
 /// describes Novis where this package's own describes one crate of it.
 ///
 /// Read by hand for the reason [`locked_version`] gives.
@@ -199,7 +199,7 @@ fn workspace_description(workspace: &Path) -> String {
     for line in manifest.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            in_table = line == "[workspace.package]";
+            in_table = line == "[workspace.metadata.novis]";
         } else if in_table && let Some(value) = line.strip_prefix("description = ") {
             return value.trim_matches('"').to_owned();
         }

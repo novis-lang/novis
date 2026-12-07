@@ -39,15 +39,19 @@ exclude = ["benches/members", "benches/serve", "benches/proxied",
 [workspace.package]
 version = "0.0.6"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "MIT"
 publish = false
 authors = ["The Novis authors"]
 repository = "https://github.com/novis-lang/novis"
 homepage = "https://novis-lang.org"
+
+# The project's one-line description, which no crate inherits. `nvs-cli`'s
+# build script writes it into the Windows binary's `Comments`. It is metadata
+# rather than a `[workspace.package]` field, where Cargo warns on a field no
+# member takes.
+[workspace.metadata.novis]
 description = "Novis — a programming language for the web. Secure by design: untrusted data is tracked, secrets can't leak, downloaded code does only what you allow. Fast, for web servers and the command line"
-keywords = ["language", "jit", "web", "php", "compiler"]
-categories = ["compilers", "development-tools"]
 
 # ---------------------------------------------------------------------------
 # Single source of truth for dependency versions.
