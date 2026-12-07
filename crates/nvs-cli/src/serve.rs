@@ -6529,7 +6529,7 @@ mod tests {
             starts: "{",
             // macOS makes one allocation more per request, every run. Its
             // site is not found yet: a watched request on a Mac names it.
-            allocations: if cfg!(target_os = "macos") { 161 } else { 160 },
+            allocations: if cfg!(target_os = "macos") { 162 } else { 161 },
         },
         CompareCase {
             name: "html-page",
@@ -6539,7 +6539,7 @@ mod tests {
                 ..Way::served("")
             },
             starts: "<!DOCTYPE html>",
-            allocations: 664,
+            allocations: 665,
         },
     ];
 
@@ -6845,6 +6845,13 @@ mod tests {
             file: "crates/nvs-server/src/trace.rs",
             kept: true,
             why: "the traceresponse header's value",
+        },
+        Row {
+            site: "http::header::map::HeaderMap::drain",
+            file: "",
+            kept: true,
+            why: "hyper drains the response's headers as it writes them, and `http` boxes the \
+                  map's part for repeated names on the first drain, empty or not",
         },
         Row {
             site: "bytes::bytes_mut::BytesMut::promote_to_shared",
