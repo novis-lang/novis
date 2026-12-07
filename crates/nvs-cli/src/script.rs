@@ -2271,11 +2271,14 @@ impl Compiler {
     /// for a compile that publishes nothing. A caller waiting on it then finds
     /// nothing under the key and claims it again, so one of the waiters
     /// compiles the content and the others wait behind it.
+    ///
+    /// The table is then shrunk to its entries, as [`Self::record`] says why.
     fn release(&self, key: &UnitKey, flight: &Arc<Flight>) {
         let mut units = self.exclusive(&self.units);
         if matches!(units.get(key), Some(CompileState::Compiling(held)) if Arc::ptr_eq(held, flight))
         {
             units.remove(key);
+            units.shrink_to_fit();
         }
     }
 
@@ -2448,6 +2451,17 @@ impl Compiler {
     /// the old key, finds the placeholder gone and compiles on its own account
     /// — the same answer the map already gives a waiter whose flight died, and
     /// it converges on the same entry rather than on a second one.
+    ///
+    /// **Both tables are shrunk to their entries after the sweep**, and the
+    /// unit table again when [`Self::release`] takes a placeholder out. A hash
+    /// table keeps its room after a remove, so it stays as large as the most
+    /// entries it ever held. That peak depends on timing: a placeholder claimed
+    /// while a path holds its three units, two checks claiming at once, or a
+    /// check that read a file half written. A stopped compile under load left
+    /// the unit table at 1688 bytes in some runs and 852 in others, with the
+    /// same entries at rest. Shrunk, a table has the room a new table filled
+    /// with its entries has. Cost: a capacity check per call, and one rehash
+    /// of the table where it held more entries than it does now.
     fn record(
         &self,
         key: UnitKey,
@@ -2470,6 +2484,7 @@ impl Compiler {
                 other.path() != path || other == &key || kept_keys.contains(other)
             });
             units.insert(key.clone(), state);
+            units.shrink_to_fit();
         }
         let mut traces = self.exclusive(&self.traces);
         traces.retain(|(traced_path, content), traced| {
@@ -2500,6 +2515,7 @@ impl Compiler {
             .retain(|kept| (kept.program, kept.probes) != (trace.program, trace.probes));
         traced.current = Some((trace.program, trace.probes));
         traced.traces.push(trace);
+        traces.shrink_to_fit();
     }
 
     /// The front end and the backend, over one path, with this process's own
