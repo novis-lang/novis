@@ -685,7 +685,7 @@ mod tests {
     use crate::net::NvsTcp;
 
     /// The `rustls` version whose error variants the matches above were read against.
-    const REVIEWED_RUSTLS: &str = "0.23.46";
+    const REVIEWED_RUSTLS: &str = "0.23.48";
 
     /// A certificate and the key that signs with it.
     struct Issued {
