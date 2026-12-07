@@ -217,6 +217,10 @@ module per protocol, and no setting.
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
+**An outside worker's uncommitted edits are landed by that worker (d34).** The user decided that the
+worker who owns edits in this tree commits them, rustfmt-clean, or stashes them. The loop never
+commits, reverts or stashes somebody else's live work, and it claims `DONE` once the tree is clean.
+
 **Lanes.** The stages run in order, on the chain. Stages 1 and 2 share the `libcrux-ml-kem` row that
 stage 1 adds, and stage 3 adds its own row beside it, so all three write `Cargo.toml` and `Cargo.lock`.
 
@@ -309,21 +313,20 @@ Every stage is done. The full gate is green.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
   are the user's steps, outside any session.
-- All four refused DONEs had one cause: a worker outside this loop has uncommitted edits in this
-  tree while the sweep runs. The fourth time, these were the memory-ceiling work in
-  `crates/nvs-runtime/src/` (`budget.rs`, `abi.rs`, `ctx/*.rs`, `object.rs`, `lib.rs`),
-  `docs/rules/errors.md` and its fragment. They were written minutes before the repair session
-  started. `close` was red only on rustfmt in that `budget.rs`, and `note-hybrid` passed all 16 tests.
-  Its result was void because `revocable.rs` changed while it ran.
+- All four refused DONEs had one cause: a worker outside this loop had uncommitted edits in this
+  tree while the sweep ran. The user's answer to d34, now a standing decision, is that the worker
+  lands them. It did: the memory-ceiling work is `fbec4c3e23`, and later outside commits up to
+  `0a00b6f074` are in too. `git status --short` is empty and `cargo fmt --all --check` is green,
+  so the sweep's `close` red (rustfmt in `budget.rs`) and the void `note-hybrid` run are gone.
 - An earlier session committed that worker's edits as `353f23f033` and reverted them in
-  `7748eea34d`. That was wrong, and it is not repeated: the edits are somebody else's live work.
-  The playbook bullet *Another worker's uncommitted edits void the DONE sweep* records this.
+  `7748eea34d`. That was wrong, and it is not repeated. The playbook bullet *Another worker's
+  uncommitted edits void the DONE sweep* records this.
 
 ### Next
 
 Nothing for this goal's own work, and the chain has no goal after it. No test is expected red.
-Claim `DONE` again once `git status --short` lists no edits outside this goal. The loop waits on
-the parked decision until the outside worker commits or stashes its edits.
+This session claims `DONE` on a clean tree. If the sweep refuses it again because of outside
+edits, wait for their owner to land them, per the standing decision.
 
 ### Backlog
 
