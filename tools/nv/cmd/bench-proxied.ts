@@ -361,7 +361,7 @@ async function main(o: Options): Promise<number> {
     console.log("  bringing up nginx in front of it ...");
     upBuilt(PHP_STACK, phpEnv, "nginx");
     bodies.set("nginx -> php-fpm", await httpBody(PHP_NGINX_PORT));
-    arms["nginx-php-fpm"] = ohaArm(PHP_STACK, "http://nginx/", o, phpEnv, "nginx-php-fpm", "nginx -> php-fpm", "PHP 8.5.11 FPM with opcache and tracing JIT");
+    arms["nginx-php-fpm"] = ohaArm(PHP_STACK, "http://nginx/", o, phpEnv, "nginx-php-fpm", "nginx -> php-fpm", "PHP 8.6.0 FPM with opcache and tracing JIT");
   } catch (e) {
     throw new Fail(`${messageOf(e)}\nphp said:\n${logsOf(PHP_STACK, "php")}`);
   } finally {
@@ -464,7 +464,7 @@ async function main(o: Options): Promise<number> {
     ratio_origin: round(origin, 4),
     caveats,
     arms,
-    images: { php: "php:8.5.12-fpm", nginx: "nginx:1.31.10-alpine", oha: "ghcr.io/hatoo/oha@sha256:9e8cd746" },
+    images: { php: "php:8.6.0-fpm", nginx: "nginx:1.31.10-alpine", oha: "ghcr.io/hatoo/oha@sha256:9e8cd746" },
     php_ini: effectivePhp(),
     config_digests: digests(),
     nvs_source: o.nvsBin !== null ? "prebuilt" : "built from this checkout",

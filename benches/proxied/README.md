@@ -1,6 +1,6 @@
 # The proxied benchmark: nginx in front of both peers
 
-`bun nv bench-proxied` runs this directory. It measures requests/sec for `nvs serve` against PHP 8.5
+`bun nv bench-proxied` runs this directory. It measures requests/sec for `nvs serve` against PHP 8.6
 with opcache, in the shape both peers actually ship in, with the same generator, the same kernel and
 the same CPU budget on either side.
 
