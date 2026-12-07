@@ -28,8 +28,8 @@
 //! neither.
 //!
 //! Cost: wrapping shapes a line again for each word it tries, so a paragraph of `n` words under
-//! `max_width` is shaped about `n` times its line length. Memory: the layout holds one glyph per
-//! shaped glyph, the font's shaping tables and one shaping plan per direction and script, and the
+//! `max_width` is shaped about `n` times its line length. Memory: the layout holds a copy of the
+//! font's bytes for `harfrust`, one glyph per shaped glyph, the font's shaping tables and one shaping plan per direction and script, and the
 //! step holds one RGBA8 frame of the box beside the frame it draws on. All are freed when the step
 //! returns.
 
@@ -38,7 +38,7 @@ use std::ops::Range;
 
 use ab_glyph::{Font as _, FontRef, GlyphId, PxScale, ScaleFont as _, point};
 use harfrust::{
-    Direction, GlyphBuffer, ShapeOptions, ShapePlan, Shaper, ShaperData, UnicodeBuffer,
+    Buffer, Direction, Font as ShapingFont, ShapeOptions, ShapePlan, ShapePlanKey, ShaperFont,
 };
 use unicode_bidi::{BidiInfo, ParagraphInfo};
 
@@ -105,40 +105,41 @@ struct Set {
 
 /// The shaper, the pixels one of its font units is, and the shaping plans compiled so far.
 struct Pen<'f> {
-    shaper: Shaper<'f>,
+    shaper: ShaperFont<'f, 'f>,
     per_unit: f32,
-    /// One plan per direction, script and language a run has had. `Shaper::shape` without a plan
-    /// compiles one for every call, which costs more than shaping a short run, and a wrapped
+    /// One plan per direction, script and language a run has had. `harfrust::shape` without a
+    /// plan compiles one for every call, which costs more than shaping a short run, and a wrapped
     /// paragraph shapes every line at least once.
     plans: RefCell<Vec<ShapePlan>>,
 }
 
 impl Pen<'_> {
     /// `buffer`, its segment properties set, shaped with the plan for those properties.
-    fn shape(&self, buffer: UnicodeBuffer) -> GlyphBuffer {
+    fn shape(&self, mut buffer: Buffer) -> Buffer {
         let direction = buffer.direction();
-        // The buffer reports a script it has none of as `UNKNOWN`, and `shape` compiles that
-        // buffer's plan with no script.
-        let script = Some(buffer.script()).filter(|&script| script != harfrust::script::UNKNOWN);
-        let language = buffer.language();
+        let script = buffer.script();
         let mut plans = self.plans.borrow_mut();
-        let found = plans.iter().position(|plan| {
-            plan.direction() == direction
-                && plan.script() == script
-                && plan.language() == language.as_ref()
-        });
-        let index = found.unwrap_or_else(|| {
-            plans.push(ShapePlan::new(
-                &self.shaper,
-                direction,
-                script,
-                language.as_ref(),
-                &[],
-            ));
-            plans.len() - 1
-        });
-        self.shaper
-            .shape(buffer, ShapeOptions::new().plan(Some(&plans[index])))
+        let key = ShapePlanKey::new(&self.shaper, script, direction).language(buffer.language());
+        let index = match plans.iter().position(|plan| key.matches(plan)) {
+            Some(index) => index,
+            None => {
+                plans.push(ShapePlan::new(
+                    &self.shaper,
+                    direction,
+                    script,
+                    buffer.language(),
+                    &[],
+                ));
+                plans.len() - 1
+            }
+        };
+        // `shape` fails only for a plan built for other segment properties than the buffer's,
+        // and this plan is built for the buffer's own. A failure would draw nothing.
+        let options = ShapeOptions::new().plan(Some(&plans[index]));
+        if harfrust::shape(&self.shaper, &mut buffer, options).is_err() {
+            return Buffer::new();
+        }
+        buffer
     }
 
     /// `text[range]` shaped into one line, its runs in the order `bidi` draws them.
@@ -151,7 +152,7 @@ impl Pen<'_> {
         let line = line_of(bidi, range);
         let (levels, runs) = line.visual_runs(&line.paragraphs[0], 0..line.text.len());
         for run in runs {
-            let mut buffer = UnicodeBuffer::new();
+            let mut buffer = Buffer::new();
             buffer.push_str(&line.text[run.clone()]);
             buffer.set_direction(if levels[run.start].is_rtl() {
                 Direction::RightToLeft
@@ -199,14 +200,32 @@ fn not_a_font(data: &[u8], err: impl std::fmt::Display) -> Error {
     ))
 }
 
+/// One font as both readers hold it: `draw` for the outlines and the vertical metrics, `shape`
+/// for `harfrust`.
+///
+/// Memory: `harfrust` takes no borrowed font, so `shape` owns a copy of the font's bytes. The copy
+/// is as large as the font, made once for each check and each layout, and freed with it.
+struct Fonts<'a> {
+    draw: FontRef<'a>,
+    shape: ShapingFont,
+}
+
 /// `data` as a font, or `Parse` when it is not one `ab_glyph` and `read-fonts` both read.
-fn font(data: &[u8]) -> Result<FontRef<'_>, Error> {
-    harfrust::FontRef::new(data).map_err(|err| not_a_font(data, err))?;
-    FontRef::try_from_slice(data).map_err(|err| not_a_font(data, err))
+fn font(data: &[u8]) -> Result<Fonts<'_>, Error> {
+    let draw = FontRef::try_from_slice(data).map_err(|err| not_a_font(data, err))?;
+    let shape = ShapingFont::new(data.to_vec(), 0)
+        .ok_or_else(|| not_a_font(data, "its font tables do not read"))?;
+    Ok(Fonts { draw, shape })
 }
 
 /// `Invalid` when `layout`'s options are out of range, and `Parse` when its font does not parse.
 pub fn check(layout: &Layout<'_>) -> Result<(), Error> {
+    options(layout)?;
+    font(layout.font).map(|_| ())
+}
+
+/// `Invalid` when `layout`'s options are out of range.
+fn options(layout: &Layout<'_>) -> Result<(), Error> {
     if !(layout.size.is_finite() && layout.size > 0.0) {
         return Err(Error::Invalid(format!(
             "the text `size` must be a finite number above 0, and was given {}",
@@ -218,7 +237,7 @@ pub fn check(layout: &Layout<'_>) -> Result<(), Error> {
             "the text `maxWidth` must be above 0".to_owned(),
         ));
     }
-    font(layout.font).map(|_| ())
+    Ok(())
 }
 
 /// `paragraph`, the whole of `bidi`'s text, broken into lines of at most `max` pixels at its
@@ -243,13 +262,11 @@ fn wrap(pen: &Pen<'_>, bidi: &BidiInfo<'_>, max: f32) -> Vec<Range<usize>> {
     lines
 }
 
-/// `layout` set in `font`, whose bytes are `layout.font`.
-fn set(font: &FontRef<'_>, layout: &Layout<'_>) -> Result<Set, Error> {
-    let shaping =
-        harfrust::FontRef::new(layout.font).map_err(|err| not_a_font(layout.font, err))?;
-    let data = ShaperData::new(&shaping);
-    let shaper = data.shaper(&shaping).build();
-    let per_unit = layout.size as f32 / shaper.units_per_em() as f32;
+/// `layout` set in `fonts`, whose bytes are `layout.font`.
+fn set(fonts: &Fonts<'_>, layout: &Layout<'_>) -> Result<Set, Error> {
+    let font = &fonts.draw;
+    let shaper = ShaperFont::new(&fonts.shape);
+    let per_unit = layout.size as f32 / f32::from(shaper.units_per_em());
     let pen = Pen {
         shaper,
         per_unit,
@@ -302,17 +319,18 @@ fn size(set: &Set, text: &str) -> Result<(u64, u64), Error> {
 
 /// The width and height of `layout`'s box, as `render` would make it.
 pub fn measure(layout: &Layout<'_>) -> Result<(u64, u64), Error> {
-    check(layout)?;
-    let font = font(layout.font)?;
-    size(&set(&font, layout)?, layout.text)
+    options(layout)?;
+    let fonts = font(layout.font)?;
+    size(&set(&fonts, layout)?, layout.text)
 }
 
 /// `layout`'s box, transparent, with the text drawn in `color`. A box over `cap` pixels returns
 /// `Runtime` before it is allocated.
 pub fn render(layout: &Layout<'_>, color: [u8; 4], cap: u64) -> Result<Pixels, Error> {
-    check(layout)?;
-    let font = font(layout.font)?;
-    let set = set(&font, layout)?;
+    options(layout)?;
+    let fonts = font(layout.font)?;
+    let font = &fonts.draw;
+    let set = set(&fonts, layout)?;
     let (width, height) = size(&set, layout.text)?;
     within_cap(width, height, 1, cap)?;
     let (w, h) = (width as usize, height as usize);
@@ -493,10 +511,9 @@ mod tests {
     /// own, for runs of several scripts, both directions and none, shaped in turn and again.
     #[test]
     fn a_kept_plan_shapes_as_a_fresh_one() {
-        let shaping = harfrust::FontRef::new(FONT).unwrap();
-        let data = ShaperData::new(&shaping);
+        let shaping = ShapingFont::new(FONT, 0).unwrap();
         let pen = Pen {
-            shaper: data.shaper(&shaping).build(),
+            shaper: ShaperFont::new(&shaping),
             per_unit: 1.0,
             plans: RefCell::default(),
         };
@@ -511,7 +528,7 @@ mod tests {
             ("Blog", Direction::LeftToRight),
         ];
         let buffer = |text: &str, direction| {
-            let mut buffer = UnicodeBuffer::new();
+            let mut buffer = Buffer::new();
             buffer.push_str(text);
             buffer.set_direction(direction);
             buffer.guess_segment_properties();
@@ -519,10 +536,9 @@ mod tests {
         };
         for (text, direction) in runs.iter().chain(&runs) {
             let kept = pen.shape(buffer(text, *direction));
-            let fresh = pen
-                .shaper
-                .shape(buffer(text, *direction), ShapeOptions::new());
-            let glyphs = |shaped: &GlyphBuffer| {
+            let mut fresh = buffer(text, *direction);
+            harfrust::shape(&pen.shaper, &mut fresh, ShapeOptions::new()).unwrap();
+            let glyphs = |shaped: &Buffer| {
                 shaped
                     .glyph_infos()
                     .iter()
