@@ -46,9 +46,9 @@ const USAGE = "usage: bun nv proxy-validate [--plugin <module>]... <file>...";
 /** nginx's image, `nginx:1.31.10`, by digest. */
 export const NGINX_IMAGE = "nginx@sha256:a786635fd3c7b9a57ea089ab1c0713e510f3b548b65fe699ce3d59e4a926b37e";
 /** Caddy's image, `caddy:2.11.9`, by digest. */
-export const CADDY_IMAGE = "caddy@sha256:0c2243efcf437ab7f7a978f1027fcf0d4f9be8a75df27b1b3fbc5dbe0ffa8cf0";
+export const CADDY_IMAGE = "caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b";
 /** Caddy's builder image, `caddy:2.11.9-builder`, by digest: it has `xcaddy`. */
-export const CADDY_BUILDER_IMAGE = "caddy@sha256:3fddbec729442a56b942d4c9eaef1df80893dbf2cf5b86701bfae6aad1408eeb";
+export const CADDY_BUILDER_IMAGE = "caddy@sha256:cda07fe9d82728c7ac44d844306d435e98131423dc7b114f05a8a8ecfff94707";
 /** Each Caddy plugin a Caddyfile may name, and the version it is built at. */
 export const CADDY_PLUGINS: Record<string, string> = { "github.com/mholt/caddy-ratelimit": "v0.1.0" };
 
