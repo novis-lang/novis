@@ -590,7 +590,9 @@ impl Cx<'_> {
             push_span(&mut builder, &spans[*index], *index, objects.inside(range));
         }
         // A box's character takes the style of the text before it, or of the text after it
-        // when there is none before it in a span. A box aligns in that style's span.
+        // when there is none before it in a span. A box aligns in that style's span. Its
+        // letter spacing is zero: the box's own width is all the room it takes, as in CSS,
+        // where letter spacing goes between characters and never beside a box's edge.
         let run_at = |at: usize| {
             let i = runs.partition_point(|(r, _)| r.end <= at);
             runs.get(i)
@@ -604,10 +606,14 @@ impl Cx<'_> {
             } else {
                 before.or_else(|| run_at(index))
             };
+            let at = inline_box.index;
             if let Some(span) = span {
-                let at = inline_box.index;
                 push_span(&mut builder, &spans[span], span, at..at + OBJECT.len_utf8());
             }
+            builder.push(
+                StyleProperty::LetterSpacing(0.0),
+                at..at + OBJECT.len_utf8(),
+            );
             builder.push_inline_box(inline_box);
         }
         let mut shaped = builder.build(&laid);

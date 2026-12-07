@@ -352,6 +352,23 @@ fn an_inline_box_in_a_right_to_left_line_is_placed_right_to_left() {
 }
 
 #[test]
+fn letter_spacing_puts_no_room_before_an_inline_box_edge() {
+    // The red span has letter spacing and padding. Its left padding starts at the content
+    // edge, and its text starts after that padding alone. The yellow block shows the content.
+    let html = "<body style='margin: 0'>\
+                <div style='height: 1pt; background-color: #ffff00'></div>\
+                <p style='margin: 0'><span style='letter-spacing: 5pt; padding: 0 4pt; \
+                background-color: #ff0000'>ab</span></p>";
+    let laid = lay(html);
+    let [content, red] = boxes_of(&laid, &[(255, 255, 0), RED])[..] else {
+        unreachable!()
+    };
+    assert!(close(red.0, content.0), "{red:?} {content:?}");
+    let text = runs(&laid)[0].1;
+    assert!(close(text, content.0 + 4.0), "{text} {content:?}");
+}
+
+#[test]
 fn boxes_at_one_offset_keep_their_order_and_the_text_after_them_its_style() {
     // After `y`, the red span's right padding and the blue span's left padding meet. After
     // `z`, an inline-block and a leader follow each other, and the green word after them ends
