@@ -539,12 +539,12 @@ tar = { version = "0.4", default-features = false }
 # (`bun nv gen-attribution --check-c-deps`), MIT OR Apache-2.0. A large graph,
 # bought because a git dependency needs a clone whose connection `nvs` checks.
 # Never on the request path.
-gix = { version = "0.90", default-features = false, features = ["sha1", "blocking-network-client"] }
+gix = { version = "0.91", default-features = false, features = ["sha1", "blocking-network-client"] }
 # `gix`'s own transport crate, named for its `http-client` feature alone: the
 # `Http` trait `crates/nvs-cli/src/package/git.rs` implements over
 # `nvs_stdlib::tool_stream`. The feature adds `base64`, `parking_lot` and
 # `gix-credentials`, all pure Rust, and no HTTP client.
-gix-transport = { version = "0.62", default-features = false, features = ["http-client"] }
+gix-transport = { version = "0.63", default-features = false, features = ["http-client"] }
 
 # --- sorting by key (`Core\Arr::sort`'s natural-order rows) ---
 # A stable sort for keys that map to an ordered integer or a byte string, radix
