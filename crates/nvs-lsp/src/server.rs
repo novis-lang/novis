@@ -517,6 +517,10 @@ fn serve_generation(
                             encoding,
                         )?;
                     }
+                    // How big a postings table grew depends on the order of
+                    // the turns that changed it, so each goes back to the
+                    // size its names need (`SymbolIndex::fit_postings`).
+                    index.fit_postings();
                     if index.generation() != saved && save_index(&index, &settings) {
                         saved = index.generation();
                     }

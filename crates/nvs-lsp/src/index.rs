@@ -1287,20 +1287,7 @@ impl SymbolIndex {
     /// it was. Costs one pass over the index, once per long idle.
     pub fn compact(&mut self) {
         let mut shared: BTreeSet<Arc<Path>> = BTreeSet::new();
-        for postings in [
-            &mut self.by_symbol,
-            &mut self.by_supertype,
-            &mut self.by_use,
-            &mut self.by_request,
-            &mut self.by_unfollowed,
-            &mut self.by_written,
-            &mut self.by_used,
-            &mut self.by_used_on,
-            &mut self.by_missed,
-            &mut self.by_missed_on,
-            &mut self.by_short,
-            &mut self.types,
-        ] {
+        for postings in self.postings_mut() {
             let entries: Vec<(String, BTreeSet<At>)> = std::mem::take(postings)
                 .into_iter()
                 .map(|(name, at)| {
@@ -1359,6 +1346,51 @@ impl SymbolIndex {
             entry.shrink_to_fit();
             rows.shrink_to_fit();
         }
+    }
+
+    /// Gives each postings map the smallest table its names fit in. The server
+    /// calls it on each turn at rest, when no entry waits.
+    ///
+    /// A postings map's table counts the room it has left. A post into a slot
+    /// never used spends room, and an unpost seldom gives it back: its slot is
+    /// marked deleted, for a later post to reuse. So room runs out after enough
+    /// posts and unposts. Then the table is rebuilt at its size when it holds
+    /// at most half of what that size takes, and grows to twice the size when
+    /// it holds more. How many names it holds at that moment depends on the
+    /// order of the turns: a refresh unposts a file, and the file's turn posts
+    /// it again when its result comes back from a worker. So the same contents
+    /// rested in a table of 16 buckets in one run and of 32 in another. After
+    /// this the size of each table depends on its names alone, as
+    /// [`compact`](Self::compact) makes the rest of the index at the long
+    /// idle.
+    ///
+    /// Changes nothing a reader sees, and leaves
+    /// [`generation`](Self::generation) as it was. **Cost:** one compare per
+    /// map when its table already fits. A table that no longer fits is built
+    /// again at the smaller size, once per rest, and a later turn that posts
+    /// more names than it fits grows it again.
+    pub fn fit_postings(&mut self) {
+        for postings in self.postings_mut() {
+            postings.shrink_to_fit();
+        }
+    }
+
+    /// Every map of postings by name, in field order.
+    fn postings_mut(&mut self) -> [&mut Postings; 12] {
+        [
+            &mut self.by_symbol,
+            &mut self.by_supertype,
+            &mut self.by_use,
+            &mut self.by_request,
+            &mut self.by_unfollowed,
+            &mut self.by_written,
+            &mut self.by_used,
+            &mut self.by_used_on,
+            &mut self.by_missed,
+            &mut self.by_missed_on,
+            &mut self.by_short,
+            &mut self.types,
+        ]
     }
 
     /// Re-indexes `changed` and every file whose analysis read it. The open
