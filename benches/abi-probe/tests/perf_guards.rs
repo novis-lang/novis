@@ -2424,12 +2424,15 @@ class Cell {
 /// every check of a status word — a call's error return, an overflow's `seto`,
 /// the safepoint's pending-exception field, the debug probe's null table
 /// pointer — so its target is by construction a block a run that throws
-/// nothing never enters. Every other edge is followed, the `cmpq`-driven
+/// nothing never enters. A `jo` is the same check: Cranelift fuses an
+/// overflow test that only feeds a branch into the flag the arithmetic set,
+/// so `addq; jo labelN` replaces `seto; testb; jnz`, and its taken edge is
+/// not followed either. Every other edge is followed, the `cmpq`-driven
 /// branches a real condition compiles to included, so the loop's own two arms
 /// both count.
 ///
 /// **x86_64 only, and the one caller is gated to match.** The walk reads
-/// `jmp`, the `jnz`/`test` pair and the `; j ` two-way form, which are that
+/// `jmp`, `jo`, the `jnz`/`test` pair and the `; j ` two-way form, which are that
 /// backend's own spellings; aarch64 writes `b`, `cbz`/`b.ne` and puts the
 /// second branch on its own line, so the walk would leave every block without
 /// a successor and report the empty path. A guard that passes because it
@@ -2469,10 +2472,11 @@ fn path_calls(program: &nvs_ir::Program, name: &str) -> Vec<String> {
             if inst.starts_with("jmp ") {
                 out.extend(label(inst));
             } else if let Some((taken, fallthrough)) = inst.split_once("; j ") {
-                let status = taken.starts_with("jnz")
-                    && i.checked_sub(1)
-                        .and_then(|previous| body.get(previous))
-                        .is_some_and(|previous| previous.starts_with("test"));
+                let status = taken.starts_with("jo ")
+                    || taken.starts_with("jnz")
+                        && i.checked_sub(1)
+                            .and_then(|previous| body.get(previous))
+                            .is_some_and(|previous| previous.starts_with("test"));
                 if !status {
                     out.extend(label(taken));
                 }
