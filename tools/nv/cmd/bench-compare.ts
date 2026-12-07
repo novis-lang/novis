@@ -200,7 +200,7 @@ export const PEERS: Peer[] = [
     stack: "compose.node.yaml",
     nginx: "http.conf",
     port: 18445,
-    image: "node:26.13.1-trixie-slim",
+    image: "node:26.14.0-trixie-slim",
     env: () => ({}),
     settings: (ctx) => ({ server: "node:http", cluster_workers: ctx.cpus, keepAliveTimeout: 65_000 }),
   },
@@ -2420,7 +2420,7 @@ export const DIRECT_RUNS: Record<string, DirectRun> = {
     command: () => ["bun", "/srv/serve.ts"],
   },
   node: {
-    image: "node:26.13.1-trixie-slim",
+    image: "node:26.14.0-trixie-slim",
     mounts: (c) => [[join(COMPARE_DIR, "cases", c), "/app"], [join(COMPARE_DIR, "node", "serve.mjs"), "/srv/serve.mjs"]],
     env: { WORKERS: String(DIRECT_CPUS), APP_DIR: "/app" },
     command: () => ["node", "/srv/serve.mjs"],
