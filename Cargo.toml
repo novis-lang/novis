@@ -1173,7 +1173,7 @@ mail-parser = { version = "1", default-features = false }
 # `uuid` were already in the lock file. It has no network or async code, and
 # its file functions are not called. A reader of our own, about 500 lines, is
 # declined while this one is kept up.
-cfb = "0.16"
+cfb = "0.17"
 
 # --- Reading a mailbox (`Core\Imap`) ---
 # `imap-codec`, MIT OR Apache-2.0, pure Rust and fuzzed by its authors: encodes
