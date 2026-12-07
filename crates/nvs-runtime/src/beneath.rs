@@ -1019,7 +1019,8 @@ mod sys {
                     Ok(ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED | ERROR_INVALID_FUNCTION)
                 )
             {
-                let plain = FILE_DISPOSITION_INFO { DeleteFile: true };
+                // `DeleteFile` is a Win32 `BOOLEAN`, one byte, so `1` is true.
+                let plain = FILE_DISPOSITION_INFO { DeleteFile: 1 };
                 ok = SetFileInformationByHandle(
                     handle,
                     FileDispositionInfo,

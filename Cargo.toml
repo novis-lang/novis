@@ -272,7 +272,7 @@ tungstenite = "0.30"
 # chose reaches them — the arguments are a standard file descriptor and a stack
 # out-parameter — and the answer is a column count.
 libc = "0.2"
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
