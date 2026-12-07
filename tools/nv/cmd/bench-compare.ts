@@ -188,7 +188,7 @@ export const PEERS: Peer[] = [
     stack: "compose.go.yaml",
     nginx: "http.conf",
     port: 18444,
-    image: "golang:1.27.3-alpine, run on alpine:3.25.0",
+    image: "golang:1.27.4-alpine, run on alpine:3.25.0",
     env: () => ({}),
     settings: (ctx) => ({ server: "net/http", GOMAXPROCS: ctx.cpus }),
     compiled: true,
