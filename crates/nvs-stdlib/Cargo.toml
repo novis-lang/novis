@@ -26,10 +26,9 @@ nvs-footprint.workspace = true
 # the tree builder through a `TreeSink` of its own into `crate::xml`'s `Parsed`
 # nodes rather than through the sample DOM `markup5ever_rcdom` carries.
 html5ever.workspace = true
-# `Core\Mail::send` writes a non-ASCII domain as punycode. The adapter is named
-# only to pin its backend; the workspace row says why.
+# `Core\Mail::send` writes a non-ASCII domain as punycode. The workspace row
+# says which backend it uses.
 idna.workspace = true
-idna_adapter.workspace = true
 # `Core\Mail` copies an HTML mail's `<style>` rules onto the elements they
 # match. The workspace row says why this engine and which features are off.
 css-inline.workspace = true

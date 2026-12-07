@@ -1132,18 +1132,12 @@ html5ever = "0.40"
 
 # --- International mail domains (`Core\Mail`) ---
 # `idna`, MIT or Apache-2.0, pure Rust: UTS 46 processing and punycode, so
-# `Core\Mail::send` writes a non-ASCII domain as its `xn--` form. `idna_adapter`
-# is pinned to 1.1, the release whose backend is `unicode-bidi`,
-# `unicode-joining-type` and `unicode-normalization`; the first and the last were
-# already in the lock file. Its later releases put ICU4X's normalizer and property
-# tables behind the same API, a dozen crates for the same answer. Six crates join
-# the lock file: `idna`, `idna_adapter`, `idna_mapping` (its table, under
-# Unicode-3.0 as well), `unicode-joining-type` (Apache-2.0), `utf8_iter` and
-# `utf_types`. One build script, `unicode-joining-type`'s, which writes two
-# Unicode tables from the crate into `OUT_DIR` and reads nothing else.
+# `Core\Mail::send` writes a non-ASCII domain as its `xn--` form. `idna`'s own
+# `idna_adapter = "1"` resolves to the latest adapter, whose backend is ICU4X's
+# normalizer and property tables (Unicode-3.0, and Apache-2.0 or MIT). It is the
+# adapter upstream maintains, and the older `unicode-rs` backend is no longer
+# pinned. Cost: about a dozen ICU4X crates in the lock file, compiled data only.
 idna = "1"
-# HOLD (revisit 2027-01-07): 1.2 is out, and it is the ICU4X backend the comment above declines, a dozen crates for the same answer.
-idna_adapter = "~1.1"
 
 # --- CSS inlining (`Core\Mail`) ---
 # `css-inline`, MIT, pure Rust: copies each `<style>` rule of an HTML mail onto
