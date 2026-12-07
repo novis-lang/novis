@@ -147,7 +147,7 @@ jobs:
       # it from a downloaded `nvs`, so a RUSTSEC advisory can be matched to a release without its
       # sources. Pinned and `--locked`, like every tool CI installs.
       - name: Install cargo-auditable
-        run: cargo install cargo-auditable --version 0.7.7 --locked
+        run: cargo install cargo-auditable --version 0.7.8 --locked
 
       # `plan` rendered these notes from this same commit. `nvs agent changes` reads `CHANGELOG.md`
       # from the binary, so the section is prepended before the build, and the binary carries the
