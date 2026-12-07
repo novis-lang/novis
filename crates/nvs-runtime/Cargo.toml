@@ -128,6 +128,13 @@ toml.workspace = true
 # How this crate's tests reach files outside the package.
 nvs-repo.workspace = true
 
+# The process's live heap read to the byte. libtest's main thread allocates beside a case as it
+# starts, so this binary runs its one case on its main thread with a `main` of its own. The test
+# file's doc says which blocks those are.
+[[test]]
+name = "process_heap"
+harness = false
+
 # ---------------------------------------------------------------------------
 # This crate cannot inherit the workspace lint policy. It owns the heap
 # representation compiled code manipulates by raw pointer and the helper
