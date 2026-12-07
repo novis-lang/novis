@@ -43,8 +43,8 @@ export const summary = "nginx, Caddyfile and Dockerfile files checked by nginx -
 
 const USAGE = "usage: bun nv proxy-validate [--plugin <module>]... <file>...";
 
-/** nginx's image, `nginx:1.31.8`, by digest. */
-export const NGINX_IMAGE = "nginx@sha256:165ddde8751e75a1c907d24ef10d9f6deb08b57e0fe56caf67512486aff76d82";
+/** nginx's image, `nginx:1.31.10`, by digest. */
+export const NGINX_IMAGE = "nginx@sha256:a786635fd3c7b9a57ea089ab1c0713e510f3b548b65fe699ce3d59e4a926b37e";
 /** Caddy's image, `caddy:2.11.9`, by digest. */
 export const CADDY_IMAGE = "caddy@sha256:0c2243efcf437ab7f7a978f1027fcf0d4f9be8a75df27b1b3fbc5dbe0ffa8cf0";
 /** Caddy's builder image, `caddy:2.11.9-builder`, by digest: it has `xcaddy`. */

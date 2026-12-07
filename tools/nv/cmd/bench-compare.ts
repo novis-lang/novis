@@ -86,7 +86,7 @@ export const NVS_IMAGE = "nvs-bench-serve:local";
 /** The ini `compose.php.yaml` mounts after the proxied leg's, which turns PHP's file check back on at its defaults. */
 export const FILE_CHECK_INI = join(COMPARE_DIR, "php", "file-check.ini");
 
-export const NGINX_IMAGE = "nginx:1.31.8-alpine";
+export const NGINX_IMAGE = "nginx:1.31.10-alpine";
 export const OHA_IMAGE = "ghcr.io/hatoo/oha@sha256:9e8cd7468794d692acda410de42738aa1d2fa0268a5c56d1d58581874ee2b0eb";
 const CERT_IMAGE = "alpine/openssl:3.5.10";
 const NGINX_CPUS = 4;
