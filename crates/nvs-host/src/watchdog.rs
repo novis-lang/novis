@@ -1186,6 +1186,7 @@ fn enroll(shared: &Arc<Shared>, core: Option<(CpuId, DeadlineView)>) -> Registra
             .stack_size(WATCHDOG_STACK)
             .spawn(move || {
                 wake_on_time();
+                crate::cpuclock::make_reader_state();
                 watch(&shared);
             })
             .ok();

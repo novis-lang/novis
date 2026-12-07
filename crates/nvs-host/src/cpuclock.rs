@@ -72,7 +72,9 @@
 //!
 //! Request path, on macOS alone: each sampler read of a core under a CPU
 //! ceiling stops that core for the two context switches a suspend and a resume
-//! take, tens of microseconds, once per watchdog sweep. Memory: nothing.
+//! take, tens of microseconds, once per watchdog sweep. Memory: the 64 bytes
+//! of the lock that keeps those reads one at a time, made once per process as
+//! the watchdog starts ([`make_reader_state`]).
 //!
 //! Every other platform is the `None` arm, which is the case the section above
 //! describes.
@@ -217,6 +219,28 @@ pub fn no_ceiling_note() -> Option<&'static str> {
         "note: this platform offers no per-thread CPU clock, so `[limits] cpu_time` is not \
          enforced on this host",
     )
+}
+
+/// Makes the state a read of another thread's clock needs, before the first
+/// such read. The watchdog's thread calls it as it starts.
+///
+/// On macOS, `std::sync::Mutex` allocates its `pthread_mutex_t`, 64 bytes, at
+/// its first lock, and a static one keeps them until the process ends. The
+/// first lock of `SUSPENDING` was the first sweep that found a request
+/// running, which can be any request, so the resting live heap rose by 64
+/// bytes at a request well after the server's start
+/// (`rule:programs/memory-comes-back-to-its-baseline`). Locking it here makes
+/// those bytes at the start, with the rest of the watchdog's state.
+///
+/// **What it spends:** one lock and the same 64 bytes once per process, on
+/// macOS alone. The first such sweep made them anyway. Elsewhere nothing.
+pub(crate) fn make_reader_state() {
+    #[cfg(target_os = "macos")]
+    drop(
+        SUSPENDING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    );
 }
 
 #[cfg(target_os = "linux")]
