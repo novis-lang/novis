@@ -123,10 +123,7 @@ impl<'i> selectors::Parser<'i> for SubsetParser {
     type Impl = Impl;
     type Error = SelectorParseErrorKind;
 
-    fn parse_pseudo_element(
-        &self,
-        name: &str,
-    ) -> Result<PseudoElement, ParseError<Self::Error>> {
+    fn parse_pseudo_element(&self, name: &str) -> Result<PseudoElement, ParseError<Self::Error>> {
         if name.eq_ignore_ascii_case("before") {
             Ok(PseudoElement::Before)
         } else if name.eq_ignore_ascii_case("after") {
