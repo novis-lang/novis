@@ -182,8 +182,8 @@ services:
   # the matrix reports `n/a` rather than runs.
   # ---------------------------------------------------------------------------------------------------
   mariadb:
-    # HOLD (revisit 2026-11-30): 12.3 is MariaDB's LTS line, which the `lts` tag names at 12.3.3; 13.0.2 is a rolling release, supported only until the next one.
-    image: mariadb:12.3.3
+    # HOLD (revisit 2027-01-07): 12.3 is MariaDB's LTS line, which the `lts` tag names at 12.3.4; 13.1.2 is a rolling release, supported only until the next one.
+    image: mariadb:12.3.4
     depends_on:
       certs:
         condition: service_completed_successfully
