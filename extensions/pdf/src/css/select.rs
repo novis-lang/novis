@@ -11,7 +11,7 @@
 
 use std::fmt;
 
-use cssparser::{CowRcStr, ParseError, Parser as CssParser, ToCss};
+use cssparser::{ParseError, Parser as CssParser, ToCss};
 use precomputed_hash::PrecomputedHash;
 use selectors::attr::{AttrSelectorOperation, CaseSensitivity, NamespaceConstraint};
 use selectors::bloom::BloomFilter;
@@ -125,7 +125,7 @@ impl<'i> selectors::Parser<'i> for SubsetParser {
 
     fn parse_pseudo_element(
         &self,
-        name: CowRcStr<'i>,
+        name: &str,
     ) -> Result<PseudoElement, ParseError<Self::Error>> {
         if name.eq_ignore_ascii_case("before") {
             Ok(PseudoElement::Before)
@@ -210,7 +210,7 @@ impl<'a> Tree<'a> {
             NeedsSelectorFlags::No,
             MatchingForInvalidation::No,
         );
-        matches_selector(selector, 0, None, &El { tree: self, at }, &mut context)
+        matches_selector(selector, 0, None, El { tree: self, at }, &mut context)
     }
 }
 

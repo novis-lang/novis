@@ -26,7 +26,7 @@ kurbo = "0.13"
 parley = { version = "0.12", default-features = false, features = ["std"] }
 precomputed-hash = "0.1"
 roxmltree = "0.21"
-selectors = "0.41"
+selectors = "0.43"
 sha2 = { version = "0.11", default-features = false }
 taffy = { version = "0.16", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree"] }
 # HOLD (revisit 2027-01-07): 0.50 is out, and `krilla-svg` 0.8.1, the latest, needs `usvg` and `resvg` ^0.47.
