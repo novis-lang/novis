@@ -1947,10 +1947,11 @@ mod tests {
         );
 
         // Strictly after each table's publishing base, for the reason the case
-        // below this one spells out.
-        let filed = Instant::now() + Duration::from_millis(1);
+        // below this one spells out. Both tables exist before `filed` is read,
+        // so it is later than both bases however long their making took.
         let mut one = Timers::default();
         let mut two = Timers::default();
+        let filed = Instant::now() + Duration::from_millis(1);
         one.arm(TaskId::from_raw(1), filed);
         let _first = dog.register(a_cpu(), one.view());
         let _second = dog.register(a_cpu(), two.view());
