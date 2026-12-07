@@ -426,10 +426,11 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.tested != 'true' }}
     runs-on: ${{ matrix.os }}
-    # Windows is the slow leg. On a partial cache hit the probe's step took 10 minutes, and the
-    # `nvs-cli` release build after it was still compiling 12 minutes in. That is at least 25 minutes
-    # for the whole job before its cache is warm, so 60 is roughly twice.
-    timeout-minutes: 60
+    # Windows is the slow leg. With a warm cache its release build takes about 23 minutes and the
+    # whole job about 35. With no cache, as after a `Cargo.lock` change, the build alone took 46.5
+    # minutes and the margins about 12 more. A job that hits this bound saves no cache, so a bound
+    # below the cold job's time fails every run after it: 90 is the cold job plus half again.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
