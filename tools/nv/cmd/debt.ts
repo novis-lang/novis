@@ -200,7 +200,8 @@ export async function payDebt(s: DebtSeams): Promise<DebtOutcome> {
     s.voice.step(`floor debt: paid ${paid.length}${paid.length > 0 ? ` (${byKind(paid)})` : ""} in ${minutes(s.now() - started)}; left ${left.length}${left.length > 0 ? ` (${byKind(left)})` : ""}`);
   }
   // An atom left is named, so the next step is to run it, not to query the store for it. A proof stays
-  // owed when its recording run diverged, and `nv proofs --id <feature> --run` prints why.
+  // owed when its recording run diverged. The run's own log says why each proof ran red or diverged
+  // (`proofNotes`, `select/seed.ts`), and `nv proofs --id <feature> --run` runs one again.
   if (left.length > 0) s.voice.step(`floor debt: still owed: ${left.slice(0, 5).map((a) => a.id).join(", ")}${left.length > 5 ? `, and ${left.length - 5} more` : ""}`);
   // An atom paid without a recorded run ends now, and one still owed ends skipped.
   const after = new Set(left.map((a) => a.id));

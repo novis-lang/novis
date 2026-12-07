@@ -191,10 +191,32 @@ export async function seedProofs(ctx: Ctx, programs: { what: "examples" | "hosti
     const result = pass.results.get(`${what}:${path}`);
     if (result === undefined || o.stop?.()) return;
     const recorded = await recordProgram(ctx.r, ctx.nvs, dir, what, path, result, ctx.root);
-    if (recorded) ctx.tally("proof", recorded.verdict, recorded.ext);
+    if (recorded) {
+      ctx.tally("proof", recorded.verdict, recorded.ext);
+      for (const line of proofNotes(proofId(path), recorded.verdict, result.why, recorded.why)) ctx.say(line);
+    }
     done++;
     if (done % ctx.jobs === 0 || done === programs.length) ctx.say(`select: proof programs ${done}/${programs.length}`);
   });
+}
+
+/** Most lines of a reason `proofNotes` prints, so one red's output does not bury the rest of the log. */
+const NOTE_LINES = 4;
+
+/**
+ * The log lines a recorded proof program owes: why its judged run was red, and why its recording run
+ * diverged, which leaves it owed. None for a green program that agreed. The store keeps only the
+ * verdict, so these lines are the one record of which check failed.
+ */
+export function proofNotes(id: string, verdict: Verdict, judged: string, diverged: string | null): string[] {
+  const clip = (why: string) => {
+    const lines = why.trim().split("\n");
+    return lines.slice(0, NOTE_LINES).join("\n      ") + (lines.length > NOTE_LINES ? "\n      ..." : "");
+  };
+  const out: string[] = [];
+  if (verdict === "red") out.push(`select: ${id} ran red: ${judged.trim() === "" ? "the judged run gave no reason" : clip(judged)}`);
+  if (diverged !== null) out.push(`select: ${id} stays owed, its recording run diverged: ${clip(diverged)}`);
+  return out;
 }
 
 /** Runs every test executable of `exes` whole, in its package directory, and records each one. `bun nv
