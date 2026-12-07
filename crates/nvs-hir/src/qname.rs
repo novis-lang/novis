@@ -21,6 +21,15 @@ use std::fmt;
 /// borrowed names and clone none. **Declined:** an interned name type, and
 /// checking files on several threads. Each is a change across four crates
 /// with no measured program behind it.
+///
+/// **Every constructor sizes the list and each segment exactly**, as a clone
+/// does, so a name holds the same bytes as its clone. The language server's
+/// class graph is either built fresh or cloned from the one it kept, and which
+/// of the two an analysis holds depends on which analysis ran first.
+/// `rule:programs/memory-comes-back-to-its-baseline` compares the live heap to
+/// the byte, and a list collected from a split held four slots for one
+/// segment: 2280 bytes more for the exception tree's names. It is also less
+/// work, since no list grows.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct QName {
     segments: Vec<String>,
@@ -44,7 +53,7 @@ impl QName {
     /// character.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let segments: Vec<String> = text.split('\\').map(str::to_owned).collect();
+        let segments = split(text);
         assert!(
             !segments.is_empty(),
             "a name must have at least one segment"
@@ -57,7 +66,8 @@ impl QName {
     /// [`nvs_syntax::ast::Name`] at a declaration is never itself qualified.
     #[must_use]
     pub fn join(namespace: &[String], short_name: &str) -> Self {
-        let mut segments = namespace.to_vec();
+        let mut segments = Vec::with_capacity(namespace.len() + 1);
+        segments.extend_from_slice(namespace);
         segments.push(short_name.to_owned());
         Self { segments }
     }
@@ -97,7 +107,7 @@ impl QName {
                 .is_some_and(|first| first == '_' || first.is_alphabetic())
                 && chars.all(|c| c == '_' || c.is_alphanumeric())
         };
-        let segments: Vec<String> = text.split('\\').map(str::to_owned).collect();
+        let segments = split(text);
         segments
             .iter()
             .all(|segment| is_identifier(segment))
@@ -111,12 +121,13 @@ impl QName {
     /// which is a class `Status` in namespace `Shop\Order`.
     #[must_use]
     pub fn member(owner: &Self, name: &str) -> Self {
-        let mut segments = owner.segments.clone();
-        let last = segments
-            .last_mut()
+        let (last, path) = owner
+            .segments
+            .split_last()
             .expect("a QName always has at least one segment");
-        last.push_str("::");
-        last.push_str(name);
+        let mut segments = Vec::with_capacity(owner.segments.len());
+        segments.extend_from_slice(path);
+        segments.push([last.as_str(), "::", name].concat());
         Self { segments }
     }
 
@@ -126,12 +137,8 @@ impl QName {
     pub fn as_member(&self) -> Option<(Self, &str)> {
         let last = self.short_name();
         let at = last.find("::")?;
-        let mut segments = self.segments.clone();
-        let owner_short = segments
-            .last_mut()
-            .expect("a QName always has at least one segment");
-        owner_short.truncate(at);
-        Some((Self { segments }, &last[at + 2..]))
+        let path = &self.segments[..self.segments.len() - 1];
+        Some((Self::join(path, &last[..at]), &last[at + 2..]))
     }
 
     /// The path's segments, root to leaf.
@@ -199,6 +206,14 @@ impl QName {
     }
 }
 
+/// `text` split on `\`, in a list as long as its segments: a collected split
+/// starts at four slots, where its clone has one per segment.
+fn split(text: &str) -> Vec<String> {
+    let mut segments = Vec::with_capacity(text.bytes().filter(|&b| b == b'\\').count() + 1);
+    segments.extend(text.split('\\').map(str::to_owned));
+    segments
+}
+
 impl fmt::Display for QName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.segments.join("\\"))
@@ -242,6 +257,33 @@ mod tests {
         assert_ne!(key, QName::parse("Shop\\Order\\Status"));
         assert_eq!(key.as_member(), Some((owner, "Status")));
         assert_eq!(QName::parse("Shop\\Order").as_member(), None);
+    }
+
+    /// Whether `name`'s list and every segment are as long as they hold, which is what a clone
+    /// allocates.
+    fn exact(name: &QName) -> bool {
+        name.segments.capacity() == name.segments.len()
+            && name.segments.iter().all(|s| s.capacity() == s.len())
+    }
+
+    #[test]
+    fn every_constructor_sizes_a_name_as_its_clone_is() {
+        let owner = QName::parse("Shop\\Order");
+        let key = QName::member(&owner, "Status");
+        let built = [
+            QName::parse("Throwable"),
+            QName::parse("Core\\Test\\Failure"),
+            QName::parse("A\\B\\C\\D\\E\\F"),
+            QName::join(&["App".to_owned()], "User"),
+            QName::join(&[], "Foo"),
+            QName::from_literal("Shop\\Order").expect("a class name"),
+            key.as_member().expect("a member key").0,
+            key,
+        ];
+        for name in &built {
+            assert!(exact(name), "{name} holds more room than its clone");
+            assert!(exact(&name.clone()), "{name}'s clone is exact");
+        }
     }
 
     #[test]
