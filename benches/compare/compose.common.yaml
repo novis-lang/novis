@@ -49,7 +49,7 @@ services:
   # Behind a profile so `up` never starts it, and driven by `docker compose run --rm oha ...` from inside
   # the stack's network. The same digest `benches/proxied/` pins, for the same reason.
   oha:
-    image: ghcr.io/hatoo/oha@sha256:3ec3dbf549ea197793482d47a6324797411406bbf438c2fe8b91f244ec641a2f
+    image: ghcr.io/hatoo/oha@sha256:9e8cd7468794d692acda410de42738aa1d2fa0268a5c56d1d58581874ee2b0eb
     profiles: ["gen"]
     cpus: 4
     entrypoint: ["oha"]
