@@ -6,6 +6,7 @@
 # that has one. `appsettings.json` is the one `dotnet new web` writes, so ASP.NET Core logs warnings
 # and not one line per request.
 
+# HOLD (revisit 2027-01-07): 10 is .NET's LTS line, and 10.0.404 is its newest SDK; 11.0.100 is an STS release.
 FROM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24 AS build
 
 WORKDIR /src
@@ -26,6 +27,7 @@ RUN for tree in cases scenarios; do \
 
 # The Alpine runtime image, because the driver reads the cgroup's memory files with `cat` and the
 # healthcheck needs `nc`.
+# HOLD (revisit 2027-01-07): 10 is .NET's LTS line, and 10.0.15 is its newest runtime; 11.0.0 is an STS release.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-alpine3.24
 
 COPY --from=build /out/ /srv/
