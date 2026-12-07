@@ -127,7 +127,7 @@ services:
   # than one with a flag -- `rule:core-classes/db-one-api`.
   # ---------------------------------------------------------------------------------------------------
   mysql:
-    # HOLD (revisit 2026-11-30): 9.7 is MySQL's LTS line, which the `lts` tag names at 9.7.4; 26.10.0 is an Innovation release, supported only until the next one.
+    # HOLD (revisit 2027-01-07): 9.7 is MySQL's LTS line, which the `lts` tag names at 9.7.4; 26.10.0 is an Innovation release, supported only until the next one.
     image: mysql:9.7.4
     depends_on:
       certs:
