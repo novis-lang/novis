@@ -1319,7 +1319,7 @@ fallible-iterator = "0.2"
 # hook. `limits` is the fourth, and is Rust alone too: `sqlite3_limit` caps the
 # longest string or blob a statement builds at what the request may still hold
 # (`crates/nvs-db/src/sqlite.rs`'s `cap_length`).
-rusqlite = { version = "0.41", features = ["bundled", "column_decltype", "hooks", "limits"] }
+rusqlite = { version = "0.43", features = ["bundled", "column_decltype", "hooks", "limits"] }
 
 # --- cli / diagnostics rendering ---
 # Diagnostic layout is hand-written in nvs-diagnostics (the output format is
