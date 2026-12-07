@@ -352,6 +352,87 @@ fn an_inline_box_in_a_right_to_left_line_is_placed_right_to_left() {
 }
 
 #[test]
+fn boxes_at_one_offset_keep_their_order_and_the_text_after_them_its_style() {
+    // After `y`, the red span's right padding and the blue span's left padding meet. After
+    // `z`, an inline-block and a leader follow each other, and the green word after them ends
+    // the line the leader fills. The yellow block shows the content box.
+    let html = "<style>.l::before { content: leader('.') }</style>\
+                <body style='margin: 0'>\
+                <div style='height: 1pt; background-color: #ffff00'></div>\
+                <p style='margin: 0'>x<span style='padding-right: 10pt; \
+                background-color: #ff0000'>y</span><span style='padding-left: 6pt; \
+                background-color: #0000ff'>z</span><span style='display: inline-block; \
+                width: 20pt; height: 4pt; background-color: #ff00ff'></span><span \
+                class=l></span><span style='color: #00ff00'>tail</span></p>";
+    let laid = lay(html);
+    let [content, red, blue, block] =
+        boxes_of(&laid, &[(255, 255, 0), RED, BLUE, (255, 0, 255)])[..]
+    else {
+        unreachable!()
+    };
+    // Each text item's drawn text, pen start, right end, baseline and colour.
+    type TextItem = (String, f32, f32, f32, (u8, u8, u8));
+    let mut texts: Vec<TextItem> = laid.pages[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text {
+                x,
+                y,
+                color,
+                glyphs,
+                text,
+                ..
+            } => {
+                assert!(!text.contains('\u{fffc}'), "{text:?}");
+                let mut clusters: Vec<_> = glyphs.iter().map(|g| g.text.clone()).collect();
+                clusters.dedup();
+                let drawn: String = clusters.into_iter().map(|r| &text[r]).collect();
+                let end = x + glyphs.iter().map(|g| g.advance).sum::<f32>();
+                Some((drawn, *x, end, *y, (color.r, color.g, color.b)))
+            }
+            _ => None,
+        })
+        .collect();
+    // The leader's dots are drawn after the line's text, so the items go left to right.
+    texts.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let [
+        (xy, _, xy_end, y, black),
+        (z, z_start, z_end, ..),
+        (dots, dots_start, dots_end, ..),
+        (tail, tail_start, tail_end, tail_y, green),
+    ] = &texts[..]
+    else {
+        panic!("{texts:?}");
+    };
+    assert_eq!(
+        (xy.as_str(), z.as_str(), tail.as_str()),
+        ("xy", "z", "tail")
+    );
+    assert!(dots.len() > 10 && dots.chars().all(|c| c == '.'), "{dots}");
+    assert_eq!((*black, *green), ((0, 0, 0), GREEN));
+    assert!(close(*y, *tail_y), "{texts:?}");
+    // The red padding ends where the blue padding starts, in the order of the spans.
+    assert!(close(red.0 + red.2, xy_end + 10.0), "{red:?} {texts:?}");
+    assert!(close(blue.0, red.0 + red.2), "{red:?} {blue:?}");
+    assert!(close(blue.0 + 6.0, *z_start), "{blue:?} {texts:?}");
+    // The inline-block comes before the leader, and the leader ends before the green word.
+    assert!(
+        close(block.0, *z_end) && close(block.2, 20.0),
+        "{block:?} {texts:?}"
+    );
+    assert!(
+        *dots_start >= block.0 + block.2 - 0.01,
+        "{block:?} {texts:?}"
+    );
+    assert!(*dots_end <= tail_start + 0.01, "{texts:?}");
+    assert!(
+        close(*tail_end, content.0 + content.2),
+        "{content:?} {texts:?}"
+    );
+}
+
+#[test]
 fn a_missing_glyph_is_drawn_as_the_empty_box_and_reported_with_its_chain() {
     let laid = lay("<p style='font-family: Times, serif'>a 一二 b</p>");
     assert_eq!(laid.missing.len(), 1, "{:?}", laid.missing);

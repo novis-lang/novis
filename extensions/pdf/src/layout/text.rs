@@ -14,8 +14,8 @@ use std::ops::Range;
 
 use parley::{
     FontFamily, FontFamilyName, FontFeatures, FontStyle, FontWeight, IndentOptions, InlineBox,
-    InlineBoxKind, Layout, LayoutContext, PositionedLayoutItem, RangedBuilder, StyleProperty,
-    VerticalAlign, YieldData,
+    Layout, LayoutContext, PositionedLayoutItem, RangedBuilder, StyleProperty, VerticalAlign,
+    YieldData,
 };
 
 use super::block::Flow;
@@ -479,7 +479,7 @@ impl Cx<'_> {
                     floats,
                     ..
                 } => {
-                    let shaped = self.shape(text, runs, para, inline, atoms, &[]);
+                    let (shaped, _) = self.shape(text, runs, para, inline, atoms, &[]);
                     let widths = shaped.calculate_content_widths();
                     let beside = floats.iter().map(|(_, float)| self.float_width(float));
                     let content = if max {
@@ -518,10 +518,13 @@ impl Cx<'_> {
         }
     }
 
-    /// A text block's text shaped and not yet broken into lines. Each side of an inline box
-    /// is an empty `parley` inline box as wide as its margin, border and padding, and each
-    /// `inline-block` box one as big as its margin box. Each `leader()` is one as wide as
-    /// `leaders` gives at its byte offset, after the boxes of the `inline-block`s.
+    /// A text block's text shaped and not yet broken into lines, aligned as its paragraph
+    /// is once broken, with where its boxes are in the text `parley` lays out. Each side of
+    /// an inline box is an empty `parley` inline box as wide as its margin, border and
+    /// padding, and each `inline-block` box one as big as its margin box. Each `leader()` is
+    /// one as wide as `leaders` gives at its byte offset, after the boxes of the
+    /// `inline-block`s. Memory: a copy of `text` with three bytes more per box, per shaping
+    /// of a paragraph that has any box.
     fn shape(
         &mut self,
         text: &str,
@@ -530,11 +533,47 @@ impl Cx<'_> {
         inline: &[Inline],
         atoms: &[(usize, usize)],
         leaders: &[(usize, f32)],
-    ) -> Layout<usize> {
+    ) -> (Layout<usize>, Objects) {
         let spans = self.spans;
+        // Each box at its byte offset in `text`, and whether its character takes its style
+        // from the text after it, as the side an inline box's text starts at does.
+        let mut boxes: Vec<(usize, bool, InlineBox)> = Vec::new();
+        for (i, b) in inline.iter().enumerate() {
+            let (m, g) = (&b.geometry.margin, &b.geometry);
+            let left = m[3] + g.border[3] + g.padding[3];
+            let right = g.padding[1] + g.border[1] + m[1];
+            // The space at the start of the text is on the side the text starts at.
+            let (start, end) = if b.rtl { (right, left) } else { (left, right) };
+            let sides = [(b.range.start, start), (b.range.end, end)];
+            for (side, (index, width)) in sides.into_iter().enumerate() {
+                if width > 0.0 {
+                    let id = (2 * i + side) as u64;
+                    boxes.push((index, side == 0, flat(id, width)));
+                }
+            }
+        }
+        for (k, (index, atom)) in atoms.iter().enumerate() {
+            let placed = &self.placed[*atom];
+            let atom = InlineBox {
+                id: (2 * inline.len() + k) as u64,
+                index: 0,
+                width: placed.width,
+                height: placed.height,
+                baseline: placed.baseline,
+                vertical_align: placed.align,
+            };
+            boxes.push((*index, false, atom));
+        }
+        for (k, (index, width)) in leaders.iter().enumerate() {
+            let id = (2 * inline.len() + atoms.len() + k) as u64;
+            boxes.push((*index, false, flat(id, *width)));
+        }
+        // The boxes at one offset keep the order they were pushed in.
+        boxes.sort_by_key(|(index, ..)| *index);
+        let (laid, objects) = Objects::insert(text, boxes.iter_mut().map(|b| (b.0, &mut b.2)));
         let mut builder = self
             .lcx
-            .ranged_builder(&mut self.fonts.context, text, 1.0, false);
+            .ranged_builder(&mut self.fonts.context, &laid, 1.0, false);
         builder.set_base_direction(para.direction);
         builder.push_default(para.line_height);
         builder.push_default(StyleProperty::WordBreak(para.word_break));
@@ -548,55 +587,33 @@ impl Cx<'_> {
             }
         }
         for (range, index) in runs {
-            push_span(&mut builder, &spans[*index], *index, range.clone());
+            push_span(&mut builder, &spans[*index], *index, objects.inside(range));
         }
-        for (i, b) in inline.iter().enumerate() {
-            let (m, g) = (&b.geometry.margin, &b.geometry);
-            let left = m[3] + g.border[3] + g.padding[3];
-            let right = g.padding[1] + g.border[1] + m[1];
-            // The space at the start of the text is on the side the text starts at.
-            let (start, end) = if b.rtl { (right, left) } else { (left, right) };
-            let sides = [(b.range.start, start), (b.range.end, end)];
-            for (side, (index, width)) in sides.into_iter().enumerate() {
-                if width > 0.0 {
-                    builder.push_inline_box(InlineBox {
-                        id: (2 * i + side) as u64,
-                        kind: InlineBoxKind::InFlow,
-                        index,
-                        width,
-                        height: 0.0,
-                        baseline: None,
-                        vertical_align: VerticalAlign::BASELINE,
-                    });
-                }
+        // A box's character takes the style of the text before it, or of the text after it
+        // when there is none before it in a span. A box aligns in that style's span.
+        let run_at = |at: usize| {
+            let i = runs.partition_point(|(r, _)| r.end <= at);
+            runs.get(i)
+                .filter(|(r, _)| r.contains(&at))
+                .map(|(_, s)| *s)
+        };
+        for (index, after, inline_box) in boxes {
+            let before = index.checked_sub(1).and_then(run_at);
+            let span = if after {
+                run_at(index).or(before)
+            } else {
+                before.or_else(|| run_at(index))
+            };
+            if let Some(span) = span {
+                let at = inline_box.index;
+                push_span(&mut builder, &spans[span], span, at..at + OBJECT.len_utf8());
             }
+            builder.push_inline_box(inline_box);
         }
-        for (k, (index, atom)) in atoms.iter().enumerate() {
-            let placed = &self.placed[*atom];
-            builder.push_inline_box(InlineBox {
-                id: (2 * inline.len() + k) as u64,
-                kind: InlineBoxKind::InFlow,
-                index: *index,
-                width: placed.width,
-                height: placed.height,
-                baseline: placed.baseline,
-                vertical_align: placed.align,
-            });
-        }
-        for (k, (index, width)) in leaders.iter().enumerate() {
-            builder.push_inline_box(InlineBox {
-                id: (2 * inline.len() + atoms.len() + k) as u64,
-                kind: InlineBoxKind::InFlow,
-                index: *index,
-                width: *width,
-                height: 0.0,
-                baseline: None,
-                vertical_align: VerticalAlign::BASELINE,
-            });
-        }
-        let mut shaped = builder.build(text);
+        let mut shaped = builder.build(&laid);
         shaped.set_text_indent(para.indent, IndentOptions::default());
-        shaped
+        shaped.set_alignment(para.align, para.options());
+        (shaped, objects)
     }
 
     /// How tall the box whose blocks are `blocks`, from its opening to its close, is from its
@@ -658,8 +675,8 @@ impl Cx<'_> {
                 } => {
                     let room: Vec<(usize, f32)> =
                         leaders.iter().map(|(at, ..)| (*at, 0.0)).collect();
-                    let mut shaped = self.shape(text, runs, para, inline, atoms, &room);
-                    break_lines(&mut shaped, text, *width, &[], 0.0);
+                    let (mut shaped, objects) = self.shape(text, runs, para, inline, atoms, &room);
+                    break_lines(&mut shaped, text, &objects, *width, &[], 0.0);
                     let lines: f32 = line_heights(&shaped)
                         .into_iter()
                         .take(para.orphans.max(1))
@@ -988,7 +1005,8 @@ impl Cx<'_> {
                         });
                     let mut room: Vec<(usize, f32)> =
                         leaders.iter().map(|(at, ..)| (*at, 0.0)).collect();
-                    let mut shaped = self.shape(&text, &runs, &para, &inline, &atoms, &room);
+                    let (mut shaped, mut objects) =
+                        self.shape(&text, &runs, &para, &inline, &atoms, &room);
                     let widest = hyphens.iter().map(|(_, h)| h.advance).fold(0.0, f32::max);
                     // The lines are as wide as the page they start on lays them out.
                     let built = width;
@@ -1002,7 +1020,7 @@ impl Cx<'_> {
                     // again until the lines keep the room they were broken in.
                     let mut bands: Vec<(f32, f32)> = Vec::new();
                     for pass in 0..4 {
-                        break_lines(&mut shaped, &text, width, &bands, widest);
+                        break_lines(&mut shaped, &text, &objects, width, &bands, widest);
                         if is_marker || !flow.has_floats() || pass == 3 {
                             break;
                         }
@@ -1035,8 +1053,8 @@ impl Cx<'_> {
                                 }
                             }
                         }
-                        shaped = self.shape(&text, &runs, &para, &inline, &atoms, &room);
-                        break_lines(&mut shaped, &text, width, &bands, widest);
+                        (shaped, objects) = self.shape(&text, &runs, &para, &inline, &atoms, &room);
+                        break_lines(&mut shaped, &text, &objects, width, &bands, widest);
                     }
                     let Cx {
                         fonts,
@@ -1044,7 +1062,6 @@ impl Cx<'_> {
                         placed,
                         ..
                     } = &mut *self;
-                    shaped.align(para.align, para.options());
                     let rtl = shaped.is_rtl();
                     let mut heights = line_heights(&shaped);
                     // The line the next page starts with, chosen at the paragraph's first line
@@ -1065,8 +1082,14 @@ impl Cx<'_> {
                                         .map(|k| bands.get(k).copied().unwrap_or((left, width)))
                                         .collect();
                                     width = now;
-                                    break_lines(&mut shaped, &text, width, &bands, widest);
-                                    shaped.align(para.align, para.options());
+                                    break_lines(
+                                        &mut shaped,
+                                        &text,
+                                        &objects,
+                                        width,
+                                        &bands,
+                                        widest,
+                                    );
                                     heights = line_heights(&shaped);
                                 }
                             }
@@ -1079,7 +1102,9 @@ impl Cx<'_> {
                         // The floats in this line are placed at its top. The lines from it are
                         // then broken again beside them, and the break is planned again.
                         let end = match shaped.get(i) {
-                            Some(line) if i + 1 < shaped.len() => line.text_range().end,
+                            Some(line) if i + 1 < shaped.len() => {
+                                objects.text(line.text_range().end)
+                            }
                             _ => usize::MAX,
                         };
                         let mut met = false;
@@ -1100,9 +1125,8 @@ impl Cx<'_> {
                                     break;
                                 }
                                 bands = next;
-                                break_lines(&mut shaped, &text, width, &bands, widest);
+                                break_lines(&mut shaped, &text, &objects, width, &bands, widest);
                             }
-                            shaped.align(para.align, para.options());
                             heights = line_heights(&shaped);
                             plan = true;
                             continue;
@@ -1143,9 +1167,9 @@ impl Cx<'_> {
                                 .find(|(at, _)| *at == index)
                                 .map_or(baseline, |(_, y)| baseline + y - metrics.baseline)
                         };
-                        let line_range = line.text_range();
-                        // A line of inline boxes alone has a range outside `text`, and no text.
-                        let line_text = text.get(line_range.clone()).unwrap_or("");
+                        // The line's range of the block's text, without the boxes' characters.
+                        let line_range = objects.text_range(line.text_range());
+                        let line_text = &text[line_range.clone()];
                         // An outside marker of a right-to-left item starts at the content box's
                         // right edge.
                         let mut x = match (is_marker, rtl) {
@@ -1169,16 +1193,6 @@ impl Cx<'_> {
                         let mut kept: Option<(f32, f32)> = None;
                         let mut past = false;
                         let mut items = Vec::new();
-                        // The left edge and width of each inline box's space on the line, left to
-                        // right, and how many of them the pen has passed.
-                        let spaces: Vec<(f32, f32)> = line
-                            .items()
-                            .filter_map(|item| match item {
-                                PositionedLayoutItem::InlineBox(b) => Some((left + b.x, b.width)),
-                                PositionedLayoutItem::GlyphRun(_) => None,
-                            })
-                            .collect();
-                        let mut passed = 0;
                         // The left, top, right and bottom of each inline box's text on the line.
                         let mut around: Vec<Option<[f32; 4]>> = vec![None; inline.len()];
                         for run in line.runs() {
@@ -1250,18 +1264,17 @@ impl Cx<'_> {
                                     }
                                 };
                             for cluster in run.visual_clusters() {
+                                let laid = cluster.text_range();
+                                // A box's character takes the box's room on the line, and
+                                // the box is drawn below.
+                                if objects.is_box(laid.start) {
+                                    finish(current.take(), &mut items);
+                                    x += cluster.advance();
+                                    continue;
+                                }
                                 let index = cluster.style().brush;
                                 if current.as_ref().is_some_and(|c| c.0 != index) {
                                     finish(current.take(), &mut items);
-                                }
-                                while let Some(&(at, room)) = spaces.get(passed)
-                                    && at <= x + 0.01
-                                {
-                                    if current.is_some() {
-                                        finish(current.take(), &mut items);
-                                    }
-                                    x += room;
-                                    passed += 1;
                                 }
                                 let start_x = x;
                                 x += cluster.advance();
@@ -1279,7 +1292,8 @@ impl Cx<'_> {
                                     }
                                     kept = Some((kept.map_or(start_x, |k| k.0), x));
                                 }
-                                let at = cluster.text_range().start;
+                                let range = objects.text_range(laid);
+                                let at = range.start;
                                 let base = baseline_of(index);
                                 for (edges, b) in around.iter_mut().zip(&inline) {
                                     if b.range.contains(&at) {
@@ -1293,7 +1307,6 @@ impl Cx<'_> {
                                 }
                                 let c = current
                                     .get_or_insert_with(|| (index, start_x, Vec::new(), 0.0));
-                                let range = cluster.text_range();
                                 let cluster_text = &text[range.clone()];
                                 if cluster_text.chars().all(|c| {
                                     c.is_control() || is_bidi_control(c) || c == SOFT_HYPHEN
@@ -1353,10 +1366,6 @@ impl Cx<'_> {
                                 report(missing, missed, &spans[at], page_number);
                             }
                         }
-                        x += spaces[passed.min(spaces.len())..]
-                            .iter()
-                            .map(|(_, room)| room)
-                            .sum::<f32>();
                         // Each inline box is drawn under the line's text, around the part of its
                         // text on this line. The side its text starts at is on the line its text
                         // starts on, and the other side on the line its text ends on.
@@ -1681,6 +1690,88 @@ pub(super) fn carry(missing: &mut Vec<Missing>, lost: Vec<Missing>, page: u64) {
 
 const SOFT_HYPHEN: char = '\u{ad}';
 
+/// U+FFFC OBJECT REPLACEMENT CHARACTER, the character `parley` lays each inline box out on.
+const OBJECT: char = '\u{fffc}';
+
+/// A box `width` wide with no height, on the baseline: a side of an inline box, or a leader.
+/// Its index is set when its character is put in the text.
+fn flat(id: u64, width: f32) -> InlineBox {
+    InlineBox {
+        id,
+        index: 0,
+        width,
+        height: 0.0,
+        baseline: None,
+        vertical_align: VerticalAlign::BASELINE,
+    }
+}
+
+/// Where the boxes of a text block are in the text `parley` lays out. That text is the
+/// block's own, with an [`OBJECT`] for each box before the character at the box's byte
+/// offset. A U+FFFC in the block's own text is not a box's, and `parley` draws it as text.
+#[derive(Debug, Default, PartialEq)]
+struct Objects {
+    /// The byte offset in the block's text of each box, in order.
+    offsets: Vec<usize>,
+    /// The byte offset of each box's character in the laid out text, in the same order.
+    at: Vec<usize>,
+}
+
+impl Objects {
+    /// `text` with a character for each of `boxes`, which come in the order of their byte
+    /// offsets, and where those characters are. Sets each box's index to its character's.
+    /// `text` itself is returned when there is no box.
+    fn insert<'t, 'b>(
+        text: &'t str,
+        boxes: impl ExactSizeIterator<Item = (usize, &'b mut InlineBox)>,
+    ) -> (Cow<'t, str>, Objects) {
+        if boxes.len() == 0 {
+            return (Cow::Borrowed(text), Objects::default());
+        }
+        let mut laid = String::with_capacity(text.len() + boxes.len() * OBJECT.len_utf8());
+        let mut objects = Objects {
+            offsets: Vec::with_capacity(boxes.len()),
+            at: Vec::with_capacity(boxes.len()),
+        };
+        let mut from = 0;
+        for (offset, inline_box) in boxes {
+            laid.push_str(&text[from..offset]);
+            from = offset;
+            inline_box.index = laid.len();
+            objects.offsets.push(offset);
+            objects.at.push(laid.len());
+            laid.push(OBJECT);
+        }
+        laid.push_str(&text[from..]);
+        (Cow::Owned(laid), objects)
+    }
+
+    /// Whether byte `laid` of the laid out text starts a box's character.
+    fn is_box(&self, laid: usize) -> bool {
+        self.at.binary_search(&laid).is_ok()
+    }
+
+    /// The byte offset in the block's text of byte `laid` of the laid out text. A box's
+    /// character is at the box's offset.
+    fn text(&self, laid: usize) -> usize {
+        laid - OBJECT.len_utf8() * self.at.partition_point(|&at| at < laid)
+    }
+
+    /// The range of the block's text that the range `laid` of the laid out text covers.
+    fn text_range(&self, laid: Range<usize>) -> Range<usize> {
+        self.text(laid.start)..self.text(laid.end)
+    }
+
+    /// The range of the laid out text that the block's text `range` is. The box characters at
+    /// its two ends are left out, and those inside it are in it.
+    fn inside(&self, range: &Range<usize>) -> Range<usize> {
+        let up_to = self.offsets.partition_point(|&o| o <= range.start);
+        let before = self.offsets.partition_point(|&o| o < range.end);
+        let len = OBJECT.len_utf8();
+        range.start + len * up_to..(range.end + len * before).max(range.start + len * up_to)
+    }
+}
+
 /// `span`'s text style as `parley` properties, with `index` as its brush.
 fn properties(span: &Span, index: usize) -> Vec<StyleProperty<'_, usize>> {
     let chain: Vec<FontFamilyName<'_>> = span
@@ -1814,13 +1905,15 @@ fn mark(
     })
 }
 
-/// Breaks `shaped` into lines `width` wide, or as wide as `bands` gives a line beside a float.
-/// A line that ends at a soft hyphen is broken again `hyphen` narrower, and is aligned in that
-/// width, so the hyphen drawn after it stays in the box. The lines before the one narrowed do
-/// not change, so each pass narrows a later line.
+/// Breaks `shaped`, the block's `text` with the box characters `objects` names, into lines
+/// `width` wide, or as wide as `bands` gives a line beside a float, and aligns them. A line
+/// that ends at a soft hyphen is broken again `hyphen` narrower, and is aligned in that width,
+/// so the hyphen drawn after it stays in the box. The lines before the one narrowed do not
+/// change, so each pass narrows a later line.
 fn break_lines(
     shaped: &mut Layout<usize>,
     text: &str,
+    objects: &Objects,
     width: f32,
     bands: &[(f32, f32)],
     hyphen: f32,
@@ -1849,11 +1942,7 @@ fn break_lines(
         }
         breaker.finish();
         let next = shaped.lines().enumerate().find(|(i, l)| {
-            // A line of inline boxes alone has a text range outside `text`.
-            !narrow.contains(i)
-                && text
-                    .get(l.text_range())
-                    .is_some_and(|t| t.ends_with(SOFT_HYPHEN))
+            !narrow.contains(i) && text[objects.text_range(l.text_range())].ends_with(SOFT_HYPHEN)
         });
         match next {
             Some((i, _)) if hyphen > 0.0 => narrow.push(i),
