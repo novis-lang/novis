@@ -311,10 +311,11 @@ Every stage is done, and the full gate was green on the goal's last commit, inte
 - The sweep's nightly reds are all run 47642876237's, which the Backlog holds. The production
   hybrid key, its `DEFAULT_KEY` pin and the log re-signing are the user's steps.
 - **The tree is dirty.** An outside worker's telemetry removal, 99 paths across `apps/telemetry/`,
-  `crates/nvs-cli/`, `data/rules/` and `docs/`, last written at 10:20 on 2026-12-07. Per d34 no
-  session commits, reverts or stashes it, and none claims `DONE` while it is there. Its deletions
-  are staged, so commit a slice with `git commit -F <msg> -- <its paths>`. At 10:28 the paths
-  were unchanged, and the sweep's `floor-debt` log was still the 10:05 run.
+  `crates/nvs-cli/`, `data/rules/` and `docs/`. Per d34 no session commits, reverts or stashes
+  it, and none claims `DONE` while it is there. Its deletions are staged, so commit a slice with
+  `git commit -F <msg> -- <its paths>`. At 10:29 the worker was still writing:
+  `crates/nvs-cli/src/update_check.rs` and `website/src/content/docs/tools/cli/index.mdx` changed
+  that minute. The sweep's `floor-debt` log was still the 10:05 run.
 - **`985d6c1495`: a full run's log says why a proof ran red or stayed owed** (`proofNotes`,
   `tools/nv/select/seed.ts`), four lines at most.
 - **The sweep's `floor-debt` red ran before `985d6c1495`, so it gives no reason.** It named
@@ -357,12 +358,10 @@ before that goal began:
   `a_cycle_of_a_map_and_its_member_is_reclaimed_cleanly` holds 550,916 bytes against its 524,288
   ceiling. Find which commit raised it (the contains-index value index is a candidate) and fix the
   growth. Do not raise the ceiling.
-- **Miri `nvs-stdlib 16/18`:** `mail::pool::tests::a_connection_the_server_closed_is_replaced_once`
-  panics at `crates/nvs-stdlib/src/mail/pool.rs:231` after 70 s under Miri, in push run
-  47674895452. It is the second `send` over a new connection. `112fd194dd` (account limits) is the
-  last change to the file. In nightly run 47642876237 the same shard instead timed out
+- **Miri `nvs-stdlib 16/18`:** in nightly run 47642876237 the shard timed out
   `ext_record::tests::the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working` at
-  300 s, with no Miri error.
+  300 s, with no Miri error. The mail-pool panic of push run 47674895452 is fixed by
+  `61068af12f`, so the next nightly decides whether the timeout remains.
 - **`proofs / windows-x86_64 (part 1/2)`, nightly only:**
   `tests/hostile/config/limits-fatal_reserve_time/01-...nvs` used 140 ms against 15 ms, 125 ms
   over, with 115.6 ms explained. Look at whether `used` counts the `onLimit` handler's reserve time
