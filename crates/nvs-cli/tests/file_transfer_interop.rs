@@ -333,12 +333,14 @@ struct Certificate {
 impl Certificate {
     fn new() -> Self {
         use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
-        let ca_key = KeyPair::generate().expect("a key pair is generated");
+        let ca_key =
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key pair is generated");
         let mut ca = CertificateParams::new(Vec::<String>::new()).expect("no names are valid");
         ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         ca.distinguished_name.push(DnType::CommonName, "interop CA");
         let ca_pem = ca.self_signed(&ca_key).expect("the CA is issued").pem();
-        let key = KeyPair::generate().expect("a key pair is generated");
+        let key =
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key pair is generated");
         let issuer = Issuer::from_params(&ca, &ca_key);
         let leaf = CertificateParams::new(vec!["127.0.0.1".to_owned()])
             .expect("the name is valid")

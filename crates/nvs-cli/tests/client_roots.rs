@@ -37,7 +37,8 @@ impl Ca {
     /// A CA whose common name is `name`. Two CAs of one case have different names, so a
     /// verifier tells them apart by name and not only by key.
     fn new(name: &str) -> Self {
-        let key = KeyPair::generate().expect("a key pair is generated");
+        let key =
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key pair is generated");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("no names are valid");
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         params.distinguished_name.push(DnType::CommonName, name);
@@ -50,7 +51,8 @@ impl Ca {
 
     /// A leaf certificate for `names`, signed by this CA, and its private key.
     fn leaf(&self, names: &[&str]) -> (CertificateDer<'static>, PrivateKeyDer<'static>) {
-        let key = KeyPair::generate().expect("a key pair is generated");
+        let key =
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key pair is generated");
         let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
         let issuer = Issuer::from_params(&self.params, &self.key);
         let cert = CertificateParams::new(names)

@@ -720,7 +720,7 @@ mod tests {
             .push(rcgen::DnType::CommonName, name);
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-        let key = KeyPair::generate().expect("a CA key");
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a CA key");
         let cert = match by {
             Some(parent) => params.signed_by(&key, &parent.issuer()),
             None => params.self_signed(&key),
@@ -743,7 +743,7 @@ mod tests {
             .push(rcgen::DnType::CommonName, "localhost");
         params.not_before = rcgen::date_time_ymd(from.0, from.1, from.2);
         params.not_after = rcgen::date_time_ymd(until.0, until.1, until.2);
-        let key = KeyPair::generate().expect("a leaf key");
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a leaf key");
         let cert = match by {
             Some(parent) => params.signed_by(&key, &parent.issuer()),
             None => params.self_signed(&key),

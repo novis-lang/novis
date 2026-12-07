@@ -1124,7 +1124,8 @@ pub(crate) mod tests {
     /// another key and fail with a bad signature, not an unknown issuer.
     pub(crate) fn localhost() -> (Arc<rustls::ServerConfig>, nvs_repo::Scratch, PathBuf) {
         static ISSUED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let signing_key = rcgen::KeyPair::generate().expect("a key pair");
+        let signing_key =
+            rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key pair");
         let mut params =
             rcgen::CertificateParams::new(vec!["localhost".to_owned()]).expect("a valid name");
         let serial = ISSUED.fetch_add(1, Ordering::Relaxed);

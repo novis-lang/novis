@@ -718,14 +718,15 @@ pub fn described(description: &Description<'_>) -> Result<Session, String> {
     ];
     authority.not_before = certificate_time(valid_from);
     authority.not_after = certificate_time(expiry);
-    let authority_key = rcgen::KeyPair::generate().map_err(failed)?;
+    let authority_key =
+        rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let authority_certificate = authority.self_signed(&authority_key).map_err(failed)?;
 
     let mut leaf = rcgen::CertificateParams::new(Vec::<String>::new()).map_err(failed)?;
     leaf.distinguished_name = distinguished(description.subject, "subject")?;
     leaf.not_before = certificate_time(valid_from);
     leaf.not_after = certificate_time(expiry);
-    let leaf_key = rcgen::KeyPair::generate().map_err(failed)?;
+    let leaf_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let signer = rcgen::Issuer::new(authority, authority_key);
     let leaf_certificate = leaf.signed_by(&leaf_key, &signer).map_err(failed)?;
 
@@ -3124,7 +3125,7 @@ mod tests {
         name.push(rcgen::DnType::OrganizationName, "Shop, Inc.");
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("no names");
         params.distinguished_name = name;
-        let key = rcgen::KeyPair::generate().expect("a key");
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key");
         let issued = params.self_signed(&key).expect("a certificate");
         let read = leaf(issued.der()).expect("the certificate parses");
         assert_eq!(read.subject(), "O=Shop\\, Inc.");

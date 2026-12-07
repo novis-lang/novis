@@ -171,7 +171,7 @@ fn generate(cert: &Path, key: &Path, ip: IpAddr) -> Result<(), String> {
         names.push(ip.to_string());
     }
     let failed = |err: rcgen::Error| format!("cannot create the debug viewer's certificate: {err}");
-    let pair = rcgen::KeyPair::generate().map_err(failed)?;
+    let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let mut params = rcgen::CertificateParams::new(names).map_err(failed)?;
     params.distinguished_name = rcgen::DistinguishedName::new();
     let made = params.self_signed(&pair).map_err(failed)?;
@@ -637,7 +637,7 @@ pub(crate) fn remote_files(
 /// text in it gives a scan nothing to search for.
 fn generate_remote(cert: &Path, key: &Path) -> Result<(), String> {
     let failed = |err: rcgen::Error| format!("cannot create the remote debug certificate: {err}");
-    let pair = rcgen::KeyPair::generate().map_err(failed)?;
+    let pair = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).map_err(failed)?;
     params.distinguished_name = rcgen::DistinguishedName::new();
     let made = params.self_signed(&pair).map_err(failed)?;
@@ -1067,7 +1067,7 @@ mod tests {
 
     /// A certificate for `names` that expires on 2026-11-01: its DER, its PEM and its key's PEM.
     fn made(names: &[&str]) -> (Vec<u8>, String, String) {
-        let key = rcgen::KeyPair::generate().expect("a key");
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key");
         let mut params = rcgen::CertificateParams::new(
             names
                 .iter()
