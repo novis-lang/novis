@@ -980,10 +980,9 @@ libcrux-ml-dsa = { version = "0.0.12", default-features = false, features = ["ml
 # (bcrypt-pbkdf, then AES-CTR or ChaCha20-Poly1305), and `ecdsa` parses a
 # NIST-curve key. Its `rsa`, `ed25519`, `p256` and `p384` features are off:
 # `ring` makes every signature, and the `rsa` crate carries RUSTSEC-2023-0071.
-# 0.6 is the last release that is not a release candidate, and it is on the
-# `digest 0.10` trait set beside the tree's 0.11, so `sha2` 0.10 and `aes` 0.8
-# are in the lock file for it as they are for wasmtime.
-ssh-key = { version = "0.6", default-features = false, features = ["std", "ecdsa", "encryption"] }
+# 0.7 is on the tree's `digest 0.11` and `cipher 0.5` trait set, so it adds no
+# second copy of a hash or a cipher.
+ssh-key = { version = "0.7", default-features = false, features = ["std", "ecdsa", "encryption"] }
 
 # --- base64 (`Core\Encoding`'s base64 pair and its URL-safe variant) ---
 # RFC 4648's alphabets, its padding rules and its URL-safe variant are an

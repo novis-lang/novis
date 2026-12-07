@@ -131,24 +131,27 @@ impl PrivateKey {
                 Ok(Self::ecdsa(ring, alg))
             }
             KeypairData::Rsa(pair) => {
+                // An `Mpint` is never negative, and `as_bytes` gives its
+                // digits with no leading zero.
+                let (private, public) = (pair.private(), pair.public());
                 let (p, q, d) = (
-                    number(&pair.private.p)?,
-                    number(&pair.private.q)?,
-                    number(&pair.private.d)?,
+                    private.p().as_bytes(),
+                    private.q().as_bytes(),
+                    private.d().as_bytes(),
                 );
                 let d_p = modulo(d, &minus_one(p)?);
                 let d_q = modulo(d, &minus_one(q)?);
                 let components = rsa::KeyPairComponents {
                     public_key: rsa::PublicKeyComponents {
-                        n: number(&pair.public.n)?,
-                        e: number(&pair.public.e)?,
+                        n: public.n().as_bytes(),
+                        e: public.e().as_bytes(),
                     },
                     d,
                     p,
                     q,
                     dP: d_p.as_slice(),
                     dQ: d_q.as_slice(),
-                    qInv: number(&pair.private.iqmp)?,
+                    qInv: private.iqmp().as_bytes(),
                 };
                 let ring =
                     RsaKeyPair::from_components(&components).map_err(refused("the RSA key"))?;
@@ -262,12 +265,6 @@ impl PrivateKey {
         w.string(algorithm.as_bytes()).string(&body);
         Ok(w.0)
     }
-}
-
-/// An RSA key number's digits, with no leading zero.
-fn number(m: &ssh_key::Mpint) -> Result<&[u8], Error> {
-    m.as_positive_bytes()
-        .ok_or_else(|| Error::Key("an RSA key number is negative".into()))
 }
 
 fn unencrypted_with_passphrase() -> Error {
