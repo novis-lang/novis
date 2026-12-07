@@ -188,7 +188,8 @@ use memmap2::Mmap;
 use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash, env_hash};
 use nvs_config::trust::{self, Untrusted};
 use object::Architecture;
-use rand::RngExt;
+use rand::TryRng;
+use rand::rngs::SysRng;
 
 mod per_file;
 
@@ -771,7 +772,7 @@ impl Cache {
         // inherit its mode, and a compiled unit is code every program of this process runs.
         nvs_config::data::create_private_root(shard)?;
 
-        let temp = shard.join(format!(".tmp-{:032x}", rand::rng().random::<u128>()));
+        let temp = shard.join(temp_name()?);
         if let Err(err) = self.write_temp(&temp, payload) {
             drop(fs::remove_file(&temp));
             return Err(err);
@@ -815,7 +816,7 @@ impl Cache {
             .parent()
             .expect("a shard path always has the cache root above it");
         nvs_config::data::create_private_root(shard)?;
-        let temp = shard.join(format!(".tmp-{:032x}", rand::rng().random::<u128>()));
+        let temp = shard.join(temp_name()?);
         let written = self
             .write_temp(&temp, payload)
             .and_then(|()| fs::rename(&temp, &published));
@@ -841,7 +842,12 @@ impl Cache {
         }
         // The modulo's bias over a `u64` is immaterial against a divisor an operator writes by
         // hand: this decides how often a directory is walked, not anything a caller can observe.
-        if u64::from(probability) <= rand::rng().random::<u64>() % u64::from(divisor) {
+        // The roll comes from the operating system, as [`temp_name`]'s does, and a roll the
+        // system cannot make walks nothing.
+        let Ok(roll) = SysRng.try_next_u64() else {
+            return;
+        };
+        if u64::from(probability) <= roll % u64::from(divisor) {
             return;
         }
         drop(self.gc());
@@ -994,6 +1000,24 @@ impl Cache {
         file.write_all(&Header::for_payload(self.env, payload).encode())?;
         file.write_all(payload)
     }
+}
+
+/// A temp file's name in a shard: `.tmp-` and 128 random bits, so two writers, in this process
+/// or another, never open the same temp file.
+///
+/// The bits come from the operating system's generator ([`SysRng`]), which keeps no state.
+/// `rand::rng()` keeps a generator per thread, 336 bytes made on the thread's first draw and
+/// freed only when the thread ends. A store runs on a long-lived thread, such as a program's
+/// compile thread, so the first store there left 336 bytes at every later rest of the server.
+/// Cost: one system call per store, beside the file write the store makes anyway.
+///
+/// # Errors
+///
+/// The generator's error, where the operating system cannot give random bytes.
+fn temp_name() -> io::Result<String> {
+    let mut bits = [0_u8; 16];
+    SysRng.try_fill_bytes(&mut bits).map_err(io::Error::other)?;
+    Ok(format!(".tmp-{:032x}", u128::from_le_bytes(bits)))
 }
 
 /// The key an artifact at `path` is stored under, read back from its shard and its file name
