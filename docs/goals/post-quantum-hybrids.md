@@ -313,20 +313,34 @@ Every stage is done. The full gate is green.
 - The sweep's nightly reds are all run 47642876237's, which the Backlog below already holds.
 - Making the registry's production hybrid key, pinning it as `DEFAULT_KEY` and re-signing the log
   are the user's steps, outside any session.
-- All four refused DONEs had one cause: a worker outside this loop had uncommitted edits in this
-  tree while the sweep ran. The user's answer to d34, now a standing decision, is that the worker
-  lands them. It did: the memory-ceiling work is `fbec4c3e23`, and later outside commits up to
-  `0a00b6f074` are in too. `git status --short` is empty and `cargo fmt --all --check` is green,
-  so the sweep's `close` red (rustfmt in `budget.rs`) and the void `note-hybrid` run are gone.
-- An earlier session committed that worker's edits as `353f23f033` and reverted them in
-  `7748eea34d`. That was wrong, and it is not repeated. The playbook bullet *Another worker's
-  uncommitted edits void the DONE sweep* records this.
+- **The tree is dirty again.** An outside worker has the telemetry removal in progress: about 99
+  paths, staged and unstaged, across `apps/telemetry/`, `crates/nvs-cli/src/telemetry.rs`,
+  `data/rules/tooling/`, `docs/rules/` and `docs/agent/playbook.md`. The count grew during this
+  session, so the work is live. Per d34 this session did not commit, revert or stash any of it,
+  and it does not claim `DONE`.
+- **The sweep's `floor-debt` red is load, not a fault this session found.** Its first pass ran
+  7584 atoms at once and named `tests/hostile/core/Db/open/03-a-wait-past-the-time-limit.nvs` and
+  `tests/hostile/core/Task-Channel/close/02-a-wait-past-the-time-limit.nvs` red, and left
+  `tests/hostile/core/Storage/get/02-an-object-larger-than-the-limit.nvs` owed. The log keeps no
+  reason for a proof's red (`tools/nv/cmd/debt.ts:173` records only "ran red"). Each of the three
+  is green alone under `bun nv proofs --run --id <feature> --show`, and the two wall-time attacks
+  stop at 1006 and 1009 ms of 1000, inside their bound.
+- An earlier session committed an outside worker's edits and reverted them (`7748eea34d`). That
+  was wrong. The playbook bullet *Another worker's uncommitted edits void the DONE sweep* says so.
 
 ### Next
 
 Nothing for this goal's own work, and the chain has no goal after it. No test is expected red.
-This session claims `DONE` on a clean tree. If the sweep refuses it again because of outside
-edits, wait for their owner to land them, per the standing decision.
+
+1. Wait until `git status --short` is empty, which means the telemetry worker has landed its edits.
+   Then claim `DONE`. The sweep reruns `floor-debt` over that worker's commits.
+2. If `floor-debt` names the same two wall-time attacks again, they are load-sensitive. A wall-time
+   stop's sweep line is written when the stop is claimed (`write_wall_sweep_line`,
+   `crates/nvs-runtime/src/ctx/safepoint.rs:1722`). `used` is read later, in
+   `wall_time_message` (`crates/nvs-runtime/src/ctx/limits.rs:1125`), after the parked request
+   thread wakes. Under load that wake can come more than one `POLL_GAP` after the claim, and
+   nothing measures it. First make `debt.ts` keep a red proof's reason, so the next red says which
+   check failed. Do not widen `explainedMs` to make it pass.
 
 ### Backlog
 
