@@ -88,7 +88,7 @@ export const FILE_CHECK_INI = join(COMPARE_DIR, "php", "file-check.ini");
 
 export const NGINX_IMAGE = "nginx:1.31.8-alpine";
 export const OHA_IMAGE = "ghcr.io/hatoo/oha@sha256:3ec3dbf549ea197793482d47a6324797411406bbf438c2fe8b91f244ec641a2f";
-const CERT_IMAGE = "alpine/openssl:3.5.9";
+const CERT_IMAGE = "alpine/openssl:3.5.10";
 const NGINX_CPUS = 4;
 
 // ---------------------------------------------------------------------------------------------------
