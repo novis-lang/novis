@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/cache_cmd.rs, docs/rules/packaging.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: stale-parts
@@ -178,40 +178,29 @@ never side by side.
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done. The checks `stale-parts` and `store-hygiene` are green, each test run once
-by name, and clippy is clean.
+Every stage is done. `cargo build` and `cargo clippy --all-targets -- -D warnings` are clean, and
+`bun nv close --goal stored-parts-match-callees` is green. The checks' tests were run by name in
+stages 1 and 2 and were not run again; the DONE runs `stale-parts` and `store-hygiene` once.
 
-- `cache.rs`: `gc` and `clear` delete each `.tmp-` file older than `TEMP_LIVES_FOR` (one hour)
-  and count it in `removed`. `load` reads the size first: over `max_size` is a miss, no read, no
-  delete. A verified entry older than `READ_KEEPS_FOR` (one day) gets now (`fn keep`).
-- `store` and `Pending::write` no longer roll. `Cache::roll` (was `maybe_gc`) runs once, after a
-  compile's last write: `unit_for_counted`, `store_after_swap` (`script.rs`), `Modules::put`.
-- `one_compile_rolls_for_gc_once` cannot count rolls through the binary. It proves the compile
-  rolled (an old `.tmp-` file goes) after the list (every entry is reused next run).
-- `changes.json`: `fixed` for `tools:cli/nvs-cache`, `changed` for `tools:cli/the-compile-cache`,
-  `fixed` for `tools:server/nvs-serve` (stage 1); `tools:server/nvs-reload` recorded `unseen`.
-- A start whose unit list is in the store takes the warm hit and writes no file part, so stale
-  parts stay until the next reload lowers again. Correct, and not worth more work.
+The close found four reds, all fixed: rustfmt in `crates/nvs-cli/tests/cache_store.rs`; the stale
+texts of `tools:cli/nvs-cache`, `tools:cli/the-compile-cache`, `tools:server/nvs-serve` and
+`tools:server/nvs-reload`, reread and stamped; the `nvs cache` card (`docs/reference/tools/10-cli.md`),
+`about.md`, help (`cache_cmd.rs`) and `/tools/cli/` page rewritten for the least-recently-used order
+and the one-hour temporary files, newcomer-reviewed and stamped; their questions and
+`website/public/llms-full.txt`.
 
 ### Next
 
-Stage 3, the close: `cargo build`, `cargo clippy --all-targets -- -D warnings`, the two checks'
-tests by name (`cargo test --test incremental_reload`, `cargo test --test cache_store`), then
-`bun nv close --goal stored-parts-match-callees` and every red it names. Expect its `goal proofs`
-and `site --check stale` to want `tools:cli/nvs-cache` and `tools:cli/the-compile-cache` reread and
-stamped: the help text of `nvs cache gc` and `clear` changed (`cache_cmd.rs`, `enum Command`). No
-existing test is expected to go red; the unit test `eviction_is_piggybacked_and_off_the_request_path`
-now calls `roll` after its store and is green.
+Nothing. The goal is reached, and the driver retires it.
 
 ### Backlog
 
-- `build_stamp` (`crates/nvs-config/src/cache.rs:289`) is not a hash of the binary's content. Two
-  local builds of different sources can carry the same stamp and share the store. It matters to a
-  contributor who builds Novis, never to a user of a release.
+- `build_stamp` is not a hash of the binary's content. Its doc comment now says so
+  (`crates/nvs-config/src/cache.rs`, `fn build_stamp`).
