@@ -1,0 +1,59 @@
+<?nvs
+// Attack: a request changes an array it got from a constant, inside a loop in an
+// `inout` loop. The next request reads the same constant, and it should still
+// have its first values.
+// covers: lang:statements/foreach
+
+class Shop {
+    public static function prices(): array<int> { return [10, 20, 30]; }
+
+    public static function grid(): array<array<int>> { return [[1, 2], [3, 4]]; }
+
+    // One request: it doubles each price twice with a `while` loop.
+    public static function doublePrices(): string {
+        array<int> $prices = Shop::prices();
+        foreach ($prices as inout int $price) {
+            int $round = 0;
+            while ($round < 2) { $price = $price * 2; $round++; }
+        }
+        return Core\Json::encode($prices);
+    }
+
+    // One request: a second variable has the array, and a `for` loop writes it.
+    public static function doubleShared(): string {
+        array<int> $prices = Shop::prices();
+        array<int> $kept = $prices;
+        foreach ($prices as inout int $price) {
+            for (int $round = 0; $round < 3; $round++) { $price = $price + 1; }
+        }
+        return Core\Json::encode($prices) . ' ' . Core\Json::encode($kept);
+    }
+
+    // One request: it changes the first value of each row with a `foreach` loop.
+    public static function changeRows(): string {
+        array<array<int>> $grid = Shop::grid();
+        array<int> $steps = [1, 2, 3];
+        foreach ($grid as inout array<int> $row) {
+            foreach ($steps as int $step) { $row[0] = $row[0] + $step; }
+        }
+        return Core\Json::encode($grid);
+    }
+}
+
+// 1. Many requests double the prices. Each one should start from 10, 20 and 30.
+for (int $i = 0; $i < 50; $i++) {
+    Shop::doublePrices();
+}
+echo 'step 1: ', Shop::doublePrices(), ' ', Core\Json::encode(Shop::prices()), "\n";
+
+// 2. Many requests write the prices while a second variable has them.
+for (int $j = 0; $j < 50; $j++) {
+    Shop::doubleShared();
+}
+echo 'step 2: ', Shop::doubleShared(), ' ', Core\Json::encode(Shop::prices()), "\n";
+
+// 3. Many requests change the rows of a constant grid.
+for (int $k = 0; $k < 50; $k++) {
+    Shop::changeRows();
+}
+echo 'step 3: ', Shop::changeRows(), ' ', Core\Json::encode(Shop::grid()), "\n";
