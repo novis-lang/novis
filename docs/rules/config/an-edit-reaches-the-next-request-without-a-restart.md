@@ -105,7 +105,9 @@ file's lowered part is stored under the file's lowering key, which covers its te
 program's declarations, not the summaries of the functions it calls. A body edit that moves a
 callee's summary lowers its callers again under the keys they had, so each part a compile lowers,
 and the program's part, replaces the file the store has under its key. A part reused unchanged is
-not written. Each part also carries one digest of what its functions assumed: each callee's summary
+not written. A file's check record is replaced the same way: its key covers the file's text and
+not what the check read, and a file is checked again only when its stored record's reads moved, so
+the record that check writes replaces the stale one. Each part also carries one digest of what its functions assumed: each callee's summary
 and the IR of each function a form read. A process that starts from the store computes the digest
 again from the parts it loaded, and a part whose digest differs lowers the whole program. A
 compile that stops between two writes, or a replace the system refuses, then costs one lowering,

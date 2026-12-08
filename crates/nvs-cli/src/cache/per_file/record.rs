@@ -5,7 +5,9 @@
 //! reads and writes too. This module is the store under them: [`Cache`] is a
 //! [`nvs_lsp::Store`], and the key the record format gives is stored under the cache's
 //! environment, so a record names its build. A record that fails its checksum or names another
-//! environment is a miss.
+//! environment is a miss. The key covers the file's text and not what its check read, so a
+//! record whose reads moved is a miss under a key the store still has. A file is checked again
+//! only then, and its new record replaces the stored one ([`Cache::replace`]).
 //!
 //! **Cost of a warm start:** one store read and one decode per file, and no check. **Cost of a
 //! cold one:** one encode and one store write per file checked. Nothing is kept in memory after
@@ -60,8 +62,10 @@ impl nvs_lsp::Store for Cache {
         )
     }
 
+    /// Replaces what the store has under `key`. A file's record is written only after the file
+    /// was checked again, which it is only when the stored record was missing or a miss.
     fn store(&self, key: &[u8; 32], payload: &[u8]) {
-        drop(Self::store(self, stored_key(key, self.env()), payload));
+        drop(Self::replace(self, stored_key(key, self.env()), payload));
     }
 }
 
@@ -76,20 +80,10 @@ pub(crate) fn seed(
     nvs_lsp::records::seed(session, cache, files, front);
 }
 
-/// How a record is written: beside what the store has, or over it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Write {
-    /// A record whose key is its content's: a file already under the key is the same record.
-    Store,
-    /// A lowered part. Its key covers the file's text and the program's declarations, and not
-    /// the callee summaries it was lowered against, so a part lowered again replaces the old.
-    Replace,
-}
-
 /// The records one check owes the store, encoded and not yet written.
 pub(crate) struct Records {
     cache: Cache,
-    payloads: Vec<(Digest, Vec<u8>, Write)>,
+    payloads: Vec<(Digest, Vec<u8>)>,
 }
 
 impl std::fmt::Debug for Records {
@@ -109,16 +103,15 @@ impl Records {
         }
     }
 
-    /// Writes each record, and replaces each lowered part the store has under the same key. A
-    /// write that fails is a record the next process does not find, and that file is checked or
-    /// lowered then. A replace that fails leaves the old part, which the next process's start
-    /// finds stale by its digests and lowers again.
+    /// Writes each record over the one the store has under the same key. Neither key covers
+    /// everything its record depends on: a check record's key does not cover what the check
+    /// read, and a lowered part's key does not cover the callee summaries it was lowered
+    /// against. A record is written only for a file checked or lowered again, so the stored
+    /// one is stale. A write that fails leaves the old record, which the next process finds
+    /// stale by its reads or its digests, and that file is checked or lowered then.
     pub(crate) fn write(self) {
-        for (key, payload, write) in &self.payloads {
-            match write {
-                Write::Store => drop(self.cache.store(*key, payload)),
-                Write::Replace => drop(self.cache.replace(*key, payload)),
-            }
+        for (key, payload) in &self.payloads {
+            drop(self.cache.replace(*key, payload));
         }
     }
 }
@@ -138,7 +131,7 @@ pub(crate) fn prepare(
     let env = cache.env();
     let payloads = nvs_lsp::records::prepare(session, files, front)
         .into_iter()
-        .map(|(key, payload)| (stored_key(&key, env), payload, Write::Store))
+        .map(|(key, payload)| (stored_key(&key, env), payload))
         .collect();
     Some(Records {
         cache: cache.clone(),
@@ -238,18 +231,14 @@ pub(crate) fn prepare_parts(
                 .and_then(|all| encode(&[], &paths, &all)),
         };
         if let Some(payload) = payload {
-            records
-                .payloads
-                .push((part_key(key, env), payload, Write::Replace));
+            records.payloads.push((part_key(key, env), payload));
         }
     }
     if let Some(payload) = reusable
         .encode_program(&ids)
         .and_then(|program| encode(&[], &paths, &program))
     {
-        records
-            .payloads
-            .push((program_key(files, env), payload, Write::Replace));
+        records.payloads.push((program_key(files, env), payload));
     }
 }
 

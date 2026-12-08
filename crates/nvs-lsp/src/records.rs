@@ -48,7 +48,8 @@ pub const MAGIC: [u8; 4] = *b"NVSR";
 pub trait Store: Send + Sync + std::fmt::Debug {
     /// The payload stored under `key`, or `None`.
     fn load(&self, key: &[u8; 32]) -> Option<Vec<u8>>;
-    /// Stores `payload` under `key`.
+    /// Stores `payload` under `key`, over any payload already there. A record is stored only
+    /// for a file checked again, so a record under the same key is stale.
     fn store(&self, key: &[u8; 32], payload: &[u8]);
 }
 
