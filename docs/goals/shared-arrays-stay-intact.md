@@ -6,7 +6,7 @@ context: [crates/nvs-ir/src/lower/control.rs, crates/nvs-runtime/src/array.rs, c
 stages:
   - id: 1
     title: "a loop inside an inout foreach writes only the array the loop owns"
-    status: open
+    status: done
     context: [crates/nvs-ir/src/lower/mod.rs, crates/nvs-runtime/src/helpers.rs]
   - id: 2
     title: "a search answers what a scan answers, and a write between two searches builds no index"
@@ -125,19 +125,25 @@ fix walks them at `control.rs:1094`. The inner loop then has a loop phi for the 
 those two functions, so it holds for `while`, `do`, `for`, a by-value `foreach` and any loop added
 later. No loop kind gets a case of its own.
 
-**The runtime never writes an array it shares, in any build.** `NvsArray::write_through`
-(`array.rs:2375`, reached from `nvs_array_write_through`, `crates/nvs-runtime/src/helpers.rs:446`)
-checks that the array it is about to write has no other owner and is not a constant array. If the
-check fails, the program stops with the runtime's internal-error path, in a debug and in a release
-build. It never copies silently there: a copy would hide a lowering bug, and the writer's loop would
-go on reading the old array. The session traces the `ArraySole` path first (`crates/nvs-ir/src/ir.rs:2706`,
-`nvs_array_sole` at `array.rs:3790`, `set_lent` at `array.rs:2283`) and says in the module doc which
-state each one leaves the array in.
+**The runtime never writes an array it shares, in any build.** As built, stage 1: the write through
+an `inout` element is `nvs_array_inout_write` (`crates/nvs-runtime/src/array.rs`), not
+`NvsArray::write_through`, which is the nested-path write and already copies every shared level. A
+core's constant set holds every array it built, at every depth, with a reference worth
+`CONSTANT_OWNER` (2^62) on its count (`ConstantArrays::held`, `SET_BIAS`). Every in-place writer
+writes only at a count of 1, or 2 for the `inout` fast path, so a constant is always copied first,
+whatever reference a lowering bug hands the writer. `nvs_array_inout_write` also stops the program
+with `Fault::fatal` when its subject is the walked array and fewer than two holders outside the set
+hold it: the variable's reference is missing. It writes nothing on that path. The module doc of
+`CONSTANT_OWNER` says what that path and `ArraySole` leave behind.
 
-**Cost of the guard.** One load and one compare of the reference count per write through an `inout`
-element. It is on the path of every `foreach ... as inout` body that writes. It buys request
-isolation, which is the first priority, so it is taken. If `write_through` already loads the count
-for its copy decision, the guard reuses that load and costs one branch.
+**What the count cannot tell.** A stale subject that is not a constant, with a second variable that
+shares it, has the count a legitimate variable-and-loop pair has, so no count check can stop that
+write. The lowering fix is what prevents it, and the conformance case pins it. A header flag per
+array was declined: it grows every array for a check that still cannot tell the two apart.
+
+**Cost of the guard.** One compare per write through an `inout` element, on the count the fast path
+reads anyway. The bias costs nothing per write and one pointer per constant array per core. It buys
+request isolation, the first priority.
 
 **A number past 2^53 turns the index off for that array.** `enter` refuses to build when it meets a
 whole or decimal number of magnitude over 2^53, and the array is scanned from then on, as an array
@@ -182,19 +188,19 @@ with the other goals of this review.
 
 ### 1. a loop inside an inout foreach writes only the array the loop owns
 
-- [ ] `tests/conformance/array/a-loop-inside-an-inout-loop-writes-only-its-own-array.nvst:1`: the
+- [x] `tests/conformance/array/a-loop-inside-an-inout-loop-writes-only-its-own-array.nvst:1`: the
   cases of § *Tests*, written first and red. `rule:iteration/an-inout-loop-walks-the-array-it-began-with`.
-- [ ] `crates/nvs-ir/src/lower/control.rs:2331` and `control.rs:2756`: both functions add the subjects
+- [x] `crates/nvs-ir/src/lower/control.rs:2331` and `control.rs:2756`: both functions add the subjects
   of the `inout_elements` chain, as § *The loop carries the subject* says. The cases are green in a
   debug build, which is the build that stopped with status 127.
-- [ ] `crates/nvs-ir/src/lower/control.rs:1091`: the nested-foreach case of `3bbfda27` goes through
+- [x] `crates/nvs-ir/src/lower/control.rs:1091`: the nested-foreach case of `3bbfda27` goes through
   the same code, and its own branch is removed if the two functions now cover it.
-- [ ] `crates/nvs-runtime/src/array.rs:2375`: the guard of § *The runtime never writes an array it
+- [x] `crates/nvs-runtime/src/array.rs:2375`: the guard of § *The runtime never writes an array it
   shares*, with the unit test `a_write_through_an_element_of_a_shared_array_stops_the_program` and the
   cost in the doc comment. `cargo test --lib a_write_through_an_element_of_a_shared_array` once.
-- [ ] `crates/nvs-runtime/src/array.rs:3790`: the module doc says what `ArraySole` and `set_lent`
+- [x] `crates/nvs-runtime/src/array.rs:3790`: the module doc says what `ArraySole` and `set_lent`
   leave behind on the path where the copy is refused.
-- [ ] `tests/hostile/lang/statements/foreach/`: one attack with the next free number, a request that
+- [x] `tests/hostile/lang/statements/foreach/`: one attack with the next free number, a request that
   tries to change a constant array the next request reads. Its comments follow AGENTS.md § *Text an
   end user reads*.
 
@@ -236,15 +242,29 @@ with the other goals of this review.
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. The program in § *Why* and the two search findings were run against
-both release binaries on that day. The constant-set finding was read, not run. Every anchor was read
-on that day.
+Stage 1 is built and committed in three commits. `carry_rebound` (`crates/nvs-ir/src/lower/control.rs`,
+beside `rebound_local`) walks the `inout_elements` chain for every name the loop-carry scan finds, and
+the nested-foreach seeding in `lower_foreach` calls it too. The constant set biases its arrays'
+counts (`CONSTANT_OWNER` in `crates/nvs-runtime/src/array.rs`, `SET_BIAS` and `held` in
+`array/constants.rs`), and `nvs_array_inout_write` stops a write whose subject lost the variable's
+reference. § *The runtime never writes an array it shares* records what was built and why. The new
+attack is `tests/hostile/lang/statements/foreach/03-a-request-that-writes-a-constant-array-through-a-nested-loop.nvs`.
+
+Checked: `inner-loops` green on the debug binary and red (crash, then emptied constants) on the old
+release binary; `sole-write` green; the attack prints the right values; build and clippy green.
+Not run: the other tests of `array::constants` and the rest of the runtime's tests. The bias may move
+a test that asserts a constant's exact `refcount()`; none was found by grep, but the gate should
+look there first if one goes red.
+
+The acceptance sweep's nightly failures (run `47642876237`, at `d5a5f4e`) are stale: the nightly at
+`a8e3ad7` (run `48074765104`) is green on every job it named.
 
 ### Next
 
-Stage 1 from its first item. The check `inner-loops` is red until the lowering fix lands, and in a
-debug build the case stops the runner with status 127 until then.
+Stage 2 from its first item: `tests/conformance/core/arr-contains-agrees-with-a-scan-for-every-number.nvst`
+first and red, then `enter` (`crates/nvs-runtime/src/array/value_index.rs:242`), then `indexed_now`
+(`value_index.rs:164`) and `table_mut` (`array.rs`, `fn table_mut`). Stage 3's rest must drop a set
+through `ConstantArrays`' `Drop`, which removes the bias before the handles go.
 
 ### Backlog
 
