@@ -68,10 +68,9 @@ a theme reference (`rule:ide/tainted-has-no-default-decoration`).
 **Each release attaches the `.vsix`, and publishing the release lists it on the Marketplace and Open
 VSX.** CI builds an installable `.vsix` as an artifact, and every release attaches `nvs-<version>.vsix`
 at its own version beside the archives. When the draft is published, `release-promote.yml`'s
-`marketplace` job uploads that same file as `novis-lang.nvs` to both, once a reviewer approves the
-`marketplace` environment.
+`marketplace` job uploads that same file as `novis-lang.nvs` to both, with no approval of its own.
 There is nothing to run by hand, and no token to renew; a failed upload is repaired with *Run workflow*
-on that workflow and the release's tag. `rule:ide/the-extension-runs-where-the-binary-is` says what it
+on that workflow, run on the release's tag. `rule:ide/the-extension-runs-where-the-binary-is` says what it
 trusts and why.
 
 **One version, compared by series.** The extension's `version` is the workspace's, from the root

@@ -154,9 +154,10 @@ Marketplace and on Open VSX, and it signs in to both with no stored credential:
   `release-promote.yml`, environment `marketplace`. `vsce publish --oidc` sends the job's GitHub OIDC
   token, and the Marketplace exchanges it for a token that lasts at most 15 minutes only when all four
   match. There is no Azure identity, no Entra ID credential and no repository secret.
-- **Settings → Environments → New environment**, named exactly `marketplace`: **Required reviewers** →
-  add yourself, and **Deployment branches and tags** → *Selected branches and tags* → the tag rule
-  `v*` and the branch `main`. A release runs the job on its tag, and a repair dispatch on `main`.
+- **Settings → Environments → New environment**, named exactly `marketplace`: no required reviewers,
+  and **Deployment branches and tags** → *Selected branches and tags* → the tag rule `v*` alone. A
+  release runs the job on its tag, and so does a repair dispatch (`--ref v<version>`). Publishing the
+  draft is the approval (`rule:ide/the-extension-runs-where-the-binary-is`).
 - **The namespace** `novis-lang` on open-vsx.org, created with `ovsx create-namespace` and claimed as
   verified. Its owner signed the Eclipse Publisher Agreement with an Eclipse account linked to their
   GitHub account.
@@ -229,9 +230,9 @@ person's click either way.
    `GITHUB_TOKEN`, and that push started no workflow. If the `docker` job had to be re-run by hand
    and the promotion was therefore missed, dispatch that workflow with the tag — it is idempotent.
 
-   Its `marketplace` job then waits on the `marketplace` environment. **Approve it** in the run's
-   page, and it lists the release's `.vsix` on the VS Code Marketplace and Open VSX. Until then `bun nv ci
-   --release-published` stays red and names that approval.
+   Its `marketplace` job then lists the release's `.vsix` on the VS Code Marketplace and Open VSX,
+   with no further approval: publishing the draft was the click. Until that job is green `bun nv ci
+   --release-published` stays red.
 
 8. **Resume the loop.** First `git fetch` and `git merge --ff-only origin/main`, so local `main`
    has `publish`'s version commit, then `looper loop resume`.
@@ -284,9 +285,8 @@ Each archive carries a keyless build provenance attestation, so there is no key 
 release carries `SHA256SUMS`. The release also attaches the VS Code extension as `nvs-<version>.vsix`,
 attested the same way and listed in `SHA256SUMS`; `publish` refuses a release without it. Its version
 is the release's, because `--apply` rewrites `editors/vscode/package.json` and its lockfile with the
-workspace. Publishing the release lists that same file on the VS Code Marketplace and Open VSX, once a reviewer
-approves `release-promote.yml`'s `marketplace` job
-(`rule:ide/the-extension-runs-where-the-binary-is`). How a user checks both is the website's
+workspace. Publishing the release lists that same file on the VS Code Marketplace and Open VSX, through
+`release-promote.yml`'s `marketplace` job (`rule:ide/the-extension-runs-where-the-binary-is`). How a user checks both is the website's
 [install page](../website/src/content/docs/install/index.mdx) § *Check a release archive*.
 
 Archives are deliberately **not** stripped. `[profile.release]` in [Cargo.toml](../Cargo.toml)
@@ -341,4 +341,4 @@ has to be done again on the next release.
 | The `docker` job failed after the release was tagged | Re-run that job alone; it needs nothing from the earlier jobs but their artifacts, and `fail-fast: false` means a variant that already succeeded is not redone. It names the same tags, but the re-run's **digest differs** — the image config records a build time — so the abandoned attempt is left as an untagged version in the package. Then dispatch `release-promote.yml` with the tag, since the publish click has already been and gone. |
 | The `docker` job failed *before* the release was tagged | Only a dry run gets there, and a dry run pushes nothing, so no image exists for a version the repository has no tag for. Its failure is the smoke test or the image build, and the step log names which check. `tests/docker/smoke.sh` runs the same checks locally — [docker/README.md](../docker/README.md) § *Building an image locally*. |
 | `latest` did not move | It moves on *publish*, not on draft (see step 7 of § *Cutting a release*), and `nv release` refuses to move it backwards onto a version older than the newest tag. Dispatch `release-promote.yml` to retry. |
-| The Marketplace or Open VSX upload failed | Re-run the promote run's failed job (`gh run rerun <id> --failed`), or dispatch `release-promote.yml` on `main` with the tag, and approve its `marketplace` environment. Neither releases anything again. `--skip-duplicate` makes an upload a success when the version is listed already, so the rerun repairs whichever one failed. A failed token exchange at publish is a Trusted Publishing policy or trusted publisher whose owner, repository, workflow or environment is not exactly this job's (§ 7). |
+| The Marketplace or Open VSX upload failed | Re-run the promote run's failed job (`gh run rerun <id> --failed`), or dispatch `release-promote.yml` on the release's tag (`gh workflow run release-promote.yml --ref v<version> -f tag=v<version>`); a dispatch on `main` moves the images and skips the upload. Neither releases anything again. `--skip-duplicate` makes an upload a success when the version is listed already, so the rerun repairs whichever one failed. A failed token exchange at publish is a Trusted Publishing policy or trusted publisher whose owner, repository, workflow or environment is not exactly this job's (§ 7). |

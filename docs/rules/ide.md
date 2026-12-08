@@ -3833,9 +3833,11 @@ attestation, and uploads it, so the listing is the bytes `SHA256SUMS` names and 
 It stores no secret: `vsce publish --oidc` exchanges the job's GitHub OIDC token for a Marketplace
 token that lasts at most 15 minutes, and the publisher's Trusted Publishing policy accepts it only from
 this repository, `release-promote.yml` and the `marketplace` environment. That environment admits `v*`
-tags and `main` and waits for a reviewer. The reviewer is the gate because the Marketplace updates every
-installed copy without the user acting, so a listing written by anything with push access would reach
-every editor that has the extension. A version behind the newest tag is skipped
+tags alone and has no reviewer. Publishing the draft is the person's click that lists the extension, and
+the `release` environment's approval stood before the tag was cut. The tags-only rule is the gate: the
+Marketplace updates every installed copy without the user acting, so the workflow file that publishes is
+always one a release tag carries, never one an unattended push to `main` wrote. A repair dispatch runs
+on the release's tag, and one on `main` skips the job. A version behind the newest tag is skipped
 (`bun nv release --newest`), so publishing an old draft late moves no listing back. `"preview": true`
 marks the listing while Novis is before 1.0.
 
@@ -3843,7 +3845,7 @@ marks the listing while Novis is before 1.0.
 read, as `novis-lang.nvs` in the verified `novis-lang` namespace. `ovsx publish --trusted-publishing`
 exchanges a second OIDC token for an Open VSX token that lasts five minutes, and the namespace's trusted
 publisher accepts it only from the same repository, workflow file and environment. One job holds both
-uploads, so one approval releases both and the attestation is checked once; `--skip-duplicate` on each
+uploads, so the attestation is checked once; `--skip-duplicate` on each
 makes a rerun repair whichever upload failed. Open VSX registers a trusted publisher only for an
 extension that already has a version, so a new namespace's first version is uploaded by hand with an
 access token that is deleted straight after (`docs/release.md` § 7).
@@ -3871,10 +3873,12 @@ and why a copy the extension installed is tried after the user's own toolchain r
 - **An `OVSX_PAT` secret for Open VSX.** It lives until somebody deletes it, and `ovsx` uses a token in
   preference to the trusted publisher, so one left in the repository would silently become the
   credential.
-- **A separate Open VSX job.** It would wait for a second approval of the same release and download and
-  verify the same file again.
-- **No reviewer on the `marketplace` environment.** Publishing the draft would then be the only click,
-  and any push to `main` or of a `v*` tag could publish a listing every installed copy updates to.
+- **A separate Open VSX job.** It would download and verify the same file again.
+- **A reviewer on the `marketplace` environment.** Publishing the draft is already the person's
+  decision, and the `release` environment's approval came before the tag; a third click on the same
+  release adds a wait and no check. The risk it guarded, a listing from a push to `main`, the tags-only
+  rule closes. What stays open is a `v*` tag pushed by hand and then published as a release: two
+  deliberate steps by someone with write access, who could equally approve a reviewer's request.
 
 <sub>See also [`ide/the-extension-claims-nvs-only`](ide.md#ide-the-extension-claims-nvs-only), [`ide/the-extension-refuses-a-binary-it-does-not-understand`](ide.md#ide-the-extension-refuses-a-binary-it-does-not-understand), [`ide/the-lockfile-is-committed-and-build-output-is-not`](ide.md#ide-the-lockfile-is-committed-and-build-output-is-not), [`ide/editor-clients-live-under-editors`](ide.md#ide-editor-clients-live-under-editors), [`ide/one-server-two-thin-clients`](ide.md#ide-one-server-two-thin-clients), [`ide/the-extension-guides-an-install-and-never-bundles-one`](ide.md#ide-the-extension-guides-an-install-and-never-bundles-one).</sub>
 
