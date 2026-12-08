@@ -8,9 +8,12 @@
 //! reads slot `n` through [`nvs_array_constant`], which costs one reference
 //! count and allocates nothing.
 //!
-//! **A program cannot tell.** The set holds one reference to each array, so
-//! a request never holds the only one, and copy-on-write copies before any
-//! write. Every array in it, at every depth, has its value index built with it
+//! **A program cannot tell.** The set holds one reference to each array at
+//! every depth, worth [`super::CONSTANT_OWNER`] on its count, so a request
+//! never holds the only one, and every writer copies before it writes. The
+//! bias, not the one reference, is what keeps a writer from treating a
+//! constant as unshared where a lowering bug handed it a reference it does
+//! not own. Every array in it, at every depth, has its value index built with it
 //! where it has 8 or more entries ([`super::value_index::indexed_now`]), so a
 //! search of a constant never builds anything: the first `Core\Arr::contains`
 //! is one lookup, and no request writes to a shared array's search state but
@@ -44,7 +47,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::{ArrayHeader, NvsArray};
+use super::{ArrayHeader, CONSTANT_OWNER, NvsArray};
 use crate::ctx::Ctx;
 use crate::object::FieldDefault;
 use crate::value::Value;
@@ -57,6 +60,12 @@ thread_local! {
     static CORE: RefCell<Vec<Rc<ConstantArrays>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// What the set adds to the count of each array it holds. Each array has two
+/// references from the set: its slot or its parent array, and
+/// [`ConstantArrays::held`]. With this, the set's share of the count is
+/// exactly [`CONSTANT_OWNER`].
+const SET_BIAS: usize = CONSTANT_OWNER - 2;
+
 /// One program version's constant arrays on one core, by slot.
 pub struct ConstantArrays {
     /// What the arrays were built from: the unit's own list, shared, so the
@@ -64,6 +73,10 @@ pub struct ConstantArrays {
     recipes: Arc<[FieldDefault]>,
     /// Slot `n` is built from `recipes[n]`. The set owns one reference to each.
     arrays: Box<[NvsArray]>,
+    /// Every array of the set at every depth, each holding one reference
+    /// worth [`CONSTANT_OWNER`], so no writer sees any of them unshared.
+    /// **What it spends:** one pointer per constant array, per core.
+    held: Box<[NvsArray]>,
 }
 
 impl ConstantArrays {
@@ -101,9 +114,24 @@ impl ConstantArrays {
     /// Every array of `recipes`, each with its index.
     fn build(recipes: &Arc<[FieldDefault]>) -> Self {
         let _process = crate::budget::Detached::begin();
+        let mut held = Vec::new();
+        let arrays = recipes
+            .iter()
+            .map(|recipe| built(recipe, &mut held))
+            .collect();
+        for array in &held {
+            let header = array.header();
+            header.refcount.set(
+                header
+                    .refcount
+                    .get()
+                    .saturating_add(SET_BIAS),
+            );
+        }
         Self {
             recipes: Arc::clone(recipes),
-            arrays: recipes.iter().map(built).collect(),
+            arrays,
+            held: held.into_boxed_slice(),
         }
     }
 
@@ -138,6 +166,16 @@ impl Drop for ConstantArrays {
     fn drop(&mut self) {
         // Freed on the process's account, as it was built.
         let _process = crate::budget::Detached::begin();
+        for array in &self.held {
+            let header = array.header();
+            header.refcount.set(
+                header
+                    .refcount
+                    .get()
+                    .saturating_sub(SET_BIAS),
+            );
+        }
+        drop(std::mem::take(&mut self.held));
         drop(std::mem::take(&mut self.arrays));
     }
 }
@@ -150,25 +188,23 @@ impl std::fmt::Debug for ConstantArrays {
     }
 }
 
-/// The array `recipe` describes, with the index of every array in it. A recipe
-/// that is not an array, which the compiler never writes here, builds an
-/// empty one.
-fn built(recipe: &FieldDefault) -> NvsArray {
-    let array = match recipe {
-        FieldDefault::Array(entries) => {
-            let mut array = NvsArray::with_capacity(entries.len());
-            for (key, entry) in entries {
-                let value = match entry {
-                    FieldDefault::Array(_) => Value::array(built(entry)),
-                    other => other.materialize(),
-                };
-                array.set(crate::NvsStr::new(key.as_bytes()), value);
-            }
-            array
-        }
-        _ => NvsArray::new(),
+/// The array `recipe` describes, with the index of every array in it. Each
+/// array built, at every depth, is also pushed onto `held`. A recipe that is
+/// not an array, which the compiler never writes here, gives the empty array.
+fn built(recipe: &FieldDefault, held: &mut Vec<NvsArray>) -> NvsArray {
+    let FieldDefault::Array(entries) = recipe else {
+        return NvsArray::new();
     };
+    let mut array = NvsArray::with_capacity(entries.len());
+    for (key, entry) in entries {
+        let value = match entry {
+            FieldDefault::Array(_) => Value::array(built(entry, held)),
+            other => other.materialize(),
+        };
+        array.set(crate::NvsStr::new(key.as_bytes()), value);
+    }
     array.index_now();
+    held.push(array.clone());
     array
 }
 
@@ -273,6 +309,65 @@ mod tests {
         assert!(!copy.same(&constant));
         assert_eq!(constant.find_value(Value::int(0)), Some(0));
         assert!(constant.is_indexed());
+    }
+
+    /// One `inout` write of `value` through `subject` at slot 0, with `walked`
+    /// as the loop's array. The subject's reference is the caller's to give.
+    fn inout_write(subject: *mut super::ArrayHeader, walked: &super::NvsArray, value: i64) -> i32 {
+        let mut ctx = crate::Ctx::buffered();
+        let args = [
+            Value::from_array_ptr(subject),
+            Value::from_array_ptr(walked.ptr.as_ptr()),
+            Value::int(0),
+            Value::int(value),
+        ];
+        #[expect(
+            unsafe_code,
+            reason = "the helper reads exactly four slots, and each pointer is live"
+        )]
+        let result = unsafe {
+            crate::abi::call_unchecked(super::super::nvs_array_inout_write, &mut ctx, &args)
+        };
+        match result {
+            Ok(out) => {
+                let ptr = out.array_ptr().expect("the write gives back an array");
+                #[expect(
+                    unsafe_code,
+                    reason = "the helper gave back the one reference it took"
+                )]
+                drop(unsafe { super::NvsArray::from_raw(ptr) });
+                crate::abi::OK
+            }
+            Err(status) => status,
+        }
+    }
+
+    #[test]
+    fn a_write_through_an_element_of_a_shared_array_stops_the_program() {
+        // A constant held by the loop alone: the variable's reference is
+        // missing, as a stale subject left by a lowering bug would be.
+        let recipes: Arc<[FieldDefault]> = Arc::from(vec![ints(3)]);
+        let set = ConstantArrays::on_this_core(&recipes);
+        let walked = set.get(0).expect("slot 0");
+        assert!(walked.refcount() > super::CONSTANT_OWNER);
+        let status = inout_write(walked.ptr.as_ptr(), &walked, 99);
+        assert_eq!(status, crate::abi::FATAL);
+        assert_eq!(walked.get_index(0).and_then(Value::as_int), Some(0));
+        assert_eq!(walked.holders(), 1, "the loop alone, unchanged");
+
+        // The same for an array that is not constant: the loop alone holds it.
+        let mut walked = super::NvsArray::new();
+        walked.append(Value::int(1));
+        let status = inout_write(walked.ptr.as_ptr(), &walked, 99);
+        assert_eq!(status, crate::abi::FATAL);
+        assert_eq!(walked.get_index(0).and_then(Value::as_int), Some(1));
+
+        // A constant the variable holds is copied, and the constant stays.
+        let walked = set.get(0).expect("slot 0");
+        let variable = walked.clone().into_raw();
+        let status = inout_write(variable, &walked, 99);
+        assert_eq!(status, crate::abi::OK);
+        assert_eq!(walked.get_index(0).and_then(Value::as_int), Some(0));
     }
 
     #[test]

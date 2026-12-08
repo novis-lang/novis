@@ -264,6 +264,33 @@ mod value_index;
 
 pub use constants::{ConstantArrays, nvs_array_constant};
 
+/// What a core's constant set's one reference to an array adds to its count,
+/// at every depth of the array ([`constants`]).
+///
+/// So a constant array's count is never 1 or 2 while the set holds it, and
+/// every writer that writes in place only at those counts copies it instead:
+/// `rule:types/arrays`' copy-on-write, and the `inout` loop's fast path in
+/// [`nvs_array_inout_write`]. Nothing a request does can write into an array
+/// the next request reads, in a debug or a release build, even where a
+/// lowering bug hands a writer a reference it does not own.
+///
+/// **What it spends:** nothing per array and nothing per write. The count is
+/// the word every retain and release already touches, and a bias of 2^62 on
+/// a 64-bit count cannot be reached by references held in memory.
+///
+/// **What the shared-array guards leave behind.** [`nvs_array_inout_write`]
+/// stops the program where its subject is the array the loop walks and fewer
+/// than two holders other than the set hold it: the variable's reference is
+/// missing, so the lowering handed it a reference it does not own. It returns
+/// before anything is written, so the subject keeps its table, its search
+/// state and its count, and the value is released. [`nvs_array_sole`], behind
+/// `nvs_ir::InstKind::ArraySole`, copies any array whose count is not 1, a
+/// constant always among them. Where the memory ceiling refuses that copy it
+/// changes nothing and records the breach, so the lending `Core` call stops
+/// before it runs and [`NvsArray::set_lent`] is never reached with a shared
+/// array.
+pub(crate) const CONSTANT_OWNER: usize = 1 << (usize::BITS - 2);
+
 /// One key/value pair, owning one reference to each.
 pub(crate) struct Entry {
     pub(crate) key: NvsStr,
@@ -2021,6 +2048,14 @@ impl NvsArray {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.count() == 0
+    }
+
+    /// How many owners other than a constant set hold this allocation: the
+    /// count less [`CONSTANT_OWNER`] where the array is constant.
+    #[must_use]
+    pub(crate) fn holders(&self) -> usize {
+        let count = self.refcount();
+        count.checked_sub(CONSTANT_OWNER).unwrap_or(count)
     }
 
     /// How many owners currently hold this allocation.
@@ -4349,6 +4384,10 @@ crate::nvs_helper! {
     ///
     /// A write the request's memory ceiling refuses leaves the subject as it
     /// was and releases the value, as [`nvs_array_set`] does.
+    ///
+    /// A subject that is the walked array with fewer than two holders stops
+    /// the program, in every build: [`CONSTANT_OWNER`] says why. **What it
+    /// spends:** one compare per write.
     fn nvs_array_inout_write(_ctx, args: [4]) {
         let value = args[3];
         let release_value = || {
@@ -4385,6 +4424,19 @@ crate::nvs_helper! {
                       or with `into_raw` on the throwing path"
         )]
         let mut handle = unsafe { NvsArray::from_raw(subject) };
+        // A subject that is the walked array is held by the variable and by
+        // the loop. Fewer holders means the caller's reference is not one it
+        // owns, and the write would land in an array another owner reads:
+        // `CONSTANT_OWNER`'s guard. One compare, on the count the fast path
+        // below reads anyway.
+        if std::ptr::eq(subject, walked) && handle.holders() < 2 {
+            release_value();
+            let _ = handle.into_raw();
+            return Err(crate::abi::Fault::fatal(
+                "internal error: a `foreach (… as inout $v)` loop wrote through an \
+                 array its variable no longer holds",
+            ));
+        }
         // The loop holds one reference to the walked array, so a subject that
         // is that array at a count of two is shared with nothing else, and
         // nothing has moved its positions.
