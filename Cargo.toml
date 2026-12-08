@@ -37,7 +37,7 @@ exclude = ["benches/members", "benches/serve", "benches/proxied",
 # member manifest that does not write `publish.workspace = true`.
 # ---------------------------------------------------------------------------
 [workspace.package]
-version = "0.0.6"
+version = "0.0.7"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -58,32 +58,32 @@ description = "Novis — a programming language for the web. Secure by design: u
 # ---------------------------------------------------------------------------
 [workspace.dependencies]
 # --- internal ---
-nvs-diagnostics = { path = "crates/nvs-diagnostics", version = "0.0.6" }
-nvs-syntax = { path = "crates/nvs-syntax", version = "0.0.6" }
-nvs-hir = { path = "crates/nvs-hir", version = "0.0.6" }
-nvs-types = { path = "crates/nvs-types", version = "0.0.6" }
-nvs-ir = { path = "crates/nvs-ir", version = "0.0.6" }
-nvs-codegen = { path = "crates/nvs-codegen", version = "0.0.6" }
-nvs-render = { path = "crates/nvs-render", version = "0.0.6" }
-nvs-runtime = { path = "crates/nvs-runtime", version = "0.0.6" }
-nvs-host = { path = "crates/nvs-host", version = "0.0.6" }
+nvs-diagnostics = { path = "crates/nvs-diagnostics", version = "0.0.7" }
+nvs-syntax = { path = "crates/nvs-syntax", version = "0.0.7" }
+nvs-hir = { path = "crates/nvs-hir", version = "0.0.7" }
+nvs-types = { path = "crates/nvs-types", version = "0.0.7" }
+nvs-ir = { path = "crates/nvs-ir", version = "0.0.7" }
+nvs-codegen = { path = "crates/nvs-codegen", version = "0.0.7" }
+nvs-render = { path = "crates/nvs-render", version = "0.0.7" }
+nvs-runtime = { path = "crates/nvs-runtime", version = "0.0.7" }
+nvs-host = { path = "crates/nvs-host", version = "0.0.7" }
 # The one internal entry that turns a member's defaults off. `nvs-server`'s
 # `exporter` is the workspace's only feature on by default, and turning it off here is what makes
 # the dependent's own feature the single switch for it: `nvs-cli` is the only
 # dependent, its `exporter` — on by default — forwards to this one, and
 # `cargo tree -p nvs-cli --no-default-features -f "{p} feats={f}"` is what shows
 # the crate then reached with no features at all.
-nvs-server = { path = "crates/nvs-server", version = "0.0.6", default-features = false }
-nvs-config = { path = "crates/nvs-config", version = "0.0.6" }
+nvs-server = { path = "crates/nvs-server", version = "0.0.7", default-features = false }
+nvs-config = { path = "crates/nvs-config", version = "0.0.7" }
 # The defaults are the wasmtime host and the packer; a dependent names what it takes.
-nvs-ext = { path = "crates/nvs-ext", version = "0.0.6", default-features = false }
-nvs-db = { path = "crates/nvs-db", version = "0.0.6" }
-nvs-ldap = { path = "crates/nvs-ldap", version = "0.0.6" }
-nvs-ssh = { path = "crates/nvs-ssh", version = "0.0.6" }
-nvs-stdlib = { path = "crates/nvs-stdlib", version = "0.0.6" }
-nvs-test = { path = "crates/nvs-test", version = "0.0.6" }
+nvs-ext = { path = "crates/nvs-ext", version = "0.0.7", default-features = false }
+nvs-db = { path = "crates/nvs-db", version = "0.0.7" }
+nvs-ldap = { path = "crates/nvs-ldap", version = "0.0.7" }
+nvs-ssh = { path = "crates/nvs-ssh", version = "0.0.7" }
+nvs-stdlib = { path = "crates/nvs-stdlib", version = "0.0.7" }
+nvs-test = { path = "crates/nvs-test", version = "0.0.7" }
 # Dev-only: how a test reaches a file outside its own package, recorded for `bun nv verify`.
-nvs-repo = { path = "crates/nvs-repo", version = "0.0.6" }
+nvs-repo = { path = "crates/nvs-repo", version = "0.0.7" }
 # Dev-only: the image component's codec core built for the host, the native arm `nvs-ext`'s
 # `image_guest` test and bench hold the guest against. It is outside the workspace (`exclude`
 # above) and keeps its own version, which `bun nv release` leaves alone; `cargo deny` needs it named.
@@ -103,9 +103,9 @@ hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
 lopdf = { version = "0.48", default-features = false }
 aes = { version = "0.9", default-features = false }
 # What an `nvs` process resolved and read, written when `NVS_FOOTPRINT_LOG` names a log.
-nvs-footprint = { path = "crates/nvs-footprint", version = "0.0.6" }
-nvs-lsp = { path = "crates/nvs-lsp", version = "0.0.6" }
-nvs-fmt = { path = "crates/nvs-fmt", version = "0.0.6" }
+nvs-footprint = { path = "crates/nvs-footprint", version = "0.0.7" }
+nvs-lsp = { path = "crates/nvs-lsp", version = "0.0.7" }
+nvs-fmt = { path = "crates/nvs-fmt", version = "0.0.7" }
 
 # --- codegen backend (versions validated by the M0 spikes) ---
 cranelift = "0.138.1"

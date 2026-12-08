@@ -13,6 +13,323 @@ Before 1.0 the breaking slot moves left: `0.MINOR` carries breaking changes.
 A release is cut by [the release workflow](.github/workflows/release.yml), fired by hand from the
 Actions tab; [docs/release.md](docs/release.md) is the procedure and what it needs configured.
 
+## [0.0.7] - 2026-12-08
+
+### Breaking changes
+
+- The command `nvs telemetry` is removed. Novis does not count the commands you run, and it sends no usage data. Nothing replaces it. Delete any `nvs telemetry` line from your scripts, and the variables `NVS_TELEMETRY_URL` and `DO_NOT_TRACK` if you set them for Novis.
+- `nvs update-check` prints the version you run and the latest version, and nothing about usage data. Its `--json` document has `"schema":2` and the fields `local`, `latest`, `update_available` and `error`. A script reads `update_available` and `error`. The fields `telemetry`, `telemetry_url`, `upload`, `last_upload`, `next_upload`, `uploads` and `bytes_sent` are removed.
+- The option of `Core\Queue::push` that sets how many times a job may run is now `maximumAttempts`. `Core\Queue\JobStatus::maximumAttempts` returns the same number. Write `{ maximumAttempts: 3 }` where you wrote `{ maxAttempts: 3 }`.
+- The enum of job states is now `Core\Queue\State`. Both `Core\Queue` and `Core\Queue\JobStatus` use it, so it is declared in the `Core\Queue` namespace. Write `Core\Queue\State::Pending` where you wrote `Core\Queue::State::Pending`.
+- `Core\Queue::status` returns a `Core\Queue\JobStatus`. It has the state, the tries used and allowed, the time of the next run and the last error. Write `Core\Queue::status($id)->state()` where you wrote `Core\Queue::status($id)`.
+- The `caseInsensitive` option of `Core\Str::compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll` is replaced by `ignoreCase` and `ignoreCaseByLetter`. `ignoreCase: true` compares the text as `Core\Str::fold` changes it, so `"ß"` matches `"SS"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `"ß"` does not match `"SS"`. Write `{ ignoreCase: true }` where you wrote `{ caseInsensitive: true }`. Write `{ ignoreCaseByLetter: true }` when `"ß"` and `"SS"` must stay different.
+- A `class<T>` value in a `mixed` variable is a class and never equal to a string, and `Core\Reflect::typeOf` returns the new case `Class` for it. JSON and logs write the class name. `Core\Cache`, the session, `Core\Queue` and a database parameter throw a `LogicError` for a class value. Add a `Class` arm to a `match` over every `Core\Reflect::TypeKind` case. Convert a class value with `as string` before you store it.
+- `autoload` is now a call, as in `autoload('./src', { prefix: 'App', code: true });`. The second argument lists the features the line adds to the folder, such as `routes` or `discoverable`, and two lines for one folder add up. So a module can use the classes of another module without serving its routes. Write `autoload('./src', { prefix: 'App', code: true });`, not `autoload 'App' from './src';`. Add the features each folder needs.
+- A link to a route needs `links: true` on the `autoload` line of the route's folder. This is also true for a route of the same program. If the folder has `links` and no `routes`, the link goes to the module that serves the route. Add `links: true` to the `autoload` line of each folder whose routes you link to.
+- `Core\Html::attributes` writes the attributes of an HTML tag. It no longer writes a space before the first attribute, so you write the space after the tag name, as in `<a <?= Core\Html::attributes($attrs) ?>>`. With this space, a code editor colors the tag name and the attributes correctly. Put one space after the tag name: write `<a {$attrs}>`, not `<a{$attrs}>`.
+
+### New
+
+- Every TLS connection that Novis opens or accepts offers the key exchange `X25519MLKEM768` first. It combines X25519 with ML-KEM-768, which a quantum computer cannot break, so an attacker must break both. A server that does not support it uses X25519, and the connection is not slower.
+- An `sftp` connection offers the key exchange `mlkem768x25519-sha256` first. It combines X25519 with ML-KEM-768, which a quantum computer cannot break, so an attacker must break both. A server that does not support it uses `curve25519-sha256`.
+- `nvs registry key` makes a key that signs with two algorithms: Ed25519, and ML-DSA-65, which a quantum computer cannot break. A note signed with this key is valid only when both signatures are correct. A registry key with only an Ed25519 key also works.
+- `nvs lsp` starts a second `nvs` process that does the checking. If the checking process crashes, the server starts a new one with your open files, and the editor keeps working. After 10 minutes without work, the server replaces the checking process, and the system gets all of the old process's memory back.
+- `Core\Mail::send` throws a `Core\Mail\SendError` when the mail server does not accept the message. Its `kind` is `TryLater`, `Rejected` or `Unknown`, and says if the same send can work later. After a `451` reply, the kind is `TryLater` and `retryAfter` is five minutes.
+- `Core\Mail::send` throws a `Core\Mail\SendError` for every failure of the mail server. `SendError` is an `IOError`, so `catch (IOError $e)` still catches it. Mistakes in the call still throw a `RuntimeError`.
+- A new `[mail.<name>.limits]` table in `nvs.toml` sets the limits of a mail account, such as `messages_per_minute = 30` or `recipients_per_day = 10000`. When a limit is full, `send` waits a few seconds or throws a `TryLater` error. After a `421` or `451` reply, every send of the account stops for five minutes and then starts again at half the rate.
+- An account of a `[mail.<name>]` block keeps at most 4 open connections in each server process, across all cores. `connections` in `[mail.<name>.limits]` changes this number. The `max` of `[mail.<name>.pool]` still limits the connections of each core.
+- A queued job can throw `Core\Queue\TryLater` to run again later, such as `throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)})`. A job can throw `Core\Queue\GiveUp` to move to the dead-letter table at once. A job that throws a `Core\Mail\SendError` of kind `TryLater` waits at least its `retryAfter`, and the wait doubles up to one hour.
+- `Core\Queue\JobStatus` is the result of `Core\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`.
+- `Core\Queue\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it.
+- `Core\Test::answerMail` makes the next `Core\Mail::send` in a test fail with a reply from the mail server. `answerMail('451 4.7.1 Try again later')` makes `send` throw a `Core\Mail\SendError` of kind `TryLater`. `answerMail('', { lost: true })` closes the connection before the server replies, so the kind is `Unknown`.
+- `Core\Str::equals` checks whether two strings are equal, and makes no copy of either string. With `{ ignoreCase: true }`, upper and lower case letters are equal, so `"straße"` is equal to `"STRASSE"`. With `{ ignoreCaseByLetter: true }`, each letter is compared in lower case.
+- The compiler can now show an info, a hint below a warning with a code that starts with `I`. `I1001` shows a clearer way to write a line that already runs fast, such as `Core\Str::equals` for `Core\Str::lower($a) == Core\Str::lower($b)`. `nvs check --fix` applies the fix, and an info never changes the exit status.
+- Warning `W1040` shows a comparison that is never true. `Core\Str::lower($x) == "Admin"` is always `false`, because the result of `lower` never has a capital letter. `upper` and `fold` compared with a text they would change warn in the same way.
+- A class constant array, and an array written in the code with only fixed values, is built once when the program starts. Each read uses this same array. When it has 8 or more entries, `Core\Arr::contains` finds a value in it in one step from the first search.
+- On a server and in `Core\Test::request`, `echo` in `Core\Task::runAfterResponse` work goes to the log as one `info` record per callable. A test reads these records with `Core\Test::logs`. Under `nvs run`, the output still prints to stdout after the script ends.
+- `nvs lsp` gives memory back when you stop working. After 30 seconds with no edit, it frees the check results of files that no open document uses, and it stops its extra threads. After 10 minutes, it saves every check result on disk and frees it.
+- After 30 seconds with no request, `nvs serve` returns the memory it no longer uses to the system. After 10 minutes, it closes the database and other connections it kept open for reuse. It also unloads each program that no request used for 10 minutes, or for one hour in production.
+- Memory no longer grows with use. After many requests, reloads or edits, `nvs serve` and `nvs lsp` use the same memory at rest as after the first one.
+- `nvs check`, `nvs test` and `nvs serve` save what the compiler found for each file in the compile cache, the folder where Novis keeps compiled code. When you run one of them again, the compiler checks only the files that your changes can affect. In development mode, a server start with no changed file also uses the saved compiled code of every file.
+- In development mode, `nvs serve` compiles only the changed files again when it loads a change. It keeps the compiled code of every other file, and the old and the new version of the program both use that code. On a program of 1,400 files, a reload now takes 3.0 s, and it took 4.2 s before.
+- `nvs check --autoload-map` prints each folder with the features its `autoload` lines add to it. `nvs pkg fetch` writes an `autoload` line with only `code: true` for each package. Add a second line for a package folder to serve its routes or run its tests.
+- When you type while `nvs lsp` works on a request, the server stops that work. It starts again with your new text. Before, it finished the old work first, and the editor waited for it.
+- Find all references, rename and the type and call hierarchies in `nvs lsp` now check only the files that use the name. A search for a class or method name in the whole project checks no file and returns at once. Before, each of them waited until the server had checked every file of the project.
+- In development mode, `nvs serve` sees a saved file at once. The operating system tells the server about the save, and the server compiles the change without waiting for `[opcache] revalidate_freq`. A production server, and a network drive, work as before.
+- `nvs serve` stops a compile when a newer change makes it out of date, and starts the next compile at once. The next compile uses the work that the stopped one finished. A stopped compile does not replace the running program, and no request fails because of it.
+- When `nvs reload` arrives while the server compiles, the server stops that compile and starts a new one at once. Every waiting `nvs reload` returns when the new compile ends. Before, the server finished the old compile first.
+- `Core\Html::fromSource` turns HTML text that your program trusts into a `Core\Html\Markup` value, such as a mail template in a project file. It takes a written reason, as `Core\Html::toSource` does. A `tainted` text does not compile, so HTML read back from a database or a cache passes `Core\Taint::assertTrusted` first.
+
+### Faster
+
+- `Core\Arr::contains` builds an index of an array's values at the second search of the same unchanged array. Every later search finds the value in one step. This works for an array of 8 or more entries whose values are not arrays.
+- `Core\Arr::keyOf` uses the same index as `Core\Arr::contains`. From the second search of the same unchanged array, it finds the key in one step. It still returns the key of the first entry that has the value.
+- While you type, the VS Code extension sends fewer requests to `nvs lsp` and waits for one answer before it asks again. In the file list, it updates only the `C` (class) and `R` (routes) letters that changed. It notices a new `nvs` binary at once, without checking it every second.
+
+### Fixes
+
+- In development mode, `nvs serve` returns the old program's memory to the system each time it loads your changed code. Before, a server on Linux used up to 270 MB more memory after many changes. `nvs lsp`, the language server for code editors, also returns memory each time it finishes reading your project's files.
+- A `foreach (... as inout $v)` loop inside another `inout` loop writes every value back to the outer array. Before, a write in the inner loop could change the wrong copy of the outer array.
+- `Core\Mail::send` accepts a `tainted` address, such as one from a form, in its `cc`, `bcc` and `replyTo` options. `send` checks every address and throws a `RuntimeError` if one is not correct. The options of every `Core` function now follow the same `tainted` rules as its parameters.
+- `nvs code rename` and the other commands that change files now compare each file with the text they read before they save it. If a file changed while the command ran, the command changes nothing and names that file. Before, it could overwrite your new edit.
+- `nvs lsp` now notices when a `.nvs` file changes on disk, for example after `git checkout` or a change by another program. It checks that file again and shows its new errors. Before, it showed the old errors until you opened the file.
+- When you close a file in the editor, `nvs lsp` checks the file only if you changed it. Then it also checks the files that use a changed declaration. Before, a close checked every program that loads the file.
+- When `nvs lsp` starts on a project that did not change, it checks nothing again. It reads the project index that it saved in the data folder at the last run. Only the files that changed since then are checked.
+- `nvs code rename` checks only the files it changes and the files that use a changed name. On a project that did not change since the last run, a query such as `nvs code refs` reads no file again.
+- When several programs load the same files, `nvs serve` checks each changed file once when it loads your changes. Before, it checked the file once for each program.
+- In the VS Code file list, a file shows a letter beside its name, such as `C` for a class. This letter now changes as soon as the file changes, also when it changes on disk.
+- A server with `[debug.remote]` writes its `fingerprint` line to the log that `[log] target` names when it starts. Before, the line went to standard error only, and a service often loses that. In a JSON log, the record has the value in its `fingerprint` field.
+- `Core\Mail::send` accepts a `tainted` address in its list of recipients, such as an address from a form or from a queued job. `send` checks every address, so a line break or a second `@` still throws a `RuntimeError`.
+- A lookahead `(?=...)` checks the text that comes next without moving past it. In a `Core\Regex` pattern, a lookahead now keeps the first way it matches and never tries another. `Core\Regex::matches` now returns `false` for the pattern `(?=x|(x))\1x` and the text `xx`.
+- The inline flag `(?i)` makes the rest of a `Core\Regex` pattern ignore upper and lower case. When `(?i)` is inside a group `(...)`, the flag now stops at the end of that group. In the pattern `(?=a)(a(?i)b)c`, the `c` after the group now matches only a lowercase `c`.
+- In a pattern, `\xE9` is the character with the hexadecimal number E9, which is `é`. In a `Core\Regex` pattern with a lookahead, a lookbehind or a backreference, `\xE9` now matches `é`. Every escape from `\x80` to `\xFF` now matches its character in these patterns too.
+
+### Internal changes
+
+555 further commits: docs (350), chore (121), test (62), build (15), wip (4), refactor (3).
+
+### Details
+
+#### Features
+
+- **after-response-output**: a request's after-response output is one log record per registration ([`405f375f`](https://github.com/novis-lang/novis/commit/405f375f31842aaa8d8c4b1b665f7bc64dfca8aa))
+- **autoload**: a class gets rows and a listing only from the features of its folder ([`1bddcd4e`](https://github.com/novis-lang/novis/commit/1bddcd4e0196049a89ebf3c3b54f3f89978d067d))
+- **autoload**: the call form parses, and each folder adds up the features of every line ([`8b14eb64`](https://github.com/novis-lang/novis/commit/8b14eb64230e070c6937e1fb63c36952e5ce5938))
+- **class-values**: a class value is its name where text leaves the program, and a store throws naming as string ([`415636de`](https://github.com/novis-lang/novis/commit/415636de3bd1feee77d88a9dc714eafcb6608c71))
+- **class-values**: a class value is stored under Tag::Class, and identity, hash, ?? and isset read it ([`a7545701`](https://github.com/novis-lang/novis/commit/a75457010ec78e1fb8c214ffc547a0e6c2e24daf))
+- **class-values**: a class<T> slot checks the class its value names ([`d3539ab4`](https://github.com/novis-lang/novis/commit/d3539ab475de0ba21642b5ae16857ea57a2f5848))
+- **cli**: a heap 1 reply counts the compiles that run, and a serve-mem rest waits for them ([`766d3db8`](https://github.com/novis-lang/novis/commit/766d3db8ff82af8483163d1a0875013816337e97))
+- **cli**: a heap 1 reply names the bytes of code the mapped units have ([`f6e924dd`](https://github.com/novis-lang/novis/commit/f6e924dddc2dcdfe9184418abde583ce408840b3))
+- **cli**: a reload lowers only the files whose lowering key moved ([`3d5c8269`](https://github.com/novis-lang/novis/commit/3d5c8269d4cc2411e6d971202a1d8657dde9a937))
+- **cli**: a server start checks only the files whose stored records moved ([`49cc8602`](https://github.com/novis-lang/novis/commit/49cc8602ee1e0ac6bd64017fd7acb531715901f5))
+- **cli**: a server start on an unchanged tree takes each file's lowered part from the store ([`c1bd62d7`](https://github.com/novis-lang/novis/commit/c1bd62d7da382e94a94ef211281101699e603f0e))
+- **cli**: nvs check and nvs test start from each file's record in the store ([`5c08d38f`](https://github.com/novis-lang/novis/commit/5c08d38f1bc440f0470642ef79c531aac6a9d8d1))
+- **cli**: nvs records and sends no usage data ([`6b023916`](https://github.com/novis-lang/novis/commit/6b023916de911ded4d7b671017c33dfc6ee8cd55))
+- **cli**: the reload endpoint's heap line reads a server's live heap ([`6019055e`](https://github.com/novis-lang/novis/commit/6019055ece2464bcfbf154c8afdad05b5b601ef3))
+- **cli**: the source watch thread rests after 30 s with no compile ([`d8e99cbe`](https://github.com/novis-lang/novis/commit/d8e99cbed6400b487743864512ea20c40901d591))
+- **code**: the error warning names the files that have errors ([`6ae95c76`](https://github.com/novis-lang/novis/commit/6ae95c76964eb2bc186343ae70aa8b6753ac0f3c))
+- **codegen**: a compile asks a stop test before each function and hands out none once it says stop ([`7e3947cb`](https://github.com/novis-lang/novis/commit/7e3947cbaaac091128f681813e7e206b499d3588))
+- **codegen**: a copy count's site id is a relocation against its function's copy base ([`14e0a6b3`](https://github.com/novis-lang/novis/commit/14e0a6b3769afc5059ad8376e8bc952d51c6ea0b))
+- **codegen**: a function whose IR and read declarations did not move is not emitted ([`290ec5bb`](https://github.com/novis-lang/novis/commit/290ec5bb298784fa4c3ee59f5fdebb69088f128d))
+- **config**: development's `settle` default is 25ms ([`f05f7104`](https://github.com/novis-lang/novis/commit/f05f7104350a289d4a5bc59789f27efcefd678a9))
+- **contains-index**: a class constant array and an all-constant literal are read from the core's built set ([`bce8ecc6`](https://github.com/novis-lang/novis/commit/bce8ecc67ead01264930d18f9cb4087725c6c8c4))
+- **contains-index**: a second search of an unchanged array builds its value index ([`a0356a3b`](https://github.com/novis-lang/novis/commit/a0356a3b14c734a834f4d3a51ddef323711b7313))
+- **contains-index**: each core builds a program's constant arrays once, with their index ([`9677bb9d`](https://github.com/novis-lang/novis/commit/9677bb9d269aadd1d88634dc119b9f67f11f7014))
+- **contains-index**: the class constants bench reads a constant array, and the value-index rule is shipped ([`83efeb5b`](https://github.com/novis-lang/novis/commit/83efeb5ba4628d7d66890344a0d11b69c6f2b934))
+- **core**: Core\Html::fromSource turns trusted text into Markup with a written reason ([`44aca734`](https://github.com/novis-lang/novis/commit/44aca734c94f8b65e99eed20de4dbcd1848fe0e6))
+- **diagnostics**: an info is a severity below a warning, and I1001 names a clearer form ([`7c6d8407`](https://github.com/novis-lang/novis/commit/7c6d84076c2037c6ce2503493219eced3c30cb7e))
+- **forms**: contains over keys or values is compiled as hasKey or as contains of the array ([`b940060e`](https://github.com/novis-lang/novis/commit/b940060ece2705cead133028c3713acc5d172fdd))
+- **forms**: every applied form with a clearer written form raises I1001 with that form as its fix ([`0fd388f6`](https://github.com/novis-lang/novis/commit/0fd388f63d424f831c017a4a7b5c91f378cab2ae))
+- **forms**: lower and fold comparisons compile as Core\Str::equals, and a literal no mapping returns warns W1040 ([`84531630`](https://github.com/novis-lang/novis/commit/84531630ea034749e07155e38e27f93dfaeea52a))
+- **help**: the autoload help card lists each feature from the editor's table ([`f28cc920`](https://github.com/novis-lang/novis/commit/f28cc920fc4b3798db3951aa5e3a78de03fbd21d))
+- **hir**: a walk resolves only the class-graph parts whose links moved ([`895d8cb8`](https://github.com/novis-lang/novis/commit/895d8cb8ea2e0ac0eb1d4690e74b60e41eed4717))
+- **host**: a quiet core closes each pooled connection when its idle time ends ([`4d4d0190`](https://github.com/novis-lang/novis/commit/4d4d0190c5c6d282a3788cf4a55c6711f2056185))
+- **host**: a server core with no work for 30 s hands its cached blocks back ([`0baaf8c3`](https://github.com/novis-lang/novis/commit/0baaf8c354f7aa73d00d0ab1fe9593d3bfd36ce4))
+- **ide**: a client that cannot watch files gets the server's own watcher ([`007b990d`](https://github.com/novis-lang/novis/commit/007b990d50a829475d868c97558f57102d5b7a47))
+- **ide**: a newer edit or a cancel stops a running request and an outdated edit's analysis ([`c0271f07`](https://github.com/novis-lang/novis/commit/c0271f0700c244112cb32afed8cd22f128d6f56d))
+- **ide**: a request on a settled tree reads the store's revision and resolves no path ([`db375667`](https://github.com/novis-lang/novis/commit/db375667b5f10c3d8eca5f3ba00a2b556d16a754))
+- **ide**: completion lists types from the index's type table and visits no file ([`f5cd15df`](https://github.com/novis-lang/novis/commit/f5cd15df7a431c23178068f94d267a4bc16939c2))
+- **ide**: edits arrive as ranges, semantic tokens answer by range and delta, and lenses refresh only when moved ([`e24f68b1`](https://github.com/novis-lang/novis/commit/e24f68b1c1587b26f1008cbcf4d2cec90d22c33d))
+- **ide**: nvs/fileKinds answers only what changed since the client's revision ([`bb7623dd`](https://github.com/novis-lang/novis/commit/bb7623dd6f0d50d989906b6fcb066798beb5f717))
+- **ide**: references, rename and the hierarchies settle only the entries that use their name ([`9ffad2a5`](https://github.com/novis-lang/novis/commit/9ffad2a540249f5a09d3f46cbb8fe365f4a413f4))
+- **ide**: the extension keeps one nvs/redactions request in flight per document ([`1f482c74`](https://github.com/novis-lang/novis/commit/1f482c7470a150093bc7ba84c02893c643da80de))
+- **ide**: the extension watches its binary's directory and polls only where it cannot ([`ffd8c5a2`](https://github.com/novis-lang/novis/commit/ffd8c5a2512f4b4f9d277475739ca8bd7c285f46))
+- **ide**: workspace/symbol reads a per-file name table and loads no file ([`4cbfc89a`](https://github.com/novis-lang/novis/commit/4cbfc89a1a100efa7f8a412a04520d2a88de8d11))
+- **ir**: a file under the same key is linked from its stubs ([`37959847`](https://github.com/novis-lang/novis/commit/379598475e1c61b33319e9ae38d407fd0afcb1fe))
+- **ir**: a function whose file was not lowered again is a stub the code generator keeps ([`57385bea`](https://github.com/novis-lang/novis/commit/57385bea34e78bc0c0609a3850e62dbb55ffe410))
+- **ir**: a stub takes part in the effect summaries with the parts its function had ([`6ba16790`](https://github.com/novis-lang/novis/commit/6ba16790ef37634a6681fd5e94dcf03b1c399a3a))
+- **kit**: a session's start deletes session folders past two weeks ([`f7651adb`](https://github.com/novis-lang/novis/commit/f7651adb8e1eb8b06f26a5367cec252126e23d67))
+- **kit**: a stage takes at most its cap of sessions, then the loop holds ([`dc9fd971`](https://github.com/novis-lang/novis/commit/dc9fd97135fb3b8abdb95a3c348c1cec8cb91e21))
+- **links**: a link reaches a route through the links feature, here or on another mount ([`49b7ae8e`](https://github.com/novis-lang/novis/commit/49b7ae8e2adefbcad267cabf9e5b2b19ee93a8b4))
+- **lsp**: a close that changed nothing queues no entry and begins no run ([`ed56bb6a`](https://github.com/novis-lang/novis/commit/ed56bb6ae6e685b471ec7c87291cd4dd1113163d))
+- **lsp**: a closed file's change marks it, and an unchanged file is not read again ([`d03cac1d`](https://github.com/novis-lang/novis/commit/d03cac1d3043a79a59bc6217960246f75847d0bf))
+- **lsp**: a rebuild of the type table checks into a second table, and no request waits for it ([`d209baf7`](https://github.com/novis-lang/novis/commit/d209baf7393ecf8933f47b3e567dc9f78b132241))
+- **lsp**: a refactoring checks only the files its edit reaches, once each ([`13dba397`](https://github.com/novis-lang/novis/commit/13dba397f9cef3400122d2ae5777da5b951aaa5f))
+- **lsp**: a settle republishes only the open documents whose diagnostics changed ([`70d692a9`](https://github.com/novis-lang/novis/commit/70d692a91a32cb94355f99417f7b58b07e472c7c))
+- **lsp**: a warm start indexes each changed file alone, and parses its graph once ([`a642f565`](https://github.com/novis-lang/novis/commit/a642f565c0800d8a65dcea13c0d60e009dd14bbe))
+- **lsp**: a worker checks against the reads the server's graph recorded, and returns its own ([`1c6400df`](https://github.com/novis-lang/novis/commit/1c6400dfecdf48df05c6c4d20783b07be0ea1559))
+- **lsp**: a worker result keeps every record whose reads did not move ([`e8d7d329`](https://github.com/novis-lang/novis/commit/e8d7d329834dee01e22a1d618bfa11e3c7159afb))
+- **lsp**: after 10 minutes with no work the language server drops its whole analysis state ([`68f91954`](https://github.com/novis-lang/novis/commit/68f91954d7b1385877d93ff617229b39dd7b75a0))
+- **lsp**: after 30 s with no work the language server frees every parse no open document needs ([`9470a0f3`](https://github.com/novis-lang/novis/commit/9470a0f3b46547729502cbd9f08fd7b2b6ca0b6c))
+- **lsp**: an entry's unused-use and copy warnings are kept while what they read holds ([`1027c0a5`](https://github.com/novis-lang/novis/commit/1027c0a5ad1b47d47ee49f433a880aaf4659df39))
+- **lsp**: nvs code loads the index by stamp and parses no file to load it ([`0b7180a5`](https://github.com/novis-lang/novis/commit/0b7180a5505fbc1f4690c346ad947e5cd10f222b))
+- **lsp**: nvs lsp is a front that runs the analysis in a child and can replace it ([`67cd6344`](https://github.com/novis-lang/novis/commit/67cd63440ce5eb702e1535220499ba6d8c15e442))
+- **lsp**: the change after the long idle reads its unchanged files' outputs from the store ([`095e0223`](https://github.com/novis-lang/novis/commit/095e02230e515313f25b16d0a7b278bfcae4a505))
+- **lsp**: the change graph keeps each output's reads apart, and a change marks its file ([`d4b77ef2`](https://github.com/novis-lang/novis/commit/d4b77ef2ea9aef6984e376cd83bda73905cbc0ee))
+- **lsp**: the editor says what every autoload feature adds, from one table ([`da432c0b`](https://github.com/novis-lang/novis/commit/da432c0b84f97c5b2dfcabcdb1c23e933c174ab4))
+- **lsp**: the editor shows each folder's added features and which programs serve a route ([`468de77a`](https://github.com/novis-lang/novis/commit/468de77a33d3d39afae6b210e6358cacad45c566))
+- **lsp**: the front logs its own heap at rest, and a replacement checks no file the store has ([`c031c960`](https://github.com/novis-lang/novis/commit/c031c9608f18ed2f20822369bf6c67ae7c518b86))
+- **lsp**: the front replaces its child at the long idle, over its ceiling and after a crash ([`1e606394`](https://github.com/novis-lang/novis/commit/1e60639467a430546c3ca34375684d13328fe52e))
+- **lsp**: the index work line names the run's duration after its counts ([`f8171872`](https://github.com/novis-lang/novis/commit/f817187210cad9e5e81a417e43203cbfdc4d4841))
+- **lsp**: the server watches every .nvs file, and a closed file changed on disk is marked ([`497ebd8a`](https://github.com/novis-lang/novis/commit/497ebd8a905b7040b8cf2df5f74fea643c915027))
+- **lsp-start**: --blocks dumps the language server's live blocks at each long idle ([`acf2acbc`](https://github.com/novis-lang/novis/commit/acf2acbcf4ca8426d5cbd71a17542e72246acaa9))
+- **mail**: Core\Mail::send throws a Core\Mail\SendError that says whether to retry ([`06b847aa`](https://github.com/novis-lang/novis/commit/06b847aa92b22cf1ea18ada90ea1e2dd985f46dd))
+- **mail**: [cache.shared] counts an account's limits, connections and pause across servers ([`8e8ea4f8`](https://github.com/novis-lang/novis/commit/8e8ea4f832a835454148f515c508c0ee4bbe75e4))
+- **mail**: a throttle reply pauses every send of the account, and it restarts slowly ([`371eeaf3`](https://github.com/novis-lang/novis/commit/371eeaf325460b548ae5b7f00d59781f2f185951))
+- **mail**: an account keeps to its [mail.<name>.limits] in one server process ([`112fd194`](https://github.com/novis-lang/novis/commit/112fd194dda6bd784f1a002b6adced0b2b97014f))
+- **nv**: a full run's log says why each proof ran red or stayed owed ([`985d6c14`](https://github.com/novis-lang/novis/commit/985d6c1495d4fb3b031c28821795d3e022593b2d))
+- **nv**: lsp-start closes files unchanged and sends changes in a burst ([`ffa3385c`](https://github.com/novis-lang/novis/commit/ffa3385c077b5513fbd76c5819872848bce08130))
+- **nv**: lsp-start prints the memory of the language server's front and of its analysis process ([`047895d4`](https://github.com/novis-lang/novis/commit/047895d419c1250f6888bb747087e1628eebcf44))
+- **nv**: lsp-start samples memory across edits and bounds its growth ([`43288a8c`](https://github.com/novis-lang/novis/commit/43288a8c19ec5b5b8d34a1793ac002096c93c3ee))
+- **nv**: lsp-start times the largest answer through the front and without it ([`0496fad3`](https://github.com/novis-lang/novis/commit/0496fad32864d16265641b84abc47f1e78a44c95))
+- **nv**: serve-mem --deploys proves a production deploy never answers from two versions ([`9595c3c8`](https://github.com/novis-lang/novis/commit/9595c3c80644578c5f1ac3e3f605d528dbf32e12))
+- **nv**: serve-mem measures development-mode reloads, on Windows and on Linux in WSL ([`2ffc4610`](https://github.com/novis-lang/novis/commit/2ffc461058cabce591de19c8eb97300db74323c1))
+- **nv**: serve-mem names the threads and splits resident memory by heap on Linux ([`7376aa7e`](https://github.com/novis-lang/novis/commit/7376aa7e26e02ef6227bbf9b362d0a045ac71774))
+- **nv**: serve-mem prints each thread's CPU time and describes every round that adds a thread ([`2bbb7630`](https://github.com/novis-lang/novis/commit/2bbb76300d0a862cc658494c91eae2d7d4c93118))
+- **nv**: serve-mem takes --exe, so one boot measures a baseline build and the current one ([`b19c89d0`](https://github.com/novis-lang/novis/commit/b19c89d0b3742e94f26649afacdc2b41412e9add))
+- **nv**: serve-mem's --workers sets the copy's worker count ([`996e665d`](https://github.com/novis-lang/novis/commit/996e665d1d2b6cab2cd30551476b528cb9523b3e))
+- **nv**: serve-mem's burst samples print the data folder's size and the mapped units ([`80819148`](https://github.com/novis-lang/novis/commit/808191488cd499461b2e8fbb9ef29a4c7301e99d))
+- **nv**: the memory probes fail on the live heap's trend, and the private bytes get a warning and a hard bound ([`efaa43ba`](https://github.com/novis-lang/novis/commit/efaa43baabd4dced33f85d506da5d5ba7ccf0c0b))
+- **nv**: the memory probes sample a process at rest after each burst, and bound the trend ([`fba1f66a`](https://github.com/novis-lang/novis/commit/fba1f66a840ccd87cb81114435112a8fd5363f8b))
+- **queue**: Core\Queue::status returns a JobStatus with the next run and the last error ([`f75e9765`](https://github.com/novis-lang/novis/commit/f75e9765c785a6d7055e95c4074eb8e3b14184b6))
+- **queue**: a job's error says when to retry, and a give-up dead-letters at once ([`621627de`](https://github.com/novis-lang/novis/commit/621627de750847fbd92016d1d95a32d9047251fb))
+- **queue**: the attempt ceiling is maximumAttempts, in push's option and on JobStatus ([`0df0390c`](https://github.com/novis-lang/novis/commit/0df0390ce6bbc2d26ebac44999dcbe5a15487840))
+- **registry**: a registry key is an Ed25519 and ML-DSA-65 pair, and a note opens only when both verify ([`21af86ac`](https://github.com/novis-lang/novis/commit/21af86ac599011b83075385ccb6cbdc29586c273))
+- **reload**: a reload writes the store after the swap and asks the disk about no entry ([`18abf33a`](https://github.com/novis-lang/novis/commit/18abf33a75dda282f7e0572bc85bb4021c44dabb))
+- **reload**: the program reloaded record counts files lowered, functions emitted and bytes placed ([`13e248fc`](https://github.com/novis-lang/novis/commit/13e248fc3b27f5ac5828f4a308eed00b18c767bf))
+- **runtime**: the allocator's pool sits on mimalloc in secure mode in optimized builds ([`cf4a0280`](https://github.com/novis-lang/novis/commit/cf4a028024d9fa6861c0170e064bb4aa8fb0ae94))
+- **runtime**: the process's live heap is one exact sum over every thread ([`45514fc6`](https://github.com/novis-lang/novis/commit/45514fc6d88b34a68ef9bdf2c70f3d025c0bc24a))
+- **serve**: a development server leaves a directory on a file system without events to the timed check ([`5dcc1e19`](https://github.com/novis-lang/novis/commit/5dcc1e19085ae77c95e628fa43885bffb6e67f9c))
+- **serve**: a development server sees a saved file through the system's file watcher ([`5ce6a9dc`](https://github.com/novis-lang/novis/commit/5ce6a9dc85a7c985f2a7faa296a6adbddf0d5fd8))
+- **serve**: a development server's file watcher wakes the configuration check on a saved configuration file ([`fbf4407f`](https://github.com/novis-lang/novis/commit/fbf4407f8a635fc56b432892194b492d127f1345))
+- …and 23 more, in the full changes below.
+
+#### Fixes
+
+- **asan**: the foreign-stamp test frees its object, and CI symbolizes leak reports ([`b157d6e8`](https://github.com/novis-lang/novis/commit/b157d6e824958d11f4af46e83ddd77d96ffbf3be))
+- **autoload**: Core\Command::run and nvs test scan the folders with commands and tests ([`d48ad4b3`](https://github.com/novis-lang/novis/commit/d48ad4b380b75ce70211d396ba307537ac5aa433))
+- **autoload**: a generated autoload line has the formatter's layout ([`71344b60`](https://github.com/novis-lang/novis/commit/71344b607c4b0b61773f234c86174d951fa3d829))
+- **cache**: a compile with nothing kept after an edit lowers only the edited file ([`a8d6fa05`](https://github.com/novis-lang/novis/commit/a8d6fa059b82fef73e4a5eabcecef487fec5a922))
+- **cache**: a store draws its temp name from the system generator and keeps no per-thread state ([`b742e9fa`](https://github.com/novis-lang/novis/commit/b742e9fa5bca647926306024faebf2c0807a220c))
+- **check**: a file the walk loaded keeps its canonical key, so nvs check resolves each path once ([`f7d1bc9c`](https://github.com/novis-lang/novis/commit/f7d1bc9c8e104fd40ea86e7bfe57e80b04d5f36c))
+- **cli**: a compile a request makes is counted against the process, not the request ([`63b6ee9a`](https://github.com/novis-lang/novis/commit/63b6ee9aa6a6fc81bbdf3702c766d1bdc6aa29ba))
+- **cli**: every reload's check runs on one long-lived thread ([`9cfccaa8`](https://github.com/novis-lang/novis/commit/9cfccaa8f7173e5230ec6ebe6214516a32d01997))
+- **cli**: the reload-count cases run a server whose only check is nvs reload ([`eec832b5`](https://github.com/novis-lang/novis/commit/eec832b5d9db7408370f6b59fe5cf437406979e5))
+- **code**: a rename refuses a file that changed after its analysis read it ([`cde699cf`](https://github.com/novis-lang/novis/commit/cde699cfd96fa0082a096982cd172bbeea1cb4c3))
+- **codegen**: a compile returns once every thread it started has ended ([`a5ae74e4`](https://github.com/novis-lang/novis/commit/a5ae74e4055ad8ed5b7371a6de655e76dc204526))
+- **contains-index**: a task reads its request's constant arrays ([`7a2004df`](https://github.com/novis-lang/novis/commit/7a2004dfcb4de9d34d0a4e6a3e18a1069a87c719))
+- **core**: Core\Html::attributes writes no space before its first attribute ([`52fd9b5f`](https://github.com/novis-lang/novis/commit/52fd9b5fb097bf53108f53669a06bcc843ff43fc))
+- **covws**: a crate whose compile comes through an argument file has coverage counters ([`3b6d9555`](https://github.com/novis-lang/novis/commit/3b6d9555c6c53c768636896525cab17fd8ab1405))
+- **debug**: a server writes its remote debug fingerprint to [log] target at start ([`495ed773`](https://github.com/novis-lang/novis/commit/495ed773af376f053c12683ca828b1a4958c5be1))
+- **debug**: an outbound event starts before the events it encloses on every clock ([`95a071d7`](https://github.com/novis-lang/novis/commit/95a071d71e204ebf67941daeb47993ab7f41d918))
+- **deps**: calamine is 0.39 past RUSTSEC-2026-0628, and pin-project-lite 0.2.19 is no longer yanked ([`c54d7d77`](https://github.com/novis-lang/novis/commit/c54d7d770d34fdde688579df908807aabe94a626))
+- **deps**: every lockfile takes serde_json 1.0.157, past RUSTSEC-2026-0649 ([`c30682e1`](https://github.com/novis-lang/novis/commit/c30682e1bfc80e94f093975e093d2b0f800084a5))
+- **deps**: wasmtime is 50.0.4 and cranelift 0.137.4, past RUSTSEC-2026-0633 to -0648 ([`4dd94ddd`](https://github.com/novis-lang/novis/commit/4dd94ddd91e78fb86528bab844dff7ffb2d36c26))
+- **gate**: the full gate is green over five goals, and Core\Queue\State is its own enum ([`269a7cb0`](https://github.com/novis-lang/novis/commit/269a7cb0a1a5c17f9bf73c507ff8aaac597b5417))
+- **hir**: a qualified name holds the same bytes as its clone ([`2f9c9402`](https://github.com/novis-lang/novis/commit/2f9c9402bcbb493016c1d8ef6a7d6166414cd1f9))
+- **host**: a blocking pool busy at its core's rest ends once its last job ends ([`9adc60e6`](https://github.com/novis-lang/novis/commit/9adc60e6d2e08f2dfd804ed3c3e3264d687e67b2))
+- **host**: a core frees every idle task stack at its long idle ([`2d2d8220`](https://github.com/novis-lang/novis/commit/2d2d82206dfedd2256b7d0a5bdef5fe979dd257e))
+- **host**: a core's rest ends its idle blocking pool and the pool's threads ([`9b75a508`](https://github.com/novis-lang/novis/commit/9b75a508ce96970bf7dd9b5b7515c3cb10d74835))
+- **host**: the watchdog makes the macOS clock reader's lock as it starts ([`406c5b84`](https://github.com/novis-lang/novis/commit/406c5b84afc5652cfcc318a24183a290919d9f7b))
+- **ir**: a keyed read whose key is built is released by its consumer ([`0364303f`](https://github.com/novis-lang/novis/commit/0364303f885ece4786cdb622241299dae5864a53))
+- **ir**: the checked build's stop releases the value it read ([`f7b74e75`](https://github.com/novis-lang/novis/commit/f7b74e75a4687d3b99efc2f0ef81426501d6e8c9))
+- **kit**: the stage cap counts and holds work sessions only ([`6bc2408f`](https://github.com/novis-lang/novis/commit/6bc2408f768f6d51973982f12a15af9d24788a4d))
+- **lower**: a nested inout foreach keeps every enclosing subject it writes through to ([`3bbfda27`](https://github.com/novis-lang/novis/commit/3bbfda272c8f8efb49ad8d57e7bac65bd58ea939))
+- **lsp**: `?->` on a nullable value completes its class members ([`761d4452`](https://github.com/novis-lang/novis/commit/761d4452e83c2710f62d7fad0871fe083f1c61ee))
+- **lsp**: a class name that starts a statement completes its static methods after `::` ([`b5e1f46c`](https://github.com/novis-lang/novis/commit/b5e1f46c26d7b90076f6e7753ded6cd3dcc463a0))
+- **lsp**: a deleted file reaches its readers on Windows, and a created file is indexed when it is created ([`ac287f70`](https://github.com/novis-lang/novis/commit/ac287f70b1869e4127a96276f69560eaa1bc7eb8))
+- **lsp**: a file checked for the first time starts no rebuild of the type table ([`f7ce46bf`](https://github.com/novis-lang/novis/commit/f7ce46bf6b5af1dd8461fa82fec7507a02e34a67))
+- **lsp**: a file whose owner waits to index it again stays the owner's ([`a69c921a`](https://github.com/novis-lang/novis/commit/a69c921aaa078753b55d70954ae01680b6e3692c))
+- **lsp**: a kept analysis holds no copy of the texts, and a worker's text read before a change is not filed ([`831c9521`](https://github.com/novis-lang/novis/commit/831c95218b6452ec0780b7a18e5b7f7da5d1fd64))
+- **lsp**: a lender keeps the layout a clone of it has ([`a9787bd4`](https://github.com/novis-lang/novis/commit/a9787bd47b116f05a794fdab5402afd52bfa37ff))
+- **lsp**: a long idle's block dump comes after the work counter frees the last message ([`04aa3ac1`](https://github.com/novis-lang/novis/commit/04aa3ac16cd4fdb6e91805374063c595801fb7ac))
+- **lsp**: a parse cache drops its own parse of a file's old text ([`6fae7955`](https://github.com/novis-lang/novis/commit/6fae79551bd066588eadfb1d2fbd8eb668132d40))
+- **lsp**: a public method is not greyed while a file changed on disk waits to be indexed ([`494b06ff`](https://github.com/novis-lang/novis/commit/494b06ff9e3dfdfc74ce6a8cb828d8bbbd10c83f))
+- **lsp**: a request resolves no path on a settled tree on Linux and macOS ([`b366c0bc`](https://github.com/novis-lang/novis/commit/b366c0bc3139fdc230388476a6bf27b2ee42510b))
+- **lsp**: a request that reads declarations first indexes the files changed on disk ([`24875565`](https://github.com/novis-lang/novis/commit/24875565ec05a8c0189359b97df14795886b6fea))
+- **lsp**: a server at rest gives the memory its last work freed back to the system ([`517e5ce4`](https://github.com/novis-lang/novis/commit/517e5ce49c67ed9a9abf1ced3caf2ce743fb494f))
+- **lsp**: a settled graph keeps no list of the last check's files ([`1e46e846`](https://github.com/novis-lang/novis/commit/1e46e846c1b3dd7a2ed279b7a91b092b81a6b864))
+- **lsp**: a settled index frees the pins copy it kept for the next job ([`267b2707`](https://github.com/novis-lang/novis/commit/267b2707f6e7541ec531b11162418f4891e45e4c))
+- **lsp**: a worker's text of a file that is marked now is not filed ([`903422ae`](https://github.com/novis-lang/novis/commit/903422aec512de4d6bc3b0b513a38519ab0952dd))
+- **lsp**: after the long idle the language server's live heap is its baseline to the byte ([`15fdc8a2`](https://github.com/novis-lang/novis/commit/15fdc8a2a9c995f578a7941833cac30120ccd5f8))
+- **lsp**: each postings table rests at the size its names need ([`c3e1a0bc`](https://github.com/novis-lang/novis/commit/c3e1a0bcfda7c6f6d0e49d0be1aa0d7d69c7387c))
+- **lsp**: signature help shows an unclosed call and a `new`'s constructor ([`8c5958c1`](https://github.com/novis-lang/novis/commit/8c5958c1437c0549e8eaeff698d2c7080a23ca66))
+- **lsp**: the long idle gives a closed library's files back to the program that reads them ([`f10a9c9b`](https://github.com/novis-lang/novis/commit/f10a9c9b742963e5bcbea871d96b929b4a833960))
+- **lsp**: the long idle gives the lenders one layout, so a walk's rest does not depend on which file it walked first ([`ec6249f5`](https://github.com/novis-lang/novis/commit/ec6249f5df4144aa899066153ab6dcf0dd9d1d0d))
+- **lsp**: the long idle shrinks every index record, so a warm start rests flat ([`909deff2`](https://github.com/novis-lang/novis/commit/909deff2c512938b85b9f20bc46becb5e28eae0f))
+- **lsp**: the long idle writes the index it moved before it logs its line ([`c57b2ad9`](https://github.com/novis-lang/novis/commit/c57b2ad995bc066a172a4f3ad86a49edc6d4dfa6))
+- **lsp**: the rest lines give the process's exact live heap ([`85056188`](https://github.com/novis-lang/novis/commit/850561885ee6882c4e48e97265cf729d3fce8844))
+- **lsp**: the server logs its live heap at rest, and lsp-start bounds the walks' growth on it ([`2e42a931`](https://github.com/novis-lang/novis/commit/2e42a93198f3a8d19366a3c90c51ef53c37b725f))
+- **miri**: two test helpers point into their box after it moves, and malloc_trim is not called under Miri ([`192f0c62`](https://github.com/novis-lang/novis/commit/192f0c62ee94fbc181296890def7ad8249ea951b))
+- **nv**: a --linux lsp-start keeps its tree and data folder in the WSL copy ([`00cae7f9`](https://github.com/novis-lang/novis/commit/00cae7f96a98c5fd0b142c946f24942fa5e45545))
+- **nv**: a --linux run builds nothing on an unchanged tree ([`ca63c8d3`](https://github.com/novis-lang/novis/commit/ca63c8d3f529f92860d227f30182fe2b6d0fa522))
+- **nv**: a bench's relative --nvs path is resolved before it is spawned ([`2f1f5063`](https://github.com/novis-lang/novis/commit/2f1f50635ce8da7eacf792c70a9a5b687bb00085))
+- **nv**: a walk's memory sample waits until the server has handled the walk ([`a04c77ab`](https://github.com/novis-lang/novis/commit/a04c77ab2f183093b3a56e82e853dc5230a75d74))
+- **nv**: lsp-start bounds the rise from walk --warm, and stage 9 holds 50 MB after walk 100 ([`9cfd0935`](https://github.com/novis-lang/novis/commit/9cfd093594523d051cd5aa0a6b8c86cab551d4d1))
+- **nv**: lsp-start keeps none of the server's protocol output, so ten bursts of walks fit ([`c09f7365`](https://github.com/novis-lang/novis/commit/c09f73652ecfb55778f59ffeff86c2ff94b594a4))
+- **nv**: lsp-start's limit on the server's run grows with its walks, edits and closes ([`0ad97b9f`](https://github.com/novis-lang/novis/commit/0ad97b9f4132885bcb2468c4d15c247754f9afe7))
+- **nv**: serve-mem builds the release binary of the tree before it measures on Windows ([`ed503c6a`](https://github.com/novis-lang/novis/commit/ed503c6a4a1fedcd4ca06d267ecedf8909ab9168))
+- **nv**: serve-mem's reload phase bounds its quiet sample and prints each reload's wall time ([`d2c389c2`](https://github.com/novis-lang/novis/commit/d2c389c2da0c2bd618c2aacd1ab3cadc43bf9b39))
+- **nv**: the copies tree's relative file reads climb to the registry's root ([`44113c0e`](https://github.com/novis-lang/novis/commit/44113c0eadb958305c2092adadb8d36a29ac8de6))
+- **nv**: the copies tree's scheduled jobs read copy 1 and compile ([`9ced6f6b`](https://github.com/novis-lang/novis/commit/9ced6f6b36a16ee4facdb90e290a09f4bd71f4f2))
+- **nv**: the disk sweep reads every build directory's live set from cargo's fingerprints ([`e18428e6`](https://github.com/novis-lang/novis/commit/e18428e6468ec2d48ff4dde6c30ea158e73d7794))
+- **nv**: the rest checks read the private bytes from bursts 4-6 to 8-10 ([`17b076a7`](https://github.com/novis-lang/novis/commit/17b076a72bee65f1ce74c8433f71bc0e04d93453))
+- **nv**: the resting-memory probes move past the long idle, not only the short one ([`38dc87a7`](https://github.com/novis-lang/novis/commit/38dc87a73debfd70252133ed7362fde50f498250))
+- **pdf**: letter spacing puts no room beside an inline box's edge ([`358b1f28`](https://github.com/novis-lang/novis/commit/358b1f2817c86457cf669fae758650b5a10cb6a3))
+- **queue**: status builds only the last error, and a test's mail answer comes before its pause ([`06dfc67b`](https://github.com/novis-lang/novis/commit/06dfc67b38e0de38006a66b4d4953d2a62857b8b))
+- **release**: the notes write a site link as a full URL, so CHANGELOG.md's links resolve ([`50d6fc8a`](https://github.com/novis-lang/novis/commit/50d6fc8a092f48f46b9cdea9a4f6274e668a7a45))
+- **reload**: the reply that ends a chain counts what a stopped check swapped ([`4bb011dc`](https://github.com/novis-lang/novis/commit/4bb011dc0b7ee4fb151764e0b019a2ef33087e7f))
+- **rules**: the autoload rules name only conformance cases the tree has ([`30fd3a92`](https://github.com/novis-lang/novis/commit/30fd3a92c24acb39b684985d01f4aee97ec3c56b))
+- **runtime**: a collect at rest purges what it freed, so the rests stop swinging ([`951ced93`](https://github.com/novis-lang/novis/commit/951ced93e53b5011171a27ca9f377e0c89e82e61))
+- **runtime**: a crossing from under the memory ceiling is refused in front of itself again ([`7748eea3`](https://github.com/novis-lang/novis/commit/7748eea34d61f07f70c8abf16e63a421c68daf63))
+- **runtime**: a fault dropped before it is recorded frees its slot values ([`77c2ef72`](https://github.com/novis-lang/novis/commit/77c2ef72fb23ef67083b6bbe570dd091cbb24797))
+- **runtime**: a file watcher's thread keeps no cached block and gives its pages back after each event ([`20d737af`](https://github.com/novis-lang/novis/commit/20d737af9b94f7e2443deb373203525f5da1351f))
+- **runtime**: a request near its memory ceiling collects its cycles before it crosses ([`fbec4c3e`](https://github.com/novis-lang/novis/commit/fbec4c3e23c3973155a2d73cc0537e0c25ba36ff))
+- **runtime**: a small crossing asked from under the memory ceiling is collected before the limit decides ([`353f23f0`](https://github.com/novis-lang/novis/commit/353f23f03373c612fc195b2c93d0abe1352edf09))
+- **runtime**: a thread that ends shuts its block cache, so its last frees reach the heap ([`92f9460c`](https://github.com/novis-lang/novis/commit/92f9460ca1bc12f950f39ba64d8b0f06577dfe21))
+- **runtime**: a thread that gives its freed memory back empties its block cache first ([`23015d6a`](https://github.com/novis-lang/novis/commit/23015d6aa42a9645d945dec6829626b1ff527b9e))
+- **runtime**: a thread's empty-array singleton is freed when the thread ends ([`1e2793a9`](https://github.com/novis-lang/novis/commit/1e2793a99588f5da44cce36e2b3e7ba55864366c))
+- **runtime**: an ending thread and the language server's settled run return their freed pages ([`1fd2bbfc`](https://github.com/novis-lang/novis/commit/1fd2bbfc9aaf01c6cec5247519f59dac7fae11ba))
+- **runtime**: an erased or keyed read gives an owned reference on both routes ([`185233c8`](https://github.com/novis-lang/novis/commit/185233c88daa755ea23482bca55b24acbf8af47a))
+- **runtime**: giving freed memory back also trims glibc's arenas on Linux ([`ce92dc41`](https://github.com/novis-lang/novis/commit/ce92dc4188d253d207592cdf6d0490e6d5ba6049))
+- **runtime**: mimalloc asks for no huge pages, and a server returns freed pages after each compile ([`877edad3`](https://github.com/novis-lang/novis/commit/877edad3a62cb122942b238ce53b984edd55d887))
+- **runtime**: the allocator note names the alloc module in plain code, so a debug cargo doc resolves ([`1075383a`](https://github.com/novis-lang/novis/commit/1075383a962421c2a6e76bbc2065b8aa4e9a34af))
+- **runtime**: the heap-error handler denies a panic in its own body ([`b4062e53`](https://github.com/novis-lang/novis/commit/b4062e5323298045eb1a83d2ddbdeb1f02277b63))
+- **runtime**: the long idle empties the caches that grow with configured names ([`92f24c05`](https://github.com/novis-lang/novis/commit/92f24c05ba52bd5d569459b6d3f19f57992fff02))
+- **schedule**: a reload before the ticker's first pass runs its reload entries ([`f043b1d4`](https://github.com/novis-lang/novis/commit/f043b1d4d79ff7a398ea03e288ed0a29c90c9d1a))
+- **serve**: a caller behind a stopped compile claims the key again, so a change is compiled once ([`cbba9121`](https://github.com/novis-lang/novis/commit/cbba9121496569e2e95a7eedac91573098b87ead))
+- **serve**: a heap reading never runs beside a reload endpoint thread that is still starting ([`66e264c2`](https://github.com/novis-lang/novis/commit/66e264c27ddb3487a92620e19d7d2a3bab54021c))
+- **serve**: a heap reading waits until every earlier endpoint connection's threads ended ([`dd194d6d`](https://github.com/novis-lang/novis/commit/dd194d6da22b65e52aea3115505ade2567dec90b))
+- **serve**: a reload wakes the watch thread, so the mount rescan frees the replaced tree at once ([`4103386a`](https://github.com/novis-lang/novis/commit/4103386ae2300a2b2abc2eb274b05ddfaaece8f0))
+- **serve**: a second compile of a path waits for its front-end session ([`f1b4defe`](https://github.com/novis-lang/novis/commit/f1b4defe1cf30549b4be7e11f914635bfa7f74aa))
+- **serve**: a serving core makes its read scratch at its start ([`1e5f262c`](https://github.com/novis-lang/novis/commit/1e5f262c435ac8cc95ad3bcd8dfc252e15cc2d81))
+- **serve**: a serving core makes the rest of its first-request state at its start ([`28545d66`](https://github.com/novis-lang/novis/commit/28545d66c20d9190e9ff436ebccd1452ec337c7c))
+- **serve**: a stopped compile and an ending code-generation thread return their freed pages ([`a674aebc`](https://github.com/novis-lang/novis/commit/a674aebc98e9e016aec0d1535433f93ddf0515e9))
+- **serve**: an idle core frees the unit a swap replaced ([`a313fdc0`](https://github.com/novis-lang/novis/commit/a313fdc0a59f964e2899aed868e450d17a25d9b4))
+- …and 31 more, in the full changes below.
+
+#### Performance
+
+- **autoload**: the map adds up each folder's features in linear time ([`dc8a4153`](https://github.com/novis-lang/novis/commit/dc8a415317c80a71f5a74d5e936968e705c44e4d))
+- **class-values**: every member figure the class-value work made stale is measured again ([`282f857d`](https://github.com/novis-lang/novis/commit/282f857d9870c3be0302bec6fd7207c3876ae9e2))
+- **cli**: under incremental, a reload places only the source files whose code moved ([`225cab84`](https://github.com/novis-lang/novis/commit/225cab84a816f409d07ee51fdb8279bf3610a675))
+- **codegen**: a reload builds a class layout only where the class moved ([`121e04b1`](https://github.com/novis-lang/novis/commit/121e04b171a9b091cb15ac1ed1f4763d0e638808))
+- **codegen**: an incremental compile builds each class descriptor once ([`be7535b7`](https://github.com/novis-lang/novis/commit/be7535b7b5d9b7a1eda6e84134eddd9e94419537))
+- **contains-index**: every Core\Arr perf figure is measured on the value index build ([`e8afe93f`](https://github.com/novis-lang/novis/commit/e8afe93fdf8b59c3ae400fa8f302a7d17da93977))
+- **contains-index**: the classes and testing features are measured on their rendered chapters ([`fdda8329`](https://github.com/novis-lang/novis/commit/fdda83293520149e490a92a15a2b4d2eb24bba02))
+- **host**: a core's completion port has room for 64 queued sockets from its start, on Windows ([`dbecff96`](https://github.com/novis-lang/novis/commit/dbecff9640d37e3abd5390aaf81d6de5415b3b4f))
+- **host**: a core's reactor reserves room for 64 waiting tasks ([`43ea9ba4`](https://github.com/novis-lang/novis/commit/43ea9ba422ef8ee7402215acdddf78321721fe9d))
+- **lsp**: a graph's entry reads the cached statements, so a lean session parses it once ([`7f348c97`](https://github.com/novis-lang/novis/commit/7f348c97a664ee135a2deba40f852f296e290e5a))
+- **option-marks**: the Process and Http members are measured against their marked rows ([`c2b96d1c`](https://github.com/novis-lang/novis/commit/c2b96d1c6bb00fa7cbc236dc3b9d58475c716e86))
+- **proofs**: the Core\Html, Core\Http, Core\Process and Core\Test members are recorded again ([`de3f05b6`](https://github.com/novis-lang/novis/commit/de3f05b60684da81651eac788bb8081946510e0f))
+- **proofs**: the programs chapter's figures are recorded again ([`b469e834`](https://github.com/novis-lang/novis/commit/b469e834aedc28a4935e9b03f724cd6aeb0cd0d6))
+- **proofs**: the time, test, mail and CLDR members are measured at jiff 1.1 ([`8391a4df`](https://github.com/novis-lang/novis/commit/8391a4dff2af3c42ed923a489ce9bc9bbf78d40b))
+- **queue**: every queue member is timed again after the maximumAttempts rename ([`a84abcf8`](https://github.com/novis-lang/novis/commit/a84abcf82b947768f751eabc439bbb6c0c801e27))
+- **queue**: the queue and mail address members are timed on the release binary of the tree ([`6d66b8ba`](https://github.com/novis-lang/novis/commit/6d66b8ba27a9f42290d2c2b62a7af6fa5105ff45))
+- **serve**: the kept graph's parses keep no trivia or syntax index ([`64a6b192`](https://github.com/novis-lang/novis/commit/64a6b192d366df040d64f11b98c591e76f8b907d))
+- **start**: the store --data places is opened in a store phase of its own, after the configuration ([`449ec68e`](https://github.com/novis-lang/novis/commit/449ec68ed313962e401694d38d872647eb25f695))
+
+#### Formatter
+
+- **fmt**: an autoload line's options bag is one line or one key per line ([`446eb8ee`](https://github.com/novis-lang/novis/commit/446eb8ee5557fcad5af2ad9084bc802e3467f7bd))
+- **fmt**: every crate's source is rustfmt's format ([`9d988563`](https://github.com/novis-lang/novis/commit/9d98856384f1532803b8be2943b8aa229fe8cbff))
+- **fmt**: the agent test and the resolved-key count are formatted by rustfmt ([`655d2ed1`](https://github.com/novis-lang/novis/commit/655d2ed1beb8bc0e529ea58ef8e21482c28288fa))
+- **fmt**: the call-form fixtures and links.rs have rustfmt's layout ([`56da76cc`](https://github.com/novis-lang/novis/commit/56da76ccabf3664e3c16a8b743e324330aaa453e))
+- **fmt**: the heap test's rest assertion is formatted by rustfmt ([`105e1d8e`](https://github.com/novis-lang/novis/commit/105e1d8e889ca205f4a1a7c954c3495bed491da4))
+- **fmt**: three files the sweep touched are rustfmt's layout again ([`540671b5`](https://github.com/novis-lang/novis/commit/540671b5b5c272a3a533d32dfdf25bfeece6b483))
+
+[Full changes](https://github.com/novis-lang/novis/compare/v0.0.6...v0.0.7) — 833 commits.
+
 ## [0.0.6] - 2026-11-30
 
 ### Security fixes

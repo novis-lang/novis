@@ -32,6 +32,14 @@
     {
       "version": "0.0.6",
       "change": "Three new editor actions ask you for text first. They change the parameters of a method, move a member to another class, and extract an interface. `nvs code signature`, `nvs code move` and `nvs code extract interface` do the same."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs code rename` and the other commands that change files now compare each file with the text they read before they save it. If a file changed while the command ran, the command changes nothing and names that file. Before, it could overwrite your new edit."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs code rename` checks only the files it changes and the files that use a changed name. On a project that did not change since the last run, a query such as `nvs code refs` reads no file again."
     }
   ],
   "Test.run": [
@@ -68,6 +76,10 @@
     {
       "version": "0.0.5",
       "change": "`Core\\Test::logs` returns the log records written in the current test. The list includes the records of each request and each run the test started. Each record has `level()`, `message()` and `fields()`."
+    },
+    {
+      "version": "0.0.7",
+      "change": "On a server and in `Core\\Test::request`, `echo` in `Core\\Task::runAfterResponse` work goes to the log as one `info` record per callable. A test reads these records with `Core\\Test::logs`. Under `nvs run`, the output still prints to stdout after the script ends."
     }
   ],
   "Test.LogRecord.level": [
@@ -178,6 +190,26 @@
     {
       "version": "0.0.6",
       "change": "A `[mail.<name>]` block keeps its connection open for the next message, so a second message does not need a new TLS connection or sign-in. `pool = false` opens one connection per message."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Mail::send` throws a `Core\\Mail\\SendError` for every failure of the mail server. `SendError` is an `IOError`, so `catch (IOError $e)` still catches it. Mistakes in the call still throw a `RuntimeError`."
+    },
+    {
+      "version": "0.0.7",
+      "change": "A new `[mail.<name>.limits]` table in `nvs.toml` sets the limits of a mail account, such as `messages_per_minute = 30` or `recipients_per_day = 10000`. When a limit is full, `send` waits a few seconds or throws a `TryLater` error. After a `421` or `451` reply, every send of the account stops for five minutes and then starts again at half the rate."
+    },
+    {
+      "version": "0.0.7",
+      "change": "An account of a `[mail.<name>]` block keeps at most 4 open connections in each server process, across all cores. `connections` in `[mail.<name>.limits]` changes this number. The `max` of `[mail.<name>.pool]` still limits the connections of each core."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Mail::send` accepts a `tainted` address, such as one from a form, in its `cc`, `bcc` and `replyTo` options. `send` checks every address and throws a `RuntimeError` if one is not correct. The options of every `Core` function now follow the same `tainted` rules as its parameters."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Mail::send` accepts a `tainted` address in its list of recipients, such as an address from a form or from a queued job. `send` checks every address, so a line break or a second `@` still throws a `RuntimeError`."
     }
   ],
   "Test.Response.error": [
@@ -952,6 +984,10 @@
     {
       "version": "0.0.5",
       "change": "`Core\\Attributes::get<Table>` returns only the attributes written as `#[Table(...)]`, so two attributes with the same fields are not mixed up. For a method that a class inherits and does not override, `get` and `all` return the attributes its parent class wrote on it. `Core\\Reflect\\AttributeInfo::name` returns the full name of the declaration."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`autoload` is now a call, as in `autoload('./src', { prefix: 'App', code: true });`. The second argument lists the features the line adds to the folder, such as `routes` or `discoverable`, and two lines for one folder add up. So a module can use the classes of another module without serving its routes."
     }
   ],
   "Program.implementingWith": [
@@ -1094,18 +1130,38 @@
     {
       "version": "0.0.6",
       "change": "`nvs reload` exits with `1` when a server does not reply. Its line says `could not be reached` or `closed the connection without a reply`. A server that is shutting down prints a line that says it is stopping."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Memory no longer grows with use. After many requests, reloads or edits, `nvs serve` and `nvs lsp` use the same memory at rest as after the first one."
+    },
+    {
+      "version": "0.0.7",
+      "change": "In development mode, `nvs serve` compiles only the changed files again when it loads a change. It keeps the compiled code of every other file, and the old and the new version of the program both use that code. On a program of 1,400 files, a reload now takes 3.0 s, and it took 4.2 s before."
+    },
+    {
+      "version": "0.0.7",
+      "change": "When `nvs reload` arrives while the server compiles, the server stops that compile and starts a new one at once. Every waiting `nvs reload` returns when the new compile ends. Before, the server finished the old compile first."
     }
   ],
   "directive:debug.remote": [
     {
       "version": "0.0.6",
       "change": "The [debug viewer](/tools/debug-viewer/#debug-a-server) on your computer can show the records of a server, such as a production server. `[debug.remote]` lists the public key of each developer who may connect, and `nvs debug key` prints your key. A connection without a listed key ends before the server reads a request."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Every TLS connection that Novis opens or accepts offers the key exchange `X25519MLKEM768` first. It combines X25519 with ML-KEM-768, which a quantum computer cannot break, so an attacker must break both. A server that does not support it uses X25519, and the connection is not slower."
     }
   ],
   "directive:debug.server": [
     {
       "version": "0.0.6",
       "change": "`[[debug.server]]` lists the servers that the debug viewer on a developer's computer connects to. Run `nvs debug fingerprint` on a server, and add the line it prints to that server's entry. This line identifies the server's certificate, and the viewer connects only to a server that has this certificate."
+    },
+    {
+      "version": "0.0.7",
+      "change": "A server with `[debug.remote]` writes its `fingerprint` line to the log that `[log] target` names when it starts. Before, the line went to standard error only, and a service often loses that. In a JSON log, the record has the value in its `fingerprint` field."
     }
   ],
   "directive:debug.remote.listen": [
@@ -1134,6 +1190,10 @@
     {
       "version": "0.0.6",
       "change": "A button in VS Code opens the debug viewer in an editor tab or in your browser. The setting `nvs.debugViewer.openIn` chooses the tab or the browser. In the tab, a click on a `file:line` opens that file in the editor."
+    },
+    {
+      "version": "0.0.7",
+      "change": "While you type, the VS Code extension sends fewer requests to `nvs lsp` and waits for one answer before it asks again. In the file list, it updates only the `C` (class) and `R` (routes) letters that changed. It notices a new `nvs` binary at once, without checking it every second."
     }
   ],
   "tools:cli/nvs-debug": [
@@ -1294,6 +1354,10 @@
     {
       "version": "0.0.6",
       "change": "`Core\\FileTransfer::open` connects to a file server over SFTP, FTPS or FTP, with the server and the sign-in of a `[file_transfer.<name>]` block in `nvs.toml`. A program gives only the name of the block. The same code works with a `directory` block, which is a folder on disk that replaces the server in tests."
+    },
+    {
+      "version": "0.0.7",
+      "change": "An `sftp` connection offers the key exchange `mlkem768x25519-sha256` first. It combines X25519 with ML-KEM-768, which a quantum computer cannot break, so an attacker must break both. A server that does not support it uses `curve25519-sha256`."
     }
   ],
   "Ldap.open": [
@@ -1324,6 +1388,10 @@
     {
       "version": "0.0.6",
       "change": "The `[http.client.tls]` block is now `[tls.client]`. Its keys set the trusted certificates and the lowest TLS version of every outbound connection: HTTP, mail, LDAP, databases and the shared cache. When a certificate is not trusted, the error names the setting that fixes it."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Every TLS connection that Novis opens or accepts offers the key exchange `X25519MLKEM768` first. It combines X25519 with ML-KEM-768, which a quantum computer cannot break, so an attacker must break both. A server that does not support it uses X25519, and the connection is not slower."
     }
   ],
   "directive:cache.shared": [
@@ -1360,12 +1428,20 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Html::attributes` writes a map of attributes into a tag, such as `<input<?= Core\\Html::attributes(['value' => $name, 'disabled' => true]) ?>>`. Every value is escaped and quoted, `true` writes the name alone, and `false` and `null` leave the attribute out. A URL attribute such as `href` is left out when its URL starts with `javascript:`."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Html::attributes` writes the attributes of an HTML tag. It no longer writes a space before the first attribute, so you write the space after the tag name, as in `<a <?= Core\\Html::attributes($attrs) ?>>`. With this space, a code editor colors the tag name and the attributes correctly."
     }
   ],
   "Html.mergeAttributes": [
     {
       "version": "0.0.6",
       "change": "`Core\\Html::mergeAttributes` merges sets of attributes into one map. For each name, the value of the later set is used. `class` and `style` are joined, so a component can add its own classes to the classes of its caller."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Html::attributes` writes the attributes of an HTML tag. It no longer writes a space before the first attribute, so you write the space after the tag name, as in `<a <?= Core\\Html::attributes($attrs) ?>>`. With this space, a code editor colors the tag name and the attributes correctly."
     }
   ],
   "Html.sanitize": [
@@ -1774,6 +1850,54 @@
     {
       "version": "0.0.6",
       "change": "`nvs code order` moves an attribute declaration in a class to the top of the class, with the `enum` and `type` declarations. **Order class members** in the editor does the same."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs lsp` starts a second `nvs` process that does the checking. If the checking process crashes, the server starts a new one with your open files, and the editor keeps working. After 10 minutes without work, the server replaces the checking process, and the system gets all of the old process's memory back."
+    },
+    {
+      "version": "0.0.7",
+      "change": "The compiler can now show an info, a hint below a warning with a code that starts with `I`. `I1001` shows a clearer way to write a line that already runs fast, such as `Core\\Str::equals` for `Core\\Str::lower($a) == Core\\Str::lower($b)`. `nvs check --fix` applies the fix, and an info never changes the exit status."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Warning `W1040` shows a comparison that is never true. `Core\\Str::lower($x) == \"Admin\"` is always `false`, because the result of `lower` never has a capital letter. `upper` and `fold` compared with a text they would change warn in the same way."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs lsp` gives memory back when you stop working. After 30 seconds with no edit, it frees the check results of files that no open document uses, and it stops its extra threads. After 10 minutes, it saves every check result on disk and frees it."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Memory no longer grows with use. After many requests, reloads or edits, `nvs serve` and `nvs lsp` use the same memory at rest as after the first one."
+    },
+    {
+      "version": "0.0.7",
+      "change": "When you type while `nvs lsp` works on a request, the server stops that work. It starts again with your new text. Before, it finished the old work first, and the editor waited for it."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Find all references, rename and the type and call hierarchies in `nvs lsp` now check only the files that use the name. A search for a class or method name in the whole project checks no file and returns at once. Before, each of them waited until the server had checked every file of the project."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs lsp` now notices when a `.nvs` file changes on disk, for example after `git checkout` or a change by another program. It checks that file again and shows its new errors. Before, it showed the old errors until you opened the file."
+    },
+    {
+      "version": "0.0.7",
+      "change": "When you close a file in the editor, `nvs lsp` checks the file only if you changed it. Then it also checks the files that use a changed declaration. Before, a close checked every program that loads the file."
+    },
+    {
+      "version": "0.0.7",
+      "change": "When `nvs lsp` starts on a project that did not change, it checks nothing again. It reads the project index that it saved in the data folder at the last run. Only the files that changed since then are checked."
+    },
+    {
+      "version": "0.0.7",
+      "change": "In the VS Code file list, a file shows a letter beside its name, such as `C` for a class. This letter now changes as soon as the file changes, also when it changes on disk."
+    },
+    {
+      "version": "0.0.7",
+      "change": "In development mode, `nvs serve` returns the old program's memory to the system each time it loads your changed code. Before, a server on Linux used up to 270 MB more memory after many changes. `nvs lsp`, the language server for code editors, also returns memory each time it finishes reading your project's files."
     }
   ],
   "lang:classes/lateinit": [
@@ -2802,6 +2926,10 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Task::runAfterResponse` runs a function after the response is sent. The old name was `afterResponse`."
+    },
+    {
+      "version": "0.0.7",
+      "change": "On a server and in `Core\\Test::request`, `echo` in `Core\\Task::runAfterResponse` work goes to the log as one `info` record per callable. A test reads these records with `Core\\Test::logs`. Under `nvs run`, the output still prints to stdout after the script ends."
     }
   ],
   "Core\\Router\\Match::params": [
@@ -4494,6 +4622,10 @@
     {
       "version": "0.0.6",
       "change": "`Core\\Str::startsWith`, `Core\\Str::endsWith` and `Core\\Str::replaceAll` find a match only where it does not split a character. So `Core\\Str::startsWith(\"e\\u{301}\", \"e\")` is `false`, because the accent belongs to the `e`. The pair `\"\\r\\n\"` is one character, so `\"\\r\"` alone does not match inside it."
+    },
+    {
+      "version": "0.0.7",
+      "change": "The `caseInsensitive` option of `Core\\Str::compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll` is replaced by `ignoreCase` and `ignoreCaseByLetter`. `ignoreCase: true` compares the text as `Core\\Str::fold` changes it, so `\"ß\"` matches `\"SS\"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `\"ß\"` does not match `\"SS\"`."
     }
   ],
   "Str.trim": [
@@ -5010,6 +5142,308 @@
     {
       "version": "0.0.6",
       "change": "A `Core\\Arr` function that takes a key, such as `hasKey`, gave a compile error for a `uint` key (an unsigned whole number). It now takes a `uint` key, as `$a[$key]` already did. So `Core\\Arr::fillKeys($ids, true)` works when `$ids` is a list of `uint` values."
+    }
+  ],
+  "tools:cli/nvs-telemetry": [
+    {
+      "version": "0.0.7",
+      "change": "The command `nvs telemetry` is removed. Novis does not count the commands you run, and it sends no usage data."
+    }
+  ],
+  "tools:cli/nvs-update-check": [
+    {
+      "version": "0.0.7",
+      "change": "`nvs update-check` prints the version you run and the latest version, and nothing about usage data. Its `--json` document has `\"schema\":2` and the fields `local`, `latest`, `update_available` and `error`."
+    }
+  ],
+  "tools:packages/the-transparency-log": [
+    {
+      "version": "0.0.7",
+      "change": "`nvs registry key` makes a key that signs with two algorithms: Ed25519, and ML-DSA-65, which a quantum computer cannot break. A note signed with this key is valid only when both signatures are correct. A registry key with only an Ed25519 key also works."
+    }
+  ],
+  "Queue.push": [
+    {
+      "version": "0.0.7",
+      "change": "The option of `Core\\Queue::push` that sets how many times a job may run is now `maximumAttempts`. `Core\\Queue\\JobStatus::maximumAttempts` returns the same number."
+    }
+  ],
+  "Core\\Queue::State": [
+    {
+      "version": "0.0.7",
+      "change": "The enum of job states is now `Core\\Queue\\State`. Both `Core\\Queue` and `Core\\Queue\\JobStatus` use it, so it is declared in the `Core\\Queue` namespace."
+    }
+  ],
+  "Core\\Queue\\State": [
+    {
+      "version": "0.0.7",
+      "change": "The enum of job states is now `Core\\Queue\\State`. Both `Core\\Queue` and `Core\\Queue\\JobStatus` use it, so it is declared in the `Core\\Queue` namespace."
+    }
+  ],
+  "Core\\Mail\\SendError": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Mail::send` throws a `Core\\Mail\\SendError` when the mail server does not accept the message. Its `kind` is `TryLater`, `Rejected` or `Unknown`, and says if the same send can work later. After a `451` reply, the kind is `TryLater` and `retryAfter` is five minutes."
+    }
+  ],
+  "Core\\Mail\\SendError::Kind": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Mail::send` throws a `Core\\Mail\\SendError` when the mail server does not accept the message. Its `kind` is `TryLater`, `Rejected` or `Unknown`, and says if the same send can work later. After a `451` reply, the kind is `TryLater` and `retryAfter` is five minutes."
+    }
+  ],
+  "Core\\Queue\\TryLater": [
+    {
+      "version": "0.0.7",
+      "change": "A queued job can throw `Core\\Queue\\TryLater` to run again later, such as `throw new Core\\Queue\\TryLater('the shop API is busy', {after: Core\\Time\\Duration::minutes(10)})`. A job can throw `Core\\Queue\\GiveUp` to move to the dead-letter table at once. A job that throws a `Core\\Mail\\SendError` of kind `TryLater` waits at least its `retryAfter`, and the wait doubles up to one hour."
+    }
+  ],
+  "Core\\Queue\\GiveUp": [
+    {
+      "version": "0.0.7",
+      "change": "A queued job can throw `Core\\Queue\\TryLater` to run again later, such as `throw new Core\\Queue\\TryLater('the shop API is busy', {after: Core\\Time\\Duration::minutes(10)})`. A job can throw `Core\\Queue\\GiveUp` to move to the dead-letter table at once. A job that throws a `Core\\Mail\\SendError` of kind `TryLater` waits at least its `retryAfter`, and the wait doubles up to one hour."
+    }
+  ],
+  "Queue.status": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue::status` returns a `Core\\Queue\\JobStatus`. It has the state, the tries used and allowed, the time of the next run and the last error."
+    }
+  ],
+  "Queue.JobStatus.state": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    }
+  ],
+  "Queue.JobStatus.attempts": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    }
+  ],
+  "Queue.JobStatus.maximumAttempts": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    }
+  ],
+  "Queue.JobStatus.nextRunAt": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    }
+  ],
+  "Queue.JobStatus.failedAt": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    }
+  ],
+  "Queue.JobStatus.lastError": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\JobStatus` is the result of `Core\\Queue::status`. `nextRunAt()` is the time of the next run while the job waits, and `failedAt()` is the time the job moved to the dead-letter table. `lastError()` is the error of the last try, or `null`."
+    }
+  ],
+  "Queue.AttemptError.errorClass": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it."
+    }
+  ],
+  "Queue.AttemptError.message": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it."
+    }
+  ],
+  "Queue.AttemptError.startedAt": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it."
+    }
+  ],
+  "Queue.AttemptError.retryAfter": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Queue\\AttemptError` is the error of one try of a queued job. It has the class of the error, its message, the time the try started and the wait the error asked for. The message is `tainted`, because a server can write part of it."
+    }
+  ],
+  "Test.answerMail": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Test::answerMail` makes the next `Core\\Mail::send` in a test fail with a reply from the mail server. `answerMail('451 4.7.1 Try again later')` makes `send` throw a `Core\\Mail\\SendError` of kind `TryLater`. `answerMail('', { lost: true })` closes the connection before the server replies, so the kind is `Unknown`."
+    }
+  ],
+  "Str.equals": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Str::equals` checks whether two strings are equal, and makes no copy of either string. With `{ ignoreCase: true }`, upper and lower case letters are equal, so `\"straße\"` is equal to `\"STRASSE\"`. With `{ ignoreCaseByLetter: true }`, each letter is compared in lower case."
+    }
+  ],
+  "Str.compare": [
+    {
+      "version": "0.0.7",
+      "change": "The `caseInsensitive` option of `Core\\Str::compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll` is replaced by `ignoreCase` and `ignoreCaseByLetter`. `ignoreCase: true` compares the text as `Core\\Str::fold` changes it, so `\"ß\"` matches `\"SS\"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `\"ß\"` does not match `\"SS\"`."
+    }
+  ],
+  "Str.indexOf": [
+    {
+      "version": "0.0.7",
+      "change": "The `caseInsensitive` option of `Core\\Str::compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll` is replaced by `ignoreCase` and `ignoreCaseByLetter`. `ignoreCase: true` compares the text as `Core\\Str::fold` changes it, so `\"ß\"` matches `\"SS\"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `\"ß\"` does not match `\"SS\"`."
+    }
+  ],
+  "Str.lastIndexOf": [
+    {
+      "version": "0.0.7",
+      "change": "The `caseInsensitive` option of `Core\\Str::compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll` is replaced by `ignoreCase` and `ignoreCaseByLetter`. `ignoreCase: true` compares the text as `Core\\Str::fold` changes it, so `\"ß\"` matches `\"SS\"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `\"ß\"` does not match `\"SS\"`."
+    }
+  ],
+  "Str.replace": [
+    {
+      "version": "0.0.7",
+      "change": "The `caseInsensitive` option of `Core\\Str::compare`, `indexOf`, `lastIndexOf`, `replace` and `replaceAll` is replaced by `ignoreCase` and `ignoreCaseByLetter`. `ignoreCase: true` compares the text as `Core\\Str::fold` changes it, so `\"ß\"` matches `\"SS\"`. `ignoreCaseByLetter: true` compares each letter in lower case, so `\"ß\"` does not match `\"SS\"`."
+    }
+  ],
+  "tools:cli/nvs-check": [
+    {
+      "version": "0.0.7",
+      "change": "The compiler can now show an info, a hint below a warning with a code that starts with `I`. `I1001` shows a clearer way to write a line that already runs fast, such as `Core\\Str::equals` for `Core\\Str::lower($a) == Core\\Str::lower($b)`. `nvs check --fix` applies the fix, and an info never changes the exit status."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Warning `W1040` shows a comparison that is never true. `Core\\Str::lower($x) == \"Admin\"` is always `false`, because the result of `lower` never has a capital letter. `upper` and `fold` compared with a text they would change warn in the same way."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs check`, `nvs test` and `nvs serve` save what the compiler found for each file in the compile cache, the folder where Novis keeps compiled code. When you run one of them again, the compiler checks only the files that your changes can affect. In development mode, a server start with no changed file also uses the saved compiled code of every file."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs check --autoload-map` prints each folder with the features its `autoload` lines add to it. `nvs pkg fetch` writes an `autoload` line with only `code: true` for each package. Add a second line for a package folder to serve its routes or run its tests."
+    }
+  ],
+  "lang:statements/foreach": [
+    {
+      "version": "0.0.7",
+      "change": "A `foreach (... as inout $v)` loop inside another `inout` loop writes every value back to the outer array. Before, a write in the inner loop could change the wrong copy of the outer array."
+    }
+  ],
+  "Arr.contains": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Arr::contains` builds an index of an array's values at the second search of the same unchanged array. Every later search finds the value in one step. This works for an array of 8 or more entries whose values are not arrays."
+    }
+  ],
+  "Arr.keyOf": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Arr::keyOf` uses the same index as `Core\\Arr::contains`. From the second search of the same unchanged array, it finds the key in one step. It still returns the key of the first entry that has the value."
+    }
+  ],
+  "lang:classes/constants-and-class": [
+    {
+      "version": "0.0.7",
+      "change": "A class constant array, and an array written in the code with only fixed values, is built once when the program starts. Each read uses this same array. When it has 8 or more entries, `Core\\Arr::contains` finds a value in it in one step from the first search."
+    }
+  ],
+  "Core\\Reflect::TypeKind": [
+    {
+      "version": "0.0.7",
+      "change": "A `class<T>` value in a `mixed` variable is a class and never equal to a string, and `Core\\Reflect::typeOf` returns the new case `Class` for it. JSON and logs write the class name. `Core\\Cache`, the session, `Core\\Queue` and a database parameter throw a `LogicError` for a class value."
+    }
+  ],
+  "tools:server/nvs-serve": [
+    {
+      "version": "0.0.7",
+      "change": "After 30 seconds with no request, `nvs serve` returns the memory it no longer uses to the system. After 10 minutes, it closes the database and other connections it kept open for reuse. It also unloads each program that no request used for 10 minutes, or for one hour in production."
+    },
+    {
+      "version": "0.0.7",
+      "change": "Memory no longer grows with use. After many requests, reloads or edits, `nvs serve` and `nvs lsp` use the same memory at rest as after the first one."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs check`, `nvs test` and `nvs serve` save what the compiler found for each file in the compile cache, the folder where Novis keeps compiled code. When you run one of them again, the compiler checks only the files that your changes can affect. In development mode, a server start with no changed file also uses the saved compiled code of every file."
+    },
+    {
+      "version": "0.0.7",
+      "change": "In development mode, `nvs serve` compiles only the changed files again when it loads a change. It keeps the compiled code of every other file, and the old and the new version of the program both use that code. On a program of 1,400 files, a reload now takes 3.0 s, and it took 4.2 s before."
+    },
+    {
+      "version": "0.0.7",
+      "change": "When several programs load the same files, `nvs serve` checks each changed file once when it loads your changes. Before, it checked the file once for each program."
+    },
+    {
+      "version": "0.0.7",
+      "change": "In development mode, `nvs serve` sees a saved file at once. The operating system tells the server about the save, and the server compiles the change without waiting for `[opcache] revalidate_freq`. A production server, and a network drive, work as before."
+    },
+    {
+      "version": "0.0.7",
+      "change": "`nvs serve` stops a compile when a newer change makes it out of date, and starts the next compile at once. The next compile uses the work that the stopped one finished. A stopped compile does not replace the running program, and no request fails because of it."
+    },
+    {
+      "version": "0.0.7",
+      "change": "In development mode, `nvs serve` returns the old program's memory to the system each time it loads your changed code. Before, a server on Linux used up to 270 MB more memory after many changes. `nvs lsp`, the language server for code editors, also returns memory each time it finishes reading your project's files."
+    }
+  ],
+  "lang:programs/autoload-find-a-class-by-its-namespace": [
+    {
+      "version": "0.0.7",
+      "change": "`autoload` is now a call, as in `autoload('./src', { prefix: 'App', code: true });`. The second argument lists the features the line adds to the folder, such as `routes` or `discoverable`, and two lines for one folder add up. So a module can use the classes of another module without serving its routes."
+    }
+  ],
+  "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor": [
+    {
+      "version": "0.0.7",
+      "change": "`nvs check --autoload-map` prints each folder with the features its `autoload` lines add to it. `nvs pkg fetch` writes an `autoload` line with only `code: true` for each package. Add a second line for a package folder to serve its routes or run its tests."
+    }
+  ],
+  "tools:server/links-between-modules": [
+    {
+      "version": "0.0.7",
+      "change": "A link to a route needs `links: true` on the `autoload` line of the route's folder. This is also true for a route of the same program. If the folder has `links` and no `routes`, the link goes to the module that serves the route."
+    }
+  ],
+  "Html.fromSource": [
+    {
+      "version": "0.0.7",
+      "change": "`Core\\Html::fromSource` turns HTML text that your program trusts into a `Core\\Html\\Markup` value, such as a mail template in a project file. It takes a written reason, as `Core\\Html::toSource` does. A `tainted` text does not compile, so HTML read back from a database or a cache passes `Core\\Taint::assertTrusted` first."
+    }
+  ],
+  "Regex.compile": [
+    {
+      "version": "0.0.7",
+      "change": "A lookahead `(?=...)` checks the text that comes next without moving past it. In a `Core\\Regex` pattern, a lookahead now keeps the first way it matches and never tries another. `Core\\Regex::matches` now returns `false` for the pattern `(?=x|(x))\\1x` and the text `xx`."
+    },
+    {
+      "version": "0.0.7",
+      "change": "The inline flag `(?i)` makes the rest of a `Core\\Regex` pattern ignore upper and lower case. When `(?i)` is inside a group `(...)`, the flag now stops at the end of that group. In the pattern `(?=a)(a(?i)b)c`, the `c` after the group now matches only a lowercase `c`."
+    }
+  ],
+  "Regex.matches": [
+    {
+      "version": "0.0.7",
+      "change": "A lookahead `(?=...)` checks the text that comes next without moving past it. In a `Core\\Regex` pattern, a lookahead now keeps the first way it matches and never tries another. `Core\\Regex::matches` now returns `false` for the pattern `(?=x|(x))\\1x` and the text `xx`."
+    }
+  ],
+  "Regex.replace": [
+    {
+      "version": "0.0.7",
+      "change": "The inline flag `(?i)` makes the rest of a `Core\\Regex` pattern ignore upper and lower case. When `(?i)` is inside a group `(...)`, the flag now stops at the end of that group. In the pattern `(?=a)(a(?i)b)c`, the `c` after the group now matches only a lowercase `c`."
+    }
+  ],
+  "Regex.match": [
+    {
+      "version": "0.0.7",
+      "change": "In a pattern, `\\xE9` is the character with the hexadecimal number E9, which is `é`. In a `Core\\Regex` pattern with a lookahead, a lookbehind or a backreference, `\\xE9` now matches `é`. Every escape from `\\x80` to `\\xFF` now matches its character in these patterns too."
+    }
+  ],
+  "Regex.split": [
+    {
+      "version": "0.0.7",
+      "change": "In a pattern, `\\xE9` is the character with the hexadecimal number E9, which is `é`. In a `Core\\Regex` pattern with a lookahead, a lookbehind or a backreference, `\\xE9` now matches `é`. Every escape from `\\x80` to `\\xFF` now matches its character in these patterns too."
     }
   ]
 }
