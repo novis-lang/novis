@@ -12980,11 +12980,12 @@ variable without `var` and without a type does not compile.
 
 The value variable is a copy. With `inout`, as in `foreach ($rows as inout var $row)`, each write to
 the variable goes back into the array. The syntax `&$value` does not compile. A loop visits the
-elements the array had when it began, so adding or removing elements does not change what it visits.
-If the body removes an element and then writes its `inout` variable, the write throws a `LogicError`.
+elements the array had when it began. Adding or removing elements does not change which elements it
+visits. If the body removes an element and then writes its `inout` variable, the write throws a
+`LogicError`. A write to `$row` changes only `$rows`. Another variable with a copy of `$rows`
+does not change.
 
-**The examples below** show values, keys with values and `inout`. Then come a loop over what a
-function returns, a generator, a wider type, and two loops that do not compile.
+**The examples below** show each of these, and two loops that do not compile.
 
 One header can use `var` for one variable and a written type for the other. A variable without
 either is the error `E0101`.
@@ -35593,7 +35594,7 @@ Checks whether some entry is identical to `$needle`. There is no loose compariso
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$haystack` | `array<T>` | The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values. Every later search finds the value in one step, until the array is changed. |
+| `$haystack` | `array<T>` | The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values. Every later search finds the value in one step, until the array is changed. Each time a change deletes the index, the array needs twice as many searches before it gets a new one, at most 64. An array with a `float` larger than 2^53 has no index. The result is the same with or without an index. |
 | `$needle` | `T` | The value to look for. An entry is found when it has the same type and the same value. `int`, `uint`, `float` and `decimal` count as one type, so `1` finds `1.0`. |
 
 **Returns** `bool` — `true` when an entry is identical to `$needle`. The empty array gives `false`.
@@ -35609,7 +35610,7 @@ Returns the key of the first entry that is identical to `$needle`. There is no l
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$haystack` | `array<T>` | The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values, as `contains` does. Every later search finds the value in one step. |
+| `$haystack` | `array<T>` | The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values, as `contains` does. Every later search finds the value in one step. The card of `contains` says when an array has no index. |
 | `$needle` | `T` | The value to look for. It is compared the same way as in `contains`. |
 
 **Returns** `?string` — The key as a `string`, or `null` when no entry is identical. It never returns `false`.

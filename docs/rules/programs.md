@@ -404,7 +404,9 @@ sleeps.
 - each server core's cached allocator blocks: a core that ran no turn of a request or job task for
   the short idle calls `budget::release_pooled_blocks` before it waits again, once, and again only
   after more work. The scheduler counts those turns with one add, and reads the idle clock only
-  when the core is about to wait;
+  when the core is about to wait. Before it, the core frees every constant array set
+  ([`classes/a-constant-value-is-folded-when-the-program-compiles`](classes.md#classes-a-constant-value-is-folded-when-the-program-compiles)) whose program version is
+  unloaded and that no running request holds: one pass over the core's sets;
 - and then `budget::return_freed_memory`, once.
 
 **The long idle drops the whole analysis state and every program nobody used.** The change graph's

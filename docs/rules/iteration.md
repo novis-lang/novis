@@ -154,6 +154,23 @@ So the body may add entries, remove entries and assign `$a`, and the loop runs t
 writes `$v` after its own entry is gone. One status-returning runtime helper does the write, so the
 compiled loop has no position that can name a missing entry.
 
+**A loop inside the body carries `$a`.** A write to `$v`, or to an element or property under it, is a
+write to `$a` and to the subject of every `inout` loop outside it. So a `while`, `do`, `for` or
+by-value `foreach` inside the body that writes `$v` sees `$a` as the write left it, at every round.
+Where `$a` was copied from another variable or from a constant array, the first write copies it, and
+the other owner is unchanged. The compiler treats such a write as an assignment of `$a` in the lowering
+of every loop kind, so no loop kind has a case of its own.
+
+**The runtime never writes an array another owner shares, in any build.** The helper writes in place
+only where the walked array has exactly the two references of `$a` and the loop. Every constant array
+carries a reference worth 2^62 for its program version
+([`classes/a-constant-value-is-folded-when-the-program-compiles`](classes.md#classes-a-constant-value-is-folded-when-the-program-compiles)), so a constant is always copied
+first. Where `$a` is the walked array and fewer than two references outside the constant set hold it,
+the compiled code lost a reference, and the helper stops the program with a fatal error and writes
+nothing. It costs one compare on the count the write already reads. A stale `$a` that is not a constant,
+with a second variable that shares it, has the count of a correct pair, so no count check can catch it:
+the lowering above prevents it, and a conformance case pins it.
+
 **What it spends:** one retain and one release of the array per loop, and one helper call per write
 to `$v`, which replaces a key allocation and a hashed lookup. Each write carries one cold landing block
 in code size. A body that adds or removes entries copies the array once, as it does under a by-value
@@ -167,6 +184,8 @@ loop: O(entries) per loop, and twice the array's bytes while the loop runs. A lo
   array, paid by every array in the program for the sake of one loop shape.
 - **Walking the subject variable's live binding.** Removing entries moves positions, so a write could
   name an entry that is not there, and the runtime aborted the process on it.
+- **A flag in every array's header that marks it shared.** It grows every array for a check that
+  still cannot tell a stale `$a` from a correct one.
 
 <sub>See also [`iteration/foreach-subjects`](iteration.md#iteration-foreach-subjects), [`statements/inout-is-the-by-reference-spelling`](statements.md#statements-inout-is-the-by-reference-spelling), [`types/arrays`](types.md#types-arrays).</sub>
 

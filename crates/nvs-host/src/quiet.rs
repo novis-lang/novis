@@ -380,8 +380,14 @@ mod tests {
         let _ = quiet.wait();
         nvs_runtime::budget::skip_idle_time(SHORT_IDLE);
         assert_eq!(quiet.wait(), None, "the core rests");
-        assert!(freed.upgrade().is_none(), "no unit holds it, so the rest frees it");
-        assert!(kept.upgrade().is_some(), "a loaded unit holds it, so it stays");
+        assert!(
+            freed.upgrade().is_none(),
+            "no unit holds it, so the rest frees it"
+        );
+        assert!(
+            kept.upgrade().is_some(),
+            "a loaded unit holds it, so it stays"
+        );
         drop(loaded);
     }
 }

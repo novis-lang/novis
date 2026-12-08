@@ -73,7 +73,9 @@ with 8 or more entries is built with its value index, so `Core\Arr::contains` ov
 from the first search ([`types/a-searched-array-keeps-a-value-index`](types.md#types-a-searched-array-keeps-a-value-index)). Copy-on-write keeps it
 read-only: a write copies it first, so a program cannot tell one shared array from a fresh one at
 each read. The arrays belong to the program version that declared them: a reload builds the new
-version's set, and the old set is freed when the old version's last request ends.
+version's set. Once the old version is unloaded, each worker frees its old set at its next rest
+([`programs/memory-comes-back-to-its-baseline`](programs.md#programs-memory-comes-back-to-its-baseline)) or its next load, after the old version's last
+request ends.
 
 **Cost.** Check time to fold. At run time, per worker, each constant array of the program and its
 index, for the program's lifetime: sized by the program, never by traffic. A read costs a reference

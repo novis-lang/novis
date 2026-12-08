@@ -113,7 +113,10 @@ impl ConstantArrays {
     pub fn free_unheld() -> usize {
         let gone = CORE.with(|core| {
             let mut core = core.borrow_mut();
-            if !core.iter().any(|held| Arc::strong_count(&held.recipes) == 1) {
+            if !core
+                .iter()
+                .any(|held| Arc::strong_count(&held.recipes) == 1)
+            {
                 return Vec::new();
             }
             let (gone, kept): (Vec<Rc<Self>>, Vec<Rc<Self>>) = std::mem::take(&mut *core)
@@ -139,12 +142,9 @@ impl ConstantArrays {
             .collect();
         for array in &held {
             let header = array.header();
-            header.refcount.set(
-                header
-                    .refcount
-                    .get()
-                    .saturating_add(SET_BIAS),
-            );
+            header
+                .refcount
+                .set(header.refcount.get().saturating_add(SET_BIAS));
         }
         Self {
             recipes: Arc::clone(recipes),
@@ -186,12 +186,9 @@ impl Drop for ConstantArrays {
         let _process = crate::budget::Detached::begin();
         for array in &self.held {
             let header = array.header();
-            header.refcount.set(
-                header
-                    .refcount
-                    .get()
-                    .saturating_sub(SET_BIAS),
-            );
+            header
+                .refcount
+                .set(header.refcount.get().saturating_sub(SET_BIAS));
         }
         drop(std::mem::take(&mut self.held));
         drop(std::mem::take(&mut self.arrays));
@@ -349,10 +346,7 @@ mod tests {
         match result {
             Ok(out) => {
                 let ptr = out.array_ptr().expect("the write gives back an array");
-                #[expect(
-                    unsafe_code,
-                    reason = "the helper gave back the one reference it took"
-                )]
+                #[expect(unsafe_code, reason = "the helper gave back the one reference it took")]
                 drop(unsafe { super::NvsArray::from_raw(ptr) });
                 crate::abi::OK
             }

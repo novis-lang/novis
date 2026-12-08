@@ -2103,13 +2103,14 @@
   },
   "/reference/core/arr/contains/": {
     "feature": "Core\\Arr::contains",
-    "hash": "622d45d28fd34394",
+    "hash": "4a84b87e2e566bdf",
     "questions": [
       "How do I check if an array contains a value?",
       "Is this item in my list?",
       "Test whether a list includes a given element",
       "Check if a value exists in an array with strict comparison",
-      "Is checking the same list many times slow?"
+      "Is checking the same list many times slow?",
+      "Does contains find a very large number like 2^60?"
     ]
   },
   "/reference/core/arr/count/": {
@@ -2330,13 +2331,14 @@
   },
   "/reference/core/arr/keyof/": {
     "feature": "Core\\Arr::keyOf",
-    "hash": "ef860163fcb4659a",
+    "hash": "eee2f48f2608cd87",
     "questions": [
       "How do I find the key of a value in an array?",
       "Get the index of an item in a list",
       "Which key has this value?",
       "Is finding a value in a long array slow when I search it again?",
-      "Search a list for a value and return its index"
+      "Search a list for a value and return its index",
+      "Is searching slow if I change the array between searches?"
     ]
   },
   "/reference/core/arr/keys/": {

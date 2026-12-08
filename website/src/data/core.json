@@ -588,7 +588,7 @@
             "params": [
               {
                 "name": "haystack",
-                "descHtml": "The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values. Every later search finds the value in one step, until the array is changed."
+                "descHtml": "The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values. Every later search finds the value in one step, until the array is changed. Each time a change deletes the index, the array needs twice as many searches before it gets a new one, at most 64. An array with a <code>float</code> larger than 2^53 has no index. The result is the same with or without an index."
               },
               {
                 "name": "needle",
@@ -633,7 +633,7 @@
             "params": [
               {
                 "name": "haystack",
-                "descHtml": "The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values, as <code>contains</code> does. Every later search finds the value in one step."
+                "descHtml": "The array to search. The first search reads the entries one by one. A second search of the same unchanged array builds an index of its values, as <code>contains</code> does. Every later search finds the value in one step. The card of <code>contains</code> says when an array has no index."
               },
               {
                 "name": "needle",
