@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-ir/src/lower/mod.rs, crates/nvs-runtime/src/helpers.rs]
   - id: 2
     title: "a search answers what a scan answers, and a write between two searches builds no index"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/identity.rs]
   - id: 3
     title: "a resting core frees its constant sets, and the rules and the website say what is true"
@@ -145,14 +145,15 @@ array was declined: it grows every array for a check that still cannot tell the 
 reads anyway. The bias costs nothing per write and one pointer per constant array per core. It buys
 request isolation, the first priority.
 
-**A number past 2^53 turns the index off for that array.** `enter` refuses to build when it meets a
-whole or decimal number of magnitude over 2^53, and the array is scanned from then on, as an array
-under `INDEXED_FROM` (`value_index.rs:52`) is. A scan is the definition of the right answer, so the
-two can never disagree. The cost is a linear search for arrays holding such numbers, which is what
-0.0.6 did for every array. If the session finds an exact fix that keeps the index, it takes that only
-when it adds no work to `enter` for an array with no such number.
+**A float past 2^53 turns the index off for that array.** As built, stage 2: `enter` refuses a
+`float` of magnitude over 2^53, and the search state becomes `Search::Scanned` until the next write.
+Only such a float breaks transitivity: it is identical to the `int` it is and to the `decimal` it
+prints as, which differ. Every other pair of readings agrees, so an `int` or a `decimal` past 2^53
+stays indexed. Ids and hashes past 2^53 are common, so refusing every large number would scan those
+arrays for nothing. The check is one tag compare per entered value.
 
-**A write-heavy array stops being indexed.** When `table_mut` drops an index that was built, the array
+**A write-heavy array stops being indexed.** As built, stage 2, in `value_index::written`, with the
+wait in the spare bytes of `Search`'s two words. When `table_mut` drops an index that was built, the array
 remembers it, and the next build waits for twice as many searches as the last one did: 2, 4, 8, up to
 64. The count lives where the search count already lives, so the array header does not grow. An array
 that is searched and never written again still gets its index at the second search. An in-place
@@ -206,17 +207,17 @@ with the other goals of this review.
 
 ### 2. a search answers what a scan answers, and a write between two searches builds no index
 
-- [ ] `tests/conformance/core/arr-contains-agrees-with-a-scan-for-every-number.nvst:1`: `contains` and
+- [x] `tests/conformance/core/arr-contains-agrees-with-a-scan-for-every-number.nvst:1`: `contains` and
   `keyOf` for a whole and a decimal number at 2^53 - 1, 2^53, 2^53 + 1, 2^60 and 2^63 - 1, asked three
   times each, on an array of ten entries. Written first and red.
-- [ ] `crates/nvs-runtime/src/array/value_index.rs:242`: `enter` refuses to build as § *A number past
+- [x] `crates/nvs-runtime/src/array/value_index.rs:242`: `enter` refuses to build as § *A number past
   2^53* says, with `an_array_with_a_number_past_two_to_the_53_is_scanned`.
   `rule:types/a-searched-array-keeps-a-value-index`.
-- [ ] `crates/nvs-runtime/src/array/value_index.rs:164`: `indexed_now` waits as § *A write-heavy array
+- [x] `crates/nvs-runtime/src/array/value_index.rs:164`: `indexed_now` waits as § *A write-heavy array
   stops being indexed* says, and `table_mut` (`array.rs:1788`) records the drop. A build counter that
   only test builds compile, and `a_write_between_two_searches_stops_building_the_index` reads it:
   20000 rounds of one write and two searches build at most seven indexes.
-- [ ] `docs/rules/types/a-searched-array-keeps-a-value-index.md:16`: the rule states both decisions and
+- [x] `docs/rules/types/a-searched-array-keeps-a-value-index.md:16`: the rule states both decisions and
   what each costs, and its Declined list names the in-place update if it was not taken.
 
 ### 3. a resting core frees its constant sets, and the rules and the website say what is true
@@ -242,29 +243,27 @@ with the other goals of this review.
 
 ### State
 
-Stage 1 is built and committed in three commits. `carry_rebound` (`crates/nvs-ir/src/lower/control.rs`,
-beside `rebound_local`) walks the `inout_elements` chain for every name the loop-carry scan finds, and
-the nested-foreach seeding in `lower_foreach` calls it too. The constant set biases its arrays'
-counts (`CONSTANT_OWNER` in `crates/nvs-runtime/src/array.rs`, `SET_BIAS` and `held` in
-`array/constants.rs`), and `nvs_array_inout_write` stops a write whose subject lost the variable's
-reference. § *The runtime never writes an array it shares* records what was built and why. The new
-attack is `tests/hostile/lang/statements/foreach/03-a-request-that-writes-a-constant-array-through-a-nested-loop.nvs`.
+Stages 1 and 2 are built and committed. Stage 2: `Search` in
+`crates/nvs-runtime/src/array/value_index.rs` is `Counting { seen, wait }`, `Indexed { index, wait }`
+or `Scanned { wait }`, still two words (a const assert holds it). `table_mut` calls
+`value_index::written`, which doubles the wait after a built index is dropped. `enter` returns
+`false` for a float past 2^53, and `fill` gives `None`. `BUILT` counts builds under test. The rule
+`docs/rules/types/a-searched-array-keeps-a-value-index.md` states both decisions, and its Declined
+list names the in-place update.
 
-Checked: `inner-loops` green on the debug binary and red (crash, then emptied constants) on the old
-release binary; `sole-write` green; the attack prints the right values; build and clippy green.
-Not run: the other tests of `array::constants` and the rest of the runtime's tests. The bias may move
-a test that asserts a constant's exact `refcount()`; none was found by grep, but the gate should
-look there first if one goes red.
-
-The acceptance sweep's nightly failures (run `47642876237`, at `d5a5f4e`) are stale: the nightly at
-`a8e3ad7` (run `48074765104`) is green on every job it named.
+Checked: `scan-agrees` green on the debug binary and red before the fix (2^60: `keyOf` gave 9 where a
+scan gives 8); every test of `array::value_index::tests` green, the two new ones among them; build
+and clippy green; `nv rules --check` green. Not run: the rest of the runtime's tests.
+`a_constant_of_eight_entries_is_indexed_when_built` (`array/constants.rs:279`) reads `is_indexed`,
+which now matches `Indexed { .. }`; it should stay green.
 
 ### Next
 
-Stage 2 from its first item: `tests/conformance/core/arr-contains-agrees-with-a-scan-for-every-number.nvst`
-first and red, then `enter` (`crates/nvs-runtime/src/array/value_index.rs:242`), then `indexed_now`
-(`value_index.rs:164`) and `table_mut` (`array.rs`, `fn table_mut`). Stage 3's rest must drop a set
-through `ConstantArrays`' `Drop`, which removes the bias before the handles go.
+Stage 3 from its first item: the rest in `crates/nvs-host/src/quiet.rs:275` drops every constant set
+only the core's table holds, through `ConstantArrays`' `Drop`, which removes the bias before the
+handles go (`crates/nvs-runtime/src/array/constants.rs:85`). Then the inout rule, the three
+`changes.json` entries, the pages and cards of `foreach`, `contains` and `keyOf` (the cards may
+need the wait and the float-past-2^53 scan), and the owed proofs.
 
 ### Backlog
 

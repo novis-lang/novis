@@ -2,17 +2,34 @@
 //! `rule:types/a-searched-array-keeps-a-value-index`.
 //!
 //! An array's header keeps a [`Search`] beside its table. The first search of
-//! an array scans its entries and leaves [`Search::Once`]. A second search of
-//! the same unchanged array builds a [`ValueIndex`] and looks the value up, and
-//! every later search until a write is one lookup. The rule is deterministic:
-//! the same program with the same input does the same work.
+//! an array scans its entries and counts itself in [`Search::Counting`]. A
+//! second search of the same unchanged array builds a [`ValueIndex`] and looks
+//! the value up, and every later search until a write is one lookup. The rule
+//! is deterministic: the same program with the same input does the same work.
 //!
 //! **Every write but an append drops it.** [`super::ArrayHeader::table_mut`] is
-//! the one way to write the table, and it resets the search to
-//! [`Search::Never`]. An append adds its value to the index instead
-//! ([`appended`]), so a loop that appends what it has not seen yet stays
-//! linear. A copy made by copy-on-write starts with a new header, and so with
-//! no index.
+//! the one way to write the table, and it resets the search count through
+//! [`written`]. An append adds its value to the index instead ([`appended`]),
+//! so a loop that appends what it has not seen yet stays linear. A copy made by
+//! copy-on-write starts with a new header, and so with no index.
+//!
+//! **A write-heavy array stops being indexed.** Where a write drops an index
+//! that was built, the next build waits for twice as many searches as the last
+//! one did: 2, 4, 8, up to [`LONGEST_WAIT`]. So a loop of one write and two
+//! searches builds one index, not one per round. The wait lives in the search
+//! state's spare bytes, so the header does not grow. An array that is never
+//! written after a build keeps its index, and one never written at all is
+//! indexed at its second search.
+//!
+//! **An array that has a float past 2^53 is scanned until its next write.**
+//! Identity is not transitive there: the float `2^60` is identical to the
+//! `int` it is and to the `decimal` it prints as, and those two are not
+//! identical to each other. The index enters a value only where no earlier
+//! identical value is entered, so it could skip the float and miss it for the
+//! other two. [`ValueIndex::enter`] refuses such a float, and the search state
+//! becomes [`Search::Scanned`]. Every other number is transitive under
+//! identity, so an `int` or a `decimal` past 2^53 is indexed as any value is.
+//! The check is one tag compare per entered value.
 //!
 //! **Only an array whose values cannot change in place is indexed.** The
 //! table's tag word ([`super::Table::written`]) decides it. An array that may
@@ -65,18 +82,64 @@ thread_local! {
     /// How many entries the searches on this thread compared to a needle. The
     /// tests read it, because the proof of less work is a count.
     pub(super) static COMPARED: Cell<usize> = const { Cell::new(0) };
+
+    /// How many indexes this thread began to fill. The tests read it, because
+    /// the proof that a write-heavy array stops building is a count.
+    pub(super) static BUILT: Cell<usize> = const { Cell::new(0) };
 }
 
-/// How far the searches of one array have gone since its last write.
-#[derive(Default)]
+/// The searches an array waits for before its first index.
+const FIRST_WAIT: u8 = 2;
+
+/// The most searches an array ever waits for before it builds an index.
+pub(crate) const LONGEST_WAIT: u8 = 64;
+
+/// The magnitude past which a float can be identical to two numbers that are
+/// not identical to each other: 2^53.
+const EXACT_FLOATS: f64 = 9_007_199_254_740_992.0;
+
+/// How far the searches of one array have gone since its last write. Each
+/// state carries `wait`, the searches since a write that build the index.
 pub(crate) enum Search {
-    /// Not searched since the array was made or last written.
-    #[default]
-    Never,
-    /// Searched once, by a scan.
-    Once,
-    /// Searched twice or more: the index is built.
-    Indexed(Box<ValueIndex>),
+    /// Searched `seen` times since the array was made or last written.
+    Counting { seen: u8, wait: u8 },
+    /// Searched `wait` times or more: the index is built.
+    Indexed { index: Box<ValueIndex>, wait: u8 },
+    /// The array has a float past 2^53, so every search scans until a write.
+    Scanned { wait: u8 },
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self::Counting {
+            seen: 0,
+            wait: FIRST_WAIT,
+        }
+    }
+}
+
+// The state is two words, the header's budget for it.
+const _: () = assert!(size_of::<Search>() == 2 * size_of::<usize>());
+
+impl Search {
+    /// The searches since a write that build the index.
+    fn wait(&self) -> u8 {
+        match *self {
+            Self::Counting { wait, .. } | Self::Indexed { wait, .. } | Self::Scanned { wait } => {
+                wait
+            }
+        }
+    }
+}
+
+/// `search` after a write to the table that was not an append. A built index
+/// is dropped, and the next build waits for twice as many searches.
+pub(crate) fn written(search: Search) -> Search {
+    let wait = match search {
+        Search::Indexed { wait, .. } => wait.saturating_mul(2).min(LONGEST_WAIT),
+        other => other.wait(),
+    };
+    Search::Counting { seen: 0, wait }
 }
 
 /// Each distinct value of an array, by its seeded identity hash, to the first
@@ -126,33 +189,52 @@ fn scan(table: &Table, needle: Value) -> Option<usize> {
     None
 }
 
-/// The first slot of `table` holding `needle`, moving `search` on: a first
-/// search scans, a second builds the index, and every later one looks up.
+/// The first slot of `table` holding `needle`, moving `search` on: the
+/// searches before the wait scans, the one that reaches it builds the index,
+/// and every later one looks up.
 pub(crate) fn find(table: &Table, search: &Cell<Search>, needle: Value) -> Option<usize> {
     if !indexable(table) {
         return scan(table, needle);
     }
     match search.take() {
-        Search::Indexed(index) => {
+        Search::Indexed { index, wait } => {
             let found = index.lookup(table, needle);
-            search.set(Search::Indexed(index));
+            search.set(Search::Indexed { index, wait });
             found
         }
-        Search::Never => {
-            search.set(Search::Once);
+        scanned @ Search::Scanned { .. } => {
+            search.set(scanned);
             scan(table, needle)
         }
-        Search::Once => match ValueIndex::build(table) {
-            Some(index) => {
-                let found = index.lookup(table, needle);
-                search.set(Search::Indexed(Box::new(index)));
-                found
+        Search::Counting { seen, wait } => {
+            let seen = seen.saturating_add(1);
+            if seen < wait {
+                search.set(Search::Counting { seen, wait });
+                return scan(table, needle);
             }
-            None => {
-                search.set(Search::Once);
-                scan(table, needle)
+            match ValueIndex::build(table) {
+                Built::Index(index) => {
+                    let found = index.lookup(table, needle);
+                    search.set(Search::Indexed {
+                        index: Box::new(index),
+                        wait,
+                    });
+                    found
+                }
+                // The next search tries again, as this one did.
+                Built::NoRoom => {
+                    search.set(Search::Counting {
+                        seen: wait.saturating_sub(1),
+                        wait,
+                    });
+                    scan(table, needle)
+                }
+                Built::Refused => {
+                    search.set(Search::Scanned { wait });
+                    scan(table, needle)
+                }
             }
-        },
+        }
     }
 }
 
@@ -160,29 +242,51 @@ pub(crate) fn find(table: &Table, search: &Cell<Search>, needle: Value) -> Optio
 /// array's, which [`super::constants`] builds once per core when the program
 /// loads, so its first search is one lookup. No request's ceiling is asked,
 /// because no request owns the array. An array this module would not index
-/// starts unsearched.
+/// starts unsearched, and one with a float past 2^53 is scanned.
 pub(crate) fn indexed_now(table: &Table) -> Search {
-    if indexable(table) {
-        Search::Indexed(Box::new(ValueIndex::fill(table)))
-    } else {
-        Search::Never
+    if !indexable(table) {
+        return Search::default();
+    }
+    match ValueIndex::fill(table) {
+        Some(index) => Search::Indexed {
+            index: Box::new(index),
+            wait: FIRST_WAIT,
+        },
+        None => Search::Scanned { wait: FIRST_WAIT },
     }
 }
 
 /// `search` after an append that put its value at `table`'s last slot. The
 /// search state is kept, and an index takes the new value. An append that
 /// makes the array unindexable, or whose index growth the request cannot
-/// afford, leaves [`Search::Once`], so the next search scans.
+/// afford, leaves the count one search short of a build, so the next search
+/// scans. An append of a float past 2^53 leaves [`Search::Scanned`].
 pub(crate) fn appended(table: &Table, search: Search) -> Search {
-    let Search::Indexed(mut index) = search else {
+    let Search::Indexed { mut index, wait } = search else {
         return search;
     };
     if !indexable(table) || !index.affords_one_more() {
-        return Search::Once;
+        return Search::Counting {
+            seen: wait.saturating_sub(1),
+            wait,
+        };
     }
     let slot = table.slot_end().saturating_sub(1);
-    index.enter(table, slot);
-    Search::Indexed(index)
+    if index.enter(table, slot) {
+        Search::Indexed { index, wait }
+    } else {
+        Search::Scanned { wait }
+    }
+}
+
+/// What a try to build an index gave.
+enum Built {
+    /// The index, built.
+    Index(ValueIndex),
+    /// The request's ceiling cannot hold it.
+    NoRoom,
+    /// The array has a float past 2^53.
+    Refused,
 }
 
 /// Whether the running request's ceiling leaves `bytes`, asked without
@@ -205,18 +309,21 @@ fn map_cost(capacity: usize) -> usize {
 }
 
 impl ValueIndex {
-    /// The index of `table`'s values, or `None` where the request cannot
-    /// afford it.
-    fn build(table: &Table) -> Option<Self> {
+    /// The index of `table`'s values, where the request can afford it and no
+    /// value is a float past 2^53.
+    fn build(table: &Table) -> Built {
         let len = table.len();
         if !has_room(map_cost(len).saturating_add(size_of::<Self>())) {
-            return None;
+            return Built::NoRoom;
         }
-        Some(Self::fill(table))
+        Self::fill(table).map_or(Built::Refused, Built::Index)
     }
 
-    /// The index of `table`'s values, built without asking any ceiling.
-    fn fill(table: &Table) -> Self {
+    /// The index of `table`'s values, built without asking any ceiling, or
+    /// `None` at the first float past 2^53.
+    fn fill(table: &Table) -> Option<Self> {
+        #[cfg(test)]
+        BUILT.with(|count| count.set(count.get().saturating_add(1)));
         let len = table.len();
         let mut index = Self {
             first: HashMap::with_capacity_and_hasher(len, BuildHasherDefault::default()),
@@ -224,10 +331,12 @@ impl ValueIndex {
         };
         let mut from = 0usize;
         while let Some(slot) = table.next_slot(from) {
-            index.enter(table, slot);
+            if !index.enter(table, slot) {
+                return None;
+            }
             from = slot.saturating_add(1);
         }
-        index
+        Some(index)
     }
 
     /// Whether one more entry fits the request's ceiling, counting the growth
@@ -238,19 +347,27 @@ impl ValueIndex {
     }
 
     /// Enters the value at `slot`, unless an earlier slot already holds it or
-    /// it is identical to nothing.
-    fn enter(&mut self, table: &Table, slot: usize) {
+    /// it is identical to nothing. Returns `false`, and enters nothing, for a
+    /// float past 2^53, where identity is not transitive.
+    fn enter(&mut self, table: &Table, slot: usize) -> bool {
         let Some(value) = table.value_at(slot) else {
-            return;
+            return true;
         };
+        if value.tag() == Some(Tag::Float)
+            && value
+                .as_float()
+                .is_some_and(|float| float.abs() > EXACT_FLOATS)
+        {
+            return false;
+        }
         if !crate::value_identical(value, value) {
-            return;
+            return true;
         }
         let hash = hash_of(value);
         let earlier = match self.first.get(&hash) {
             None => {
                 self.first.insert(hash, slot);
-                return;
+                return true;
             }
             Some(&earlier) => earlier,
         };
@@ -259,17 +376,15 @@ impl ValueIndex {
                 .value_at(at)
                 .is_some_and(|held| crate::value_identical(held, value))
         };
-        if same(earlier) {
-            return;
-        }
-        if self
-            .collided
-            .iter()
-            .any(|&(other, at)| other == hash && same(at))
+        if !same(earlier)
+            && !self
+                .collided
+                .iter()
+                .any(|&(other, at)| other == hash && same(at))
         {
-            return;
+            self.collided.push((hash, slot));
         }
-        self.collided.push((hash, slot));
+        true
     }
 
     /// The first slot of `table` holding `needle`. Compares one entry, and
@@ -294,7 +409,7 @@ impl ValueIndex {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMPARED, INDEXED_FROM};
+    use super::{BUILT, COMPARED, INDEXED_FROM};
     use crate::{NvsArray, Value};
 
     /// An array of `0`…`n−1` as `int`s.
@@ -442,6 +557,81 @@ mod tests {
             "a refused index recorded a breach"
         );
         drop(array);
+    }
+
+    /// How many indexes `round` began to fill.
+    fn builds(round: impl FnOnce()) -> usize {
+        BUILT.with(|count| count.set(0));
+        round();
+        BUILT.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn a_write_between_two_searches_stops_building_the_index() {
+        let mut array = ints(100);
+        let built = builds(|| {
+            for round in 0..20_000_i64 {
+                array.set_index(0, Value::int(round));
+                let _ = array.find_value(Value::int(50));
+                let _ = array.find_value(Value::int(99));
+            }
+        });
+        assert!(built <= 7, "20000 rounds built {built} indexes");
+        // A longer run of searches with no write still builds, once.
+        let built = builds(|| {
+            for _ in 0..super::LONGEST_WAIT {
+                assert_eq!(array.find_value(Value::int(99)), Some(99));
+            }
+        });
+        assert_eq!(built, 1);
+        assert!(array.is_indexed());
+        // An array never written is indexed at its second search.
+        let fresh = ints(100);
+        let _ = fresh.find_value(Value::int(1));
+        assert_eq!(
+            builds(|| {
+                let _ = fresh.find_value(Value::int(1));
+            }),
+            1
+        );
+    }
+
+    #[test]
+    fn an_array_with_a_number_past_two_to_the_53_is_scanned() {
+        let big = 1_i64 << 60;
+        #[expect(clippy::cast_precision_loss, reason = "2^60 is a float exactly")]
+        let float = Value::float(big as f64);
+        let decimal = crate::Decimal::new(false, 1_152_921_504_606_847_000, 0).expect("fits");
+        let mut array = ints(7);
+        array.append(Value::int(big));
+        array.append(float);
+        array.append(Value::decimal(decimal));
+        // A scan finds the float first for both, because each is identical
+        // to it. The `int` and the `decimal` are not identical to each other.
+        for needle in [Value::decimal(decimal), Value::int(big)] {
+            let scanned = if needle.tag() == Some(crate::value::Tag::Int) {
+                7
+            } else {
+                8
+            };
+            for _ in 0..3 {
+                assert_eq!(array.find_value(needle), Some(scanned));
+            }
+        }
+        assert!(!array.is_indexed());
+        // An append of such a float drops an index that was built.
+        let mut appended = ints(20);
+        let _ = appended.find_value(Value::int(1));
+        let _ = appended.find_value(Value::int(1));
+        appended.append(float);
+        assert!(!appended.is_indexed());
+        assert_eq!(appended.find_value(float), Some(20));
+        // A whole number past 2^53 with no such float is indexed.
+        let mut wholes = ints(20);
+        wholes.append(Value::int(big));
+        wholes.append(Value::int(big + 1));
+        let _ = wholes.find_value(Value::int(big + 1));
+        assert_eq!(counted(&wholes, Value::int(big + 1)), (1, Some(21)));
     }
 
     #[test]

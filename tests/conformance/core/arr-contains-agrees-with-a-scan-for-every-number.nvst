@@ -1,0 +1,115 @@
+--TEST--
+Core\Arr::contains and ::keyOf give the answer of a scan for a whole number, a float and a decimal on both sides of 2^53, at the first search and at every later one — `rule:types/a-searched-array-keeps-a-value-index`
+--FILE--
+<?nvs
+type Number = int|float|decimal;
+
+final class Prices
+{
+    /// The key, or "none" when nothing is found.
+    public static function key(?string $key): string
+    {
+        if ($key == null) {
+            return "none";
+        }
+        return $key as string;
+    }
+
+    /// The key of the first entry equal to `$needle`, found by a loop.
+    public static function scan(array<Number> $values, Number $needle): string
+    {
+        foreach ($values as string $key => Number $value) {
+            if ($value == $needle) {
+                return self::key($key);
+            }
+        }
+        return "none";
+    }
+
+    /// `keyOf` and `contains` three times each, then the loop's answer.
+    public static function asked(array<Number> $values, Number $needle): string
+    {
+        string $line = "";
+        for (int $round = 0; $round < 3; $round++) {
+            $line .= self::key(Core\Arr::keyOf($values, $needle)) . " ";
+        }
+        for (int $again = 0; $again < 3; $again++) {
+            $line .= (Core\Arr::contains($values, $needle) ? "yes" : "no") . " ";
+        }
+        return $line . "= " . self::scan($values, $needle);
+    }
+
+    /// Ten entries: seven small ones, then the three numbers in the given order.
+    public static function shop(Number $first, Number $second, Number $third): array<Number>
+    {
+        return [1, 2, 3, 4, 5, 6, 7, $first, $second, $third];
+    }
+}
+
+// Each line gives `keyOf` three times, `contains` three times,
+// and then the key that a loop over the array finds.
+// The array has a whole number, the float nearest to it,
+// and that float converted to a decimal.
+array<int> $wholes = [
+    9007199254740991,
+    9007199254740992,
+    9007199254740993,
+    1152921504606846976,
+    9223372036854775807,
+];
+array<float> $floats = [
+    9007199254740991.0,
+    9007199254740992.0,
+    9007199254740993.0,
+    1152921504606846976.0,
+    9223372036854775807.0,
+];
+for (int $at = 0; $at < 5; $at++) {
+    Number $whole = $wholes[$at];
+    Number $float = $floats[$at];
+    Number $decimal = $floats[$at] as decimal;
+    echo $whole, "\n";
+    array<Number> $forward = Prices::shop($whole, $float, $decimal);
+    array<Number> $backward = Prices::shop($decimal, $float, $whole);
+    foreach ([$forward, $backward] as var $values) {
+        echo "  whole   ", Prices::asked($values, $whole), "\n";
+        echo "  float   ", Prices::asked($values, $float), "\n";
+        echo "  decimal ", Prices::asked($values, $decimal), "\n";
+    }
+}
+--EXPECT--
+9007199254740991
+  whole   7 7 7 yes yes yes = 7
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7
+  whole   7 7 7 yes yes yes = 7
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7
+9007199254740992
+  whole   7 7 7 yes yes yes = 7
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7
+  whole   7 7 7 yes yes yes = 7
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7
+9007199254740993
+  whole   7 7 7 yes yes yes = 7
+  float   8 8 8 yes yes yes = 8
+  decimal 8 8 8 yes yes yes = 8
+  whole   9 9 9 yes yes yes = 9
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7
+1152921504606846976
+  whole   7 7 7 yes yes yes = 7
+  float   7 7 7 yes yes yes = 7
+  decimal 8 8 8 yes yes yes = 8
+  whole   8 8 8 yes yes yes = 8
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7
+9223372036854775807
+  whole   7 7 7 yes yes yes = 7
+  float   8 8 8 yes yes yes = 8
+  decimal 8 8 8 yes yes yes = 8
+  whole   9 9 9 yes yes yes = 9
+  float   7 7 7 yes yes yes = 7
+  decimal 7 7 7 yes yes yes = 7

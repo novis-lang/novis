@@ -1803,17 +1803,18 @@ impl ArrayHeader {
         Self {
             refcount: Cell::new(1),
             table: RefCell::new(table),
-            search: Cell::new(value_index::Search::Never),
+            search: Cell::new(value_index::Search::default()),
         }
     }
 
     /// The table, borrowed for writing. This is the one way any writer of
     /// this module reaches it, and it drops the value index, so no write can
-    /// leave an index that names a value the table no longer holds. An append
-    /// keeps the index through [`ArrayHeader::append`]. **What it spends:**
-    /// one swap of the search state per write.
+    /// leave an index that names a value the table no longer holds. A dropped
+    /// index makes the next build wait longer ([`value_index::written`]). An
+    /// append keeps the index through [`ArrayHeader::append`]. **What it
+    /// spends:** one swap of the search state per write.
     fn table_mut(&self) -> std::cell::RefMut<'_, Table> {
-        drop(self.search.take());
+        self.search.set(value_index::written(self.search.take()));
         self.table.borrow_mut()
     }
 
@@ -2127,7 +2128,7 @@ impl NvsArray {
     #[cfg(test)]
     fn is_indexed(&self) -> bool {
         let search = self.header().search.take();
-        let indexed = matches!(search, value_index::Search::Indexed(_));
+        let indexed = matches!(search, value_index::Search::Indexed { .. });
         self.header().search.set(search);
         indexed
     }
