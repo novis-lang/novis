@@ -34,8 +34,9 @@
 //!
 //! **When it is freed.** A set belongs to its program version. The core's
 //! table keeps it while the unit's recipes are alive, and every context armed
-//! with it holds it too. Once the unit is gone, the next load on the core drops
-//! the table's handle, and the last context that ran the version frees it.
+//! with it holds it too. Once the unit is gone, the core's next rest or its
+//! next load drops the table's handle ([`ConstantArrays::free_unheld`]), and
+//! the last context that ran the version frees it.
 //!
 //! **What it spends**, as `rule:programs/memory-priority` requires: per core,
 //! each constant array of the program and its index, for the version's
@@ -83,7 +84,8 @@ impl ConstantArrays {
     /// This core's set for `recipes`, built now where the core has none.
     ///
     /// Building one also drops the core's handle on every set whose unit is
-    /// gone. A context still running that version keeps its own handle.
+    /// gone, as [`ConstantArrays::free_unheld`] does. A context still running
+    /// that version keeps its own handle.
     #[must_use]
     pub fn on_this_core(recipes: &Arc<[FieldDefault]>) -> Rc<Self> {
         let found = CORE.with(|core| {
@@ -96,19 +98,35 @@ impl ConstantArrays {
             return set;
         }
         let set = Rc::new(Self::build(recipes));
+        Self::free_unheld();
+        CORE.with(|core| core.borrow_mut().push(Rc::clone(&set)));
+        set
+    }
+
+    /// Drops this core's handle on every set whose unit is gone, and returns
+    /// how many it dropped. A set that no context holds either is freed now.
+    ///
+    /// A resting core calls it, so an unloaded version's arrays do not wait
+    /// for the next load on the core (`rule:programs/memory-comes-back-to-its-baseline`).
+    /// It costs one pass over the core's sets, and allocates only where a set
+    /// is gone.
+    pub fn free_unheld() -> usize {
         let gone = CORE.with(|core| {
             let mut core = core.borrow_mut();
-            let (gone, kept) = std::mem::take(&mut *core)
+            if !core.iter().any(|held| Arc::strong_count(&held.recipes) == 1) {
+                return Vec::new();
+            }
+            let (gone, kept): (Vec<Rc<Self>>, Vec<Rc<Self>>) = std::mem::take(&mut *core)
                 .into_iter()
                 .partition(|held| Arc::strong_count(&held.recipes) == 1);
             *core = kept;
-            core.push(Rc::clone(&set));
             gone
         });
         // Released after the borrow ends, so a release can never find the
         // table borrowed.
-        drop::<Vec<Rc<Self>>>(gone);
-        set
+        let count = gone.len();
+        drop(gone);
+        count
     }
 
     /// Every array of `recipes`, each with its index.

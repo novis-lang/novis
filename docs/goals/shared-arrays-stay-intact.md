@@ -222,7 +222,7 @@ with the other goals of this review.
 
 ### 3. a resting core frees its constant sets, and the rules and the website say what is true
 
-- [ ] `crates/nvs-host/src/quiet.rs:275` and `crates/nvs-runtime/src/array/constants.rs:85`: the rest
+- [x] `crates/nvs-host/src/quiet.rs:275` and `crates/nvs-runtime/src/array/constants.rs:85`: the rest
   drops the sets of § *A rest frees constant sets*, with `a_rest_frees_the_constant_sets_no_unit_holds`.
   `rule:classes/a-constant-value-is-folded-when-the-program-compiles`,
   `rule:programs/memory-comes-back-to-its-baseline`.

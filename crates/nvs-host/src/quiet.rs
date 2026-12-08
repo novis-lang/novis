@@ -19,6 +19,12 @@
 //! A core rests once and not again until a turn of work: an idle core wakes once for the short
 //! idle, and then waits for its next work with no deadline of its own.
 //!
+//! **A rest frees the constant sets no loaded unit holds.** A core keeps one set of constant
+//! arrays per program version ([`nvs_runtime::ConstantArrays`]). Once a version is unloaded,
+//! its set stayed on each core until that core loaded another version. The rest drops it first,
+//! through [`nvs_runtime::ConstantArrays::free_unheld`], so the blocks it leaves are handed back
+//! in the same rest. A set a loaded unit or a running context still holds stays.
+//!
 //! **A resting core collects again when another thread freed its memory.** Under mimalloc a
 //! block belongs to the heap of the thread that allocated it, and a block another thread frees
 //! goes back to that heap only when its owner collects. A request's core compiles a program
@@ -288,6 +294,8 @@ impl Quiet {
             let left = (since + SHORT_IDLE).saturating_duration_since(now);
             if left.is_zero() {
                 self.collected = COLLECTS.load(Ordering::SeqCst);
+                // First, so the blocks the freed sets leave are handed back below.
+                nvs_runtime::ConstantArrays::free_unheld();
                 nvs_runtime::budget::release_pooled_blocks();
                 self.pool = crate::blocking::collect_idle_threads();
                 self.rested = true;
@@ -349,5 +357,31 @@ mod tests {
             "a turn of work starts the quiet clock again"
         );
         assert!(!quiet.rested);
+    }
+
+    #[test]
+    fn a_rest_frees_the_constant_sets_no_unit_holds() {
+        use std::sync::Arc;
+
+        use nvs_runtime::ConstantArrays;
+        use nvs_runtime::object::FieldDefault;
+
+        let _clock = CLOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let recipe = || FieldDefault::Array(vec![("0".to_owned(), FieldDefault::Int(1))]);
+        let loaded: Arc<[FieldDefault]> = Arc::from(vec![recipe()]);
+        let unloaded: Arc<[FieldDefault]> = Arc::from(vec![recipe()]);
+        let kept = std::rc::Rc::downgrade(&ConstantArrays::on_this_core(&loaded));
+        let freed = std::rc::Rc::downgrade(&ConstantArrays::on_this_core(&unloaded));
+        drop(unloaded);
+        assert!(freed.upgrade().is_some(), "the core's table still holds it");
+        let mut quiet = Quiet::default();
+        let _ = quiet.wait();
+        nvs_runtime::budget::skip_idle_time(SHORT_IDLE);
+        assert_eq!(quiet.wait(), None, "the core rests");
+        assert!(freed.upgrade().is_none(), "no unit holds it, so the rest frees it");
+        assert!(kept.upgrade().is_some(), "a loaded unit holds it, so it stays");
+        drop(loaded);
     }
 }
