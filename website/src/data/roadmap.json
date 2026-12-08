@@ -1,5 +1,21 @@
 {
   "comment": "The public roadmap. `bun nv site --check roadmap` keeps it in step with the goal chain, and `bun nv site --roadmap` copies it into README.md. `internal` lists the goals that are not public work.",
-  "internal": [],
-  "themes": []
+  "internal": [
+    "shared-arrays-stay-intact",
+    "stored-parts-match-callees",
+    "class-values-stay-home",
+    "serve-endpoint-hardening",
+    "mail-queue-hardening",
+    "editor-server-hardening",
+    "review-0-0-7-fixes"
+  ],
+  "themes": [
+    {
+      "title": "Case options on every text search, and retry times for jobs",
+      "text": "Every `Core\\Str` method that searches text takes the options `ignoreCase` and `ignoreCaseByLetter`. A job that fails with a database deadlock waits before it runs again, and `Core\\Http\\Response` returns the wait a `Retry-After` header gives. A job that used all its attempts can be listed and started again.",
+      "goals": [
+        "case-options-and-retry-hints"
+      ]
+    }
+  ]
 }

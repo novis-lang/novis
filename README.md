@@ -128,7 +128,9 @@ This section shows what comes next for Novis. There are no dates. The
 [roadmap page](https://novis-lang.org/in-depth/roadmap/) shows the same.
 
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
-Nothing is planned after the current release yet.
+The work is in the order it is planned. The order can change.
+
+1. **Case options on every text search, and retry times for jobs.** *Working on it now.* Every `Core\Str` method that searches text takes the options `ignoreCase` and `ignoreCaseByLetter`. A job that fails with a database deadlock waits before it runs again, and `Core\Http\Response` returns the wait a `Retry-After` header gives. A job that used all its attempts can be listed and started again.
 <!-- roadmap:end -->
 
 ## Contributing
