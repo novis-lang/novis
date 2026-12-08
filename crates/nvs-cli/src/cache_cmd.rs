@@ -42,11 +42,11 @@ pub(crate) struct Args {
 /// `nvs cache`'s own subcommands.
 #[derive(clap::Subcommand)]
 enum Command {
-    /// Remove the oldest entries if the cache is larger than its size limit.
+    /// Remove the least recently used entries if the cache is larger than its size limit.
     ///
     /// The limit is `opcache.file_cache_max_size`. If the cache is larger, this
-    /// removes the oldest entries until the cache is at 80% of the limit.
-    /// An entry that a run read counts as new for one day.
+    /// removes entries until the cache is at 80% of the limit. It removes the
+    /// least recently used entries first.
     ///
     /// It also removes temporary files that are older than one hour. A compile
     /// that stopped before it finished writing can leave such a file.

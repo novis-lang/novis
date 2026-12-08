@@ -1311,11 +1311,11 @@
   },
   "/reference/cli/nvs-cache/": {
     "feature": "tools:cli/nvs-cache",
-    "hash": "9fba0965051a87d7",
+    "hash": "9315a25abd08a84f",
     "questions": [
       "How do I clear the compile cache?",
-      "Delete the oldest compiled programs when the cache is too big",
-      "How large can the compile cache get before entries are deleted?",
+      "Delete the least recently used compiled programs when the cache is too big",
+      "Remove temporary files that a stopped compile left in the cache folder",
       "Get the result of a cache cleanup as JSON for a cron job",
       "Why does nvs cache count some entries as skipped on Windows?",
       "Delete compiled code that no program uses any more"
@@ -21136,12 +21136,13 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "de8004f9bc90dc5e",
+    "hash": "90310f056760257c",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
       "Rename, move or inline code of my project from the terminal",
       "Where does Novis store compiled code, and how do I clear it?",
+      "Which compiled programs does nvs cache gc delete first?",
       "How do I find out if a new Novis version is released?"
     ]
   },

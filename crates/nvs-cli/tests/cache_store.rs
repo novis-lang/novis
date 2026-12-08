@@ -57,10 +57,7 @@ fn store(name: &str, extra: &str) -> (PathBuf, PathBuf, PathBuf) {
 fn write_config(config: &Path, cache: &Path, extra: &str) {
     std::fs::write(
         config,
-        format!(
-            "[opcache]\nfile_cache_dir = '{}'\n{extra}",
-            cache.display()
-        ),
+        format!("[opcache]\nfile_cache_dir = '{}'\n{extra}", cache.display()),
     )
     .expect("the configuration is written");
 }
@@ -374,9 +371,7 @@ fn one_compile_rolls_for_gc_once() {
     assert!(compiled > 0, "the first run compiles the program");
     assert!(!old.exists(), "the compile rolled, and the walk ran");
     assert!(
-        artifacts(&cache)
-            .iter()
-            .any(|path| &magic(path) == b"NVSE"),
+        artifacts(&cache).iter().any(|path| &magic(path) == b"NVSE"),
         "the walk deleted no entry the compile wrote"
     );
 

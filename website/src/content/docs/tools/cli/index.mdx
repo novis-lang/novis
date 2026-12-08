@@ -155,16 +155,22 @@ The folder and its parent folder must belong to the account that runs `nvs`. No 
 may write to them. If a folder that you set fails this check, `nvs` prints one warning. It then
 compiles the program at every start.
 
-Two commands change how much disk space the cache uses. `nvs cache gc` cleans up the cache. First it
-removes the entries that no compiled program uses. Then it removes the oldest entries when the cache
-is larger than `[opcache] file_cache_max_size`. The default limit is 256 MB. The cache in the example
-above is much smaller than 256 MB, so `gc` removes no old entries there.
+An edit gives a new entry, and the old entry stays in the cache. `nvs cache gc` and `nvs cache
+clear` free the disk space. `nvs cache gc` first removes the entries that no compiled program uses.
+Then it removes more entries when the cache is larger than `[opcache] file_cache_max_size`. It
+removes the least recently used entries first.
+
+The default limit is 256 MB. The cache in the example above is much smaller than
+256 MB, so `gc` removes no old entries there.
 
 `nvs cache clear` removes every entry:
 
 ```sh
 nvs cache clear
 ```
+
+Both commands also remove temporary files that are older than one hour. A compile that stopped
+before it finished writing can leave such a file.
 
 The next run of a removed program compiles it again. [Reference: nvs cache](/reference/cli/nvs-cache/)
 shows the output of both commands, and their `--json` option.

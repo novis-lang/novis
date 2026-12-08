@@ -1836,7 +1836,7 @@
   "docs/examples/package/Novis-Rest-Session/01-save-and-load-a-token.nvs": "9be5c973d3b3d748",
   "docs/examples/package/Novis-Rest-Session/03-current-refreshes-an-expired-token.nvs": "9ee83bd5825a0fd5",
   "docs/examples/tools/agents/nvs-agent-primer/about.md": "a989d54f7b5f00a9",
-  "docs/examples/tools/cli/nvs-cache/about.md": "7856aa989a592a9d",
+  "docs/examples/tools/cli/nvs-cache/about.md": "e37481669c655474",
   "docs/examples/tools/cli/nvs-check/about.md": "ef3c7b777feed61c",
   "docs/examples/tools/cli/nvs-code/01-who-calls-a-method.nvs": "0d24b131e274651f",
   "docs/examples/tools/cli/nvs-code/03-move-a-class-to-another-namespace.nvs": "fa0c319f9ff2052a",
@@ -2541,7 +2541,7 @@
   "help:directive:server.workers": "2ff29f9b96d15ec7",
   "help:tools:agents/a-worked-session": "232cbdb40eae6c71",
   "help:tools:agents/nvs-agent-primer": "0e3c035f3ab1f3c9",
-  "help:tools:cli/nvs-cache": "39edb51dbea347b3",
+  "help:tools:cli/nvs-cache": "54274a97aff19162",
   "help:tools:cli/nvs-check": "02c7b2c5f1e4159e",
   "help:tools:cli/nvs-code": "96fc8347bc71106e",
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": "e3c64e472318acbe",
@@ -3057,10 +3057,10 @@
   "website/src/content/docs/syntax/testing/writing-tests.mdx": "663309b50d56941f",
   "website/src/content/docs/syntax/values/enums.mdx": "0d69a96c0e4a02ce",
   "website/src/content/docs/tools/api-document/index.mdx": "3f87a1064fddeacd",
-  "website/src/content/docs/tools/cli/index.mdx": "bd6d8fd1151060c1",
+  "website/src/content/docs/tools/cli/index.mdx": "b5d7d23f09a04d79",
   "website/src/content/docs/tools/debug-viewer/index.mdx": "a8f61ad4e30b89ef",
   "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "bfc5f67568529b88"
+  "website/src/data/changes.json": "828d0787efcc9fb5"
 }

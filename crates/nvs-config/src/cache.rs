@@ -301,6 +301,10 @@ pub fn build_is_identified() -> bool {
 /// This compiler build, as one digest: the running executable's path, byte length and modification
 /// time.
 ///
+/// It is not a hash of the binary's content, so two local builds of different sources with the same
+/// path, length and modification time share a stamp and a store. Only a contributor who builds
+/// Novis can meet that; a release binary has one stamp per install.
+///
 /// Held for the life of the process, so the `metadata` call happens once however many snapshots are
 /// published. [`None`] when the binary cannot be named or examined — the module header says why
 /// that keys apart from every build that can name itself rather than falling back to the version.

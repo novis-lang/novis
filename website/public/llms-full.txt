@@ -66455,11 +66455,16 @@ permissions that pass.
 
 `nvs cache gc` first deletes the entries that no compiled program uses, such as the code of a file
 before you edited it. Then it checks the size of the compile cache. If the cache is larger than
-`[opcache] file_cache_max_size`, it deletes the oldest entries until the cache is at 80% of that
-size. If the cache is not larger, it deletes nothing. The default size is 256 MB.
+`[opcache] file_cache_max_size`, it deletes entries until the cache is at 80% of that size. It
+deletes the least recently used entries first. If the cache is not larger, it
+deletes nothing. The default size is 256 MB.
 
 `nvs cache clear` deletes every entry in the compile cache. The next run of a deleted program
 compiles it again.
+
+Both commands also delete temporary files that are older than one hour. A compile that stopped
+before it finished writing can leave such a file. A younger temporary file can belong to a compile
+that is still running, so neither command deletes it.
 
 Both commands read the configuration the way `nvs run` does, so they work on the same cache folder.
 They print one line:
@@ -66474,9 +66479,10 @@ removed 3 entries, freed 81920 bytes, skipped 0
 {"schema":1,"removed":3,"freed_bytes":81920,"skipped":0}
 ```
 
+`removed` counts the deleted entries and the deleted temporary files.
+
 `skipped` is the number of entries that could not be deleted. On Windows, this is a file that
-another program has open. The next `nvs cache gc` deletes it. A file that a run is still writing is
-not an entry, so neither command deletes it. If the cache is turned off, both commands print
+another program has open. The next `nvs cache gc` deletes it. If the cache is turned off, both commands print
 `removed 0 entries, freed 0 bytes, skipped 0`. Both commands exit with status `0`. They exit with
 `1` when the configuration has an error, or when the cache folder cannot be read.
 

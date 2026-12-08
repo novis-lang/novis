@@ -4845,7 +4845,7 @@
     "tools:cli/nvs-build-openapi": "aaf30e235ec78607"
   },
   "docs/examples/tools/cli/nvs-cache/about.md": {
-    "tools:cli/nvs-cache": "8c18676a3720e199"
+    "tools:cli/nvs-cache": "4522ca8d11bebccc"
   },
   "docs/examples/tools/cli/nvs-check/about.md": {
     "tools:cli/nvs-check": "88f33f23d7979180"
@@ -4902,7 +4902,7 @@
     "tools:cli/profiling": "4e4b27fea75d04d5"
   },
   "docs/examples/tools/cli/the-compile-cache/about.md": {
-    "tools:cli/the-compile-cache": "8e86acee60df5e70"
+    "tools:cli/the-compile-cache": "620cf694491e19ba"
   },
   "docs/examples/tools/cli/the-debug-viewer/about.md": {
     "tools:cli/the-debug-viewer": "24b92ec40b499c38"
@@ -5049,10 +5049,10 @@
     "tools:server/mounts-which-file-answers-a-request": "f563ded4a2790915"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "4bcffb06d4df9606"
+    "tools:server/nvs-reload": "26658a43cc5eef22"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "63f1729e075cd77a"
+    "tools:server/nvs-serve": "54cb40dd0cf5d08d"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -10229,7 +10229,7 @@
     "tools:cli/nvs-build-openapi": "df118b2be2a03504"
   },
   "help:tools:cli/nvs-cache": {
-    "tools:cli/nvs-cache": "efec4a4299919413"
+    "tools:cli/nvs-cache": "f4a9a6698cc60282"
   },
   "help:tools:cli/nvs-check": {
     "tools:cli/nvs-check": "65789110fcfdc6e1"
@@ -10286,7 +10286,7 @@
     "tools:cli/profiling": "95b11b7ccb69a25f"
   },
   "help:tools:cli/the-compile-cache": {
-    "tools:cli/the-compile-cache": "49ac635800544c75"
+    "tools:cli/the-compile-cache": "675009597714e206"
   },
   "help:tools:cli/the-debug-viewer": {
     "tools:cli/the-debug-viewer": "8f2b6f205ba6770b"
@@ -10433,10 +10433,10 @@
     "tools:server/mounts-which-file-answers-a-request": "473d9396bbcc69cb"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "0999c649d929f5fe"
+    "tools:server/nvs-reload": "c3e4ca12889d7774"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "7964c6ee427388b3"
+    "tools:server/nvs-serve": "341efd07cbb34663"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"
@@ -10843,12 +10843,12 @@
     "tools:cli/nvs-build-openapi": "dbac43af636127ef"
   },
   "tools/cli/index.mdx": {
-    "tools:cli/nvs-cache": "3b2f83921acf2261",
+    "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "a83d9b0453ffde5d",
     "tools:cli/nvs-code": "aa510b64508e3879",
     "tools:cli/nvs-update-check": "413260cb6639a2b6",
     "tools:cli/one-binary": "36c9467ff252fcd9",
-    "tools:cli/the-compile-cache": "4b4eb265daabed4d"
+    "tools:cli/the-compile-cache": "1d5c33fc97012f74"
   },
   "tools/debug-viewer/index.mdx": {
     "tools:cli/nvs-debug": "0b227cc4be35f5cc",
