@@ -1,4 +1,29 @@
 {
-  "entries": [],
+  "entries": [
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "lang:statements/foreach"
+      ],
+      "text": "In 0.0.7, a `while`, `for` or `foreach` loop inside a `foreach (... as inout $v)` loop could change other arrays when it wrote `$v`. A copy of the array or a class constant array could change too. Now the write changes only the array of the `inout` loop."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Arr::contains"
+      ],
+      "text": "`Core\\Arr::contains` returns the same result as a loop over the array for every number. Before, an array with a `float` larger than 2^53 could give a different result from the second search on."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Arr::keyOf"
+      ],
+      "text": "`Core\\Arr::keyOf` returns the key of the first equal entry for every number. Before, an array with a `float` larger than 2^53 could give a later key from the second search on."
+    }
+  ],
   "unseen": {}
 }

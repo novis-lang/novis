@@ -226,10 +226,10 @@ with the other goals of this review.
   drops the sets of § *A rest frees constant sets*, with `a_rest_frees_the_constant_sets_no_unit_holds`.
   `rule:classes/a-constant-value-is-folded-when-the-program-compiles`,
   `rule:programs/memory-comes-back-to-its-baseline`.
-- [ ] `docs/rules/iteration/an-inout-loop-walks-the-array-it-began-with.md:1`: the rule says that a
+- [x] `docs/rules/iteration/an-inout-loop-walks-the-array-it-began-with.md:1`: the rule says that a
   loop inside the `inout` loop carries the subject, and that the runtime stops a write into a shared
   array.
-- [ ] `website/src/data/changes.json:1`: the three `fixed` entries of § *Website*.
+- [x] `website/src/data/changes.json:1`: the three `fixed` entries of § *Website*.
 - [ ] The pages and `about.md` files of `foreach`, `Core\Arr::contains` and `Core\Arr::keyOf` are
   reread and stamped with `bun nv site --stamp`. `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal shared-arrays-stay-intact`, and every proof it names is written.

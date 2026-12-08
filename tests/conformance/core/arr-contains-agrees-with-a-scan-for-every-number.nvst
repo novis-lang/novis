@@ -2,6 +2,7 @@
 Core\Arr::contains and ::keyOf give the answer of a scan for a whole number, a float and a decimal on both sides of 2^53, at the first search and at every later one — `rule:types/a-searched-array-keeps-a-value-index`
 --FILE--
 <?nvs
+// covers: Core\Arr::contains, Core\Arr::keyOf
 type Number = int|float|decimal;
 
 final class Prices
