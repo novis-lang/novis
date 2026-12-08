@@ -9,5 +9,6 @@ is the one you get.
 
 The value is compared exactly, the same way `Core\Arr::contains` compares it. The first search reads
 the entries one by one. From the second search of the same unchanged array, the value is found in
-one step, as with `Core\Arr::contains`. Use `Core\Arr::contains` when you only want to know whether
-the value is there at all.
+one step, as with `Core\Arr::contains`. The page of `Core\Arr::contains` says when an array has no
+index. With or without an index, you get the same key. Use `Core\Arr::contains` when you only want to
+know whether the value is there at all.

@@ -1128,7 +1128,10 @@ const CONTAINS_DOC: MethodDoc = MethodDoc {
             name: "haystack",
             desc: "The array to search. The first search reads the entries one by one. A second \
                    search of the same unchanged array builds an index of its values. Every later \
-                   search finds the value in one step, until the array is changed.",
+                   search finds the value in one step, until the array is changed. Each time a \
+                   change deletes the index, the array needs twice as many searches before it \
+                   gets a new one, at most 64. An array with a `float` larger than 2^53 has no \
+                   index. The result is the same with or without an index.",
             shape: &[],
         },
         ParamDoc {
@@ -1152,7 +1155,8 @@ const KEY_OF_DOC: MethodDoc = MethodDoc {
             name: "haystack",
             desc: "The array to search. The first search reads the entries one by one. A second \
                    search of the same unchanged array builds an index of its values, as \
-                   `contains` does. Every later search finds the value in one step.",
+                   `contains` does. Every later search finds the value in one step. The card of \
+                   `contains` says when an array has no index.",
             shape: &[],
         },
         ParamDoc {

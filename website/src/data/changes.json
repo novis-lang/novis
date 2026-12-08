@@ -6,7 +6,7 @@
       "features": [
         "lang:statements/foreach"
       ],
-      "text": "In 0.0.7, a `while`, `for` or `foreach` loop inside a `foreach (... as inout $v)` loop could change other arrays when it wrote `$v`. A copy of the array or a class constant array could change too. Now the write changes only the array of the `inout` loop."
+      "text": "In 0.0.7, a `while`, `for` or `foreach` loop inside `foreach ($a as inout var $v)` could write `$v` into the wrong array. A copy of `$a` or a class constant could change. Now the write changes only `$a`."
     },
     {
       "kind": "fixed",

@@ -8,8 +8,9 @@ variable without `var` and without a type does not compile.
 
 The value variable is a copy. With `inout`, as in `foreach ($rows as inout var $row)`, each write to
 the variable goes back into the array. The syntax `&$value` does not compile. A loop visits the
-elements the array had when it began, so adding or removing elements does not change what it visits.
-If the body removes an element and then writes its `inout` variable, the write throws a `LogicError`.
+elements the array had when it began. Adding or removing elements does not change which elements it
+visits. If the body removes an element and then writes its `inout` variable, the write throws a
+`LogicError`. A write to `$row` changes only `$rows`. Another variable with a copy of `$rows`
+does not change.
 
-**The examples below** show values, keys with values and `inout`. Then come a loop over what a
-function returns, a generator, a wider type, and two loops that do not compile.
+**The examples below** show each of these, and two loops that do not compile.

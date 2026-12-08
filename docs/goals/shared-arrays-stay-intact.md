@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-runtime/src/identity.rs]
   - id: 3
     title: "a resting core frees its constant sets, and the rules and the website say what is true"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/array/constants.rs, crates/nvs-host/src/quiet.rs, crates/nvs-codegen/src/lib.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -230,9 +230,9 @@ with the other goals of this review.
   loop inside the `inout` loop carries the subject, and that the runtime stops a write into a shared
   array.
 - [x] `website/src/data/changes.json:1`: the three `fixed` entries of § *Website*.
-- [ ] The pages and `about.md` files of `foreach`, `Core\Arr::contains` and `Core\Arr::keyOf` are
+- [x] The pages and `about.md` files of `foreach`, `Core\Arr::contains` and `Core\Arr::keyOf` are
   reread and stamped with `bun nv site --stamp`. `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal shared-arrays-stay-intact`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal shared-arrays-stay-intact`, and every proof it names is written.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -243,27 +243,32 @@ with the other goals of this review.
 
 ### State
 
-Stages 1 and 2 are built and committed. Stage 2: `Search` in
-`crates/nvs-runtime/src/array/value_index.rs` is `Counting { seen, wait }`, `Indexed { index, wait }`
-or `Scanned { wait }`, still two words (a const assert holds it). `table_mut` calls
-`value_index::written`, which doubles the wait after a built index is dropped. `enter` returns
-`false` for a float past 2^53, and `fill` gives `None`. `BUILT` counts builds under test. The rule
-`docs/rules/types/a-searched-array-keeps-a-value-index.md` states both decisions, and its Declined
-list names the in-place update.
+Stages 1, 2 and 3 are built and committed. Stage 3:
+`ConstantArrays::free_unheld` (`crates/nvs-runtime/src/array/constants.rs`) drops the core's handle on
+every set whose recipes only the set holds. `on_this_core` calls it before it pushes a new set, and
+`Quiet::wait` (`crates/nvs-host/src/quiet.rs`) calls it first in a rest, before
+`release_pooled_blocks`. Both rules it touches say so. The inout rule states the carried subject and
+the runtime's guard, and declines the header flag. `changes.json` has the three `fixed` entries. The
+scan case now has `// covers: Core\Arr::contains, Core\Arr::keyOf`, which moved their hashes. The
+`contains` and `keyOf` cards and `about.md` files state the doubling wait and the float past 2^53.
+`foreach`'s `about.md` says a write changes only the loop's array. Two newcomer reviews were done and
+their findings on the new text fixed. Older sentences the reader flagged were left as they were.
 
-Checked: `scan-agrees` green on the debug binary and red before the fix (2^60: `keyOf` gave 9 where a
-scan gives 8); every test of `array::value_index::tests` green, the two new ones among them; build
-and clippy green; `nv rules --check` green. Not run: the rest of the runtime's tests.
-`a_constant_of_eight_entries_is_indexed_when_built` (`array/constants.rs:279`) reads `is_indexed`,
-which now matches `Indexed { .. }`; it should stay green.
+Checked: build and clippy green; `a_rest_frees_the_constant_sets_no_unit_holds` green; `scan-agrees`
+green after the `covers:` line; `nv rules --check`, `site --check stale changes review` and
+`proofs --gate --goal shared-arrays-stay-intact` green. Not run: any other test. `arr.rs`' card edit
+is text alone.
 
 ### Next
 
-Stage 3 from its first item: the rest in `crates/nvs-host/src/quiet.rs:275` drops every constant set
-only the core's table holds, through `ConstantArrays`' `Drop`, which removes the bias before the
-handles go (`crates/nvs-runtime/src/array/constants.rs:85`). Then the inout rule, the three
-`changes.json` entries, the pages and cards of `foreach`, `contains` and `keyOf` (the cards may
-need the wait and the float-past-2^53 scan), and the owed proofs.
+Stage 4: the close. This goal is not the full gate, so it runs a build, clippy, this goal's own tests
+by name (`a_rest_frees_the_constant_sets_no_unit_holds`,
+`a_write_through_an_element_of_a_shared_array_stops_the_program`,
+`a_write_between_two_searches_stops_building_the_index`,
+`an_array_with_a_number_past_two_to_the_53_is_scanned`, and the cases of `inner-loops` and
+`scan-agrees`), then `bun nv close --goal shared-arrays-stay-intact`. Before the goal file is
+deleted, move § *Standing decisions*' prose that no rule or module doc holds yet. The rules hold all
+of it but the tests list and the website list, which need no home.
 
 ### Backlog
 

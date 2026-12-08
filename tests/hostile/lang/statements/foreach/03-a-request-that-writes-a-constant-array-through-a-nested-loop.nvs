@@ -1,7 +1,7 @@
 <?nvs
-// Attack: a request changes an array it got from a constant, inside a loop in an
-// `inout` loop. The next request reads the same constant, and it should still
-// have its first values.
+// Attack: a request copies a constant array and changes the copy with an `inout` loop.
+// The write happens in a second loop inside the `inout` loop. The next request reads
+// the same constant, and it should still have its first values.
 // covers: lang:statements/foreach
 
 class Shop {
@@ -19,7 +19,7 @@ class Shop {
         return Core\Json::encode($prices);
     }
 
-    // One request: a second variable has the array, and a `for` loop writes it.
+    // One request: `$kept` is a copy of the array, and a `for` loop writes `$prices`.
     public static function doubleShared(): string {
         array<int> $prices = Shop::prices();
         array<int> $kept = $prices;
