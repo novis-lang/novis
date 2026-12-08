@@ -62,9 +62,9 @@ const SETUP: &[&str] = &["PRAGMA synchronous = NORMAL"];
 ///
 /// The two `DROP`s remove the tables earlier builds kept a session in whole, `nvs_session` keyed
 /// by the identifier alone and `nvs_sessions` with one record per session. Their sessions are not
-/// converted, so every user of an earlier build is signed out once. Each `DROP` runs once per
-/// connection, and finds nothing after the first. [`opened`] drops the two tables below too where
-/// they lack a lifetime's columns, for the same reason.
+/// converted, so every user of an earlier build is signed out once. The list runs only in the
+/// transaction that lays a file out, so once per file. [`opened`] drops the two tables below too
+/// where they lack a lifetime's columns, for the same reason.
 const SCHEMA: &[&str] = &[
     "DROP TABLE IF EXISTS nvs_session",
     "DROP TABLE IF EXISTS nvs_sessions",
@@ -146,7 +146,17 @@ fn with<T>(path: &Path, operation: impl FnOnce(&mut Held) -> io::Result<T>) -> i
     answer
 }
 
-/// A new connection to `path` in WAL mode, with [`SCHEMA`] applied.
+/// A new connection to `path` in WAL mode, on a file laid out as [`SCHEMA`] says.
+///
+/// **A file is laid out once, under the write lock.** Where [`PROBES`] pass, the file already has
+/// this build's tables, and the open writes nothing. Otherwise one `BEGIN IMMEDIATE` transaction
+/// runs the probes again, drops a table of an earlier layout, and runs [`SCHEMA`]. The first
+/// requests of a new server open several connections to a new file at once. The second of them
+/// waits for the first one's layout, finds it, and drops nothing. A probe read before another
+/// connection created the tables never drops them, or the sessions written into them since.
+///
+/// Cost: [`PROBES`]' two reads per open, and one short write transaction where the file is not
+/// laid out yet.
 ///
 /// # Errors
 ///
@@ -162,29 +172,54 @@ fn opened(path: &Path) -> io::Result<Held> {
         setup: SETUP,
     })?;
     drop(conn.query("PRAGMA busy_timeout = 5000", Vec::new())?);
-    // A table of an earlier layout is dropped, and its sessions with it. A missing table fails the
-    // same way, and dropping it does nothing. Any other failure is the open's.
-    for probe in PROBES {
-        if let Err(why) = conn.query(probe, Vec::new()) {
-            // The error's `Display` leaves out SQLite's own sentence, so it is read off the error.
-            let missing = nvs_db::conn::ServerError::of(&why)
-                .is_some_and(|refused| refused.message.starts_with("no such"));
-            if !missing {
-                return Err(why);
-            }
-            drop(conn.query("DROP TABLE IF EXISTS nvs_session_heads", Vec::new())?);
-            drop(conn.query("DROP TABLE IF EXISTS nvs_session_entries", Vec::new())?);
-            break;
+    if !laid_out(&conn)? {
+        #[cfg(test)]
+        if let Some(step) = BEFORE_LAYOUT.with_borrow_mut(Option::take) {
+            step();
         }
-    }
-    for statement in SCHEMA {
-        drop(conn.query(statement, Vec::new())?);
+        atomically(&conn, |conn| {
+            // A table of an earlier layout is dropped, and its sessions with it. A missing table
+            // fails the probe the same way, and dropping it does nothing.
+            if !laid_out(conn)? {
+                drop(conn.query("DROP TABLE IF EXISTS nvs_session_heads", Vec::new())?);
+                drop(conn.query("DROP TABLE IF EXISTS nvs_session_entries", Vec::new())?);
+            }
+            for statement in SCHEMA {
+                drop(conn.query(statement, Vec::new())?);
+            }
+            Ok((true, ()))
+        })?;
     }
     Ok(Held {
         path: path.to_path_buf(),
         conn,
         swept: None,
     })
+}
+
+/// Whether `conn`'s file has both tables with every column this build writes: every one of
+/// [`PROBES`] runs.
+///
+/// # Errors
+///
+/// A probe's failure other than SQLite's "no such" error, which is the open's.
+fn laid_out(conn: &SqliteConn) -> io::Result<bool> {
+    for probe in PROBES {
+        if let Err(why) = conn.query(probe, Vec::new()) {
+            // The error's `Display` leaves out SQLite's own sentence, so it is read off the error.
+            let missing = nvs_db::conn::ServerError::of(&why)
+                .is_some_and(|refused| refused.message.starts_with("no such"));
+            return if missing { Ok(false) } else { Err(why) };
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What a case runs on this thread between [`opened`]'s first look at a file that is not laid
+    /// out and the transaction that lays it out.
+    static BEFORE_LAYOUT: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
 }
 
 /// `load`: every key of the session under `id` with its lifetime, the short token and both clocks,
@@ -670,7 +705,7 @@ mod tests {
     use std::time::Duration;
 
     use super::super::{Clocks, Entries, LongKeys, Whole};
-    use super::{Changes, closed, issue, load, rows, save, sweep, with};
+    use super::{BEFORE_LAYOUT, Changes, closed, issue, load, rows, save, sweep, with};
 
     /// No long-lived key.
     static SHORT_ONLY: LongKeys = LongKeys::new();
@@ -816,6 +851,48 @@ mod tests {
             thread::spawn(move || keys_under(&path, ID))
         };
         assert_eq!(read.join().expect("the second process"), Some(written));
+    }
+
+    /// `rule:http-server/no-session-block-means-the-data-folder-store`: a connection that found a
+    /// new file empty lays it out under the write lock, so it keeps the tables another connection
+    /// created in the meantime, and the session written into them.
+    ///
+    /// This thread opens the file first and finds no table. Before it lays the file out, a second
+    /// thread opens its own connection, lays the file out and issues a session. That is the first
+    /// requests of a new server, each core with its own connection.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_layout_another_connection_made_meanwhile_keeps_its_session() {
+        const FIRST: &str = "Kz1QvR3sYbNqLwXe2PmA5t";
+        const SECOND: &str = "YbNqLwXe2PmA5tKz1QvR3s";
+        let (_dir, path) = store("session-layout-race");
+        let first = entries(&[(b"user", b"17")]);
+        let second = entries(&[(b"user", b"23")]);
+        {
+            let (path, first) = (path.clone(), first.clone());
+            BEFORE_LAYOUT.with_borrow_mut(|step| {
+                *step = Some(Box::new(move || {
+                    thread::spawn(move || {
+                        assert!(issued(&path, FIRST, &first, Duration::from_secs(60)));
+                        closed();
+                    })
+                    .join()
+                    .expect("the other core lays the file out and issues its session");
+                }));
+            });
+        }
+        assert!(issued(&path, SECOND, &second, Duration::from_secs(60)));
+        assert!(
+            BEFORE_LAYOUT.with_borrow(Option::is_none),
+            "the open found the file empty"
+        );
+        assert_eq!(
+            keys_under(&path, FIRST),
+            Some(first),
+            "the other core's session"
+        );
+        assert_eq!(keys_under(&path, SECOND), Some(second));
+        closed();
     }
 
     /// `rule:http-server/session-expiry-belongs-to-the-store`: an expired row is absent at once,

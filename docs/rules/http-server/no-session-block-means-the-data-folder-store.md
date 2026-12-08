@@ -25,8 +25,14 @@ two mounts that should share a login share one block. The configuration generati
 so a reload signs nobody out. A deployment with no `[[app]]` block is one application with an empty
 path (`rule:concurrency/the-memory-tier-is-one-store-per-process`). Two programs that share one data
 folder and write no `[[app]]` block still share sessions, so each needs a block of its own or a
-`--data` folder of its own. A connection drops the earlier `nvs_session` table when it opens: its
-rows name no application, and no Novis release wrote them.
+`--data` folder of its own. The connection that lays the file out drops the earlier `nvs_session`
+table: its rows name no application, and no Novis release wrote them.
+
+**A file is laid out once, under the write lock.** A connection that finds this build's tables
+writes nothing when it opens. One that does not checks again inside one `BEGIN IMMEDIATE`
+transaction, and drops and creates the tables in it. The first requests of a new server open
+several connections at once, and a check made before another connection created the tables would
+otherwise drop them, and the sessions written into them since.
 
 - **Memory:** one SQLite connection and its statement cache per core, O(cores), and nothing per
   session served. The rows are on disk, O(live sessions), because expired rows are swept
