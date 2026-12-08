@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-config/src/cache.rs, crates/nvs-cli/src/in_place.rs]
   - id: 2
     title: "the store deletes its old temporary files, keeps what is read, and reads no file past its cap"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/cache_cmd.rs, docs/rules/packaging.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -165,15 +165,15 @@ never side by side.
 
 ### 2. the store deletes its old temporary files, keeps what is read, and reads no file past its cap
 
-- [ ] `crates/nvs-cli/tests/cache_store.rs:1`: the four tests of the check `store-hygiene`, on a store
+- [x] `crates/nvs-cli/tests/cache_store.rs:1`: the four tests of the check `store-hygiene`, on a store
   in a temporary folder. They set file times with the standard library and wait on nothing.
-- [ ] `crates/nvs-cli/src/cache.rs:872` and `:955`: `gc` and `clear` delete the old temporary files.
+- [x] `crates/nvs-cli/src/cache.rs:872` and `:955`: `gc` and `clear` delete the old temporary files.
   `rule:packaging/nvs-cache-gc-and-clear-are-the-deterministic-escape`.
-- [ ] `crates/nvs-cli/src/cache.rs:710`: `load` reads the size first and moves an old modification
+- [x] `crates/nvs-cli/src/cache.rs:710`: `load` reads the size first and moves an old modification
   time forward, as § *Store hygiene* says.
-- [ ] `crates/nvs-cli/src/cache.rs:761`: one roll per compile. The caller that ends a compile's writes
+- [x] `crates/nvs-cli/src/cache.rs:761`: one roll per compile. The caller that ends a compile's writes
   rolls, and `store` no longer does. The hint's own roll (`per_file.rs:184`) is folded into it.
-- [ ] `docs/rules/packaging.md:480`: the gc rule names the temporary files, the one-day move and the
+- [x] `docs/rules/packaging.md:480`: the gc rule names the temporary files, the one-day move and the
   one roll. `website/src/data/changes.json:1`: the entry of § *Website*, if it is owed.
 
 ### 3. the goal is verified once, and every failure is fixed
@@ -185,37 +185,30 @@ never side by side.
 
 ### State
 
-Stage 1 is done. Every item's test was run once by name, and the check `stale-parts`' tests, the
-six new ones with them, are green.
+Stages 1 and 2 are done. The checks `stale-parts` and `store-hygiene` are green, each test run once
+by name, and clippy is clean.
 
-- `a_restart_after_a_callee_edit_runs_what_a_full_compile_gives` was red before the replace: three
-  `NVSR` files held other bytes than a fresh compile's. `Records::write` (`record.rs`) replaces
-  every record it writes, lowered parts, the program part and check records alike.
-- `reuse.rs` keeps one `assumed` digest per part (`PART_FORMAT` 2), and `Reusable::parts_agree`
-  checks it on a start only.
-- `nvs_config::cache::set_lowering` folds the two lowering switches into `env_hash`.
-- The oracle has six more tests, `the_oracle_holds_after_*` (`incremental_reload.rs`, after
-  `a_restart_after_a_callee_edit_runs_what_a_full_compile_gives`), on the helper
-  `equals_a_fresh_compile_after`: reload, restart, and a fresh compile, compared by entry and by
-  record bytes. Four of them (enum case, constant, parent, attribute) were red on the restart
-  compare: a check record kept an old read under a key that did not move. The fix is § *A check
-  record is replaced too*: the `nvs_lsp::Store` write of `Cache` replaces too, and the trait's doc
-  says so (`crates/nvs-lsp/src/records.rs:52`).
-- A `fixed` entry for `tools:server/nvs-serve` is in `changes.json`; it already covers this.
-
-A finding: a start whose unit list is in the store takes the warm hit (`per_file::warm_list`) and
-writes no file part. The stale parts stay until the next reload lowers again. Correct, and not
-worth more work.
+- `cache.rs`: `gc` and `clear` delete each `.tmp-` file older than `TEMP_LIVES_FOR` (one hour)
+  and count it in `removed`. `load` reads the size first: over `max_size` is a miss, no read, no
+  delete. A verified entry older than `READ_KEEPS_FOR` (one day) gets now (`fn keep`).
+- `store` and `Pending::write` no longer roll. `Cache::roll` (was `maybe_gc`) runs once, after a
+  compile's last write: `unit_for_counted`, `store_after_swap` (`script.rs`), `Modules::put`.
+- `one_compile_rolls_for_gc_once` cannot count rolls through the binary. It proves the compile
+  rolled (an old `.tmp-` file goes) after the list (every entry is reused next run).
+- `changes.json`: `fixed` for `tools:cli/nvs-cache`, `changed` for `tools:cli/the-compile-cache`,
+  `fixed` for `tools:server/nvs-serve` (stage 1); `tools:server/nvs-reload` recorded `unseen`.
+- A start whose unit list is in the store takes the warm hit and writes no file part, so stale
+  parts stay until the next reload lowers again. Correct, and not worth more work.
 
 ### Next
 
-Stage 2, `cache.rs`' hygiene, in item order: the four tests in a new
-`crates/nvs-cli/tests/cache_store.rs` on a store in a temporary folder; `gc` (`cache.rs`, `fn gc`)
-and `Cache::clear` delete `.tmp-` files older than one hour; `Cache::load` reads the size first and
-moves a modification time older than a day to now; `maybe_gc` rolls once per compile, from the
-caller that ends a compile's writes (`Records::write` and `per_file.rs`' `Pending`), and the
-hint's roll folds into it; then `docs/rules/packaging.md`'s gc rule. Grep for the `fn` names, the
-line numbers in § *Store hygiene* have moved. No existing test is expected to go red.
+Stage 3, the close: `cargo build`, `cargo clippy --all-targets -- -D warnings`, the two checks'
+tests by name (`cargo test --test incremental_reload`, `cargo test --test cache_store`), then
+`bun nv close --goal stored-parts-match-callees` and every red it names. Expect its `goal proofs`
+and `site --check stale` to want `tools:cli/nvs-cache` and `tools:cli/the-compile-cache` reread and
+stamped: the help text of `nvs cache gc` and `clear` changed (`cache_cmd.rs`, `enum Command`). No
+existing test is expected to go red; the unit test `eviction_is_piggybacked_and_off_the_request_path`
+now calls `roll` after its store and is green.
 
 ### Backlog
 
