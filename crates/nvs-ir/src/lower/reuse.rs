@@ -34,6 +34,14 @@
 //! file by its index in a list the caller gives (`crate::stored`). A part that does not encode is
 //! not written, and that file is lowered in the next process.
 //!
+//! **A start checks what each stored part assumed.** A file's key does not cover the summaries
+//! of the functions it calls, so a store can hold a part lowered against a callee's old summary
+//! beside the callee's new part. Each part's record carries one digest of what its functions
+//! assumed: the summary of each callee and the IR digest of each function a form read. A start
+//! computes that digest again from the parts it loaded, and a part whose digest differs lowers
+//! the whole program, as a failed reuse does. A reload skips the check, because its parts are
+//! one link's. **Cost:** 32 bytes per part on disk, and one pass over the stubs on a start.
+//!
 //! A stub keeps its code only where the code generator has its record. A new process reads the
 //! records the last compile stored beside its code. Where a record is missing, the emit needs
 //! the stub's instructions, the compile gives an error, and the caller lowers the whole program.
@@ -84,6 +92,91 @@ pub struct Reusable {
     files: FxHashMap<[u8; 32], FilePart>,
     /// The lent bodies' stubs with their callees, or `None` when one has no record.
     lent: Option<(Vec<Function>, Vec<String>)>,
+    /// What each file's functions assumed of the functions they reach when they were lowered
+    /// ([`assumed`]), by the file's key.
+    assumed: FxHashMap<[u8; 32], [u8; 32]>,
+    /// Whether this was read from a store, whose parts a start checks against each other.
+    stored: bool,
+}
+
+/// Each stub's effect summary and IR digest, by its function's name.
+type Known<'a> = FxHashMap<&'a str, (&'a Summary, [u8; 32])>;
+
+/// The summary and the IR digest of each of `stubs`. A later stub of one name replaces an
+/// earlier one.
+fn known<'a>(stubs: impl IntoIterator<Item = &'a Function>) -> Known<'a> {
+    stubs
+        .into_iter()
+        .filter_map(|f| {
+            let stub = f.stub.as_ref()?;
+            Some((f.name.as_str(), (&stub.linked.summary, stub.ir)))
+        })
+        .collect()
+}
+
+/// The digest of what `part`'s functions assumed of the functions they reach: the summary of
+/// each callee and the IR digest of each function a form read, by name, as `known` gives them.
+/// A name `known` lacks is hashed as missing.
+fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
+    let mut callees = std::collections::BTreeSet::new();
+    let mut read = std::collections::BTreeSet::new();
+    for stub in part
+        .methods
+        .iter()
+        .chain(&part.script)
+        .filter_map(|f| f.stub.as_ref())
+    {
+        callees.extend(stub.effects.callees.iter().map(String::as_str));
+        read.extend(stub.linked.form_reads.iter().map(String::as_str));
+    }
+    let mut hasher = blake3::Hasher::new();
+    let name = |hasher: &mut blake3::Hasher, text: &str| {
+        hasher.update(&text.len().to_le_bytes());
+        hasher.update(text.as_bytes());
+    };
+    for callee in callees {
+        name(&mut hasher, callee);
+        match known.get(callee) {
+            Some((summary, _)) => {
+                hasher.update(&[1]);
+                touches(&mut hasher, &summary.reads);
+                touches(&mut hasher, &summary.writes);
+            }
+            None => {
+                hasher.update(&[0]);
+            }
+        }
+    }
+    hasher.update(&[2]);
+    for body in read {
+        name(&mut hasher, body);
+        match known.get(body) {
+            Some((_, ir)) => hasher.update(&[1]).update(ir),
+            None => hasher.update(&[0]),
+        };
+    }
+    *hasher.finalize().as_bytes()
+}
+
+/// Feeds `touches` to `hasher`, with its slots in sorted order.
+fn touches(hasher: &mut blake3::Hasher, touches: &crate::effects::Touches) {
+    match touches {
+        crate::effects::Touches::Anything => {
+            hasher.update(&[0]);
+        }
+        crate::effects::Touches::Slots(slots) => {
+            let mut sorted: Vec<_> = slots.iter().collect();
+            sorted.sort();
+            hasher.update(&[1]).update(&sorted.len().to_le_bytes());
+            for (is_static, class, field) in sorted {
+                hasher.update(&[u8::from(*is_static)]);
+                for text in [class, field] {
+                    hasher.update(&text.len().to_le_bytes());
+                    hasher.update(text.as_bytes());
+                }
+            }
+        }
+    }
 }
 
 /// What [`link`] takes from a [`Reusable`].
@@ -143,16 +236,29 @@ impl Program {
         }
         let lent = stubs(&(self.shape.lent_from..self.functions.len()))
             .map(|bodies| (bodies, self.shape.lent_callees.clone()));
+        let known = known(
+            files
+                .values()
+                .flat_map(|part: &FilePart| part.methods.iter().chain(&part.script))
+                .chain(lent.iter().flat_map(|(bodies, _)| bodies)),
+        );
+        let assumed = files
+            .iter()
+            .map(|(key, part)| (*key, assumed(part, &known)))
+            .collect();
         Reusable {
             order: keys.to_vec(),
             files,
             lent,
+            assumed,
+            stored: false,
         }
     }
 }
 
-/// The version of a lowered part's format. It moves with every change to a type a stub holds.
-const PART_FORMAT: u32 = 1;
+/// The version of a lowered part's format. It moves with every change to a type a stub holds,
+/// and with every change to what a part's record holds beside its stubs.
+const PART_FORMAT: u32 = 2;
 
 codec_struct!(FilePart {
     methods,
@@ -163,14 +269,17 @@ codec_struct!(FilePart {
 
 impl Reusable {
     /// The record of the part this keeps under `key`, with each span's file named by its
-    /// index in `files`. `None` where this keeps no part under `key`, or the part does not
-    /// encode (`crate::stored`).
+    /// index in `files`, and what the part's functions assumed of the functions they reach.
+    /// `None` where this keeps no part under `key`, or the part does not encode
+    /// (`crate::stored`).
     #[must_use]
     pub fn encode_file(&self, key: &[u8; 32], files: &[SourceId]) -> Option<Vec<u8>> {
         let part = self.files.get(key)?;
+        let assumed = self.assumed.get(key)?;
         nvs_types::record::encode_with(&TypeInterner::default(), files, |w| {
             PART_FORMAT.put(w);
             part.put(w);
+            assumed.put(w);
         })
     }
 
@@ -201,6 +310,8 @@ impl Reusable {
                 order,
                 files: FxHashMap::default(),
                 lent: Some((lent, callees)),
+                assumed: FxHashMap::default(),
+                stored: true,
             })
         })
     }
@@ -212,9 +323,36 @@ impl Reusable {
         let part =
             nvs_types::record::decode_with(bytes, &mut TypeInterner::default(), files, |r| {
                 (u32::take(r)? == PART_FORMAT).then_some(())?;
-                FilePart::take(r)
+                Some((FilePart::take(r)?, <[u8; 32]>::take(r)?))
             });
-        part.map(|part| self.files.insert(key, part)).is_some()
+        let Some((part, assumed)) = part else {
+            return false;
+        };
+        self.files.insert(key, part);
+        self.assumed.insert(key, assumed);
+        true
+    }
+
+    /// Whether each part under `keys` assumed what the parts read with it say of the functions it
+    /// reaches. The functions are those of the files lowered now, as the program's part names
+    /// them, and of every part under `keys`. A part lowered against another summary of a callee,
+    /// or another body a form read, fails: a store can hold such a part beside the parts of a
+    /// later lowering, where a compile stopped between its writes or a replace failed.
+    ///
+    /// **Cost:** one pass over the stubs, and one digest per part. Made on a start alone, never
+    /// on a reload, whose parts are one link's.
+    fn parts_agree(&self, keys: &[[u8; 32]], new: &FxHashSet<&[u8; 32]>) -> bool {
+        let before = self.order.iter().filter(|key| !new.contains(key));
+        let known = known(
+            before
+                .chain(keys)
+                .filter_map(|key| self.files.get(key))
+                .flat_map(|part| part.methods.iter().chain(&part.script))
+                .chain(self.lent.iter().flat_map(|(bodies, _)| bodies)),
+        );
+        keys.iter()
+            .filter_map(|key| Some((key, self.files.get(key)?)))
+            .all(|(key, part)| self.assumed.get(key) == Some(&assumed(part, &known)))
     }
 
     /// Each file's key, in the order of the program this was taken from. A caller that reads
@@ -251,6 +389,9 @@ impl Reusable {
         let kept_order = self.order.iter().filter(|key| new.contains(key));
         let old: FxHashSet<&[u8; 32]> = self.order.iter().collect();
         if !kept_order.eq(keys.iter().filter(|key| old.contains(key))) {
+            return None;
+        }
+        if self.stored && !self.parts_agree(keys, &new) {
             return None;
         }
         // A file lowered now, as the last link had it.

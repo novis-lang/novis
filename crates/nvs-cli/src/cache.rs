@@ -801,16 +801,17 @@ impl Cache {
         }
     }
 
-    /// The one write that replaces a file: a program's hint ([`per_file`]), whose key names the
-    /// program and not its content. It is the same temp file and the same rename, onto a path
-    /// that may exist. A reader sees the old hint or the new one whole, and either is only a
-    /// suggestion of which pieces to reuse.
+    /// The write that replaces a file whose key does not name all of its content: a program's
+    /// hint ([`per_file`]), and a lowered part ([`record`]), whose key covers the file and not
+    /// the callees it was lowered against. It is the same temp file and the same rename, onto a
+    /// path that may exist. A reader sees the old file or the new one whole. A hint is only a
+    /// suggestion of which pieces to reuse, and a start checks what each part assumed.
     ///
     /// # Errors
     ///
     /// The [`io::Error`] of the shard, the temp file or the rename. Windows refuses a rename onto
-    /// a file another process has open, and the hint then stays the old one.
-    fn replace(&self, key: Digest, payload: &[u8]) -> io::Result<()> {
+    /// a file another process has open, and the file then stays the old one.
+    pub(crate) fn replace(&self, key: Digest, payload: &[u8]) -> io::Result<()> {
         let published = self.path(key);
         let shard = published
             .parent()
@@ -1196,10 +1197,12 @@ pub(crate) fn unit_for_kept(
     // build's tests, so a hit would run the other build's code and a write would hand this build's
     // code to every later run (`nvs_codegen::compile_checked_types`). A program lowered under the
     // debug switch is the same case: the key does not cover the switch either
-    // (`rule:testing/a-debugged-program-is-compiled-with-a-debug-switch`), and so is one lowered
-    // with in-place changes switched off (`nvs_ir::lower::without_in_place`), or with the cheaper
-    // forms switched off (`nvs_ir::lower::without_cheaper_forms`), or as a mutation run's schema
-    // (`nvs_ir::lower::lower_schema`). A host [`HOST_PUBLISHES`] says no for has no loader.
+    // (`rule:testing/a-debugged-program-is-compiled-with-a-debug-switch`), and so is a mutation
+    // run's schema (`nvs_ir::lower::lower_schema`). A program lowered with in-place changes or
+    // the cheaper forms switched off (`nvs_ir::lower::without_in_place`,
+    // `nvs_ir::lower::without_cheaper_forms`) is under another environment, which the process's
+    // switches join (`nvs_config::cache::set_lowering`), and it is still kept out, because
+    // only the differential checks run it. A host [`HOST_PUBLISHES`] says no for has no loader.
     // Kept code is subject to the same filter: it was built under the key, which covers none of
     // these switches.
     let pieces = HOST_PUBLISHES

@@ -15,7 +15,9 @@
 //! lowering, on whichever thread compiles. The IR's own switches,
 //! `nvs_ir::lower::without_in_place` and `without_cheaper_forms`, are scoped to
 //! a thread and a call, so a test that lowers both ways in one process needs
-//! no global state.
+//! no global state. [`set`] also hands both switches to
+//! `nvs_config::cache::set_lowering`, so the environment digest covers them
+//! and a run with a switch shares no stored file with a run without it.
 //!
 //! A `.nvst` case runs its program in an `nvs` process of its own, so
 //! `nvs test` hands each switch on as [`VARIABLE`] and [`FORMS_VARIABLE`], as
@@ -56,6 +58,7 @@ pub(crate) fn set(switch: Switch) {
     OFF.store(off, Ordering::Relaxed);
     let forms_off = switch.no_cheaper_forms || std::env::var_os(FORMS_VARIABLE).is_some();
     FORMS_OFF.store(forms_off, Ordering::Relaxed);
+    nvs_config::cache::set_lowering(off, forms_off);
 }
 
 /// Whether this process lowers with in-place changes switched off.

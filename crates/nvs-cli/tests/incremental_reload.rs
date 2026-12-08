@@ -43,7 +43,7 @@ struct Served {
     child: Child,
     dir: PathBuf,
     addr: String,
-    data: nvs_repo::Scratch,
+    data: Arc<nvs_repo::Scratch>,
     stderr: Arc<Mutex<String>>,
 }
 
@@ -71,6 +71,17 @@ impl Served {
         Self::start_serving(case, config, files, env, &["app.nvs"])
     }
 
+    /// [`Self::start_over`] on the data folder `data`, which an earlier server of this case
+    /// wrote, so the server starts from what that one stored.
+    fn start_on(
+        case: &str,
+        config: &str,
+        files: &[(String, String)],
+        data: Arc<nvs_repo::Scratch>,
+    ) -> Self {
+        Self::start_in(case, config, files, &[], &["app.nvs"], data)
+    }
+
     /// Starts `nvs serve` with `entry` as its arguments before `--listen`: the entry file, or
     /// nothing when the configuration's mount table names the entries.
     fn start_serving(
@@ -80,12 +91,27 @@ impl Served {
         env: &[(&str, &str)],
         entry: &[&str],
     ) -> Self {
+        let data = Arc::new(nvs_repo::scratch_private_for_socket(
+            "i",
+            "run/serve-99999-1700000000000.new",
+        ));
+        Self::start_in(case, config, files, env, entry, data)
+    }
+
+    /// [`Self::start_serving`] with `data` as the data folder.
+    fn start_in(
+        case: &str,
+        config: &str,
+        files: &[(String, String)],
+        env: &[(&str, &str)],
+        entry: &[&str],
+        data: Arc<nvs_repo::Scratch>,
+    ) -> Self {
         let dir = scratch(case);
         for (name, text) in files {
             write_file(&dir.join(name), text);
         }
         std::fs::write(dir.join("nvs.toml"), config).expect("the case's directory takes a file");
-        let data = nvs_repo::scratch_private_for_socket("i", "run/serve-99999-1700000000000.new");
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
@@ -217,6 +243,20 @@ impl Served {
         write_file(&self.dir.join(name), text);
         self.reloaded(self.reload());
         self.record_after(before)
+    }
+
+    /// Waits until the server has written more than `before` `program stored` lines: the
+    /// store writes of a compile are made.
+    fn stored_after(&self, before: usize) {
+        let started = Instant::now();
+        while self.said().matches("program stored").count() <= before {
+            assert!(
+                started.elapsed() < BOUND,
+                "no `program stored` record within {BOUND:?}: {}",
+                self.said()
+            );
+            thread::sleep(POLL);
+        }
     }
 
     /// Every `program reloaded` line so far.
@@ -602,9 +642,15 @@ const ORACLE_APP: &str = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\necho B:
 
 /// Every source-file entry under `data`'s store: the files whose payload opens with `NVSE`.
 fn store_entries(data: &Path) -> std::collections::BTreeSet<String> {
+    store_files(data, b"NVSE").into_keys().collect()
+}
+
+/// Each file under `data`'s store whose payload opens with `magic`, by its path under `data`,
+/// with its bytes.
+fn store_files(data: &Path, magic: &[u8; 4]) -> std::collections::BTreeMap<String, Vec<u8>> {
     /// The length of the store's header, before the payload.
     const HEADER: usize = 78;
-    let mut found = std::collections::BTreeSet::new();
+    let mut found = std::collections::BTreeMap::new();
     let mut folders = vec![data.to_path_buf()];
     while let Some(folder) = folders.pop() {
         let Ok(listed) = std::fs::read_dir(&folder) else {
@@ -615,15 +661,11 @@ fn store_entries(data: &Path) -> std::collections::BTreeSet<String> {
             if path.is_dir() {
                 folders.push(path);
             } else if path.extension().is_some_and(|ext| ext == "nvsc")
-                && std::fs::read(&path)
-                    .is_ok_and(|bytes| bytes.get(HEADER..HEADER + 4) == Some(b"NVSE"))
+                && let Ok(bytes) = std::fs::read(&path)
+                && bytes.get(HEADER..HEADER + 4) == Some(magic)
             {
-                found.insert(
-                    path.file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into(),
-                );
+                let under = path.strip_prefix(data).unwrap_or(&path);
+                found.insert(under.to_string_lossy().into(), bytes);
             }
         }
     }
@@ -680,6 +722,154 @@ fn every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit() {
     assert!(
         differs.is_empty(),
         "these entries of a fresh compile were never written by the reloaded server: {differs:?}"
+    );
+}
+
+/// The box `C::touch` is given, and the entry over the three files.
+const CHAIN_APP: &str = "<?nvs\nrequire './b.nvs';\nrequire './c.nvs';\nclass Box {\n    public int $n = 1;\n}\necho B::run(new Box());\n";
+/// `B::run` calls `C::touch` and then reads the property `C::touch` may write.
+const CHAIN_B: &str = "<?nvs\nclass B {\n    public static function run(Box $b): int {\n        return C::touch($b) + $b->n;\n    }\n}\n";
+/// `C::touch` writes nothing. Its edit writes `$b->n`, so its effect summary moves.
+const CHAIN_C: &str = "<?nvs\nclass C {\n    public static function touch(Box $b): int {\n        return 1;\n    }\n}\n";
+
+/// The three files of the chain, with `c` as `c.nvs`.
+fn chain(c: &str) -> [(String, String); 3] {
+    [("b.nvs", CHAIN_B), ("c.nvs", c), ("app.nvs", CHAIN_APP)]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()))
+}
+
+/// [`CHAIN_C`] after the edit that writes `$b->n`.
+fn chain_writes() -> String {
+    CHAIN_C.replace("return 1;", "$b->n = 5;\n        return 1;")
+}
+
+/// A server over [`chain`] that took the edit of `C::touch`'s body that moves its summary, once
+/// its store writes are made, and the store's records as the first compile wrote them.
+fn chain_after_a_callee_edit(case: &str) -> (Served, std::collections::BTreeMap<String, Vec<u8>>) {
+    let served = Served::start_over(case, &keeping(), &chain(CHAIN_C));
+    assert_eq!(served.get(), "2");
+    let first = store_files(served.data.path(), b"NVSR");
+    let stored = served.said().matches("program stored").count();
+    served.edit_and_reload("c.nvs", &chain_writes());
+    served.stored_after(stored);
+    assert_eq!(served.get(), "6");
+    (served, first)
+}
+
+/// The paths among `before` whose bytes in `data`'s store are other bytes now.
+fn rewritten(data: &Path, before: &std::collections::BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    let now = store_files(data, b"NVSR");
+    before
+        .iter()
+        .filter(|(path, bytes)| now.get(*path).is_some_and(|was| was != *bytes))
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
+/// A compile that lowers a file again replaces the part the store has under that file's key.
+/// The edit of `C::touch` moves its summary, so the reload lowers the whole program. `B`'s key
+/// and the entry's key do not move, and their parts are written again, with the program's part.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_part_lowered_again_replaces_the_stored_one() {
+    let (served, first) = chain_after_a_callee_edit("replace");
+    let replaced = rewritten(served.data.path(), &first);
+    assert_eq!(
+        replaced.len(),
+        3,
+        "`B`'s part, the entry's part and the program's part are replaced: {replaced:?}"
+    );
+}
+
+/// A start whose store holds parts lowered against another summary of a callee lowers the whole
+/// program. The test puts back the parts the first compile wrote, beside the part of the edited
+/// `C`, and starts on that mixed set. The start lowers all three files.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_stored_part_that_assumed_other_callees_is_lowered_again() {
+    let (served, first) = chain_after_a_callee_edit("mixed");
+    let data = Arc::clone(&served.data);
+    let replaced = rewritten(data.path(), &first);
+    drop(served);
+    for path in &replaced {
+        std::fs::write(data.path().join(path), &first[path]).expect("the store takes a file");
+    }
+
+    let restarted = Served::start_on("mixed", &keeping(), &chain(&chain_writes()), data);
+    assert_eq!(restarted.get(), "6");
+    let said = restarted.said();
+    let loaded = said
+        .lines()
+        .find(|line| line.contains("program loaded"))
+        .unwrap_or_else(|| panic!("a `program loaded` record: {said}"));
+    assert_eq!(count(loaded, "lowered"), 3, "the record: {loaded}");
+}
+
+/// Every file under `data`'s store, by its path under `data`.
+fn store_names(data: &Path) -> std::collections::BTreeSet<String> {
+    ["NVSE", "NVSL", "NVSH", "NVSC", "NVSR"]
+        .iter()
+        .flat_map(|magic| {
+            let magic: &[u8; 4] = magic.as_bytes().try_into().expect("a magic is four bytes");
+            store_files(data, magic).into_keys()
+        })
+        .collect()
+}
+
+/// A run with in-place changes off lowers and compiles other code from the same source, so it
+/// stores everything under another environment. Two servers over one tree, one of them with
+/// `NOVIS_NO_IN_PLACE` set, write no file under the same key.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_run_with_no_in_place_shares_no_part_with_a_run_that_has_it() {
+    let without = Served::start_with(
+        "no-in-place",
+        &keeping(),
+        &chain(CHAIN_C),
+        &[("NOVIS_NO_IN_PLACE", "1")],
+    );
+    assert_eq!(without.get(), "2");
+    let off = store_names(without.data.path());
+    drop(without);
+    let with = Served::start_over("no-in-place", &keeping(), &chain(CHAIN_C));
+    assert_eq!(with.get(), "2");
+    let on = store_names(with.data.path());
+    assert!(!off.is_empty(), "the run without in-place changes stored its records");
+    let shared: Vec<&String> = off.intersection(&on).collect();
+    assert!(shared.is_empty(), "both runs wrote these files: {shared:?}");
+}
+
+/// A server that restarts after a body edit moved a callee's effect summary starts from the
+/// stored lowered parts, and those must be the parts a full compile of the same tree writes.
+/// Every lowered part and record is a file of the store's record kind, `NVSR`. A file under one
+/// key holds the same bytes in both stores, or the restart links a part lowered against the
+/// callee's old summary.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_restart_after_a_callee_edit_runs_what_a_full_compile_gives() {
+    let (served, _) = chain_after_a_callee_edit("restart");
+    let data = Arc::clone(&served.data);
+    let writes = chain_writes();
+    drop(served);
+
+    let restarted = Served::start_on("restart", &keeping(), &chain(&writes), data);
+    assert_eq!(restarted.get(), "6");
+    let kept = store_files(restarted.data.path(), b"NVSR");
+    drop(restarted);
+
+    let fresh = Served::start_over("restart", &keeping(), &chain(&writes));
+    // A first compile writes the store before its `program loaded` record, so before it serves.
+    assert_eq!(fresh.get(), "6");
+    let compiled = store_files(fresh.data.path(), b"NVSR");
+    assert!(!compiled.is_empty(), "the fresh server wrote its parts");
+    let differs: Vec<&String> = compiled
+        .iter()
+        .filter(|(name, bytes)| kept.get(*name).is_some_and(|was| was != *bytes))
+        .map(|(name, _)| name)
+        .collect();
+    assert!(
+        differs.is_empty(),
+        "the restarted server's store has other bytes under these keys: {differs:?}"
     );
 }
 

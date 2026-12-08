@@ -9,7 +9,8 @@
 //! built_in_hash      = BLAKE3(count ‖ sha256 of each built-in component, in the binary's order)
 //! grants_hash        = BLAKE3(each [grants] line of package.toml, sorted by key)
 //! restrict_hash      = BLAKE3(each [[restrict]] entry the program read), absent with none
-//! env_hash           = BLAKE3(target_triple ‖ cpu_feature_bitset ‖ compiler_version_hash ‖ built_in_hash ‖ extension_set_hash ‖ grants_hash ‖ restrict_hash)
+//! lowering           = 2 ‖ (no in-place changes | no cheaper forms), absent with neither
+//! env_hash           = BLAKE3(target_triple ‖ cpu_feature_bitset ‖ compiler_version_hash ‖ built_in_hash ‖ extension_set_hash ‖ grants_hash ‖ restrict_hash ‖ lowering)
 //! content_hash       = BLAKE3(each file's name ‖ text ‖ folder, in program order)
 //! probe_hash         = BLAKE3(each path the unit's autoload resolution probed, in probe order)
 //! artifact_key       = BLAKE3(content_hash ‖ env_hash)
@@ -84,6 +85,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use nvs_diagnostics::{Diagnostic, code};
@@ -230,7 +232,26 @@ fn env_hash_with(
     if let Some(restrictions) = grants.restrictions().digest() {
         hasher.update(&restrictions);
     }
+    // Only when a switch is on, so a process with neither keeps the key it had. Two bytes, and a
+    // restriction digest is 32, so no input is a prefix of another.
+    let switches = LOWERING.load(Ordering::Relaxed);
+    if switches != 0 {
+        hasher.update(&[2, switches]);
+    }
     EnvHash(Digest(*hasher.finalize().as_bytes()))
+}
+
+/// The lowering switches `set_lowering` recorded: bit 0 for in-place changes off, bit 1 for the
+/// cheaper forms off.
+static LOWERING: AtomicU8 = AtomicU8::new(0);
+
+/// Records whether this process lowers with in-place changes off and with the cheaper forms off,
+/// so every later [`env_hash`] folds them in. A program lowered either way compiles to other
+/// code under the same source, so a run with a switch shares no stored part, record or artifact
+/// with a run without it. The binary calls this once, before it computes its first [`env_hash`].
+pub fn set_lowering(no_in_place: bool, no_cheaper_forms: bool) {
+    let switches = u8::from(no_in_place) | (u8::from(no_cheaper_forms) << 1);
+    LOWERING.store(switches, Ordering::Relaxed);
 }
 
 /// The built-in components' digests, as `set_built_in` recorded them.

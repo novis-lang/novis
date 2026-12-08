@@ -23,6 +23,14 @@
         "Core\\Arr::keyOf"
       ],
       "text": "`Core\\Arr::keyOf` returns the key of the first equal entry for every number. Before, an array with a `float` larger than 2^53 could give a later key from the second search on."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "In 0.0.7, `nvs serve` with `incremental` on could start from code compiled for an older version of a function in another file. Now a restart compiles the same code as a full compile."
     }
   ],
   "unseen": {}

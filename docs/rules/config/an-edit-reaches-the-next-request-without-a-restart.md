@@ -100,6 +100,20 @@ knows, 32 bytes per source file, so it asks the disk about no entry before the s
 each new entry, the list and the hint on the compile pool once the swap is done. A write that fails
 costs reuse at the next process start, never correctness.
 
+**A part lowered again replaces the stored one, and a start checks what each part assumed.** A
+file's lowered part is stored under the file's lowering key, which covers its text and the
+program's declarations, not the summaries of the functions it calls. A body edit that moves a
+callee's summary lowers its callers again under the keys they had, so each part a compile lowers,
+and the program's part, replaces the file the store has under its key. A part reused unchanged is
+not written. Each part also carries one digest of what its functions assumed: each callee's summary
+and the IR of each function a form read. A process that starts from the store computes the digest
+again from the parts it loaded, and a part whose digest differs lowers the whole program. A
+compile that stops between two writes, or a replace the system refuses, then costs one lowering,
+never stale code. The process's lowering switches, in-place changes and the cheaper forms, are part
+of the environment digest, so a run with one off shares no stored file with a run without it.
+**Cost:** nothing on a request, and nothing where `incremental` is off, as it is in production by
+default; 32 bytes per stored part, and one pass over the stubs at a start.
+
 One cost still grows with the program: every file the program read is stamped or hashed before the
 swap, including the files whose lowered part or code was reused. That compare is what keeps a
 deploy atomic, so it stays. With `incremental` off, the kept results and code are freed when the
