@@ -84,12 +84,15 @@ part with `Cache::replace`, and writes the program part with `Cache::replace` wh
 changed. A part that was reused unchanged is not written. `Records::write` takes which of the two a
 record needs, so the choice is made where the lowering result is known.
 
-**Each part records what it assumed, and a cold start checks it.** A part's link record carries a
-digest of the callee summaries its functions were lowered against, per callee file. A cold start
-compares each digest with the summaries in the parts it loaded. A mismatch lowers the whole program,
-as a failed reuse does today. This is the check `still_holds` makes on a warm compile, made on the
-stored parts. It is the second line: with the replace alone, a compile that stops between two writes
-still leaves a mixed set on disk.
+**Each part records what it assumed, and a cold start checks it.** A part's record carries one
+digest of what its functions were lowered against: each callee's summary and the IR digest of each
+function a form read, by name (`reuse.rs`, `assumed`). One digest per part, not one per callee file:
+the check is the same, a mismatch lowers the whole program either way, and one is simpler and
+smaller. The form reads joined it because a body edit moves a read function's IR as it moves a
+summary. A cold start computes it again from the parts it loaded (`Reusable::parts_agree`); a
+reload skips it, because its parts are one link's. A mismatch lowers the whole program, as a failed
+reuse does today. It is the second line: with the replace alone, a compile that stops between two
+writes still leaves a mixed set on disk.
 
 **Cost.** Nothing on a request and nothing in production, where the per-file store is off. A
 development compile writes the parts it lowered again, which it lowered anyway, and each part grows by
@@ -137,19 +140,19 @@ never side by side.
 
 ### 1. a stored part is replaced by the compile that lowered it again, and a cold start checks what each part assumed
 
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:641`: the red test of § *The first item is the red
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:641`: the red test of § *The first item is the red
   test*, beside the oracle. `cargo test --test incremental_reload a_restart_after_a_callee_edit` once.
-- [ ] `crates/nvs-cli/src/cache/per_file/record.rs:101` and `:222`: the replace of § *A compile
+- [x] `crates/nvs-cli/src/cache/per_file/record.rs:101` and `:222`: the replace of § *A compile
   replaces what it lowered again*, with `a_part_lowered_again_replaces_the_stored_one`. The module doc
   at `record.rs:32` then says what the code does.
-- [ ] `crates/nvs-ir/src/lower/reuse.rs:248` and `:347`: the digest and the cold-start comparison, with
+- [x] `crates/nvs-ir/src/lower/reuse.rs:248` and `:347`: the digest and the cold-start comparison, with
   `a_stored_part_that_assumed_other_callees_is_lowered_again`. The test writes a mixed set of parts to
   the store by hand and starts on it.
-- [ ] `crates/nvs-config/src/cache.rs:187`: `env_hash` folds in the two switches, with
+- [x] `crates/nvs-config/src/cache.rs:187`: `env_hash` folds in the two switches, with
   `a_run_with_no_in_place_shares_no_part_with_a_run_that_has_it`.
 - [ ] `crates/nvs-cli/tests/incremental_reload.rs:641`: the six kinds of edit of § *The oracle grows*,
   each compared before and after a restart.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:99`: the rule says that
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:99`: the rule says that
   a part is replaced when it is lowered again, and that a start compares what each part assumed.
 
 ### 2. the store deletes its old temporary files, keeps what is read, and reads no file past its cap
@@ -174,13 +177,33 @@ never side by side.
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. The scenario in § *Why* was traced through the code by two readers and
-was not run. Every anchor was read on that day.
+Stage 1's items 1 to 4 and 6 are done, and each test was run once by name and is green.
+
+- `a_restart_after_a_callee_edit_runs_what_a_full_compile_gives` was red before the fix: three
+  `NVSR` files (`B`'s part, the entry's part, the program part) held other bytes than a fresh
+  compile's. It compares every record file both stores have under one key. Green after the replace.
+- `Records::write` (`record.rs`) replaces each lowered part and the program part
+  (`Cache::replace`, now `pub(crate)`), and stores check records as before.
+- `reuse.rs` keeps one `assumed` digest per part, written after the part (`PART_FORMAT` 2), and
+  `Reusable::parts_agree` checks it on a start only (`stored`). The mixed-set test was red with
+  `lowered: 0` and is green with 3.
+- `nvs_config::cache::set_lowering`, called from `in_place::set`, folds both switches into
+  `env_hash`, only when one is on. The no-in-place test was red with three shared check records.
+- A `fixed` entry for `tools:server/nvs-serve` is in `changes.json`.
+
+A finding: a start whose unit list is in the store takes the warm hit (`per_file::warm_list`). It
+keeps no code records, so it keeps no stubs and writes no file part; only the program part. The
+stale parts stay until the next reload lowers again, and each start until then lowers the whole
+program. Correct, and not worth more work.
 
 ### Next
 
-Stage 1 from its first item, the red test. The check `stale-parts` is red until the tests exist.
+Stage 1's item 5: the six kinds of edit of § *The oracle grows*, in `incremental_reload.rs` beside
+`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`. The helpers to reuse are
+`Served::start_on` (a restart on the same data folder), `store_files`, `chain`, `stored_after` and
+`rewritten`. Compare each after a restart with the way
+`a_restart_after_a_callee_edit_runs_what_a_full_compile_gives` does. Then set stage 1 done and start
+stage 2, `cache.rs`' hygiene. No test is expected to go red; the oracle is green after its helper moved to paths under the data folder.
 
 ### Backlog
 
