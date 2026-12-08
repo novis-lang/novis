@@ -834,7 +834,10 @@ fn a_run_with_no_in_place_shares_no_part_with_a_run_that_has_it() {
     let with = Served::start_over("no-in-place", &keeping(), &chain(CHAIN_C));
     assert_eq!(with.get(), "2");
     let on = store_names(with.data.path());
-    assert!(!off.is_empty(), "the run without in-place changes stored its records");
+    assert!(
+        !off.is_empty(),
+        "the run without in-place changes stored its records"
+    );
     let shared: Vec<&String> = off.intersection(&on).collect();
     assert!(shared.is_empty(), "both runs wrote these files: {shared:?}");
 }
@@ -870,6 +873,176 @@ fn a_restart_after_a_callee_edit_runs_what_a_full_compile_gives() {
     assert!(
         differs.is_empty(),
         "the restarted server's store has other bytes under these keys: {differs:?}"
+    );
+}
+
+/// The second half of the oracle, for one more kind of edit. A server over `tree`, whose entry
+/// prints `first`, takes the edit of `name` to `edited` and then prints `last`. A server
+/// restarted on its data folder prints `last` too. A third server then compiles the edited
+/// tree from nothing. Every source-file entry it writes must be one the reloaded server wrote,
+/// and every part and record it writes must hold the bytes the restarted server's store has
+/// under that key.
+fn equals_a_fresh_compile_after(
+    case: &str,
+    tree: &[(&str, &str)],
+    (name, edited): (&str, &str),
+    first: &str,
+    last: &str,
+) {
+    let owned = |files: &[(&str, &str)]| -> Vec<(String, String)> {
+        files
+            .iter()
+            .map(|(file, text)| ((*file).to_owned(), (*text).to_owned()))
+            .collect()
+    };
+    let before = owned(tree);
+    let after: Vec<(String, String)> = before
+        .iter()
+        .map(|(file, text)| {
+            let text = if file == name { edited } else { text.as_str() };
+            (file.clone(), text.to_owned())
+        })
+        .collect();
+
+    let reloaded = Served::start_over(case, &keeping(), &before);
+    assert_eq!(reloaded.get(), first, "{case}: before the edit");
+    let stored = reloaded.said().matches("program stored").count();
+    reloaded.edit_and_reload(name, edited);
+    reloaded.stored_after(stored);
+    assert_eq!(reloaded.get(), last, "{case}: after the reload");
+    let kept = store_entries(reloaded.data.path());
+    let data = Arc::clone(&reloaded.data);
+    // The code names its source files' paths, so every server of a case serves one folder.
+    // Dropping a server stops it and removes that folder first.
+    drop(reloaded);
+
+    let restarted = Served::start_on(case, &keeping(), &after, data);
+    assert_eq!(restarted.get(), last, "{case}: after the restart");
+    let parts = store_files(restarted.data.path(), b"NVSR");
+    drop(restarted);
+
+    let fresh = Served::start_over(case, &keeping(), &after);
+    assert_eq!(fresh.get(), last, "{case}: a fresh compile");
+    let compiled = store_entries(fresh.data.path());
+    assert!(
+        !compiled.is_empty(),
+        "{case}: the fresh server wrote its entries"
+    );
+    let differs: Vec<&String> = compiled.difference(&kept).collect();
+    assert!(
+        differs.is_empty(),
+        "{case}: these entries of a fresh compile were never written by the reloaded server: {differs:?}"
+    );
+    let fresh_parts = store_files(fresh.data.path(), b"NVSR");
+    let moved: Vec<&String> = fresh_parts
+        .iter()
+        .filter(|(key, bytes)| parts.get(*key).is_some_and(|was| was != *bytes))
+        .map(|(key, _)| key)
+        .collect();
+    assert!(
+        moved.is_empty(),
+        "{case}: the restarted server's store has other bytes under these keys: {moved:?}"
+    );
+}
+
+/// A case added to an enum while another file has a `match` over it. The new case moves the
+/// integer of each case after it.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_oracle_holds_after_an_enum_case_is_added() {
+    let colors = "<?nvs\nenum Color { Red, Green }\n";
+    let names = "<?nvs\nclass M {\n    public static function name(Color $c): string {\n        return match ($c) {\n            Color::Red => 'red',\n            Color::Green => 'green',\n            default => 'other',\n        };\n    }\n}\n";
+    let app = "<?nvs\nrequire './e.nvs';\nrequire './m.nvs';\necho M::name(Color::Green);\n";
+    equals_a_fresh_compile_after(
+        "oracle-enum",
+        &[("e.nvs", colors), ("m.nvs", names), ("app.nvs", app)],
+        ("e.nvs", "<?nvs\nenum Color { Red, Blue, Green }\n"),
+        "green",
+        "green",
+    );
+}
+
+/// A class constant's value moves, and another file reads it.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_oracle_holds_after_a_class_constant_changes() {
+    let limit = "<?nvs\nclass K {\n    public const int LIMIT = 1;\n}\n";
+    let user = "<?nvs\nclass U {\n    public static function get(): int {\n        return K::LIMIT + 1;\n    }\n}\n";
+    let app = "<?nvs\nrequire './k.nvs';\nrequire './u.nvs';\necho U::get();\n";
+    equals_a_fresh_compile_after(
+        "oracle-constant",
+        &[("k.nvs", limit), ("u.nvs", user), ("app.nvs", app)],
+        ("k.nvs", &limit.replace("= 1;", "= 5;")),
+        "2",
+        "6",
+    );
+}
+
+/// A class gets another parent, and the entry calls a method it inherits.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_oracle_holds_after_a_parent_class_changes() {
+    let parents = "<?nvs\nclass P {\n    public function hi(): string {\n        return 'p';\n    }\n}\nclass Q {\n    public function hi(): string {\n        return 'q';\n    }\n}\n";
+    let child = "<?nvs\nclass C extends P\n{}\n";
+    let app = "<?nvs\nrequire './p.nvs';\nrequire './c.nvs';\nC $c = new C();\necho $c->hi();\n";
+    equals_a_fresh_compile_after(
+        "oracle-parent",
+        &[("p.nvs", parents), ("c.nvs", child), ("app.nvs", app)],
+        ("c.nvs", &child.replace("extends P", "extends Q")),
+        "p",
+        "q",
+    );
+}
+
+/// An attribute's argument moves, and another file reads the attribute back.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_oracle_holds_after_an_attribute_argument_changes() {
+    let tagged = "<?nvs\nattribute Tag on class { name: string }\n\n#[Tag(name: 'news')]\nclass Article\n{}\n";
+    let reader = "<?nvs\nclass R {\n    public static function first(): string {\n        var $tags = Core\\Attributes::all<Tag>(Article::constructor);\n        foreach ($tags as var $tag) {\n            return $tag->name;\n        }\n        return '';\n    }\n}\n";
+    let app = "<?nvs\nrequire './t.nvs';\nrequire './r.nvs';\necho R::first();\n";
+    equals_a_fresh_compile_after(
+        "oracle-attribute",
+        &[("t.nvs", tagged), ("r.nvs", reader), ("app.nvs", app)],
+        ("t.nvs", &tagged.replace("'news'", "'sport'")),
+        "news",
+        "sport",
+    );
+}
+
+/// `A` calls `B` and `B` calls `C`, and only `C`'s body changes. The edit writes the property
+/// both callers read after the call, so the summary moves through `B` to `A`.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_oracle_holds_after_the_end_of_a_call_chain_changes() {
+    let a = "<?nvs\nclass A {\n    public static function run(Box $b): int {\n        return B::mid($b) + $b->n;\n    }\n}\n";
+    let b = "<?nvs\nclass B {\n    public static function mid(Box $b): int {\n        return C::leaf($b) + $b->n;\n    }\n}\n";
+    let c = "<?nvs\nclass C {\n    public static function leaf(Box $b): int {\n        return 1;\n    }\n}\n";
+    let app = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\nrequire './c.nvs';\nclass Box {\n    public int $n = 1;\n}\necho A::run(new Box());\n";
+    equals_a_fresh_compile_after(
+        "oracle-call-chain",
+        &[("a.nvs", a), ("b.nvs", b), ("c.nvs", c), ("app.nvs", app)],
+        (
+            "c.nvs",
+            &c.replace("return 1;", "$b->n = 5;\n        return 1;"),
+        ),
+        "3",
+        "11",
+    );
+}
+
+/// The body of an anonymous function moves, and the entry calls the function.
+// covers: tools:server/nvs-reload
+#[test]
+fn the_oracle_holds_after_an_anonymous_functions_body_changes() {
+    let maker = "<?nvs\nclass F {\n    public static function make(): callable {\n        return fn(int $x): int => $x + 1;\n    }\n}\n";
+    let app = "<?nvs\nrequire './f.nvs';\ncallable $f = F::make();\necho $f(1) as int;\n";
+    equals_a_fresh_compile_after(
+        "oracle-closure",
+        &[("f.nvs", maker), ("app.nvs", app)],
+        ("f.nvs", &maker.replace("$x + 1", "$x + 3")),
+        "2",
+        "4",
     );
 }
 

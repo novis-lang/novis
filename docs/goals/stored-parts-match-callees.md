@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/cache/per_file/record.rs, crates/nvs-cli/src/cache.
 stages:
   - id: 1
     title: "a stored part is replaced by the compile that lowered it again, and a cold start checks what each part assumed"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/script.rs, crates/nvs-cli/src/cache/per_file.rs, crates/nvs-config/src/cache.rs, crates/nvs-cli/src/in_place.rs]
   - id: 2
     title: "the store deletes its old temporary files, keeps what is read, and reads no file past its cap"
@@ -21,7 +21,7 @@ checks:
     stage: 1
     name: "a server restarted after a callee's body changed runs what a full compile gives, a part lowered again replaces the stored one, and a run with --no-in-place shares no part with a run without it"
     run: [cargo, test, --test, incremental_reload]
-    tests: [a_restart_after_a_callee_edit_runs_what_a_full_compile_gives, a_part_lowered_again_replaces_the_stored_one, a_stored_part_that_assumed_other_callees_is_lowered_again, a_run_with_no_in_place_shares_no_part_with_a_run_that_has_it, every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit]
+    tests: [a_restart_after_a_callee_edit_runs_what_a_full_compile_gives, a_part_lowered_again_replaces_the_stored_one, a_stored_part_that_assumed_other_callees_is_lowered_again, a_run_with_no_in_place_shares_no_part_with_a_run_that_has_it, every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit, the_oracle_holds_after_an_enum_case_is_added, the_oracle_holds_after_a_class_constant_changes, the_oracle_holds_after_a_parent_class_changes, the_oracle_holds_after_an_attribute_argument_changes, the_oracle_holds_after_the_end_of_a_call_chain_changes, the_oracle_holds_after_an_anonymous_functions_body_changes]
     timeout: 1800
   - id: store-hygiene
     stage: 2
@@ -109,6 +109,14 @@ artifact with a run without it.
 chain where A calls B and B calls C and only C changes, and a closure's body. Each is also checked
 after a restart.
 
+**A check record is replaced too.** The oracle's restart compare found a check record that keeps
+an old read (a constant's value, a parent, an enum case, an attribute argument) under a key that
+did not move: the key covers the file's text, not what the check read. Its reads make it a miss, so
+the code is right, but `Cache::store` never wrote over it and every later start checked the file
+again. A record is written only for a file checked again, so `Records::write` and the `nvs lsp`
+store's write both replace (`record.rs`). **Cost:** none; the write happened already, and a replace
+writes where a store found the path taken.
+
 **Store hygiene, four small rules.**
 
 - `gc` (`cache.rs:872`) and `Cache::clear` (`cache.rs:955`, behind `nvs cache clear`,
@@ -150,7 +158,7 @@ never side by side.
   the store by hand and starts on it.
 - [x] `crates/nvs-config/src/cache.rs:187`: `env_hash` folds in the two switches, with
   `a_run_with_no_in_place_shares_no_part_with_a_run_that_has_it`.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:641`: the six kinds of edit of § *The oracle grows*,
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:641`: the six kinds of edit of § *The oracle grows*,
   each compared before and after a restart.
 - [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:99`: the rule says that
   a part is replaced when it is lowered again, and that a start compares what each part assumed.
@@ -177,33 +185,37 @@ never side by side.
 
 ### State
 
-Stage 1's items 1 to 4 and 6 are done, and each test was run once by name and is green.
+Stage 1 is done. Every item's test was run once by name, and the check `stale-parts`' tests, the
+six new ones with them, are green.
 
-- `a_restart_after_a_callee_edit_runs_what_a_full_compile_gives` was red before the fix: three
-  `NVSR` files (`B`'s part, the entry's part, the program part) held other bytes than a fresh
-  compile's. It compares every record file both stores have under one key. Green after the replace.
-- `Records::write` (`record.rs`) replaces each lowered part and the program part
-  (`Cache::replace`, now `pub(crate)`), and stores check records as before.
-- `reuse.rs` keeps one `assumed` digest per part, written after the part (`PART_FORMAT` 2), and
-  `Reusable::parts_agree` checks it on a start only (`stored`). The mixed-set test was red with
-  `lowered: 0` and is green with 3.
-- `nvs_config::cache::set_lowering`, called from `in_place::set`, folds both switches into
-  `env_hash`, only when one is on. The no-in-place test was red with three shared check records.
-- A `fixed` entry for `tools:server/nvs-serve` is in `changes.json`.
+- `a_restart_after_a_callee_edit_runs_what_a_full_compile_gives` was red before the replace: three
+  `NVSR` files held other bytes than a fresh compile's. `Records::write` (`record.rs`) replaces
+  every record it writes, lowered parts, the program part and check records alike.
+- `reuse.rs` keeps one `assumed` digest per part (`PART_FORMAT` 2), and `Reusable::parts_agree`
+  checks it on a start only.
+- `nvs_config::cache::set_lowering` folds the two lowering switches into `env_hash`.
+- The oracle has six more tests, `the_oracle_holds_after_*` (`incremental_reload.rs`, after
+  `a_restart_after_a_callee_edit_runs_what_a_full_compile_gives`), on the helper
+  `equals_a_fresh_compile_after`: reload, restart, and a fresh compile, compared by entry and by
+  record bytes. Four of them (enum case, constant, parent, attribute) were red on the restart
+  compare: a check record kept an old read under a key that did not move. The fix is § *A check
+  record is replaced too*: the `nvs_lsp::Store` write of `Cache` replaces too, and the trait's doc
+  says so (`crates/nvs-lsp/src/records.rs:52`).
+- A `fixed` entry for `tools:server/nvs-serve` is in `changes.json`; it already covers this.
 
-A finding: a start whose unit list is in the store takes the warm hit (`per_file::warm_list`). It
-keeps no code records, so it keeps no stubs and writes no file part; only the program part. The
-stale parts stay until the next reload lowers again, and each start until then lowers the whole
-program. Correct, and not worth more work.
+A finding: a start whose unit list is in the store takes the warm hit (`per_file::warm_list`) and
+writes no file part. The stale parts stay until the next reload lowers again. Correct, and not
+worth more work.
 
 ### Next
 
-Stage 1's item 5: the six kinds of edit of § *The oracle grows*, in `incremental_reload.rs` beside
-`every_reused_function_equals_a_fresh_compile_after_every_kind_of_edit`. The helpers to reuse are
-`Served::start_on` (a restart on the same data folder), `store_files`, `chain`, `stored_after` and
-`rewritten`. Compare each after a restart with the way
-`a_restart_after_a_callee_edit_runs_what_a_full_compile_gives` does. Then set stage 1 done and start
-stage 2, `cache.rs`' hygiene. No test is expected to go red; the oracle is green after its helper moved to paths under the data folder.
+Stage 2, `cache.rs`' hygiene, in item order: the four tests in a new
+`crates/nvs-cli/tests/cache_store.rs` on a store in a temporary folder; `gc` (`cache.rs`, `fn gc`)
+and `Cache::clear` delete `.tmp-` files older than one hour; `Cache::load` reads the size first and
+moves a modification time older than a day to now; `maybe_gc` rolls once per compile, from the
+caller that ends a compile's writes (`Records::write` and `per_file.rs`' `Pending`), and the
+hint's roll folds into it; then `docs/rules/packaging.md`'s gc rule. Grep for the `fn` names, the
+line numbers in § *Store hygiene* have moved. No existing test is expected to go red.
 
 ### Backlog
 
