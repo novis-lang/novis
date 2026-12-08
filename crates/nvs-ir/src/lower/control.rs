@@ -1074,34 +1074,13 @@ impl<'a> Lowering<'a> {
         let mut reassigned = vec![cursor_name.clone()];
         seen.insert(cursor_name.clone());
         // Every write through `inout $v` re-points the subject's binding, and the
-        // syntactic scan below cannot see that — the write is spelled `$v`,
-        // not `$a`. Seeding it is what gives the next iteration the array the
-        // last one wrote into.
-        if let Some(name) = &subject_name
-            && seen.insert(name.clone())
-        {
-            reassigned.push(name.clone());
-        }
-        // A subject that is itself an enclosing loop's `inout $v` binding
-        // writes through to that loop's subject too ([`Self::store_loop_array`]),
-        // and so on outwards. Each of those names is re-pointed inside this
-        // loop, so each gets a header phi here. Without one, the next
-        // iteration would write into the array the last write consumed. An
-        // `inout $x` parameter's cell is stored through, never re-pointed.
-        let mut through = subject_name.clone();
-        while let Some(name) = through {
-            through = self
-                .inout_elements
-                .iter()
-                .rev()
-                .find(|e| e.binding == name)
-                .map(|e| e.array.clone());
-            if let Some(outer) = &through
-                && env.get(outer).is_some_and(|&(_, ty)| ty != Ty::Ref)
-                && seen.insert(outer.clone())
-            {
-                reassigned.push(outer.clone());
-            }
+        // syntactic scan below cannot see that: the write is spelled `$v`, not
+        // `$a`, and this loop's own binding is not on `inout_elements` until
+        // its body is lowered. Seeding the subject, and through it every
+        // enclosing loop's subject when `$a` is itself an `inout` variable,
+        // gives the next iteration the array the last one wrote into.
+        if let Some(name) = &subject_name {
+            self.carry_rebound(name, &mut seen, &mut reassigned);
         }
         self.collect_reassigned_locals(body, &mut seen, &mut reassigned);
         let (header_block, header_env, phi_slots) =
@@ -2347,10 +2326,8 @@ impl<'a> Lowering<'a> {
             // needs the identical loop-header phi.
             StmtKind::Unset(targets) => {
                 for target in targets {
-                    if let Some(name) = self.rebound_local(target)
-                        && seen.insert(name.clone())
-                    {
-                        out.push(name);
+                    if let Some(name) = self.rebound_local(target) {
+                        self.carry_rebound(&name, seen, out);
                     }
                     // `unset($a[$i++]);` — the subscript is an ordinary
                     // expression and may itself re-point a local.
@@ -2488,9 +2465,8 @@ impl<'a> Lowering<'a> {
         };
         if let Some(target) = target
             && let Some(name) = self.rebound_local(target)
-            && seen.insert(name.clone())
         {
-            out.push(name);
+            self.carry_rebound(&name, seen, out);
         }
         // An `inout $x` argument re-points its holder just as an assignment does —
         // `Self::write_back_holder` is literally where — but nothing in the
@@ -2733,8 +2709,42 @@ impl<'a> Lowering<'a> {
         for (index, arg) in list.iter().enumerate() {
             if inout.get(index).copied().unwrap_or(false)
                 && let Some(name) = self.rebound_local(&arg.value)
-                && seen.insert(name.clone())
             {
+                self.carry_rebound(&name, seen, out);
+            }
+        }
+    }
+    /// Adds `name` to a loop's carried set, and with it the subject of every
+    /// open `foreach (… as inout $v)` loop that a write to `name` writes
+    /// through to.
+    ///
+    /// A write to an `inout` loop variable, or to an element under it, is
+    /// also a write to the loop's subject ([`Self::write_through_element`]),
+    /// and that write may replace the subject's array with its own copy. When
+    /// the subject is itself an enclosing loop's `inout` variable, the write
+    /// goes on outwards. Each subject on that chain is re-pointed inside the
+    /// loop being opened, so each needs a header phi there. Without one, the
+    /// loop's second round writes into the array its first round gave up,
+    /// which may be a constant array or another variable's array. The chain is
+    /// walked here, for every name the scan finds, so every loop kind gets it:
+    /// `while`, `do`, `for` and both `foreach` shapes. A name that is not
+    /// bound, or is an `inout $x` parameter's cell, which is stored through
+    /// and never re-pointed, gets no phi from [`Self::open_loop_header`].
+    pub(crate) fn carry_rebound(
+        &self,
+        name: &str,
+        seen: &mut FxHashSet<String>,
+        out: &mut Vec<String>,
+    ) {
+        let mut through = Some(name.to_owned());
+        while let Some(name) = through {
+            through = self
+                .inout_elements
+                .iter()
+                .rev()
+                .find(|e| e.binding == name)
+                .map(|e| e.array.clone());
+            if seen.insert(name.clone()) {
                 out.push(name);
             }
         }

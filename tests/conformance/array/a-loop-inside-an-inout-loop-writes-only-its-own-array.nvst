@@ -1,0 +1,116 @@
+--TEST--
+A `while`, `do`, `for` or by-value `foreach` loop inside a `foreach (… as inout $v)` loop changes only the array the outer loop walks: the constant array it was copied from and a second variable that shares it read the same before and after (`rule:iteration/an-inout-loop-walks-the-array-it-began-with`)
+--FILE--
+<?nvs
+// covers: lang:statements/foreach
+
+class Prices {
+    public static function base(): array<int> { return [10, 20, 30]; }
+
+    public static function built(): array<int> {
+        array<int> $out = [];
+        foreach ([10, 20, 30] as var $p) { $out[] = $p; }
+        return $out;
+    }
+
+    public static function start(bool $constant): array<int> {
+        return $constant ? Prices::base() : Prices::built();
+    }
+
+    public static function line(array<int> $prices, array<int> $kept): string {
+        return Core\Json::encode($prices) . " " . Core\Json::encode($kept);
+    }
+
+    public static function withWhile(bool $constant, bool $keep): string {
+        array<int> $prices = Prices::start($constant);
+        array<int> $kept = [];
+        if ($keep) { $kept = $prices; }
+        foreach ($prices as inout int $price) {
+            int $round = 0;
+            while ($round < 2) { $price = $price * 2; $round++; }
+        }
+        return Prices::line($prices, $kept);
+    }
+
+    public static function withDo(bool $constant, bool $keep): string {
+        array<int> $prices = Prices::start($constant);
+        array<int> $kept = [];
+        if ($keep) { $kept = $prices; }
+        foreach ($prices as inout int $price) {
+            int $round = 0;
+            do { $price = $price * 2; $round++; } while ($round < 2);
+        }
+        return Prices::line($prices, $kept);
+    }
+
+    public static function withFor(bool $constant, bool $keep): string {
+        array<int> $prices = Prices::start($constant);
+        array<int> $kept = [];
+        if ($keep) { $kept = $prices; }
+        foreach ($prices as inout int $price) {
+            for (int $round = 0; $round < 2; $round++) { $price = $price * 2; }
+        }
+        return Prices::line($prices, $kept);
+    }
+}
+
+class Grid {
+    public static function base(): array<array<int>> { return [[1, 2], [3, 4]]; }
+
+    public static function built(): array<array<int>> {
+        array<array<int>> $out = [];
+        $out[] = [1, 2];
+        $out[] = [3, 4];
+        return $out;
+    }
+
+    public static function withForeach(bool $constant, bool $keep): string {
+        array<array<int>> $grid = $constant ? Grid::base() : Grid::built();
+        array<array<int>> $kept = [];
+        if ($keep) { $kept = $grid; }
+        foreach ($grid as inout array<int> $row) {
+            foreach ([1, 2] as var $step) { $row[0] = $row[0] + $step; }
+        }
+        return Core\Json::encode($grid) . " " . Core\Json::encode($kept);
+    }
+}
+
+class Shop {
+    public static function run(bool $constant, bool $keep): void {
+        echo "while ", Prices::withWhile($constant, $keep), "\n";
+        echo "do ", Prices::withDo($constant, $keep), "\n";
+        echo "for ", Prices::withFor($constant, $keep), "\n";
+        echo "foreach ", Grid::withForeach($constant, $keep), "\n";
+        echo "base ", Core\Json::encode(Prices::base()), " ", Core\Json::encode(Grid::base()), "\n";
+    }
+}
+
+// A constant array as the source.
+Shop::run(true, false);
+// A second variable shares the array.
+Shop::run(false, true);
+// Both: a constant array that a second variable also shares.
+Shop::run(true, true);
+// The constant arrays are still the same when they are read again.
+Shop::run(true, false);
+--EXPECT--
+while [40,80,120] []
+do [40,80,120] []
+for [40,80,120] []
+foreach [[4,2],[6,4]] []
+base [10,20,30] [[1,2],[3,4]]
+while [40,80,120] [10,20,30]
+do [40,80,120] [10,20,30]
+for [40,80,120] [10,20,30]
+foreach [[4,2],[6,4]] [[1,2],[3,4]]
+base [10,20,30] [[1,2],[3,4]]
+while [40,80,120] [10,20,30]
+do [40,80,120] [10,20,30]
+for [40,80,120] [10,20,30]
+foreach [[4,2],[6,4]] [[1,2],[3,4]]
+base [10,20,30] [[1,2],[3,4]]
+while [40,80,120] []
+do [40,80,120] []
+for [40,80,120] []
+foreach [[4,2],[6,4]] []
+base [10,20,30] [[1,2],[3,4]]
