@@ -550,10 +550,12 @@ const current = (href: string) => (pathname.startsWith(href) ? 'page' : undefine
   .right-group :global(starlight-theme-select label:active) {
     background-color: var(--nv-wash);
   }
+  /* `.label-icon` is the span around the three icons. It covers the tile and
+     centers the one icon that shows. */
   .right-group :global(starlight-theme-select .label-icon) {
     inset: 0;
-    margin: auto;
-    transform: none;
+    justify-content: center;
+    align-items: center;
     font-size: 1rem;
   }
   .right-group :global(starlight-theme-select .caret) {
