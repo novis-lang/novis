@@ -884,6 +884,8 @@ pub struct SymbolIndex {
     /// Each marked file whose owner waits to index it again, with that owner
     /// and the rows the file had before. Once the owner's turn is over, the
     /// readers its moved rows reach wait ([`reach_moved`](Self::reach_moved)).
+    /// Until then the file is the owner's, indexed or not, so an open entry's
+    /// refresh leaves it out ([`absorb`](Self::absorb)).
     rows_before: BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
     /// Whether a [`revalidate`](Self::revalidate) took back every mark and
     /// queued no entry since [`take_unmarked`](Self::take_unmarked) last read
@@ -1491,7 +1493,8 @@ impl SymbolIndex {
                 continue;
             };
             let at = Entry { path, key: &entry };
-            if let Some(analysis) = self.absorb(documents, at, document.version()) {
+            let taken = reindexed.then_some(key.as_path());
+            if let Some(analysis) = self.absorb(documents, at, document.version(), taken) {
                 analysed.push((document.uri().clone(), analysis));
             }
         }
@@ -2312,7 +2315,11 @@ impl SymbolIndex {
     /// Before `entry`'s result is filed without the records in `moved`, of
     /// files that changed while it was analysed: its next turn indexes `again`
     /// alone, and the readers the moved rows of a file in `moved` reach wait
-    /// after it ([`reach_moved`](Self::reach_moved)).
+    /// after it ([`reach_moved`](Self::reach_moved)). Until that turn is over,
+    /// no entry indexes a file in `again`, and its row in
+    /// [`rows_before`](Self::rows_before) keeps an open entry's refresh from
+    /// taking it ([`absorb`](Self::absorb)), even when a refresh queues the
+    /// owner whole.
     fn requeue_moved(&mut self, entry: &Path, moved: Moved, again: BTreeSet<PathBuf>) {
         for (key, rows) in moved {
             if again.contains(&key) {
@@ -3307,6 +3314,19 @@ impl SymbolIndex {
     /// Indexes every file one analysis of `entry` reaches, reading the store
     /// in place. [`refresh`](Self::refresh) analyses each open entry this way.
     ///
+    /// A file another entry indexed is left out, and so is a file whose owner
+    /// waits to index it again ([`rows_before`](Self::rows_before)). Such a
+    /// file is not indexed only from a worker result that found it changed
+    /// since its job was sent ([`requeue_moved`](Self::requeue_moved)) to the
+    /// end of the owner's next turn, whole or partial. Whether a disk change
+    /// lands in that window is timing. Taken here, the file would move to the
+    /// open entry for good, and this thread's session would keep its checked
+    /// output. So which entry owns a file, and what the server holds at rest,
+    /// would depend on the order of events and not on the tree. The check
+    /// runs only for a file the index does not hold, so it costs nothing
+    /// otherwise. `taken` is the open file the refresh indexes again whoever
+    /// owned it, which no owner keeps out.
+    ///
     /// Returns the analysis it indexed, for [`refresh`](Self::refresh) to hand
     /// on.
     fn absorb(
@@ -3314,16 +3334,24 @@ impl SymbolIndex {
         documents: &Documents,
         entry: Entry<'_>,
         version: i32,
+        taken: Option<&Path>,
     ) -> Option<Analysed> {
         let (mut session, mut trees) = documents.caches();
         let files = &self.files;
+        let (rows_before, pending) = (&self.rows_before, &self.pending);
         let (analysed, analysis) = analyse_entry(
             documents,
             &mut session,
             &mut trees,
             entry,
             version,
-            |key| files.contains_key(key),
+            |key| {
+                files.contains_key(key)
+                    || (taken != Some(key)
+                        && rows_before
+                            .get(key)
+                            .is_some_and(|(owner, _)| pending.contains(owner)))
+            },
             true,
             true,
         )?;
