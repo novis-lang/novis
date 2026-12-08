@@ -4,6 +4,22 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "tools:cli/nvs-cache"
+      ],
+      "text": "`nvs cache gc` and `nvs cache clear` also delete temporary files that are older than one hour. A compile that stopped before it finished can leave such a file. Before, these files stayed in the cache folder."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "When the compile cache is larger than `opcache.file_cache_max_size`, the entries that no run used for the longest time are removed first. Before, the oldest written entries were removed first, also when a run read them every day."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "lang:statements/foreach"
       ],
       "text": "In 0.0.7, a `while`, `for` or `foreach` loop inside `foreach ($a as inout var $v)` could write `$v` into the wrong array. A copy of `$a` or a class constant could change. Now the write changes only `$a`."
@@ -33,5 +49,10 @@
       "text": "In 0.0.7, `nvs serve` with `incremental` on could start from code compiled for an older version of a function in another file. Now a restart compiles the same code as a full compile."
     }
   ],
-  "unseen": {}
+  "unseen": {
+    "tools:server/nvs-reload": {
+      "hash": "9a948c8b96677c70",
+      "why": "the tests of a server restart after an edit moved; nvs reload behaves as before"
+    }
+  }
 }

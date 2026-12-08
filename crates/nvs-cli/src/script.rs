@@ -1324,15 +1324,23 @@ impl Compiler {
             ),
             _ => (None, None),
         };
+        let cache = records
+            .as_ref()
+            .map(crate::cache::record::Records::cache)
+            .or_else(|| pending.as_ref().map(crate::cache::Pending::cache))
+            .cloned();
         if let Some(records) = records {
             records.write();
         }
-        let Some(pending) = pending else {
-            return;
-        };
-        let entries = pending.write();
-        if let Some(reports) = self.reports.get() {
-            reports.stored(written, entries);
+        if let Some(pending) = pending {
+            let entries = pending.write();
+            if let Some(reports) = self.reports.get() {
+                reports.stored(written, entries);
+            }
+        }
+        // The roll for eviction comes once, after the unit's last write.
+        if let Some(cache) = cache {
+            cache.roll();
         }
     }
 

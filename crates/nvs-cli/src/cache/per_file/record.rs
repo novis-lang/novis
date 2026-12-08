@@ -103,6 +103,11 @@ impl Records {
         }
     }
 
+    /// The store these records are written to.
+    pub(crate) fn cache(&self) -> &Cache {
+        &self.cache
+    }
+
     /// Writes each record over the one the store has under the same key. Neither key covers
     /// everything its record depends on: a check record's key does not cover what the check
     /// read, and a lowered part's key does not cover the callee summaries it was lowered

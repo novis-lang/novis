@@ -13,9 +13,11 @@ A written directory the ownership check refuses prints the same warning a run pr
 removes nothing, because a run then uses no store either. A tree that turns the cache off is the same
 empty store.
 
-**Only published entries go.** A `.nvsc` file is an entry. A `.tmp-` file belongs to a writer that may
-still be running, so it is neither counted toward the cap nor deleted: deleting another process's
-half-written entry is a race.
+**Published entries go, and old temporary files.** A `.nvsc` file is an entry. A `.tmp-` file younger
+than one hour may belong to a writer that is still running, so it is neither counted toward the cap nor
+deleted: deleting another process's half-written entry is a race. One older than an hour is what a
+writer that stopped between its write and its rename left, and both commands, and the walk a roll
+makes, delete it whatever the cap. It counts in `removed` and `freed`.
 
 **An entry the platform keeps is skipped.** On Windows a file another process has open cannot be
 deleted. The walk counts it in `skipped`, the command still exits `0`, and the next `gc` takes it, so

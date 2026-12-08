@@ -1494,8 +1494,10 @@ impl ModuleCache for Modules {
         Some(Box::new(self.cache.load(self.key(key))?))
     }
 
+    /// One module's compile writes one file, so the roll for eviction follows it.
     fn put(&self, key: &CacheKey, bytes: &[u8]) {
         drop(self.cache.store(self.key(key), bytes));
+        self.cache.roll();
     }
 }
 

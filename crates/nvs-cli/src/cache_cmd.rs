@@ -9,8 +9,9 @@
 //! cache is off, or the written directory was refused — has nothing to remove, and the command says
 //! so with the same line as an empty store.
 //!
-//! **Which files go is [`Cache::gc`]'s and [`Cache::clear`]'s answer.** Only published `.nvsc`
-//! entries, never a `.tmp-` file a writer may still have open. An entry the platform keeps — on
+//! **Which files go is [`Cache::gc`]'s and [`Cache::clear`]'s answer.** Published `.nvsc`
+//! entries, and a `.tmp-` file older than an hour, which a writer that stopped left. A younger
+//! `.tmp-` file may still be open in a writer and stays. An entry the platform keeps — on
 //! Windows, a file another process has open — is counted as skipped, and the command still exits
 //! `0`: the next `gc` takes it, and a cron job that fails over it fails over nothing.
 //!
@@ -45,13 +46,19 @@ enum Command {
     ///
     /// The limit is `opcache.file_cache_max_size`. If the cache is larger, this
     /// removes the oldest entries until the cache is at 80% of the limit.
-    /// Otherwise it removes nothing.
+    /// An entry that a run read counts as new for one day.
+    ///
+    /// It also removes temporary files that are older than one hour. A compile
+    /// that stopped before it finished writing can leave such a file.
     Gc {
         /// Print the result as JSON.
         #[arg(long)]
         json: bool,
     },
     /// Remove every entry from the cache.
+    ///
+    /// It also removes temporary files that are older than one hour. A younger
+    /// temporary file can belong to a compile that is still writing it.
     Clear {
         /// Print the result as JSON.
         #[arg(long)]

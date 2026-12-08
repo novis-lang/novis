@@ -52,7 +52,8 @@
 //!
 //! # The read path
 //!
-//! Read the whole file into a heap buffer with one `fs::read`, then check magic, `format_version`
+//! Open the file and read its size. A file larger than the cap is a miss, and nothing of it is
+//! read. Otherwise read the whole file into a heap buffer, then check magic, `format_version`
 //! and `env_hash` against what this process expects, check `payload_len` against the buffer's own
 //! length, and hash the payload
 //! (`rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable`). Every failure is a
@@ -182,7 +183,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use memmap2::Mmap;
 use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash, env_hash};
@@ -575,6 +576,17 @@ pub(crate) struct Cache {
 /// the cache stays near its configured size, large enough that the walks stay rare.
 const GC_FLOOR_PERCENT: u64 = 80;
 
+/// How old an entry's modification time may be before a [`Cache::load`] moves it to now.
+/// Eviction takes the oldest time first, so an entry read every day is not evicted before one
+/// written yesterday and never read. **Cost:** at most one open and one metadata write per entry
+/// per day, on a compile's read and never on a request.
+const READ_KEEPS_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How old a `.tmp-` file must be before [`Cache::gc`] and [`Cache::clear`] delete it. A younger
+/// one may belong to a compile that is still writing it. An older one is what a writer that
+/// stopped between its write and its rename left behind, and nothing reads it.
+const TEMP_LIVES_FOR: Duration = Duration::from_secs(60 * 60);
+
 /// The growth policy of `rule:packaging/eviction-rides-the-cold-miss-at-a-probability`: the size
 /// the cache is kept near, and how often a miss checks.
 ///
@@ -707,12 +719,31 @@ impl Cache {
     /// The file is read whole into a buffer this process owns, and the file is closed before the
     /// first check runs, so nothing done to the file after this returns can reach the bytes it
     /// verified (`rule:packaging/the-artifact-cache-is-read-not-mapped`).
+    ///
+    /// **The size comes first.** A file larger than the cap (`opcache.file_cache_max_size`) is a
+    /// miss before a byte of it is read, so a planted or runaway file costs one `stat`, never its
+    /// size in memory. It is not deleted: a process under a larger cap may have written it, and
+    /// eviction takes it first.
+    ///
+    /// **A verified entry whose modification time is older than [`READ_KEEPS_FOR`] gets now**, so
+    /// eviction's oldest-first order is the order of last use.
     pub(crate) fn load(&self, key: Digest) -> Option<Verified> {
         let path = self.path(key);
-        let bytes = fs::read(&path).ok()?.into_boxed_slice();
+        let mut file = fs::File::open(&path).ok()?;
+        let meta = file.metadata().ok()?;
+        if meta.len() > self.eviction.max_size {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).ok()?);
+        io::Read::read_to_end(&mut file, &mut bytes).ok()?;
+        drop(file);
+        let bytes = bytes.into_boxed_slice();
 
         match Self::verify(self.env, &bytes) {
-            Ok(header) => Some(Verified { bytes, header }),
+            Ok(header) => {
+                keep(&path, meta.modified().ok());
+                Some(Verified { bytes, header })
+            }
             Err(Miss::Foreign) => None,
             Err(Miss::Corrupt) => {
                 drop(fs::remove_file(&path));
@@ -753,16 +784,14 @@ impl Cache {
     /// cannot be written, or the rename fails for a reason other than the final path
     /// having appeared underneath it. Every one of them means "there is no cache entry", which the
     /// next process handles as an ordinary miss; the module doc says why nothing escalates.
+    ///
+    /// A store does not roll for eviction. The caller that ends a compile's writes rolls once
+    /// ([`roll`](Self::roll)), so a compile that stores a hundred files rolls once.
     pub(crate) fn store(&self, key: Digest, payload: &[u8]) -> io::Result<Stored> {
-        let stored = self.publish(key, payload)?;
-        // Eviction's roll is here and nowhere else. This line is only reached on a miss, which has just
-        // paid for a real compile on the compile pool, so a directory walk is invisible against
-        // it; the warm-hit path never comes near it.
-        self.maybe_gc();
-        Ok(stored)
+        self.publish(key, payload)
     }
 
-    /// The write itself, split out so eviction can hang off the one place it completes.
+    /// The write itself: [`store`](Self::store), by the name a compile's own writes use.
     fn publish(&self, key: Digest, payload: &[u8]) -> io::Result<Stored> {
         let published = self.path(key);
         let shard = published
@@ -829,10 +858,17 @@ impl Cache {
 
     /// Eviction's probabilistic half: roll `probability` against `divisor`, and walk only on a hit.
     ///
+    /// The caller that ends a compile's writes calls it once, after its last write: a compile
+    /// that wrote its code ([`per_file::Pending`]'s writer's caller), and a server once a unit's
+    /// records and code are written after its swap. A roll before the last write could walk while
+    /// a compile's entries are written and its list is not, and delete those entries. Only a
+    /// miss writes, and a miss has just paid for a real compile, so a walk is invisible against
+    /// it; the warm-hit path never comes near it.
+    ///
     /// Whatever the walk found is dropped. A cache directory that cannot be read is not a failure
-    /// the caller of [`store`](Self::store) hears about — the entry it asked to publish is on disk
-    /// either way, and the module doc says why nothing in here escalates.
-    fn maybe_gc(&self) {
+    /// the caller hears about — the entries it published are on disk either way, and the module
+    /// doc says why nothing in here escalates.
+    pub(crate) fn roll(&self) {
         let Eviction {
             probability,
             divisor,
@@ -858,21 +894,24 @@ impl Cache {
     /// floor, and answer what that removed.
     ///
     /// This is the deterministic half of eviction — what `nvs cache gc` calls, and what
-    /// [`maybe_gc`](Self::maybe_gc) calls with a probability in front of it. **Nothing on the read
+    /// [`roll`](Self::roll) calls with a probability in front of it. **Nothing on the read
     /// path calls it**: eviction buys the warm-hit cost by putting every size question here.
     ///
-    /// Only `.nvsc` files count and only they are deleted. A `.tmp-` file belongs to a writer that
-    /// still has it open, and it is transient by construction — counting it would let a burst of
-    /// concurrent writes evict published entries, and deleting it would break that writer's rename
-    /// for nothing.
+    /// Only `.nvsc` files count toward the cap. A `.tmp-` file younger than [`TEMP_LIVES_FOR`]
+    /// may belong to a writer that still has it open, so it is neither counted nor deleted:
+    /// counting it would let a burst of concurrent writes evict published entries, and deleting
+    /// it would break that writer's rename. An older one is deleted, whatever the cap.
     ///
     /// # Errors
     ///
     /// Whatever reading the cache directory said. A directory that does not exist yet is an empty
     /// cache, and no error.
     pub(crate) fn gc(&self) -> io::Result<Swept> {
-        let (mut total, mut artifacts) = self.artifacts()?;
+        let (mut total, mut artifacts, temps) = self.artifacts()?;
         let mut swept = Swept::default();
+        for (_, len, path) in temps {
+            swept.remove(&path, len);
+        }
         self.sweep_unnamed(&mut artifacts, &mut total, &mut swept);
         if total <= self.eviction.max_size {
             return Ok(swept);
@@ -947,30 +986,35 @@ impl Cache {
 
     /// `nvs cache clear`: delete every artifact, whatever the cap, and answer what that removed.
     ///
-    /// The same walk as [`gc`](Self::gc) with no size question, so it leaves `.tmp-` files alone
-    /// for the same reason.
+    /// The same walk as [`gc`](Self::gc) with no size question, so it deletes the same `.tmp-`
+    /// files and leaves the young ones alone for the same reason.
     ///
     /// # Errors
     ///
     /// Whatever reading the cache directory said, as for [`gc`](Self::gc).
     pub(crate) fn clear(&self) -> io::Result<Swept> {
-        let (_, artifacts) = self.artifacts()?;
+        let (_, artifacts, temps) = self.artifacts()?;
         let mut swept = Swept::default();
-        for (_, len, path) in artifacts {
+        for (_, len, path) in artifacts.into_iter().chain(temps) {
             swept.remove(&path, len);
         }
         Ok(swept)
     }
 
-    /// Every published artifact under the root with its `mtime` and length, and their total.
-    fn artifacts(&self) -> io::Result<(u64, Vec<Artifact>)> {
+    /// Every published artifact under the root with its `mtime` and length, and their total, and
+    /// every `.tmp-` file older than [`TEMP_LIVES_FOR`].
+    fn artifacts(&self) -> io::Result<(u64, Vec<Artifact>, Vec<Artifact>)> {
         let mut total = 0;
         let mut artifacts = Vec::new();
+        let mut temps = Vec::new();
         let shards = match fs::read_dir(&self.dir) {
             Ok(shards) => shards,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok((0, artifacts)),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                return Ok((0, artifacts, temps));
+            }
             Err(err) => return Err(err),
         };
+        let now = SystemTime::now();
         for shard in shards {
             let shard = shard?.path();
             if !shard.is_dir() {
@@ -978,6 +1022,17 @@ impl Cache {
             }
             for entry in fs::read_dir(&shard)? {
                 let entry = entry?;
+                if entry.file_name().to_string_lossy().starts_with(".tmp-") {
+                    let meta = entry.metadata()?;
+                    let modified = meta.modified()?;
+                    if now
+                        .duration_since(modified)
+                        .is_ok_and(|age| age > TEMP_LIVES_FOR)
+                    {
+                        temps.push((modified, meta.len(), entry.path()));
+                    }
+                    continue;
+                }
                 if entry.path().extension().is_none_or(|ext| ext != EXTENSION) {
                     continue;
                 }
@@ -986,7 +1041,7 @@ impl Cache {
                 artifacts.push((meta.modified()?, meta.len(), entry.path()));
             }
         }
-        Ok((total, artifacts))
+        Ok((total, artifacts, temps))
     }
 
     /// The temp file, header then payload, written and closed and never synced: the module doc's
@@ -1000,6 +1055,20 @@ impl Cache {
         let mut file = options.open(temp)?;
         file.write_all(&Header::for_payload(self.env, payload).encode())?;
         file.write_all(payload)
+    }
+}
+
+/// Moves the modification time of the verified entry at `path` to now, when `modified` is older
+/// than [`READ_KEEPS_FOR`]. A file this process cannot open for writing keeps its time, which
+/// costs it its place in eviction's order and nothing else.
+fn keep(path: &Path, modified: Option<SystemTime>) {
+    let now = SystemTime::now();
+    if modified.is_some_and(|modified| {
+        now.duration_since(modified)
+            .is_ok_and(|age| age > READ_KEEPS_FOR)
+    }) && let Ok(file) = fs::File::options().write(true).open(path)
+    {
+        drop(file.set_modified(now));
     }
 }
 
@@ -1156,7 +1225,11 @@ pub(crate) fn unit_for_counted(
     unit_for_kept(program, source, cache, None, false).map(|built| {
         let mut work = built.work;
         // Written here, before the unit runs: this caller swaps nothing in.
-        work.written = built.pending.map_or(0, Pending::write);
+        work.written = built.pending.map_or(0, |pending| {
+            let written = pending.write();
+            cache.inspect(|cache| cache.roll());
+            written
+        });
         (built.unit, built.provenance, work)
     })
 }
@@ -1540,7 +1613,7 @@ mod tests {
         total
     }
 
-    /// `rule:packaging/eviction-rides-the-cold-miss-at-a-probability`: eviction rides on a store and on nothing else, it is the roll that decides
+    /// `rule:packaging/eviction-rides-the-cold-miss-at-a-probability`: eviction rides on the end of a compile's writes and on nothing else, it is the roll that decides
     /// whether it happens at all, and it deletes oldest-first down to a floor under the cap. The
     /// half that is a performance property rather than a policy one is the middle assertion: a
     /// warm hit over a cache that is *already* over its cap walks nothing.
@@ -1577,8 +1650,8 @@ mod tests {
             "a store that does not roll never evicts, whatever the directory holds",
         );
 
-        // A hit is not a miss. Eviction hangs the roll off `store` alone, so this cannot evict however
-        // the roll would have gone — and this cache's roll always fires.
+        // A hit is not a miss. Eviction hangs the roll off the end of a compile's writes alone, so
+        // this cannot evict however the roll would have gone — and this cache's roll always fires.
         let hot = Cache::new(dir.path(), env())
             .expect("a scratch directory of this test's own")
             .with_eviction(always);
@@ -1599,6 +1672,7 @@ mod tests {
         let payload = vec![0xEE; 1024];
         let fresh = artifact_key(content_hash(&payload), hot.env());
         hot.store(fresh, &payload).expect("writable");
+        hot.roll();
 
         let left = total_size(&dir);
         assert!(

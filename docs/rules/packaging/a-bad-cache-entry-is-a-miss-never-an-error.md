@@ -13,6 +13,10 @@ writer never replaces a final name that exists, so leaving it keeps the key cold
 unresolvable symbol, do **not**: those say "not this process's file" rather than "broken", and deleting
 on them would let one build of the compiler evict another's entries out of a shared directory.
 
+**The size is read before the file.** A file larger than the cap, `opcache.file_cache_max_size`, is a
+miss before a byte of it is read, so a planted or runaway file costs one `stat` and never its size in
+memory. It is not deleted: a process under a larger cap may have written it, and eviction takes it.
+
 Losing an un-synced entry to a crash is the same shape: the next process deletes it and recompiles. The one thing that
 is not a silent miss is a cache directory another account can write, which
 `rule:packaging/the-checksum-proves-integrity-and-ownership-proves-trust` refuses out loud, because that

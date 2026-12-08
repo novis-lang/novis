@@ -418,6 +418,10 @@ writer never replaces a final name that exists, so leaving it keeps the key cold
 unresolvable symbol, do **not**: those say "not this process's file" rather than "broken", and deleting
 on them would let one build of the compiler evict another's entries out of a shared directory.
 
+**The size is read before the file.** A file larger than the cap, `opcache.file_cache_max_size`, is a
+miss before a byte of it is read, so a planted or runaway file costs one `stat` and never its size in
+memory. It is not deleted: a process under a larger cap may have written it, and eviction takes it.
+
 Losing an un-synced entry to a crash is the same shape: the next process deletes it and recompiles. The one thing that
 is not a silent miss is a cache directory another account can write, which
 [`packaging/the-checksum-proves-integrity-and-ownership-proves-trust`](packaging.md#packaging-the-checksum-proves-integrity-and-ownership-proves-trust) refuses out loud, because that
@@ -461,15 +465,26 @@ run continues on the compile it just did.
 
 A content-addressed entry never needs invalidating for correctness, only for growth: the key covers
 every input to a compile, so changing any of them produces ordinary misses and no invalidation pass
-exists. Eviction is therefore purely a size question, and it hangs off the **miss**. After a store —
-already the expensive path, on the compile pool — with a small configured probability, the writer walks
-the cache directory's total size and, if it is over the configured cap, deletes oldest-by-`mtime`
-entries down to a hysteresis floor below the cap, so a cache hovering at the boundary does not walk on
-every subsequent miss.
+exists. Eviction is therefore purely a size question, and it hangs off the **miss**. Once a compile has
+made its last write — already the expensive path, on the compile pool — it rolls once, with a small
+configured probability, and on a hit the writer walks the cache directory's total size and, if it is
+over the configured cap, deletes oldest-by-`mtime` entries down to a hysteresis floor below the cap, so
+a cache hovering at the boundary does not walk on every subsequent miss.
+
+**One roll per compile, after its last write.** A store does not roll. A compile that writes a hundred
+files rolls once, and a roll between a compile's entries and the program list that names them would
+delete those entries as unnamed. The caller that ends a compile's writes rolls: the compile that wrote
+its code, a server once a unit's records and code are written after its swap, and an extension
+module's compile.
+
+**A read keeps an entry's place.** A load that verifies an entry whose `mtime` is older than one day
+sets it to now, so oldest-by-`mtime` is the order of last use, and an entry read every day is never
+evicted before one written yesterday and never read. **Cost:** at most one open and one metadata write
+per entry per day.
 
 The probability is `opcache.file_cache_gc_probability` over `opcache.file_cache_gc_divisor`; the cap is
-`opcache.file_cache_max_size`. **A warm hit never performs a directory walk, never checks a size, and
-pays nothing beyond verify-then-map.**
+`opcache.file_cache_max_size`. **A warm hit never performs a directory walk, and pays nothing beyond
+one `stat` of its file, verify-then-map and that daily move.**
 
 The cache may transiently sit above its cap between the misses that happen to roll a sweep. That is the
 accepted trade, bounded by how unlikely a long silent stretch of pure hits is, and correctable at any
@@ -498,9 +513,11 @@ A written directory the ownership check refuses prints the same warning a run pr
 removes nothing, because a run then uses no store either. A tree that turns the cache off is the same
 empty store.
 
-**Only published entries go.** A `.nvsc` file is an entry. A `.tmp-` file belongs to a writer that may
-still be running, so it is neither counted toward the cap nor deleted: deleting another process's
-half-written entry is a race.
+**Published entries go, and old temporary files.** A `.nvsc` file is an entry. A `.tmp-` file younger
+than one hour may belong to a writer that is still running, so it is neither counted toward the cap nor
+deleted: deleting another process's half-written entry is a race. One older than an hour is what a
+writer that stopped between its write and its rename left, and both commands, and the walk a roll
+makes, delete it whatever the cap. It counts in `removed` and `freed`.
 
 **An entry the platform keeps is skipped.** On Windows a file another process has open cannot be
 deleted. The walk counts it in `skipped`, the command still exits `0`, and the next `gc` takes it, so

@@ -160,9 +160,15 @@ impl std::fmt::Debug for Pending {
 }
 
 impl Pending {
+    /// The store this compile's code is written to.
+    pub(crate) fn cache(&self) -> &Cache {
+        &self.cache
+    }
+
     /// Publishes each entry, the list and the hint, and returns how many entries it published.
     /// A write that fails is a cache that stays cold, and nothing else: it stops here, and the
-    /// list is not written over a missing entry.
+    /// list is not written over a missing entry. It does not roll for eviction: its caller ends
+    /// the compile's writes and rolls once ([`Cache::roll`]).
     pub(crate) fn write(self) -> usize {
         let mut written = 0;
         for (entry, payload) in &self.entries {
@@ -181,7 +187,6 @@ impl Pending {
             );
         }
         drop(self.cache.replace(self.hint, &encode_hint(self.key)));
-        self.cache.maybe_gc();
         written
     }
 }
