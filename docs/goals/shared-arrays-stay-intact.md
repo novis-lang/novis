@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/array/constants.rs, crates/nvs-host/src/quiet.rs, crates/nvs-codegen/src/lib.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: inner-loops
@@ -236,39 +236,29 @@ with the other goals of this review.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are built and committed. Stage 3:
-`ConstantArrays::free_unheld` (`crates/nvs-runtime/src/array/constants.rs`) drops the core's handle on
-every set whose recipes only the set holds. `on_this_core` calls it before it pushes a new set, and
-`Quiet::wait` (`crates/nvs-host/src/quiet.rs`) calls it first in a rest, before
-`release_pooled_blocks`. Both rules it touches say so. The inout rule states the carried subject and
-the runtime's guard, and declines the header flag. `changes.json` has the three `fixed` entries. The
-scan case now has `// covers: Core\Arr::contains, Core\Arr::keyOf`, which moved their hashes. The
-`contains` and `keyOf` cards and `about.md` files state the doubling wait and the float past 2^53.
-`foreach`'s `about.md` says a write changes only the loop's array. Two newcomer reviews were done and
-their findings on the new text fixed. Older sentences the reader flagged were left as they were.
+Every stage is built, committed and closed. Stage 4 ran build and clippy green, the four Rust tests by
+name green, and the `inner-loops` and `scan-agrees` cases green. `bun nv close --goal
+shared-arrays-stay-intact` was red on generated files only: rustfmt in `constants.rs`, the statements
+chapter, four rulebook pages, `core.json` and `llms-full.txt`, and the questions of the `contains` and
+`keyOf` pages. Each was regenerated or rewritten and stamped. The re-rendered statements chapter made
+the 11 `lang:statements/*` perf figures stale, and they were recorded again on a fresh release binary.
+The second close was green. § *Standing decisions* needs no move: the rules and module docs hold every
+decision, and the tests, website, lanes and stop lists are this goal's process alone.
 
-Checked: build and clippy green; `a_rest_frees_the_constant_sets_no_unit_holds` green; `scan-agrees`
-green after the `covers:` line; `nv rules --check`, `site --check stale changes review` and
-`proofs --gate --goal shared-arrays-stay-intact` green. Not run: any other test. `arr.rs`' card edit
-is text alone.
+No test is expected to go red.
 
 ### Next
 
-Stage 4: the close. This goal is not the full gate, so it runs a build, clippy, this goal's own tests
-by name (`a_rest_frees_the_constant_sets_no_unit_holds`,
-`a_write_through_an_element_of_a_shared_array_stops_the_program`,
-`a_write_between_two_searches_stops_building_the_index`,
-`an_array_with_a_number_past_two_to_the_53_is_scanned`, and the cases of `inner-loops` and
-`scan-agrees`), then `bun nv close --goal shared-arrays-stay-intact`. Before the goal file is
-deleted, move § *Standing decisions*' prose that no rule or module doc holds yet. The rules hold all
-of it but the tests list and the website list, which need no home.
+Nothing in this goal. Its DONE runs the acceptance checks, and the chain goes on to
+`stored-parts-match-callees`. The backlog below goes with the goal file when it is deleted; a later
+review picks it up if it matters.
 
 ### Backlog
 
