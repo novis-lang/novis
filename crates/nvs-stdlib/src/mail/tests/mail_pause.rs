@@ -284,6 +284,60 @@ fn a_send_during_a_pause_opens_no_connection() {
     );
 }
 
+/// Eight threads send at once as one account with `messages_per_minute = 5`, two messages
+/// each. Exactly five are accepted, the server sees five messages, and every other send throws
+/// `TryLater` naming the limit. The threads stand in for the cores of one server process.
+/// `connections = 8` keeps the connection cap out of the count: a test thread has no host to
+/// park on, so a send that waited for a connection would throw at once.
+// covers: [mail.<name>.limits]
+#[cfg_attr(miri, ignore = "opens a loopback socket, which Miri does not emulate")]
+#[test]
+fn a_limit_holds_under_sends_from_several_cores() {
+    let from = "limit-several-cores@example.com";
+    let many = serve_many(Fake::default());
+    let port = many.address.port();
+    let start = std::sync::Barrier::new(8);
+    let results: Vec<Result<(), Fault>> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut ctx = granted_site(
+                        &format!(
+                            "host = \"127.0.0.1\"\nport = {port}\nfrom = \"{from}\"\npool = false\n\n\
+                             [mail.site.limits]\nmessages_per_minute = 5\nconnections = 8\n"
+                        ),
+                        false,
+                    );
+                    start.wait();
+                    [send_once(&mut ctx), send_once(&mut ctx)]
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|thread| thread.join().expect("a sending thread"))
+            .collect()
+    });
+    let sessions = many.stop();
+    let accepted = results.iter().filter(|sent| sent.is_ok()).count();
+    assert_eq!(accepted, 5, "{results:?}");
+    let delivered = sessions
+        .iter()
+        .flatten()
+        .filter(|line| line.as_str() == "<body>")
+        .count();
+    assert_eq!(delivered, 5, "{sessions:?}");
+    for fault in results.iter().filter_map(|sent| sent.as_ref().err()) {
+        let error = seen(fault);
+        assert_eq!(error.kind, Kind::TryLater);
+        assert!(
+            error.message.contains("messages_per_minute = 5"),
+            "{}",
+            error.message
+        );
+    }
+}
+
 const ACCOUNT: &str = "smtp.example.com\0user\0app";
 
 /// Sends `n` messages at `at`, and answers how many were taken.
