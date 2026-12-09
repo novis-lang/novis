@@ -90,7 +90,8 @@ impl Served {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
-            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            // `--probe` makes the endpoint answer the `idle 1` line.
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0", "--probe"])
             .current_dir(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

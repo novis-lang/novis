@@ -915,7 +915,9 @@ class Server {
     const log = join(dir, "server.log");
     const data = join(dir, ".data");
     mkdirSync(data, { recursive: true });
-    const argv = ["serve", app.entry, "--listen", `127.0.0.1:${port}`, "--data", data, "--no-init"];
+    // `--probe` makes the endpoint answer the `idle 1` line a rest sends. A build from before the
+    // flag existed does not start with it.
+    const argv = ["serve", app.entry, "--listen", `127.0.0.1:${port}`, "--data", data, "--no-init", "--probe"];
     if (config) argv.push("--config", config);
     this.child = spawn(exe, argv, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
     const read = (d: Buffer) => {

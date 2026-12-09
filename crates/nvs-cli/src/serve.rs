@@ -212,17 +212,29 @@ pub(crate) struct Args {
     /// meant is worse than saying so.
     #[arg(long, conflicts_with = "listen", value_name = "PORT")]
     port: Option<u16>,
+    /// Answer the test lines of the reload endpoint, such as the one
+    /// that moves the idle clock.
+    // Hidden: only the tests and `bun nv serve-mem` pass it
+    // (`crate::reload_endpoint::answer_probes`).
+    #[arg(long, hide = true)]
+    probe: bool,
 }
 
 impl Args {
     /// Runs `nvs serve` from a command line, under the service control
     /// manager when one started this process.
     pub(crate) fn run(self, config: &[PathBuf], init: crate::config::Init) -> ExitCode {
+        if self.probe {
+            crate::reload_endpoint::answer_probes();
+        }
         crate::serve_command(self.file, self.listen, self.port, config.to_vec(), init)
     }
 
     /// Runs `nvs serve` as `nvs service run` does: inline, on this terminal.
     pub(crate) fn hosted(self, config: &[PathBuf], init: crate::config::Init) -> ExitCode {
+        if self.probe {
+            crate::reload_endpoint::answer_probes();
+        }
         run(
             self.file.as_deref(),
             self.listen.as_deref(),

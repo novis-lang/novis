@@ -46,6 +46,21 @@ draining replies `{"stopping":true}` and checks nothing. A check that panics rep
 kind `server`, and the panic goes to the log. So every request read in full gets a line, and a
 connection that closes with none is a failed server.
 
+**At most 8 reloads wait at once.** The endpoint answers at most 16 connections at once, and a
+reload waits for its check with no deadline. So at most 8 of the 16 may wait in a reload. A ninth
+replies `{"busy":true}` at once and checks nothing, and the command prints that the server is busy
+and counts it as a failed server. The other 8 slots stay free for the lines that are answered at
+once, such as the capture lines. Both counts are constants, not settings. Cost: one counter per
+process.
+
+**The probe lines answer only behind a start-time switch.** `idle 1 <seconds>` moves the idle clock
+(`rule:programs/memory-comes-back-to-its-baseline`), and `hold 1` holds the reload check until its
+connection closes, so a test fills the waiting slots without a clock. A server answers them only
+when it was started with the hidden `nvs serve --probe` flag, and any other server closes them as
+unknown lines. The tests and `bun nv serve-mem` pass the flag. It is a flag and not a cargo feature,
+because the tests run one binary and need a server with the switch and one without. The idle clock's
+skip saturates at about 100 years, so a skip of any size panics nothing.
+
 **One deadline bounds what the peer controls.** The request must arrive within 5 s of the accept,
 and the reply must be written within 5 s again. The check between them has none, because it waits
 for compiles. A peer past the deadline is cut off, by a socket shutdown on Unix and `CancelIoEx` on
@@ -80,8 +95,8 @@ each get the reload, and the command reports each.
 
 A server that replied it is stopping changes none of the three. The requests that reach a refused program fail
 (`rule:config/a-broken-edit-fails-the-requests-that-resolve-it`). `--json` prints one document, in
-the shape `nvs cache --json` prints. Each server's `state` is `replied`, `stopped`, `silent` or
-`unreachable`.
+the shape `nvs cache --json` prints. Each server's `state` is `replied`, `stopped`, `busy`, `silent`
+or `unreachable`.
 
 **Only `nvs serve` has an endpoint.** `nvs run` and `nvs test` start a new process that compiles
 from disk, so they need no reload, and a long `nvs run` worker is not reached.
@@ -126,6 +141,10 @@ that does not compile now, so a program that stays broken keeps the outcome `ref
   retries would fail a healthy program while somebody types.
 - **A `--timeout`.** Every compile is bounded by its own limits, and a server that stops during a
   reload replies that it stops or closes the connection.
+- **A deadline on a waiting reload.** The caller can close the connection, and the waiting slots
+  already keep the endpoint answering.
+- **The probe lines behind a cargo feature.** The tests run the one binary cargo builds, and need a
+  server that answers the lines and one that does not.
 - **A `never` value for `revalidate_freq` or `validate`.** A forgotten reload would then pin the old
   code until a restart; a long interval gives the same quiet with a bound
   (`rule:config/opcache-revalidation-is-system-class`).

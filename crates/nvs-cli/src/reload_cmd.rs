@@ -9,7 +9,8 @@
 //! several servers of one folder check at the same time.
 //!
 //! **Every server says what it did.** A server replies with its outcome, or with
-//! [`crate::reload_endpoint::STOPPING`] when it drains. A connection that closes with no line is a
+//! [`crate::reload_endpoint::STOPPING`] when it drains, or with [`crate::reload_endpoint::BUSY`]
+//! when eight reloads wait in it already. A busy server is a failed server. A connection that closes with no line is a
 //! failed server, and so is a reply over [`REPLY_LIMIT`] bytes. Every text a server sent is
 //! printed with its control characters escaped, so a reply cannot move the terminal's cursor.
 //!
@@ -135,6 +136,9 @@ fn parse(line: &str) -> Outcome {
     if value.get("stopping") == Some(&serde_json::Value::Bool(true)) {
         return Outcome::Stopping;
     }
+    if value.get("busy") == Some(&serde_json::Value::Bool(true)) {
+        return Outcome::Busy;
+    }
     serde_json::from_value(value).map_or_else(
         |error| Outcome::Unreachable(format!("the reply is not valid: {error}")),
         Outcome::Replied,
@@ -164,6 +168,8 @@ enum Outcome {
     Replied(Reply),
     /// The server replied that it is stopping, and checked nothing.
     Stopping,
+    /// The server replied that too many reloads wait already, and checked nothing.
+    Busy,
     /// The connection closed with no reply.
     Silent,
     /// The server could not be reached, or its reply could not be read.
@@ -227,7 +233,7 @@ fn exit_code(servers: &[Server]) -> u8 {
                 replied = true;
                 failed |= reply.refused();
             }
-            Outcome::Unreachable(_) | Outcome::Silent => failed = true,
+            Outcome::Unreachable(_) | Outcome::Silent | Outcome::Busy => failed = true,
             Outcome::Stopping => {}
         }
     }
@@ -261,6 +267,7 @@ fn document(servers: &[Server]) -> String {
                 let (state, error, reply) = match &server.outcome {
                     Outcome::Replied(reply) => ("replied", None, Some(reply)),
                     Outcome::Stopping => ("stopped", None, None),
+                    Outcome::Busy => ("busy", None, None),
                     Outcome::Silent => ("silent", None, None),
                     Outcome::Unreachable(error) => ("unreachable", Some(error.as_str()), None),
                 };
@@ -290,6 +297,12 @@ fn lines(servers: &[Server]) -> String {
         match &server.outcome {
             Outcome::Stopping => {
                 let _ = writeln!(text, "{name}: is stopping, so it did not reload");
+            }
+            Outcome::Busy => {
+                let _ = writeln!(
+                    text,
+                    "{name}: is busy with other reloads, so it did not reload. Run the command again."
+                );
             }
             Outcome::Silent => {
                 let _ = writeln!(text, "{name}: closed the connection without a reply");

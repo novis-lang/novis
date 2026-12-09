@@ -1682,8 +1682,17 @@ static IDLE_SKIPPED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 #[must_use]
 pub fn idle_clock() -> std::time::Instant {
     let skipped = IDLE_SKIPPED_MS.load(std::sync::atomic::Ordering::Relaxed);
-    std::time::Instant::now() + std::time::Duration::from_millis(skipped)
+    let now = std::time::Instant::now();
+    // [`IDLE_SKIP_CEILING_MS`] keeps the add in range on every platform, so the fallback is
+    // never taken.
+    now.checked_add(std::time::Duration::from_millis(skipped))
+        .unwrap_or(now)
 }
+
+/// The most [`skip_idle_time`] moves [`idle_clock`] in total: about 100 years. A deadline on the
+/// moved clock, such as the long idle after it, still fits in an [`std::time::Instant`], so no
+/// skip makes an add panic.
+const IDLE_SKIP_CEILING_MS: u64 = 100 * 365 * 24 * 60 * 60 * 1000;
 
 /// How far [`skip_idle_time`] moved [`idle_clock`] so far, in milliseconds.
 ///
@@ -1701,7 +1710,12 @@ pub fn idle_time_skipped() -> u64 {
 /// next wakes. Nothing in a served program calls it.
 pub fn skip_idle_time(by: std::time::Duration) {
     let ms = u64::try_from(by.as_millis()).unwrap_or(u64::MAX);
-    IDLE_SKIPPED_MS.fetch_add(ms, std::sync::atomic::Ordering::Relaxed);
+    // Saturates at the ceiling: a skip of any size is a clock that moved as far as it can.
+    let _ = IDLE_SKIPPED_MS.try_update(
+        std::sync::atomic::Ordering::Relaxed,
+        std::sync::atomic::Ordering::Relaxed,
+        |skipped| Some(skipped.saturating_add(ms).min(IDLE_SKIP_CEILING_MS)),
+    );
 }
 
 /// Runs `body`, then hands this thread's cached blocks back as

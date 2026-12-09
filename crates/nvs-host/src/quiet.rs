@@ -265,9 +265,10 @@ impl Quiet {
     }
 
     /// When the core reaches its long idle: [`LONG_IDLE`] after its last turn of work, on the idle
-    /// clock, as [`Quiet::wait`] last read it. `None` before the first wait.
+    /// clock, as [`Quiet::wait`] last read it. `None` before the first wait, and `None` where the
+    /// time does not fit in an [`Instant`], which is never.
     pub(crate) fn long_idle_at(&self) -> Option<Instant> {
-        self.since.map(|since| since + LONG_IDLE)
+        self.since.and_then(|since| since.checked_add(LONG_IDLE))
     }
 
     /// Whether the core rested after its last turn of work.

@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-cli/src/script.rs, d
 stages:
   - id: 1
     title: "a release server answers the idle line as an unknown line, and a waiting reload leaves the other lines their slots"
-    status: open
+    status: done
     context: [crates/nvs-host/src/worker.rs, crates/nvs-runtime/src/budget.rs, crates/nvs-host/src/quiet.rs, tools/nv/cmd/serve-mem.ts]
   - id: 2
     title: "one program's change stops only its own compile, a request-started compile is bounded, and a scheduled program stays loaded"
@@ -104,10 +104,21 @@ line is handled only when the server was started with a hidden flag that `serve-
 tests pass. Either way, the add in `skip_idle_time` saturates, and the deadline uses
 `checked_add` with "never" as the answer on overflow.
 
+Built as the start-time switch, the hidden `nvs serve --probe` flag: the tests run the one binary
+cargo builds without features, and one test needs a server with the switch and one without. The
+skip saturates at a ceiling of about 100 years, so every deadline on the moved clock fits an
+`Instant` on every platform.
+
 **Waiting reloads have slots of their own.** At most 8 of the 16 connections may wait in a reload at
 once. A ninth reload gets the reply a full endpoint gives today, and `nvs reload` prints it. The other
 8 slots stay free for lines that reply at once. A waiting reload still has no deadline: the rule
 declines one, and the caller can close the connection.
+
+Built with a reply of its own: the ninth reload replies `{"busy":true}`, and `nvs reload` prints that
+the server is busy and counts it as a failed server, state `busy` under `--json`. A full endpoint
+closes unanswered, which `nvs reload` reports as a server that did not answer, and that would hide
+the cause. The test fills the slots with a probe line `hold 1`, which holds the reload check thread
+until its connection closes, so it waits on replies and never on time.
 
 **A compile is stopped per program.** The generation becomes one number per program root. A change
 under one program's roots raises that program's number alone, and a change the watcher cannot place
@@ -163,15 +174,15 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### 1. a release server answers the idle line as an unknown line, and a waiting reload leaves the other lines their slots
 
-- [ ] `crates/nvs-cli/tests/reload_endpoint.rs:1`: the three tests of the check `endpoint`. They wait
+- [x] `crates/nvs-cli/tests/reload_endpoint.rs:1`: the three tests of the check `endpoint`. They wait
   on the endpoint's replies, never on time.
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:302`: the probe switch of § *The idle line needs a probe
+- [x] `crates/nvs-cli/src/reload_endpoint.rs:302`: the probe switch of § *The idle line needs a probe
   switch*. `tools/nv/cmd/serve-mem.ts:375` and the two test files build or start with it.
-- [ ] `crates/nvs-runtime/src/budget.rs:1702` and `crates/nvs-host/src/quiet.rs:264`: the saturating
+- [x] `crates/nvs-runtime/src/budget.rs:1702` and `crates/nvs-host/src/quiet.rs:264`: the saturating
   add and the checked deadline.
-- [ ] `crates/nvs-cli/src/reload_endpoint.rs:289`: the 8 waiting slots, and the reply `nvs reload`
+- [x] `crates/nvs-cli/src/reload_endpoint.rs:289`: the 8 waiting slots, and the reply `nvs reload`
   prints for the ninth. `rule:config/a-reload-command-checks-now-and-waits`.
-- [ ] `docs/rules/config/a-reload-command-checks-now-and-waits.md:1`: the rule names the probe switch
+- [x] `docs/rules/config/a-reload-command-checks-now-and-waits.md:1`: the rule names the probe switch
   and the waiting slots.
 
 ### 2. one program's change stops only its own compile, a request-started compile is bounded, and a scheduled program stays loaded
@@ -206,18 +217,35 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. Every finding was read in the code and none was run. Every anchor was
-read on that day.
+Stage 1 is built and its check `endpoint` is green: `cargo test --test reload_endpoint` ran its
+three tests once, and the build and `cargo clippy --all-targets -- -D warnings` are green.
+
+- `crates/nvs-cli/src/reload_endpoint.rs`: `answer_probes` and `PROBES` (the `--probe` switch),
+  `HOLD` and `hold` (the probe line that holds the check thread), `WAITING`, `BUSY` and the
+  `Waiting` slot guard.
+- `crates/nvs-cli/src/serve.rs`: the hidden `--probe` flag on `Args`.
+- `crates/nvs-cli/src/reload_cmd.rs`: `Outcome::Busy`, printed and in `--json` as `busy`.
+- `crates/nvs-runtime/src/budget.rs`: `IDLE_SKIP_CEILING_MS`, and `idle_clock` with `checked_add`.
+  `crates/nvs-host/src/quiet.rs`: `long_idle_at` with `checked_add`.
+- `cold_memory.rs`, `capture_window.rs` and `serve-mem.ts` start the server with `--probe`.
+- The rule names the waiting slots and the probe switch, with two Declined entries.
+
+No test is expected to go red. `cold_memory` and `capture_window` were not run: they only gained
+the flag.
 
 ### Next
 
-Stage 1 from its first item, after the two Declined lists are read.
+Stage 2 from its first item: `crates/nvs-cli/tests/cold_memory.rs:903` (the four tests of the check
+`compiles`), then `crates/nvs-cli/src/script.rs` (`want` at `:1054`, `started` at `:1059`, the
+compile gate and `unload_unused`), then `crates/nvs-cli/src/serve.rs` for the ticker count. Stage 3
+shares no file with stage 2 and may run beside it. Its website item also owes the `fixed` entry for
+`tools:server/nvs-reload`: a reload that cannot wait replies that the server is busy.
 
 ### Backlog
 
-- `heap 1` joins the other threads with no timeout (`others_ended`, `reload_endpoint.rs:326`, the
-  `join` at `:342`). It is a probe line, so it moves behind the probe switch with the idle line, and
-  the join itself is left.
-- `revalidate` and `revalidate_now` are one pass written twice (`script.rs:1752`, `:1815`).
+- `heap 1` joins the other threads with no timeout (`others_ended` in `reload_endpoint.rs`). It is
+  a probe line, so it moves behind the probe switch with the idle line, and the join itself is
+  left. Not done in stage 1: `zero_growth.rs`, `cold_memory.rs`, `capture_window.rs` and
+  `serve-mem.ts` read it, and `zero_growth.rs` starts its server without `--probe`.
+- `revalidate` and `revalidate_now` are one pass written twice (`script.rs:1752`, `:1823`).
 - `revalidate_now` retries with no bound. The reload rule declines a bound, and this goal leaves it.

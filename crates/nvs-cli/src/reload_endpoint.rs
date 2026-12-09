@@ -53,7 +53,13 @@
 //! check freed state and ended their last collect ([`heap`]). The zero-growth tests compare two
 //! readings of a server at rest.
 //!
-//! **An `idle 1 <seconds>\n` line moves the idle clock** (`rule:programs/memory-comes-back-to-its-baseline`).
+//! **An `idle 1 <seconds>\n` line moves the idle clock** (`rule:programs/memory-comes-back-to-its-baseline`),
+//! in a server started with the hidden `--probe` flag alone ([`answer_probes`]). Any other server
+//! closes it without a reply, as it closes any unknown line, so a release server's idle clock
+//! moves with time alone. The switch is a start-time flag and not a cargo feature, because the
+//! tests run one binary and need a server with the switch and one without. The same switch
+//! answers `hold 1\n`, which holds the reload check until its connection closes ([`hold`]), so a
+//! test fills the waiting slots below without a clock.
 //! It moves the process's idle clock forward by that many seconds and wakes every core, so a
 //! test or a probe reaches the short idle without waiting for it
 //! ([`nvs_host::worker::skip_idle`]). The reply comes once every serving core read the moved
@@ -74,7 +80,9 @@
 //! both compile is compiled once and waited behind.
 //!
 //! Each connection is answered on a thread of its own, and at most [`CONNECTIONS`] are answered
-//! at once. **One deadline bounds what the peer controls** ([`Deadline`]): the request must
+//! at once. **At most [`WAITING`] of them wait in a reload**, because a reload's check has no
+//! deadline. A reload over that count is answered [`BUSY`] at once, so the other slots stay free
+//! for the lines that are answered at once. **One deadline bounds what the peer controls** ([`Deadline`]): the request must
 //! arrive within [`PEER_DEADLINE`] of the accept, and the reply must be written within as long
 //! again. The check between them has no deadline, because it waits for compiles. A peer past the
 //! deadline is cut off by a [`nvs_host::endpoint::Breaker`], on Unix and on Windows alike. An
@@ -86,7 +94,7 @@
 //!
 //! Cost: two threads per process, one blocked in its accept and one waiting for a check, one
 //! socket or pipe instance, and two short threads per connection while it is answered: the
-//! answer and its deadline. Nothing on the request path. Each short thread hands its allocator's
+//! answer and its deadline, and one counter of the waiting reloads. Nothing on the request path. Each short thread hands its allocator's
 //! cached blocks back before it ends (`nvs_runtime::budget::run_then_release_pooled_blocks`). The
 //! accept thread keeps the handle of each answer thread until it ends, room for [`CONNECTIONS`]
 //! made at the start, and an answer ends only once its deadline's thread ended. A `heap 1` line
@@ -96,7 +104,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -128,11 +136,35 @@ pub(crate) const HEAP: &[u8] = b"heap 1\n";
 /// The start of a line that moves the idle clock, before its seconds.
 pub(crate) const IDLE: &[u8] = b"idle 1 ";
 
+/// The line that holds the reload check until its connection closes, in a server that answers
+/// the probe lines alone ([`hold`]).
+pub(crate) const HOLD: &[u8] = b"hold 1\n";
+
+/// The reply to [`HOLD`] once the check thread is held.
+const HELD: &str = "{\"held\":true}\n";
+
 /// The line that dumps every live block, in a build with the `blocks` feature alone.
 const BLOCKS: &[u8] = b"blocks 1\n";
 
 /// How many connections are answered at once. A connection over it is closed at once.
 const CONNECTIONS: usize = 16;
+
+/// How many of the [`CONNECTIONS`] may wait in a reload at once. A reload over it is answered
+/// [`BUSY`] at once, so the other lines always find a free slot.
+const WAITING: usize = 8;
+
+/// The reply of a reload that found [`WAITING`] reloads waiting already: it checked nothing.
+pub(crate) const BUSY: &str = "{\"busy\":true}\n";
+
+/// Whether this process answers the probe lines, set once at the start ([`answer_probes`]).
+static PROBES: AtomicBool = AtomicBool::new(false);
+
+/// Makes this process answer the `idle 1` and `hold 1` lines. `nvs serve --probe` calls it before the endpoint
+/// opens. A server started without it answers the line as any unknown line: it closes the
+/// connection without a reply.
+pub(crate) fn answer_probes() {
+    PROBES.store(true, Ordering::Release);
+}
 
 /// How long a peer has to send its request, and again to take the reply.
 const PEER_DEADLINE: Duration = Duration::from_secs(5);
@@ -201,6 +233,7 @@ fn bind(run: &Path, process: &Arc<Process>) -> std::io::Result<Arc<Endpoint>> {
         checker: Checker::start(Arc::clone(process))?,
         rounds: Rounds::default(),
         open: AtomicUsize::new(0),
+        waiting: AtomicUsize::new(0),
         answering: Mutex::new(Vec::with_capacity(CONNECTIONS)),
     });
     std::thread::Builder::new()
@@ -217,6 +250,8 @@ struct Server {
     rounds: Rounds,
     /// The connections being answered now.
     open: AtomicUsize,
+    /// The connections waiting in a reload now, at most [`WAITING`].
+    waiting: AtomicUsize,
     /// The handles of the answer threads that may not have ended yet. The accept drops the ended
     /// ones before it adds one, and a `heap 1` line joins every other one ([`others_ended`]).
     answering: Mutex<Vec<JoinHandle<()>>>,
@@ -287,11 +322,15 @@ fn answer(server: &Server, mut connection: Connection) {
         return;
     };
     let reply = if line == REQUEST {
-        deadline.set(None);
-        // Raised before the round: a compile running now may have read the files before the
-        // caller wrote them, so it stops at its next unit.
-        server.process.compiler().want();
-        server.rounds.shared(|| server.checker.check())
+        if let Some(_slot) = Waiting::take(&server.waiting) {
+            deadline.set(None);
+            // Raised before the round: a compile running now may have read the files before the
+            // caller wrote them, so it stops at its next unit.
+            server.process.compiler().want();
+            server.rounds.shared(|| server.checker.check())
+        } else {
+            Arc::from(BUSY)
+        }
     } else if line == HEAP {
         others_ended(server);
         Arc::from(heap())
@@ -299,7 +338,13 @@ fn answer(server: &Server, mut connection: Connection) {
         // Resolving the traced blocks' backtraces can take longer than the peer deadline.
         deadline.set(None);
         Arc::from(blocks())
-    } else if let Some(seconds) = line.strip_prefix(IDLE) {
+    } else if line == HOLD && PROBES.load(Ordering::Acquire) {
+        hold(server, connection, &deadline);
+        return;
+    } else if let Some(seconds) = line
+        .strip_prefix(IDLE)
+        .filter(|_| PROBES.load(Ordering::Acquire))
+    {
         let Some(reply) = idle(seconds) else {
             return;
         };
@@ -318,6 +363,46 @@ fn answer(server: &Server, mut connection: Connection) {
             .write_all(reply.as_bytes())
             .and_then(|()| connection.flush()),
     );
+}
+
+/// Answers a [`HOLD`] line: holds the check thread, replies [`HELD`], and lets the thread go once
+/// the peer closes the connection. Every reload that arrives meanwhile waits, so a test can fill
+/// the waiting slots without a clock. The peer controls how long it holds, and only the serving
+/// account reaches the endpoint, of a server started with the probe switch.
+fn hold(server: &Server, mut connection: Connection, deadline: &Deadline) {
+    let Some(_release) = server.checker.hold() else {
+        return;
+    };
+    let written = connection
+        .write_all(HELD.as_bytes())
+        .and_then(|()| connection.flush());
+    if written.is_err() {
+        return;
+    }
+    deadline.set(None);
+    let mut buf = [0_u8; 64];
+    while connection.read(&mut buf).is_ok_and(|read| read > 0) {}
+}
+
+/// One of the [`WAITING`] slots, given back when it is dropped, also when the check panics.
+struct Waiting<'a>(&'a AtomicUsize);
+
+impl<'a> Waiting<'a> {
+    /// Takes a slot from `waiting`, or `None` where all [`WAITING`] are taken.
+    fn take(waiting: &'a AtomicUsize) -> Option<Self> {
+        waiting
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+                (taken < WAITING).then_some(taken + 1)
+            })
+            .ok()
+            .map(|_| Self(waiting))
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 /// Waits until every answer thread but this one has ended. A thread that ended frees its own
@@ -637,6 +722,8 @@ enum Job {
     Check(mpsc::Sender<Checked>),
     /// Give back the pages frees on other threads left empty on this thread's heap.
     Collect,
+    /// Say so on the first sender, then wait until the second one is dropped ([`HOLD`]).
+    Hold(mpsc::Sender<()>, mpsc::Receiver<()>),
 }
 
 impl Checker {
@@ -652,6 +739,11 @@ impl Checker {
                             Job::Check(reply) => reply,
                             Job::Collect => {
                                 nvs_host::quiet::collect_here();
+                                continue;
+                            }
+                            Job::Hold(held, until) => {
+                                let _ = held.send(());
+                                let _ = until.recv();
                                 continue;
                             }
                         };
@@ -678,6 +770,16 @@ impl Checker {
             return Checked::Line(PANICKED);
         }
         received.recv().unwrap_or(Checked::Line(PANICKED))
+    }
+
+    /// Holds the thread until the sender returned is dropped, or `None` where the thread is gone.
+    /// It returns once the thread is held, so every check sent after it waits.
+    fn hold(&self) -> Option<mpsc::Sender<()>> {
+        let (held, is_held) = mpsc::channel();
+        let (release, until) = mpsc::channel();
+        self.jobs.send(Job::Hold(held, until)).ok()?;
+        is_held.recv().ok()?;
+        Some(release)
     }
 }
 
