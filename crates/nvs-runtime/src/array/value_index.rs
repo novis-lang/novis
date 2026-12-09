@@ -568,15 +568,18 @@ mod tests {
 
     #[test]
     fn a_write_between_two_searches_stops_building_the_index() {
+        // Under Miri, 500 rounds still pass every wait up to `LONGEST_WAIT`,
+        // and 20000 take longer than its time limit.
+        let rounds: i64 = if cfg!(miri) { 500 } else { 20_000 };
         let mut array = ints(100);
         let built = builds(|| {
-            for round in 0..20_000_i64 {
+            for round in 0..rounds {
                 array.set_index(0, Value::int(round));
                 let _ = array.find_value(Value::int(50));
                 let _ = array.find_value(Value::int(99));
             }
         });
-        assert!(built <= 7, "20000 rounds built {built} indexes");
+        assert!(built <= 7, "{rounds} rounds built {built} indexes");
         // A longer run of searches with no write still builds, once.
         let built = builds(|| {
             for _ in 0..super::LONGEST_WAIT {
