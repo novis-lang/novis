@@ -307,9 +307,15 @@ fn three_crashes_in_three_minutes_wait_for_the_next_edit() {
     // No child runs, so a request fails at once.
     let refused = symbols(&mut client, &uri);
     assert_eq!(code(&refused), Some(REQUEST_FAILED), "{refused}");
-    assert!(!saw_generation(&client, 4), "{:?}", client.seen);
-    // The next edit starts one child, which answers.
+    // An edit inside the crash window starts none.
     change(&mut client, &uri, 2);
+    let refused = symbols(&mut client, &uri);
+    assert_eq!(code(&refused), Some(REQUEST_FAILED), "{refused}");
+    assert!(!saw_generation(&client, 4), "{:?}", client.seen);
+    // Once the window has passed, the next edit starts one child, which
+    // answers.
+    client.notify("nvs/test/windowPassed", json!({}));
+    change(&mut client, &uri, 3);
     let line = replaced(&mut client, 4);
     assert!(line.contains("an edit came"), "{line}");
     let answer = symbols(&mut client, &uri);

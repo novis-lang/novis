@@ -1,9 +1,10 @@
 //! The analysis child's side of the front's replacements
 //! (`rule:ide/the-analysis-runs-in-a-child-the-front-replaces`).
 //!
-//! A child that runs under a front tells it three things, each as a
+//! A child that runs under a front tells it four things, each as a
 //! notification the front reads and never forwards:
 //!
+//! - [`BUILD`] as its first message, with its build stamp;
 //! - [`RESTED`] at each rest after work, with the live heap then;
 //! - [`OVER_CEILING`] in place of it, once per child, when that heap is over
 //!   the child's ceiling ([`ceiling_of`]);
@@ -42,6 +43,63 @@ pub(crate) const TEST_CRASH: &str = "nvs/test/crash";
 
 /// The exit code of a child that [`TEST_CRASH`] ended.
 pub(crate) const CRASH_EXIT: i32 = 70;
+
+/// The child's first message: its build stamp. `{"stamp": <hex> | null}`.
+/// The front compares it with its own, so a binary replaced while the editor
+/// runs is never spoken to as the same build.
+pub(crate) const BUILD: &str = "nvs/child/build";
+
+/// The environment variable that gives a child of a debug build one of the
+/// [`Hook`]s. A test hook, ignored by a release build.
+pub const TEST_CHILD: &str = "NVS_LSP_TEST_CHILD";
+
+/// How a debug build's child misbehaves for a test of the front, as
+/// [`TEST_CHILD`] names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hook {
+    /// `runs-on`: the first child keeps running for a minute after its input
+    /// closes, with its output open.
+    RunsOn,
+    /// `exits`: every child after the first ends at its start, before its
+    /// first message.
+    Exits,
+    /// `cannot-start`: the front cannot start any child after the first.
+    CannotStart,
+    /// `other-build`: every child after the first reports another build stamp.
+    OtherBuild,
+}
+
+impl Hook {
+    /// The hook that applies to the child of `generation`, in a debug build.
+    pub(crate) fn of(generation: u64) -> Option<Self> {
+        if !cfg!(debug_assertions) {
+            return None;
+        }
+        let hook = match std::env::var(TEST_CHILD).ok()?.as_str() {
+            "runs-on" => Self::RunsOn,
+            "exits" => Self::Exits,
+            "cannot-start" => Self::CannotStart,
+            "other-build" => Self::OtherBuild,
+            _ => return None,
+        };
+        let first = generation == 1;
+        (first == (hook == Self::RunsOn)).then_some(hook)
+    }
+}
+
+/// This build's stamp as text, or `None` when the binary cannot name itself.
+pub(crate) fn stamp() -> Option<String> {
+    nvs_config::cache::build_stamp().map(|stamp| stamp.to_string())
+}
+
+/// Sends the front [`BUILD`], the first message of a child of `generation`.
+pub(crate) fn announce(connection: &Connection, generation: u64) -> Result<(), ServerError> {
+    let stamp = match Hook::of(generation) {
+        Some(Hook::OtherBuild) => Some("another build".to_owned()),
+        _ => stamp(),
+    };
+    notify(connection, BUILD, json!({ "stamp": stamp }))
+}
 
 /// The least a ceiling is above the first rest's live heap.
 const HEADROOM: u64 = 1 << 30;

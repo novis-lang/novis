@@ -38,10 +38,13 @@ pub(crate) struct Client {
     process: Child,
     stdin: Option<ChildStdin>,
     messages: Receiver<Received>,
-    stderr: Option<Receiver<()>>,
+    stderr: Option<Receiver<Vec<u8>>>,
     next: i64,
     /// Every message read so far, in order.
     pub(crate) seen: Vec<Received>,
+    /// Whether a request from the server is left unanswered, so a test can
+    /// answer it later with [`Client::send`].
+    pub(crate) hold: bool,
 }
 
 impl Client {
@@ -49,11 +52,23 @@ impl Client {
     /// process's standard error is a pipe, and [`Client::wait_stderr_end`]
     /// waits until every process that holds it has ended.
     pub(crate) fn start(args: &[&str], data: &Path, watch_stderr: bool) -> Self {
+        Self::start_with(args, data, watch_stderr, &[])
+    }
+
+    /// [`Client::start`] with the variables of `env` set for the process and
+    /// every process it starts.
+    pub(crate) fn start_with(
+        args: &[&str],
+        data: &Path,
+        watch_stderr: bool,
+        env: &[(&str, &str)],
+    ) -> Self {
         let mut process = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data)
             .arg("lsp")
             .args(args)
+            .envs(env.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(if watch_stderr {
@@ -81,7 +96,7 @@ impl Client {
                 let mut sink = Vec::new();
                 let _ = stderr.read_to_end(&mut sink);
                 let _ = std::io::stderr().write_all(&sink);
-                let _ = ended.send(());
+                let _ = ended.send(sink);
             });
             waits
         });
@@ -92,7 +107,15 @@ impl Client {
             stderr,
             next: 0,
             seen: Vec::new(),
+            hold: false,
         }
+    }
+
+    /// Writes `bytes` to the server's input as they are, with no framing.
+    pub(crate) fn send_raw(&mut self, bytes: &[u8]) {
+        let stdin = self.stdin.as_mut().expect("the client's input is open");
+        stdin.write_all(bytes).expect("the server reads");
+        stdin.flush().expect("the server reads");
     }
 
     /// Writes one message.
@@ -140,7 +163,11 @@ impl Client {
                 Err(RecvTimeoutError::Disconnected) => panic!("the server's output ended"),
             };
             self.seen.push(message.clone());
-            if let (Some(id), Some(_)) = (message.json.get("id"), message.json.get("method")) {
+            if let (Some(id), Some(_), false) = (
+                message.json.get("id"),
+                message.json.get("method"),
+                self.hold,
+            ) {
                 let id = id.clone();
                 self.send(&json!({ "jsonrpc": "2.0", "id": id, "result": null }));
             }
@@ -232,15 +259,16 @@ impl Client {
     }
 
     /// Waits until every process that holds the standard error pipe has ended:
-    /// the front and the child it started.
-    pub(crate) fn wait_stderr_end(&mut self) {
+    /// the front and the child it started. Returns what they wrote there.
+    pub(crate) fn wait_stderr_end(&mut self) -> String {
         let ended = self
             .stderr
             .take()
             .expect("the client was started with `watch_stderr`");
-        ended
+        let written = ended
             .recv_timeout(BOUND)
             .expect("every process holding standard error ended");
+        String::from_utf8_lossy(&written).into_owned()
     }
 }
 

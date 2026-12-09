@@ -2,10 +2,12 @@
 //! ended one was (`rule:ide/the-analysis-runs-in-a-child-the-front-replaces`).
 //!
 //! It is what the editor sent that is not on disk: the `initialize` request,
-//! the `initialized` notification, the last configuration, every change of the
-//! workspace folders, and the text of every open document. A child reads every
-//! file and its records from disk itself. [`Mirror::replay`] gives the messages
-//! a replacement child is sent, in the order the editor sent their originals.
+//! the `initialized` notification, the last configuration, the workspace
+//! folders added and removed since `initialize` (a set, so a folder added and
+//! removed again keeps nothing), and the text of every open document. A child
+//! reads every file and its records from disk itself. [`Mirror::replay`] gives
+//! the messages a replacement child is sent, in the order the editor sent
+//! their originals.
 //!
 //! It also keeps two things a child sent the editor: the registrations the
 //! editor accepted, so a replacement's repeated registration is answered by the
@@ -49,8 +51,12 @@ pub(crate) struct Mirror {
     initialized: Option<Vec<u8>>,
     /// The last `workspace/didChangeConfiguration`.
     configuration: Option<Vec<u8>>,
-    /// Every `workspace/didChangeWorkspaceFolders`, in order.
-    folders: Vec<Vec<u8>>,
+    /// The workspace folders the editor added since `initialize`, by URI,
+    /// with each one's name.
+    added: BTreeMap<String, String>,
+    /// The folders of `initialize` the editor removed since, by URI, with
+    /// each one's name.
+    removed: BTreeMap<String, String>,
     /// Every open document, by URI.
     documents: BTreeMap<String, Open>,
     /// The encoding of every position, from the first `initialize` answer.
@@ -150,6 +156,25 @@ struct Identified {
 }
 
 #[derive(Deserialize)]
+struct FoldersParams {
+    event: FoldersEvent,
+}
+
+#[derive(Deserialize)]
+struct FoldersEvent {
+    #[serde(default)]
+    added: Vec<Folder>,
+    #[serde(default)]
+    removed: Vec<Folder>,
+}
+
+#[derive(Deserialize)]
+struct Folder {
+    uri: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct RegisterParams {
     registrations: Vec<Registered>,
 }
@@ -171,7 +196,8 @@ impl Default for Mirror {
             initialize: None,
             initialized: None,
             configuration: None,
-            folders: Vec::new(),
+            added: BTreeMap::new(),
+            removed: BTreeMap::new(),
             documents: BTreeMap::new(),
             encoding: PositionEncoding::Utf16,
             refresh: Refresh::default(),
@@ -206,7 +232,11 @@ impl Mirror {
             Kind::Notification => match header.method.as_deref().unwrap_or_default() {
                 INITIALIZED => self.initialized = Some(body.to_vec()),
                 CONFIGURATION => self.configuration = Some(body.to_vec()),
-                FOLDERS => self.folders.push(body.to_vec()),
+                FOLDERS => {
+                    if let Ok(folders) = serde_json::from_slice::<Envelope<FoldersParams>>(body) {
+                        self.folders(folders.params.event);
+                    }
+                }
                 OPEN => {
                     if let Ok(open) = serde_json::from_slice::<Envelope<OpenParams>>(body) {
                         let document = open.params.document;
@@ -232,6 +262,21 @@ impl Mirror {
                 }
                 _ => {}
             },
+        }
+    }
+
+    /// Applies one change of the workspace folders to the set kept since
+    /// `initialize`. A folder added and then removed leaves nothing.
+    fn folders(&mut self, event: FoldersEvent) {
+        for folder in event.removed {
+            if self.added.remove(&folder.uri).is_none() {
+                self.removed.insert(folder.uri, folder.name);
+            }
+        }
+        for folder in event.added {
+            if self.removed.remove(&folder.uri).is_none() {
+                self.added.insert(folder.uri, folder.name);
+            }
         }
     }
 
@@ -340,14 +385,30 @@ impl Mirror {
     }
 
     /// The messages a replacement child is sent, in order: `initialize`,
-    /// `initialized`, the configuration, the folder changes, and one `didOpen`
-    /// per open document with its current version and text.
+    /// `initialized`, the configuration, one folder change from the folders of
+    /// `initialize` to the current ones, and one `didOpen` per open document
+    /// with its current version and text.
     pub(crate) fn replay(&self) -> Vec<Vec<u8>> {
         let mut replay = Vec::new();
         replay.extend(self.initialize.iter().map(|(_, body)| body.clone()));
         replay.extend(self.initialized.iter().cloned());
         replay.extend(self.configuration.iter().cloned());
-        replay.extend(self.folders.iter().cloned());
+        if !self.added.is_empty() || !self.removed.is_empty() {
+            let list = |folders: &BTreeMap<String, String>| -> Vec<Value> {
+                folders
+                    .iter()
+                    .map(|(uri, name)| json!({ "uri": uri, "name": name }))
+                    .collect()
+            };
+            replay.push(message(&json!({
+                "jsonrpc": "2.0",
+                "method": FOLDERS,
+                "params": { "event": {
+                    "added": list(&self.added),
+                    "removed": list(&self.removed),
+                } },
+            })));
+        }
         for (uri, open) in &self.documents {
             replay.push(message(&json!({
                 "jsonrpc": "2.0",
@@ -457,5 +518,30 @@ mod tests {
             "params": {"textDocument": {"uri": "file:///a.nvs"}}}),
         );
         assert!(mirror.document("file:///a.nvs").is_none());
+    }
+
+    #[test]
+    fn the_folders_are_the_current_set_whatever_the_changes() {
+        let mut mirror = Mirror::default();
+        let change = |added: &[&str], removed: &[&str]| {
+            let list = |uris: &[&str]| -> Vec<Value> {
+                uris.iter()
+                    .map(|uri| json!({ "uri": uri, "name": uri }))
+                    .collect()
+            };
+            json!({"jsonrpc": "2.0", "method": FOLDERS, "params": {"event": {
+                "added": list(added), "removed": list(removed)}}})
+        };
+        for _ in 0..100 {
+            feed(&mut mirror, &change(&["file:///b"], &[]));
+            feed(&mut mirror, &change(&[], &["file:///b"]));
+        }
+        assert!(mirror.replay().is_empty(), "added and removed is nothing");
+        feed(&mut mirror, &change(&["file:///c"], &["file:///a"]));
+        let replay = mirror.replay();
+        assert_eq!(replay.len(), 1);
+        let sent: Value = serde_json::from_slice(&replay[0]).expect("JSON");
+        assert_eq!(sent["params"]["event"]["added"][0]["uri"], "file:///c");
+        assert_eq!(sent["params"]["event"]["removed"][0]["uri"], "file:///a");
     }
 }

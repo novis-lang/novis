@@ -234,10 +234,22 @@ pub fn run_with(
     store: Option<std::sync::Arc<dyn crate::Store>>,
     generation: Option<u64>,
 ) -> Result<(), ServerError> {
+    let hook = generation.and_then(crate::front::child::Hook::of);
+    if hook == Some(crate::front::child::Hook::Exits) {
+        std::process::exit(crate::front::child::CRASH_EXIT);
+    }
     let (connection, io_threads) = Connection::stdio();
+    if let Some(generation) = generation {
+        crate::front::child::announce(&connection, generation)?;
+    }
     serve_generation(&connection, store, generation)?;
     drop(connection);
     io_threads.join()?;
+    if hook == Some(crate::front::child::Hook::RunsOn) {
+        // The input is closed and the output stays open, as a child that
+        // does not end would leave them. The front ends it before this does.
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
     Ok(())
 }
 

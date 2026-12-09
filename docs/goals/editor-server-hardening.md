@@ -6,7 +6,7 @@ context: [crates/nvs-lsp/src/front.rs, crates/nvs-lsp/src/front/wire.rs, crates/
 stages:
   - id: 1
     title: "the front bounds a message, ends a child that does not end, and survives a child that cannot start"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/front/mirror.rs, crates/nvs-cli/tests/lsp_front.rs, crates/nvs-cli/tests/lsp_replace.rs]
   - id: 2
     title: "the watcher reports a failed watch and sees every index input, and the graph forgets a deleted file"
@@ -188,17 +188,17 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### 1. the front bounds a message, ends a child that does not end, and survives a child that cannot start
 
-- [ ] `crates/nvs-cli/tests/lsp_front.rs:88`: the seven tests of the check `front`. The child they
+- [x] `crates/nvs-cli/tests/lsp_front.rs:88`: the seven tests of the check `front`. The child they
   need is the test hook the replace tests already use (`crates/nvs-cli/tests/lsp_replace.rs:193`): one
   that ignores its closed input, one that exits at start, one that reports another build stamp.
-- [ ] `crates/nvs-lsp/src/front/wire.rs:35`: the cap and the stepped read.
-- [ ] `crates/nvs-lsp/src/front.rs:629`: the deadline of § *The deadline starts when the input
+- [x] `crates/nvs-lsp/src/front/wire.rs:35`: the cap and the stepped read.
+- [x] `crates/nvs-lsp/src/front.rs:629`: the deadline of § *The deadline starts when the input
   closes*. `docs/rules/ide/the-analysis-runs-in-a-child-the-front-replaces.md:161`: the corrected
   sentence.
-- [ ] `crates/nvs-lsp/src/front.rs:658` and `:282`: the failed start and the build stamp.
-- [ ] `crates/nvs-lsp/src/front.rs:415` and `:617`: one start per crash window, and the wait for
+- [x] `crates/nvs-lsp/src/front.rs:658` and `:282`: the failed start and the build stamp.
+- [x] `crates/nvs-lsp/src/front.rs:415` and `:617`: one start per crash window, and the wait for
   `asked`.
-- [ ] `crates/nvs-lsp/src/front/mirror.rs:209`: the set of folders.
+- [x] `crates/nvs-lsp/src/front/mirror.rs:209`: the set of folders.
 
 ### 2. the watcher reports a failed watch and sees every index input, and the graph forgets a deleted file
 
@@ -239,13 +239,25 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. The length finding was run against the 0.0.7 binary. Every other
-finding was read in the code. Every anchor was read on that day.
+Stage 1 is built and its check `front` is green (`looper check --name front`, all of `lsp_front`).
+The front caps a message at 256 MiB (`wire::CAP`, `wire::too_long`), kills a child
+`KILL_AFTER` after it closed its input (`Running::deadline`, the `recv_deadline` in `Front::serve`),
+stays up on a failed start (`Front::start_failed`, `Running::none`), drops and stops a child of
+another build (`Front::first_sent`, `child::BUILD`, `child::announce` in `server::run_with`), starts
+a child on an edit only while the crash window has room (`Front::room`), and waits for the child's
+open requests before a planned replace. The mirror keeps the folders as two sets (`Mirror::folders`).
+The debug hooks are `NVS_LSP_TEST_CHILD` (`child::Hook`) and the front's `nvs/test/windowPassed`.
+`lsp_replace`'s `three_crashes_in_three_minutes_wait_for_the_next_edit` now proves the full window
+too, and is green. The rule fragment and `docs/rules/ide.md` say all of it.
+
+Not done in stage 1, left to stage 3's website item: the `changes.json` entry of kind `fixed` for
+`tools:editor/nvs-lsp` about a replaced binary, a capped message and a child that runs on.
 
 ### Next
 
-Stage 1 from its first item, after the Declined list is read.
+Stage 2 from its first item: `crates/nvs-lsp/tests/progress.rs:140` and the watcher. The anchors were
+read on 2026-12-08 and stage 1 touched none of its files. No test is expected to go red from stage 1;
+the stage-4 run covers `lsp_front` and `lsp_replace` whole.
 
 ### Backlog
 

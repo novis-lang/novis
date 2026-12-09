@@ -13,8 +13,13 @@
 //! nothing. A message the front keeps for a replacement is parsed in full by
 //! `super::mirror`.
 //!
-//! **Cost:** one scan of each message's bytes, and one allocation for the
-//! bytes themselves.
+//! **A message has a cap.** [`read`] refuses a `Content-Length` over [`CAP`],
+//! and below it grows the buffer in steps of at most 1 MiB as bytes arrive.
+//! A peer that names a large length and sends nothing costs one step.
+//!
+//! **Cost:** one scan of each message's bytes, and the bytes themselves: one
+//! allocation for a message under 1 MiB, and a buffer that doubles as it
+//! grows for a longer one.
 
 use std::borrow::Cow;
 use std::io::{self, BufRead, Read as _, Write};
@@ -67,9 +72,47 @@ pub(crate) fn read(input: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
         }
     }
     let length = length.ok_or_else(|| invalid("a message has no Content-Length"))?;
-    let mut body = vec![0; length];
-    input.read_exact(&mut body)?;
+    if length > CAP {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, TooLong(length)));
+    }
+    // The buffer grows as the bytes arrive, so a peer that names a large
+    // length and sends nothing costs no memory.
+    let mut body = Vec::with_capacity(length.min(STEP));
+    while body.len() < length {
+        let start = body.len();
+        body.resize(start + (length - start).min(STEP), 0);
+        input.read_exact(&mut body[start..])?;
+    }
     Ok(Some(body))
+}
+
+/// The longest message the front reads: 256 MiB. A real message is far
+/// smaller: the largest, the semantic tokens of a big file, is under 1 MB.
+pub(crate) const CAP: usize = 256 << 20;
+
+/// The most bytes one step of [`read`] adds to a message's buffer.
+const STEP: usize = 1 << 20;
+
+/// The error of a `Content-Length` over [`CAP`].
+#[derive(Debug)]
+pub(crate) struct TooLong(pub(crate) usize);
+
+impl std::fmt::Display for TooLong {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "nvs lsp: a message is {} bytes long. The limit is {CAP} bytes, \
+             so the language server stops.",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for TooLong {}
+
+/// The [`TooLong`] that `error` is, when it is one.
+pub(crate) fn too_long(error: &io::Error) -> Option<&TooLong> {
+    error.get_ref()?.downcast_ref::<TooLong>()
 }
 
 /// Writes `body` to `output` as one framed message, and flushes it.
@@ -205,6 +248,25 @@ mod tests {
             Some(&body[..])
         );
         assert_eq!(read(&mut input).expect("the end between two frames"), None);
+    }
+
+    #[test]
+    fn a_length_past_the_cap_is_an_error_and_a_long_message_arrives_whole() {
+        let past = format!("Content-Length: {}\r\n\r\n", CAP + 1);
+        let error = read(&mut io::Cursor::new(past)).expect_err("over the cap");
+        assert_eq!(too_long(&error).map(|too| too.0), Some(CAP + 1));
+        // A length the stream does not carry ends inside the message, after
+        // at most one step of buffer.
+        let short = format!("Content-Length: {CAP}\r\n\r\nabc");
+        let error = read(&mut io::Cursor::new(short)).expect_err("cut off");
+        assert!(too_long(&error).is_none(), "{error}");
+        let body = vec![b'x'; 3 * STEP + 5];
+        let mut framed = Vec::new();
+        write(&mut framed, &body).expect("a vector takes every byte");
+        assert_eq!(
+            read(&mut io::Cursor::new(framed)).expect("a whole frame"),
+            Some(body)
+        );
     }
 
     #[test]
