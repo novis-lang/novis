@@ -594,7 +594,9 @@ std::thread_local! {
 }
 
 /// Counts corrupted free-list state, where a shipped build stops. The caller
-/// then empties the class, or ignores the second free.
+/// then empties the class, or ignores the second free. Neither hands the block
+/// to [`Backing`]: it may still be on the list, and freeing it there would be a
+/// real double free in the test binary.
 #[cfg(test)]
 fn corrupted(_: Corruption, _: usize) {
     CAUGHT.with(|caught| caught.set(caught.get() + 1));
