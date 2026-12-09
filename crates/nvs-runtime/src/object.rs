@@ -889,7 +889,17 @@ pub struct ClassDesc {
     /// [`ClassTable::set_collection_hooks`]. **Cost:** three words per class,
     /// once per process, and one load and branch per object freed or copied.
     collection: Option<crate::revoke::CollectionHooks>,
+    /// [`DESCRIPTOR_MARK`] in a debug build. A class value's tag also carries
+    /// a shape codec's and a source constant's address, and this word is what
+    /// [`ClassDesc::is_descriptor`] reads to tell them apart. **Cost:** one
+    /// word per class in a debug build, and nothing in a release build.
+    #[cfg(debug_assertions)]
+    mark: u64,
 }
+
+/// The word every descriptor carries in [`ClassDesc`]'s debug-only `mark`.
+#[cfg(debug_assertions)]
+const DESCRIPTOR_MARK: u64 = 0x4E56_535F_4445_5343;
 
 /// A [`ClassDesc::free`] hook. It is handed the dying object, borrowed at
 /// count zero, and frees what a key in one of its slots names in the context's
@@ -1850,6 +1860,14 @@ impl ClassDesc {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether this address really is a descriptor a [`ClassTable`] built,
+    /// for a debug assertion where a class value's word is read as one.
+    #[cfg(debug_assertions)]
+    #[must_use]
+    pub fn is_descriptor(&self) -> bool {
+        self.mark == DESCRIPTOR_MARK
     }
 
     /// Every other class and interface an instance of this one also is, as the
@@ -3036,6 +3054,8 @@ impl ClassTable {
             keys_private: None,
             collection: None,
             value_slots: &[],
+            #[cfg(debug_assertions)]
+            mark: DESCRIPTOR_MARK,
         }));
         id
     }

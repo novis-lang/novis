@@ -896,8 +896,16 @@ impl Value {
                       (`Self::class_desc`, `nvs_codegen::ty::tag_of`), and the \
                       `ClassTable` that owns it outlives every value that names it"
         )]
-        let name = unsafe { (*desc).name() };
-        Some(name)
+        let desc = unsafe { &*desc };
+        // The tag also carries a shape codec's and a source constant's
+        // address. Neither reaches a value a program holds, so a word read
+        // here as a class is a descriptor.
+        #[cfg(debug_assertions)]
+        debug_assert!(
+            desc.is_descriptor(),
+            "a class value's word is not a class descriptor"
+        );
+        Some(desc.name())
     }
 
     /// The [`ClassDesc`] a class value names.
