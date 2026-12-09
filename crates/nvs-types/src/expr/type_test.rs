@@ -289,7 +289,8 @@ fn static_written_in(ty: &Type) -> Option<Span> {
 /// An operand that [`always_holds`] the shape is the free row and records
 /// nothing. One the shape [`never_holds`] is [`code::E_NO_CONVERSION`], the
 /// refusal a class target gets for a pair sharing no value. A shape with a
-/// `secret` field has no bit to test ([`qualified_atom`]), so it is not
+/// `secret` field has no bit to test ([`qualified_atom`]), and neither has a
+/// `class<T>` field or a key ([`conversion_only_part`]), so neither is
 /// accepted; a `tainted` field is tested as its plain text, since adding the
 /// qualifier can never leak. Text out of `mixed` landing in a field written
 /// without `tainted` is [`code::E_UNCHECKED_TEXT_NOT_TAINTED`]. Every other
@@ -302,7 +303,10 @@ pub(crate) fn accept_shape_conversion(
     span: Span,
     env: &mut Env<'_>,
 ) -> bool {
-    if !matches!(env.interner.get(to), Ty::Shape(_)) || qualified_atom(to, true, env).is_some() {
+    if !matches!(env.interner.get(to), Ty::Shape(_))
+        || qualified_atom(to, true, env).is_some()
+        || conversion_only_part(to, env.interner).is_some()
+    {
         return false;
     }
     if reject_untainted_text_from_unchecked(from, to, span, env)
@@ -470,39 +474,40 @@ fn reject_unanswerable_target(
     }
     // A class reference carries the class it names, not the `T` it was
     // declared with, so `is class<T>` has no run-time row. `as ?class<T>` is
-    // the conversion that walks the named class instead.
-    let class_ref = env
-        .interner
-        .union_members(tested)
-        .into_iter()
-        .find_map(|m| match env.interner.get(m) {
-            Ty::ClassRef(inner) => Some(*inner),
-            _ => None,
-        });
-    if let Some(inner) = class_ref {
-        let base = env.interner.describe(inner);
+    // the conversion that walks the named class instead. The same holds for
+    // one inside an array element or a shape field, where the run-time test
+    // walks each element and has no row for it either.
+    let top = env.interner.union_members(tested);
+    let found = conversion_only_part(tested, env.interner);
+    if let Some(part) = found
+        && let Ty::ClassRef(inner) = env.interner.get(part)
+    {
+        let base = env.interner.describe(*inner);
+        let help = if top.contains(&part) {
+            format!(
+                "write `$c as ?class<{base}>`. The result is `null` when the class is not \
+                 `{base}` or a class that extends it"
+            )
+        } else {
+            format!(
+                "test for the same type with `mixed` in place of `class<{base}>`. Then check \
+                 each class value you read with `$c as ?class<{base}>`. The result is `null` \
+                 when the class is not `{base}` or a class that extends it"
+            )
+        };
         env.diags.report(
             Diagnostic::error(
                 code::E_TYPE_TEST_AGAINST_A_CONVERSION_TYPE,
                 format!("`is` cannot test for `class<{base}>`"),
             )
             .with_primary(span, "tested here")
-            .with_help(format!(
-                "write `$c as ?class<{base}>`. The result is `null` when the class is not \
-                 `{base}` or a class that extends it"
-            )),
+            .with_help(help),
         );
         return true;
     }
     // A key, a path and a string with holes are a plain string at run time,
     // so `is` has no row for them either. `as ?` checks the text instead.
-    let checked_text = env.interner.union_members(tested).into_iter().find(|&m| {
-        matches!(
-            env.interner.get(m),
-            Ty::PropertyKey(_) | Ty::PropertyPath(_) | Ty::StringHoles { .. }
-        )
-    });
-    if let Some(member) = checked_text {
+    if let Some(member) = found {
         let described = env.interner.describe(member);
         env.diags.report(
             Diagnostic::error(
@@ -563,6 +568,28 @@ fn qualified_atom(tested: TypeId, secret_only: bool, env: &Env<'_>) -> Option<Ty
         Ty::Shape(fields) => fields
             .iter()
             .find_map(|f| qualified_atom(f.ty, secret_only, env)),
+        _ => None,
+    }
+}
+
+/// The first `class<T>`, `property<T>`, `propertyPath<T>` or `string<K>`
+/// inside `tested`, wherever it is written, walked as [`qualified_atom`]
+/// walks: union and intersection members, an array's element and a shape's
+/// fields. None of the four has a run-time row, and the run-time test of an
+/// array or a shape asks the row of each part, so one inside them leaves the
+/// whole test without one.
+fn conversion_only_part(tested: TypeId, interner: &crate::ty::TypeInterner) -> Option<TypeId> {
+    match interner.get(tested) {
+        Ty::ClassRef(_) | Ty::PropertyKey(_) | Ty::PropertyPath(_) | Ty::StringHoles { .. } => {
+            Some(tested)
+        }
+        Ty::Array(element, _) => conversion_only_part(*element, interner),
+        Ty::Union(members) | Ty::Intersection(members) => members
+            .iter()
+            .find_map(|m| conversion_only_part(*m, interner)),
+        Ty::Shape(fields) => fields
+            .iter()
+            .find_map(|f| conversion_only_part(f.ty, interner)),
         _ => None,
     }
 }

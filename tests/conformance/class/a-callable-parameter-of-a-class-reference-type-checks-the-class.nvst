@@ -1,0 +1,46 @@
+--TEST--
+A call of a value declared only `callable` checks a `class<T>` argument against `T`, alone and as each element of an array, so a class outside `T`'s hierarchy throws `LogicError` before the body runs — `rule:types/callable-signature` and `rule:types/class-reference`
+--FILE--
+<?nvs
+// `Runner::run` takes a bare `callable`, so the compiler cannot check its arguments.
+// Each body prints `body` when it runs.
+abstract class Shape { abstract public function describe(): string; }
+final class Circle extends Shape { public function describe(): string { return "circle"; } }
+final class Rock {}
+type Arg = ?(class<Shape>|class<Rock>|array<class<Shape>>|array<class<Rock>>);
+
+class Runner {
+    public static function attempt(callable $f, Arg $v): void {
+        try {
+            mixed $r = $f($v);
+            echo "ran\n";
+        } catch (Throwable $e) {
+            echo Core\Reflect::forObject($e)->name(), ": ", $e->message, "\n";
+        }
+    }
+}
+
+// A `class<Shape>` parameter given the class `Rock`.
+Runner::attempt(fn (class<Shape> $k): string => { echo "body\n"; return (new $k())->describe(); }, Rock::class as class<Rock>);
+Runner::attempt(fn (?class<Shape> $k): int => { echo "body\n"; return 1; }, Rock::class as class<Rock>);
+// `null` reaches the nullable parameter.
+Runner::attempt(fn (?class<Shape> $k): int => { echo "body\n"; return 1; }, null);
+
+// Each element of the array is checked against `class<Shape>`.
+array<class<Rock>> $rocks = [Rock::class];
+Runner::attempt(fn (array<class<Shape>> $ks): int => { echo "body\n"; return 1; }, $rocks);
+
+// A correct call runs the body.
+Runner::attempt(fn (class<Shape> $k): string => { echo (new $k())->describe(), "\n"; return "x"; }, Circle::class as class<Shape>);
+array<class<Shape>> $shapes = [Circle::class];
+Runner::attempt(fn (array<class<Shape>> $ks): int => { echo "body\n"; return 1; }, $shapes);
+--EXPECT--
+LogicError: argument 1 to a `callable` does not accept a `class<Rock>` value
+LogicError: argument 1 to a `callable` does not accept a `class<Rock>` value
+body
+ran
+LogicError: argument 1 to a `callable` does not accept an array holding a `class<Rock>` value
+circle
+ran
+body
+ran

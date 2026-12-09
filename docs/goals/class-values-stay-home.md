@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/graph.rs, crates/nvs-runtime/src/value.rs, crat
 stages:
   - id: 1
     title: "a class value copied to another unit arrives as that unit's own class or throws"
-    status: open
+    status: done
     context: [crates/nvs-host/src/isolate.rs, crates/nvs-runtime/src/host.rs, crates/nvs-runtime/src/object.rs]
   - id: 2
     title: "every store throws for a class value at any depth, and a check of a class value reads more than its tag"
@@ -169,7 +169,7 @@ edits `graph.rs` or `value.rs`.
 
 ### 2. every store throws for a class value at any depth, and a check of a class value reads more than its tag
 
-- [ ] `crates/nvs-runtime/src/helpers.rs:2554` and `crates/nvs-runtime/src/callable.rs:1047`: the
+- [x] `crates/nvs-runtime/src/helpers.rs:2554` and `crates/nvs-runtime/src/callable.rs:1047`: the
   search of § *A check of a class value reads the descriptor*, then the fix or the pinning case.
 - [ ] `tests/conformance/class/a-class-value-inside-a-stored-object-is-an-error-at-any-depth.nvst:1`:
   a class value in a property of an object, two objects deep and in an array of objects, given to the

@@ -2548,6 +2548,14 @@ crate::nvs_helper! {
 /// the word describes the elements of *this* element, which is how
 /// `array<array<int>>` is checked all the way down.
 ///
+/// A `class<T>` element never reaches this check. Its tag says only that the
+/// value is a class, and the checker refuses every target that would ask more
+/// of it: `as array<class<T>>` is `E0711`, and `is` over an array or a shape
+/// holding one is `E0867`. The callable-entry check reads the class itself,
+/// through the whole declared type, and
+/// `tests/conformance/class/a-callable-parameter-of-a-class-reference-type-checks-the-class.nvst`
+/// pins it.
+///
 /// No widening, unlike the callable-entry check: an `int` element does not
 /// have the tag `array<float>` describes. [`convert_element`] is what turns
 /// one into a `float`, in the copy [`to_array_of`] makes for it.

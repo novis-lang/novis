@@ -1,0 +1,42 @@
+--TEST--
+`is` against an array or a shape that contains `class<T>` is `E0867`, as `is class<T>` is, and `as` to a shape with a `class<T>` field is `E0711` — `rule:types/type-test` and `rule:types/conversion`
+--FILE--
+<?nvs
+abstract class Shape {}
+mixed $m = [1];
+// Each element would need the test `is class<Shape>`, and that test does not exist.
+$m is array<class<Shape>>;
+$m is ?array<class<Shape>>;
+$m is { kind: class<Shape> };
+$m as { kind: class<Shape> };
+--EXPECTF-ERROR--
+error[E0867]: `is` cannot test for `class<Shape>`
+  --> case.nvs:5:1
+  |
+5 | $m is array<class<Shape>>;
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ tested here
+  = help: test for the same type with `mixed` in place of `class<Shape>`. Then check each class value you read with `$c as ?class<Shape>`. The result is `null` when the class is not `Shape` or a class that extends it
+
+error[E0867]: `is` cannot test for `class<Shape>`
+  --> case.nvs:6:1
+  |
+6 | $m is ?array<class<Shape>>;
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ tested here
+  = help: test for the same type with `mixed` in place of `class<Shape>`. Then check each class value you read with `$c as ?class<Shape>`. The result is `null` when the class is not `Shape` or a class that extends it
+
+error[E0867]: `is` cannot test for `class<Shape>`
+  --> case.nvs:7:1
+  |
+7 | $m is { kind: class<Shape> };
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ tested here
+  = help: test for the same type with `mixed` in place of `class<Shape>`. Then check each class value you read with `$c as ?class<Shape>`. The result is `null` when the class is not `Shape` or a class that extends it
+
+error[E0711]: `mixed` cannot be converted to `{ kind: class<Shape> }`
+  --> case.nvs:8:1
+  |
+8 | $m as { kind: class<Shape> };
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ converted here
+  = help: There is no checked conversion into this type, because it cannot be tested at run time. Convert to a declared class, a `Core` class such as `Core\Time\Date`, or a shape such as `{ id: int }`. A shape cannot have a `secret` field or a `class<T>` field here.
+
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
