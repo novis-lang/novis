@@ -164,11 +164,11 @@ inside the ceiling the request already has. The proof is a count: the program of
 rounds collects fewer than 150 times. An allocation past the ceiling is still refused where
 `rule:errors/an-allocation-past-the-ceiling-is-refused-in-front-of-itself` says.
 
-**The allocator's doc says what is true, and one check is added.** The doc at `alloc.rs:102` names
-which blocks the secure mode's detection covers. The pool's free path refuses a block that is already
-the head of its free list, which is one compare per free and catches a block freed twice in a row.
-Encoding the list's next pointer is in `### Backlog`. The purge delay sentence at `:166` is checked
-against the allocator's installed version and corrected.
+**The allocator's doc says what is true, and one check is added.** `heap-corruption-guards`, earlier
+on the chain, writes the doc at `alloc.rs:102`, the compare that refuses a block already at the head of
+its free list, the encoded next pointer, and the test `a_small_block_freed_twice_in_a_row_is_refused`
+that the `collections` check names. This goal checks that they landed and writes nothing more for them.
+The purge delay sentence at `:166` is checked against the allocator's installed version and corrected.
 
 **SQLite's memory is a gap record.** One record under `data/gaps/`, in the shape
 `data/schema/gap.schema.json` gives, says that SQLite's allocations are outside a request's ceiling
@@ -236,8 +236,8 @@ after it.
 
 - [ ] `crates/nvs-runtime/src/budget.rs:1248`: `rearm_collect` as § *The next collection follows the
   live data* says, with the counting test and the memory it spends in the doc comment.
-- [ ] `crates/nvs-runtime/src/alloc.rs:102`, `:166` and `:593`: the doc, the purge sentence and the
-  one check, with its test.
+- [ ] `crates/nvs-runtime/src/alloc.rs:166`: the purge sentence. The doc at `:102`, the check and its
+  test are `heap-corruption-guards`'s, and this item only confirms they landed.
 - [ ] `data/gaps/`: the SQLite record.
 - [ ] `docs/rules/core-classes/regex-two-tiers.md:19` and
   `tests/conformance/core/regex-a-lookbehind-is-not-atomic.nvst:1`: the sentence and the case.
@@ -280,8 +280,6 @@ whose files it has loaded.
 ### Backlog
 
 - W1040 for a constant whose value has the wrong case, as it warns for a written text.
-- An encoded next pointer in the small-block pool's free list, so a write after free cannot aim the
-  next allocation.
 - The interoperability tests for the hybrid key exchange run on one CI leg.
 - `crabgrind` and `bindgen` are in `Cargo.lock` for one optional tool.
 - `features_at` unions the features of every root that contains a path. An inner folder cannot take a
