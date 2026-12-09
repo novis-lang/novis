@@ -27,6 +27,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A change to what `nvs meta --json` prints moves the text hash of every `Novis\` package member,
+  so their question lists go stale with no text changed.** In `editor-server-hardening`'s stage 4,
+  `close` named 119 stale pages after `nvs meta --json` gained `params` and `returns`, and
+  `--check` shows only some of them. Group them with `site --check questions`, confirm only package
+  members moved, and restamp them in one `site --questions --stamp` call. A reworded `about.md` also
+  moves its feature's help card, pages and questions, so rerun `close` after each such edit. See
+  `tools/nv/cmd/site.ts`, `questionSources`.
 - **A `changes.json` entry has one to three sentences, and one that names
   `tools:editor/the-vs-code-extension` for a change under `editors/vscode/src/` needs `security`,
   `highlight` or kind `faster`, because the feature's behaviour hash does not read those files.** In
