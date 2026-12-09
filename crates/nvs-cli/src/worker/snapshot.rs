@@ -427,7 +427,8 @@ mod tests {
         assert_eq!(mail.dead_jobs[0].attempts, 3);
         assert_eq!(
             mail.dead_jobs[0].error,
-            "RuntimeError: the mail server did not answer"
+            "RuntimeError: the mail server did not answer\u{FFFD}at line 4",
+            "a stored message has no line break, so the whole of it is the first line"
         );
         let old = &queues[1];
         assert_eq!((old.pending, old.dead, old.dead_jobs.len()), (0, 1, 1));

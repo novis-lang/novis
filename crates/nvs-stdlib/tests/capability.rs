@@ -1251,29 +1251,51 @@ fn without_visibility(line: &str) -> &str {
 /// `mod name;`, which only a test build compiles. `a.rs` declares `a/name.rs`, and `lib.rs` or
 /// `mod.rs` declares `name.rs` beside it, or `name/mod.rs` in either case. A file such a module
 /// declares in turn is still scanned.
+///
+/// A test module written inline, `#[cfg(test)]` and then `mod tests {`, may declare files of its
+/// own with `mod child;`. Each is in `tests/` under the same base, and only a test build compiles
+/// it, so it is named too. The scan stops at that module, so every `mod child;` after its first
+/// line is inside it.
 fn test_module_files(files: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(file).expect("a source file this crate compiled");
         let lines: Vec<&str> = text.lines().collect();
-        for pair in lines.windows(2) {
-            if pair[0].trim_start() != "#[cfg(test)]" {
+        let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let dir = file.parent().expect("a source file has a directory");
+        let base = if stem == "lib" || stem == "mod" {
+            dir.to_path_buf()
+        } else {
+            dir.join(stem)
+        };
+        let declared = |line: &str| -> Option<String> {
+            let line = without_visibility(line.trim());
+            line.strip_prefix("mod ")
+                .and_then(|n| n.strip_suffix(';'))
+                .map(str::to_owned)
+        };
+        for at in 0..lines.len().saturating_sub(1) {
+            if lines[at].trim_start() != "#[cfg(test)]" {
                 continue;
             }
-            let next = pair[1].trim();
-            let next = without_visibility(next);
-            let Some(name) = next.strip_prefix("mod ").and_then(|n| n.strip_suffix(';')) else {
+            if let Some(name) = declared(lines[at + 1]) {
+                found.push(base.join(format!("{name}.rs")));
+                found.push(base.join(&name).join("mod.rs"));
+                continue;
+            }
+            let opening = without_visibility(lines[at + 1].trim());
+            let Some(inline) = opening
+                .strip_prefix("mod ")
+                .and_then(|n| n.strip_suffix(" {"))
+            else {
                 continue;
             };
-            let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            let dir = file.parent().expect("a source file has a directory");
-            let base = if stem == "lib" || stem == "mod" {
-                dir.to_path_buf()
-            } else {
-                dir.join(stem)
-            };
-            found.push(base.join(format!("{name}.rs")));
-            found.push(base.join(name).join("mod.rs"));
+            for line in &lines[at + 2..] {
+                if let Some(child) = declared(line) {
+                    found.push(base.join(inline).join(format!("{child}.rs")));
+                    found.push(base.join(inline).join(&child).join("mod.rs"));
+                }
+            }
         }
     }
     found

@@ -442,12 +442,17 @@ function describe(e: string): string {
   throw new Error(`soundness: cannot describe ${e}`);
 }
 
-/** What a `covariant` test's `LogicError` says the value is, for a value expression. */
+/**
+ * What a `covariant` test's `LogicError` says the value is, for a value expression: the words of
+ * `nvs_runtime::object::describe_value`, such as "a string", "an int" or "an array".
+ */
 function describeArgument(e: string): string {
   const m = /^new (\w+)\(\)$/.exec(e);
   if (m) return `an object of class \`${m[1]}\``;
   if (e === "null") return "`null`";
-  return `a value of type \`${describe(e).split(" ")[0]}\``;
+  const shown = describe(e);
+  const type = shown.startsWith("[") ? "array" : shown.split(" ")[0]!;
+  return /^[aeiou]/.test(type) ? `an ${type}` : `a ${type}`;
 }
 
 /** Statements that run `stmt` and print the message of the `LogicError` it throws, after the label. */

@@ -85,7 +85,8 @@ Show::errors($db, $id, "give up", '[{"at":0,"class":"E","message":"gone","giveUp
 Show::errors($db, $id, "text wait", '[{"at":0,"class":"E","message":"m","retryAfter":"300"}]');
 Show::errors($db, $id, "fraction wait", '[{"at":0,"class":"E","message":"m","retryAfter":1.5}]');
 
-// The message is returned as it was saved: markup, quotes and a line break.
+// Markup and quotes in the message are returned as they were saved.
+// The line break is returned as U+FFFD, so the message is one line.
 Show::errors($db, $id, "markup", '[{"at":0,"class":"E","message":"<b>\"x\"</b>\ny"}]');
 
 // A document `status` cannot read gives `null`, and `status` itself does not throw.
@@ -123,8 +124,7 @@ no wait: RuntimeError | busy | 0 | none
 give up: E | gone | 0 | none
 text wait: E | m | 0 | none
 fraction wait: E | m | 0 | none
-markup: E | <b>"x"</b>
-y | 0 | none
+markup: E | <b>"x"</b>�y | 0 | none
 empty: null
 not json: null
 object: null

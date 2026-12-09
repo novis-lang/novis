@@ -1292,7 +1292,8 @@ fn answer_smtp(reader: &mut BufReader<TcpStream>, writer: &mut TcpStream) -> std
 /// The HTTP client's pool and the pool the database, LDAP, mail and file transfer share each
 /// close a connection that stayed idle past the pool's idle time, with no request to make, so an
 /// idle pool holds no connection. Mail is the shared pool's case here: its idle time is 30 s,
-/// and the shared pool closes every kind's connection the same way.
+/// and the shared pool closes every kind's connection the same way. The block writes more
+/// `connections` than any runner has cores, so every core keeps its session.
 #[test]
 fn every_pool_closes_a_connection_idle_past_its_idle_time() {
     let (http, http_ended, http_accepted) = peer(answer_http);
@@ -1301,6 +1302,7 @@ fn every_pool_closes_a_connection_idle_past_its_idle_time() {
         "[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = [\"127.0.0.1\"]\n\n\
          [mail.shop]\nhost = \"127.0.0.1\"\nport = {smtp}\ntls = \"none\"\n\
          from = \"shop@example.com\"\ntimeout = \"5s\"\n\n\
+         [mail.shop.limits]\nconnections = 1024\n\n\
          [capabilities.mail]\nsend = [\"shop\"]\n"
     );
     let program = format!(

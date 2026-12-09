@@ -1062,10 +1062,11 @@ impl Reentry {
 
     /// Records the `LogicError` of a class value a store's walk reached, and
     /// answers the [`Refused`] that stops the walk. `message` is
-    /// [`Self::class_refused`].
+    /// [`Self::class_refused`], and the refusal carries it too, so a caller
+    /// that never asks [`Self::raised`] renders the same text.
     fn stopped_by_class(&self, message: &str) -> Refused {
         *self.raised.borrow_mut() = Some(Fault::thrown_as(ThrownClass::Logic, message.to_owned()));
-        refuse("a class value cannot be stored")
+        refuse(message.to_owned())
     }
 
     /// Counts one value the walk writes, and returns whether the request's
