@@ -197,6 +197,14 @@ and behind the same header and checksum (`rule:packaging/an-artifact-is-a-reloca
   Cost: on disk, about the size of the program's lowered parts per manifest; in memory, the stubs a
   server under `[opcache] incremental` already holds for the same program.
 
+**A hit hides the same secrets and names files as a cold start does (decided in stage 2,
+`crates/nvs-cli/src/whole.rs`).** The check hides each `secret` literal from a warning's snippet
+by the source map's concealed spans, so `tables` stores those spans and a hit applies them again.
+A hit with no spans would print a secret a cold start hides, and security outranks the bytes. The
+reads are keyed by canonical path, and `tables` stores the working directory and the entry as
+typed: a start with another pair misses, so a hit never prints file names a cold start from here
+would not. Cost: one span per `secret` literal and two strings per manifest.
+
 **The rule's Declined item is restated, not reversed.** `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
 declines "a record of diagnostics alone, with a whole-program fallback" as a replacement for per-file
 records. The manifest sits on top of the per-file records and holds more than diagnostics. Stage 5
@@ -292,9 +300,14 @@ first.
   - [x] `crates/nvs-codegen/tests/load_view.rs`, run once by name, green.
 - [x] `crates/nvs-types/src/crossing.rs:25`: `runtime_routes` split so a hit crosses the route table,
   `links_absolutely` and `module_links` from the manifest's `tables`, with no expression table.
-- [ ] `crates/nvs-cli/src/cache.rs:1220`: `unit_for_counted` writes the manifest after a clean compile,
+- [x] `crates/nvs-cli/src/cache.rs:1220`: `unit_for_counted` writes the manifest after a clean compile,
   from the reads the `Looked` collected and the probe trace the unit already records.
-  `rule:packaging/autoload-probes-fold-into-the-cache-key`.
+  `rule:packaging/autoload-probes-fold-into-the-cache-key`. (Written from `run_run` by
+  `crates/nvs-cli/src/whole.rs`, where the check, the program id and the snapshot are in hand.)
+  - [x] `whole::Tables` and its codec, the site tables split into rows, `SourceMap::concealed`.
+  - [x] `whole::write` from the map's files, `Looked`'s missed, probed and listed, and
+    `cache::listed_key`; called in `run_run` after the program id.
+  - [x] A smoke run writes one `NVSM` payload.
 - [ ] `crates/nvs-cli/src/main.rs:2215`: `run_run` checks the manifest after the configuration boot and
   before `front_end_extended`. A hit builds the source map from the hashed texts, prints the stored
   warnings and runs the stored unit. The excluded starts of § *The whole-program manifest* skip it.
@@ -366,40 +379,44 @@ first.
 
 ### State
 
-Stage 1 is done, and its `run-reads-records` tests ran once by name, green. Stage 2's first four
-items are done: `crates/nvs-cli/tests/whole_hit.rs` has the six `whole-hit` tests, and
-`crates/nvs-cli/src/cache/per_file/manifest.rs` is the manifest's codec, check, key, load and
-write, with four unit tests green (`cargo test --bin nvs manifest::`). Nothing calls it yet: the
-module carries a `cfg_attr(not(test), expect(dead_code))` that the first caller must remove.
+Stage 1 is done. Stage 2's first five items are done; nothing reads the manifest yet.
 
-- **The load view is done** (`crates/nvs-ir/src/stored.rs`, end of file): `Program::load_view(ir)`
-  stubs every function (pass the code records' IR digests by name, or `|_| None`),
-  `encode_load_view(files)` and `Program::decode_load_view(bytes, files)`. `ConstantSlots::of`
-  reads a stub's recipes, confirmed. `crates/nvs-codegen/tests/load_view.rs` round-trips it and
-  builds equal descriptors, green. `warm_list` on a decoded view is first run by `whole_hit`.
-  A lowered part holding class constants or constant arrays is now stored (`PART_FORMAT` 3).
-- **The route crossing is split:** `nvs_types::crossing::routes_from(table, links_absolutely,
-  module_links)`; `runtime_routes(exprs)` calls it.
-- **`whole_hit` before the fix: all six red, for the missing manifest alone** (no `whole=` field,
-  no `NVSM` payload). A warm run on K = 20 today: `records=422 checked=0 lowered=422 emitted=0`.
-- The nightly CI failures ran on `8e91f6267e`, still `origin/main`; unpushed commits fix each.
+- **The write** (`crates/nvs-cli/src/whole.rs`): `run_run` calls `whole::write` after the program
+  id, except under the debugger, a fault or coverage. A smoke run wrote one `NVSM` payload. Reads:
+  each map file with a path, by canonical path, as `Source` (the grants `package.toml` is one),
+  then `looked.missed` and `looked.probed`, as `Absent` or `File`. The configuration is in the key.
+- **`whole::Tables`** holds `start` (cwd and entry as typed), display `names`, the two tables,
+  the link fields, `request`, `directory`, `warnings` (`Checked::warnings`), `concealed`
+  (`SourceMap::concealed()`) and the site rows (`script::{query,copy}_site_rows`, built back by
+  `*_sites_from`). `Tables::decode` and `manifest.rs` carry an `expect(dead_code)` the hit removes.
+- **The load view** (`nvs_ir::stored`): `Program::load_view(|_| None)`, `encode_load_view(files)`,
+  `decode_load_view(bytes, files)`; `warm_list` on a decoded view is first run by `whole_hit`.
+- **`whole_hit` is all red** until the hit prints `whole=`. Warm run on K = 20 today:
+  `records=422 checked=0 lowered=422 emitted=0`.
+- Nightly CI ran on `8e91f6267e` (`origin/main`). Each failure has an unpushed fix: `7616981df1`
+  serde, `6758b29e63` Miri, `7431720c80` the three proofs jobs, `805a2260a5` the unzip.
 
-Tests that may go red at the next full gate: a `nvs run --count` figure with a fresh data folder now
-pays for writing every file's record, so a ledger or bound read from a cold run's `count:` allocations
-or `read=` counts may move (`zero_growth`, `footprint`, `start_cost` and the perf ledgers). Fix the
-bound from the new count, never by dropping the store.
+May go red at the next full gate: a cold `nvs run --count` now writes every record and a manifest,
+so `zero_growth`, `footprint`, `start_cost` and the perf ledgers may move. Fix the bound from the
+new count, never by dropping the store.
 
 ### Next
 
-- Stage 2 (`main.rs`, `cache.rs`, `per_file.rs`, `per_file/manifest.rs`). Next item: the
-  manifest's write in `cache::unit_for_counted` (`cache.rs:1220`) from `Looked`'s `read`, `missed`, `probed` and
-  `listed` (`main.rs:1176`), the grants file as a `file` read (`Grants`' `file`), and the
-  `tables` section built with `nvs_types::record::encode_with` over the map's files (the route
-  table is `checked.exprs.routes()` plus `links_absolutely()` and `module_links()`, the three
-  `routes_from` takes), and the `program` section from `program.load_view(..)
-  .encode_load_view(files)`; either returning `None` writes no manifest. Then its
-  check in `run_run` after the configuration boot (`main.rs:2301`, before `front_end_extended`).
-  `whole=` goes first on the line `Checked::count_line` builds (`main.rs:946`).
+- Stage 2 (`main.rs`, `whole.rs`, `cache.rs`, `per_file/manifest.rs`). Next item: the hit in
+  `run_run` (`main.rs:2301`, after `run_looked`, before `front_end_extended`). Load the manifest
+  under `manifest::key(&whole::canonical_entry(path), "run", store.env())`, `check()` it, then
+  build a `SourceMap` from the returned texts with each `Tables::names` entry as display name and
+  the canonical path as path (it needs a public `SourceMap` adder taking name, path and text;
+  `place` is private), take each new id in order as `files`, decode `Tables` and the load view
+  (`Program::decode_load_view`) over them, re-apply `concealed`, render `warnings` with
+  `render_diagnostics`, and load the unit with `per_file::warm_list(&view, cache, unit, false)`.
+  Any `None` is a miss and the cold path runs. The run after the unit then reads only what
+  `Tables` gives: refactor the tail of `run_run` (routes, commands, program id, query and copy
+  sites, `runner::UnderTest::new`, which reads `checked`) to take those values, not `Checked`.
+  `whole=hit` or `whole=miss` goes first on the `compile:` line (`Checked::count_line`,
+  `main.rs:946`); a hit prints the zeros of § *The whole-program manifest*.
+- Then `nvs test` (`main.rs:3585`), a server start (`script.rs:2749`) and `bundle.rs:366` read and
+  write the same manifest under their own kind.
 - Check each item with `cargo build` and clippy. Run `cargo test --test whole_hit` once at the
   stage's last item; it is red until the run, test, build and serve paths all read the manifest.
 
