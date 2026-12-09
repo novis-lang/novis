@@ -365,8 +365,7 @@
       "Show a company logo inside an HTML email",
       "Add a one-click unsubscribe button to a newsletter",
       "Stay under the sending limits of my email provider",
-      "Retry an email later when the provider says too many",
-      "Why does each email open a new connection on a server with many cores?"
+      "Retry an email later when the provider says too many"
     ]
   },
   "/guides/how-to-use/tainted-input/": {

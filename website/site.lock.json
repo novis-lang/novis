@@ -2388,16 +2388,16 @@
     "Core\\Queue::status": "58c897a4d52a9901"
   },
   "docs/examples/core/Queue-AttemptError/errorClass/about.md": {
-    "Core\\Queue\\AttemptError::errorClass": "20747a36625179a4"
+    "Core\\Queue\\AttemptError::errorClass": "c745abc900769b9c"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "d731427a74637f58"
+    "Core\\Queue\\AttemptError::message": "d32d1ed68e5c4b5c"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
-    "Core\\Queue\\AttemptError::retryAfter": "79f0b8530fcc208c"
+    "Core\\Queue\\AttemptError::retryAfter": "683bf9ad0e1efcdc"
   },
   "docs/examples/core/Queue-AttemptError/startedAt/about.md": {
-    "Core\\Queue\\AttemptError::startedAt": "d46031e326123caf"
+    "Core\\Queue\\AttemptError::startedAt": "435d3adf13e5db27"
   },
   "docs/examples/core/Queue-Id/format/about.md": {
     "Core\\Queue\\Id::format": "aca4252509dfee3c"
@@ -5445,7 +5445,7 @@
     "Core\\Mail\\Preview::html": "3684792f9adcf9b9",
     "Core\\Mail\\Preview::keptCss": "537cd22d346181be",
     "Core\\Mail\\Preview::unusedCss": "07d1c16129bee713",
-    "Core\\Mail\\SendError": "bc99b7911e4881c0",
+    "Core\\Mail\\SendError": "524ce459cd6fd19c",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",
     "Core\\Test::answerMail": "591dfa46b3b60dc7",
     "Core\\Test::sentMail": "aa0753226043c48d"
@@ -7784,16 +7784,16 @@
     "Core\\Queue::status": "19ca3b8e1f553287"
   },
   "help:Core\\Queue\\AttemptError::errorClass": {
-    "Core\\Queue\\AttemptError::errorClass": "3fc3291148b156d8"
+    "Core\\Queue\\AttemptError::errorClass": "1115569bfe736a5a"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "6d932e4a003a5cf7"
+    "Core\\Queue\\AttemptError::message": "a263b5dec733a5e3"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
-    "Core\\Queue\\AttemptError::retryAfter": "101018fed4bc1d73"
+    "Core\\Queue\\AttemptError::retryAfter": "cbeb209325195e82"
   },
   "help:Core\\Queue\\AttemptError::startedAt": {
-    "Core\\Queue\\AttemptError::startedAt": "159cc01083fea812"
+    "Core\\Queue\\AttemptError::startedAt": "eb2000f7cc1511c2"
   },
   "help:Core\\Queue\\GiveUp": {
     "Core\\Queue\\GiveUp": "c2628fee2635528e"
@@ -10621,7 +10621,7 @@
     "Core\\Db\\RolledBack": "7b5939c16b82dca3",
     "Core\\DeprecatedError": "74a7d1a1f75da5ad",
     "Core\\Ldap\\LdapError": "7a8ed81b68505665",
-    "Core\\Mail\\SendError": "bc99b7911e4881c0",
+    "Core\\Mail\\SendError": "524ce459cd6fd19c",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",
     "Core\\Queue\\GiveUp": "f52f656c621ac0e0",
     "Core\\Queue\\TryLater": "7413c05ca7503389",
@@ -10846,7 +10846,7 @@
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "a83d9b0453ffde5d",
     "tools:cli/nvs-code": "aa510b64508e3879",
-    "tools:cli/nvs-update-check": "4b92aa8384d54b54",
+    "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "36c9467ff252fcd9",
     "tools:cli/the-compile-cache": "1d5c33fc97012f74"
   },
