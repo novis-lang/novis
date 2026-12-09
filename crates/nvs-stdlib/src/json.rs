@@ -1043,6 +1043,10 @@ pub(crate) struct Reentry {
     /// The request's deadline, polled once per value the walk writes.
     /// [`Deadline`] owns how often it is read and what that costs.
     deadline: Deadline,
+    /// The message of the `LogicError` a class value stops the walk with, and
+    /// `None` where a class value is written as its name. A store sets it
+    /// ([`stored`]), because a class value it read back would be a string.
+    class_refused: Option<String>,
 }
 
 impl Reentry {
@@ -1052,7 +1056,16 @@ impl Reentry {
             deadline: deadline_of(ctx),
             ctx: std::ptr::from_mut(ctx),
             raised: std::cell::RefCell::new(None),
+            class_refused: None,
         }
+    }
+
+    /// Records the `LogicError` of a class value a store's walk reached, and
+    /// answers the [`Refused`] that stops the walk. `message` is
+    /// [`Self::class_refused`].
+    fn stopped_by_class(&self, message: &str) -> Refused {
+        *self.raised.borrow_mut() = Some(Fault::thrown_as(ThrownClass::Logic, message.to_owned()));
+        refuse("a class value cannot be stored")
     }
 
     /// Counts one value the walk writes, and returns whether the request's
@@ -1879,8 +1892,12 @@ impl Stack {
             }
             Some(Tag::Array) => return self.array(value, sink),
             Some(Tag::Object) => return self.object(walk, value, sink),
-            // A class value is written as a JSON string of the class name.
+            // A class value is written as a JSON string of the class name,
+            // and a store's walk stops at it ([`stored`]).
             Some(Tag::Class) => {
+                if let Some(message) = &walk.class_refused {
+                    return Err(walk.stopped_by_class(message));
+                }
                 let name = value
                     .named_class()
                     .ok_or_else(|| refuse("a `Tag::Class` value always names a class"))?;
@@ -2251,7 +2268,7 @@ pub(crate) fn written(
     value: Value,
     member: &str,
 ) -> Result<String, Fault> {
-    rendered(ctx, value, Profile::COMPACT, member, |why| {
+    rendered(ctx, value, Profile::COMPACT, member, None, |why| {
         Fault::thrown_as(ThrownClass::Logic, format!("{member}(): {why}"))
     })
 }
@@ -2271,7 +2288,25 @@ pub(crate) fn document(
     value: Value,
     refused: impl FnOnce(&Refused) -> Fault,
 ) -> Result<String, Fault> {
-    rendered(ctx, value, Profile::COMPACT, ENCODE_MEMBER, refused)
+    rendered(ctx, value, Profile::COMPACT, ENCODE_MEMBER, None, refused)
+}
+
+/// [`document`] for a store, which keeps the document and reads it back later.
+/// A class value at any depth, in an array, an anonymous object or a property
+/// the walk writes, throws `LogicError` with `class_refused` as its message.
+/// [`document`] writes its name instead, and a store would read that back as a
+/// `string`.
+///
+/// # Errors
+///
+/// As [`document`]'s, and the `LogicError` above.
+pub(crate) fn stored(
+    ctx: &mut nvs_runtime::Ctx,
+    value: Value,
+    class_refused: String,
+    refused: impl FnOnce(&Refused) -> Fault,
+) -> Result<String, Fault> {
+    rendered(ctx, value, Profile::COMPACT, ENCODE_MEMBER, Some(class_refused), refused)
 }
 
 /// The member a deadline stop names where the caller names none.
@@ -2291,7 +2326,7 @@ pub(crate) fn written_chunks(
     value: Value,
     member: &str,
 ) -> Result<Vec<Vec<u8>>, Fault> {
-    let chunks = rendered_chunks(ctx, value, Profile::COMPACT, member, |why| {
+    let chunks = rendered_chunks(ctx, value, Profile::COMPACT, member, None, |why| {
         Fault::thrown_as(ThrownClass::Logic, format!("{member}(): {why}"))
     })?;
     Ok(chunks.finish().unwrap_or_default())
@@ -2308,15 +2343,16 @@ pub(crate) fn written_chunks(
 ///
 /// # Errors
 ///
-/// As [`document`]'s.
+/// As [`document`]'s. `class_refused` is [`Reentry::class_refused`].
 fn rendered(
     ctx: &mut nvs_runtime::Ctx,
     value: Value,
     profile: Profile,
     member: &str,
+    class_refused: Option<String>,
     refused: impl FnOnce(&Refused) -> Fault,
 ) -> Result<String, Fault> {
-    let out = rendered_bytes(ctx, value, profile, member, refused)?;
+    let out = rendered_bytes(ctx, value, profile, member, class_refused, refused)?;
     #[expect(
         unsafe_code,
         clippy::disallowed_methods,
@@ -2339,9 +2375,10 @@ fn rendered_bytes(
     value: Value,
     profile: Profile,
     member: &str,
+    class_refused: Option<String>,
     refused: impl FnOnce(&Refused) -> Fault,
 ) -> Result<Vec<u8>, Fault> {
-    let chunks = rendered_chunks(ctx, value, profile, member, refused)?;
+    let chunks = rendered_chunks(ctx, value, profile, member, class_refused, refused)?;
     Ok(chunks.joined().unwrap_or_default())
 }
 
@@ -2356,9 +2393,11 @@ fn rendered_chunks(
     value: Value,
     profile: Profile,
     member: &str,
+    class_refused: Option<String>,
     refused: impl FnOnce(&Refused) -> Fault,
 ) -> Result<ChunkWriter, Fault> {
-    let walk = Reentry::new(ctx);
+    let mut walk = Reentry::new(ctx);
+    walk.class_refused = class_refused;
     let written = Encodable::document(&walk, value).written(profile);
     // A walk the deadline stopped is the deadline's FATAL, naming `member`.
     // What it wrote drops with `written`.
@@ -2410,7 +2449,7 @@ nvs_runtime::nvs_helper! {
             ThrownClass::Logic,
             format!("Core\\Json::encode(): {why}"),
         );
-        Ok(joined_text(rendered_chunks(ctx, args[0], profile, ENCODE_MEMBER, refused)?))
+        Ok(joined_text(rendered_chunks(ctx, args[0], profile, ENCODE_MEMBER, None, refused)?))
     }
 }
 

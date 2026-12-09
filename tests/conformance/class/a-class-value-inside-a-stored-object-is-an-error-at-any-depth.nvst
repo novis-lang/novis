@@ -1,0 +1,91 @@
+--TEST--
+A class value two objects deep, in an array of objects or in an anonymous object throws `LogicError` when `Core\Cache`, the session, `Core\Queue` or a database parameter gets it, and `Core\Json::encode` still writes its name — `rule:types/class-reference` and `rule:concurrency/a-cached-value-is-copied-across-the-boundary`
+--GET--
+under=a-request
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+--FILE--
+<?nvs
+// A store reads its value back later, and a class value would come back as a string.
+// So every store throws, wherever the class value is in the stored value.
+abstract class Shape {}
+final class Circle extends Shape {}
+
+// `toJson` writes the class value, so the queue's JSON contains it.
+final class Layer {
+    public function constructor(public class<Shape> $kind) {}
+    public function toJson(): mixed {
+        return { kind: $this->kind };
+    }
+}
+final class Drawing {
+    public function constructor(public Layer $top) {}
+    public function toJson(): mixed {
+        return { top: $this->top };
+    }
+}
+
+array<Layer> $layers = [new Layer(Circle::class)];
+array<mixed> $values = [
+    "two objects deep" => new Drawing(new Layer(Circle::class)),
+    "an array of objects" => $layers,
+    "an anonymous object" => { inner: { kind: Circle::class as class<Shape> } },
+];
+
+foreach ($values as tainted string $where => mixed $value) {
+    echo "== ", $where, "\n";
+    echo "json ", Core\Json::encode($value), "\n";
+    var $cache = Core\Cache::memory();
+    try {
+        $cache->put("v", $value);
+        echo "cache stored\n";
+    } catch (LogicError $e) {
+        echo "cache: ", $e->message, "\n";
+    }
+    try {
+        Core\Session::setShortLived("v", $value);
+        echo "session stored\n";
+    } catch (LogicError $e) {
+        echo "session: ", $e->message, "\n";
+    }
+    try {
+        Core\Queue::push("jobs/draw.nvs", {arguments: {v: $value}});
+        echo "queue stored\n";
+    } catch (LogicError $e) {
+        echo "queue: ", $e->message, "\n";
+    }
+    // A parameter is never an object or an array.
+    try {
+        Core\Db::connect("jobs")->query("select ? as v", [$value]);
+        echo "db stored\n";
+    } catch (LogicError $e) {
+        echo "db: ", $e->message, "\n";
+    }
+}
+--EXPECT--
+== two objects deep
+json {"top":{"kind":"Circle"}}
+cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
+session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
+queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
+db: Core\Db\Connection::query: a parameter of type `object` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string` or `bytes`
+== an array of objects
+json [{"kind":"Circle"}]
+cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
+session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
+queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
+db: Core\Db\Connection::query: a parameter of type `array` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string` or `bytes`
+== an anonymous object
+json {"inner":{"kind":"Circle"}}
+cache: Core\Cache\Store::put(): cannot store a class. Convert it with `as string`
+session: Core\Session::setShortLived(): cannot store a class. Convert it with `as string`
+queue: Core\Queue::push: `arguments` cannot be stored: it contains a class. Convert it with `as string`
+db: Core\Db\Connection::query: a parameter of type `object` cannot be bound. A parameter must be `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string` or `bytes`

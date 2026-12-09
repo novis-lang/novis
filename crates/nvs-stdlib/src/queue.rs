@@ -3896,62 +3896,19 @@ pub fn narrowing(
 ///
 /// A thrown `RuntimeError` for a payload JSON cannot hold, which is what the encoder refuses: an
 /// infinite `float`, or nesting past its depth bound. A thrown `LogicError` for a payload with a
-/// class value in it ([`holds_class`]).
+/// class value at any depth, in an array, an anonymous object or a property of an object
+/// ([`crate::json::stored`]). A job would read that value back as a `string`.
 fn payload_of(ctx: &mut nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, Fault> {
     if matches!(args[ARGS_ARG].tag(), Some(Tag::Null | Tag::Unset)) {
         return Ok(None);
     }
-    if holds_class(args[ARGS_ARG], 0) {
-        return Err(Fault::thrown_as(
-            ThrownClass::Logic,
-            format!(
-                "{PUSH}: `arguments` cannot be stored: it contains a class. \
-                 Convert it with `as string`"
-            ),
-        ));
-    }
-    crate::json::document(ctx, args[ARGS_ARG], |refused| {
+    let class_refused = format!(
+        "{PUSH}: `arguments` cannot be stored: it contains a class. Convert it with `as string`"
+    );
+    crate::json::stored(ctx, args[ARGS_ARG], class_refused, |refused| {
         Fault::thrown(format!("{PUSH}: `arguments` cannot be stored: {refused}"))
     })
     .map(Some)
-}
-
-/// Whether `value` is a class value, or an array or anonymous object with one inside it.
-///
-/// The JSON encoder writes a class value as its name, and a job reads that back as a `string`,
-/// so [`payload_of`] throws first and the program converts with `as string` itself
-/// (`rule:types/class-reference`). An object of a declared class is the encoder's to write, and
-/// this check does not open it. Past [`crate::json::DEFAULT_MAX_DEPTH`] it stops, because the
-/// encoder refuses that depth anyway.
-///
-/// **What it spends:** one visit per array entry and anonymous-object field, per push with
-/// `arguments`, and one name copy per field.
-fn holds_class(value: Value, depth: u32) -> bool {
-    if depth > crate::json::DEFAULT_MAX_DEPTH_U32 {
-        return false;
-    }
-    match value.tag() {
-        Some(Tag::Class) => true,
-        Some(Tag::Array) => value.as_array().is_some_and(|array| {
-            let mut from = 0;
-            while let Some(slot) = array.next_slot(from) {
-                if array
-                    .value_at(slot)
-                    .is_some_and(|element| holds_class(element, depth + 1))
-                {
-                    return true;
-                }
-                from = slot + 1;
-            }
-            false
-        }),
-        Some(Tag::Object) => value.shape_fields().is_some_and(|fields| {
-            fields
-                .into_iter()
-                .any(|(_, field)| holds_class(field, depth + 1))
-        }),
-        _ => false,
-    }
 }
 
 /// The other half of [`payload_of`]: the `args` column of a claimed row, as the value the job's
