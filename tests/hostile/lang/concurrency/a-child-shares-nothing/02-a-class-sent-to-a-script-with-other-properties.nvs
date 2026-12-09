@@ -1,7 +1,8 @@
 <?nvs
 // Attack: a program sends one of its classes to a started script. The script
-// declares a class of the same name with other properties. The script must
-// build its own class, and a class it does not declare must throw an error.
+// declares a class of the same name with other properties. The script should
+// build an object of its own class. A class that the script does not declare
+// should throw an error.
 
 abstract class Shape
 {
@@ -44,11 +45,13 @@ string $job = Here::path('jobs') . '/builds-the-class-it-is-given.nvs';
 var $sent = await spawn script $job with(arguments: Circle::class as class<Shape>, output: 'capture');
 echo 'step 1: the script printed ', $sent->output;
 
-// Step 2: the script returns the class it was sent. This program builds its own `Circle` again.
+// Step 2: the script returns the class it was sent. This program builds an object
+// of its own `Circle`.
 var $back = $sent->value as class<Shape>;
 echo 'step 2: ', (new $back())->describe(), "\n";
 
-// Step 3: a class the script does not declare. The error is caught, so the next step still runs.
+// Step 3: a class the script does not declare. This throws an error, and the
+// program catches it.
 try {
     var $refused = spawn script $job with(arguments: Square::class as class<Shape>);
     echo "step 3: the script was started\n";
@@ -64,7 +67,8 @@ try {
     echo "step 4: the class was not sent\n";
 }
 
-// Step 5: the script returns a class this program does not declare. The run fails.
+// Step 5: the script returns a class this program does not declare. This throws
+// an error, and the program stops.
 var $returned = await spawn script $job with(arguments: ['kind' => Circle::class as class<Shape>], output: 'capture');
 echo 'step 5: the run ', $returned->ok ? 'succeeded' : 'failed', "\n";
 

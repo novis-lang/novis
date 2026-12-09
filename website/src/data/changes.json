@@ -6,7 +6,7 @@
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "A class value that you pass to `spawn script`, or that the script returns, is the receiving script's own class of that name. If that script has no class of that name, an error is thrown. Before, the value could point to a class of the other script."
+      "text": "A `class<T>` value that you pass to `spawn script`, or that the script returns, is the receiving script's own class of that name. If that script has no class of that name, an error is thrown. Before, the receiving script could build an object with the properties of the other script's class."
     },
     {
       "kind": "fixed",
@@ -14,7 +14,7 @@
       "features": [
         "Core\\Queue::push"
       ],
-      "text": "`Core\\Queue::push` throws an error for a class value anywhere in `$args`, also for one that a `toJson` method writes. The message says to convert it with `as string`. Before, a `toJson` method could store a class value in the job."
+      "text": "`Core\\Queue::push` throws an error for a `class<T>` value anywhere in the job's arguments, including the result of an object's `toJson` method. The message says to convert it with `as string`. Before, a `toJson` method could store such a value in the job."
     },
     {
       "kind": "fixed",
@@ -22,7 +22,7 @@
       "features": [
         "lang:expressions/is-new-clone-throw-print-exit-isset-empty"
       ],
-      "text": "`$v is array<class<Shape>>`, `$v is ?array<class<Shape>>` and `$v is { k: class<Shape> }` do not compile, with error `E0867`. `$v as { k: class<Shape> }` does not compile, with error `E0711`. Before, the compiler stopped with an internal error."
+      "text": "An `is` test for an array or an object shape that contains a `class<T>` type does not compile, with error `E0867`. The same `as` for an object shape gives error `E0711`. Before, the compiler crashed on these tests."
     },
     {
       "kind": "changed",

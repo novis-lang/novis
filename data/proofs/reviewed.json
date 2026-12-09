@@ -1095,7 +1095,7 @@
   "docs/examples/core/Queue-Stats/deadLettered/about.md": "3746e9389dc19ec4",
   "docs/examples/core/Queue/cancel/about.md": "87cb2936ec73734a",
   "docs/examples/core/Queue/purge/02-delete-the-waiting-jobs-of-one-tag.nvs": "f696c40d1520ae8d",
-  "docs/examples/core/Queue/push/about.md": "b43395b615b54a55",
+  "docs/examples/core/Queue/push/about.md": "67cdea632ccd1846",
   "docs/examples/core/Queue/status/01-check-a-new-job.nvs": "523df5633e4f6d03",
   "docs/examples/core/Queue/status/about.md": "877a583083d0ff75",
   "docs/examples/core/RateLimit-Decision/isAllowed/01-inside-the-limit-or-not.nvs": "1d8f13beb4d16879",
@@ -1605,6 +1605,7 @@
   "docs/examples/lang/classes/revocable-objects/about.md": "18841ea2c42d07da",
   "docs/examples/lang/classes/revocable-objects/details.md": "0eed1479ce61a6c4",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/05-give-the-child-a-value-with-arguments.nvs": "e063a7abdf12f1cc",
+  "docs/examples/lang/concurrency/isolates-spawn-script-and-await/about.md": "8de4ee1076a25486",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/details.md": "e2c9eb6d340cfecb",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/jobs/add-up.nvs": "79b75f8f2b38f1b6",
   "docs/examples/lang/concurrency/what-does-not-exist/02-spawn-script-in-place-of-fork-and-threads.nvs": "5ebc22b7d979270a",
@@ -2892,6 +2893,8 @@
   "tests/hostile/lang/classes/parses/02-a-visitor-guesses-ids.nvs": "c03870846d50fab9",
   "tests/hostile/lang/classes/parses/03-a-format-that-writes-a-slash.nvs": "91fc76ec9e1c1bb9",
   "tests/hostile/lang/classes/revocable-objects/01-keep-a-revoked-object-and-use-it.nvs": "14053c86fd4f1f38",
+  "tests/hostile/lang/concurrency/a-child-shares-nothing/02-a-class-sent-to-a-script-with-other-properties.nvs": "7bf33aa5ec34412f",
+  "tests/hostile/lang/concurrency/a-child-shares-nothing/jobs/builds-the-class-it-is-given.nvs": "8007d36f59814c22",
   "tests/hostile/lang/concurrency/isolates-spawn-script-and-await/02-a-child-writes-markup-the-parent-prints.nvs": "a22815e430674161",
   "tests/hostile/lang/concurrency/isolates-spawn-script-and-await/jobs/writes-a-text-body.nvs": "24709c2bd0beb19c",
   "tests/hostile/lang/enums/an-enum-as-an-array-key/01-keys-that-are-not-cases.nvs": "2857936c80ec73fd",
@@ -3062,5 +3065,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "828d0787efcc9fb5"
+  "website/src/data/changes.json": "81ed31c6f6a7b71e"
 }

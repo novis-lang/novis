@@ -5,8 +5,9 @@ The result has four fields. `ok` is true when the file finished without an error
 file returned, and you convert it with `as`. `output` is what the file printed, when you wrote
 `output: "capture"`. `error` has the class name and the message when the file stopped with an error.
 
-A class value that you pass to the file, or that the file returns, is the receiving file's own class
-with the same name. If that file has no class with that name, an error is thrown.
+You can pass a `class<T>` value to the file, and the file can return one. The value that arrives
+is the receiving file's own class with the same name. If that file has no class with that name, an
+error is thrown.
 
 A path in quotes starts at the folder of the file that contains it. A path you build at run time
 must be a full path, or `spawn script` throws `RuntimeError`. Build one with `Core\Path::join`. You

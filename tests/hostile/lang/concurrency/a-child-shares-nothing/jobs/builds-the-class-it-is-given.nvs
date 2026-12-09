@@ -1,7 +1,7 @@
 <?nvs
-// The attack in the folder above starts this script. It declares its own
-// `Circle`, with other properties than the program above. It builds an object
-// of each class it is given, and it returns a class the program above does not have.
+// The attack `02-a-class-sent-to-a-script-with-other-properties.nvs` starts this
+// script. This script has its own `Circle` class with other properties.
+// It builds an object of each class it gets. It returns a class the attack does not have.
 
 abstract class Shape
 {
