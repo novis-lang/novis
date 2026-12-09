@@ -11,6 +11,34 @@
       "goals": [
         "case-options-and-retry-hints"
       ]
+    },
+    {
+      "title": "Reflection reads every attribute value",
+      "text": "`Core\\Reflect\\AttributeInfo::field` and `Core\\Reflect\\ClassInfo::constant` return arrays, objects, class references such as `Foo::class`, and enum cases. They return the same values as `Core\\Attributes::get`.",
+      "goals": [
+        "reflect-payload-values"
+      ]
+    },
+    {
+      "title": "Lists with null values in derived codecs",
+      "text": "A class with `#[Core\\Json\\Derive]` or `#[Core\\Db\\Derive]` can have a property of type `array<?T>`. A class that writes its own `fromJson` method does not need a constructor parameter for each property.",
+      "goals": [
+        "derive-gaps"
+      ]
+    },
+    {
+      "title": "The raw query string, and named mounts",
+      "text": "`Core\\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\\Request::mount()->name()` returns it.",
+      "goals": [
+        "request-query-and-mount-name"
+      ]
+    },
+    {
+      "title": "Time values and schemas in Core\\Db",
+      "text": "A query can take a `Core\\Time\\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\\Db::statementCount()` returns how many statements the request ran.",
+      "goals": [
+        "db-time-and-schema"
+      ]
     }
   ]
 }

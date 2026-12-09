@@ -1,0 +1,365 @@
+---
+looper: 1
+title: "Core\\Db binds an Instant, the schema carries time precision and refuses an unknown key, and a request counts its statements"
+summary: "Reached when an Instant binds as UTC with microseconds on all five backends, a zone-less column reads as an Instant through the declared zone, Schema::fromArray refuses an unknown key, datetime(n) and instant(n) round-trip on all five backends, MySQL's TEXT family reads back with its length, Core\\Db::statementCount counts a request's statements, and every feature the goal moved has its feature proofs."
+context: [crates/nvs-db/src/sql.rs, docs/rules/core-classes/db-column-types.md, docs/rules/core-classes/schema-vocabulary-is-closed.md]
+stages:
+  - id: 1
+    title: "a Core\\Time\\Instant binds as UTC with microseconds on every driver, and a connection that is not UTC throws naming its block"
+    status: open
+    context: [crates/nvs-stdlib/src/db/bind.rs, crates/nvs-db/src/pg.rs, crates/nvs-db/src/mysql.rs, crates/nvs-db/src/sqlite.rs, crates/nvs-db/src/tds/rpc.rs, docs/rules/core-classes/db-parameters.md]
+  - id: 2
+    title: "Row::instant and a derived Instant property read a zone-less column through the declared zone"
+    status: open
+    context: [crates/nvs-stdlib/src/db/row.rs, crates/nvs-stdlib/src/db/column.rs, crates/nvs-stdlib/src/db/execute.rs, crates/nvs-types/src/derive.rs]
+  - id: 3
+    title: "Schema::fromArray throws on an unknown key, and an unknown server type names its table and column"
+    status: open
+    context: [crates/nvs-db/src/schema.rs, crates/nvs-db/src/catalog.rs]
+  - id: 4
+    title: "datetime(n) and instant(n) round-trip on all five backends, an instant is a UTC DATETIME on MySQL, and MySQL's TEXT family reads back with its length"
+    status: open
+    context: [crates/nvs-db/src/schema.rs, crates/nvs-db/src/ddl.rs, crates/nvs-db/src/catalog.rs, crates/nvs-db/src/plan.rs, docs/rules/core-classes/schema-is-a-value.md]
+  - id: 5
+    title: "Core\\Db::statementCount returns the statements the request ran"
+    status: open
+    context: [crates/nvs-stdlib/src/db/span.rs, crates/nvs-stdlib/src/db/registry.rs, crates/nvs-runtime/src/ctx/mod.rs, docs/rules/observability/a-query-is-a-trace-event.md]
+  - id: 6
+    title: "every changed and new member has its feature proofs, and the website says what changed"
+    status: open
+  - id: 7
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: instant-bind
+    stage: 1
+    name: "each driver encodes an Instant as UTC with microseconds, and a bind on a connection that is not UTC throws naming the block"
+    run: [cargo, test, --lib]
+    tests: [pg_binds_an_instant_as_timestamptz_microseconds, mysql_binds_an_instant_as_a_utc_datetime, sqlite_binds_an_instant_as_utc_text, tds_binds_an_instant_as_a_utc_datetimeoffset, an_instant_bind_on_a_connection_that_is_not_utc_names_the_block]
+    timeout: 1800
+  - id: instant-bind-sqlite
+    stage: 1
+    name: "a program binds an Instant to SQLite and reads the same Instant back"
+    run: [bun, nv, suite, tests/conformance/, --case, tests/conformance/core/db-an-instant-binds-as-utc-and-reads-back.nvst]
+    timeout: 1800
+  - id: instant-bind-server
+    stage: 1
+    name: "on the matrix leg's server, an Instant binds and reads back to the microsecond"
+    run: [cargo, test, --test, db_stream]
+    tests: [an_instant_binds_and_reads_back_on_this_server]
+    timeout: 1800
+  - id: zone-less-reads
+    stage: 2
+    name: "Row::instant and a derived Instant property read a zone-less column through the declared zone"
+    run: [cargo, test, --lib]
+    tests: [a_zone_less_column_reads_as_an_instant_through_the_declared_zone, a_derived_instant_property_reads_a_zone_less_column]
+    timeout: 1800
+  - id: schema-refusals
+    stage: 3
+    name: "fromArray throws naming an unknown key and its table, and an unknown server type names its table, its column and the type"
+    run: [cargo, test, --lib]
+    tests: [from_array_refuses_an_unknown_table_key_naming_it, from_array_refuses_an_unknown_column_key_naming_its_table, an_unknown_server_type_names_its_table_and_column]
+    timeout: 1800
+  - id: time-precision
+    stage: 4
+    name: "datetime(n) and instant(n) emit, read back and diff to an empty plan on every dialect, an instant is DATETIME on MySQL, and MySQL's TEXT family reads back with its length"
+    run: [cargo, test, --lib]
+    tests: [every_catalog_spelling_the_emitter_wrote_reads_back_as_its_own_type, a_time_precision_round_trips_on_every_dialect, an_instant_on_mysql_is_a_utc_datetime, mysql_text_family_reads_back_with_its_length, a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan]
+    timeout: 1800
+  - id: statement-count
+    stage: 5
+    name: "statementCount counts every statement of the request once, a test case starts at zero, and a task's statements count to its request"
+    run: [bun, nv, suite, tests/conformance/, --case, tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst]
+    timeout: 1800
+  - id: names
+    stage: 5
+    name: "the naming check is green with statementCount"
+    run: [bun, nv, names, --check]
+    timeout: 600
+  - id: proofs
+    stage: 6
+    name: "every feature the goal's work reached has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, db-time-and-schema]
+    timeout: 1800
+  - id: close
+    stage: 7
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, db-time-and-schema]
+    timeout: 900
+---
+
+# Core\Db binds an Instant, the schema carries time precision and refuses an unknown key, and a request counts its statements
+
+## Why
+
+**An `Instant` cannot be bound.** Every driver's `encode` binds eight types, and anything else is
+`unbindable` (`crates/nvs-db/src/sql.rs:946`), so `$db->execute("... ?", [$now])` throws for a
+`Core\Time\Instant`. A program converts the value to text itself, in a format each backend reads
+differently.
+
+**A zone-less column does not read as an `Instant`.** A `DATETIME` or `TIMESTAMP` column without a
+zone reads as a `Core\Time\DateTime` in the zone the connection declares
+(`rule:core-classes/db-column-types`, `crates/nvs-stdlib/src/db/column.rs:275`). `Row::instant`
+(`crates/nvs-stdlib/src/db/row.rs:1171`) and a derived `Instant` property (`row.rs:501`) accept only
+an `Instant` value, which only a zoned column gives. So a `DATETIME(6)` column that stores UTC cannot
+be read as an `Instant`.
+
+**`Schema::fromArray` ignores a key it does not know.** `Table::from_node` and `Column::from_node`
+(`crates/nvs-db/src/schema.rs:1113` to `:1188`) read the keys they know, and any other key is dropped
+without an error. A schema that writes `foreign_keys`, a column `collation` or an index `kind` plans
+as if they were not there. The catalog's `UnknownType` (`crates/nvs-db/src/catalog.rs:1138`) names only
+the server's spelling, not the table and the column it came from.
+
+**The time types have no precision, and MySQL's `instant` is a `TIMESTAMP`.** The vocabulary spells
+`datetime` and `instant` with no fraction digits (`schema.rs:969` to `:970`). The emitter writes the
+backend's default (`crates/nvs-db/src/ddl.rs:312` to `:313`, `:347` to `:348`, `:380` to `:381`,
+`:406` to `:407`), and the catalog drops a written precision (`catalog.rs:556` to `:557`, `:589` to
+`:590`, `:629` to `:630`, `:665` to `:666`). On MySQL and MariaDB `instant` is `TIMESTAMP`, which
+ends in 2038 and converts through the session zone.
+
+**MySQL's `TEXT` family is not in the vocabulary.** The catalog reads `varchar` and `longtext` and
+nothing else (`catalog.rs:578` to `:581`). A plain `TEXT`, `TINYTEXT` or `MEDIUMTEXT` column is
+`UnknownType`, and `planAgainst` throws for the whole database.
+
+**A program cannot count its statements.** A test that checks a page runs a fixed number of queries
+has nothing to read. The trace and the debug viewer show every statement
+(`rule:observability/a-query-is-a-trace-event`), but a program cannot read them.
+
+## Standing decisions
+
+**An `Instant` binds as UTC with microseconds.** `bound_of` (`crates/nvs-stdlib/src/db/bind.rs:116`)
+recognizes a `Core\Time\Instant` and gives `nvs-db` one driver-neutral parameter for it: microseconds
+since the Unix epoch, in UTC. `nvs-db` cannot see `Core` classes (`rule:core-classes/db-crate-boundary`),
+so the conversion is in `nvs-stdlib`. Nanoseconds below a microsecond are dropped (the floor), and the
+reference card says so. Each driver sends it in its native form:
+
+- **PostgreSQL** (`crates/nvs-db/src/pg.rs:2083`): a binary `timestamptz`.
+- **MySQL and MariaDB** (`crates/nvs-db/src/mysql.rs:3968`): a binary `DATETIME` with microseconds,
+  holding the UTC civil time.
+- **SQL Server** (`crates/nvs-db/src/tds/rpc.rs:594`): a `datetimeoffset` with scale 6 and offset 0.
+- **SQLite** (`crates/nvs-db/src/sqlite.rs:384`): the text `YYYY-MM-DD HH:MM:SS.ffffff+00:00`.
+  SQLite's reader (`sqlite_column_value`, `crates/nvs-stdlib/src/db/execute.rs:1450`) reads that
+  text for a `TIMESTAMPTZ`, `DATETIME` and `TIMESTAMP` declared column. A zone-less column's text
+  that carries an offset reads by its offset.
+
+If one session cannot thread the new parameter through all four encoders, the stage splits:
+PostgreSQL and SQLite first, MySQL and SQL Server second.
+
+**A bind on a connection that is not UTC throws.** When `[db.<name>] time_zone` (`time_zone_for`,
+`sql.rs:1160`) gives an offset other than zero, binding an `Instant` throws the error class
+`unbindable` is thrown as today, before anything is sent. The message names the block and its zone,
+and says to set `time_zone = "UTC"`. One rule on every backend. Only `Instant` becomes bindable in
+this goal. A `DateTime`, a `Date` or a `TimeOfDay` still throws as today, and the message's list of
+bindable types (`sql.rs:962`) gains `Core\Time\Instant`. **Cost:** one class check per bound value
+that is an object, and no allocation beyond the encoded bytes.
+
+**A zone-less column reads as an `Instant` through the declared zone.** `Row::instant` and a derived
+`Instant` property accept the `DateTime` that a zone-less `DATETIME`/`TIMESTAMP`/`datetime2` column
+gives (it is already in the declared zone), and return its moment as an `Instant`. One conversion
+function serves both. **Cost:** one object per read, as today.
+
+**`Schema::fromArray` throws on an unknown key.** Every node reader (the schema, a table, a column, a
+unique key, an index, a default) checks its keys against the keys it reads. An unknown key is a new
+`SchemaError::UnknownKey`, thrown as `LogicError` as the other schema refusals are. The message names
+the key and its table (and its column, for a column key), and lists the keys that node takes. **Cost:**
+one pass over a node's keys when a schema is read, nothing on the request path.
+
+**`UnknownType` names its table and column.** `SchemaError::UnknownType` gains the table and the column.
+The catalog (`catalog.rs:1138`) fills both, and `Column::from_node` fills them for a spelling a
+program wrote. The message names the table, the column and the server's type.
+
+**Time precision.** The vocabulary takes `datetime(n)` and `instant(n)`, `n` from 0 to 6, the range
+all five backends hold. `ScalarType::DateTime` and `ScalarType::Instant` gain `precision: Option<u8>`.
+
+- **A bare `datetime` and `instant` keep today's meaning**: the backend's default precision. The one
+  change is MySQL's `instant`, below.
+- **Emit** (`ddl.rs:283`): PostgreSQL `TIMESTAMP(n)`/`TIMESTAMPTZ(n)`, MySQL `DATETIME(n)` for both,
+  SQL Server `DATETIME2(n)`/`DATETIMEOFFSET(n)`, SQLite `DATETIME(n)`/`TIMESTAMPTZ(n)`. A default of
+  the current time on a MySQL column with precision `n` is `CURRENT_TIMESTAMP(n)` (`ddl.rs:618`),
+  because MySQL needs the two to agree.
+- **Read**: each catalog reads the precision the server states. A precision equal to the backend's
+  default reads as the bare spelling, so a round trip of a bare type stays bare.
+- **Diff**: `stored_as` (`crates/nvs-db/src/plan.rs:543`) already folds the declared side through
+  the emitter and the reader, so the empty-plan property holds with no new diff code.
+
+**On MySQL and MariaDB, `instant` is a UTC `DATETIME`.** A bare `instant` emits `DATETIME(6)`, and
+`instant(n)` emits `DATETIME(n)`. That is the column an `Instant` bind writes into, under the
+UTC-connection rule above. The catalog reads it back as `datetime(n)`, and `stored_as` folds the
+declared `instant(n)` to the same thing. The catalog doc's list *The map is not injective*
+(`catalog.rs:443` to `:478`) gains this line. A hand-made `TIMESTAMP` column still reads as
+`instant`, so a database made with the old spelling gets a plan step that changes it to `DATETIME(6)`,
+graded as any type change is (`rule:core-classes/schema-plan`).
+
+**MySQL's `TEXT` family reads with its length.** `tinytext`, `text` and `mediumtext` read as `Text`
+with the length the server states: 255, 65,535 and 16,777,215. `longtext` stays unbounded `Text`.
+The MySQL emitter (`ddl.rs:340`) writes `VARCHAR(n)` up to 16,383, the most characters a `utf8mb4`
+`VARCHAR` holds, `TEXT` up to 65,535, `MEDIUMTEXT` up to 16,777,215 and `LONGTEXT` above that. A
+larger `VARCHAR` fails on the server today, so this also fixes the emitter. `stored_as` makes every
+round trip an empty plan. The *not injective* list gains this line too. **Cost:** none at run time.
+
+**Foreign keys, collations and index kinds are not in this goal.** Foreign keys come in as a goal of
+their own once the empty-plan property holds on all five backends without them, as
+`schema-vocabulary-is-closed.md:39` to `:44` says. A gap record needs a goal on the chain to own it
+(`bun nv owners`), and no foreign-key goal exists yet, so this goal writes no gap. Collations and
+index kinds get a Declined bullet in `rule:core-classes/schema-vocabulary-is-closed`: neither has a
+spelling all five backends share, and `Schema::fromArray` now throws on both keys.
+
+**`Core\Db::statementCount(): int`.** It returns the number of statements the current request has
+run. It counts what the trace records as query events: one per `QueryWatch` built
+(`crates/nvs-stdlib/src/db/span.rs:63`, and `QueryWatch::named` for the statements other classes run),
+so `executeMany` counts one, as the trace shows it. It never holds statement text or values.
+
+- **Where.** One `u64` on the request's `Ctx` (`crates/nvs-runtime/src/ctx/mod.rs:338`), and one add
+  where the watch is built. With no request (a command), it counts the program's statements.
+- **A test case starts at zero**, because each case runs in its own isolate
+  (`rule:testing/isolate-per-test`).
+- **A task's statements count to its request.** A child context (`Ctx::child`,
+  `crates/nvs-runtime/src/ctx/isolate.rs:471`) adds its count to its parent's when the task ends: one
+  add per task. If the child has no path back to its parent's count, the task's statements stay in
+  the task's own context, and the rule says so.
+- **Cost.** One integer add per statement, and eight bytes per context.
+- **No listener.** A per-statement listener (`onStatement`) with the connection name, the text and the
+  duration is declined now: it runs program code inside every statement, and the trace already shows
+  each statement. The new rule's Declined list says so.
+
+**The rules.** `docs/rules/core-classes/db-parameters.md`: the bindable types, `Instant` among them,
+and the UTC rule. `docs/rules/core-classes/db-column-types.md:12` to `:13`: a zone-less column reads as
+an `Instant` through the declared zone; `:19`: `Instant` is bindable. `docs/rules/core-classes/schema-vocabulary-is-closed.md`:
+precision, the unknown-key refusal, MySQL's `instant` and `TEXT` family, and the Declined bullet. A new
+rule `observability/a-request-counts-its-statements` (the pair of
+`data/rules/observability/a-request-counts-its-statements.json` and
+`docs/rules/observability/a-request-counts-its-statements.md`, `status: shipped`, `guardedBy` the
+`statement-count` case), placed after `observability/a-query-is-a-trace-event` in
+`data/rules/observability.json`. `bun nv rules --render` after each.
+
+**Website.** `website/src/data/changes.json` entries: `changed` `Core\Db\Connection::query` (an
+`Instant` binds), `changed` `Core\Db\Row::instant` (a zone-less column), `changed`
+`Core\Db\Connection::queryAs` (a derived `Instant` property), `fixed` `Core\Db\Schema::fromArray`
+(an unknown key throws), `changed` `Core\Db\Schema::fromArray` (`datetime(n)`, `instant(n)`),
+`changed` `Core\Db\Schema::planAgainst` (MySQL's `instant` and `TEXT` family), and `new`
+`Core\Db::statementCount`. The MySQL `instant` change is `breaking: true`.
+
+**What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
+attempt is written to `### Backlog` with what blocked it.
+
+**Lanes.** Stages 1 and 2 own `nvs-stdlib`'s `db/` files and the four encoders. Stages 3 and 4 own
+`nvs-db`'s `schema.rs`, `catalog.rs`, `ddl.rs` and `plan.rs`, and run in order. Stages 1 and 2 are
+disjoint from stages 3 and 4, and stage 5 (`span.rs`, `registry.rs`, `ctx/`) is disjoint from all
+four, so stages 3 and 5 may each run as a side goal beside stage 1. Stage 2 edits `derive.rs`, so this
+goal runs after `derive-gaps`.
+
+## Stages
+
+### 1. a Core\Time\Instant binds as UTC with microseconds on every driver, and a connection that is not UTC throws naming its block
+
+- [ ] `tests/conformance/core/db-an-instant-binds-as-utc-and-reads-back.nvst:1`: an `Instant` with
+  nanoseconds bound to SQLite and read back with `Row::instant`, equal to the microsecond floor.
+  Written first. `rule:core-classes/db-parameters`.
+- [ ] `crates/nvs-stdlib/src/db/bind.rs:116`: recognize the `Instant`, check the connection's zone,
+  build the parameter. `an_instant_bind_on_a_connection_that_is_not_utc_names_the_block` in its test
+  block.
+- [ ] `crates/nvs-db/src/pg.rs:2083` and `crates/nvs-db/src/sqlite.rs:384`: encode it, with
+  `pg_binds_an_instant_as_timestamptz_microseconds` and `sqlite_binds_an_instant_as_utc_text`.
+  `crates/nvs-stdlib/src/db/execute.rs:1450`: SQLite reads the text with an offset.
+- [ ] `crates/nvs-db/src/mysql.rs:3968` and `crates/nvs-db/src/tds/rpc.rs:594`: encode it, with
+  `mysql_binds_an_instant_as_a_utc_datetime` and `tds_binds_an_instant_as_a_utc_datetimeoffset`.
+- [ ] `crates/nvs-db/src/sql.rs:946`: the message lists `Core\Time\Instant`.
+- [ ] `crates/nvs-stdlib/tests/db_stream.rs:82`: `an_instant_binds_and_reads_back_on_this_server`,
+  which returns without asserting when no matrix leg is set, as the file's other cases do. Run the
+  stage's Rust tests once by name.
+- [ ] `docs/rules/core-classes/db-parameters.md:1` and `docs/rules/core-classes/db-column-types.md:19`:
+  the text of § *The rules*.
+
+### 2. Row::instant and a derived Instant property read a zone-less column through the declared zone
+
+- [ ] `crates/nvs-stdlib/src/db/row.rs:1171`: `Row::instant` converts a zone-less column's `DateTime`,
+  with `a_zone_less_column_reads_as_an_instant_through_the_declared_zone`, and its reference card
+  says which columns it reads. `rule:core-classes/db-column-types`.
+- [ ] `crates/nvs-stdlib/src/db/row.rs:501`: a derived `Instant` property does the same, with
+  `a_derived_instant_property_reads_a_zone_less_column`. `crates/nvs-types/src/derive.rs:2647`:
+  nothing changes in `db_reachable` unless the test shows a refusal there.
+- [ ] `docs/rules/core-classes/db-column-types.md:12`: the zone-less sentence. Then
+  `bun nv rules --render`.
+
+### 3. Schema::fromArray throws on an unknown key, and an unknown server type names its table and column
+
+- [ ] `crates/nvs-db/src/schema.rs:1234`: `SchemaError::UnknownKey`, and `UnknownType` (`:1292`) with
+  its table and column, and their messages at `:1371`.
+- [ ] `crates/nvs-db/src/schema.rs:1066`, `:1113`, `:1170` and `:1218`: every node reader checks its
+  keys. `from_array_refuses_an_unknown_table_key_naming_it` and
+  `from_array_refuses_an_unknown_column_key_naming_its_table`.
+- [ ] `crates/nvs-db/src/catalog.rs:1138`: the catalog fills the table and the column, with
+  `an_unknown_server_type_names_its_table_and_column`. Run the three tests once by name.
+- [ ] `crates/nvs-stdlib/src/db/schema.rs:1`: the reference card of `Schema::fromArray` names the new
+  error.
+
+### 4. datetime(n) and instant(n) round-trip on all five backends, an instant is a UTC DATETIME on MySQL, and MySQL's TEXT family reads back with its length
+
+- [ ] `crates/nvs-db/src/schema.rs:969` and `:992`: the precision on both types, its spelling and its
+  parse, refusing `n` above 6.
+- [ ] `crates/nvs-db/src/ddl.rs:283` to `:410` and `:618`: emit the precision per dialect, MySQL's
+  `instant` as `DATETIME(n)`, the `TEXT` family thresholds, and `CURRENT_TIMESTAMP(n)` on MySQL.
+- [ ] `crates/nvs-db/src/catalog.rs:556`, `:578` to `:590`, `:629` and `:665`: read the precision and
+  the `TEXT` family. `catalog.rs:443`: the two lines in *The map is not injective*.
+- [ ] `crates/nvs-db/src/catalog.rs:2551`: `a_time_precision_and_the_text_family_introspect_back_to_an_empty_plan`
+  beside the existing empty-plan cases, asserting on whichever matrix leg runs it. The other tests of
+  the `time-precision` check in the `ddl.rs` and `catalog.rs` test blocks. Run them once by name, then
+  `bun nv db-matrix --all` once, and every leg is `ok`.
+- [ ] `docs/rules/core-classes/schema-vocabulary-is-closed.md:12` and `:50`: precision, the unknown
+  key, MySQL's `instant` and `TEXT` family, and the Declined bullet for collations and index kinds.
+  Then `bun nv rules --render`.
+
+### 5. Core\Db::statementCount returns the statements the request ran
+
+- [ ] `tests/conformance/core/db-statement-count-counts-each-statement-of-the-request.nvst:1`:
+  through `Core\Test::request`, a handler that runs a `query`, an `execute`, an `executeMany` and a
+  statement inside a `Core\Task`, and prints the count after each. Written first.
+- [ ] `crates/nvs-runtime/src/ctx/mod.rs:338` and `crates/nvs-runtime/src/ctx/isolate.rs:471`: the
+  count and the add at a task's end.
+- [ ] `crates/nvs-stdlib/src/db/span.rs:63`: one add where a watch is built.
+- [ ] `crates/nvs-stdlib/src/db/registry.rs:300`: `Core\Db::statementCount` beside `quoteIdentifier`,
+  with its card, body and `address()` arm. `bun nv names --check` is green.
+- [ ] `data/rules/observability/a-request-counts-its-statements.json:1` and
+  `docs/rules/observability/a-request-counts-its-statements.md:1`: the rule, its cost and its Declined
+  list. Then `bun nv rules --render`.
+
+### 6. every changed and new member has its feature proofs, and the website says what changed
+
+**Split:** writing subagents write the feature proofs, one per feature: `Core\Db::statementCount`,
+`Core\Db\Row::instant`, `Core\Db\Schema::fromArray` and `Core\Db\Connection::query`. Their folders
+are disjoint. None of them builds, and the session builds once they all end.
+
+- [ ] For `Core\Db::statementCount`: `about.md`, three examples, one bench with its growth, one attack
+  and the tests from Novis and from Rust, at the paths `bun nv proofs --id 'Core\Db::statementCount'`
+  prints. `rule:testing/feature-proofs`.
+- [ ] For `Core\Db\Row::instant`, `Core\Db\Schema::fromArray`, `Core\Db\Schema::planAgainst`,
+  `Core\Db\Connection::query` and `Core\Db\Connection::queryAs`: each `about.md` names the change, with
+  one example where it is new, and what `bun nv proofs --id '<feature>'` names as owed.
+- [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
+  `bun nv site --stamp`.
+- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+  `rule:testing/every-change-reaches-the-website`.
+- [ ] `bun nv proofs --owed --goal db-time-and-schema`, and every proof it names is written.
+
+### 7. the goal is verified once, and every failure is fixed
+
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Written by an interactive session on 2026-12-09. Nothing of this goal is built. Every anchor was read
+on that day. `time_zone` is already read per block (`crates/nvs-db/src/sql.rs:1160`), and the default
+is UTC.
+
+### Next
+
+Stage 1 from its first item, in `crates/nvs-stdlib/src/db/bind.rs:116` and the four encoders
+(`crates/nvs-db/src/pg.rs:2083`, `crates/nvs-db/src/mysql.rs:3968`, `crates/nvs-db/src/sqlite.rs:384`,
+`crates/nvs-db/src/tds/rpc.rs:594`). It starts once `derive-gaps` is reached, which
+`docs/goals/derive-gaps.md` being deleted shows. Stages 3 and 5 may start beside it as side goals.
+
+### Backlog
