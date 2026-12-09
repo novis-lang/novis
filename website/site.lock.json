@@ -5052,7 +5052,7 @@
     "tools:server/nvs-reload": "26658a43cc5eef22"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "54cb40dd0cf5d08d"
+    "tools:server/nvs-serve": "b74309f272064de4"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -8585,7 +8585,7 @@
     "Core\\Task::map": "8eb69769c1b3fcbe"
   },
   "help:Core\\Task::runAfterResponse": {
-    "Core\\Task::runAfterResponse": "46dd2a5d6d2943fd"
+    "Core\\Task::runAfterResponse": "6e80298d1bb0c3d1"
   },
   "help:Core\\Task\\Channel::close": {
     "Core\\Task\\Channel::close": "2d216338375e4468"
@@ -10433,10 +10433,10 @@
     "tools:server/mounts-which-file-answers-a-request": "473d9396bbcc69cb"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "c3e4ca12889d7774"
+    "tools:server/nvs-reload": "c25766033603baa6"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "341efd07cbb34663"
+    "tools:server/nvs-serve": "9c9b03f25477f25f"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"

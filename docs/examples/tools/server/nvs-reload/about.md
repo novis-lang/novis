@@ -5,7 +5,10 @@ It prints one line for each server, and the file and line of each error after `e
 code is:
 
 - `0` when every server replied and uses the new files.
-- `1` when a file has an error, or a server did not reply.
+- `1` when a file has an error, or a server did not reply or was busy.
+
+A server lets at most 8 reloads wait at the same time. Another reload gets the reply that the server
+is busy. Run the command again later.
 - `2` when no server runs for this data folder, or every server is shutting down.
 
 Only the account that runs the server, or an administrator, can run `nvs reload`. A request cannot

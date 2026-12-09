@@ -10,7 +10,8 @@ as a database connection. The next request opens a new connection.
 In development mode, the server also unloads each program that no request used in those 10
 minutes. An unloaded program has no compiled code in memory. In production, the server unloads a
 program after one hour with no request. The next request to an unloaded program compiles it again
-and reuses the code saved on disk. That one request is slower.
+and reuses the code saved on disk. That one request is slower. A program that a `[[schedule]]`
+entry names is never unloaded, so each scheduled run starts on time.
 
 Memory does not grow with the number of requests, reloads or scheduled jobs. After many of them,
 the server uses the same memory at rest as after the first one.

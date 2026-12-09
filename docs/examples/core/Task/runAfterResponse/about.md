@@ -7,7 +7,8 @@ the order you added them. In a command-line program, they run when the script en
 
 The callables cannot change the response, so their `echo` output goes somewhere else. Under
 `nvs run`, it prints after the script's own output. On a server and in `Core\Test::request`, all
-output of one callable goes to the log as one record.
+output of one callable goes to the log as one record. The record's `output` field has at most
+64 KiB of the output. Its `output_bytes` field is the length of the whole output.
 
 **Good to know:** the work is not saved anywhere. If the request ends with an uncaught error or
 `exit`, the callables do not run. If the process stops, the work is lost. For work that must not be

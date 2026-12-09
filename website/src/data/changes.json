@@ -81,6 +81,38 @@
         "tools:server/nvs-serve"
       ],
       "text": "In 0.0.7, `nvs serve` with `incremental` on could start from code compiled for an older version of a function in another file. Now a restart compiles the same code as a full compile."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "The log record of `Core\\Task::runAfterResponse` output has at most 64 KiB of the output in its `output` field. The new `output_bytes` field is the length of the whole output. Before, one callable that printed a lot wrote one very long log line."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "`nvs serve` keeps a program loaded when a `[[schedule]]` entry names it. So a scheduled run starts on time and compiles nothing. Before, a scheduled program that no request used was unloaded and compiled again at its next run."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "On Linux, `nvs serve` logs once when a program is on a Ceph or AFS file system. These file systems send no change events, so the timed check finds the changes. Before, the server did not log this."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-reload"
+      ],
+      "text": "When 8 reloads already wait on one server, `nvs reload` prints that the server is busy, with the state `busy` under `--json`. The other connections stay free for other commands. Before, waiting reloads could take every connection, and `nvs reload` then said that the server did not answer."
     }
   ],
   "unseen": {
