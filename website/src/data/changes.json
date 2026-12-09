@@ -104,7 +104,7 @@
       "features": [
         "tools:server/nvs-serve"
       ],
-      "text": "On Linux, `nvs serve` logs once when a program is on a Ceph or AFS file system. These file systems send no change events, so the timed check finds the changes. Before, the server did not log this."
+      "text": "On Linux, `nvs serve` logs once when a program is on a Ceph or AFS file system. These file systems do not tell the server when a file changes, so the server checks the files at a fixed interval. Before, the server did not log this."
     },
     {
       "kind": "fixed",
@@ -112,7 +112,7 @@
       "features": [
         "tools:server/nvs-reload"
       ],
-      "text": "When 8 reloads already wait on one server, `nvs reload` prints that the server is busy, with the state `busy` under `--json`. The other connections stay free for other commands. Before, waiting reloads could take every connection, and `nvs reload` then said that the server did not answer."
+      "text": "When 8 reloads already wait on one server, `nvs reload` prints that the server is busy, with the state `busy` under `--json`. The server keeps its other connections free for commands such as `nvs debug`. Before, waiting reloads could use every connection to the server, and `nvs reload` then said that the server did not answer."
     }
   ],
   "unseen": {

@@ -1243,7 +1243,7 @@
   "docs/examples/core/Task/runAfterResponse/01-send-a-receipt-after-the-response.nvs": "f06a89476cd836ad",
   "docs/examples/core/Task/runAfterResponse/02-callables-run-in-the-order-you-add-them.nvs": "1567956cf4a6b9db",
   "docs/examples/core/Task/runAfterResponse/03-send-the-audit-log-with-a-time-limit.nvs": "cdf5329c067bf10c",
-  "docs/examples/core/Task/runAfterResponse/about.md": "108070af6e94753c",
+  "docs/examples/core/Task/runAfterResponse/about.md": "eb51bb31d82307ac",
   "docs/examples/core/Test-LogRecord/fields/01-a-slow-query-logs-its-duration.nvs": "9631d14bb5d7e9e7",
   "docs/examples/core/Test-LogRecord/fields/02-the-value-of-each-type-of-field.nvs": "8c75b1c562d2a6d3",
   "docs/examples/core/Test-LogRecord/fields/03-an-upload-logs-its-size.nvs": "ab1a0728f38d6811",
@@ -1881,10 +1881,10 @@
   "docs/examples/tools/server/mounts-which-file-answers-a-request/02-the-main-mount-of-a-program-with-two.nvs": "40ed6915f35c580f",
   "docs/examples/tools/server/nvs-reload/01-a-deploy-script-checks-the-exit-code.nvs": "e4983e25f272f54f",
   "docs/examples/tools/server/nvs-reload/02-an-edit-is-live-at-once.nvs": "68dca5a940aac0a8",
-  "docs/examples/tools/server/nvs-reload/about.md": "7c665cad7708e5a3",
+  "docs/examples/tools/server/nvs-reload/about.md": "14c6ff33969042ac",
   "docs/examples/tools/server/nvs-reload/details.md": "1fe778e7e6bcd1f7",
   "docs/examples/tools/server/nvs-serve/about.md": "603055df0f133990",
-  "docs/examples/tools/server/nvs-serve/details.md": "2d9f74bb6083d900",
+  "docs/examples/tools/server/nvs-serve/details.md": "cc3fe93aa4a41d39",
   "docs/examples/tools/server/nvs-service/01-the-settings-a-service-reads.nvs": "d75d3b0cb95fc8ff",
   "docs/examples/tools/server/the-server-block/01-the-settings-of-this-server.nvs": "1f81d64e4fd6a0ac",
   "docs/examples/tools/server/what-reaches-a-running-server/01-the-settings-a-change-waits-for.nvs": "c6fc7e1071998d25",
@@ -3065,5 +3065,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "81ed31c6f6a7b71e"
+  "website/src/data/changes.json": "945dda25aa74a6a7"
 }

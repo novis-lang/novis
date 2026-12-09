@@ -1495,14 +1495,14 @@
   },
   "/reference/cli/nvs-reload/": {
     "feature": "tools:server/nvs-reload",
-    "hash": "92a7f7a4fcfa73fb",
+    "hash": "ff66b8a7e27ef2d6",
     "questions": [
       "Make my running server use the new code at once",
       "What do the exit codes of nvs reload mean?",
       "Does a reload compile my whole program again?",
-      "Does my server use more memory after many reloads?",
       "My coding agent edits many files. How do I stop half-edited compiles?",
-      "What happens when I run nvs reload while the server still compiles?"
+      "What happens when I run nvs reload while the server still compiles?",
+      "Why does nvs reload say that my server is busy?"
     ]
   },
   "/reference/cli/nvs-run/": {
@@ -1519,14 +1519,14 @@
   },
   "/reference/cli/nvs-serve/": {
     "feature": "tools:server/nvs-serve",
-    "hash": "3d6c9f728101b238",
+    "hash": "b6f992bd634e7b1c",
     "questions": [
       "Start a local web server for my program",
-      "How do I serve my app on a different port?",
       "What happens when one of my apps does not compile at start?",
       "Why is a variable empty again on the next request?",
       "Does my server give memory back when it has no work?",
-      "Run scheduled jobs and queue workers next to my website"
+      "Run scheduled jobs and queue workers next to my website",
+      "Does a scheduled job compile my program again when the server was idle?"
     ]
   },
   "/reference/cli/nvs-service/": {
@@ -16096,14 +16096,14 @@
   },
   "/reference/core/task/runafterresponse/": {
     "feature": "Core\\Task::runAfterResponse",
-    "hash": "ebea59d810225060",
+    "hash": "61a943aab51d5582",
     "questions": [
       "How do I send an email after the response is sent?",
-      "Run code in the background so the visitor does not wait",
       "Call a webhook after the request is finished",
       "Write an audit log after replying to the client",
       "Give background work after a request a time limit",
-      "Where does echo output go in work after the response?"
+      "Where does echo output go in work after the response?",
+      "Why is the output of my after-response work cut in the log?"
     ]
   },
   "/reference/core/task-channel/": {

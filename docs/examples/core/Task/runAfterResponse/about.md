@@ -13,6 +13,3 @@ output of one callable goes to the log as one record. The record's `output` fiel
 **Good to know:** the work is not saved anywhere. If the request ends with an uncaught error or
 `exit`, the callables do not run. If the process stops, the work is lost. For work that must not be
 lost, use a job queue.
-
-**The examples below** show a receipt sent after the response, several callables running in order,
-and an audit log sent with a time limit.
