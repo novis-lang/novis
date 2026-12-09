@@ -118,7 +118,13 @@ a class reference leaves the program, a text output writes the class's name, bec
 string` is total: JSON, a `Core\Test` failure message, the debug viewer and a log. A store that reads
 a value back (`Core\Cache`, the session, `Core\Queue` and a database parameter) throws a `LogicError`
 whose message says to convert with `as string`, because reading the name back gives a `string`, not
-the class, and a descriptor's address is valid only inside its compiled unit. A write the checker
+the class, and a descriptor's address is valid only inside its compiled unit. It throws for a class
+reference at any depth: in an array, in a property, or written by a `toJson`.
+
+**A class reference belongs to the compiled unit that wrote it.** A live copy into a spawned script,
+and the script's answer on the way back, writes the receiving unit's own class of the same name. A
+name the receiving unit does not declare throws, as an object of an unknown class does
+(`rule:classes/graph-copy`). No copy ever writes an address of another unit. A write the checker
 cannot see, through an `object` receiver or `Core\Reflect`, tests the class a `class<T>` slot is given
 against `T` and throws a `RuntimeError` for a class outside it. The tag alone admits every class
 reference, and a wrong one would reach `new $cls()`. That `RuntimeError` is the one every erased
