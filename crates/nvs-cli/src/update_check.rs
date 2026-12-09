@@ -15,10 +15,16 @@
 //! so no byte of the reply but a version reaches the terminal. The request carries only the
 //! `User-Agent` `nvs/<version>` and an `Accept` header, and nothing else is sent.
 //!
-//! Cost: one HTTPS request per run, its reply capped at 1 MiB, and only when a user runs the
-//! command. Nothing here runs in a server.
+//! **It deletes the usage folder version 0.0.6 kept.** Version 0.0.6 counted command use in
+//! `<data folder>/telemetry`, and no later version reads it. Each run deletes that folder when it
+//! exists ([`delete_old_usage`]) and prints one line that says so. A symlink there is left alone.
+//! A request path never deletes files, so this command is where it happens.
+//!
+//! Cost: one HTTPS request per run, its reply capped at 1 MiB, and one `lstat` of the old folder,
+//! and only when a user runs the command. Nothing here runs in a server.
 
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -29,6 +35,9 @@ const WITHIN: Duration = Duration::from_secs(10);
 
 /// The longest version [`is_version`] accepts from the server.
 const VERSION_LENGTH: usize = 64;
+
+/// The folder inside the data folder where version 0.0.6 kept its usage counters.
+const OLD_USAGE: &str = "telemetry";
 
 /// The version of this binary, as `Cargo.toml` writes it.
 const LOCAL: &str = env!("CARGO_PKG_VERSION");
@@ -49,8 +58,29 @@ pub(crate) struct Args {
 impl Args {
     /// Runs `nvs update-check` against [`endpoints::update_url`].
     pub(crate) fn run(self) -> ExitCode {
-        check(&endpoints::update_url(), self.json, &mut std::io::stdout())
+        let mut out = std::io::stdout();
+        let deleted = nvs_config::data::current().and_then(|folder| delete_old_usage(folder.root()));
+        if let (Some(dir), false) = (deleted, self.json) {
+            step(
+                &mut out,
+                &format!("deleted the usage folder of version 0.0.6: {}", dir.display()),
+            );
+        }
+        check(&endpoints::update_url(), self.json, &mut out)
     }
+}
+
+/// Deletes `<data>/telemetry`, the usage folder version 0.0.6 kept, and returns its path when it
+/// was deleted. A symlink at that path, a file and a folder that cannot be deleted are left as
+/// they are, and the command goes on.
+fn delete_old_usage(data: &Path) -> Option<PathBuf> {
+    let dir = data.join(OLD_USAGE);
+    let kind = std::fs::symlink_metadata(&dir).ok()?.file_type();
+    if !kind.is_dir() {
+        return None;
+    }
+    std::fs::remove_dir_all(&dir).ok()?;
+    Some(dir)
 }
 
 /// What one check found.
@@ -239,6 +269,27 @@ mod tests {
         let mut out = Vec::new();
         assert_eq!(check(url, json, &mut out), ExitCode::SUCCESS);
         String::from_utf8(out).expect("the command prints text")
+    }
+
+    /// The 0.0.6 usage folder and what is in it are deleted. The rest of the data folder stays,
+    /// and a second run finds nothing to delete.
+    #[test]
+    fn the_update_check_deletes_the_0_0_6_usage_folder() {
+        let data = nvs_repo::scratch("update-check-old-usage");
+        let old = data.path().join(OLD_USAGE);
+        std::fs::create_dir_all(&old).expect("the old folder");
+        std::fs::write(old.join("counters"), "run 3
+").expect("the counter file");
+        std::fs::write(data.path().join("nvs.toml"), "").expect("a file that stays");
+
+        assert_eq!(delete_old_usage(data.path()), Some(old.clone()));
+        assert!(!old.exists(), "the old folder is gone");
+        assert!(data.path().join("nvs.toml").exists(), "the rest of the folder stays");
+        assert_eq!(delete_old_usage(data.path()), None, "nothing is left to delete");
+
+        std::fs::write(&old, "a file").expect("a file with the old name");
+        assert_eq!(delete_old_usage(data.path()), None, "a file is not the old folder");
+        assert!(old.exists(), "and it stays");
     }
 
     #[test]
