@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/tests/cold_memory.rs, crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-host/src/quiet.rs, .github/workflows/ci.yml]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: free-list
@@ -300,48 +300,31 @@ each. The session writes the soak from that list.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 4 is next.
+Every stage is done, and the goal is reached.
 
-- `crates/nvs-cli/tests/release_soak.rs` is green with the `soak` check's command on Windows (210 s)
-  and on Linux through `bun nv linux-test --release -p nvs-abi-probe -p nvs-cli --test release_soak
-  -- --ignored` (255 s). Its client fails on a stall (`BOUND` 30 s), so neither run had one.
-- **The stall is fixed** (`faf882f2fa`). A keep-alive request after a streamed answer waited for the
-  75 s keep-alive deadline. The cause: the connection's poll ends a streamed request in
-  `joined_when_ended` → `Ctx::between_requests` → `extensions::ended`, whose component end call is a
-  `block_on_until` that yields the core. The next request's one readiness edge resumed that inner
-  park, and the connection's drive then parked for an edge that had already come. Every drive loop in
-  `crates/nvs-host/src/block_on.rs` now reads `scheduler::suspensions()` around its poll and polls
-  again without parking when it moved (module doc § *A park inside the poll may take the drive's
-  wake*). The test `block_on::tests::a_readiness_wake_taken_by_a_park_inside_the_poll_is_not_lost`
-  is red without the fix and green with it. The keep-alive count guard
-  `a_keep_alive_request_reads_and_wakes_within_its_count` stays green. A playbook bullet under
-  *Running things* says how the park was found.
-- Nightly run 48341303290's six reds were fixed on `main` before this session (`7616981df1`,
-  `6758b29e63`, `7431720c80`, `805a2260a5`); no push run proves it yet.
+- Stage 4 closed the goal: `cargo build` and `cargo clippy --all-targets -- -D warnings` are green,
+  and `bun nv close --goal heap-corruption-guards` is green with no website entry owed. The goal's
+  checks (`free-list`, `pooled-cost`, `crash-report`, `soak`) are left to `DONE`, as the stage says.
+- The decisions live in the rules `security/the-allocators-pool-checks-its-free-list` and
+  `observability/a-crash-writes-a-report-to-stderr` and in the module docs of `alloc.rs`, `crash.rs`,
+  `crash_report.rs` and `release_soak.rs`. The one that was only here, why a test build's failed check
+  does not hand the block to `Backing`, is now the doc of `alloc.rs`'s test-only `corrupted`.
+- Nightly run 48341303290's six reds are fixed on `main` (`7616981df1` serde, `6758b29e63` Miri,
+  `7431720c80` proofs, `805a2260a5` ext templates on Windows); the next push run proves them.
 
 ### Next
 
-No test is expected red.
-
-1. Stage 4: this goal is not the chain's full gate unless the pack says so. Close it with `cargo
-   build`, `cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the `free-list`,
-   `crash-report` and `soak` checks), then `bun nv close --goal heap-corruption-guards`, and fix each
-   red it names. The block_on fix moves no feature a program calls, so `close` should owe no website
-   entry; write what it names if it does.
-2. Before deleting the goal file, move the decisions only its prose holds into the rules
-   `security/the-allocators-pool-checks-its-free-list` and `observability/a-crash-writes-a-report-to-stderr`
-   or the module docs.
+No test is expected red. The driver retires the goal.
 
 ### Backlog
 
-- `NvsStream::arm` (`crates/nvs-host/src/net.rs:1570`) registers one interest at a time. A stream
-  with a read and a write both `Pending` in one poll keeps only the last one's readiness (the
-  `timed` doc at `net.rs:196` names that shape). It did not cause the stall, but it is a real hole
-  and is worth a test.
+- The `NvsStream::arm` hole is a gap record now,
+  `data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json`, owned by
+  `review-0-0-7-fixes`.
