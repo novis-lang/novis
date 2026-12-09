@@ -791,6 +791,7 @@ fn the_server_registers_a_watcher_for_completion_files_when_the_client_can() {
             GlobPattern::String("**/package.toml".to_owned()),
             GlobPattern::String("**/*.nvs".to_owned()),
             GlobPattern::String("**/nvs.toml".to_owned()),
+            GlobPattern::String("**/*.nvsx".to_owned()),
         ]
     );
 

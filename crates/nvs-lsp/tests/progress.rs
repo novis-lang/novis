@@ -653,7 +653,11 @@ fn a_watch_that_cannot_be_set_is_logged_once_and_stamps_are_checked() {
         .iter()
         .filter(|line| line.starts_with(nvs_lsp::WATCH_FAILED))
         .collect();
-    assert_eq!(failed.len(), 1, "the failed watch is logged once: {failed:?}");
+    assert_eq!(
+        failed.len(),
+        1,
+        "the failed watch is logged once: {failed:?}"
+    );
     let root = dir
         .path()
         .file_name()
@@ -684,11 +688,8 @@ fn a_watch_that_cannot_be_set_is_logged_once_and_stamps_are_checked() {
 fn a_deleted_file_leaves_no_mark() {
     let (dir, _) = workspace("deleted", false);
     let documents = nvs_lsp::Documents::new();
-    let mut index = nvs_lsp::SymbolIndex::build(
-        &documents,
-        nvs_lsp::CheckScope::Workspace,
-        Some(dir.path()),
-    );
+    let mut index =
+        nvs_lsp::SymbolIndex::build(&documents, nvs_lsp::CheckScope::Workspace, Some(dir.path()));
     assert!(documents.marked().is_empty(), "a built index marks nothing");
 
     let changed = dir.join("b.nvs");
@@ -745,11 +746,7 @@ fn an_index_file_with_a_hostile_count_reserves_no_more_than_it_holds() {
     // stamp and the root, a length and its bytes.
     let real = fs::read(&file).expect("the index file is read");
     let root_at = 6 + 4 + 32;
-    let root_len = u32::from_le_bytes(
-        real[root_at..root_at + 4]
-            .try_into()
-            .expect("four bytes"),
-    );
+    let root_len = u32::from_le_bytes(real[root_at..root_at + 4].try_into().expect("four bytes"));
     let header = root_at + 4 + usize::try_from(root_len).expect("a length fits");
     // No paths, then a file count that equals the bytes left after it, and
     // that many zero bytes.
@@ -773,5 +770,234 @@ fn an_index_file_with_a_hostile_count_reserves_no_more_than_it_holds() {
         allocated < bound,
         "the load allocated {allocated} bytes for a {}-byte file, over {bound}",
         body.len()
+    );
+}
+
+/// Whether `message` is the `index work:` line that ends an index run.
+fn index_work(message: &Message) -> bool {
+    matches!(message, Message::Notification(n)
+        if n.method == "window/logMessage"
+            && n.params["message"].as_str().is_some_and(|line| line.starts_with("index work:")))
+}
+
+/// A server on its own thread, and the client's end of the connection. Each
+/// read answers the requests the server sends on the way, as VS Code does.
+struct Session {
+    client: Connection,
+    serving: std::thread::JoinHandle<Result<(), nvs_lsp::ServerError>>,
+}
+
+impl Session {
+    /// Starts the server with `params`, and returns once its first index run
+    /// logged its work line.
+    fn start(params: InitializeParams) -> Self {
+        let (server, client) = Connection::memory();
+        let serving = std::thread::spawn(move || nvs_lsp::serve(&server));
+        let session = Self { client, serving };
+        session.send(Message::Request(Request::new(
+            RequestId::from(1),
+            "initialize".to_owned(),
+            params,
+        )));
+        session.read_until(&|message| matches!(message, Message::Response(_)));
+        session.send(Message::Notification(Notification::new(
+            "initialized".to_owned(),
+            serde_json::json!({}),
+        )));
+        session.read_until(&index_work);
+        session
+    }
+
+    fn send(&self, message: Message) {
+        self.client
+            .sender
+            .send(message)
+            .expect("the server is reading");
+    }
+
+    /// Reads until `until` holds for a message, and returns that message. A
+    /// generous bound that only a hung server reaches: every wait is for a
+    /// message the server sends without being asked again.
+    fn read_until(&self, until: &dyn Fn(&Message) -> bool) -> Message {
+        loop {
+            let message = self
+                .client
+                .receiver
+                .recv_timeout(Duration::from_secs(120))
+                .expect("the server sends its next message");
+            if let Message::Request(request) = &message {
+                self.send(Message::Response(Response::new_ok(
+                    request.id.clone(),
+                    serde_json::json!(null),
+                )));
+            }
+            if until(&message) {
+                return message;
+            }
+        }
+    }
+
+    /// Sends `method` as request `id` and returns its result as JSON text.
+    fn ask(&self, id: i32, method: &str, params: serde_json::Value) -> String {
+        self.send(Message::Request(Request::new(
+            RequestId::from(id),
+            method.to_owned(),
+            params,
+        )));
+        let answer = self.read_until(
+            &|message| matches!(message, Message::Response(response) if response.id == RequestId::from(id)),
+        );
+        let Message::Response(response) = answer else {
+            unreachable!("the answer is a response");
+        };
+        serde_json::to_string(&response.response_result.ok()).expect("a JSON value")
+    }
+
+    /// The `workspace/didChangeWatchedFiles` a watcher sends for `changes`,
+    /// each a path and its kind: 1 created, 2 changed, 3 deleted.
+    fn watched(&self, changes: &[(&std::path::Path, u8)]) {
+        let changes: Vec<serde_json::Value> = changes
+            .iter()
+            .map(|(path, kind)| {
+                serde_json::json!({
+                    "uri": nvs_lsp::uri_of(path).expect("a scratch path is UTF-8"),
+                    "type": kind,
+                })
+            })
+            .collect();
+        self.send(Message::Notification(Notification::new(
+            "workspace/didChangeWatchedFiles".to_owned(),
+            serde_json::json!({ "changes": changes }),
+        )));
+    }
+
+    /// Shuts the server down and checks that it served without an error.
+    fn finish(self) {
+        self.ask(1000, "shutdown", serde_json::json!(null));
+        self.send(Message::Notification(Notification::new(
+            "exit".to_owned(),
+            serde_json::json!(null),
+        )));
+        self.serving
+            .join()
+            .expect("the server thread did not panic")
+            .expect("the server served without a protocol error");
+    }
+}
+
+/// A folder renamed on disk reaches the index. A watcher reports the rename as
+/// the old folder deleted and the new one created, with no event for the file
+/// inside. `workspace/symbol` then finds the method under the new folder, and
+/// nothing under the old one.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn a_renamed_folder_reaches_the_index() {
+    let (dir, params) = workspace("renamed-folder", true);
+    let old = dir.join("invoices");
+    fs::create_dir(&old).expect("the scratch directory is writable");
+    fs::write(
+        old.join("Invoice.nvs"),
+        "<?nvs\nclass Invoice\n{\n    public function settleOverdue(): int\n    {\n        return 1;\n    }\n}\n",
+    )
+    .expect("a fixture file");
+    let session = Session::start(params);
+    let before = session.ask(
+        2,
+        "workspace/symbol",
+        serde_json::json!({ "query": "settleOverdue" }),
+    );
+    assert!(
+        before.contains("invoices"),
+        "the index holds the method in its first folder: {before}"
+    );
+
+    let new = dir.join("billing");
+    fs::rename(&old, &new).expect("the folder is renamed");
+    session.watched(&[(&old, 3), (&new, 1)]);
+    session.read_until(&index_work);
+    let after = session.ask(
+        3,
+        "workspace/symbol",
+        serde_json::json!({ "query": "settleOverdue" }),
+    );
+    session.finish();
+    assert!(
+        after.contains("billing"),
+        "the method is found under the new folder: {after}"
+    );
+    assert!(
+        !after.contains("invoices"),
+        "nothing is left under the old folder: {after}"
+    );
+}
+
+/// The ledger fixture's `.nvsx` over a component that imports `import`, so two
+/// names give two files with different bytes and the same manifest.
+fn ledger_nvsx(import: &str) -> Vec<u8> {
+    let fixture = nvs_repo::path("tests/conformance/ext/fixtures/ledger");
+    let manifest = fs::read(fixture.join("manifest.json")).expect("the fixture's manifest");
+    let receipt = fs::read_to_string(fixture.join("source/Ledger/Receipt.nvs.src"))
+        .expect("the fixture's source file");
+    let source = format!(
+        "{{\"source\": 1, \"files\": [{{\"path\": \"Ledger/Receipt.nvs\", \"text\": {receipt:?}}}]}}"
+    );
+    let component = wat::parse_str(format!("(component (import \"{import}\" (func)))"))
+        .expect("the component parses");
+    let nvsx = nvs_ext::pack::append_section(component, nvs_ext::section::MANIFEST, &manifest);
+    nvs_ext::pack::append_section(nvsx, nvs_ext::section::SOURCE, source.as_bytes())
+}
+
+/// An `.nvsx` written on disk reaches the index. The `nvs.toml` pins a file
+/// whose bytes are not on disk yet, so at the start the extension class is
+/// unknown and a closed file's call to it is no use of it. Once the pinned
+/// file is written and the watcher reports it, the index analyses that file
+/// again: `textDocument/references` from an open file finds the closed
+/// file's call.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn an_nvsx_edit_on_disk_reaches_the_index() {
+    let (dir, params) = workspace("nvsx-edit", true);
+    let pinned = ledger_nvsx("missing");
+    let nvsx = dir.join("shop.nvsx");
+    fs::write(&nvsx, ledger_nvsx("other")).expect("the scratch directory is writable");
+    fs::write(
+        dir.join("nvs.toml"),
+        format!(
+            "[[extension]]\npath = 'shop.nvsx'\nsha256 = \"{}\"\n",
+            nvs_ext::load::pin(&pinned)
+        ),
+    )
+    .expect("the scratch directory is writable");
+    fs::write(dir.join("use.nvs"), "<?nvs\nShop\\Ledger::echoInt(7);\n").expect("a fixture file");
+    let session = Session::start(params);
+
+    let opened = dir.join("open.nvs");
+    let text = "<?nvs\nShop\\Ledger::echoInt(1);\n";
+    fs::write(&opened, text).expect("a fixture file");
+    let uri = nvs_lsp::uri_of(&opened).expect("a scratch path is UTF-8");
+    session.send(Message::Notification(Notification::new(
+        "textDocument/didOpen".to_owned(),
+        serde_json::json!({ "textDocument": {
+            "uri": uri, "languageId": "nvs", "version": 1, "text": text,
+        } }),
+    )));
+    let references = serde_json::json!({
+        "textDocument": { "uri": uri },
+        "position": { "line": 1, "character": 15 },
+        "context": { "includeDeclaration": false },
+    });
+    let before = session.ask(2, "textDocument/references", references.clone());
+    assert!(
+        !before.contains("use.nvs"),
+        "with the pin unmet, the closed file's call is no use: {before}"
+    );
+
+    fs::write(&nvsx, &pinned).expect("the scratch directory is writable");
+    session.watched(&[(&nvsx, 2)]);
+    let after = session.ask(3, "textDocument/references", references);
+    session.finish();
+    assert!(
+        after.contains("use.nvs"),
+        "the closed file's call is found once the `.nvsx` is on disk: {after}"
     );
 }

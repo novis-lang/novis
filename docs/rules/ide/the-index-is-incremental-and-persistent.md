@@ -102,9 +102,21 @@ change it learns of raises it: an edit, a watched change from the editor, or the
 Each path the graph knows carries the revision of its last change. A kept analysis, configuration tree or
 extension set is reused when the revision of every path it read is unchanged, and that costs no `stat`.
 A change on disk reaches the graph through `workspace/didChangeWatchedFiles`. The server registers it for
-`**/*.nvs`, `**/package.toml`, `**/nvs.toml` and the completion files (`crates/nvs-lsp/src/server.rs`).
-A client that cannot register watched files gets a watcher in the server over the same paths. It is the
-`notify` crate, with the event rules of `rule:config/an-edit-reaches-the-next-request-without-a-restart`.
+`**/*.nvs`, `**/*.nvsx`, `**/package.toml`, `**/nvs.toml` and the completion files
+(`crates/nvs-lsp/src/server.rs`). A client that cannot register watched files gets a watcher in the server
+over the same paths. It is the `notify` crate, with the event rules of
+`rule:config/an-edit-reaches-the-next-request-without-a-restart`. That watcher also passes every
+configuration input the index records, such as an included settings file, and a folder that was created,
+renamed or deleted outside `target`, `vendor` and a dot-folder. A burst is deduplicated through a set.
+
+**A watched change reaches the index by what it names.** A `.nvs` file nobody has open is refreshed, and
+under `Workspace` a file the index never held becomes an entry of its own, as a start makes it. A path
+with no extension that is a folder, or is gone, names every indexed file under it and every `.nvs` file
+the tree's walk finds under it (`SymbolIndex::under`), because a watcher reports a renamed folder once and
+its files not at all. A path that is a configuration input of the index, such as an `nvs.toml`, an included
+settings file or a `.nvsx`, queues again every entry whose configuration reads it
+(`SymbolIndex::input_moved`), as a start that finds an input changed analyses every entry again. That
+costs one read of the configuration tree per folder with an entry, and only for an input.
 The sizes and modification times above are read at a start's load, and on a file system that sends no
 events, where that rule's list names it. They are never read once per request. It costs one number per
 path for the session. Where the client cannot watch, it also costs one recursive watch of the root and

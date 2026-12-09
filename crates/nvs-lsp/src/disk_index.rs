@@ -327,7 +327,7 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
     reader.paths = table;
 
     let count = reader.count(least::FILE)?;
-    let mut files =Vec::with_capacity(count);
+    let mut files = Vec::with_capacity(count);
     for _ in 0..count {
         let path = reader.path()?;
         files.push((path, reader.indexed()?));
@@ -356,7 +356,7 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
         programs.push((entry, folders));
     }
     let count = reader.count(least::INPUT)?;
-    let mut inputs =Vec::with_capacity(count);
+    let mut inputs = Vec::with_capacity(count);
     for _ in 0..count {
         let path = reader.path()?;
         let input = match reader.u8()? {
@@ -794,7 +794,7 @@ impl<'a> Reader<'a> {
     /// A file's error counts, each a key and its count.
     fn error_counts(&mut self) -> Option<Vec<(String, u32)>> {
         let n = self.count(least::ERROR_COUNT)?;
-        let mut counts =Vec::with_capacity(n);
+        let mut counts = Vec::with_capacity(n);
         for _ in 0..n {
             counts.push((self.string()?, self.u32()?));
         }
@@ -881,7 +881,7 @@ impl<'a> Reader<'a> {
             None
         };
         let n = self.count(least::PARAMETER)?;
-        let mut parameters =Vec::with_capacity(n);
+        let mut parameters = Vec::with_capacity(n);
         for _ in 0..n {
             parameters.push(Parameter {
                 name: self.string()?,
@@ -924,7 +924,7 @@ impl<'a> Reader<'a> {
             None
         };
         let n = self.count(least::ROW)?;
-        let mut rows =Vec::with_capacity(n);
+        let mut rows = Vec::with_capacity(n);
         for _ in 0..n {
             rows.push(Row {
                 symbol: self.string()?,
@@ -948,7 +948,7 @@ impl<'a> Reader<'a> {
         };
         let entry = self.path()?;
         let n = self.count(least::DECLARATION)?;
-        let mut decls =Vec::with_capacity(n);
+        let mut decls = Vec::with_capacity(n);
         for _ in 0..n {
             decls.push(self.declaration()?);
         }
@@ -959,7 +959,7 @@ impl<'a> Reader<'a> {
         let names = names_of(&decls);
         let occurrences = self.occurrences()?;
         let n = self.count(least::NAMED_SITE)?;
-        let mut imports =Vec::with_capacity(n);
+        let mut imports = Vec::with_capacity(n);
         for _ in 0..n {
             imports.push(Import {
                 symbol: self.string()?,
@@ -967,7 +967,7 @@ impl<'a> Reader<'a> {
             });
         }
         let n = self.count(least::NAMED_SITE)?;
-        let mut mentions =Vec::with_capacity(n);
+        let mut mentions = Vec::with_capacity(n);
         for _ in 0..n {
             mentions.push(Mention {
                 symbol: self.string()?,
@@ -975,7 +975,7 @@ impl<'a> Reader<'a> {
             });
         }
         let n = self.count(least::NAMED_SITE)?;
-        let mut linked =Vec::with_capacity(n);
+        let mut linked = Vec::with_capacity(n);
         for _ in 0..n {
             linked.push(Linked {
                 target: self.path()?,
@@ -986,7 +986,7 @@ impl<'a> Reader<'a> {
         let unfollowed = self.strings()?;
         let written = self.strings()?;
         let n = self.count(least::SPAN)?;
-        let mut queries =Vec::with_capacity(n);
+        let mut queries = Vec::with_capacity(n);
         for _ in 0..n {
             queries.push(self.span()?);
         }

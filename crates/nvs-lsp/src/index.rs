@@ -2841,6 +2841,120 @@ impl SymbolIndex {
         moved.into_iter().collect()
     }
 
+    /// Every `.nvs` path a change to the folder `folder` may have moved: each
+    /// indexed file under it that nobody has open, and, under `Workspace`,
+    /// each `.nvs` file under it that the index does not hold. Sorted.
+    ///
+    /// A watcher reports a renamed or deleted folder as one event for the
+    /// folder, and none for the files in it. The server takes each path here
+    /// as that file's own change. The walk enters no folder under `root`
+    /// that the tree's walk skips (`target`, `vendor` and a dot-folder), and
+    /// it does not read the ignore files above `folder`. **Cost:** one pass
+    /// over the index's keys, one `canonicalize` per folder on the way, and,
+    /// for a folder that exists, one walk of that folder. Nothing is kept.
+    #[must_use]
+    pub fn under(
+        &self,
+        documents: &Documents,
+        scope: CheckScope,
+        root: Option<&Path>,
+        folder: &Path,
+    ) -> Vec<PathBuf> {
+        let key = nvs_diagnostics::resolved_key(folder)
+            .unwrap_or_else(|| nvs_diagnostics::folder_key(folder));
+        let mut found: BTreeSet<PathBuf> = self
+            .files
+            .keys()
+            .filter(|path| path.starts_with(&key))
+            .cloned()
+            .collect();
+        if scope == CheckScope::Workspace && walked(root, &key, false) && key.is_dir() {
+            found.extend(nvs_hir::lenders::sources(&key));
+        }
+        found
+            .into_iter()
+            .filter(|path| open_document(documents, path).is_none())
+            .collect()
+    }
+
+    /// Queues `path` as an entry point of its own when it is a `.nvs` file
+    /// under `root` that the index neither holds nor waits for, as a start
+    /// under `Workspace` would ([`tree`]). Nothing for a file under a folder
+    /// the tree's walk skips, or one that is gone. The server calls it for a
+    /// file a watcher reports, under `Workspace` only, after its
+    /// [`refresh`](Self::refresh). **Cost:** one `canonicalize` of `path`.
+    pub fn enter(&mut self, path: &Path, root: Option<&Path>) {
+        let Some(key) = nvs_diagnostics::resolved_key(path) else {
+            return;
+        };
+        if key.extension().is_some_and(|ext| ext == "nvs")
+            && key.is_file()
+            && walked(root, &key, true)
+            && !self.files.contains_key(&key)
+            && !self.pending.contains(&key)
+        {
+            self.queue_whole(key);
+        }
+    }
+
+    /// Queues again every entry whose configuration reads `path`, and records
+    /// what each input of those entries' folders is now. `true` when `path`
+    /// is one of the index's configuration inputs, such as an `nvs.toml`, an
+    /// included settings file or a `.nvsx`, or is a file in an included
+    /// folder. `false`, with nothing queued, for any other path.
+    ///
+    /// A change to an input usually reaches every entry that reads it, so
+    /// each one is analysed whole again, as a start that finds an input
+    /// changed does ([`load_from`](Self::load_from)). **Cost:** one
+    /// `canonicalize` of `path`. When it is an input, one read of the
+    /// configuration tree per folder with an entry, and the analysis of every
+    /// entry that reads it, at the idle turns that follow.
+    pub fn input_moved(&mut self, path: &Path) -> bool {
+        let key = nvs_diagnostics::resolved_key(path)
+            .unwrap_or_else(|| nvs_diagnostics::folder_key(path));
+        let folder = key.parent().map(Path::to_path_buf);
+        let names = |inputs: &dyn Fn(&Path) -> bool| {
+            inputs(&key) || inputs(path) || folder.as_deref().is_some_and(inputs)
+        };
+        if !names(&|one| self.inputs.contains_key(one)) {
+            return false;
+        }
+        let mut by_folder: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+        for entry in self.reads.keys() {
+            if let Some(dir) = entry.parent() {
+                by_folder
+                    .entry(dir.to_path_buf())
+                    .or_default()
+                    .push(entry.clone());
+            }
+        }
+        let data = nvs_config::data::config_file();
+        for (dir, entries) in by_folder {
+            let now = crate::tree_cache::inputs(std::iter::once(dir.as_path()), data.as_deref());
+            if !names(&|one| now.contains(one)) {
+                continue;
+            }
+            for input in now {
+                let what = Input::of(&input);
+                self.inputs.insert(input, what);
+            }
+            for entry in entries {
+                self.queue_whole(entry);
+            }
+        }
+        if self.inputs.contains_key(&key) {
+            self.inputs.insert(key.clone(), Input::of(&key));
+        }
+        true
+    }
+
+    /// Every configuration input the index records
+    /// ([`input_moved`](Self::input_moved) says what one is), for a watcher
+    /// that has to know which paths outside the `.nvs` files count.
+    pub fn input_paths(&self) -> impl Iterator<Item = &Path> {
+        self.inputs.keys().map(PathBuf::as_path)
+    }
+
     /// The declarations in `path` that nothing the index can see uses, in
     /// source order (`rule:tooling/nvs-code-answers-about-the-project`).
     ///
@@ -4153,6 +4267,29 @@ pub(crate) fn tree(
         }
     }
     selected.into_iter().collect()
+}
+
+/// Whether `key`, a canonical path, lies under `root` and under no folder the
+/// tree's walk skips below it: `target`, `vendor` and a dot-folder
+/// (`nvs_hir::lenders::sources`). A `file` key's own name is not a folder,
+/// so a dot-file counts. The ignore files are not read.
+fn walked(root: Option<&Path>, key: &Path, file: bool) -> bool {
+    let Some(root) = root.map(canonical_key) else {
+        return false;
+    };
+    let Ok(inside) = key.strip_prefix(&root) else {
+        return false;
+    };
+    let folders = if file {
+        inside.parent().unwrap_or(inside)
+    } else {
+        inside
+    };
+    !folders.components().any(|part| {
+        part.as_os_str()
+            .to_str()
+            .is_some_and(|name| name == "target" || name == "vendor" || name.starts_with('.'))
+    })
 }
 
 /// The open buffer for `key`, if a client has one.

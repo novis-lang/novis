@@ -2171,9 +2171,21 @@ change it learns of raises it: an edit, a watched change from the editor, or the
 Each path the graph knows carries the revision of its last change. A kept analysis, configuration tree or
 extension set is reused when the revision of every path it read is unchanged, and that costs no `stat`.
 A change on disk reaches the graph through `workspace/didChangeWatchedFiles`. The server registers it for
-`**/*.nvs`, `**/package.toml`, `**/nvs.toml` and the completion files (`crates/nvs-lsp/src/server.rs`).
-A client that cannot register watched files gets a watcher in the server over the same paths. It is the
-`notify` crate, with the event rules of [`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart).
+`**/*.nvs`, `**/*.nvsx`, `**/package.toml`, `**/nvs.toml` and the completion files
+(`crates/nvs-lsp/src/server.rs`). A client that cannot register watched files gets a watcher in the server
+over the same paths. It is the `notify` crate, with the event rules of
+[`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart). That watcher also passes every
+configuration input the index records, such as an included settings file, and a folder that was created,
+renamed or deleted outside `target`, `vendor` and a dot-folder. A burst is deduplicated through a set.
+
+**A watched change reaches the index by what it names.** A `.nvs` file nobody has open is refreshed, and
+under `Workspace` a file the index never held becomes an entry of its own, as a start makes it. A path
+with no extension that is a folder, or is gone, names every indexed file under it and every `.nvs` file
+the tree's walk finds under it (`SymbolIndex::under`), because a watcher reports a renamed folder once and
+its files not at all. A path that is a configuration input of the index, such as an `nvs.toml`, an included
+settings file or a `.nvsx`, queues again every entry whose configuration reads it
+(`SymbolIndex::input_moved`), as a start that finds an input changed analyses every entry again. That
+costs one read of the configuration tree per folder with an entry, and only for an input.
 The sizes and modification times above are read at a start's load, and on a file system that sends no
 events, where that rule's list names it. They are never read once per request. It costs one number per
 path for the session. Where the client cannot watch, it also costs one recursive watch of the root and
@@ -2205,7 +2217,8 @@ the `Workspace` scope of [`ide/check-scope-defaults-to-the-workspace`](ide.md#id
 with a stamp (`nvs_config::cache::build_stamp`). The layout is the magic `NVSIDX`, a `u32` format version, the
 32-byte build stamp, the canonical root, the entries, and a BLAKE3 checksum of everything before it. A wrong
 magic, version, stamp or checksum discards the whole file, and the decoder checks each length against the
-bytes that remain before it allocates. At the editor's load, an entry whose file's size and modification time match is
+bytes that remain before it allocates: a count times the fewest bytes one of its items takes, so a hostile
+count reserves room only for the items the file could hold. At the editor's load, an entry whose file's size and modification time match is
 trusted. Otherwise the file is hashed, and a match is trusted and takes the new time. Otherwise its entry
 waits to index it again, which parses it once, and every entry that owns a file its moved rows reach waits
 after that turn. A
@@ -2291,7 +2304,8 @@ what a file read then exist, and the oracle test below pins that they agree.
 
 1. **A file is parsed and its surface rows are cut on their own,** independent of every other file.
 2. **Every cached result records what it read, by hash.**
-3. **A change marks its file, and nothing is computed eagerly.**
+3. **A change marks its file, and nothing is computed eagerly.** A file that is gone takes its mark back, since
+   no request loads it again to clear it.
 4. **A request revalidates the recorded reads.** An unchanged read keeps the result. A changed read
    recomputes that result and nothing else.
 5. **Early cutoff.** A marked file's rows are computed first, and a reader is touched only when a row
@@ -2377,6 +2391,14 @@ renames, a query, `nvs check` and a reload. The tests count, never time
 ([`testing/perf-two-mechanisms`](testing.md#testing-perf-two-mechanisms), [`programs/less-work-is-taken`](programs.md#programs-less-work-is-taken)), on trees they generate. The
 oracle `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` stays the safety
 net: a disagreement is a missing read in the graph, never a reason to widen a cutoff by hand.
+
+**A watch that cannot be set is said once and replaced by a check.** When the language server's own
+watcher cannot watch the root, it logs one `window/logMessage` warning with the folder and the reason.
+At the long idle and before a refactoring (a rename, a moved file or a command) it then compares what
+the index read with the disk, the check a start with the index file makes (`SymbolIndex::moved_on_disk`),
+and takes each path that moved as the watcher's change. The cost is that pass, at those two moments
+only, and only where the watch failed: one `metadata` call per indexed file, a hash of each whose stamp
+moved and of each configuration input, and one walk of the root.
 
 **Memory is O(project), and the graph keeps only what a later request reads.** Every file keeps its
 compact result: its digest, rows, recorded reads, table parts and diagnostics. Its parse tree and full

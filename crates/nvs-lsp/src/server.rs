@@ -378,7 +378,10 @@ fn serve_generation(
         None
     } else if let Some(root) = settings.root.as_deref() {
         match Watched::start(connection, root, test_watch_fails(&params)) {
-            Ok(watched) => Some(watched),
+            Ok(watched) => {
+                watched.watch_inputs(index.input_paths());
+                Some(watched)
+            }
             Err(reason) => {
                 watch_failed = true;
                 log_failed_watch(connection, root, &reason)?;
@@ -925,7 +928,21 @@ fn serve_generation(
                     // resolved key read, so the store's revision rises.
                     documents.raise();
                     let manifests = changed_manifests(&notification.params);
-                    let sources = changed_closed_sources(&notification.params, &documents);
+                    let sources = changed_closed_sources(
+                        &notification.params,
+                        &documents,
+                        &index,
+                        settings.scope,
+                        settings.root.as_deref(),
+                    );
+                    // An `nvs.toml`, an included settings file or a `.nvsx`
+                    // queues again every entry whose configuration reads it.
+                    // The watcher learns the inputs as they are now.
+                    if changed_inputs(&notification.params, &mut index)
+                        && let Some(watched) = watched.as_ref()
+                    {
+                        watched.watch_inputs(index.input_paths());
+                    }
                     refresh_completion_files(
                         connection,
                         &mut completion_files,
@@ -957,12 +974,17 @@ fn serve_generation(
                     // the path a close takes: the index marks it, and the next
                     // idle turn indexes what its change reaches
                     // (`rule:ide/one-change-graph-answers-every-caller`).
+                    // Under `Workspace`, a file the index never held is an
+                    // entry of its own, as a start makes it.
                     for path in sources {
                         let changed = Changed {
-                            path: Some(path),
+                            path: Some(path.clone()),
                             closed: None,
                             edited: false,
                         };
+                        if settings.scope == CheckScope::Workspace {
+                            index.enter(&path, settings.root.as_deref());
+                        }
                         reanalyse(
                             connection,
                             &mut backlog,
@@ -4774,18 +4796,24 @@ fn can_watch(params: &InitializeParams) -> bool {
 }
 
 /// The `client/registerCapability` request that asks the client to watch
-/// [`completion_files::WATCHED`], every [`MANIFESTS`], every [`SOURCES`] and
-/// every [`SETTINGS`]. A glob alone, with no kind, is a watcher for a file created, changed or
+/// [`completion_files::WATCHED`], every [`MANIFESTS`], every [`SOURCES`],
+/// every [`SETTINGS`] and every [`EXTENSIONS`]. A glob alone, with no kind, is a watcher for a file created, changed or
 /// deleted.
 fn watch_files() -> Request {
     let options = DidChangeWatchedFilesRegistrationOptions {
-        watchers: [completion_files::WATCHED, MANIFESTS, SOURCES, SETTINGS]
-            .into_iter()
-            .map(|glob| FileSystemWatcher {
-                glob_pattern: GlobPattern::String(glob.to_owned()),
-                kind: None,
-            })
-            .collect(),
+        watchers: [
+            completion_files::WATCHED,
+            MANIFESTS,
+            SOURCES,
+            SETTINGS,
+            EXTENSIONS,
+        ]
+        .into_iter()
+        .map(|glob| FileSystemWatcher {
+            glob_pattern: GlobPattern::String(glob.to_owned()),
+            kind: None,
+        })
+        .collect(),
     };
     let params = RegistrationParams {
         registrations: vec![Registration {
@@ -4813,29 +4841,75 @@ const SOURCES: &str = "**/*.nvs";
 /// it was typed against.
 const SETTINGS: &str = "**/nvs.toml";
 
+/// Every `.nvsx`, whose manifest an analysis's extension set reads. A change
+/// to one the index read queues again every entry that reads it
+/// ([`SymbolIndex::input_moved`]).
+const EXTENSIONS: &str = "**/*.nvsx";
+
 /// The path of each `.nvs` file a watcher event names that no document has
 /// open. An open file's buffer is what the index reads, so a change on disk
-/// under it is not a change the index sees. A payload that will not
-/// deserialize names none.
-fn changed_closed_sources(params: &serde_json::Value, documents: &Documents) -> Vec<PathBuf> {
+/// under it is not a change the index sees. A path with no extension that is
+/// a folder, or is gone, is a folder that was created, renamed or deleted:
+/// it names every file under it that the index holds or the tree's walk
+/// finds ([`SymbolIndex::under`]). A payload that will not deserialize names
+/// none.
+fn changed_closed_sources(
+    params: &serde_json::Value,
+    documents: &Documents,
+    index: &SymbolIndex,
+    scope: CheckScope,
+    root: Option<&Path>,
+) -> Vec<PathBuf> {
     let open: Vec<PathBuf> = documents
         .iter()
         .filter_map(|document| document.path().map(canonical_key))
         .collect();
     serde_json::from_value::<DidChangeWatchedFilesParams>(params.clone())
         .map(|params| {
-            let mut paths: Vec<PathBuf> = params
+            let named: Vec<PathBuf> = params
                 .changes
                 .iter()
                 .filter_map(|change| path_of(&change.uri))
+                .collect();
+            let mut paths: Vec<PathBuf> = named
+                .iter()
                 .filter(|path| path.extension().is_some_and(|ext| ext == "nvs"))
                 .filter(|path| !open.contains(&canonical_key(path)))
+                .cloned()
                 .collect();
+            for folder in named
+                .iter()
+                .filter(|path| path.extension().is_none() && (path.is_dir() || !path.exists()))
+            {
+                paths.extend(index.under(documents, scope, root, folder));
+            }
             paths.sort();
             paths.dedup();
             paths
         })
         .unwrap_or_default()
+}
+
+/// Whether a watcher event names a configuration input of `index`, which
+/// then queues again every entry that reads it ([`SymbolIndex::input_moved`]).
+/// Every path but a `.nvs` file is asked. A payload that will not deserialize
+/// names none.
+fn changed_inputs(params: &serde_json::Value, index: &mut SymbolIndex) -> bool {
+    let Ok(params) = serde_json::from_value::<DidChangeWatchedFilesParams>(params.clone()) else {
+        return false;
+    };
+    let mut moved = false;
+    for path in params
+        .changes
+        .iter()
+        .filter_map(|change| path_of(&change.uri))
+    {
+        if path.extension().is_some_and(|ext| ext == "nvs") {
+            continue;
+        }
+        moved |= index.input_moved(&path);
+    }
+    moved
 }
 
 /// The path of each `package.toml` a watcher event names. A payload that will
