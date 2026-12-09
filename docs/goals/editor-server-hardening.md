@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/code.rs, editors/vscode/package.json, editors/vscode/src/extension.ts, editors/vscode/src/redactions.ts]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: front
@@ -259,57 +259,45 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are done. Their checks `front`, `watch` and `writes` are green; `writes` ran
-once, by name. The rule fragments say what each built.
+Every stage is done. Stage 4 closed the goal without the full gate. The build and clippy are green,
+and this goal's 24 tests ran once by name and passed: `lsp_front` (16), `progress` (5) and `code` (3).
+`bun nv close --goal editor-server-hardening` is green.
 
-Stage 3 built `committed`'s temporary files (`crates/nvs-cli/src/code.rs:2834` `staged`) and the
-fetched-package refusal, which `nvs code` and the server's rename and `executeCommand` share
-(`crates/nvs-lsp/src/refactor.rs:120` `fetched`, `crates/nvs-lsp/src/server.rs:2826`). A fetched
-package is a file under a `vendor` folder whose parent has an `nvs.toml`. The extension declares
-`untrustedWorkspaces.supported: false`, asks a failed redaction request once more
-(`editors/vscode/src/redactions.ts:264`), and releases a key after `RELEASE_AFTER_MS`
-(`editors/vscode/src/inflight.ts:25`). The six `changes.json` entries are in, the eight stale texts
-are stamped, and `nvs.vsix` is built.
+The close found these reds, and this session fixed each one:
 
-This session also fixed the nightly sweep's reds. serde 1.0.230 replaces the yanked 1.0.229. The
-`ext templates` leg unpacks wit-bindgen's zip with `Expand-Archive`. The example
-`Queue-AttemptError/message/03` cuts at U+FFFD, because a stored error has no line break. The value
-index test runs 500 rounds under Miri.
+- rustfmt in `code.rs`, `file_key.rs` and `server.rs`, and `docs/rules/ide.md` rendered again.
+- The newcomer review of the six texts. "Fetched package" became "a package in `vendor/`". Both
+  `about.md` are under 200 words, and the example's comment above a step is two lines.
+- The roadmap had no theme for `fast-commands`, `keyed-push-races` and `test-folder-check`. Each now
+  has one.
+- 136 question lists were stale. 17 were reread, and two got a question. 119 `Novis\` package pages
+  moved only because `nvs meta --json` gives methods `params` and `returns`, and were restamped.
+- The `Core\Test`, `Core\Test\Response` and `Core\Test\SentRequest` figures were measured again after
+  `4cfa551bac` changed `crates/nvs-stdlib/src/test.rs`.
+
+The nightly sweep's reds ran on `8e91f6267e`, which is before last session's fixes. Each red matches
+one of those fixes: serde 1.0.229 yanked, the `03-a-short-note-for-the-team.nvs` output, the
+wit-bindgen zip and the Miri rounds.
+
+Every standing decision has its home in a rule fragment under `docs/rules/ide/` or in a module doc.
+The backlog's bounds are stated where they live: `freshness` (`crates/nvs-lsp/src/index.rs`),
+`watch_files` (`crates/nvs-lsp/src/server.rs`), `counts` (`crates/nvs-lsp/src/watcher.rs`), and the
+untrusted `limited` mode in `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md:55`.
 
 ### Next
 
-Stage 4, the gate. This goal is not the chain's full gate unless the pack says so. Then it closes with
-the build, clippy, its tests by name and `bun nv close --goal editor-server-hardening`.
-
-1. `bun nv site --check review` is red on six texts: the example `03-a-short-note-for-the-team.nvs`,
-   both `about.md`, `website/src/content/docs/tools/cli/index.mdx`,
-   `website/src/content/docs/tools/editor/index.mdx` and `website/src/data/changes.json`. Do the
-   newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*), then
-   `bun nv site --review --stamp <path>` for each.
-2. `bun nv close --goal editor-server-hardening`, and fix each red it names.
-3. Move each decision only this file's prose holds into a rule or module doc, then delete the goal
-   file.
+Nothing. The goal is reached, and the driver retires its file.
 
 Expected red: none. The nightly jobs `supply chain`, `proofs`, `ext templates` and `miri units` should
 be green on the next run.
 
 ### Backlog
 
-- The warm start trusts a file whose size and modification time match the stored ones
-  (`freshness`, `crates/nvs-lsp/src/index.rs:4045`). A tool that rewrites a file with the same size
-  inside one tick of the file system's clock is not seen. A content hash at the long idle would close
-  it.
-- A client that registers watchers (VS Code) is not asked to watch an included settings file whose
-  name is not `nvs.toml`. Registering each input path as its own glob, again when the inputs move,
-  would close it.
-- An event for a folder whose name has a dot, such as `v1.2`, is not taken as a folder.
-- `"supported": "limited"` with `nvs.path` in `restrictedConfigurations` would let the extension run
-  in an untrusted folder with the user's own binary. It needs an attack first that shows the server
-  is safe on a hostile workspace's `nvs.toml` and `package.toml`.
+None. Each item is a bound stated in its module, as § *State* says.
