@@ -1051,6 +1051,14 @@ pub fn expect_serving_cores(cores: usize) {
     EXPECTED_SERVING.store(cores, Ordering::SeqCst);
 }
 
+/// How many serving cores the process starts, or 0 for a process that serves nothing, such as
+/// `nvs run`. A pool that keeps one session per core reads it to know whether the cores together
+/// can hold more sessions than an account may open. Cost: one atomic load.
+#[must_use]
+pub fn serving_cores_expected() -> usize {
+    EXPECTED_SERVING.load(Ordering::Relaxed)
+}
+
 /// How many serving cores are registered now.
 fn serving_cores() -> usize {
     lock(cores())

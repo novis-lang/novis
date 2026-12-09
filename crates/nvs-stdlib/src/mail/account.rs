@@ -461,7 +461,7 @@ impl Accounts {
     }
 
     #[cfg(test)]
-    fn open(&self, account: &str) -> u32 {
+    pub(super) fn open(&self, account: &str) -> u32 {
         let table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
         table.get(account).map_or(0, |entry| entry.open)
     }

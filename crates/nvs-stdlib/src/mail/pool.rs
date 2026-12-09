@@ -19,6 +19,14 @@
 //! A session that failed in any way is closed. Only a session whose last message the server
 //! accepted goes back to the pool.
 //!
+//! **A core past the account's connection count keeps no session.** A kept session holds one of
+//! the account's `connections` while it waits, and a core cannot wake a send on another core. So
+//! with more serving cores than `connections`, idle sessions on some cores could hold every place
+//! while a send on another core waits for one. On such a server the caller passes `keep = false`
+//! to [`deliver`], and each send closes its session when it ends. That costs one handshake per
+//! send, and a send waits for a connection only while all of them are sending. With at most as
+//! many cores as connections, every core keeps its session.
+//!
 //! **What it spends:** at most `[mail.<name>.pool] idle` open sessions per block per core between
 //! sends, each a socket, a TLS session and its read buffer, and at most `max` while sending. Both
 //! are bounded by the configuration, never by traffic. `pool = false` opens and closes a session
@@ -36,6 +44,12 @@ use super::smtp::{self, Envelope, Session};
 
 /// How long a kept session may wait unused before the next send closes it and opens a new one.
 pub(super) const IDLE_TIME: Duration = Duration::from_secs(30);
+
+/// Whether a core keeps its session after a send: true when the process has at most `cores`
+/// serving cores as the account has `connections`, or serves nothing (`cores` is 0).
+pub(super) fn keeps(cores: usize, connections: u32) -> bool {
+    cores <= usize::try_from(connections).unwrap_or(usize::MAX)
+}
 
 /// A session in the pool, when its last message ended, and its account's place for it, which
 /// frees when the pool closes the session.
@@ -63,8 +77,8 @@ impl nvs_runtime::HeldConnection for Kept {
 }
 
 /// Sends one message over a kept session of `lease`'s block, or over a new one, and keeps the
-/// session for the next send when the pool is on. `now` is the instant the send starts, and every
-/// wait ends at `now` plus the block's `timeout`.
+/// session for the next send when the pool is on and `keep` is true. `now` is the instant the
+/// send starts, and every wait ends at `now` plus the block's `timeout`.
 ///
 /// # Errors
 ///
@@ -79,6 +93,7 @@ pub(super) fn deliver(
     envelope: &Envelope<'_>,
     message: &str,
     connect: &mut dyn FnMut() -> Result<Connection, Fault>,
+    keep: bool,
     member: &str,
 ) -> Result<(), Fault> {
     let until = now + endpoint.timeout;
@@ -94,6 +109,13 @@ pub(super) fn deliver(
         }
     };
     match smtp::transact(&mut session, endpoint, envelope, message, member) {
+        Ok(()) if !keep => {
+            // The connection's place frees as `connection` drops, after the session closed.
+            session.quit();
+            drop(connection);
+            drop(lease);
+            Ok(())
+        }
         Ok(()) => {
             let used = now.max(Instant::now());
             let kept = Kept {
@@ -164,9 +186,21 @@ mod tests {
     /// One message to `ada@example.com` through `ticket`'s pool, starting at `now`, with a
     /// connection count of its own.
     fn send_at(ticket: &Ticket, address: SocketAddr, now: Instant) -> Result<(), Fault> {
+        let accounts = std::sync::Arc::new(super::super::account::Accounts::new());
+        send_with(ticket, address, now, &accounts, true)
+    }
+
+    /// One message to `ada@example.com` through `ticket`'s pool, counted in `accounts`, with
+    /// `keep` passed to [`deliver`].
+    fn send_with(
+        ticket: &Ticket,
+        address: SocketAddr,
+        now: Instant,
+        accounts: &std::sync::Arc<super::super::account::Accounts>,
+        keep: bool,
+    ) -> Result<(), Fault> {
         let lease = admit(ticket.clone()).expect("a free slot");
         let recipients = ada();
-        let accounts = std::sync::Arc::new(super::super::account::Accounts::new());
         let mut connect = || {
             accounts
                 .connect("pool-test", u32::MAX)
@@ -183,6 +217,7 @@ mod tests {
             },
             MESSAGE,
             &mut connect,
+            keep,
             MEMBER,
         )
     }
@@ -267,6 +302,48 @@ mod tests {
         assert_eq!(
             sessions[0].last().map(String::as_str),
             Some("QUIT"),
+            "{sessions:?}"
+        );
+    }
+
+    /// On a server with more serving cores than the account has `connections`, a send closes
+    /// its session when it ends. The account's place is free again, and the pool keeps nothing.
+    // covers: [mail.<name>.limits]
+    #[test]
+    fn a_core_past_the_connection_count_closes_its_session_after_the_send() {
+        assert!(
+            keeps(0, 4),
+            "a process that serves nothing keeps its sessions"
+        );
+        assert!(
+            keeps(4, 4),
+            "four cores with four connections keep their sessions"
+        );
+        assert!(!keeps(5, 4), "a fifth core keeps no session");
+        let server = serve_many(Fake::default());
+        let pool = ticket("past-the-count", nvs_config::mail::POOL_DEFAULTS);
+        let accounts = std::sync::Arc::new(super::super::account::Accounts::new());
+        send_with(&pool, server.address, Instant::now(), &accounts, false)
+            .expect("the first message");
+        assert_eq!(
+            accounts.open("pool-test"),
+            0,
+            "the place is free after the send"
+        );
+        let lease = admit(pool.clone()).expect("a free slot");
+        assert!(
+            nvs_runtime::pool::take(&lease, Instant::now()).is_none(),
+            "the pool keeps no session"
+        );
+        drop(lease);
+        send_with(&pool, server.address, Instant::now(), &accounts, false)
+            .expect("the second message");
+        let sessions = server.stop();
+        assert_eq!(sessions.len(), 2, "{sessions:?}");
+        assert!(
+            sessions
+                .iter()
+                .all(|session| session.last().map(String::as_str) == Some("QUIT")),
             "{sessions:?}"
         );
     }

@@ -1442,6 +1442,12 @@ fn send(
     let address = resolve(&configured, member, lookup_until)?;
     let lease = lease_for(ctx, endpoint, &configured.trust, until, member)?;
     let mut connect = || connection_for(ctx, &slots, member);
+    // On a server with more serving cores than the account's `connections`, an idle session
+    // could hold a place a send on another core waits for, so the session closes after the send.
+    let keep = pool::keeps(
+        nvs_host::worker::serving_cores_expected(),
+        limits.connections,
+    );
     let sent = pool::deliver(
         lease,
         now,
@@ -1453,6 +1459,7 @@ fn send(
         },
         &message,
         &mut connect,
+        keep,
         member,
     );
     if sent.is_err()
