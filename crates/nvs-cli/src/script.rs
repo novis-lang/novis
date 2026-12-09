@@ -307,7 +307,12 @@ pub(crate) fn copy_site_rows(
                 .ok()
                 .and_then(|site| site.checked_sub(1))
                 .and_then(|at| rows.get(at)?.as_ref())?;
-            Some((row.file.clone(), row.line, row.text_hash.clone(), row.reason))
+            Some((
+                row.file.clone(),
+                row.line,
+                row.text_hash.clone(),
+                row.reason,
+            ))
         })
         .collect()
 }

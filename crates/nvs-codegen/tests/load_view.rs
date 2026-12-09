@@ -62,7 +62,11 @@ fn a_load_view_round_trips_and_builds_the_same_descriptors() {
     let (program, id) = lowered();
     let view = program.load_view(|_| None);
     assert_eq!(view.functions.len(), program.functions.len());
-    assert!(view.functions.iter().all(|function| function.stub.is_some()));
+    assert!(
+        view.functions
+            .iter()
+            .all(|function| function.stub.is_some())
+    );
     assert!(
         view.functions
             .iter()
@@ -92,14 +96,23 @@ fn a_load_view_round_trips_and_builds_the_same_descriptors() {
             format!("{:?}", sent.param_checks)
         );
     }
-    assert_eq!(format!("{:?}", decoded.classes), format!("{:?}", view.classes));
-    assert_eq!(format!("{:?}", decoded.statics), format!("{:?}", view.statics));
+    assert_eq!(
+        format!("{:?}", decoded.classes),
+        format!("{:?}", view.classes)
+    );
+    assert_eq!(
+        format!("{:?}", decoded.statics),
+        format!("{:?}", view.statics)
+    );
     assert_eq!(format!("{:?}", decoded.enums), format!("{:?}", view.enums));
     assert_eq!(
         format!("{:?}", decoded.shape_codecs),
         format!("{:?}", view.shape_codecs)
     );
-    assert_eq!(format!("{:?}", decoded.copies), format!("{:?}", view.copies));
+    assert_eq!(
+        format!("{:?}", decoded.copies),
+        format!("{:?}", view.copies)
+    );
 
     let cold = nvs_codegen::Descriptors::of(&program);
     let warm = nvs_codegen::Descriptors::of(&decoded);

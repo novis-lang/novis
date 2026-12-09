@@ -23,7 +23,11 @@
 /// is the closed set a matcher needs instead. That enum's `Unconverted` doc
 /// owns what is left under it.
 pub fn runtime_routes(exprs: &crate::ExprTypeTable) -> nvs_runtime::routes::Routes {
-    routes_from(exprs.routes(), exprs.links_absolutely(), exprs.module_links())
+    routes_from(
+        exprs.routes(),
+        exprs.links_absolutely(),
+        exprs.module_links(),
+    )
 }
 
 /// [`runtime_routes`] from its three inputs alone: the route table, whether the unit builds an

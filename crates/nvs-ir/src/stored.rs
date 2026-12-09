@@ -27,8 +27,8 @@ use crate::copies::{Fix, KeptCopy, Reason};
 use crate::effects::{Own, Summary, Touches};
 use crate::forms::Recorded;
 use crate::ir::{
-    Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault, ShapeCodec,
-    SlotCheck, StaticProp, Stub,
+    Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault,
+    ShapeCodec, SlotCheck, StaticProp, Stub,
 };
 use crate::ty::{EnumRepr, Ty};
 
