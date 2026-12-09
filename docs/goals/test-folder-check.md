@@ -1,11 +1,11 @@
 ---
 looper: 1
-title: "a one-file check, the editor and nvs code see the plain files of the file's test folder"
-summary: "Reached when nvs check of one plain file, the language server and nvs code resolve a class declared in another plain file of the same test folder, exactly the set nvs test compiles for that folder, and report no error a folder run does not."
+title: "a one-file check, the editor and nvs code see the program nvs test builds for the file's test folder"
+summary: "Reached when nvs check of one plain file, the language server and nvs code resolve a class declared in another plain file of the same test folder or in a file the folder's bootstrap requires, exactly the program nvs test compiles for that folder, a file a one-file check reaches reports exactly what a check of that file alone reports, and nothing reports an error a folder run does not."
 context: [crates/nvs-hir/src/lenders.rs, crates/nvs-cli/src/main.rs, docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md, docs/rules/testing/a-directory-of-programs-is-one-test-program.md, crates/nvs-cli/tests/check_borrow.rs]
 stages:
   - id: 1
-    title: "nvs check of one plain file sees the declarations of the other plain files of its test folder"
+    title: "nvs check of one plain file sees the program nvs test builds for its test folder"
     status: open
   - id: 2
     title: "the language server and nvs code see the same set, and the website says what was fixed"
@@ -18,9 +18,9 @@ stages:
 checks:
   - id: check-one-file
     stage: 1
-    name: "nvs check of a plain test file resolves a class another plain file of its folder declares, with and without a bootstrap file, and still reports a class no file of the folder declares"
+    name: "nvs check of a plain test file resolves a class another plain file of its folder declares, with and without a bootstrap file, and a class a file the bootstrap requires declares, still reports a class the program does not declare, and a file the check reaches reports what a check of it alone reports"
     run: [cargo, test, --test, check_borrow]
-    tests: [a_plain_file_sees_a_class_of_a_plain_sibling, a_plain_file_under_a_bootstrap_sees_a_class_of_a_plain_sibling, a_plain_file_still_reports_a_class_no_sibling_declares, a_file_that_requires_sees_no_sibling]
+    tests: [a_plain_file_sees_a_class_of_a_plain_sibling, a_plain_file_under_a_bootstrap_sees_a_class_of_a_plain_sibling, a_plain_file_sees_a_class_its_bootstrap_requires, a_plain_file_still_reports_a_class_no_sibling_declares, a_file_that_requires_sees_no_sibling, a_reached_file_reports_what_its_own_check_reports]
     timeout: 1800
   - id: editor
     stage: 2
@@ -46,7 +46,7 @@ checks:
     timeout: 900
 ---
 
-# a one-file check, the editor and nvs code see the plain files of the file's test folder
+# a one-file check, the editor and nvs code see the program nvs test builds for the file's test folder
 
 ## Why
 
@@ -69,6 +69,14 @@ a static method, and `tests/HelperTest.nvs` with a `#[Test]` that calls it. `nvs
 `nvs check tests/HelperTest.nvs` reports `` error[E0303]: `Helper` is not declared ``. An editor hook
 that checks each saved file, and the editor itself, show that false error on every such test file.
 
+The same gap has two more shapes. A helper class in a file the folder's bootstrap reaches by `require`,
+not by `autoload`, is in the program `nvs test` compiles, and a one-file check reports its `use` as
+`E0306`: a lender lends its `autoload` map only, never the declarations its walk read. And a one-file check
+of a test file has been seen to report `E0401` and `E0406` inside another file the check reaches, an
+autoloaded class, when a check of that file alone reports nothing. That one is not reproduced yet. A likely
+cause, not checked: the reached file is resolved through the test file's lender, while alone it borrows a
+different lender's map, so one of its names lands on another class.
+
 ## Standing decisions
 
 **A plain file sees the declarations of the other plain files of its test folder.** A plain file is the
@@ -81,6 +89,16 @@ test folder is the folder `nvs test` would be given for it:
   holds the file;
 - a plain file directly in the project root has no test folder beyond the root program, which holds it
   already, and gains nothing.
+
+**It also sees the declarations of every file the lender's walk read.** A bootstrap's `require` chain is
+part of the program `nvs test` compiles, so a class declared in a required file is lent beside the
+`autoload` map. The lender's walk already reads those files (`rule:ide/an-autoloaded-file-borrows-its-programs-map`
+names the set), so this keeps no new walk; it lends declarations the walk has in hand.
+
+**A file a one-file check reaches reports exactly what a check of that file alone reports.** Each reached
+file is resolved through its own lender's map, never through the map of the file being checked, and a
+reached file's own errors are reported only as its own check would report them. Stage 1 reproduces the
+seen case first.
 
 The analysis of the file places those declarations behind the file's own and behind the borrowed map,
 each resolving against the directory of the file that wrote it, as borrowed declarations already do. A
@@ -126,13 +144,18 @@ attempt is written to `### Backlog` with what blocked it.
 
 ## Stages
 
-### 1. nvs check of one plain file sees the declarations of the other plain files of its test folder
+### 1. nvs check of one plain file sees the program nvs test builds for its test folder
 
-- [ ] `crates/nvs-cli/tests/check_borrow.rs:1`: the four tests of the `check-one-file` check, written
-  first with the case from § *Why*, and run once by name. Their result before the fix goes in
-  `### State`.
-- [ ] `crates/nvs-hir/src/lenders.rs:439`: the test folder of a plain file, and the plain files under
-  it, beside `first_lender`, with their docs.
+- [ ] `crates/nvs-cli/tests/check_borrow.rs:1`: the six tests of the `check-one-file` check, written
+  first with the cases from § *Why*, and run once by name. Their result before the fix goes in
+  `### State`. For `a_reached_file_reports_what_its_own_check_reports`, first build the layout: a
+  bootstrap with an `autoload` map, an autoloaded class whose name also resolves under a second lender,
+  and a test file that uses it. If no layout reproduces the seen errors, write what was tried in
+  `### State` and keep the test as the guard.
+- [ ] `crates/nvs-hir/src/lenders.rs:439`: the test folder of a plain file, the plain files under it and
+  the declarations the lender's walk read, beside `first_lender`, with their docs.
+- [ ] `crates/nvs-cli/src/main.rs:1490`: a reached file resolves through its own lender, and reports only
+  what its own check reports.
 - [ ] `crates/nvs-cli/src/main.rs:1490`: the one-file check places the siblings' declarations behind
   the borrowed map, and a borrowed declaration reports nothing.
 - [ ] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:1` and
