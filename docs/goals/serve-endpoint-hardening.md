@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/serve.rs, crates/nvs-server/src/schedule.rs, crates/nvs-cli/tests/cold_memory.rs]
   - id: 3
     title: "after-response output is bounded per record, and the rules and the website say what is true"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/deferred.rs, crates/nvs-runtime/src/pool.rs, crates/nvs-host/src/fs_events.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -241,12 +241,12 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### 3. after-response output is bounded per record, and the rules and the website say what is true
 
-- [ ] `crates/nvs-runtime/src/deferred.rs:290`: the cut and the length field, with the two tests of
+- [x] `crates/nvs-runtime/src/deferred.rs:290`: the cut and the length field, with the two tests of
   the check `output`. `rule:concurrency/after-response-outlives-the-connection`.
-- [ ] `crates/nvs-runtime/src/pool.rs:688`: the first of § *Three small items*.
-- [ ] `crates/nvs-host/src/fs_events.rs:36`: the three file systems, each with the source of its
+- [x] `crates/nvs-runtime/src/pool.rs:688`: the first of § *Three small items*.
+- [x] `crates/nvs-host/src/fs_events.rs:36`: the three file systems, each with the source of its
   number in a comment. A change to this file runs `bun nv linux-test` for its tests.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `nvs serve`,
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `nvs serve`,
   `nvs reload` and after-response work are reread and stamped with `bun nv site --stamp`.
   `rule:testing/every-change-reaches-the-website`.
 
@@ -259,33 +259,37 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### State
 
-Stages 1 and 2 are done, and their checks `endpoint`, `compiles` and `loaded` are green. Stage 2's
-last two items landed in two commits, each with a build and `cargo clippy --all-targets -- -D
-warnings` green, and each test was run once by name, and once red with its fix withheld.
+Stages 1, 2 and 3 are done, and the checks `endpoint`, `compiles`, `loaded` and `output` are green.
+Stage 3 landed in three commits, each with `cargo clippy --all-targets -- -D warnings` green.
 
-- `crates/nvs-cli/src/script.rs`: `Compiler::scheduled`, `scheduled_scripts`, the skip in
-  `unload_unused` and the replace in `reconfigure`. Rule: `memory-comes-back-to-its-baseline`'s
-  paragraph after the hour of a production server.
-- `crates/nvs-server/src/schedule.rs`: `Events::waiting`, `Events::park_until_reload`,
-  `Rearm::drain`, `PASSES` and `ticker_passes`. `serve.rs` passes the drain, and the `heap 1` reply
-  has `ticks`. Rules: the paragraph *A server with no `[[schedule]]` entry runs no ticker pass while
-  idle* and `an-entry-runs-on-a-server-event`'s `Events` paragraph.
+- `crates/nvs-runtime/src/deferred.rs`: `log_output` cuts at `OUTPUT_CAP` (64 KiB), back to the start
+  of a character, and adds `output_bytes`. The two tests of `output` passed by name. The rule's home
+  is `rule:tooling/echo-always-has-a-sink`, which owns the record's shape, not
+  `after-response-outlives-the-connection`, which never names the record.
+- `crates/nvs-runtime/src/pool.rs`, `close_idle`: dropping an idle connection on the core cannot
+  block, so the drop stays and a comment says why (a goodbye of a few bytes into an empty send
+  buffer, no `SO_LINGER`).
+- `crates/nvs-host/src/fs_events.rs`: Ceph and both AFS numbers from the installed
+  `linux/magic.h`; `bun nv linux-test --lib a_local_directory_sends_events` green. vboxsf is not
+  added: see `### Backlog`.
+- `website/src/data/changes.json`: four `fixed` entries (the cut, a scheduled program kept loaded,
+  Ceph and AFS, and a busy reload). `runAfterResponse/about.md`, `nvs-serve/details.md` and
+  `nvs-reload/about.md` say the same, and four keys were stamped. `site --check stale` and
+  `changes` are green; `review` is red on `changes.json`, which the gate stage's newcomer review
+  owes.
+- `crates/nvs-cli/tests/cold_memory.rs` was rustfmt-ed: stage 2 left one line unformatted.
 
-Not run: the `nvs-server` schedule tests (their `Rearm` gained `drain: None` and behave as before),
-`live_config`'s reload-adds-the-first-entry case, which now relies on the reload's wake, and the
-`zero_growth` tests that parse `heap 1` (they read fields by name). None is expected to go red.
+Not run, and none expected to go red: the `nvs-server` schedule tests, `live_config`'s
+reload-adds-the-first-entry case, and the `zero_growth` tests that parse `heap 1`.
 
 ### Next
 
-Stage 3, which shares no file with stage 2:
+Stage 4, the gate stage. The pack names whether it is a full gate or a close.
 
-- `crates/nvs-runtime/src/deferred.rs:290`: the 64 KiB cut and the length field, with the two tests
-  of the check `output`.
-- `crates/nvs-runtime/src/pool.rs:688` and `crates/nvs-host/src/fs_events.rs:36`: § *Three small
-  items*.
-- `website/src/data/changes.json`: the entries of § *Website*, plus the `fixed` entry for
-  `tools:server/nvs-reload`: a reload that cannot wait replies that the server is busy. The
-  `tools:server/nvs-serve` entry for a scheduled program kept loaded is owed too.
+- The newcomer review of `website/src/data/changes.json` (`bun nv site --review --brief`), then
+  `bun nv site --review --stamp website/src/data/changes.json`.
+- `bun nv close --goal serve-endpoint-hardening`, every red it names fixed. Move each decision only
+  this file holds into a rule or module doc before the file is deleted.
 
 ### Backlog
 
@@ -294,6 +298,10 @@ Stage 3, which shares no file with stage 2:
   left. Not done in stage 1: `zero_growth.rs`, `cold_memory.rs`, `capture_window.rs` and
   `serve-mem.ts` read it, and `zero_growth.rs` starts its server without `--probe`.
 - `revalidate` and `revalidate_now` are one pass written twice (`script.rs:1752`, `:1823`).
+- vboxsf in `KINDS` (`crates/nvs-host/src/fs_events.rs`): its magic number is in no installed
+  header and no installed `statfs` manual page in WSL, only in the kernel's `fs/vboxsf` source. The
+  decision forbids a number from memory. A session with the `man-pages` package or the kernel source
+  adds it.
 - `revalidate_now` retries with no bound. The reload rule declines a bound, and this goal leaves it.
 - The queue's crew (`Crew::keep` in `crates/nvs-cli/src/worker.rs`) and the exporters' watch poll
   once a second for a publish on the core that ticks. Each can park on `Events` as the ticker does.
