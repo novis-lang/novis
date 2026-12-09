@@ -232,6 +232,14 @@ line numbers. Its expectation now names lines 6 to 9, and it passes. The attack
 The decision *Every "got tag" message is an assertion* is already in `describe_value`'s doc
 (`crates/nvs-runtime/src/object.rs:8060`), so nothing is left that only this file holds.
 
+The first DONE was refused because `close` was red. Stage 4 never ran `close` itself. Four checks
+were red: rustfmt over `bytes.rs`, `json.rs` and `object.rs`, the rule pages and the concurrency
+chapter left unrendered, and the website (the objects page and its about.md unstamped, and
+`Core\Queue::push`'s questions stale). Each is fixed and committed. `push` has a question for the
+class error now. The perf records of the six `Core\Json` members and the nine concurrency features
+moved with those files and are recorded again with the release binary. `bun nv close --goal
+class-values-stay-home` is green.
+
 No test is expected to go red. The DONE runs the `close` check and the four earlier checks.
 
 ### Next
