@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/stop.rs, crates/nvs-host/src/stack.rs]
   - id: 3
     title: "a server on the release allocator serves the corpus under concurrent load while its cores rest, in CI on every cost-guard leg"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/cold_memory.rs, crates/nvs-cli/src/reload_endpoint.rs, crates/nvs-host/src/quiet.rs, .github/workflows/ci.yml]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -286,7 +286,7 @@ place (the `free-list` check green) and runs after it.
 start their programs under `serve`, and which cases each skips and why, as `file:line` and one line
 each. The session writes the soak from that list.
 
-- [ ] `crates/nvs-cli/tests/release_soak.rs:1`: the soak of § *The soak serves what the corpus already
+- [x] `crates/nvs-cli/tests/release_soak.rs:1`: the soak of § *The soak serves what the corpus already
   serves*. Run once with the `soak` check's command, and once on Linux with
   `bun nv linux-test --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored`.
 - [x] `.github/workflows/ci.yml:526`: the `Release-allocator soak` step after `Serve soak`, with its
@@ -307,76 +307,41 @@ each. The session writes the soak from that list.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 has three of its four items done, and the soak is written:
+Stages 1, 2 and 3 are done. Stage 4 is next.
 
-- `crates/nvs-cli/tests/release_soak.rs` serves 3,791 `tests/conformance` programs from one release
-  `nvs serve` (one `[[server.mount]]` scan, `c<n>/index.nvs`) and leaves 642 out, by § *The corpus is
-  the `.nvst` cases a server reproduces*. It is green on Windows with the `soak` check's command:
-  76,000 responses all equal the first answer, 120 rests, no `heap corruption` line, status zero at
-  the stop. It took 442 s, and 300 s of that were the stall below.
-- `.github/workflows/ci.yml`: the `Release-allocator soak` step after `Serve soak`, with
-  `timeout-minutes: 15`. The build step builds `--test release_soak` too.
-- The rule `security/the-allocators-pool-checks-its-free-list` is written and rendered, and `bun nv
-  brief --where allocator` prints it. `alloc.rs`'s *The pool checks its own free lists* cites it.
-
-**The soak's client now fails on a stall.** `BOUND` is 30 s (under the 75 s keep-alive wait) and is
-the read timeout. A request that a new connection answers after the old one gave nothing is an
-error that names the request sent before it on that connection (`Client::send`). `SOAK_ONLY=<a,b>`
-narrows the corpus to paths containing a part, and the corpus-size check is skipped then.
-
-**The stall is found, not fixed. It is a server bug on keep-alive after a streamed response, and
-it has nothing to do with the allocator, rests or compile failures.** On a keep-alive connection,
-the request sent right after a streamed (chunked) response, such as `Workbook::download`, is read
-only when the connection's 75 s keep-alive deadline fires; then it is answered at once. Seen on
-Windows in debug and release, on one connection with no rests, about once per 10 to 300 requests.
-The soak hit it on `reject/a-bare-return-...` because `novis/spreadsheet-from-rows-styles-its-header`
-(which calls `download` in a request) is the request before it on the same connection.
-
-Repro (deleted; rebuild it from this): a tree with `nvs.toml` = `[server] workers = 4, root = "."`
-and one `[[server.mount]] scan = "*/index.nvs", prefix = "/{1}"`; `c2/index.nvs` = the spreadsheet
-case's `--FILE--`; `c1/index.nvs` = `echo "hi";`. Start `target/debug/nvs.exe --data <dir> serve
---listen 127.0.0.1:<port> --probe`, and from a Bun script send `GET /c2` then `GET /c1`, alternately,
-on one raw keep-alive socket (read chunked bodies to `0\r\n\r\n`), timing each. A `c1` takes 75 s
-within a few hundred requests.
-
-What a trace of `ConnectionIo::poll_read`/`poll_write` (`crates/nvs-server/src/io.rs:478`) and the
-drive's poll (`crates/nvs-server/src/serve.rs:2989`) showed on a stalled exchange: the download's
-last poll is `read KeepAlive pending`, then `write 3354 Ok` (the last chunk and its end), then
-`poll ends pending`. The next poll begins only at the deadline, and its read gets the 37-byte
-request at once. So the read's `Pending` armed READABLE under the connection task, and the next
-request's bytes woke nothing.
-
-Ruled out, each by a rerun of the repro:
-- the readiness bit (`NvsStream::quiet`, `crates/nvs-host/src/net.rs:220`): disabled, still stalls;
-- a single-interest registration losing READABLE when a write parks: arming the union of every
-  interest still `Pending` (`NvsStream::arm`, `net.rs:1570`), still stalls. Reverted, but the hole
-  is real (the `timed` doc at `net.rs:196` names both interests in flight) and is worth a test.
-- `joined_when_ended` (`serve.rs:1660`) parking the task: it joins only an ended isolate.
-
-The next suspect: another task polls the same `NvsStream` after the connection task's read, so
-`arm`'s "changed hands" branch (`net.rs:1581`) moves the registration to it, and that task then
-ends. The download's isolate, or a disconnect watch, is the likely one. Then the readiness wakes
-a task that is gone, and only the connection task's timer is left. To check: trace `arm`'s `me`
-and the old registration, and the reactor's delivered events (`reactor.rs:761`).
-
-The soak's Linux run has not run yet.
-
-Nightly run 48341303290's six reds are fixed on `main` (`7616981df1`, `6758b29e63`, `7431720c80`,
-`805a2260a5`), all after that run's commit; no push run proves it yet.
+- `crates/nvs-cli/tests/release_soak.rs` is green with the `soak` check's command on Windows (210 s)
+  and on Linux through `bun nv linux-test --release -p nvs-abi-probe -p nvs-cli --test release_soak
+  -- --ignored` (255 s). Its client fails on a stall (`BOUND` 30 s), so neither run had one.
+- **The stall is fixed** (`faf882f2fa`). A keep-alive request after a streamed answer waited for the
+  75 s keep-alive deadline. The cause: the connection's poll ends a streamed request in
+  `joined_when_ended` → `Ctx::between_requests` → `extensions::ended`, whose component end call is a
+  `block_on_until` that yields the core. The next request's one readiness edge resumed that inner
+  park, and the connection's drive then parked for an edge that had already come. Every drive loop in
+  `crates/nvs-host/src/block_on.rs` now reads `scheduler::suspensions()` around its poll and polls
+  again without parking when it moved (module doc § *A park inside the poll may take the drive's
+  wake*). The test `block_on::tests::a_readiness_wake_taken_by_a_park_inside_the_poll_is_not_lost`
+  is red without the fix and green with it. The keep-alive count guard
+  `a_keep_alive_request_reads_and_wakes_within_its_count` stays green. A playbook bullet under
+  *Running things* says how the park was found.
+- Nightly run 48341303290's six reds were fixed on `main` before this session (`7616981df1`,
+  `6758b29e63`, `7431720c80`, `805a2260a5`); no push run proves it yet.
 
 ### Next
 
-`the_release_allocator_serves_the_corpus_while_cores_rest` is expected to go red until the stall is
-fixed: the client fails on the request after the spreadsheet download.
+No test is expected red.
 
-1. Find the lost readable wake after a streamed response, with the repro and the trace above, and fix
-   it in `crates/nvs-host/src/net.rs` or `crates/nvs-server/src/serve.rs`. Write a test in
-   `crates/nvs-server/src/serve.rs`'s tests that sends a streamed response and then a request on one
-   keep-alive connection many times, each answered well under the keep-alive wait. A playbook bullet
-   goes with it.
-2. Run the soak once with the `soak` check's command, and once on Linux with `bun nv linux-test
-   --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored`. Tick the first stage 3
-   item, and set stage 3 to done.
-3. Stage 4.
+1. Stage 4: this goal is not the chain's full gate unless the pack says so. Close it with `cargo
+   build`, `cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the `free-list`,
+   `crash-report` and `soak` checks), then `bun nv close --goal heap-corruption-guards`, and fix each
+   red it names. The block_on fix moves no feature a program calls, so `close` should owe no website
+   entry; write what it names if it does.
+2. Before deleting the goal file, move the decisions only its prose holds into the rules
+   `security/the-allocators-pool-checks-its-free-list` and `observability/a-crash-writes-a-report-to-stderr`
+   or the module docs.
 
 ### Backlog
+
+- `NvsStream::arm` (`crates/nvs-host/src/net.rs:1570`) registers one interest at a time. A stream
+  with a read and a write both `Pending` in one poll keeps only the last one's readiness (the
+  `timed` doc at `net.rs:196` names that shape). It did not cause the stall, but it is a real hole
+  and is worth a test.

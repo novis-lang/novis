@@ -726,6 +726,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A task's readiness wake that "arrives and wakes nothing" was taken by a park inside its own
+  poll, so trace each park with a backtrace, not only the reactor's events.** In
+  `heap-corruption-guards`' stage 3, a keep-alive request after a streamed answer waited 75 s. The
+  reactor woke a parked task 4 in the middle of the drive's poll. A backtrace in `yield_on`, while
+  a drive polled, named a component's end call. Print the thread id too: each core numbers its
+  tasks from zero. See `crates/nvs-host/src/block_on.rs`.
 - **A resting server's private bytes far above its live heap are often frees waiting on another
   thread's heap.** In `cold-memory-returns` stage 8, the 16-copy rests held 650 to 960 MB above a
   3 MB live heap. Under mimalloc a block goes back to the heap that allocated it, and its page
