@@ -434,6 +434,7 @@ pub(super) fn record(
     stmts: &[Span],
     cases: &[super::Case],
     checked: &crate::Checked,
+    suited: &super::Suited,
 ) {
     let mut map = Map::default();
     for case in cases {
@@ -452,7 +453,7 @@ pub(super) fn record(
     let now = layout.hashes(checked);
     map.hashes = match read(file) {
         Some(stored) => {
-            let current: BTreeSet<String> = super::listing(checked, &super::Selection::default())
+            let current: BTreeSet<String> = super::listing(suited, &super::Selection::default())
                 .into_iter()
                 .map(|test| format!("{}::{}", test.class, test.method))
                 .collect();

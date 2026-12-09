@@ -913,8 +913,11 @@ fn declared_at(span: nvs_diagnostics::Span, map: &nvs_diagnostics::SourceMap) ->
 ///
 /// `extensions` is the set the suite's thread installed its host over, and
 /// each of the run's cores installs a host of its own over it.
+///
+/// A start from the program's manifest ([`Input::Whole`]) is never one [`reads_whole`] refuses,
+/// so each step below that reads the check is a step it does not take.
 pub(crate) fn run(
-    checked: crate::Checked,
+    input: Input<'_>,
     snapshot: &nvs_config::Snapshot,
     extensions: Option<Arc<nvs_ext::load::Set>>,
     format: Format,
@@ -952,11 +955,35 @@ pub(crate) fn run(
     // `--mutate` runs the suite with coverage first, to find the tests each mutant needs, and
     // `--since` to write a fresh reached map ([`reach`]).
     let measured = coverage.any() || mutate || since.is_some();
-    let layout = (measured || select.line.is_some()).then(|| reach::Layout::of(&checked));
+    let (checked, write, suited, whole) = match input {
+        Input::Checked { checked, write } => {
+            let checked = Rc::new(*checked);
+            let suited = Rc::new(Suited::from(Rc::clone(&checked)));
+            (Some(checked), write, suited, None)
+        }
+        Input::Whole(whole) => {
+            let Whole {
+                suited,
+                unit,
+                query_sites,
+                copy_sites,
+            } = *whole;
+            (
+                None,
+                None,
+                Rc::new(suited),
+                Some((Arc::new(unit), query_sites, copy_sites)),
+            )
+        }
+    };
+    let layout = checked
+        .as_deref()
+        .filter(|_| measured || select.line.is_some())
+        .map(reach::Layout::of);
     let mut select = select.clone();
     // `<file>:<line>`, judged before a listing, so `--list` lists what the line selects.
-    if let (Some((file, line)), Some(layout)) = (&select.line, &layout) {
-        match reach::at_line(layout, &checked, file, *line) {
+    if let (Some((file, line)), Some(layout), Some(checked)) = (&select.line, &layout, &checked) {
+        match reach::at_line(layout, checked, file, *line) {
             Ok(pick) => select.picks.push(Arc::new(pick)),
             Err(error) => {
                 eprintln!("error: {error}");
@@ -968,7 +995,7 @@ pub(crate) fn run(
     // discovery reads is the checked program's own test table, so a listing
     // costs no lowering and can say nothing about how a test would come out.
     if list {
-        let listed = listing(&checked, &select);
+        let listed = listing(&suited, &select);
         return match format {
             Format::Human => {
                 for test in &listed {
@@ -1000,21 +1027,41 @@ pub(crate) fn run(
     // program's, not the subcommand's — a `nvs run` and a `nvs test` of one
     // program lower the same `nvs_ir::Program` through the same entry label, so
     // they share an artifact and whichever ran first pays for it.
-    let cache = crate::cache::from_config(&snapshot.config);
-    let (unit, probes, sites_of, query_sites, copy_sites) =
-        match compile(&checked, cache.as_ref(), measured, debug.is_some()) {
-            Ok(compiled) => compiled,
-            Err(error) => {
-                crate::report_internal(error);
-                return ExitCode::FAILURE;
+    let (unit, probes, sites_of, query_sites, copy_sites) = match (whole, &checked) {
+        (Some((unit, query_sites, copy_sites)), _) => (
+            unit,
+            crate::coverage::Probes::default(),
+            None,
+            query_sites,
+            copy_sites,
+        ),
+        (None, Some(checked)) => {
+            let cache = crate::cache::from_config(&snapshot.config);
+            match compile(checked, cache.as_ref(), measured, debug.is_some()) {
+                Ok((unit, probes, sites_of, query_sites, copy_sites, program)) => {
+                    // The program's manifest, written once the unit is in the store.
+                    if let Some(write) = write {
+                        write(checked, &program);
+                    }
+                    (unit, probes, sites_of, query_sites, copy_sites)
+                }
+                Err(error) => {
+                    crate::report_internal(error);
+                    return ExitCode::FAILURE;
+                }
             }
-        };
+        }
+        (None, None) => {
+            crate::report_internal("a test run has neither a check nor a manifest");
+            return ExitCode::FAILURE;
+        }
+    };
     let stmts = match measured {
         true => probes.stmt_spans().to_vec(),
         false => Vec::new(),
     };
     // Resolved to file lines once, before the suite runs.
-    let sites = crate::coverage::Sites::of(probes, &checked.map);
+    let sites = crate::coverage::Sites::of(probes, suited.map());
 
     // The module doc owns why a machine format sends the suite's own output
     // to stderr: stdout is the document, and nothing else may be written to it.
@@ -1049,8 +1096,8 @@ pub(crate) fn run(
     // `--profile`: the suite's context and every test's time their calls into one file.
     let profiling = match profile {
         Some((wanted, out)) => {
-            let name = checked
-                .map
+            let name = suited
+                .map()
                 .files()
                 .next()
                 .map_or_else(String::new, |file| file.name().to_owned());
@@ -1081,14 +1128,14 @@ pub(crate) fn run(
     // Read out before the suite runs: the rows are the compiler's and the run
     // cannot produce them. Nothing is read at all for a run that was not asked
     // to update, so an ordinary suite pays one `bool`.
-    let snapshot_rows = match update {
-        true => snapshot_sites(&checked),
-        false => Vec::new(),
+    let snapshot_rows = match (update, &checked) {
+        (true, Some(checked)) => snapshot_sites(checked),
+        _ => Vec::new(),
     };
     // `rule:testing/mutation-testing`'s aim, judged before any test runs, so a
     // target that names nothing costs no suite.
-    let mut aim = match mutate_targets.as_deref() {
-        Some(targets) => match mutation::Aim::resolve(&checked, targets) {
+    let mut aim = match mutate_targets.as_deref().zip(checked.as_deref()) {
+        Some((targets, checked)) => match mutation::Aim::resolve(checked, targets) {
             Ok(aim) => aim,
             Err(error) => {
                 eprintln!("error: {error}");
@@ -1101,8 +1148,8 @@ pub(crate) fn run(
     // entry file's. `--since` runs git there, and `mutants.toml` is read there.
     let program_folder = || {
         let folder = snapshot.folder().or_else(|| {
-            checked
-                .map
+            suited
+                .map()
                 .files()
                 .next()
                 .and_then(|file| file.path())
@@ -1137,13 +1184,13 @@ pub(crate) fn run(
                 return ExitCode::from(2);
             }
         };
-        match (mutate, &layout) {
+        match (mutate, &layout, &checked) {
             // A mutant runs the tests the coverage run saw reach it, so every test runs first.
-            (true, _) | (false, None) => aim.since(changed),
-            (false, Some(layout)) => {
+            (true, _, _) | (false, None, _) | (false, _, None) => aim.since(changed),
+            (false, Some(layout), Some(checked)) => {
                 let folder = std::fs::canonicalize(&folder).unwrap_or(folder);
                 let map = reached_map.as_deref().and_then(reach::read);
-                match reach::select(layout, &checked, map, &changed, &folder) {
+                match reach::select(layout, checked, map, &changed, &folder) {
                     Ok(pick) => select.picks.push(Arc::new(pick)),
                     Err(why) => {
                         let line = format!("Every selected test runs, because {why}.");
@@ -1157,7 +1204,6 @@ pub(crate) fn run(
         }
     }
     let select = &select;
-    let checked = Rc::new(checked);
     // `rule:testing/a-run-records-its-tests-and-its-output`: the report the suite writes to the
     // terminal is the run's output, kept from here where `[debug] store` is on in development.
     nvs_runtime::spool::keep_output(&ctx);
@@ -1166,7 +1212,7 @@ pub(crate) fn run(
     let (suite, mut ctx) = match run_suite_in_a_task(
         &unit,
         ctx,
-        Rc::clone(&checked),
+        Rc::clone(&suited),
         &snapshot.config,
         &snapshot.origins,
         extensions.clone(),
@@ -1208,7 +1254,7 @@ pub(crate) fn run(
         &ctx,
         nvs_runtime::spool::RunOf::Command,
         || {
-            let entry = checked.map.files().next().and_then(|file| file.path());
+            let entry = suited.map().files().next().and_then(|file| file.path());
             format!(
                 "test {}",
                 entry.map_or_else(String::new, |path| path.display().to_string())
@@ -1221,8 +1267,9 @@ pub(crate) fn run(
     if let Some(file) = &record_failed {
         record_failed_tests(file, &cases);
     }
-    if measured && let (Some(file), Some(layout)) = (&reached_map, &layout) {
-        reach::record(file, layout, &stmts, &cases, &checked);
+    if measured && let (Some(file), Some(layout), Some(checked)) = (&reached_map, &layout, &checked)
+    {
+        reach::record(file, layout, &stmts, &cases, checked, &suited);
     }
     // Flushed before the summary: the report and what the class hooks printed
     // are written through the context, and printing the counts over the top of
@@ -1296,14 +1343,14 @@ pub(crate) fn run(
         }
     }
     let passed = exited.is_none() && counts.failed == 0 && class_failures.is_empty();
-    let mutants = match (mutate, passed) {
-        (false, _) => None,
-        (true, false) => {
+    let mutants = match (mutate.then_some(()).and(checked.as_ref()), passed) {
+        (None, _) => None,
+        (Some(_), false) => {
             eprintln!("  no mutant ran: a test failed before any change was made to the program");
             Some(Vec::new())
         }
-        (true, true) => {
-            let (listed, keys) = mutation::list(&checked, &aim);
+        (Some(checked), true) => {
+            let (listed, keys) = mutation::list(checked, &aim);
             let note = match listed.len() {
                 1 => "\n  1 mutant: it runs the tests that reach its line".to_owned(),
                 n => format!("\n  {n} mutants: each one runs the tests that reach its line"),
@@ -1328,7 +1375,7 @@ pub(crate) fn run(
                 jobs,
                 select,
             };
-            match mutation::score(&checked, &listed, &cases, &stmts, &runs) {
+            match mutation::score(checked, &listed, &cases, &stmts, &runs) {
                 Ok(mutation::Scoring {
                     mut scored,
                     compiles,
@@ -1443,6 +1490,161 @@ fn record_failed_tests(file: &std::path::Path, cases: &[Case]) {
     }
 }
 
+/// One test class's tests, as the suite reads them: its `#[Test]` and `#[Property]` methods, its
+/// hooks and its fixtures. A program's manifest stores these rows (`crate::whole`), so a start
+/// from it runs the suite with no `Checked`.
+#[derive(Debug)]
+pub(crate) struct TestClass {
+    pub(crate) label: String,
+    pub(crate) tests: Vec<nvs_types::testing::TestCase>,
+    pub(crate) properties: Vec<nvs_types::property::PropertyCase>,
+    pub(crate) hooks: Option<nvs_types::test_hooks::TestHooks>,
+    pub(crate) fixtures: Vec<nvs_types::testing::Fixture>,
+}
+
+nvs_types::codec_struct!(TestClass {
+    label,
+    tests,
+    properties,
+    hooks,
+    fixtures,
+});
+
+/// Every test class `exprs` records, in [`nvs_types::ExprTypeTable::test_classes`]' order.
+///
+/// Cost: one copy of the test rows per run, which a manifest's write and the suite both read.
+pub(crate) fn test_classes(exprs: &nvs_types::ExprTypeTable) -> Vec<TestClass> {
+    exprs
+        .test_classes()
+        .into_iter()
+        .map(|label| TestClass {
+            label: label.to_owned(),
+            tests: exprs.tests(label).unwrap_or_default().to_vec(),
+            properties: exprs.properties(label).unwrap_or_default().to_vec(),
+            hooks: exprs.test_hooks(label).cloned(),
+            fixtures: exprs.fixtures(label).unwrap_or_default().to_vec(),
+        })
+        .collect()
+}
+
+/// What a suite reads of the program it runs: the source map a test's place is named from, the
+/// test classes, and the tables a `Core\Test` request or command reads ([`UnderTest`]). A cold
+/// start builds it from its check, and a start from the program's manifest from the manifest.
+pub(crate) struct Suited {
+    source: Source,
+    classes: Vec<TestClass>,
+    /// `rule:routing/matched-once-before-the-handler`'s table, crossed once for the whole run.
+    routes: Arc<nvs_runtime::routes::Routes>,
+    /// `crate::Checked`'s `request`.
+    request: Option<nvs_diagnostics::SourceId>,
+    /// The command table and the entry's stem, `None` for a folder of programs.
+    command: Option<(Option<Arc<nvs_runtime::commands::CommandTable>>, String)>,
+}
+
+/// Where a [`Suited`]'s source map is.
+enum Source {
+    Checked(Rc<crate::Checked>),
+    Map(Box<nvs_diagnostics::SourceMap>),
+}
+
+impl From<Rc<crate::Checked>> for Suited {
+    fn from(checked: Rc<crate::Checked>) -> Self {
+        let command = (!checked.directory).then(|| {
+            let name = checked
+                .map
+                .file(checked.id)
+                .path()
+                .and_then(Path::file_stem)
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (crate::commands_of(checked.exprs.commands()), name)
+        });
+        Self {
+            classes: test_classes(&checked.exprs),
+            routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
+            request: checked.request,
+            command,
+            source: Source::Checked(checked),
+        }
+    }
+}
+
+impl Suited {
+    /// The suite of a program started from its manifest: its source map, its test classes, and
+    /// the tables a cold start crosses from its check.
+    pub(crate) fn of(
+        map: nvs_diagnostics::SourceMap,
+        classes: Vec<TestClass>,
+        routes: nvs_runtime::routes::Routes,
+        request: Option<nvs_diagnostics::SourceId>,
+        command: Option<(Option<Arc<nvs_runtime::commands::CommandTable>>, String)>,
+    ) -> Self {
+        Self {
+            source: Source::Map(Box::new(map)),
+            classes,
+            routes: Arc::new(routes),
+            request,
+            command,
+        }
+    }
+
+    fn map(&self) -> &nvs_diagnostics::SourceMap {
+        match &self.source {
+            Source::Checked(checked) => &checked.map,
+            Source::Map(map) => map,
+        }
+    }
+}
+
+/// What a cold test run calls with its check and its lowered program once the unit is built: the
+/// write of the program's manifest.
+pub(crate) type Write<'a> = Box<dyn FnOnce(&crate::Checked, &nvs_ir::Program) + 'a>;
+
+/// What [`run`] runs: a checked program, or one started from its manifest with its unit loaded.
+pub(crate) enum Input<'a> {
+    /// A cold start's check, and the write of its manifest where the start keeps one.
+    Checked {
+        checked: Box<crate::Checked>,
+        write: Option<Write<'a>>,
+    },
+    /// A start from the program's manifest.
+    Whole(Box<Whole>),
+}
+
+/// A suite started from its program's manifest: what it reads, its loaded unit, and the query
+/// and copy site tables a cold start builds from the lowered program.
+pub(crate) struct Whole {
+    pub(crate) suited: Suited,
+    pub(crate) unit: nvs_codegen::Unit,
+    pub(crate) query_sites: Arc<nvs_runtime::QuerySites>,
+    pub(crate) copy_sites: Arc<nvs_runtime::CopySites>,
+}
+
+impl From<crate::Checked> for Input<'_> {
+    fn from(checked: crate::Checked) -> Self {
+        Self::Checked {
+            checked: Box::new(checked),
+            write: None,
+        }
+    }
+}
+
+/// Whether a run under `flags`, `select` and `coverage` may start from the program's manifest.
+/// Coverage, `--mutate`, `--since`, a `<file>:<line>` selection, `--update` and the debugger
+/// read the check or the lowered program, so they start cold.
+pub(crate) fn reads_whole(
+    flags: &Flags,
+    select: &Selection,
+    coverage: &crate::coverage::Requested,
+) -> bool {
+    !coverage.any()
+        && flags.mutate.is_none()
+        && flags.since.is_none()
+        && select.line.is_none()
+        && !flags.update
+        && flags.debug.is_none()
+}
+
 /// Runs the whole suite **inside one task**, on a [`nvs_host::Scheduler`] of
 /// this run's own with a reactor and an isolate resolver installed over it —
 /// `rule:testing/task-tree-and-virtual-clock`'s "the runner owns the test's task tree", and the same three
@@ -1474,7 +1676,7 @@ fn record_failed_tests(file: &std::path::Path, cases: &[Case]) {
 fn run_suite_in_a_task(
     unit: &Arc<nvs_codegen::Unit>,
     ctx: nvs_runtime::Ctx,
-    checked: Rc<crate::Checked>,
+    suited: Rc<Suited>,
     config: &nvs_config::Config,
     origins: &std::collections::BTreeMap<String, nvs_config::Origin>,
     extensions: Option<Arc<nvs_ext::load::Set>>,
@@ -1489,7 +1691,15 @@ fn run_suite_in_a_task(
     // the way a `spawn script` reaches the resolver, so the two guards nest
     // rather than either one being a special case; each of the run's cores
     // installs the same two for its whole life ([`Seams`]).
-    let under_test = Arc::new(UnderTest::new(unit, &checked).with_mounts(config, origins));
+    let under_test = Arc::new(
+        UnderTest::of(
+            unit,
+            Arc::clone(&suited.routes),
+            suited.request,
+            suited.command.clone(),
+        )
+        .with_mounts(config, origins),
+    );
     // A test's own isolate is built by this crate directly, but a `spawn script`
     // *inside* a test goes through the seam and needs the same resolver
     // `nvs run` installs — one per run, so two tests spawning one path share
@@ -1537,7 +1747,7 @@ fn run_suite_in_a_task(
     // far as the scheduler's signature is concerned.
     let select = select.clone();
     let root = sched.spawn(ctx, nvs_runtime::TaskRoot::Request, move |ctx| {
-        *collected.borrow_mut() = Some(run_suite(&suite_unit, ctx, &checked, seams, &select));
+        *collected.borrow_mut() = Some(run_suite(&suite_unit, ctx, &suited, seams, &select));
     });
 
     // The reactor is what a parked task is woken by, and a test that sleeps or
@@ -1635,33 +1845,8 @@ impl std::fmt::Debug for UnderTest {
 }
 
 impl UnderTest {
-    /// The unit under test for this run, with `rule:routing/matched-once-before-the-handler`'s table already
-    /// crossed into the runtime's shape.
-    pub(crate) fn new(unit: &Arc<nvs_codegen::Unit>, checked: &crate::Checked) -> Self {
-        let command = (!checked.directory).then(|| {
-            let table = checked.exprs.commands();
-            CommandEntry {
-                commands: (!table.rows().is_empty())
-                    .then(|| std::sync::Arc::new(crate::runtime_commands(table))),
-                name: checked
-                    .map
-                    .file(checked.id)
-                    .path()
-                    .and_then(Path::file_stem)
-                    .map(|stem| stem.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-            }
-        });
-        Self {
-            unit: Arc::clone(unit),
-            routes: std::sync::Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
-            request: checked.request,
-            mounts: None,
-            command,
-        }
-    }
-
-    /// [`Self::new`] from tables already crossed: the route table, the file a request runs in
+    /// The unit under test for this run, from tables already crossed into the runtime's shape:
+    /// `rule:routing/matched-once-before-the-handler`'s route table, the file a request runs in
     /// place of the entry, and for a program with an entry `nvs run` runs, its command table and
     /// the entry file's stem. A start from a program's manifest has these and no `Checked`.
     pub(crate) fn of(
@@ -1955,14 +2140,15 @@ fn ended(ctx: &mut nvs_runtime::Ctx, status: i32) -> i64 {
 /// With `coverage`, it also returns the program's [`crate::coverage::Probes`],
 /// which a unit loaded from the cache numbers the same way; without it, they
 /// are empty and nothing is read for them.
-/// What [`compile`] gives: the unit, its coverage probes, its debug sites under the switch, and
-/// its query and copy site tables.
+/// What [`compile`] gives: the unit, its coverage probes, its debug sites under the switch, its
+/// query and copy site tables, and the lowered program, which a manifest's write reads.
 type Compiled = (
     Arc<nvs_codegen::Unit>,
     crate::coverage::Probes,
     Option<Arc<nvs_host::debug::DebugUnit>>,
     Arc<nvs_runtime::QuerySites>,
     Arc<nvs_runtime::CopySites>,
+    nvs_ir::Program,
 );
 
 /// The suite's unit and its coverage probes. Under `debug`, the unit is compiled under the debug
@@ -1998,7 +2184,7 @@ fn compile(
     let sites = crate::script::debug_unit(&unit, &program, &checked.map, crate::dap::file_key);
     let query_sites = crate::script::query_sites(&program, &checked.map);
     let copy_sites = crate::script::copy_sites(&program, &checked.map);
-    Ok((Arc::new(unit), probes, sites, query_sites, copy_sites))
+    Ok((Arc::new(unit), probes, sites, query_sites, copy_sites, program))
 }
 
 /// `hit` as a percentage of `of`, and `100` for a report with no lines.
@@ -2215,7 +2401,7 @@ struct Attempted {
 fn run_suite(
     unit: &Arc<nvs_codegen::Unit>,
     ctx: &mut nvs_runtime::Ctx,
-    checked: &crate::Checked,
+    suited: &Suited,
     seams: Seams,
     select: &Selection,
 ) -> Suite {
@@ -2226,17 +2412,14 @@ fn run_suite(
         stop,
     } = seams;
     // Counted before anything runs, so an `exit(n)` that ends the run early does not change it.
-    let left_out = checked
-        .exprs
-        .test_classes()
-        .into_iter()
+    let left_out = suited
+        .classes
+        .iter()
         .map(|class| {
-            let tests = checked.exprs.tests(class).unwrap_or_default();
-            let properties = checked.exprs.properties(class).unwrap_or_default();
-            let stand_ins: Vec<_> = properties.iter().map(stand_in).collect();
-            class_calls(tests, properties, &stand_ins)
+            let stand_ins: Vec<_> = class.properties.iter().map(stand_in).collect();
+            class_calls(&class.tests, &class.properties, &stand_ins)
                 .iter()
-                .filter(|call| select.runs_its_kind(call) && !select.selects(class, call))
+                .filter(|call| select.runs_its_kind(call) && !select.selects(&class.label, call))
                 .count()
         })
         .sum();
@@ -2252,8 +2435,8 @@ fn run_suite(
         // test: it is a product of the compile every isolate already shares. The suite's context
         // and each test's isolate are given it, so `Core\Router` links a reference passed as a
         // value, and [`TestServer`] serves from it. A test pays one reference count for it.
-        // `UnderTest` builds its own for `rule:testing/in-process-request`'s first mechanism.
-        routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
+        // `UnderTest` shares it for `rule:testing/in-process-request`'s first mechanism.
+        routes: Arc::clone(&suited.routes),
         config: ctx.config().map(|config| Arc::clone(config.snapshot())),
         folder: ctx
             .config()
@@ -2287,9 +2470,15 @@ fn run_suite(
     queue.interrupt = stop;
     let mut order = shape.shuffle.map(Order);
     let mut not_run = 0;
-    for class in checked.exprs.test_classes() {
-        let tests = checked.exprs.tests(class).unwrap_or_default();
-        let properties = checked.exprs.properties(class).unwrap_or_default();
+    for TestClass {
+        label: class,
+        tests,
+        properties,
+        hooks,
+        fixtures: roster,
+    } in &suited.classes
+    {
+        let class = class.as_str();
         let stand_ins: Vec<_> = properties.iter().map(stand_in).collect();
         // The selection is made **before** the class is announced or its
         // fixtures are built: a `--filter` that reaches none of a class's
@@ -2323,7 +2512,7 @@ fn run_suite(
         if capture {
             queue.ctx.begin_capture();
         }
-        let hooks = checked.exprs.test_hooks(class);
+        let hooks = hooks.as_ref();
         let setup = hooks
             .and_then(|hooks| hooks.before_class.as_ref())
             .and_then(|hook| run_class_hook(unit, queue.ctx, class, hook, "#[BeforeClass]", None));
@@ -2333,7 +2522,7 @@ fn run_suite(
         let mut fixtures = nvs_runtime::Fixtures::new();
         let unbuilt = match setup {
             Some(_) => None,
-            None => build_fixtures(unit, queue.ctx, class, checked, tests, &mut fixtures),
+            None => build_fixtures(unit, queue.ctx, class, roster, tests, &mut fixtures),
         };
         if capture {
             let printed = queue.ctx.end_capture().unwrap_or_default();
@@ -2405,7 +2594,7 @@ fn run_suite(
                 Some(Box::new(Pending {
                     class: class.to_owned(),
                     label,
-                    declared: declared_at(case.span, &checked.map),
+                    declared: declared_at(case.span, suited.map()),
                     state,
                 })),
             );
@@ -3737,11 +3926,10 @@ fn build_fixtures(
     unit: &nvs_codegen::Unit,
     ctx: &mut nvs_runtime::Ctx,
     class: &str,
-    checked: &crate::Checked,
+    roster: &[nvs_types::testing::Fixture],
     tests: &[nvs_types::testing::TestCase],
     fixtures: &mut nvs_runtime::Fixtures,
 ) -> Option<FixtureFailure> {
-    let roster = checked.exprs.fixtures(class).unwrap_or_default();
     if roster.is_empty() {
         return None;
     }
@@ -5418,18 +5606,16 @@ struct Listed {
 /// rather than per method, so a `#[TestWith]` row is listed under the label the
 /// report would give it and a consumer can match the two by `class` and
 /// `method`.
-fn listing(checked: &crate::Checked, select: &Selection) -> Vec<Listed> {
+fn listing(suited: &Suited, select: &Selection) -> Vec<Listed> {
     let mut listed = Vec::new();
-    for class in checked.exprs.test_classes() {
-        let tests = checked.exprs.tests(class).unwrap_or_default();
-        let properties = checked.exprs.properties(class).unwrap_or_default();
-        let stand_ins: Vec<_> = properties.iter().map(stand_in).collect();
-        for call in class_calls(tests, properties, &stand_ins) {
-            if select.selects(class, &call) {
+    for class in &suited.classes {
+        let stand_ins: Vec<_> = class.properties.iter().map(stand_in).collect();
+        for call in class_calls(&class.tests, &class.properties, &stand_ins) {
+            if select.selects(&class.label, &call) {
                 listed.push(Listed {
-                    class: class.to_owned(),
+                    class: class.label.clone(),
                     method: call.label,
-                    declared: declared_at(call.case.span, &checked.map),
+                    declared: declared_at(call.case.span, suited.map()),
                 });
             }
         }
@@ -5985,7 +6171,7 @@ mod tests {
         let (suite, _ctx) = run_suite_in_a_task(
             &unit,
             ctx,
-            std::rc::Rc::new(checked),
+            std::rc::Rc::new(super::Suited::from(std::rc::Rc::new(checked))),
             &nvs_config::Config::default(),
             &std::collections::BTreeMap::new(),
             None,
@@ -6038,7 +6224,7 @@ mod tests {
         let (suite, _ctx) = run_suite_in_a_task(
             &unit,
             ctx,
-            std::rc::Rc::new(checked),
+            std::rc::Rc::new(super::Suited::from(std::rc::Rc::new(checked))),
             &nvs_config::Config::default(),
             &std::collections::BTreeMap::new(),
             None,
@@ -6411,7 +6597,8 @@ mod tests {
     fn the_listing_mode_discovers_without_executing() {
         let path = fixture("statics-are-fresh.nvs");
         let checked = crate::front_end(&path).expect("the fixture is a program");
-        let listed = super::listing(&checked, &Selection::default());
+        let suited = super::Suited::from(std::rc::Rc::new(checked));
+        let listed = super::listing(&suited, &Selection::default());
         let names: Vec<&str> = listed.iter().map(|test| test.method.as_str()).collect();
         assert_eq!(
             names,
@@ -6450,7 +6637,7 @@ mod tests {
         // `--filter` means the same thing here as it does in a run, which is
         // what lets an editor list and then run the same selection.
         let one = super::listing(
-            &checked,
+            &suited,
             &Selection::by_name(Some("StaticsTest::itReadsBack")),
         );
         assert_eq!(
@@ -7018,7 +7205,8 @@ mod tests {
             "{failed}"
         );
         let checked = crate::front_end(&fixture("property.nvs")).expect("the fixture is a program");
-        let listed: Vec<String> = super::listing(&checked, &Selection::default())
+        let suited = super::Suited::from(std::rc::Rc::new(checked));
+        let listed: Vec<String> = super::listing(&suited, &Selection::default())
             .into_iter()
             .map(|test| test.method)
             .collect();
@@ -7141,7 +7329,7 @@ mod tests {
             let out = dir.join(name);
             let checked = crate::front_end(&fixture("profile.nvs")).expect("the fixture compiles");
             let code = super::run(
-                checked,
+                checked.into(),
                 &uncached,
                 None,
                 Format::Json,
@@ -7359,7 +7547,7 @@ mod tests {
         // whose every snapshot fails.
         let checked = crate::front_end(&program).expect("the copy is a program");
         let _ = super::run(
-            checked,
+            checked.into(),
             &uncached,
             None,
             Format::Json,
@@ -7393,7 +7581,7 @@ mod tests {
         // When asked.
         let checked = crate::front_end(&program).expect("the copy is a program");
         let _ = super::run(
-            checked,
+            checked.into(),
             &uncached,
             None,
             Format::Json,
@@ -7478,7 +7666,7 @@ mod tests {
             let (suite, mut ctx) = run_suite_in_a_task(
                 &unit,
                 ctx,
-                std::rc::Rc::new(checked),
+                std::rc::Rc::new(crate::runner::Suited::from(std::rc::Rc::new(checked))),
                 &nvs_config::Config::default(),
                 &std::collections::BTreeMap::new(),
                 None,

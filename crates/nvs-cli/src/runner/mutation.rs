@@ -669,7 +669,7 @@ fn run_one(
     match run_suite_in_a_task(
         unit,
         ctx,
-        Rc::clone(checked),
+        Rc::new(super::Suited::from(Rc::clone(checked))),
         runs.config,
         runs.origins,
         runs.extensions.clone(),
@@ -885,7 +885,7 @@ mod tests {
         let (baseline, _) = run_suite_in_a_task(
             &unit,
             ctx,
-            Rc::clone(&checked),
+            Rc::new(super::super::Suited::from(Rc::clone(&checked))),
             &config,
             &origins,
             None,

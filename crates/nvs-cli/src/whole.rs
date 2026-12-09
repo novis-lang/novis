@@ -6,8 +6,9 @@
 //! the program's source files in the manifest's read order. It holds what a start reads from the
 //! check after the unit is built: the route and command tables, the warnings the check printed,
 //! the spans of the `secret` literals the source map hides
-//! (`rule:security/redaction-reaches-the-tools-own-renderings`), the query and copy site rows, and
-//! what `runner::UnderTest` reads. It also holds the working directory and the entry as the
+//! (`rule:security/redaction-reaches-the-tools-own-renderings`), the query and copy site rows,
+//! what `runner::UnderTest` reads, and for `nvs test` the test classes the suite runs
+//! (`runner::TestClass`). It also holds the working directory and the entry as the
 //! command line gave it. A start from another directory, or with the entry written another way,
 //! names its files another way, so it misses and prints what a cold start prints.
 //!
@@ -58,6 +59,8 @@ pub(crate) struct Tables {
     pub(crate) query_sites: Vec<(String, u32, String)>,
     /// [`crate::script::copy_site_rows`].
     pub(crate) copy_sites: Vec<Option<crate::script::CopyRow>>,
+    /// The test classes `nvs test` runs. Empty for every other kind of start.
+    pub(crate) tests: Vec<crate::runner::TestClass>,
 }
 
 /// A copy row as the codec writes it: the reason by its name.
@@ -91,6 +94,7 @@ impl Tables {
                     })
                 })
                 .collect::<Option<_>>()?;
+            let tests = Codec::take(r)?;
             Some(Self {
                 start,
                 names,
@@ -104,6 +108,7 @@ impl Tables {
                 concealed,
                 query_sites,
                 copy_sites,
+                tests,
             })
         })
     }
@@ -112,6 +117,10 @@ impl Tables {
 /// What a start that ran `checked` and `program` from `entry` read, as a manifest naming the
 /// unit under `unit` and the program id `id`. `None` where a manifest cannot be written for it
 /// (this module's doc says when).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "write's inputs less the store and the kind, each one part of the manifest"
+)]
 fn manifest_of(
     entry: &Path,
     looked: &Looked,
@@ -120,6 +129,7 @@ fn manifest_of(
     program: &nvs_ir::Program,
     unit: Digest,
     id: String,
+    tests: Vec<crate::runner::TestClass>,
 ) -> Option<manifest::Manifest> {
     if checked
         .warnings
@@ -188,7 +198,7 @@ fn manifest_of(
         .iter()
         .map(|listing| manifest::Listed::of(listing.dir.clone(), listing.names.as_deref()))
         .collect();
-    let tables = encode_tables(entry, names, checked, program, &files)?;
+    let tables = encode_tables(entry, names, checked, program, &files, tests)?;
     let view = program.load_view(|_| None).encode_load_view(&files)?;
     Some(manifest::Manifest {
         unit: *unit.as_bytes(),
@@ -207,6 +217,7 @@ fn encode_tables(
     checked: &Checked,
     program: &nvs_ir::Program,
     files: &[SourceId],
+    tests: Vec<crate::runner::TestClass>,
 ) -> Option<Vec<u8>> {
     let start = start_of(entry)?;
     let copies: Vec<Option<StoredCopy>> = crate::script::copy_site_rows(program, &checked.map)
@@ -230,6 +241,7 @@ fn encode_tables(
         concealed.put(w);
         queries.put(w);
         copies.put(w);
+        tests.put(w);
     })
 }
 
@@ -242,7 +254,8 @@ pub(crate) struct Config<'a> {
 
 /// Writes the manifest of a clean start of `entry` as `kind` into `cache`: the program
 /// `checked` and `program` hold, whose code the store keeps under `unit`, with program id `id`.
-/// `config` is the configuration the start's boot read.
+/// `config` is the configuration the start's boot read, and `tests` the test classes a suite
+/// runs, empty for a start that runs none.
 /// A start that cannot write one writes nothing, and the next start takes the per-file path.
 ///
 /// Cost: one hash of each file the start read past its source files, the encode of the tables
@@ -261,8 +274,10 @@ pub(crate) fn write(
     program: &nvs_ir::Program,
     unit: Digest,
     id: String,
+    tests: Vec<crate::runner::TestClass>,
 ) {
-    let Some(manifest) = manifest_of(entry, looked, config, checked, program, unit, id) else {
+    let Some(manifest) = manifest_of(entry, looked, config, checked, program, unit, id, tests)
+    else {
         return;
     };
     let key = manifest::key(&canonical_entry(entry), kind, cache.env());

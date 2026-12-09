@@ -2814,6 +2814,7 @@ fn run_run(
             program,
             key,
             program_id.clone(),
+            Vec::new(),
         );
     }
     ctx.set_program_id(program_id.into());
@@ -3669,7 +3670,7 @@ fn watch_program_tests(
         if looked.read.is_empty() && looked.missed.is_empty() {
             return match checked {
                 Ok(checked) => run_checked_pass(
-                    checked,
+                    watched_input(checked, flags.count),
                     &program,
                     tree,
                     &setup,
@@ -3696,7 +3697,7 @@ fn watch_program_tests(
                 let mut flags = flags.clone();
                 flags.stop = Some(stop);
                 run_checked_pass(
-                    checked,
+                    watched_input(checked, flags.count),
                     &program,
                     tree,
                     &setup,
@@ -3796,25 +3797,129 @@ fn run_program_pass(
         std::collections::HashSet::new(),
     );
     looked.store = cache::from_config(&tree.snapshot.config);
-    match program.front_end(
+    // The program's manifest ([`whole`]): an unchanged program's tests start from it, and parse,
+    // check and lower no file. A folder's entry is generated in memory and has no file a later
+    // start could hash, so only a `.nvs` file reads and writes one.
+    let entry = match program {
+        Program::File(path) => Some(path.as_path()),
+        Program::Directory { .. } => None,
+    };
+    // The front end takes the session's store, so the manifest keeps its own handle on it.
+    let store = looked
+        .store
+        .clone()
+        .filter(|_| runner::reads_whole(&flags, select, coverage));
+    let whole_store = store.as_ref().zip(entry);
+    if let Some((store, entry)) = whole_store
+        && let Some(hit) = whole::hit(store, "test", entry, flags.count)
+    {
+        let input = test_input_of(hit, entry, flags.count);
+        return run_checked_pass(input, program, tree, setup, format, select, flags, coverage);
+    }
+    let checked = match program.front_end(
         setup.manifests.clone(),
         setup.backtracking,
         Some(&mut looked),
     ) {
-        Ok(checked) => run_checked_pass(
-            checked, program, tree, setup, format, select, flags, coverage,
-        ),
-        Err(code) => code,
+        Ok(checked) => checked,
+        Err(code) => return code,
+    };
+    // `--count`'s line, as `nvs check --count` prints it: what the front end did.
+    if flags.count {
+        let line = checked.count_line(None);
+        match whole_store {
+            Some(_) => eprintln!("{}", line.replacen("compile: ", "compile: whole=miss ", 1)),
+            None => eprintln!("{line}"),
+        }
     }
+    // The manifest, written once the suite's unit is in the store, so the next start of this
+    // unchanged program checks nothing.
+    let looked = &looked;
+    let write = whole_store.map(|(store, entry)| {
+        Box::new(move |checked: &Checked, lowered: &nvs_ir::Program| {
+            let source = cache::test_program_source(&checked.program_files());
+            if let Some(key) = cache::listed_key(lowered, source, store) {
+                whole::write(
+                    store,
+                    "test",
+                    entry,
+                    looked,
+                    &whole::Config {
+                        origins: &tree.snapshot.origins,
+                        sources: &tree.sources,
+                    },
+                    checked,
+                    lowered,
+                    key,
+                    String::new(),
+                    runner::test_classes(&checked.exprs),
+                );
+            }
+        }) as runner::Write<'_>
+    });
+    let input = runner::Input::Checked {
+        checked: Box::new(checked),
+        write,
+    };
+    run_checked_pass(input, program, tree, setup, format, select, flags, coverage)
 }
 
-/// [`run_program_pass`] after its compile: the tests of `checked` and the report.
+/// A `--watch` pass's suite: its check, with `--count`'s line printed, and no manifest, since
+/// the watch keeps its session between passes.
+fn watched_input(checked: Checked, count: bool) -> runner::Input<'static> {
+    if count {
+        eprintln!("{}", checked.count_line(None));
+    }
+    checked.into()
+}
+
+/// The suite of `entry` started from its manifest's `hit`: its stored warnings printed as the
+/// check printed them, its `--count` line, and the tables the suite reads.
+fn test_input_of(hit: whole::Hit, entry: &std::path::Path, count: bool) -> runner::Input<'static> {
+    let whole::Hit {
+        map,
+        mut tables,
+        unit,
+        work,
+        line,
+        ..
+    } = hit;
+    let mut diags = Diagnostics::new();
+    for warning in std::mem::take(&mut tables.warnings) {
+        diags.report(warning);
+    }
+    render_diagnostics(&mut diags, &map);
+    if count && let Some(line) = line {
+        eprintln!("{}", with_codegen(line, work));
+    }
+    let routes = nvs_types::crossing::routes_from(
+        &tables.routes,
+        tables.links_absolutely,
+        std::mem::take(&mut tables.module_links),
+    );
+    let command = (!tables.directory)
+        .then(|| (commands_of(&tables.commands), file_stem(Some(entry))));
+    runner::Input::Whole(Box::new(runner::Whole {
+        query_sites: script::query_sites_from(&tables.query_sites),
+        copy_sites: script::copy_sites_from(&tables.copy_sites),
+        suited: runner::Suited::of(
+            map,
+            std::mem::take(&mut tables.tests),
+            routes,
+            tables.request,
+            command,
+        ),
+        unit,
+    }))
+}
+
+/// [`run_program_pass`] after its compile: the tests of `input` and the report.
 #[expect(
     clippy::too_many_arguments,
     reason = "run_program_pass' seven, with the compile it made"
 )]
 fn run_checked_pass(
-    checked: Checked,
+    input: runner::Input<'_>,
     program: &Program,
     tree: &config::Tree,
     setup: &TestSetup,
@@ -3823,10 +3928,6 @@ fn run_checked_pass(
     flags: runner::Flags,
     coverage: &coverage::Requested,
 ) -> ExitCode {
-    // `--count`'s line, as `nvs check --count` prints it: what the front end did.
-    if flags.count {
-        eprintln!("{}", checked.count_line(None));
-    }
     let set = std::sync::Arc::clone(&setup.set);
     // Each test's calls run in its own request tree, so its budget and its
     // instances are its own and end with it. The host is this thread's, so
@@ -3859,7 +3960,7 @@ fn run_checked_pass(
     // `--filter` reaches both suites, and means the same thing in each:
     // `runner::selected` owns the rule and why it is the `.nvst` tree's.
     let code = runner::run(
-        checked,
+        input,
         &tree.snapshot,
         Some(set),
         format,
