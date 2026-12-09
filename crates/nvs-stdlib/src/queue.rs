@@ -1328,7 +1328,7 @@ pub fn attempt_errors(
 /// frames or a rendered document does not, and a job row is not where either belongs.
 pub const MESSAGE_CAP: usize = 1_024;
 
-/// The message an attempt's error keeps: every character [`crate::str::unprintable`] names
+/// The message an attempt's error keeps: every character [`crate::printable::unprintable`] names
 /// replaced by U+FFFD, then [`MESSAGE_CAP`] applied. It borrows when the message is clean and
 /// already fits.
 ///
@@ -1338,7 +1338,7 @@ pub const MESSAGE_CAP: usize = 1_024;
 /// start a second log line or turn the text after it around. What it spends: one pass over the
 /// message per failed attempt, and one copy only where a character is replaced or cut.
 fn capped(message: &str) -> std::borrow::Cow<'_, str> {
-    let clean = !message.chars().any(crate::str::unprintable);
+    let clean = !message.chars().any(crate::printable::unprintable);
     match (clean, message.char_indices().nth(MESSAGE_CAP)) {
         (true, None) => std::borrow::Cow::Borrowed(message),
         (true, Some((at, _))) => std::borrow::Cow::Owned(message[..at].to_string()),
@@ -1346,7 +1346,7 @@ fn capped(message: &str) -> std::borrow::Cow<'_, str> {
             message
                 .chars()
                 .take(MESSAGE_CAP)
-                .map(|c| if crate::str::unprintable(c) { '\u{FFFD}' } else { c })
+                .map(|c| if crate::printable::unprintable(c) { '\u{FFFD}' } else { c })
                 .collect(),
         ),
     }
@@ -3401,7 +3401,8 @@ const ATTEMPT_ERROR_CLASS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue\AttemptError::message`'s reference card.
 const ATTEMPT_ERROR_MESSAGE_DOC: MethodDoc = MethodDoc {
-    short: "The message of the error. The queue keeps the first 1024 characters.",
+    short: "The message of the error. The queue keeps the first 1024 characters, and replaces \
+            each control character, such as a line break, with `\u{FFFD}`.",
     params: &[],
     ret: "A `tainted string`. A server or a client may have written part of it, so escape it \
           before you show it on a page.",

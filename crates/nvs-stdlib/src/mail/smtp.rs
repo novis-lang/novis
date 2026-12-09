@@ -414,7 +414,7 @@ impl Session {
     }
 
     /// The next CRLF-terminated line, without its terminator, with every character
-    /// [`crate::str::unprintable`] names replaced by U+FFFD.
+    /// [`crate::printable::unprintable`] names replaced by U+FFFD.
     ///
     /// Every reply line passes here, so the server's text in a `SendError` message
     /// cannot move a terminal's cursor, start a log line or turn the text around.
@@ -444,7 +444,7 @@ impl Session {
                 return Ok(String::from_utf8_lossy(&line)
                     .chars()
                     .map(|c| {
-                        if crate::str::unprintable(c) {
+                        if crate::printable::unprintable(c) {
                             char::REPLACEMENT_CHARACTER
                         } else {
                             c
@@ -1475,7 +1475,7 @@ pub(crate) mod tests {
                 !error
                     .message
                     .chars()
-                    .any(crate::str::unprintable),
+                    .any(crate::printable::unprintable),
                 "{:?}",
                 error.message
             );

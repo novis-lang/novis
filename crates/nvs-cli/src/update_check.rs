@@ -48,6 +48,9 @@ const LOCAL: &str = env!("CARGO_PKG_VERSION");
 /// latest version is read from GitHub, and `NVS_UPDATE_URL` replaces that
 /// address. The command always exits with status 0, so use `--json` in a
 /// script.
+///
+/// It also deletes the folder `telemetry` in the data folder, where version
+/// 0.0.6 counted how often each command ran. No later version reads it.
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// Print one JSON document at the end, in place of one line per step.
@@ -273,6 +276,7 @@ mod tests {
 
     /// The 0.0.6 usage folder and what is in it are deleted. The rest of the data folder stays,
     /// and a second run finds nothing to delete.
+    // covers: tools:cli/nvs-update-check
     #[test]
     fn the_update_check_deletes_the_0_0_6_usage_folder() {
         let data = nvs_repo::scratch("update-check-old-usage");

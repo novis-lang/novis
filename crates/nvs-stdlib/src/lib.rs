@@ -197,6 +197,8 @@ mod out;
 mod passkey;
 mod password;
 pub mod path;
+// `pub` for the lines `nvs` prints, which escape the characters `Core` replaces.
+pub mod printable;
 mod process;
 mod program;
 // `pub` for [`queue::schema`] and the statements beside it: `rule:core-classes/queue-storage-is-a-table`'s schema is written

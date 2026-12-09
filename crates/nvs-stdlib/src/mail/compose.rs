@@ -61,7 +61,7 @@ pub(super) fn address_of(text: &str, what: &str, member: &str) -> Result<String,
     }
     if text
         .chars()
-        .any(|c| crate::str::unprintable(c) || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b)))
+        .any(|c| crate::printable::unprintable(c) || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b)))
     {
         return refuse(
             "it contains a character an address may not contain: a control character, a \

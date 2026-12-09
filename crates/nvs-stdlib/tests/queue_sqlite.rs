@@ -1976,7 +1976,7 @@ fn a_stored_job_error_has_no_control_character() {
     assert!(
         messages
             .iter()
-            .all(|message| !message.chars().any(nvs_stdlib::str::unprintable)),
+            .all(|message| !message.chars().any(nvs_stdlib::printable::unprintable)),
         "{messages:?}"
     );
 }

@@ -4,6 +4,51 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "A reply about one full mailbox no longer pauses every send of the account. Only a reply that asks the sender to slow down pauses it: `421`, `451`, or a status code `4.7.x`."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "When the server uses more CPU cores than `connections` in `[mail.<name>.limits]`, each send closes its mail connection when it ends. So a send on another core gets a free connection. Each limit holds when sends run on many cores at the same time."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "security": true,
+      "features": [
+        "Core\\Mail\\SendError",
+        "Core\\Mail\\Address::of"
+      ],
+      "text": "A control character is an invisible character, such as a line break. In the message of a `Core\\Mail\\SendError`, each one that the mail server wrote is replaced with `�`. `Core\\Mail\\Address::of` throws an error for an address with a line separator (U+2028 or U+2029) or a character that changes the text direction."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "security": true,
+      "features": [
+        "Core\\Queue\\AttemptError::message",
+        "Core\\Queue\\TryLater",
+        "Core\\Queue\\GiveUp"
+      ],
+      "text": "The queue stores a job's error message with each control character replaced by `�`, so the message prints as one line. If an error asks for a wait shorter than 1 second or longer than 1 day, the queue waits 1 second or 1 day."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-update-check"
+      ],
+      "text": "`nvs update-check` deletes the folder `telemetry` in the data folder (`.nvsdata` beside the `nvs` binary). Version 0.0.6 counted there how often you used each command, and no later version reads it. If you do not run `nvs update-check`, you can delete the folder yourself."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
       "text": "A `class<T>` value that you pass to `spawn script`, or that the script returns, is the receiving script's own class of that name. If that script has no class of that name, an error is thrown. Before, the receiving script could build an object with the properties of the other script's class."

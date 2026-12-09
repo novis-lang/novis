@@ -1354,7 +1354,7 @@
   "docs/examples/core/Test/answerMail/01-a-busy-mail-server.nvs": "4e22e4dc64e88ac1",
   "docs/examples/core/Test/answerMail/02-a-reply-for-each-kind.nvs": "e96637f00664de68",
   "docs/examples/core/Test/answerMail/03-a-sign-up-that-works-when-mail-fails.nvs": "175d16025e85217b",
-  "docs/examples/core/Test/answerMail/about.md": "088c9fd1ec899c62",
+  "docs/examples/core/Test/answerMail/about.md": "248ca0883ef1423c",
   "docs/examples/core/Test/answerSocket/about.md": "2e8e03a150d0c3d6",
   "docs/examples/core/Test/double/about.md": "1925d6f23f7ee23d",
   "docs/examples/core/Test/logs/01-a-failed-login-writes-a-warning.nvs": "4200c900bf589dfb",
@@ -1911,7 +1911,7 @@
   "docs/examples/types/Mail-SendError-Kind/about.md": "2cfc4d926a7552d4",
   "docs/examples/types/Mail-SendError/01-what-to-do-after-a-failed-send.nvs": "273ce0b18ff59e6e",
   "docs/examples/types/Mail-SendError/02-an-error-you-create-yourself.nvs": "86958e36f1a57786",
-  "docs/examples/types/Mail-SendError/about.md": "09c93d08a4b8ba39",
+  "docs/examples/types/Mail-SendError/about.md": "785b591a1a09d806",
   "docs/examples/types/Novis-Image-Barcode-Symbology/about.md": "b77f2f3a171444b9",
   "docs/examples/types/Novis-Image-Format/01-mime-type-and-file-name.nvs": "b281c5d04f42790d",
   "docs/examples/types/Novis-Image-Format/about.md": "7d7b42713b47ef3a",
@@ -3065,5 +3065,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "3a67adb62f6b71a9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "945dda25aa74a6a7"
+  "website/src/data/changes.json": "a37166dedd2df345"
 }
