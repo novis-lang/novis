@@ -2573,6 +2573,12 @@ pub(crate) fn check_written_type_args(
 pub(crate) enum WrittenTarget {
     /// A declared class, `Core\Json::decodeAs<User>`.
     Class(QName),
+    /// `static`, as in `$db->queryAs<static>(...)` in a method of a class that
+    /// is not `final`: the class the method was called on
+    /// (`rule:statements/static-is-a-member-modifier`). The [`QName`] is the
+    /// declaring class, which every called class is or extends, and which the
+    /// call was checked against. `nvs-ir` builds the frame's called class.
+    CalledClass(QName),
     /// An inline shape, `Core\Arr::shapeAs<{ n: int }>`.
     Shape(crate::expr_table::WrittenShape),
     /// `mixed`, which only [`MIXED_MEMBER`] takes.
@@ -2594,11 +2600,61 @@ impl WrittenTarget {
     pub(crate) fn record_on(self, call: &mut crate::expr_table::ResolvedCall, list: bool) {
         match self {
             Self::Class(class) => call.written_class = Some(class),
+            Self::CalledClass(class) => {
+                call.written_class = Some(class);
+                call.written_called_class = true;
+            }
             Self::Shape(shape) => call.written_shape = Some(shape),
             Self::Mixed => call.written_mixed = true,
         }
         call.written_class_is_list = list;
     }
+}
+
+/// Whether a written-class member's type argument is `static` or
+/// `array<static>`, so the member builds the class the method was called on
+/// (`rule:statements/static-is-a-member-modifier`), the way a `static` return
+/// type names it. `$db->queryAs<static>(...)` in `Model::find`, called as
+/// `Item::find(...)`, builds `Item` rows.
+///
+/// The checker types the call with the declaring class, as it types every
+/// `static` inside a body, and [`crate::check::yields_the_called_class`]
+/// accepts the call's value where a `static` return or local needs one.
+/// `false` in a `final` class, where `static` is the declaring class. Inside an
+/// anonymous function no frame holds the called class, so the argument is
+/// `E0834` there, as `is static` is.
+fn names_the_called_class(type_args: &[Type], ctx: &Ctx<'_>, env: &mut Env<'_>) -> bool {
+    fn written_static(ty: &Type) -> Option<Span> {
+        match &ty.kind {
+            TypeKind::Paren(inner) => written_static(inner),
+            TypeKind::Atom(nvs_syntax::ast::TypeAtom::StaticTy) => Some(ty.span),
+            TypeKind::Atom(nvs_syntax::ast::TypeAtom::Array(Some(inner), _)) => {
+                written_static(inner)
+            }
+            _ => None,
+        }
+    }
+    let Some(at) = type_args.first().and_then(written_static) else {
+        return false;
+    };
+    let Some(class) = ctx.current_class else {
+        return false;
+    };
+    if ctx.in_anon_fn {
+        env.diags.report(
+            Diagnostic::error(
+                code::E_STATIC_IN_ANON_FN,
+                "a `static` type argument names no class inside an anonymous function",
+            )
+            .with_primary(at, "inside an anonymous function")
+            .with_help(
+                "inside an anonymous function, `static` is not the class the method was called \
+                 on. Make the call outside the anonymous function, or write the class name",
+            ),
+        );
+        return false;
+    }
+    !crate::signatures::class_is_final(class, env.signatures)
 }
 
 /// The class or inline shape a member on
@@ -2626,6 +2682,15 @@ impl WrittenTarget {
 ///
 /// `None` for every member not on that roster, which is all but one of them —
 /// so this is a table lookup on the ordinary path and nothing more.
+///
+/// A class written `static` is [`WrittenTarget::CalledClass`]
+/// ([`names_the_called_class`]). Its sites are recorded for the declaring
+/// class, which is what `static` lowers to.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the call's owner, member and written types, the two spans it \
+              reports at, and the checking context `static` is read in"
+)]
 pub(crate) fn written_class_of(
     owner: &QName,
     method: &str,
@@ -2633,11 +2698,20 @@ pub(crate) fn written_class_of(
     subject_outside: bool,
     type_args: &[Type],
     call_span: Span,
+    ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> Option<(WrittenTarget, bool)> {
     if !nvs_stdlib::registry::takes_written_class(&owner.to_string(), method) {
         return None;
     }
+    let called = names_the_called_class(type_args, ctx, env);
+    let class_target = |qname: QName| {
+        if called {
+            WrittenTarget::CalledClass(qname)
+        } else {
+            WrittenTarget::Class(qname)
+        }
+    };
     let first = *written.first()?;
     let (element, list) = match env.interner.get(first) {
         Ty::Array(element, _) => (*element, true),
@@ -2669,7 +2743,7 @@ pub(crate) fn written_class_of(
         // is a question about a hydration that is not happening —
         // `crate::derive::stands_in_for_a_class` owns the reading.
         if crate::derive::stands_in_for_a_class(&owner_name) {
-            return Some((WrittenTarget::Class(qname), list));
+            return Some((class_target(qname), list));
         }
         if outside {
             let format = if row {
@@ -2709,7 +2783,7 @@ pub(crate) fn written_class_of(
                 span,
             ));
         }
-        return Some((WrittenTarget::Class(qname), list));
+        return Some((class_target(qname), list));
     }
     // An inline shape declares its own fields, so every whole-program question
     // a class raises is already answered where it is written: there is no

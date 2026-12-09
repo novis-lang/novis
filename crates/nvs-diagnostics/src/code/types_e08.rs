@@ -590,8 +590,9 @@ codes! {
          constant. Give it the parent's type, or a type that fits it.",
     );
 
-    /// `static::` — a constant, a call, `::class`, `new static()` — or a
-    /// type test `$x is static` inside an anonymous function's body.
+    /// `static::` — a constant, a call, `::class`, `new static()` — a type
+    /// test `$x is static`, or a type argument written `static`, as in
+    /// `$db->queryAs<static>(...)`, inside an anonymous function's body.
     ///
     /// The called class is what the enclosing method's frame holds, and an
     /// anonymous function is lifted to a frame of its own that carries neither

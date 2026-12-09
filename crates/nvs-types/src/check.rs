@@ -1820,6 +1820,11 @@ fn keep_body_reads(label: Option<&String>, env: &mut Env<'_>) {
 /// * a call written on `static`/`self`/`parent`/`$this` whose target itself
 ///   binds `static` in its return, since each of those forwards the caller's
 ///   called class.
+/// * a call to a `Core` member that builds the class its type argument names,
+///   with that argument written `static` or `array<static>`, such as
+///   `$db->queryAs<static>(...)` or `Core\Json::decodeAs<static>($text)`: the
+///   member builds the called class
+///   ([`crate::expr_table::ResolvedCall::written_called_class`]).
 /// * `null`, which is no class at all.
 /// * a `? :` whose two branches are both on this list.
 /// * an array literal whose every value is on this list.
@@ -1834,7 +1839,9 @@ fn keep_body_reads(label: Option<&String>, env: &mut Env<'_>) {
 ///   `?static $found` or `array<static> $all`
 ///   ([`crate::locals::LocalScope::static_local`]): every write to it is held
 ///   to this list ([`check_static_local_write`]), and an `inout` pass of it is
-///   refused.
+///   refused. A `foreach` value declared `static` is one where the loop's
+///   subject is on this list, as in
+///   `foreach ($db->queryAs<static>(...) as static $row)`.
 ///
 /// Any other local variable is not on the list. Its type is the declaring
 /// class's, and the checker does not keep `static` apart from that class
@@ -1988,22 +1995,54 @@ pub(crate) fn yields_the_called_class(
             class,
             method: MemberName::Ident(name),
             ..
-        } => {
-            matches!(
-                class.kind,
-                ExprKind::SelfExpr | ExprKind::StaticExpr | ExprKind::ParentExpr
-            ) && forwards_the_called_class(span_text(env.src, *name), ctx, env)
+        } if matches!(
+            class.kind,
+            ExprKind::SelfExpr | ExprKind::StaticExpr | ExprKind::ParentExpr
+        ) && forwards_the_called_class(span_text(env.src, *name), ctx, env) =>
+        {
+            true
         }
         ExprKind::MethodCall {
             object,
             method: MemberName::Ident(name),
             ..
-        } => {
-            crate::expr::is_this_receiver(object, env.src)
-                && forwards_the_called_class(span_text(env.src, *name), ctx, env)
+        } if crate::expr::is_this_receiver(object, env.src)
+            && forwards_the_called_class(span_text(env.src, *name), ctx, env) =>
+        {
+            true
         }
+        // `$db->queryAs<static>(...)` and every other `Core` member that builds
+        // the class its type argument names: written `static`, that is the
+        // called class ([`crate::expr_table::ResolvedCall::written_called_class`]).
+        ExprKind::MethodCall { .. } | ExprKind::StaticCall { .. } => matches!(
+            env.exprs.lookup(e.span),
+            Some(crate::expr_table::ExprInfo::Call(call)) if call.written_called_class
+        ),
         _ => false,
     }
+}
+
+/// Whether every element a `foreach` reads out of `subject`, of type
+/// `subject_ty`, is the called class: `subject` is on E0741's list
+/// ([`yields_the_called_class`]) and is an array or a generic `Core`
+/// collection such as `Core\Db\Rows<T>`. Such a value holds only values the
+/// list accepts, as `$db->queryAs<static>(...)` and an `array<static>` local
+/// do. An object of the class itself is not one, because what it yields when
+/// iterated is not the class.
+pub(crate) fn elements_are_the_called_class(
+    subject: &Expr,
+    subject_ty: TypeId,
+    scope: &crate::locals::LocalScope,
+    ctx: &Ctx<'_>,
+    env: &Env<'_>,
+) -> bool {
+    let collection = match env.interner.get(subject_ty) {
+        Ty::Array(..) => true,
+        // Only a compiler-owned generic class takes type arguments.
+        Ty::Class(_, args) => !args.is_empty(),
+        _ => false,
+    };
+    collection && yields_the_called_class(subject, scope, ctx, env)
 }
 
 /// Whether `name`, resolved from the enclosing class, itself returns `static`.

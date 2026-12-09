@@ -1844,9 +1844,15 @@ pub(crate) fn check_stmt(
                 }
             }
             let value_name = strip_sigil(span_text(env.src, value.name)).to_owned();
+            // Whether every element the loop writes into its value is the
+            // called class, as each row of `$db->queryAs<static>(...)` is.
+            let called_elements = !*value_inout
+                && crate::check::elements_are_the_called_class(
+                    subject, subject_ty, scope, ctx, env,
+                );
             // A value binding that reuses a `static` local writes each element
             // of the subject into it.
-            if let Some(declared) = scope.static_local(&value_name) {
+            if !called_elements && let Some(declared) = scope.static_local(&value_name) {
                 crate::check::report_static_local_write(
                     value.name,
                     declared,
@@ -1855,6 +1861,20 @@ pub(crate) fn check_stmt(
                 );
             }
             declare_binding(scope, &value_name, value_ty, value.name, false, env);
+            // `foreach ($db->queryAs<static>(...) as static $row)`: a value
+            // declared with a type that binds `static`, over elements that are
+            // the called class, is a `static` local ([`LocalScope::static_locals`]).
+            // Every later write to it is held to E0741's list.
+            if called_elements
+                && let ForeachBindingTy::Written(ty) = &value.ty
+                && scope
+                    .by_name
+                    .get(&value_name)
+                    .is_some_and(|info| info.declared_span == value.name)
+                && declares_a_static_local(ty, ctx, env)
+            {
+                scope.static_locals.insert(value_name.clone(), ty.span);
+            }
             // The header binds the key and the value again on every pass, and
             // an `inout` value writes into the subject.
             let mut writes = loop_writes([StmtChild::Stmt(body)], env);

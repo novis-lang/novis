@@ -1,0 +1,82 @@
+--TEST--
+A type argument written `static` names the class the method was called on, as a `static` return type does: `queryAs<static>` and `Core\Json::decodeAs<static>` in `Model` build an `Item` for a call on `Item`, and a row may be returned as `?static` or kept in a `?static` variable (`rule:statements/static-is-a-member-modifier`)
+--FILE--
+<?nvs
+// `Model` declares each method once. Each call builds the class it was called
+// on, so every line prints that class.
+// covers: lang:classes/methods-self-static-and-parent
+abstract class Model
+{
+    public uint $id;
+
+    public function constructor(uint $id)
+    {
+        $this->id = $id;
+    }
+
+    public static function fromRow(Core\Db\Row $row): static
+    {
+        return new static($row->uint('id') ?? 0);
+    }
+
+    public static function fromJson(mixed $value): static
+    {
+        return new static(($value as ?uint) ?? 0);
+    }
+
+    // Each row is the called class, so the method may return a row as `?static`.
+    public static function find(Core\Db\Connection $db, uint $id): ?static
+    {
+        foreach ($db->queryAs<static>('select id from items where id = ?', [$id]) as static $row) {
+            return $row;
+        }
+        return null;
+    }
+
+    // A variable declared `?static` takes a row too.
+    public static function last(Core\Db\Connection $db): ?static
+    {
+        ?static $found = null;
+        foreach ($db->queryAs<static>('select id from items order by id', []) as static $row) {
+            $found = $row;
+        }
+        return $found;
+    }
+
+    // `Core\Json::decodeAs<static>` builds the called class in the same way.
+    public static function parse(string $text): static
+    {
+        return Core\Json::decodeAs<static>($text);
+    }
+}
+
+class Item extends Model {}
+
+class Other extends Model {}
+
+var $db = Core\Db::connect('main');
+$db->execute('create table items (id integer primary key)', []);
+$db->executeMany('insert into items (id) values (?)', [[7], [9]]);
+
+?Item $item = Item::find($db, 7);
+if ($item != null) {
+    echo $item::class, ' ', $item->id, "\n";
+}
+?Other $other = Other::last($db);
+if ($other != null) {
+    echo $other::class, ' ', $other->id, "\n";
+}
+Item $parsed = Item::parse('5');
+echo $parsed::class, ' ', $parsed->id, "\n";
+$db->close();
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["main"]
+
+[db.main]
+driver = "sqlite"
+path = ":memory:"
+--EXPECT--
+Item 7
+Other 9
+Item 5

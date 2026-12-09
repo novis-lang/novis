@@ -339,9 +339,9 @@ pub(crate) fn infer_method_call(
         // — see the static call's own record below. The receiver settles
         // nothing here: `queryAs` produces its `T` rather than reading one off
         // a `Rows` it was called on.
-        if let Some((target, list)) =
-            written_class_of(qname, name, &written, outside, type_args, expr.span, env)
-        {
+        if let Some((target, list)) = written_class_of(
+            qname, name, &written, outside, type_args, expr.span, ctx, env,
+        ) {
             target.record_on(&mut call, list);
         }
         // `Core\Router\Match::accessAs<E>` answers a case of the enum its call
@@ -534,9 +534,9 @@ fn infer_union_method_call(
                 slots.clone(),
                 env.signatures,
             );
-            if let Some((target, list)) =
-                written_class_of(&owner, name, &written, outside, type_args, expr.span, env)
-            {
+            if let Some((target, list)) = written_class_of(
+                &owner, name, &written, outside, type_args, expr.span, ctx, env,
+            ) {
                 target.record_on(&mut resolved, list);
             }
             resolved.written_enum =
@@ -1161,9 +1161,9 @@ pub(crate) fn infer_static_call(
         // forward the caller's is [`called_class_set_at`]'s.
         call.static_class = called_class_set_at(class, ctx, env);
         crate::routes::note_body_read(qname, name, &written, args, env);
-        if let Some((target, list)) =
-            written_class_of(qname, name, &written, outside, type_args, expr.span, env)
-        {
+        if let Some((target, list)) = written_class_of(
+            qname, name, &written, outside, type_args, expr.span, ctx, env,
+        ) {
             target.record_on(&mut call, list);
         }
         call.written_enum = written_enum_of(qname, name, &written, type_args, expr.span, env);
@@ -2141,6 +2141,8 @@ pub(crate) fn resolved_call(
         // `registry::WRITTEN_CLASS_MEMBERS` — see the field's own doc comment.
         written_class: None,
         written_class_is_list: false,
+        // Set beside `written_class`, for a type argument written `static`.
+        written_called_class: false,
         // Its counterpart for a type argument that is an inline shape, set
         // beside it and by the same call — see the field's own doc comment.
         written_shape: None,

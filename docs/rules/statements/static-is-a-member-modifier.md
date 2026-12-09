@@ -23,6 +23,15 @@ fresh `Core` collection with no constructor arguments, which is empty as `[]` is
 no override per subclass. A type that also writes `self` or the declaring class's own name is not
 bound, and keeps the declaring class.
 
+A type argument written `static` or `array<static>` at a call names the called class too:
+`$db->queryAs<static>(...)` in `Model::find`, called as `Item::find(...)`, builds `Item` rows,
+because the member is handed the frame's called class, and so does `Core\Json::decodeAs<static>`. Such a
+call is on `E0741`'s list, and a `foreach` value declared `static` over its rows, or over any
+array or `Core` collection on that list, is a local that binds `static`. The codec is checked
+for the declaring class while compiling. A subclass that has no codec of its own and inherits no
+`fromRow` or `fromJson` throws where it is built. Inside an anonymous
+function such an argument is `E0834`, as `is static` is. In a `final` class it is the declaring class.
+
 A `static` written directly among the parameters of a callable that is a parameter's own type binds
 too: `callable(static)`, `callable(static, int)`, `?callable(static)` and `callable(static)|null`
 take a function for the class the call names, so `Order::check(fn (Order $o) => …)` checks. Every

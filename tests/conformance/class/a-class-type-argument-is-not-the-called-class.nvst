@@ -1,0 +1,32 @@
+--TEST--
+A type argument that writes the declaring class's own name builds that class, not the class the method was called on, so a body declaring `static` may not return what it built (`rule:statements/static-is-a-member-modifier`)
+--FILE--
+<?nvs
+// `Item::parse(...)` is promised an `Item`, and `decodeAs<Model>` builds a
+// `Model`. Writing `decodeAs<static>` builds the class the call named.
+// covers: lang:classes/methods-self-static-and-parent
+class Model {
+    public static function fromJson(mixed $value): static {
+        return new static();
+    }
+
+    public static function parse(string $text): static {
+        return Core\Json::decodeAs<Model>($text);
+    }
+}
+
+class Item extends Model {}
+
+echo "unreachable\n";
+--EXPECTF-ERROR--
+error[E0741]: a body declaring `static` returns a value that is not the called class
+   --> %s:10:49
+   |
+10 |     public static function parse(string $text): static {
+   |                                                 ------ declared `static` here
+11 |         return Core\Json::decodeAs<Model>($text);
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not the called class
+   = help: `static` is the class the call named, which a subclass may be. Return `$this`, `new static(...)`, a variable inside `if ($x is static)`, or a variable declared with `static` in its type. Declare `self` if the declaring class is what is meant. In a `final` class `static` is that class, so any value of it may be returned
+
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.

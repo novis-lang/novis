@@ -209,6 +209,7 @@ crate::record::codec_struct!(ResolvedCall {
     static_class,
     written_class,
     written_class_is_list,
+    written_called_class,
     written_shape,
     written_mixed,
     written_enum,
@@ -428,6 +429,14 @@ pub struct ResolvedCall {
     /// removes nothing further — `array` has no descriptor to build. `nvs-ir`
     /// emits it as an `InstKind::ConstBool` in the slot after the descriptor.
     pub written_class_is_list: bool,
+    /// Whether that type argument was written `static`, so the member builds
+    /// the class the enclosing method was called on
+    /// (`rule:statements/static-is-a-member-modifier`).
+    /// [`Self::written_class`] is then the declaring class, which the call was
+    /// checked against, and `nvs-ir` passes the frame's called-class
+    /// descriptor in its place. `$db->queryAs<static>(...)` in `Model::find`,
+    /// called as `Item::find(...)`, builds `Item` rows.
+    pub written_called_class: bool,
     /// The **inline shape** written in that same first type argument, where
     /// what was written is a shape rather than a class —
     /// `Core\Arr::shapeAs<{ n: int }>` records `$shape{n}` and the span its wire

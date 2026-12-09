@@ -3801,7 +3801,15 @@ impl<'a> Lowering<'a> {
             self.record_shape_class(shape.label.clone(), names, reprs);
             shape_codec_key(&fields)
         });
-        let (desc, _) = self.emit(b, Ty::ClassDesc, InstKind::ClassDescConst { class });
+        // A type argument written `static` builds the class the method was
+        // called on, so the descriptor is the frame's called class and not the
+        // declaring class the checker recorded.
+        let desc = if call.written_called_class {
+            self.lsb()
+        } else {
+            self.emit(b, Ty::ClassDesc, InstKind::ClassDescConst { class })
+                .0
+        };
         let (list, _) = self.emit(b, Ty::Bool, InstKind::ConstBool(call.written_class_is_list));
         let (codec, _) = self.emit(
             b,
