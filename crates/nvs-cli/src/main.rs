@@ -2807,15 +2807,17 @@ fn run_run(
             whole::Start {
                 entry: path,
                 looked,
-                config: whole::Config {
+                config: &whole::Config {
                     origins: &for_compiler.origins,
                     sources: &config_sources,
-                },
+                }
+                .files(),
                 checked,
                 compiled: Some(whole::Compiled { program, unit: key }),
                 id: program_id.clone(),
                 tests: Vec::new(),
                 bundled: whole::Bundled::default(),
+                served: None,
             },
         );
     }
@@ -3847,10 +3849,11 @@ fn run_program_pass(
                     whole::Start {
                         entry,
                         looked,
-                        config: whole::Config {
+                        config: &whole::Config {
                             origins: &tree.snapshot.origins,
                             sources: &tree.sources,
-                        },
+                        }
+                        .files(),
                         checked,
                         compiled: Some(whole::Compiled {
                             program: lowered,
@@ -3859,6 +3862,7 @@ fn run_program_pass(
                         id: String::new(),
                         tests: runner::test_classes(&checked.exprs),
                         bundled: whole::Bundled::default(),
+                        served: None,
                     },
                 );
             }
@@ -3904,8 +3908,8 @@ fn test_input_of(hit: whole::Hit, entry: &std::path::Path, count: bool) -> runne
         tables.links_absolutely,
         std::mem::take(&mut tables.module_links),
     );
-    let command = (!tables.directory)
-        .then(|| (commands_of(&tables.commands), file_stem(Some(entry))));
+    let command =
+        (!tables.directory).then(|| (commands_of(&tables.commands), file_stem(Some(entry))));
     runner::Input::Whole(Box::new(runner::Whole {
         query_sites: script::query_sites_from(&tables.query_sites),
         copy_sites: script::copy_sites_from(&tables.copy_sites),

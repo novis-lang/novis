@@ -280,6 +280,12 @@ impl Kept {
         &self.reusable
     }
 
+    /// Whether this keeps any file's lowering. A unit loaded from a manifest keeps none, so the
+    /// next compile reads each file's lowered part from the store.
+    pub(crate) fn holds_lowering(&self) -> bool {
+        !self.reusable.is_empty()
+    }
+
     /// How many functions this holds the code of.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
@@ -1381,17 +1387,22 @@ pub(crate) fn warm_list(
     };
     let layouts = keep.then(|| descriptors.layouts().clone());
     let unit = descriptors.into_unit(Box::new(loaded));
-    // A warm hit emitted nothing, so it has no record of any function: the next compile emits
-    // every function once, and keeps the records from then on.
+    // A warm hit emitted nothing, so it keeps the code records stored beside the list, and the
+    // next compile emits only the functions whose IR or reads moved. Records that are missing or
+    // do not decode cost the emit of each function once, never correctness.
     let kept = if let Some(layouts) = layouts {
         let literals = literals
             .iter()
             .map(|literal| (literal.digest, (*literal).clone()))
             .collect();
+        let records = cache
+            .load(records_key(key, cache.env()))
+            .and_then(|found| decode_records(found.payload()))
+            .unwrap_or_default();
         Some(Kept::of(
             entries.into_iter().flat_map(|entry| entry.pieces),
             keys.into_iter().collect(),
-            nvs_codegen::pieces::Records::default(),
+            records,
             literals,
             layouts,
             placement.unwrap_or_default(),

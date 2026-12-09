@@ -551,10 +551,11 @@ fn bundled_sources(
             crate::whole::Start {
                 entry,
                 looked,
-                config: crate::whole::Config {
+                config: &crate::whole::Config {
                     origins: &origins,
                     sources: &config_sources,
-                },
+                }
+                .files(),
                 checked: &checked,
                 compiled: None,
                 id: String::new(),
@@ -563,6 +564,7 @@ fn bundled_sources(
                     files: &sources,
                     listed: &listed,
                 },
+                served: None,
             },
         );
     }

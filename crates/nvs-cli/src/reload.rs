@@ -1161,12 +1161,23 @@ impl Reports {
     /// Writes `program loaded`: a server's start compiled the program `found`
     /// names, with the same counts as `program reloaded`. A warm start's
     /// `checked`, `lowered` and `emitted` are what it did not take from the
-    /// store (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
-    pub(crate) fn loaded(&self, found: &crate::script::Rechecked) {
+    /// store (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`). Where the compiler
+    /// reads manifests, `whole` is `hit` for a start that took the program's manifest and
+    /// parsed, checked and lowered no file, and `miss` for one that did not.
+    pub(crate) fn loaded(&self, found: &crate::script::Rechecked, whole: Option<bool>) {
         let config = nvs_config::Request::new(self.current.load());
         let mut record = program_record(found);
         if matches!(found, crate::script::Rechecked::Swapped { .. }) {
             record.envelope.message = Some(Rendered::new("program loaded"));
+            if let Some(whole) = whole {
+                record.envelope.fields.insert(
+                    1,
+                    (
+                        "whole".to_string(),
+                        text(if whole { "hit" } else { "miss" }),
+                    ),
+                );
+            }
         }
         logged_as(&config, LogSource::Compile, &record);
     }

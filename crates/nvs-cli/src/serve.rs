@@ -584,6 +584,15 @@ pub(crate) fn run(
             )
             .counting(nvs_config::debug::counts_served(&snapshot.config)),
     );
+    // A program whose manifest's reads are unchanged starts with no file parsed, checked or
+    // lowered (`crate::whole`). Its manifest names each configuration file this boot read.
+    compiler.reading_manifests(
+        crate::whole::Config {
+            origins: &origins,
+            sources: &sources,
+        }
+        .files(),
+    );
     // And published once for the process, here rather than on each core: a core
     // `nvs_host` starts for a `spawn script` placed `on: "worker"` is not one of
     // this fleet's and has no accept loop's stack to borrow a resolver from, so
@@ -609,7 +618,12 @@ pub(crate) fn run(
             Ok(table) => {
                 compiled += 1;
                 routes.push(Some(table));
-                loaded.extend(compiler.loaded(Path::new(&*mounted.entry.to_string_lossy())));
+                let entry = Path::new(&*mounted.entry.to_string_lossy()).to_path_buf();
+                loaded.extend(
+                    compiler
+                        .loaded(&entry)
+                        .map(|found| (found, compiler.whole_at(&entry))),
+                );
             }
             Err(Unserved::Uncompiled(message)) => {
                 routes.push(None);
@@ -783,8 +797,8 @@ pub(crate) fn run(
     // A swapped or refused program is one log record and one reload outcome,
     // whether the timed check or `nvs reload` found it.
     let reports = crate::reload::Reports::new(Arc::clone(&current), Arc::clone(&events));
-    for found in &loaded {
-        reports.loaded(found);
+    for (found, whole) in &loaded {
+        reports.loaded(found, *whole);
     }
     drop(loaded);
     compiler.reporting(reports);

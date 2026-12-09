@@ -2184,7 +2184,14 @@ fn compile(
     let sites = crate::script::debug_unit(&unit, &program, &checked.map, crate::dap::file_key);
     let query_sites = crate::script::query_sites(&program, &checked.map);
     let copy_sites = crate::script::copy_sites(&program, &checked.map);
-    Ok((Arc::new(unit), probes, sites, query_sites, copy_sites, program))
+    Ok((
+        Arc::new(unit),
+        probes,
+        sites,
+        query_sites,
+        copy_sites,
+        program,
+    ))
 }
 
 /// `hit` as a percentage of `of`, and `100` for a report with no lines.

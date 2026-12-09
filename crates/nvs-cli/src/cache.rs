@@ -1321,22 +1321,7 @@ pub(crate) fn unit_for_kept(
         return whole(0);
     }
     let level = nvs_codegen::opt_level();
-    // A kept unit's code is placed per source file and reaches the program's functions through
-    // a call table ([`per_file::place_files`]), so its list and its hint are keyed apart: a
-    // production run never loads code that calls through a table.
-    let source = if keep {
-        let apart = |digest: Digest| {
-            let mut keyed = b"nvs placed per file\0".to_vec();
-            keyed.extend_from_slice(digest.as_bytes());
-            content_hash(&keyed)
-        };
-        Source {
-            digest: apart(source.digest),
-            name: apart(source.name),
-        }
-    } else {
-        source
-    };
+    let source = placed_source(source, keep);
     let store = cache.map(|cache| per_file::Store {
         cache,
         key: unit_key(source.digest, cache.env(), level),
@@ -1357,6 +1342,57 @@ pub(crate) fn unit_for_kept(
         Ok(built) => Ok(built),
         Err(before) => whole(before),
     }
+}
+
+/// The source [`unit_for_kept`] keys a unit's list and hint on. A kept unit's code is placed
+/// per source file and reaches the program's functions through a call table
+/// ([`per_file::place_files`]), so with `keep` its list and its hint are keyed apart: a
+/// production run never loads code that calls through a table.
+fn placed_source(source: Source, keep: bool) -> Source {
+    if !keep {
+        return source;
+    }
+    let apart = |digest: Digest| {
+        let mut keyed = b"nvs placed per file\0".to_vec();
+        keyed.extend_from_slice(digest.as_bytes());
+        content_hash(&keyed)
+    };
+    Source {
+        digest: apart(source.digest),
+        name: apart(source.name),
+    }
+}
+
+/// The key [`unit_for_kept`] lists `program`'s code under in `cache`, for a program whose source
+/// is `source`, placed per source file with `keep`. `None` for a program whose code the store
+/// does not keep ([`stores_pieces`]), so a server's manifest names no unit a later start cannot
+/// load.
+pub(crate) fn kept_key(
+    program: &nvs_ir::Program,
+    source: Source,
+    cache: &Cache,
+    keep: bool,
+) -> Option<Digest> {
+    stores_pieces(program).then(|| {
+        unit_key(
+            placed_source(source, keep).digest,
+            cache.env(),
+            nvs_codegen::opt_level(),
+        )
+    })
+}
+
+/// The unit the store lists under `key`, placed for `view`, a program's load view, as
+/// [`unit_for_kept`] places it: per source file with `keep`, and then with its code and each
+/// function's stored record kept for the next compile. `None` where any part is missing or
+/// fails its check.
+pub(crate) fn kept_unit(
+    view: &nvs_ir::Program,
+    cache: &Cache,
+    key: Digest,
+    keep: bool,
+) -> Option<(nvs_codegen::Unit, Work, Option<Kept>)> {
+    per_file::warm_list(view, cache, key, keep)
 }
 
 /// The source a run's unit is keyed on: [`program_digest`], and the program's name for its hint.

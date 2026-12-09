@@ -18,6 +18,11 @@
 //! roots listed is a listed folder, so an edit to any of them, or a new file in one of the
 //! folders, misses.
 //!
+//! **A server reads and writes its manifest under `serve`** (`crate::script`'s compile). Its
+//! tables also hold what the compile table keys the unit by ([`Served`]), and its unit is the
+//! one the server's cold compile placed, per source file under `[opcache] incremental`. A hit
+//! keeps that code for the next compile, and its manifest is written once the unit serves.
+//!
 //! **No manifest is written** for a program with an error, a program whose code the store does
 //! not keep (`cache::listed_key`), a bundled program, a source file with no path on disk, or a
 //! table or load view the codec cannot write. Each of these takes the per-file path at the next
@@ -70,7 +75,40 @@ pub(crate) struct Tables {
     /// The path of each file `nvs build --compile` carries, in the bundle's order. Empty for
     /// every other kind of start.
     pub(crate) bundled: Vec<String>,
+    /// What a server's compile table keys and checks the unit by. `None` for every other kind
+    /// of start.
+    pub(crate) served: Option<Served>,
 }
+
+/// What a server's cold compile read, in the shape its compile table keeps it
+/// (`crate::script`'s `Trace`), so a server hit keys its unit as the cold compile did, and its
+/// background check finds the same edits. Each read's stamp is not kept: the first check after
+/// a hit reads each file again and stamps it.
+///
+/// Cost: one path and one digest per file the program read, one path per autoload probe, and
+/// the names of each listed folder, per server manifest.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Served {
+    /// The whole-program digest the unit is keyed by (`cache::program_source`).
+    pub(crate) program: [u8; 32],
+    /// Each autoload probe in probe order, and whether it found a file.
+    pub(crate) answers: Vec<(String, bool)>,
+    /// Each file the program read other than the entry file, with its text digest, and each
+    /// path it looked for and found nothing at, with none.
+    pub(crate) files: Vec<(String, Option<[u8; 32]>)>,
+    /// Each folder a discovery scan listed, and the names it held.
+    pub(crate) listed: Vec<(String, Option<Vec<String>>)>,
+}
+
+/// [`Served`] as the codec writes it.
+type StoredServed = (
+    [u8; 32],
+    Vec<(String, bool)>,
+    (
+        Vec<(String, Option<[u8; 32]>)>,
+        Vec<(String, Option<Vec<String>>)>,
+    ),
+);
 
 /// A copy row as the codec writes it: the reason by its name.
 type StoredCopy = (String, u32, (String, String));
@@ -105,6 +143,13 @@ impl Tables {
                 .collect::<Option<_>>()?;
             let tests = Codec::take(r)?;
             let bundled = Codec::take(r)?;
+            let served: Option<StoredServed> = Codec::take(r)?;
+            let served = served.map(|(program, answers, (files, listed))| Served {
+                program,
+                answers,
+                files,
+                listed,
+            });
             Some(Self {
                 start,
                 names,
@@ -120,6 +165,7 @@ impl Tables {
                 copy_sites,
                 tests,
                 bundled,
+                served,
             })
         })
     }
@@ -146,7 +192,8 @@ pub(crate) struct Bundled<'a> {
 pub(crate) struct Start<'a> {
     pub(crate) entry: &'a Path,
     pub(crate) looked: &'a Looked,
-    pub(crate) config: Config<'a>,
+    /// Each configuration file the start read, by its digest ([`Config::files`]).
+    pub(crate) config: &'a ConfigFiles,
     pub(crate) checked: &'a Checked,
     /// `None` for `nvs build --compile`, which compiles nothing.
     pub(crate) compiled: Option<Compiled<'a>>,
@@ -155,6 +202,8 @@ pub(crate) struct Start<'a> {
     /// The test classes a suite runs. Empty for a start that runs none.
     pub(crate) tests: Vec<crate::runner::TestClass>,
     pub(crate) bundled: Bundled<'a>,
+    /// What a server's compile table keeps. `None` for every other kind of start.
+    pub(crate) served: Option<Served>,
 }
 
 /// What `start` read, as a manifest. `None` where a manifest cannot be written for it (this
@@ -169,6 +218,7 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
         id,
         tests,
         bundled,
+        served,
     } = start;
     if checked
         .warnings
@@ -206,13 +256,11 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
     // Each configuration file a key came from, so an edit to one misses. The check reads only
     // the extension set and the backtracking policy from it, which the store's environment
     // already covers, and a whole file costs one hash.
-    for origin in config.origins.values() {
-        let path = nvs_diagnostics::canonical_key(&origin.path);
+    for (path, digest) in config.as_deref()? {
         if sources.insert(path.clone()) {
-            let text = config.sources.get(origin.source)?.text();
             reads.push(manifest::Read {
-                path,
-                seen: manifest::Seen::File(content_hash(text.as_bytes())),
+                path: path.clone(),
+                seen: manifest::Seen::File(*digest),
             });
         }
     }
@@ -252,7 +300,9 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
         .map(|listing| manifest::Listed::of(listing.dir.clone(), listing.names.as_deref()))
         .collect();
     let program = compiled.map(|compiled| compiled.program);
-    let tables = encode_tables(entry, names, checked, program, &files, tests, carried)?;
+    let tables = encode_tables(
+        entry, names, checked, program, &files, tests, carried, served,
+    )?;
     let view = match program {
         Some(program) => program.load_view(|_| None).encode_load_view(&files)?,
         None => Vec::new(),
@@ -269,6 +319,10 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
 
 /// The `tables` section of a manifest, over `files` in read order. A start with no `program`
 /// has no query or copy sites.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one parameter per section of the tables, each from another part of the start"
+)]
 fn encode_tables(
     entry: &Path,
     names: Vec<String>,
@@ -277,8 +331,16 @@ fn encode_tables(
     files: &[SourceId],
     tests: Vec<crate::runner::TestClass>,
     bundled: Vec<String>,
+    served: Option<Served>,
 ) -> Option<Vec<u8>> {
     let start = start_of(entry)?;
+    let served: Option<StoredServed> = served.map(|served| {
+        (
+            served.program,
+            served.answers,
+            (served.files, served.listed),
+        )
+    });
     let copies: Vec<Option<StoredCopy>> = program
         .map(|program| crate::script::copy_site_rows(program, &checked.map))
         .unwrap_or_default()
@@ -306,6 +368,7 @@ fn encode_tables(
         copies.put(w);
         tests.put(w);
         bundled.put(w);
+        served.put(w);
     })
 }
 
@@ -317,17 +380,45 @@ pub(crate) struct Config<'a> {
     pub(crate) sources: &'a nvs_diagnostics::SourceMap,
 }
 
+/// Each configuration file a start read, by its canonical path and the digest of its text.
+/// `None` where a file's text is not in hand, so the start writes no manifest.
+pub(crate) type ConfigFiles = Option<Vec<(PathBuf, Digest)>>;
+
+impl Config<'_> {
+    /// Each file a configuration key came from, once, by the digest of its text.
+    pub(crate) fn files(self) -> ConfigFiles {
+        let mut files: Vec<(PathBuf, Digest)> = Vec::new();
+        for origin in self.origins.values() {
+            let path = nvs_diagnostics::canonical_key(&origin.path);
+            if files.iter().all(|(seen, _)| *seen != path) {
+                let text = self.sources.get(origin.source)?.text();
+                files.push((path, content_hash(text.as_bytes())));
+            }
+        }
+        Some(files)
+    }
+}
+
 /// Writes the manifest of a clean `start` as `kind` into `cache`. A start that cannot write one
 /// writes nothing, and the next start takes the per-file path.
 ///
 /// Cost: one hash of each file the start read past its source files, the encode of the tables
 /// and the load view, and one store write by rename.
 pub(crate) fn write(cache: &Cache, kind: &str, start: Start<'_>) {
+    if let Some((key, manifest)) = prepare(cache, kind, start) {
+        manifest::write(cache, key, &manifest);
+    }
+}
+
+/// [`write`]'s manifest and its key, for a caller that writes it later. A server writes it
+/// once the unit serves, so a swap waits on no disk write.
+pub(crate) fn prepare(
+    cache: &Cache,
+    kind: &str,
+    start: Start<'_>,
+) -> Option<(Digest, manifest::Manifest)> {
     let key = manifest::key(&canonical_entry(start.entry), kind, cache.env());
-    let Some(manifest) = manifest_of(start) else {
-        return;
-    };
-    manifest::write(cache, key, &manifest);
+    Some((key, manifest_of(start)?))
 }
 
 /// A manifest whose every read is unchanged, before its unit is loaded ([`unchanged`]).
@@ -407,6 +498,9 @@ pub(crate) struct Hit {
     pub(crate) work: cache::Work,
     /// [`Unchanged::line`].
     pub(crate) line: Option<String>,
+    /// The code the load placed, for a server to keep until its next compile of the program
+    /// (`cache::Kept`). `None` for every other kind of start.
+    pub(crate) kept: Option<cache::Kept>,
 }
 
 /// The start of `entry` as `kind` from its manifest in `cache`, or `None` for a miss: each miss
@@ -414,6 +508,24 @@ pub(crate) struct Hit {
 ///
 /// Cost of a hit: [`unchanged`]'s, the decode of the load view, and the load of the unit.
 pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Option<Hit> {
+    hit_placed(cache, kind, entry, count, |view, key| {
+        let (unit, work) = cache::listed_unit(view, cache, key)?;
+        Some((unit, work, None))
+    })
+}
+
+/// [`hit`] with the unit placed by `place`, from the load view and the key the manifest names.
+/// A server places its code per source file and keeps it (`cache::kept_unit`).
+pub(crate) fn hit_placed(
+    cache: &Cache,
+    kind: &str,
+    entry: &Path,
+    count: bool,
+    place: impl FnOnce(
+        &nvs_ir::Program,
+        Digest,
+    ) -> Option<(nvs_codegen::Unit, cache::Work, Option<cache::Kept>)>,
+) -> Option<Hit> {
     let Unchanged {
         map,
         tables,
@@ -422,7 +534,7 @@ pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Optio
         files,
     } = unchanged(cache, kind, entry, count)?;
     let view = nvs_ir::Program::decode_load_view(&manifest.program, &files)?;
-    let (unit, work) = cache::listed_unit(&view, cache, Digest::from_bytes(manifest.unit))?;
+    let (unit, work, kept) = place(&view, Digest::from_bytes(manifest.unit))?;
     Some(Hit {
         map,
         tables,
@@ -430,6 +542,7 @@ pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Optio
         unit,
         work,
         line,
+        kept,
     })
 }
 

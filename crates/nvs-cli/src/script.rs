@@ -254,6 +254,15 @@ pub(crate) struct Compiled {
     /// The record of each file the compile checked, written once the unit serves
     /// beside [`Self::pending`]. `None` once written, and where no file was checked.
     records: Mutex<Option<crate::cache::record::Records>>,
+    /// The program's manifest and its key, written once the unit serves beside
+    /// [`Self::pending`] ([`crate::whole`]). `None` once written, and where the compile
+    /// writes none.
+    manifest: Mutex<Option<(Digest, crate::cache::manifest::Manifest)>>,
+    /// Whether this unit came from the program's manifest, with no file parsed, checked or
+    /// lowered (`Some(true)`), or from a compile that read no manifest it could use
+    /// (`Some(false)`). `None` where the compiler reads no manifest. A server's
+    /// `program loaded` record carries it.
+    whole: Option<bool>,
     /// Set by each program built over this unit ([`program_over`]), and cleared by the compile
     /// check's thread, which reads it to unload a program nobody used for the long idle
     /// ([`Compiler::unload_unused`]). A request reads it and writes it only where it is clear,
@@ -1093,6 +1102,13 @@ pub(crate) struct Compiler {
     /// **What it spends:** one path per entry, and each scheduled program's code and tables for
     /// the life of the process, which is what the process held before it first went idle.
     scheduled: RwLock<Vec<PathBuf>>,
+    /// Set where a compile reads the program's manifest first and a clean compile writes one
+    /// ([`Self::reading_manifests`]): a server's, with the configuration files its boot read.
+    /// A compile with nothing kept for its path whose manifest's reads are unchanged parses,
+    /// checks and lowers no file. Empty for every other host.
+    ///
+    /// **What it spends:** one path and one digest per configuration file, per process.
+    manifests: OnceLock<crate::whole::ConfigFiles>,
 }
 
 /// The script of every `[[schedule]]` entry in `config`, as written, which is the path a fire
@@ -1164,6 +1180,7 @@ impl Compiler {
             swapped: nvs_stdlib::queue::Bell::detached(),
             unload_after: OnceLock::new(),
             scheduled: RwLock::new(scheduled_scripts(config)),
+            manifests: OnceLock::new(),
         }
     }
 
@@ -1365,6 +1382,26 @@ impl Compiler {
         }
     }
 
+    /// Whether the unit `written` serves now came from its manifest (`Some(true)`), or from a
+    /// compile that could have read one and did not find it unchanged (`Some(false)`). `None`
+    /// for a compile that does not read a manifest, and for a path with no unit.
+    pub(crate) fn whole_at(&self, written: &Path) -> Option<bool> {
+        let now = self.pointer(written)?;
+        let key = self.key_of(written, now.unit);
+        match shared(&self.units).get(&key)? {
+            CompileState::Ready(compiled) => compiled.whole,
+            CompileState::Compiling(_) | CompileState::Failed(_) => None,
+        }
+    }
+
+    /// Reads and writes a manifest of each program this compiler compiles
+    /// (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`), with `config` the
+    /// configuration files the server's boot read. A server sets it once, before its first
+    /// compile, and every other host leaves it unset.
+    pub(crate) fn reading_manifests(&self, config: crate::whole::ConfigFiles) {
+        drop(self.manifests.set(config));
+    }
+
     /// The function code kept for `written` by its last compile, under
     /// `[opcache] incremental`.
     fn kept_for(&self, written: &Path) -> Option<Arc<crate::cache::Kept>> {
@@ -1500,7 +1537,7 @@ impl Compiler {
             return;
         };
         let key = self.key_of(written, now.unit);
-        let (pending, records) = match shared(&self.units).get(&key) {
+        let (pending, records, manifest) = match shared(&self.units).get(&key) {
             Some(CompileState::Ready(compiled)) => (
                 compiled
                     .pending
@@ -1512,14 +1549,25 @@ impl Compiler {
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .take(),
+                compiled
+                    .manifest
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take(),
             ),
-            _ => (None, None),
+            _ => (None, None, None),
         };
         let cache = records
             .as_ref()
             .map(crate::cache::record::Records::cache)
             .or_else(|| pending.as_ref().map(crate::cache::Pending::cache))
-            .cloned();
+            .cloned()
+            .or_else(|| {
+                manifest
+                    .is_some()
+                    .then(|| shared(&self.cache).clone())
+                    .flatten()
+            });
         if let Some(records) = records {
             records.write();
         }
@@ -1528,6 +1576,10 @@ impl Compiler {
             if let Some(reports) = self.reports.get() {
                 reports.stored(written, entries);
             }
+        }
+        // The manifest goes last: it names the unit's list, which the writes above publish.
+        if let (Some((key, manifest)), Some(cache)) = (manifest, cache.as_ref()) {
+            crate::cache::manifest::write(cache, key, &manifest);
         }
         // The roll for eviction comes once, after the unit's last write.
         if let Some(cache) = cache {
@@ -1781,7 +1833,7 @@ impl Compiler {
         if let Some(reports) = self.reports.get()
             && let Some(found) = self.loaded(written)
         {
-            reports.loaded(&found);
+            reports.loaded(&found, self.whole_at(written));
         }
     }
 
@@ -2737,6 +2789,119 @@ impl Compiler {
         traces.shrink_to_fit();
     }
 
+    /// Whether a compile here may read and write a program's manifest: not under the
+    /// debugger, not with coverage counted and not under the type checks. Each of these
+    /// lowers the whole program, so a manifest would skip work the compile must do.
+    fn reads_whole(&self) -> bool {
+        self.debug.is_none() && !self.counts && !nvs_codegen::is_checking_types()
+    }
+
+    /// The compile of `written` from its manifest, where this compiler reads manifests
+    /// ([`Self::reading_manifests`]), keeps nothing for the path yet, and every read the
+    /// manifest names is unchanged. `real` is the entry file's path through every link.
+    /// `None` for a miss, which takes the front end.
+    ///
+    /// A hit parses, checks and lowers no file. It prints the warnings the cold compile
+    /// printed, places the stored code as the cold compile placed it, and keeps that code, so
+    /// the next compile of the path reuses it. It keeps no lowering: that compile reads each
+    /// file's lowered part from the store, as a new process does. Its [`Trace`] is the cold
+    /// compile's, with no stamp, so the first check reads each file again.
+    ///
+    /// Cost of a hit: one read and one hash of each file the manifest names, the decode of
+    /// its tables and its load view, and the placement of the stored code.
+    fn whole_hit(&self, written: &Path, real: &Path) -> Option<(Answer, Trace)> {
+        self.manifests.get()?;
+        if !self.reads_whole() || self.kept_for(written).is_some() {
+            return None;
+        }
+        let cache = shared(&self.cache).clone()?;
+        let keep = self.revalidation().incremental;
+        let hit = crate::whole::hit_placed(&cache, "serve", written, false, |view, key| {
+            crate::cache::kept_unit(view, &cache, key, keep)
+        })?;
+        let crate::whole::Hit {
+            map,
+            mut tables,
+            id,
+            unit,
+            work,
+            kept,
+            ..
+        } = hit;
+        let served = tables.served.take()?;
+        let mut diags = nvs_diagnostics::Diagnostics::new();
+        for warning in std::mem::take(&mut tables.warnings) {
+            diags.report(warning);
+        }
+        crate::render_diagnostics(&mut diags, &map);
+        self.keep(written, kept);
+        let answers: Vec<(PathBuf, bool)> = served
+            .answers
+            .into_iter()
+            .map(|(path, found)| (PathBuf::from(path), found))
+            .collect();
+        let files = served
+            .files
+            .into_iter()
+            .map(|(path, digest)| Read {
+                path: PathBuf::from(path),
+                stamp: None,
+                digest: digest.map(Digest::from_bytes),
+            })
+            .collect();
+        let listed: Vec<Listed> = served
+            .listed
+            .into_iter()
+            .map(|(dir, names)| Listed {
+                dir: PathBuf::from(dir),
+                stamp: None,
+                names,
+            })
+            .collect();
+        let probes = discovery_hash(
+            &answers
+                .iter()
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>(),
+            &listed
+                .iter()
+                .map(|listed| (listed.dir.clone(), listed.names.clone()))
+                .collect::<Vec<_>>(),
+        );
+        let compiled = Arc::new(Compiled {
+            unit: Arc::new(unit),
+            routes: Arc::new(nvs_types::crossing::routes_from(
+                &tables.routes,
+                tables.links_absolutely,
+                tables.module_links,
+            )),
+            id: id.into(),
+            debug: None,
+            coverage: None,
+            query_sites: query_sites_from(&tables.query_sites),
+            copy_sites: copy_sites_from(&tables.copy_sites),
+            work,
+            checked: 0,
+            lowered: 0,
+            pending: Mutex::new(None),
+            records: Mutex::new(None),
+            manifest: Mutex::new(None),
+            whole: Some(true),
+            used: AtomicBool::new(false),
+        });
+        Some((
+            Ok(compiled),
+            Trace {
+                program: Digest::from_bytes(served.program),
+                probes,
+                answers,
+                files,
+                listed,
+                real: Some(real.to_path_buf()),
+            },
+        ))
+    }
+
     /// The front end and the backend, over one path, with this process's own
     /// table holding nothing for it: the whole of what step 3 costs.
     ///
@@ -2786,6 +2951,10 @@ impl Compiler {
         if self.outdated(under) {
             return Err(Stopped);
         }
+        // A program whose manifest's reads are all unchanged parses, checks and lowers nothing.
+        if let Some(hit) = self.whole_hit(written, &real) {
+            return Ok(hit);
+        }
         let (session, others, lending) = match self.front_for(written) {
             Some((session, others, lending)) => (Some(session), others, Some(lending)),
             None => (None, HashSet::new(), None),
@@ -2826,7 +2995,7 @@ impl Compiler {
             reads,
             listed,
             probes,
-        } = looks(looked, Some(&real), started);
+        } = looks(&looked, Some(&real), started);
         if let Some(lending) = lending {
             lending.give_back(session, (!read.is_empty()).then_some(read));
         }
@@ -2913,18 +3082,22 @@ impl Compiler {
                 .zip(&canonical)
                 .map(|(file, path)| Some((file.src.id(), path.as_deref()?)))
                 .collect();
-            // With nothing kept in memory, as in a new process, each file's lowered
-            // part comes from the store.
+            // With no lowering kept in memory, as in a new process or after a start from
+            // the manifest, each file's lowered part comes from the store.
+            let holds_lowering = kept
+                .as_deref()
+                .is_some_and(crate::cache::Kept::holds_lowering);
             let stored = keys
                 .as_deref()
                 .zip(cache.as_ref())
                 .zip(part_files.as_deref())
-                .filter(|_| kept.is_none())
+                .filter(|_| !holds_lowering)
                 .and_then(|((keys, cache), part_files)| {
                     crate::cache::record::reusable(cache, keys, part_files)
                 });
             let reusable = kept
                 .as_deref()
+                .filter(|_| holds_lowering)
                 .map(crate::cache::Kept::reusable)
                 .or(stored.as_ref());
             let reused = keys.as_deref().zip(reusable).and_then(|(keys, reusable)| {
@@ -3015,6 +3188,30 @@ impl Compiler {
                         let probes = crate::coverage::Probes::of(&lowered);
                         crate::coverage::Sites::of(probes, &checked.map).table()
                     });
+                    // The program's manifest, written after the swap, so the next start of
+                    // it unchanged reads this compile's work ([`Self::whole_hit`]).
+                    let reads_whole = self.manifests.get().filter(|_| self.reads_whole());
+                    let manifest = reads_whole.zip(cache.as_ref()).and_then(|(config, cache)| {
+                        let unit = crate::cache::kept_key(&lowered, source, cache, incremental)?;
+                        crate::whole::prepare(
+                            cache,
+                            "serve",
+                            crate::whole::Start {
+                                entry: written,
+                                looked: &looked,
+                                config,
+                                checked: &checked,
+                                compiled: Some(crate::whole::Compiled {
+                                    program: &lowered,
+                                    unit,
+                                }),
+                                id: id.to_string(),
+                                tests: Vec::new(),
+                                bundled: crate::whole::Bundled::default(),
+                                served: Some(served_of(program, &answers, &reads, &listed)?),
+                            },
+                        )
+                    });
                     Arc::new(Compiled {
                         unit: Arc::new(unit),
                         routes: Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs)),
@@ -3028,6 +3225,8 @@ impl Compiler {
                         lowered: count,
                         pending: Mutex::new(pending),
                         records: Mutex::new(records),
+                        manifest: Mutex::new(manifest),
+                        whole: reads_whole.map(|_| false),
                         used: AtomicBool::new(false),
                     })
                 })
@@ -3083,6 +3282,38 @@ fn stopped(path: &str, panic: &(dyn std::any::Any + Send)) -> String {
          This is a bug in Novis. Please report it."
     ));
     format!("`{path}` could not be compiled. The compiler stopped on an internal error.")
+}
+
+/// What a server's manifest keeps of a cold compile's [`Trace`]: `program`, its whole-program
+/// digest, and `answers`, `reads` and `listed` without their stamps. `None` where a path is not
+/// UTF-8, so the compile writes no manifest.
+fn served_of(
+    program: Digest,
+    answers: &[(PathBuf, bool)],
+    reads: &[Read],
+    listed: &[Listed],
+) -> Option<crate::whole::Served> {
+    let text = |path: &Path| path.to_str().map(str::to_owned);
+    Some(crate::whole::Served {
+        program: *program.as_bytes(),
+        answers: answers
+            .iter()
+            .map(|(path, found)| Some((text(path)?, *found)))
+            .collect::<Option<_>>()?,
+        files: reads
+            .iter()
+            .map(|read| {
+                Some((
+                    text(&read.path)?,
+                    read.digest.map(|digest| *digest.as_bytes()),
+                ))
+            })
+            .collect::<Option<_>>()?,
+        listed: listed
+            .iter()
+            .map(|listed| Some((text(&listed.dir)?, listed.names.clone())))
+            .collect::<Option<_>>()?,
+    })
 }
 
 /// What one front-end run looked at, in the shape a [`Trace`] keeps it.
@@ -3141,7 +3372,7 @@ fn lowering_keys(
 
 /// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
 /// stamp is kept only where it can vouch for a read that began at `started`.
-fn looks(looked: crate::Looked, skip: Option<&Path>, started: SystemTime) -> Looks {
+fn looks(looked: &crate::Looked, skip: Option<&Path>, started: SystemTime) -> Looks {
     let answers = looked
         .probed
         .iter()
@@ -3164,11 +3395,11 @@ fn looks(looked: crate::Looked, skip: Option<&Path>, started: SystemTime) -> Loo
         .collect();
     let listed: Vec<Listed> = looked
         .listed
-        .into_iter()
+        .iter()
         .map(|listing| Listed {
             stamp: vouching(stamp_of(&listing.dir), started),
-            dir: listing.dir,
-            names: listing.names,
+            dir: listing.dir.clone(),
+            names: listing.names.clone(),
         })
         .collect();
     let probes = discovery_hash(
@@ -3591,7 +3822,7 @@ impl Watched {
             reads,
             mut listed,
             probes,
-        } = looks(looked, synthesized.then_some(written), started);
+        } = looks(&looked, synthesized.then_some(written), started);
         listed.extend(dirs.iter().map(|dir| Listed {
             dir: dir.clone(),
             stamp: vouching(stamp_of(dir), started),
