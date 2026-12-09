@@ -416,6 +416,31 @@ fn a_signature_edit_rechecks_the_files_that_use_it() {
     );
 }
 
+/// The entry over [`A`] and [`B`] whose calls run on a task's context: `A::one` in a
+/// `Core\Task::all` field and `B::two` in a `Core\Html::later` slot.
+const TASKS: &str = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\n\
+                     var $parts = Core\\Task::all({ one: fn(): string => A::one() });\n\
+                     Core\\Html\\Markup $slot = Core\\Html::later(fn(): Core\\Html\\Markup => html`<?= B::two() ?>`);\n\
+                     echo $parts->one, $slot;\n";
+
+/// Code placed per source file loads every call's address from the program version's call
+/// table, and a task, a `later` slot and after-response work each run on a context of their
+/// own. Each of them reads the request's table, so the page answers rather than the worker
+/// faulting at its first call.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_task_and_a_later_slot_call_through_the_call_table() {
+    let files = [("a.nvs", A), ("b.nvs", B), ("app.nvs", TASKS)]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()));
+    let served = Served::start_over("tasks", &keeping(), &files);
+    assert_eq!(
+        served.get(),
+        "onetwo",
+        "the server wrote: {}",
+        served.said()
+    );
+}
+
 /// The kept graph holds what the next reload reads, and nothing an editor alone reads: no file
 /// keeps its trivia or syntax index. Every reload lowers every file, so each file's statements
 /// and checked output stay, and an unchanged file is not checked again.

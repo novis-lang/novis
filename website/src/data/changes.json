@@ -4,6 +4,14 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "The server crashed when a function passed to `Core\\Task::all`, `Core\\Task::map`, `Core\\Html::later` or `Core\\Task::runAfterResponse` called a function of your program. This happened in development mode, or with `incremental = true` in `[opcache]`. These functions now run correctly."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "Core\\Mail::send"
       ],
       "text": "A reply about one full mailbox no longer pauses every send of the account. Only a reply that asks the sender to slow down pauses it: `421`, `451`, or a status code `4.7.x`."

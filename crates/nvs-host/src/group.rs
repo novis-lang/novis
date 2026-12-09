@@ -22,6 +22,10 @@
 //!   `Gauge::$live += 1` inside a child would be invisible to its siblings and
 //!   to the parent. That is the field the acceptance program's `limit` block
 //!   measures a peak with, so getting it wrong is not subtle.
+//! - **Shared, by a reference count**: the core's constant arrays and the
+//!   program version's call table. A child runs the request's code, and code
+//!   placed per source file under `[opcache] incremental` loads every call's
+//!   address from that table, so a child without it faults at its first call.
 //! - **Copied**: the origin, the debug flags, the runtime error class, the
 //!   request's deadline word. Each is request-wide and small, and a copy of a
 //!   value nothing writes during the group cannot diverge from its source.

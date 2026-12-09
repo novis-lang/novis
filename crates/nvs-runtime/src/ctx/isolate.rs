@@ -505,6 +505,17 @@ impl Ctx {
         // the core's constant arrays the request was armed with.
         // **Cost:** one reference count per spawn.
         child.constant_arrays.clone_from(&self.constant_arrays);
+        // And the call table, because code placed per source file under
+        // `[opcache] incremental` loads every call's address from it. A task, a
+        // `Core\Html::later` slot and after-response work all run on a context
+        // made here. Without the table, their first call reads address zero.
+        // The handle is carried too, so an isolate the task starts is armed
+        // with it ([`Self::method_isolate`], [`Self::placed_isolate`]).
+        // **Cost:** one reference count per spawn, and nothing for a unit
+        // placed as one mapping.
+        if let Some(table) = self.unit_calls.clone() {
+            child.install_calls(table);
+        }
         child.debug = self.debug;
         child.debug_ceiling = self.debug;
         child.stmt_hits = self.stmt_hits.clone();
@@ -1687,6 +1698,42 @@ mod tests {
             task.constant_arrays().expect("the task is armed too"),
         );
         assert!(std::rc::Rc::ptr_eq(ours, theirs));
+    }
+
+    /// A task runs its request's code, and code placed per source file loads
+    /// every call's address from the call table at [`crate::CALLS_OFFSET`]. A
+    /// task without it reads address zero at its first call. Its own children
+    /// get the handle from it, so the task carries that too.
+    #[test]
+    fn a_task_reads_its_requests_call_table() {
+        let mut request = Ctx::buffered();
+        let table: std::sync::Arc<[usize]> = std::sync::Arc::from(vec![0x1000_usize, 0x2000]);
+        request.install_calls(std::sync::Arc::clone(&table));
+        // SAFETY: `task` is dropped at the end of this scope, before `request`,
+        // and nothing runs on it.
+        #[expect(unsafe_code, reason = "the child is dropped before its parent")]
+        let task = unsafe { request.child() };
+        assert_eq!(
+            task.calls,
+            table.as_ptr(),
+            "the word compiled code loads is the request's table"
+        );
+        let handle = task.unit_calls().expect("the task carries the handle");
+        assert!(std::sync::Arc::ptr_eq(&handle, &table));
+        let isolate = task.method_isolate(OutputSink::Buffer(Vec::new()));
+        assert_eq!(
+            isolate.calls,
+            table.as_ptr(),
+            "and so does an isolate it starts"
+        );
+
+        // A unit placed as one mapping has no table, and its task has none either.
+        let plain = Ctx::buffered();
+        // SAFETY: as above.
+        #[expect(unsafe_code, reason = "the child is dropped before its parent")]
+        let task = unsafe { plain.child() };
+        assert!(task.calls.is_null());
+        assert!(task.unit_calls().is_none());
     }
 
     /// Every way a context makes another one carries its tree's app folder
