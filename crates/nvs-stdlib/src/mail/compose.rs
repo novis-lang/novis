@@ -23,6 +23,27 @@ use super::parts::{Part, parameter};
 /// `RCPT TO:` line. A real mailbox needs none of them.
 const NOT_IN_AN_ADDRESS: &[u8] = b"<>,;:()\"\\% ";
 
+/// Whether `c` changes how a line of text is shown rather than being shown:
+/// a control character, U+2028 and U+2029 (which some readers take as a line
+/// break), or a character of the Unicode class `Bidi_Control` (which turns the
+/// text after it around).
+///
+/// [`address_of`] refuses each of them, and [`super::smtp`] replaces each in a
+/// reply line with U+FFFD before the line can reach an error message.
+pub(super) fn unprintable(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{2028}'
+                | '\u{2029}'
+                | '\u{061C}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+        )
+}
+
 /// The longest address [`address_of`] takes: RFC 5321 § 4.5.3.1.3's path is
 /// 256 octets with its angle brackets. It is also what keeps every address a
 /// header line can fold around under the 998-octet line limit.
@@ -61,11 +82,11 @@ pub(super) fn address_of(text: &str, what: &str, member: &str) -> Result<String,
     }
     if text
         .chars()
-        .any(|c| c.is_control() || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b)))
+        .any(|c| unprintable(c) || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b)))
     {
         return refuse(
             "it contains a character an address may not contain: a control character, a \
-             space, or one of `< > , ; : ( ) \" \\ %`",
+             line separator, a direction control, a space, or one of `< > , ; : ( ) \" \\ %`",
         );
     }
     let Some((local, domain)) = text.rsplit_once('@') else {
@@ -703,6 +724,33 @@ mod tests {
                 "`{bad}` was accepted as an address"
             );
         }
+    }
+
+    /// A line separator, a paragraph separator and each direction control are refused in an
+    /// address, as a control character is: a reader may break the line there, or show the
+    /// address turned around.
+    #[test]
+    fn an_address_with_a_line_separator_or_a_direction_control_is_refused() {
+        let member = "Core\\Mail::send";
+        for kind in [
+            '\u{2028}', '\u{2029}', '\u{061C}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}',
+            '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+        ] {
+            for bad in [
+                format!("user{kind}@example.com"),
+                format!("user@exa{kind}mple.com"),
+            ] {
+                let Err(refused) = address_of(&bad, "to", member) else {
+                    panic!("{:?} was accepted as an address", bad.escape_unicode().to_string());
+                };
+                assert!(
+                    format!("{refused:?}").contains("a direction control"),
+                    "{refused:?}"
+                );
+            }
+        }
+        // A letter outside ASCII is still an address.
+        assert!(address_of("zoë@example.com", "to", member).is_ok());
     }
 
     /// The one date this module writes, against a value with a known answer.

@@ -1,1 +1,1 @@
-Core\Mail::send: to is not an address — it contains a character an address may not contain: a control character, a space, or one of `< > , ; : ( ) " \ %`
+Core\Mail::send: to is not an address — it contains a character an address may not contain: a control character, a line separator, a direction control, a space, or one of `< > , ; : ( ) " \ %`

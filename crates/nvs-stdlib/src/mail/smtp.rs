@@ -413,7 +413,13 @@ impl Session {
         }
     }
 
-    /// The next CRLF-terminated line, without its terminator.
+    /// The next CRLF-terminated line, without its terminator, with every character
+    /// [`super::compose::unprintable`] names replaced by U+FFFD.
+    ///
+    /// Every reply line passes here, so the server's text in a `SendError` message
+    /// cannot move a terminal's cursor, start a log line or turn the text around.
+    /// The replacement is the same length in characters, so a reader still sees
+    /// where a byte was.
     ///
     /// # Errors
     ///
@@ -435,7 +441,16 @@ impl Session {
                 {
                     line.pop();
                 }
-                return Ok(String::from_utf8_lossy(&line).into_owned());
+                return Ok(String::from_utf8_lossy(&line)
+                    .chars()
+                    .map(|c| {
+                        if super::compose::unprintable(c) {
+                            char::REPLACEMENT_CHARACTER
+                        } else {
+                            c
+                        }
+                    })
+                    .collect());
             }
             let mut chunk = [0_u8; 512];
             let read = match self.stream.read(&mut chunk) {
@@ -1428,6 +1443,42 @@ pub(crate) mod tests {
             assert_eq!(error.code, 451);
             assert_eq!(error.status.as_deref(), Some("4.7.1"));
             assert!(error.rejected.is_empty());
+        }
+
+        /// A reply's control bytes, line separators and direction controls each become U+FFFD
+        /// in the error's message, so the server's text cannot move a terminal's cursor or start
+        /// a new log line.
+        // covers: Core\Mail\SendError
+        #[test]
+        fn a_reply_with_control_bytes_is_stored_without_them() {
+            let fault = failed(
+                Fake {
+                    answers: &[(
+                        "MAIL FROM",
+                        "550 5.7.1 \u{1b}[2Jno\u{7} such\rsender\u{2028}here\u{202E}reversed\tend",
+                    )],
+                    ..Fake::default()
+                },
+                &ada(),
+            );
+            let error = seen(&fault);
+            assert_eq!(error.kind, Kind::Rejected);
+            assert_eq!(error.code, 550);
+            assert!(
+                error.message.contains(
+                    "550 5.7.1 \u{FFFD}[2Jno\u{FFFD} such\u{FFFD}sender\u{FFFD}here\u{FFFD}reversed\u{FFFD}end"
+                ),
+                "{:?}",
+                error.message
+            );
+            assert!(
+                !error
+                    .message
+                    .chars()
+                    .any(super::super::super::compose::unprintable),
+                "{:?}",
+                error.message
+            );
         }
 
         /// A `421` greeting is `TryLater`: the server is busy before the session starts.
