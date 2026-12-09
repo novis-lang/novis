@@ -25,7 +25,10 @@
 //! - **A header row** for each class, interface and enum: its doc comment,
 //!   modifiers, name, `extends`, `implements` (with `by` delegation) and, for
 //!   an enum, its backing type. A file-scope or body `type` alias and an
-//!   `attribute` declaration are one header row each, written whole.
+//!   `attribute` declaration are one header row each, written whole. An
+//!   `extend` block is written as a class under its own name, such as
+//!   `App\UserTools`: a header row with the type it extends, a properties
+//!   row, and a row for each member it adds.
 //! - **A cases row** for each enum: the names of its cases, in order. The set
 //!   and order of the cases is what `cases()` and an enum's codecs read.
 //! - **A properties row** for each class and interface: the names of its
@@ -582,6 +585,16 @@ impl<'a> Surface<'a> {
                         &interface.attributes,
                         interface.span,
                         &interface.members,
+                    );
+                }
+                StmtKind::ExtendDecl(decl) => {
+                    let name = self.qualify(namespace, decl.name.span);
+                    self.class_like(
+                        &name,
+                        decl.doc.as_ref(),
+                        &decl.attributes,
+                        decl.span,
+                        &decl.members,
                     );
                 }
                 StmtKind::EnumDecl(decl) => {

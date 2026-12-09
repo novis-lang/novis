@@ -19,7 +19,10 @@
 //!   property list, which a derived codec reads, so it brings the properties
 //!   row.
 //! - **Each name the check failed to find**, and whether the graph has it
-//!   now. A member `R::m` is found when R or any class above it declares `m`.
+//!   now. A member `R::m` is found when R or any class above it declares `m`,
+//!   or an `extend` block whose target is one of them does. A block's members
+//!   are rows under the block's own name (`crate::surface`), and a caller of
+//!   one records the block's name, so a rename in the block moves its read.
 //!   A member looked up on an unknown type, `::m`, hashes every class that
 //!   declares `m`.
 //! - **Every row of every class above a class the file declares.** The
@@ -369,8 +372,18 @@ impl<'a> Surfaces<'a> {
                         .get(member)
                         .is_some_and(|owners| owners.binary_search(&class).is_ok())
                 };
+                let ancestors = self.ancestors(receiver);
+                let reaches = |target: &QName| {
+                    let target = target.to_string();
+                    target == receiver || ancestors.contains(&target)
+                };
+                // An `extend` block adds its members to its target, so a
+                // member it adds to the receiver or a class above it is found.
                 let found = declares(receiver)
-                    || self.ancestors(receiver).iter().any(|class| declares(class));
+                    || ancestors.iter().any(|class| declares(class))
+                    || self.graph.blocks().any(|(block, target)| {
+                        reaches(target) && declares(&block.to_string())
+                    });
                 hasher.update(&[u8::from(found)]);
             }
             None => {

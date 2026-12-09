@@ -686,7 +686,6 @@ fn errors(documents: &Documents, dir: &TempDir) -> Vec<String> {
 /// gives the caller an error, and renaming it back takes the error away:
 /// the caller missed the name in between, and the block's file adds it again.
 #[test]
-#[ignore = "red: an `extend` block writes no surface row, so the caller keeps its output (editor-server-hardening, stage 2)"]
 fn an_extend_block_in_another_file_reaches_the_file_that_calls_its_method() {
     let dir = TempDir::new(nvs_repo::scratch("lsp-graph-extend"));
     dir.write(
