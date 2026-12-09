@@ -3222,7 +3222,7 @@
     "Core\\Test::logs": "3d397e2d62a75721"
   },
   "docs/examples/core/Test/partial/about.md": {
-    "Core\\Test::partial": "9b5f9f7548bafcab"
+    "Core\\Test::partial": "65bdc62c7332dfd5"
   },
   "docs/examples/core/Test/request/about.md": {
     "Core\\Test::request": "69568ee4e6bf089b"
@@ -3990,7 +3990,7 @@
     "lang:classes/lateinit": "a08e8951000b1b85"
   },
   "docs/examples/lang/classes/methods-self-static-and-parent/about.md": {
-    "lang:classes/methods-self-static-and-parent": "852af22c1f678513"
+    "lang:classes/methods-self-static-and-parent": "c2551918f0848c7c"
   },
   "docs/examples/lang/classes/nullable-objects-and/about.md": {
     "lang:classes/nullable-objects-and": "3d00be520cdd56ec"
@@ -4209,7 +4209,7 @@
     "lang:programs/comments": "3de243587c58b114"
   },
   "docs/examples/lang/programs/doc-comments/about.md": {
-    "lang:programs/doc-comments": "ce79641d4d7cfd93"
+    "lang:programs/doc-comments": "04438a7135d5489a"
   },
   "docs/examples/lang/programs/ending-a-program/about.md": {
     "lang:programs/ending-a-program": "da557f190da41531"
@@ -4359,214 +4359,214 @@
     "lang:types/widening-without-as": "6751088ab3202b67"
   },
   "docs/examples/novis/Image-Barcode/render/about.md": {
-    "Novis\\Image\\Barcode::render": "e05ce2f6847b94f1"
+    "Novis\\Image\\Barcode::render": "637508fc8b6be696"
   },
   "docs/examples/novis/Image-Barcode/svg/about.md": {
-    "Novis\\Image\\Barcode::svg": "d2cc62a83bf3a789"
+    "Novis\\Image\\Barcode::svg": "a48afb771513e7d8"
   },
   "docs/examples/novis/Image-Color/hex/about.md": {
-    "Novis\\Image\\Color::hex": "f55d3ee79c750fd7"
+    "Novis\\Image\\Color::hex": "d8ac0ed93213441a"
   },
   "docs/examples/novis/Image-Color/rgba/about.md": {
-    "Novis\\Image\\Color::rgba": "16447d0ab3ecdd5f"
+    "Novis\\Image\\Color::rgba": "1ecee8bdbef17ecf"
   },
   "docs/examples/novis/Image-Comparison/constructor/about.md": {
-    "Novis\\Image\\Comparison::constructor": "6d891c6ead6f836d"
+    "Novis\\Image\\Comparison::constructor": "2124dd930285911a"
   },
   "docs/examples/novis/Image-Diff/constructor/about.md": {
     "Novis\\Image\\Comparison::constructor": "d458be0b24205aad"
   },
   "docs/examples/novis/Image-Font/fromBytes/about.md": {
-    "Novis\\Image\\Font::fromBytes": "162ea5efc52004f3"
+    "Novis\\Image\\Font::fromBytes": "66d534a08bcb7d1f"
   },
   "docs/examples/novis/Image-Image/blurred/about.md": {
-    "Novis\\Image\\Image::blurred": "5c6d72f8f96545b7"
+    "Novis\\Image\\Image::blurred": "375951d4a71e020b"
   },
   "docs/examples/novis/Image-Image/compare/about.md": {
-    "Novis\\Image\\Image::compare": "2dcbb557e8a06564"
+    "Novis\\Image\\Image::compare": "08d924ccbefe70ca"
   },
   "docs/examples/novis/Image-Image/create/about.md": {
-    "Novis\\Image\\Image::create": "b8e09edeb1047555"
+    "Novis\\Image\\Image::create": "2a02907518a351c6"
   },
   "docs/examples/novis/Image-Image/cropped/about.md": {
-    "Novis\\Image\\Image::cropped": "ca1b5f1c8d282ec8"
+    "Novis\\Image\\Image::cropped": "3549c1268badc3dc"
   },
   "docs/examples/novis/Image-Image/encode/about.md": {
     "Novis\\Image\\Image::encode": "00df0d4bed176675"
   },
   "docs/examples/novis/Image-Image/encodeVariants/about.md": {
-    "Novis\\Image\\Image::encodeVariants": "bac7a5cfda187258"
+    "Novis\\Image\\Image::encodeVariants": "86034fc42fecd459"
   },
   "docs/examples/novis/Image-Image/extension/about.md": {
-    "Novis\\Image\\Image::extension": "022057831dad6794"
+    "Novis\\Image\\Image::extension": "348f41fd083a2eb5"
   },
   "docs/examples/novis/Image-Image/flattened/about.md": {
-    "Novis\\Image\\Image::flattened": "6f837544b7be2b65"
+    "Novis\\Image\\Image::flattened": "483537dd47ce7f99"
   },
   "docs/examples/novis/Image-Image/flipped/about.md": {
-    "Novis\\Image\\Image::flipped": "0d68a0d5923ffe30"
+    "Novis\\Image\\Image::flipped": "aff69a3818919f16"
   },
   "docs/examples/novis/Image-Image/fromRaw/about.md": {
-    "Novis\\Image\\Image::fromRaw": "e9bfa6dc390c2aab"
+    "Novis\\Image\\Image::fromRaw": "47eee358c7606d1e"
   },
   "docs/examples/novis/Image-Image/grayscaled/about.md": {
     "Novis\\Image\\Image::grayscaled": "038cc5bfe5659de9"
   },
   "docs/examples/novis/Image-Image/hash/about.md": {
-    "Novis\\Image\\Image::hash": "255bbe66745fbc87"
+    "Novis\\Image\\Image::hash": "45d9a838931f0828"
   },
   "docs/examples/novis/Image-Image/hashDistance/about.md": {
-    "Novis\\Image\\Image::hashDistance": "5c468da50323d27c"
+    "Novis\\Image\\Image::hashDistance": "c09057b4d7a107eb"
   },
   "docs/examples/novis/Image-Image/info/about.md": {
-    "Novis\\Image\\Image::info": "54735863672d0b48"
+    "Novis\\Image\\Image::info": "36fcf9f0f8d9c193"
   },
   "docs/examples/novis/Image-Image/keepingMetadata/about.md": {
     "Novis\\Image\\Image::keepingMetadata": "5f955d311618259f"
   },
   "docs/examples/novis/Image-Image/measureText/about.md": {
-    "Novis\\Image\\Image::measureText": "96e1273a3707928d"
+    "Novis\\Image\\Image::measureText": "050f0f5582ad5419"
   },
   "docs/examples/novis/Image-Image/mime/about.md": {
-    "Novis\\Image\\Image::mime": "4262eb745e8168c2"
+    "Novis\\Image\\Image::mime": "2ab25324714d0643"
   },
   "docs/examples/novis/Image-Image/open/about.md": {
-    "Novis\\Image\\Image::open": "bfdb70b1a2994e3f"
+    "Novis\\Image\\Image::open": "824702aaa5cbbce4"
   },
   "docs/examples/novis/Image-Image/palette/about.md": {
-    "Novis\\Image\\Image::palette": "a371a4e157ec0f71"
+    "Novis\\Image\\Image::palette": "659c93fab87fdeab"
   },
   "docs/examples/novis/Image-Image/placeholder/about.md": {
-    "Novis\\Image\\Image::placeholder": "7cd6f0e8b78cc8d8"
+    "Novis\\Image\\Image::placeholder": "9ca26ca02f493367"
   },
   "docs/examples/novis/Image-Image/raw/about.md": {
     "Novis\\Image\\Image::raw": "572b1654cce9c6b8"
   },
   "docs/examples/novis/Image-Image/resized/about.md": {
-    "Novis\\Image\\Image::resized": "d998f8452c7587d4"
+    "Novis\\Image\\Image::resized": "d04ce43d8f18ece2"
   },
   "docs/examples/novis/Image-Image/rotated/about.md": {
-    "Novis\\Image\\Image::rotated": "87f178250e33cbf7"
+    "Novis\\Image\\Image::rotated": "2c78d3628711660c"
   },
   "docs/examples/novis/Image-Image/sharpened/about.md": {
-    "Novis\\Image\\Image::sharpened": "4fd6cbb2bee2c0f5"
+    "Novis\\Image\\Image::sharpened": "e083f588a378ac78"
   },
   "docs/examples/novis/Image-Image/tinted/about.md": {
-    "Novis\\Image\\Image::tinted": "3bfc1f855b4bd2d3"
+    "Novis\\Image\\Image::tinted": "c4ffa14ed7b03279"
   },
   "docs/examples/novis/Image-Image/trimmed/about.md": {
-    "Novis\\Image\\Image::trimmed": "219ce92dbea142d1"
+    "Novis\\Image\\Image::trimmed": "432edb1a2a109741"
   },
   "docs/examples/novis/Image-Image/withBrightness/about.md": {
-    "Novis\\Image\\Image::withBrightness": "acca8f13271d37c8"
+    "Novis\\Image\\Image::withBrightness": "619253752dcdc925"
   },
   "docs/examples/novis/Image-Image/withContrast/about.md": {
-    "Novis\\Image\\Image::withContrast": "57c03aefc1830e01"
+    "Novis\\Image\\Image::withContrast": "dbf7f12b00ade5a2"
   },
   "docs/examples/novis/Image-Image/withFormat/about.md": {
-    "Novis\\Image\\Image::withFormat": "195984ae19890a02"
+    "Novis\\Image\\Image::withFormat": "74a1f13f38ed537e"
   },
   "docs/examples/novis/Image-Image/withGamma/about.md": {
-    "Novis\\Image\\Image::withGamma": "02de207ad24f6ea3"
+    "Novis\\Image\\Image::withGamma": "5eae3027c4469f2a"
   },
   "docs/examples/novis/Image-Image/withOverlay/about.md": {
-    "Novis\\Image\\Image::withOverlay": "d6540ae7fd428c15"
+    "Novis\\Image\\Image::withOverlay": "4ff443cc9415bd0d"
   },
   "docs/examples/novis/Image-Image/withText/about.md": {
-    "Novis\\Image\\Image::withText": "295670fbcc50fac0"
+    "Novis\\Image\\Image::withText": "fd5baa25214be831"
   },
   "docs/examples/novis/Image-QrCode/giroCode/about.md": {
-    "Novis\\Image\\QrCode::giroCode": "5c7076bc2b335497"
+    "Novis\\Image\\QrCode::giroCode": "953029120af9300f"
   },
   "docs/examples/novis/Image-QrCode/render/about.md": {
-    "Novis\\Image\\QrCode::render": "a8696ed1556adabd"
+    "Novis\\Image\\QrCode::render": "ace0ed6352ca16bc"
   },
   "docs/examples/novis/Image-QrCode/svg/about.md": {
-    "Novis\\Image\\QrCode::svg": "f542def7fc275e34"
+    "Novis\\Image\\QrCode::svg": "3a2726925ec29553"
   },
   "docs/examples/novis/Intl-Collator/sort/about.md": {
-    "Novis\\Intl\\Collator::sort": "f169313df9884e5d"
+    "Novis\\Intl\\Collator::sort": "0e9eee22d6e03162"
   },
   "docs/examples/novis/Intl-Collator/sortKeys/about.md": {
-    "Novis\\Intl\\Collator::sortKeys": "a196ccd167a9d4ca"
+    "Novis\\Intl\\Collator::sortKeys": "03cfdaf1661229fb"
   },
   "docs/examples/novis/Intl-DateFormat/dates/about.md": {
-    "Novis\\Intl\\DateFormat::dates": "25a735089440d4ef"
+    "Novis\\Intl\\DateFormat::dates": "c76e75ae45013e09"
   },
   "docs/examples/novis/Intl-DateFormat/dateTimes/about.md": {
-    "Novis\\Intl\\DateFormat::dateTimes": "f0219ca90bae2965"
+    "Novis\\Intl\\DateFormat::dateTimes": "a8e62aabb49136e8"
   },
   "docs/examples/novis/Intl-DateFormat/times/about.md": {
-    "Novis\\Intl\\DateFormat::times": "04973208136302cc"
+    "Novis\\Intl\\DateFormat::times": "92dad9b98b499745"
   },
   "docs/examples/novis/Intl-ListFormat/join/about.md": {
-    "Novis\\Intl\\ListFormat::join": "153b31bf06002fbb"
+    "Novis\\Intl\\ListFormat::join": "1302a69f8ab2c569"
   },
   "docs/examples/novis/Intl-Locale/negotiate/about.md": {
-    "Novis\\Intl\\Locale::negotiate": "71a930cde95c38ae"
+    "Novis\\Intl\\Locale::negotiate": "3f0be89d22f2aeda"
   },
   "docs/examples/novis/Intl-Locale/resolve/about.md": {
-    "Novis\\Intl\\Locale::resolve": "ed601f7b6d5993ed"
+    "Novis\\Intl\\Locale::resolve": "df2b3ce565e6cc81"
   },
   "docs/examples/novis/Intl-NumberFormat/compact/about.md": {
-    "Novis\\Intl\\NumberFormat::compact": "567295538e72e8a2"
+    "Novis\\Intl\\NumberFormat::compact": "fb61e25e61a78ff3"
   },
   "docs/examples/novis/Intl-NumberFormat/currency/about.md": {
-    "Novis\\Intl\\NumberFormat::currency": "3317b96752c0f6a8"
+    "Novis\\Intl\\NumberFormat::currency": "8d9fedd5f0f34a52"
   },
   "docs/examples/novis/Intl-NumberFormat/decimal/about.md": {
-    "Novis\\Intl\\NumberFormat::decimal": "dcb3e3a797d63e4b"
+    "Novis\\Intl\\NumberFormat::decimal": "1f676cce63a69f68"
   },
   "docs/examples/novis/Intl-NumberFormat/percent/about.md": {
-    "Novis\\Intl\\NumberFormat::percent": "f74fbdf9d6f120de"
+    "Novis\\Intl\\NumberFormat::percent": "4e6a8534bd09b1df"
   },
   "docs/examples/novis/Intl-PluralRules/cardinal/about.md": {
-    "Novis\\Intl\\PluralRules::cardinal": "ae725b1df98392d9"
+    "Novis\\Intl\\PluralRules::cardinal": "6760430f5c97ce58"
   },
   "docs/examples/novis/Intl-PluralRules/ordinal/about.md": {
-    "Novis\\Intl\\PluralRules::ordinal": "7656e738fc23d1d4"
+    "Novis\\Intl\\PluralRules::ordinal": "0958bd8b4809036a"
   },
   "docs/examples/novis/Intl-RelativeTime/format/about.md": {
-    "Novis\\Intl\\RelativeTime::format": "6d7fc9f2fd098fa9"
+    "Novis\\Intl\\RelativeTime::format": "b12d26278809f95f"
   },
   "docs/examples/novis/Intl-Segmenter/sentences/about.md": {
-    "Novis\\Intl\\Segmenter::sentences": "4ebe7c5d9f91625f"
+    "Novis\\Intl\\Segmenter::sentences": "217a6b8e5a39bc71"
   },
   "docs/examples/novis/Intl-Segmenter/words/about.md": {
-    "Novis\\Intl\\Segmenter::words": "65b88134f5dd9ea7"
+    "Novis\\Intl\\Segmenter::words": "872e8855060ed887"
   },
   "docs/examples/novis/Pdf-Document/fromHtml/about.md": {
-    "Novis\\Pdf\\Document::fromHtml": "7028f3a84619d8e2"
+    "Novis\\Pdf\\Document::fromHtml": "a48576da07e228b7"
   },
   "docs/examples/novis/Pdf-Document/render/about.md": {
     "Novis\\Pdf\\Document::render": "23e663cf16c0b3da"
   },
   "docs/examples/novis/Pdf-Document/withAsset/about.md": {
-    "Novis\\Pdf\\Document::withAsset": "732275b7b8ee8293"
+    "Novis\\Pdf\\Document::withAsset": "6844ccfbe3d6a914"
   },
   "docs/examples/novis/Pdf-Document/withCreationTime/about.md": {
-    "Novis\\Pdf\\Document::withCreationTime": "43ded71add9f2739"
+    "Novis\\Pdf\\Document::withCreationTime": "e59a1fd8d8d2de92"
   },
   "docs/examples/novis/Pdf-Document/withFooter/about.md": {
-    "Novis\\Pdf\\Document::withFooter": "217a5c7552adbd83"
+    "Novis\\Pdf\\Document::withFooter": "1652b61e69e6b6d4"
   },
   "docs/examples/novis/Pdf-Document/withHeader/about.md": {
-    "Novis\\Pdf\\Document::withHeader": "17663a407da0bf43"
+    "Novis\\Pdf\\Document::withHeader": "1c6b18bc6e292b7c"
   },
   "docs/examples/novis/Pdf-Document/withInvoiceXml/about.md": {
-    "Novis\\Pdf\\Document::withInvoiceXml": "621c962a7a23cf2d"
+    "Novis\\Pdf\\Document::withInvoiceXml": "fd2f9e7c7f4e1438"
   },
   "docs/examples/novis/Pdf-Document/withPassword/about.md": {
-    "Novis\\Pdf\\Document::withPassword": "649f335c01568b48"
+    "Novis\\Pdf\\Document::withPassword": "08a0201b8f5ed3a0"
   },
   "docs/examples/novis/Pdf-Document/withSlots/about.md": {
-    "Novis\\Pdf\\Document::withSlots": "84687e4ece69da64"
+    "Novis\\Pdf\\Document::withSlots": "23467aac666ff0c7"
   },
   "docs/examples/novis/Pdf-Document/withStandard/about.md": {
-    "Novis\\Pdf\\Document::withStandard": "881aef6349c5188a"
+    "Novis\\Pdf\\Document::withStandard": "caa9bd4bf698a651"
   },
   "docs/examples/novis/Pdf-Page/constructor/about.md": {
-    "Novis\\Pdf\\Page::constructor": "36b50add771367dd"
+    "Novis\\Pdf\\Page::constructor": "77b35e3e411ab7f9"
   },
   "docs/examples/novis/Pdf-Page/isFirst/about.md": {
     "Novis\\Pdf\\Page::isFirst": "8195cae291853478"
@@ -4575,19 +4575,19 @@
     "Novis\\Pdf\\Page::isLast": "21f1eee46351b053"
   },
   "docs/examples/novis/Pdf-Page/marks/about.md": {
-    "Novis\\Pdf\\Page::marks": "2d777eacacf9b6ad"
+    "Novis\\Pdf\\Page::marks": "2763064d1d232ace"
   },
   "docs/examples/novis/Pdf-Page/marksUpTo/about.md": {
-    "Novis\\Pdf\\Page::marksUpTo": "f357829949d3ceec"
+    "Novis\\Pdf\\Page::marksUpTo": "bb3df1292a29628f"
   },
   "docs/examples/novis/Pdf-Page/string/about.md": {
-    "Novis\\Pdf\\Page::string": "d931ef6846ccc440"
+    "Novis\\Pdf\\Page::string": "5372b5900272126c"
   },
   "docs/examples/novis/Pdf-Pages/merge/about.md": {
-    "Novis\\Pdf\\Pages::merge": "1ed62a487fea5112"
+    "Novis\\Pdf\\Pages::merge": "c8f24c5882805812"
   },
   "docs/examples/novis/Pdf-Pages/of/about.md": {
-    "Novis\\Pdf\\Pages::of": "11cd022388e0d67a"
+    "Novis\\Pdf\\Pages::of": "30a4b521a1ba5360"
   },
   "docs/examples/novis/Pdf-Reader/attachments/about.md": {
     "Novis\\Pdf\\Reader::attachments": "5257a1aa954cf04a"
@@ -4596,202 +4596,202 @@
     "Novis\\Pdf\\Reader::invoiceXml": "836310d5c6a618e0"
   },
   "docs/examples/novis/Pdf-Reader/open/about.md": {
-    "Novis\\Pdf\\Reader::open": "afc05bc19b1684cc"
+    "Novis\\Pdf\\Reader::open": "bb1535d205c2e12b"
   },
   "docs/examples/novis/Pdf-Reader/text/about.md": {
-    "Novis\\Pdf\\Reader::text": "eec441518f360927"
+    "Novis\\Pdf\\Reader::text": "6f18a0877d4b6144"
   },
   "docs/examples/novis/Pdf-Rendered/constructor/about.md": {
-    "Novis\\Pdf\\Rendered::constructor": "4ef3c45ac4da26db"
+    "Novis\\Pdf\\Rendered::constructor": "cd1501b1e194e650"
   },
   "docs/examples/novis/Spreadsheet-Cell/constructor/about.md": {
-    "Novis\\Spreadsheet\\Cell::constructor": "9060d73dc3210a8a"
+    "Novis\\Spreadsheet\\Cell::constructor": "1421be9157dfcd24"
   },
   "docs/examples/novis/Spreadsheet-Cell/of/about.md": {
-    "Novis\\Spreadsheet\\Cell::of": "15b0f089582106ec"
+    "Novis\\Spreadsheet\\Cell::of": "9cc7a8efd3335613"
   },
   "docs/examples/novis/Spreadsheet-Cell/rich/about.md": {
-    "Novis\\Spreadsheet\\Cell::rich": "cee476d21e4d7a04"
+    "Novis\\Spreadsheet\\Cell::rich": "522ad144c2a4a850"
   },
   "docs/examples/novis/Spreadsheet-Chart/area/about.md": {
-    "Novis\\Spreadsheet\\Chart::area": "f95f2803654ad2a3"
+    "Novis\\Spreadsheet\\Chart::area": "8ffab7aa6f3805f0"
   },
   "docs/examples/novis/Spreadsheet-Chart/bar/about.md": {
-    "Novis\\Spreadsheet\\Chart::bar": "db00385a9029e2ad"
+    "Novis\\Spreadsheet\\Chart::bar": "b297c98460eb153c"
   },
   "docs/examples/novis/Spreadsheet-Chart/column/about.md": {
-    "Novis\\Spreadsheet\\Chart::column": "1c1df4ad8c965f10"
+    "Novis\\Spreadsheet\\Chart::column": "af6392e4ce3a2be0"
   },
   "docs/examples/novis/Spreadsheet-Chart/combinedWith/about.md": {
-    "Novis\\Spreadsheet\\Chart::combinedWith": "a1d294904c4683e3"
+    "Novis\\Spreadsheet\\Chart::combinedWith": "0369f3db80e16e9f"
   },
   "docs/examples/novis/Spreadsheet-Chart/constructor/about.md": {
-    "Novis\\Spreadsheet\\Chart::constructor": "96c548be360d2888"
+    "Novis\\Spreadsheet\\Chart::constructor": "fc3ba33387b86c5d"
   },
   "docs/examples/novis/Spreadsheet-Chart/doughnut/about.md": {
-    "Novis\\Spreadsheet\\Chart::doughnut": "86fbf5d3dfde56f2"
+    "Novis\\Spreadsheet\\Chart::doughnut": "c5d16fd4cdbb9b7e"
   },
   "docs/examples/novis/Spreadsheet-Chart/line/about.md": {
-    "Novis\\Spreadsheet\\Chart::line": "b66d76887aca2ffe"
+    "Novis\\Spreadsheet\\Chart::line": "870dc09cd3a6d2d4"
   },
   "docs/examples/novis/Spreadsheet-Chart/pie/about.md": {
-    "Novis\\Spreadsheet\\Chart::pie": "30377cdb7598f792"
+    "Novis\\Spreadsheet\\Chart::pie": "8b30082c41e272bc"
   },
   "docs/examples/novis/Spreadsheet-Chart/scatter/about.md": {
-    "Novis\\Spreadsheet\\Chart::scatter": "b6fcbe8c4f0f85fe"
+    "Novis\\Spreadsheet\\Chart::scatter": "ff9b93b9180de882"
   },
   "docs/examples/novis/Spreadsheet-Chart/withSeries/about.md": {
-    "Novis\\Spreadsheet\\Chart::withSeries": "0eff1cb6c8bfc386"
+    "Novis\\Spreadsheet\\Chart::withSeries": "9d05de4ac9708675"
   },
   "docs/examples/novis/Spreadsheet-Export/bytes/about.md": {
     "Novis\\Spreadsheet\\Export::bytes": "00152db5f7a0a1f6"
   },
   "docs/examples/novis/Spreadsheet-Export/constructor/about.md": {
-    "Novis\\Spreadsheet\\Export::constructor": "180ee2c3b31f30b1"
+    "Novis\\Spreadsheet\\Export::constructor": "49e5179fc9442dd8"
   },
   "docs/examples/novis/Spreadsheet-Export/download/about.md": {
-    "Novis\\Spreadsheet\\Export::download": "7b8d9090736a47af"
+    "Novis\\Spreadsheet\\Export::download": "9c28fd74a2801f02"
   },
   "docs/examples/novis/Spreadsheet-Export/save/about.md": {
-    "Novis\\Spreadsheet\\Export::save": "c1e84991b6af4af0"
+    "Novis\\Spreadsheet\\Export::save": "a22798ca2549fe5d"
   },
   "docs/examples/novis/Spreadsheet-Export/to/about.md": {
-    "Novis\\Spreadsheet\\Export::to": "61ac9ca191a6737a"
+    "Novis\\Spreadsheet\\Export::to": "d10bc4bd5cb9c853"
   },
   "docs/examples/novis/Spreadsheet-Formula/constructor/about.md": {
-    "Novis\\Spreadsheet\\Formula::constructor": "f0a9e698d1ea804b"
+    "Novis\\Spreadsheet\\Formula::constructor": "9e1ce85ceb98b65c"
   },
   "docs/examples/novis/Spreadsheet-Formula/of/about.md": {
-    "Novis\\Spreadsheet\\Formula::of": "d14259aba37c40af"
+    "Novis\\Spreadsheet\\Formula::of": "e3e345aaf5d3cf85"
   },
   "docs/examples/novis/Spreadsheet-Reader/evaluate/about.md": {
     "Novis\\Spreadsheet\\Reader::evaluate": "4c6b437791caf689"
   },
   "docs/examples/novis/Spreadsheet-Reader/images/about.md": {
-    "Novis\\Spreadsheet\\Reader::images": "4695a2dbe09d7f21"
+    "Novis\\Spreadsheet\\Reader::images": "45466a3ce52178da"
   },
   "docs/examples/novis/Spreadsheet-Reader/links/about.md": {
-    "Novis\\Spreadsheet\\Reader::links": "5780e3b1ba7704a2"
+    "Novis\\Spreadsheet\\Reader::links": "2dece026052ff60a"
   },
   "docs/examples/novis/Spreadsheet-Reader/macros/about.md": {
     "Novis\\Spreadsheet\\Reader::macros": "10e7df8d75a09e06"
   },
   "docs/examples/novis/Spreadsheet-Reader/merged/about.md": {
-    "Novis\\Spreadsheet\\Reader::merged": "3710cce322cb90e8"
+    "Novis\\Spreadsheet\\Reader::merged": "16578a741e781175"
   },
   "docs/examples/novis/Spreadsheet-Reader/names/about.md": {
     "Novis\\Spreadsheet\\Reader::names": "97dc047d471177c7"
   },
   "docs/examples/novis/Spreadsheet-Reader/notes/about.md": {
-    "Novis\\Spreadsheet\\Reader::notes": "433275aabd5f34dc"
+    "Novis\\Spreadsheet\\Reader::notes": "89dee7d837084e7d"
   },
   "docs/examples/novis/Spreadsheet-Reader/open/about.md": {
-    "Novis\\Spreadsheet\\Reader::open": "8536628d251dfaa6"
+    "Novis\\Spreadsheet\\Reader::open": "463ddce248567854"
   },
   "docs/examples/novis/Spreadsheet-Reader/properties/about.md": {
     "Novis\\Spreadsheet\\Reader::properties": "c5aa9f331de833f7"
   },
   "docs/examples/novis/Spreadsheet-Reader/rows/about.md": {
-    "Novis\\Spreadsheet\\Reader::rows": "6171a0e34efe8663"
+    "Novis\\Spreadsheet\\Reader::rows": "b5925e02195726a4"
   },
   "docs/examples/novis/Spreadsheet-Reader/sheets/about.md": {
     "Novis\\Spreadsheet\\Reader::sheets": "1a1b6fddc3a8add6"
   },
   "docs/examples/novis/Spreadsheet-Reader/tables/about.md": {
-    "Novis\\Spreadsheet\\Reader::tables": "325285f6d4efaa12"
+    "Novis\\Spreadsheet\\Reader::tables": "fdf51636c15bfeab"
   },
   "docs/examples/novis/Spreadsheet-Row/constructor/about.md": {
-    "Novis\\Spreadsheet\\Row::constructor": "792452c43ac77150"
+    "Novis\\Spreadsheet\\Row::constructor": "8088b05166c99c9e"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addChart/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addChart": "52bc6057c86b5585"
+    "Novis\\Spreadsheet\\Sheet::addChart": "e844e1987096659a"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addConditionalFormat/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addConditionalFormat": "8544c77091e5152e"
+    "Novis\\Spreadsheet\\Sheet::addConditionalFormat": "7f311a530ce48ec9"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addImage/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addImage": "67245bd60c127c0f"
+    "Novis\\Spreadsheet\\Sheet::addImage": "61715e185e482c55"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addLink/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addLink": "b7d631125675ec26"
+    "Novis\\Spreadsheet\\Sheet::addLink": "4a4679b1cc7d22ed"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addNote/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addNote": "512d6917e8977c2e"
+    "Novis\\Spreadsheet\\Sheet::addNote": "90abbf89c0eb978a"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addOutlineGroup/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addOutlineGroup": "f5a2c7630c3d20ff"
+    "Novis\\Spreadsheet\\Sheet::addOutlineGroup": "083f2babea34ae29"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addRow/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addRow": "e297b566686a75e2"
+    "Novis\\Spreadsheet\\Sheet::addRow": "e8d8b9fb9db74067"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addRows/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addRows": "4ef669b7ffd0c99e"
+    "Novis\\Spreadsheet\\Sheet::addRows": "47703822aff48bba"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addTable/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addTable": "82aa571456b0544c"
+    "Novis\\Spreadsheet\\Sheet::addTable": "127f30d20d06af31"
   },
   "docs/examples/novis/Spreadsheet-Sheet/addValidation/about.md": {
-    "Novis\\Spreadsheet\\Sheet::addValidation": "6274b635984b5b52"
+    "Novis\\Spreadsheet\\Sheet::addValidation": "5a4a302638ec4dc1"
   },
   "docs/examples/novis/Spreadsheet-Sheet/cell/about.md": {
-    "Novis\\Spreadsheet\\Sheet::cell": "7dc5a85d93ecc7b3"
+    "Novis\\Spreadsheet\\Sheet::cell": "2c8ab22c98c51ca0"
   },
   "docs/examples/novis/Spreadsheet-Sheet/column/about.md": {
-    "Novis\\Spreadsheet\\Sheet::column": "5c3703e2de809b43"
+    "Novis\\Spreadsheet\\Sheet::column": "07e8b92744057db0"
   },
   "docs/examples/novis/Spreadsheet-Sheet/constructor/about.md": {
-    "Novis\\Spreadsheet\\Sheet::constructor": "2956d47d4be46474"
+    "Novis\\Spreadsheet\\Sheet::constructor": "ce3d7364f9a56eeb"
   },
   "docs/examples/novis/Spreadsheet-Sheet/mergeCells/about.md": {
-    "Novis\\Spreadsheet\\Sheet::mergeCells": "38c7ede7df967f45"
+    "Novis\\Spreadsheet\\Sheet::mergeCells": "8f10d302974c24c8"
   },
   "docs/examples/novis/Spreadsheet-Sheet/protect/about.md": {
-    "Novis\\Spreadsheet\\Sheet::protect": "89e0dc711878a282"
+    "Novis\\Spreadsheet\\Sheet::protect": "ca2acae0a0aa84c7"
   },
   "docs/examples/novis/Spreadsheet-Sheet/setPrintOptions/about.md": {
-    "Novis\\Spreadsheet\\Sheet::setPrintOptions": "565172307aad1df5"
+    "Novis\\Spreadsheet\\Sheet::setPrintOptions": "7ef87c963eb656f0"
   },
   "docs/examples/novis/Spreadsheet-Style/constructor/about.md": {
-    "Novis\\Spreadsheet\\Style::constructor": "dfef33804da191f9"
+    "Novis\\Spreadsheet\\Style::constructor": "317c5af913db2c11"
   },
   "docs/examples/novis/Spreadsheet-Style/of/about.md": {
-    "Novis\\Spreadsheet\\Style::of": "79e42b095e83105f"
+    "Novis\\Spreadsheet\\Style::of": "9a54ccbab203978d"
   },
   "docs/examples/novis/Spreadsheet-Template/fill/about.md": {
-    "Novis\\Spreadsheet\\Template::fill": "5680c3b73e555302"
+    "Novis\\Spreadsheet\\Template::fill": "b65eb7f4f0e52f14"
   },
   "docs/examples/novis/Spreadsheet-Template/open/about.md": {
-    "Novis\\Spreadsheet\\Template::open": "5687ec7c51f7956f"
+    "Novis\\Spreadsheet\\Template::open": "83e30f184cd34975"
   },
   "docs/examples/novis/Spreadsheet-Template/set/about.md": {
-    "Novis\\Spreadsheet\\Template::set": "67327cd66a3df58f"
+    "Novis\\Spreadsheet\\Template::set": "2a050b13ccb46a0a"
   },
   "docs/examples/novis/Spreadsheet-Workbook/addSheet/about.md": {
-    "Novis\\Spreadsheet\\Workbook::addSheet": "c71764b752ebb138"
+    "Novis\\Spreadsheet\\Workbook::addSheet": "a126a747ded715f1"
   },
   "docs/examples/novis/Spreadsheet-Workbook/createForDownload/about.md": {
-    "Novis\\Spreadsheet\\Workbook::createForDownload": "7d74eaca80e2af95"
+    "Novis\\Spreadsheet\\Workbook::createForDownload": "cedbe8b34deabbb5"
   },
   "docs/examples/novis/Spreadsheet-Workbook/createForFile/about.md": {
-    "Novis\\Spreadsheet\\Workbook::createForFile": "10215cfaf30e3c1d"
+    "Novis\\Spreadsheet\\Workbook::createForFile": "b95395941002d55a"
   },
   "docs/examples/novis/Spreadsheet-Workbook/createForStream/about.md": {
-    "Novis\\Spreadsheet\\Workbook::createForStream": "51bd5b3d5d02707c"
+    "Novis\\Spreadsheet\\Workbook::createForStream": "8b126066fd28ad69"
   },
   "docs/examples/novis/Spreadsheet-Workbook/createInMemory/about.md": {
-    "Novis\\Spreadsheet\\Workbook::createInMemory": "fc94f60af9249905"
+    "Novis\\Spreadsheet\\Workbook::createInMemory": "262345ea179c4132"
   },
   "docs/examples/novis/Spreadsheet-Workbook/defineName/about.md": {
-    "Novis\\Spreadsheet\\Workbook::defineName": "d2c80874c372256a"
+    "Novis\\Spreadsheet\\Workbook::defineName": "e562a9ee5c8f4dc9"
   },
   "docs/examples/novis/Spreadsheet-Workbook/finish/about.md": {
     "Novis\\Spreadsheet\\Workbook::finish": "a592367068617ac3"
   },
   "docs/examples/novis/Spreadsheet-Workbook/fromRows/about.md": {
-    "Novis\\Spreadsheet\\Workbook::fromRows": "fdbd59abf49aedc0"
+    "Novis\\Spreadsheet\\Workbook::fromRows": "f18ca45ce24e7c0e"
   },
   "docs/examples/novis/Spreadsheet-Written/constructor/about.md": {
-    "Novis\\Spreadsheet\\Written::constructor": "f8c9663bffcd19ce"
+    "Novis\\Spreadsheet\\Written::constructor": "a9a2a7886dee50cf"
   },
   "docs/examples/package/Novis-Rest-AuthorizationCode/about.md": {
     "Novis\\Rest\\AuthorizationCode": "aade07b4426679d6"
@@ -4881,7 +4881,7 @@
     "tools:cli/nvs-info": "9a26f3d521379af1"
   },
   "docs/examples/tools/cli/nvs-meta-json/about.md": {
-    "tools:cli/nvs-meta-json": "756174bf52fac36c"
+    "tools:cli/nvs-meta-json": "ac250dee1f54b474"
   },
   "docs/examples/tools/cli/nvs-run/about.md": {
     "tools:cli/nvs-run": "a6a4de813e919512"
@@ -8657,7 +8657,7 @@
     "Core\\Test::logs": "7f1822046b4162d1"
   },
   "help:Core\\Test::partial": {
-    "Core\\Test::partial": "6eeeecf246e6cc99"
+    "Core\\Test::partial": "9c47733d05cd0105"
   },
   "help:Core\\Test::request": {
     "Core\\Test::request": "d6cfbf6ba1b083c9"
@@ -10265,7 +10265,7 @@
     "tools:cli/nvs-info": "e836ca7c16350246"
   },
   "help:tools:cli/nvs-meta-json": {
-    "tools:cli/nvs-meta-json": "b42ce8428f075bad"
+    "tools:cli/nvs-meta-json": "6853639782f1a5a8"
   },
   "help:tools:cli/nvs-run": {
     "tools:cli/nvs-run": "5a8f3516af77b75c"
@@ -10480,7 +10480,7 @@
   },
   "syntax/basics/comments.mdx": {
     "lang:programs/comments": "09bf404ca5c6d9e7",
-    "lang:programs/doc-comments": "3ca10ef8ebbfbd4a"
+    "lang:programs/doc-comments": "d810ac87976d26d1"
   },
   "syntax/basics/constants.mdx": {
     "lang:classes/constants-and-class": "7cf26e42f3d2928d"
@@ -10510,7 +10510,7 @@
   },
   "syntax/classes/methods-and-inheritance.mdx": {
     "lang:classes/inheritance": "3f22cc5b0d9c66bb",
-    "lang:classes/methods-self-static-and-parent": "33a39b0359ee0cbd"
+    "lang:classes/methods-self-static-and-parent": "3f8175a89515e365"
   },
   "syntax/classes/objects.mdx": {
     "lang:classes/nullable-objects-and": "33f2b2b1930580fe",

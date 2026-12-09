@@ -166,6 +166,31 @@
         "tools:server/nvs-reload"
       ],
       "text": "When 8 reloads already wait on one server, `nvs reload` prints that the server is busy, with the state `busy` under `--json`. The server keeps its other connections free for commands such as `nvs debug`. Before, waiting reloads could use every connection to the server, and `nvs reload` then said that the server did not answer."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Test::partial"
+      ],
+      "text": "If the real class does not override a default method of the interface, `Core\\Test::partial` runs that method on the partial. A call in it to a replaced method runs your callable. Before, the default method ran on the real object and called the real method."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "lang:classes/methods-self-static-and-parent"
+      ],
+      "text": "In `$db->queryAs<static>(...)`, `static` means the class you called the method on. So a method of a parent class can return those rows as `?static`, and each row is an object of the child class. Before, `static` there meant the parent class, and the return did not compile."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-meta-json",
+        "lang:programs/doc-comments"
+      ],
+      "text": "`nvs meta --json <entry>` gives each property of your program a `type` key, and each method `params` and `returns` keys. A tool that writes types for another language can read them from these keys. It no longer has to parse `signature`."
     }
   ],
   "unseen": {

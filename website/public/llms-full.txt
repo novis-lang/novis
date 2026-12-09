@@ -60246,6 +60246,12 @@ Novis\Image\Barcode::render(string $data, Symbology $symbology, ?{ height?: uint
 `Barcode::render` returns `data` as a barcode image of the type `symbology`. By default it is a PNG.
 A wrong check digit, or a character the type cannot hold, throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `string` |  |
+| `$symbology` | `Symbology` |  |
+| `$options` | `?{ height?: uint, module?: uint, margin?: uint, text?: bool, format?: Format }` (default `null`) |  |
+
 **Returns** `bytes`
 
 <a id="core-novis-image-barcode-svg"></a>
@@ -60257,6 +60263,12 @@ Novis\Image\Barcode::svg(string $data, Symbology $symbology, ?{ height?: uint, m
 
 `Barcode::svg` returns `data` as an SVG document of a barcode of the type `symbology`.
 The options are the same as for `Barcode::render`. A wrong check digit throws a `LogicError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `string` |  |
+| `$symbology` | `Symbology` |  |
+| `$options` | `?{ height?: uint, module?: uint, margin?: uint, text?: bool }` (default `null`) |  |
 
 **Returns** `string`
 
@@ -60328,6 +60340,13 @@ Novis\Image\Color::rgba(uint $r, uint $g, uint $b, float $alpha = 1.0): Color
 `Color::rgba` makes a colour from its channels. A channel above 255 throws a `LogicError`.
 So does an alpha that is `NAN` or outside 0.0 to 1.0.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$r` | `uint` |  |
+| `$g` | `uint` |  |
+| `$b` | `uint` |  |
+| `$alpha` | `float` (default `1.0`) |  |
+
 **Returns** `Color`
 
 <a id="core-novis-image-color-hex"></a>
@@ -60339,6 +60358,10 @@ Novis\Image\Color::hex(string $hex): Color
 
 `Color::hex` reads a colour written as `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
 The `#` is optional. Any other text throws a `LogicError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$hex` | `string` |  |
 
 **Returns** `Color`
 
@@ -60364,6 +60387,15 @@ new Novis\Image\Comparison(bool $identical, uint $differingPixels, uint $maxDelt
 ```
 
 `new Comparison` makes a result from its five values. `Image::compare` makes one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$identical` | `bool` | `true` when every pixel of the two images is the same |
+| `$differingPixels` | `uint` | the number of pixels with a delta above `tolerance` |
+| `$maxDelta` | `uint` | the largest difference in one channel, from 0 to 255 |
+| `$ssim` | `float` | the structural similarity of the two images, `1.0` for identical images |
+| `$differenceImage` | `?bytes` | a PNG image with the differing pixels in red, or `null`.
+`Image::compare` draws it only with the option `render: true`. |
 
 <a id="core-novis-image-comparison-identical"></a>
 #### `Novis\Image\Comparison::$identical`
@@ -60454,6 +60486,10 @@ Bytes that do not start like a font file throw a `ParseError`.
 A font file with broken tables throws a `ParseError` when the image is drawn.
 `$data` may be an uploaded file. The file that `encode` returns for an image with this font is `tainted bytes`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `tainted bytes` |  |
+
 **Returns** `Font`
 
 <a id="core-novis-image-image"></a>
@@ -60539,6 +60575,11 @@ The file or upload is read whole each time `encode`, `encodeVariants` or `raw` r
 An image with one page has only page 1, and a page past the end throws an error.
 Bytes that are not an image throw an error when `encode`, `encodeVariants` or `raw` runs.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `Core\Bytes::Source` |  |
+| `$options` | `?{ autoOrient?: bool, toSrgb?: bool, maxPixels?: uint, page?: uint, dpi?: float }` (default `null`) |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-create"></a>
@@ -60550,6 +60591,12 @@ Novis\Image\Image::create(uint $width, uint $height, ?Color $fill = null): Image
 
 `Image::create` starts from a blank canvas. Without `$fill`, the canvas is transparent.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$width` | `uint` |  |
+| `$height` | `uint` |  |
+| `$fill` | `?Color` (default `null`) |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-fromraw"></a>
@@ -60560,6 +60607,10 @@ Novis\Image\Image::fromRaw(Raw $raw): Image
 ```
 
 `Image::fromRaw` starts from RGBA8 pixels, as `raw` returns them.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$raw` | `Raw` |  |
 
 **Returns** `Image`
 
@@ -60573,6 +60624,10 @@ Novis\Image\Image::info(Core\Bytes::Source $data): Info
 `Image::info` reads the format, the size and the orientation from the header. No pixel is decoded.
 `$data` is the image's bytes, an open file or an uploaded file. A file keeps its position, and an upload can still be saved.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `Core\Bytes::Source` |  |
+
 **Returns** `Info`
 
 <a id="core-novis-image-image-mime"></a>
@@ -60584,6 +60639,10 @@ Novis\Image\Image::mime(Format $format): string
 
 `Image::mime` returns the MIME type of a format, for example `image/webp`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$format` | `Format` |  |
+
 **Returns** `string`
 
 <a id="core-novis-image-image-extension"></a>
@@ -60594,6 +60653,10 @@ Novis\Image\Image::extension(Format $format): string
 ```
 
 `Image::extension` returns the file extension of a format, without the dot, for example `jpg`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$format` | `Format` |  |
 
 **Returns** `string`
 
@@ -60608,6 +60671,10 @@ $image->resized(Resize $options): Image
 With both, `fit` sets how the image fills that size. The default is `Fit::Cover`.
 The image does not grow larger than it is, unless `upscale` is `true`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Resize` |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-cropped"></a>
@@ -60619,6 +60686,10 @@ $image->cropped({ x: uint, y: uint, width: uint, height: uint } $box): Image
 
 `cropped` returns only the box at `x` and `y`, with its `width` and `height`.
 The box must lie inside the image.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$box` | `{ x: uint, y: uint, width: uint, height: uint }` |  |
 
 **Returns** `Image`
 
@@ -60632,6 +60703,10 @@ $image->trimmed(?{ threshold?: float } $options = null): Image
 `trimmed` returns the image without the border that has the colour of the top-left pixel.
 `threshold` is how far a colour may differ and still count, from 0 to 255. The default is 10.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `?{ threshold?: float }` (default `null`) |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-rotated"></a>
@@ -60644,6 +60719,11 @@ $image->rotated(float $degrees, ?{ background?: Color } $options = null): Image
 `rotated` turns the image clockwise by `$degrees`. For an angle that is not a multiple of 90,
 the image grows to fit the turned picture, and `background` fills the corners.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$degrees` | `float` |  |
+| `$options` | `?{ background?: Color }` (default `null`) |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-flipped"></a>
@@ -60654,6 +60734,10 @@ $image->flipped(Axis $axis): Image
 ```
 
 `flipped(Axis::Horizontal)` swaps left and right. `flipped(Axis::Vertical)` swaps top and bottom.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$axis` | `Axis` |  |
 
 **Returns** `Image`
 
@@ -60670,6 +60754,11 @@ corner in pixels instead, and may be negative. The parts outside this image are 
 `opacity` is from 0.0 to 1.0, and the default is 1.0. `blend` mixes the colours, and the
 default is `Blend::Normal`. A `withFormat` or `keepingMetadata` step of the overlay changes nothing.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$overlay` | `Image` |  |
+| `$options` | `?{ gravity?: Gravity, x?: int, y?: int, opacity?: float, blend?: Blend }` (default `null`) |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-flattened"></a>
@@ -60680,6 +60769,10 @@ $image->flattened(Color $background): Image
 ```
 
 `flattened` puts the image on a background of one colour. The result has no transparent pixels.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$background` | `Color` |  |
 
 **Returns** `Image`
 
@@ -60692,6 +60785,10 @@ $image->sharpened(?{ sigma?: float } $options = null): Image
 
 `sharpened` makes edges clearer. A larger `sigma` sharpens wider edges. The default is 1.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `?{ sigma?: float }` (default `null`) |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-blurred"></a>
@@ -60702,6 +60799,10 @@ $image->blurred(float $sigma): Image
 ```
 
 `blurred` makes the image soft. A larger `$sigma` gives a stronger blur.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sigma` | `float` |  |
 
 **Returns** `Image`
 
@@ -60725,6 +60826,10 @@ $image->withBrightness(float $amount): Image
 
 `withBrightness` multiplies every colour by `$amount`. 1.0 changes nothing, and 1.2 is 20% brighter.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$amount` | `float` |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-withcontrast"></a>
@@ -60736,6 +60841,10 @@ $image->withContrast(float $amount): Image
 
 `withContrast` moves every colour away from middle gray by `$amount`. 1.0 changes nothing.
 A value below 1.0 gives less contrast.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$amount` | `float` |  |
 
 **Returns** `Image`
 
@@ -60749,6 +60858,10 @@ $image->withGamma(float $gamma): Image
 `withGamma` changes the middle tones and keeps black and white. 1.0 changes nothing.
 A value above 1.0 makes the middle tones lighter.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$gamma` | `float` |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-tinted"></a>
@@ -60759,6 +60872,10 @@ $image->tinted(Color $color): Image
 ```
 
 `tinted` colours the image with `$color`. The alpha of `$color` is how strong the tint is.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$color` | `Color` |  |
 
 **Returns** `Image`
 
@@ -60775,6 +60892,12 @@ the default is `Gravity::Center`. With `maxWidth`, lines break at spaces to stay
 `align` sets how the lines line up, and the default is `Align::Left`. Text in any script
 is drawn as the font defines it. A line of Arabic or Hebrew runs from right to left.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$text` | `string` |  |
+| `$font` | `Font` |  |
+| `$options` | `{ size: float, color: Color, gravity?: Gravity, x?: int, y?: int, maxWidth?: uint, align?: Align }` |  |
+
 **Returns** `Image`
 
 <a id="core-novis-image-image-measuretext"></a>
@@ -60786,6 +60909,12 @@ Novis\Image\Image::measureText(string $text, Font $font, { size: float, maxWidth
 
 `Image::measureText` returns the `width` and `height` in pixels that `withText` needs for the same text and options.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$text` | `string` |  |
+| `$font` | `Font` |  |
+| `$options` | `{ size: float, maxWidth?: uint, align?: Align }` |  |
+
 **Returns** `Size`
 
 <a id="core-novis-image-image-withformat"></a>
@@ -60796,6 +60925,11 @@ $image->withFormat(Format $format, ?{ quality?: uint, progressive?: bool, lossle
 ```
 
 `withFormat` sets the format that `encode` writes. Without it, the output has the format of the input.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$format` | `Format` |  |
+| `$options` | `?{ quality?: uint, progressive?: bool, lossless?: bool, effort?: uint }` (default `null`) |  |
 
 **Returns** `Image`
 
@@ -60845,6 +60979,10 @@ $image->encodeVariants(array<Variant> $set): array<tainted bytes>
 Each file is `tainted bytes`, because the image may come from an uploaded file.
 An entry may resize the image and choose its own format and quality.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$set` | `array<Variant>` |  |
+
 **Returns** `array<tainted bytes>`
 
 <a id="core-novis-image-image-compare"></a>
@@ -60856,6 +60994,12 @@ Novis\Image\Image::compare(Core\Bytes::Source|Image $a, Core\Bytes::Source|Image
 
 `Image::compare` compares two images of the same size and returns a `Comparison`. Other sizes throw a `LogicError`.
 Each image is an `Image`, its bytes, an open file or an uploaded file. A pixel differs when its delta is above `tolerance`, which is 0 by default.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$a` | `Core\Bytes::Source\|Image` |  |
+| `$b` | `Core\Bytes::Source\|Image` |  |
+| `$options` | `?{ tolerance?: uint, render?: bool }` (default `null`) |  |
 
 **Returns** `Comparison`
 
@@ -60869,6 +61013,11 @@ Novis\Image\Image::hash(Core\Bytes::Source $data, HashKind $kind): bytes
 `Image::hash` returns a short hash of an encoded image: its bytes, an open file or an uploaded file.
 Two similar images have similar hashes. Each `HashKind` returns a hash of its own fixed length.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `Core\Bytes::Source` |  |
+| `$kind` | `HashKind` |  |
+
 **Returns** `bytes`
 
 <a id="core-novis-image-image-hashdistance"></a>
@@ -60880,6 +61029,11 @@ Novis\Image\Image::hashDistance(bytes $a, bytes $b): uint
 
 `Image::hashDistance` returns how many bits differ between two hashes. A small number means similar images.
 Two hashes of different lengths throw a `LogicError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$a` | `bytes` |  |
+| `$b` | `bytes` |  |
 
 **Returns** `uint`
 
@@ -60893,6 +61047,11 @@ Novis\Image\Image::placeholder(Core\Bytes::Source $data, PlaceholderKind $kind):
 `Image::placeholder` returns a short text that a web page can draw as a blurred preview of the image.
 `$data` is the image's bytes, an open file or an uploaded file. The preview has the average colour of the image.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `Core\Bytes::Source` |  |
+| `$kind` | `PlaceholderKind` |  |
+
 **Returns** `string`
 
 <a id="core-novis-image-image-palette"></a>
@@ -60904,6 +61063,11 @@ Novis\Image\Image::palette(Core\Bytes::Source $data, uint $count = 5): array<Col
 
 `Image::palette` returns at most `count` main colours of the image, the most common first.
 `$data` is the image's bytes, an open file or an uploaded file. Transparent pixels are not counted. A `count` above 256 throws a `LogicError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `Core\Bytes::Source` |  |
+| `$count` | `uint` (default `5`) |  |
 
 **Returns** `array<Color>`
 
@@ -60928,6 +61092,11 @@ Novis\Image\QrCode::render(string $data, ?{ size?: uint, margin?: uint, level?: 
 `QrCode::render` returns `data` as a square QR code image. By default it is a PNG of 256 by 256 pixels.
 Data too long for the `level`, or a `size` too small for the code, throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `string` |  |
+| `$options` | `?{ size?: uint, margin?: uint, level?: Level, format?: Format }` (default `null`) |  |
+
 **Returns** `bytes`
 
 <a id="core-novis-image-qrcode-svg"></a>
@@ -60940,6 +61109,11 @@ Novis\Image\QrCode::svg(string $data, ?{ margin?: uint, level?: Level } $options
 `QrCode::svg` returns `data` as an SVG document of a QR code, 256 by 256 pixels.
 An SVG stays sharp at any size. Data too long for the `level` throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `string` |  |
+| `$options` | `?{ margin?: uint, level?: Level }` (default `null`) |  |
+
 **Returns** `string`
 
 <a id="core-novis-image-qrcode-girocode"></a>
@@ -60951,6 +61125,10 @@ Novis\Image\QrCode::giroCode({ name: string, iban: string, amount?: decimal, bic
 
 `QrCode::giroCode` returns the text of a SEPA bank transfer, for a QR code that a banking app reads.
 A wrong IBAN, a field that is too long or has a line break, or both `reference` and `text` throw a `LogicError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$payment` | `{ name: string, iban: string, amount?: decimal, bic?: string, reference?: string, text?: string }` |  |
 
 **Returns** `string`
 
@@ -61136,6 +61314,12 @@ Novis\Intl\Collator::sort(array<string> $strings, string $locale, ?CollateOption
 `Collator::sort` returns the strings sorted by the rules of `$locale`. Equal strings
 keep their order. A locale tag that is not valid throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$strings` | `array<string>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?CollateOptions` (default `null`) |  |
+
 **Returns** `array<string>`
 
 <a id="core-novis-intl-collator-sortkeys"></a>
@@ -61147,6 +61331,12 @@ Novis\Intl\Collator::sortKeys(array<string> $strings, string $locale, ?CollateOp
 
 `Collator::sortKeys` returns one sort key for each string. Keys compare byte by byte in the
 order `sort` gives their strings. You can store a key in a column and sort rows by it.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$strings` | `array<string>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?CollateOptions` (default `null`) |  |
 
 **Returns** `array<bytes>`
 
@@ -61174,6 +61364,12 @@ such as `"de"` for German. The time is the time in the value's own time zone.
 seconds. `zone` is a `ZoneStyle` and chooses how the time zone is shown, such as "GMT+1".
 By default, no seconds and no time zone are shown.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$values` | `array<Core\Time\DateTime>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ length?: Length, fields?: Fields, seconds?: bool, zone?: ZoneStyle }` (default `null`) |  |
+
 **Returns** `array<string>`
 
 <a id="core-novis-intl-dateformat-dates"></a>
@@ -61188,6 +61384,12 @@ such as `"de"` for German. `length` is a `Length` and chooses how long each stri
 `fields` is a `Fields` and chooses which parts of the date are shown.
 The defaults are `Length::Medium` and `Fields::YearMonthDay`, such as "Mar 1, 2026".
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$values` | `array<Core\Time\Date>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ length?: Length, fields?: Fields }` (default `null`) |  |
+
 **Returns** `array<string>`
 
 <a id="core-novis-intl-dateformat-times"></a>
@@ -61199,6 +61401,12 @@ Novis\Intl\DateFormat::times(array<Core\Time\TimeOfDay> $values, string $locale,
 
 `DateFormat::times` returns each time of day, with hours and minutes. Set `seconds` to
 `true` to show the seconds too.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$values` | `array<Core\Time\TimeOfDay>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ seconds?: bool }` (default `null`) |  |
 
 **Returns** `array<string>`
 
@@ -61220,6 +61428,12 @@ Novis\Intl\ListFormat::join(array<array<string>> $lists, string $locale, ?{ type
 
 `ListFormat::join` returns each list as one string, joined with "and" by default.
 `Type::Or` joins with "or". An empty list gives `""`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$lists` | `array<array<string>>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ type?: Type, width?: Width }` (default `null`) |  |
 
 **Returns** `array<string>`
 
@@ -61243,6 +61457,12 @@ Novis\Intl\Locale::negotiate(string $acceptLanguage, array<string> $offered, str
 `Locale::negotiate` returns the best of `$offered` for an `Accept-Language` value. `"de-AT"`
 matches `"de"`. An empty, malformed or unmatched value gives `$default` and does not throw.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$acceptLanguage` | `string` |  |
+| `$offered` | `array<string>` |  |
+| `$default` | `string` |  |
+
 **Returns** `string`
 
 <a id="core-novis-intl-locale-resolve"></a>
@@ -61254,6 +61474,11 @@ Novis\Intl\Locale::resolve(array<string> $tags, Service $service): array<string>
 
 `Locale::resolve` returns, for each tag, the locale whose data is used for `$service`.
 For `"de-AT"` with `Service::Lists` the result is `"de"`. `"und"` means only the general rules are used.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$tags` | `array<string>` |  |
+| `$service` | `Service` |  |
 
 **Returns** `array<string>`
 
@@ -61279,6 +61504,12 @@ Novis\Intl\NumberFormat::decimal(array<int|float|decimal> $numbers, string $loca
 `NumberFormat::decimal` returns each number with the locale's separators, and by default up
 to 3 fraction digits. A float that is not finite throws a `RuntimeError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$numbers` | `array<int\|float\|decimal>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?DigitOptions` (default `null`) |  |
+
 **Returns** `array<string>`
 
 <a id="core-novis-intl-numberformat-percent"></a>
@@ -61290,6 +61521,12 @@ Novis\Intl\NumberFormat::percent(array<int|float|decimal> $numbers, string $loca
 
 `NumberFormat::percent` returns each number as a percentage. The number `0.25` is
 25 percent. By default it shows no fraction digits.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$numbers` | `array<int\|float\|decimal>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?DigitOptions` (default `null`) |  |
 
 **Returns** `array<string>`
 
@@ -61303,6 +61540,13 @@ Novis\Intl\NumberFormat::currency(array<int|float|decimal> $amounts, string $cur
 `NumberFormat::currency` returns each amount as money in `$currency`, a three-letter code
 such as `"EUR"`. The amount is rounded to the digits the currency uses, such as 2 for euros.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$amounts` | `array<int\|float\|decimal>` |  |
+| `$currency` | `string` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ display?: CurrencyDisplay }` (default `null`) |  |
+
 **Returns** `array<string>`
 
 <a id="core-novis-intl-numberformat-compact"></a>
@@ -61314,6 +61558,12 @@ Novis\Intl\NumberFormat::compact(array<int|float|decimal> $numbers, string $loca
 
 `NumberFormat::compact` returns each number in a short form, such as "1.2K" or
 "1.2 thousand" in English.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$numbers` | `array<int\|float\|decimal>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ display?: CompactDisplay }` (default `null`) |  |
 
 **Returns** `array<string>`
 
@@ -61337,6 +61587,11 @@ Novis\Intl\PluralRules::cardinal(array<int|float|decimal> $numbers, string $loca
 `PluralRules::cardinal` returns the category for counting, as in "3 files". The digits a
 number shows count: in English, `1` is `One` and `1.0` is `Other`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$numbers` | `array<int\|float\|decimal>` |  |
+| `$locale` | `string` |  |
+
 **Returns** `array<Core\Cldr::PluralCategory>`
 
 <a id="core-novis-intl-pluralrules-ordinal"></a>
@@ -61348,6 +61603,11 @@ Novis\Intl\PluralRules::ordinal(array<int|float|decimal> $numbers, string $local
 
 `PluralRules::ordinal` returns the category for a place, as in "3rd". In English, `1` is
 `One`, `2` is `Two`, `3` is `Few` and `4` is `Other`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$numbers` | `array<int\|float\|decimal>` |  |
+| `$locale` | `string` |  |
 
 **Returns** `array<Core\Cldr::PluralCategory>`
 
@@ -61369,6 +61629,12 @@ Novis\Intl\RelativeTime::format(array<{ count: int, unit: Unit }> $items, string
 
 `RelativeTime::format` returns each item as text. A negative `count` is in the past.
 `Numeric::Auto` writes words such as "yesterday", and `Width::Short` writes "in 2 hr.".
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$items` | `array<{ count: int, unit: Unit }>` |  |
+| `$locale` | `string` |  |
+| `$options` | `?{ width?: Width, numeric?: Numeric }` (default `null`) |  |
 
 **Returns** `array<string>`
 
@@ -61392,6 +61658,11 @@ Novis\Intl\Segmenter::words(array<string> $strings, string $locale): array<array
 `Segmenter::words` returns each string as a list of parts. `wordLike` is `true` for a word
 or a number, and `false` for spaces and punctuation. All parts joined give the string.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$strings` | `array<string>` |  |
+| `$locale` | `string` |  |
+
 **Returns** `array<array<{ text: string, wordLike: bool }>>`
 
 <a id="core-novis-intl-segmenter-sentences"></a>
@@ -61403,6 +61674,11 @@ Novis\Intl\Segmenter::sentences(array<string> $strings, string $locale): array<a
 
 `Segmenter::sentences` returns each string as a list of sentences. A sentence keeps the
 spaces after it. An empty string gives an empty list.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$strings` | `array<string>` |  |
+| `$locale` | `string` |  |
 
 **Returns** `array<array<string>>`
 
@@ -61702,6 +61978,10 @@ Novis\Pdf\Document::fromHtml(Core\Html\Markup|string $html): Document
 `Document::fromHtml` starts a document from its HTML.
 The HTML may name assets, such as `<img src="logo.png">`. Add each one with `withAsset`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$html` | `Core\Html\Markup\|string` |  |
+
 **Returns** `Document`
 
 <a id="core-novis-pdf-document-withasset"></a>
@@ -61715,6 +61995,11 @@ $document->withAsset(string $name, bytes $data): Document
 A render reads only the added files and `data:` URIs. A file name that was not added throws a `LogicError`.
 An added PDF file can be drawn under every page: `@page { background: url(form.pdf#page=2) }`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
+| `$data` | `bytes` |  |
+
 **Returns** `Document`
 
 <a id="core-novis-pdf-document-withstandard"></a>
@@ -61725,6 +62010,10 @@ $document->withStandard(Standard $standard): Document
 ```
 
 `withStandard` sets the PDF standard the file follows.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$standard` | `Standard` |  |
 
 **Returns** `Document`
 
@@ -61738,6 +62027,10 @@ $document->withInvoiceXml(string $xml): Document
 `withInvoiceXml` attaches the XML of an electronic invoice to the file.
 It needs the standard `Document::Standard::PdfA3b`. With any other standard, `render` throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$xml` | `string` |  |
+
 **Returns** `Document`
 
 <a id="core-novis-pdf-document-withpassword"></a>
@@ -61750,6 +62043,10 @@ $document->withPassword(string $password): Document
 `withPassword` encrypts the file. A reader needs the password to open it.
 A PDF/A standard does not allow a password, so `render` then throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$password` | `string` |  |
+
 **Returns** `Document`
 
 <a id="core-novis-pdf-document-withcreationtime"></a>
@@ -61760,6 +62057,10 @@ $document->withCreationTime(Core\Time\Instant $at): Document
 ```
 
 `withCreationTime` sets the creation time in the file. Without it, the file has no creation time.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$at` | `Core\Time\Instant` |  |
 
 **Returns** `Document`
 
@@ -61773,6 +62074,11 @@ $document->withHeader(callable(Page): Core\Html\Markup $fn, ?{ height?: string }
 `withHeader` sets a function that returns the header of each page. `render` calls it once for each page.
 The header is drawn in the top margin. `height` sets that margin, such as `"2cm"`. Without it, the margin is the one `@page` gives.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$fn` | `callable(Page): Core\Html\Markup` |  |
+| `$options` | `?{ height?: string }` (default `null`) |  |
+
 **Returns** `Document`
 
 <a id="core-novis-pdf-document-withfooter"></a>
@@ -61783,6 +62089,11 @@ $document->withFooter(callable(Page): Core\Html\Markup $fn, ?{ height?: string }
 ```
 
 `withFooter` sets a function that returns the footer of each page. It works like `withHeader`, in the bottom margin.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$fn` | `callable(Page): Core\Html\Markup` |  |
+| `$options` | `?{ height?: string }` (default `null`) |  |
 
 **Returns** `Document`
 
@@ -61795,6 +62106,10 @@ $document->withSlots(callable(Page): array<Core\Html\Markup> $fn): Document
 
 `withSlots` sets a function that fills each `<slot name="...">` in a table row. `render` calls it once for each page.
 It returns the HTML for each slot name. A slot does not change the layout of the page. HTML too tall for its cell is listed in `Rendered::overflows`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$fn` | `callable(Page): array<Core\Html\Markup>` |  |
 
 **Returns** `Document`
 
@@ -61835,6 +62150,15 @@ new Novis\Pdf\Page(uint $number, uint $count, ?string $name, array<Named> $strin
 ```
 
 `new Page` makes a page from its values. `Document::render` makes one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$number` | `uint` | the number of this page, starting at 1 |
+| `$count` | `uint` | the number of pages in the document |
+| `$name` | `?string` | the page name from the CSS `page` property of the first block on this page.
+It is `null` when the page has no name. |
+| `$strings` | `array<Named>` | the value of each CSS `string-set` name on this page |
+| `$marks` | `array<array<Named>>` | the `data-mark` values of every page of the document, one list for each page |
 
 <a id="core-novis-pdf-page-number"></a>
 #### `Novis\Pdf\Page::$number`
@@ -61902,6 +62226,10 @@ $page->string(string $name): ?string
 `string` returns the value that CSS `string-set` gives `$name` on this page.
 The name must have the same case as in the CSS. If no value is set yet, the result is `null`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
+
 **Returns** `?string`
 
 <a id="core-novis-pdf-page-marks"></a>
@@ -61913,6 +62241,10 @@ $page->marks(string $name): array<string>
 
 `marks` returns the values of every `data-mark="name:value"` on this page with this name.
 An element may have several marks, separated by `;`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
 
 **Returns** `array<string>`
 
@@ -61926,6 +62258,10 @@ $page->marksUpTo(string $name): array<string>
 A mark is a named value that a page records while it is drawn.
 `marksUpTo` returns the values of the marks with this name on this page and every page before it.
 Add these values up to show a running total on each page.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
 
 **Returns** `array<string>`
 
@@ -61950,6 +62286,11 @@ Novis\Pdf\Pages::of(Core\Bytes::Source $pdf, ?array<uint> $pages = null): Pages
 Without `$pages`, every page is chosen. A page listed twice is used twice, and a page not listed is left out.
 `$pdf` is the file's bytes, an open file, an uploaded file or a request body. `merge` reads it whole.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$pdf` | `Core\Bytes::Source` |  |
+| `$pages` | `?array<uint>` (default `null`) |  |
+
 **Returns** `Pages`
 
 <a id="core-novis-pdf-pages-merge"></a>
@@ -61962,6 +62303,10 @@ Novis\Pdf\Pages::merge(array<Pages> $parts): tainted bytes
 `Pages::merge` returns one PDF file with the chosen pages of each part, in order.
 The result is `tainted bytes`, because a part may be an uploaded file.
 A page number past the end of its file throws a `LogicError`. A file that is encrypted or does not parse throws a `ParseError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$parts` | `array<Pages>` |  |
 
 **Returns** `tainted bytes`
 
@@ -62013,6 +62358,10 @@ Novis\Pdf\Reader::open(Core\Bytes::Source $pdf): Reader
 `$pdf` is the file's bytes, an open file, an uploaded file or a request body. It is read whole when `open` runs.
 A file that is encrypted or does not parse throws a `ParseError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$pdf` | `Core\Bytes::Source` |  |
+
 **Returns** `Reader`
 
 <a id="core-novis-pdf-reader-attachments"></a>
@@ -62049,6 +62398,10 @@ $reader->text(uint $page): tainted string
 Tables and columns are not rebuilt. A page number past the end throws a `LogicError`.
 `text` uses the file that `Reader::open` read. It does not read or copy the file again.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$page` | `uint` |  |
+
 **Returns** `tainted string`
 
 <a id="core-novis-pdf-rendered"></a>
@@ -62074,6 +62427,15 @@ new Novis\Pdf\Rendered(bytes $bytes, uint $pageCount, array<Page> $pages, array<
 ```
 
 `new Rendered` makes a result from its values. `Document::render` makes one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$bytes` | `bytes` | the PDF file |
+| `$pageCount` | `uint` | the number of pages in the PDF file |
+| `$pages` | `array<Page>` | one `Page` for each page of the PDF file, with its `string-set` values and its marks |
+| `$dropped` | `array<Dropped>` | the CSS the render does not support, with the line and column of each declaration |
+| `$missingGlyphs` | `array<MissingGlyph>` | the text that no font has, with the fonts tried and the page |
+| `$overflows` | `array<Overflow>` | the HTML that is too tall for its cell, with its page and area |
 
 <a id="core-novis-pdf-rendered-bytes"></a>
 #### `Novis\Pdf\Rendered::$bytes`
@@ -62273,6 +62635,13 @@ new Novis\Spreadsheet\Cell(mixed $value, Style $style, ?array<Run> $runs = null)
 
 `new Cell` makes a cell from its values. `Cell::of` and `Cell::rich` make one for you.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$value` | `mixed` | the value of the cell. It is `null` for a rich text cell. |
+| `$style` | `Style` | the style of the cell |
+| `$runs` | `?array<Run>` (default `null`) | the parts of a rich text cell, each with its text and its style.
+It is `null` for every other cell. |
+
 <a id="core-novis-spreadsheet-cell-value"></a>
 #### `Novis\Spreadsheet\Cell::$value`
 
@@ -62316,6 +62685,11 @@ Novis\Spreadsheet\Cell::of(mixed $value, Style $style): Cell
 
 `Cell::of` gives `$value` the style `$style`. The cell uses each field of `$style` first, then the fields of its row and its column.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$value` | `mixed` |  |
+| `$style` | `Style` |  |
+
 **Returns** `Cell`
 
 <a id="core-novis-spreadsheet-cell-rich"></a>
@@ -62328,6 +62702,10 @@ Novis\Spreadsheet\Cell::rich(array<{ text: string, style?: Style }> $runs): Cell
 `Cell::rich` makes one text cell from parts that each have their own font, such as one bold word.
 A part's `style` may set `font`, `size`, `bold`, `italic`, `strike`, `underline` and `color`. The cell's fill, border, alignment and format come from its row and its column.
 The cell's `value` is `null`. A CSV file and a reader give the text of all parts together.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$runs` | `array<{ text: string, style?: Style }>` |  |
 
 **Returns** `Cell`
 
@@ -62365,6 +62743,17 @@ new Novis\Spreadsheet\Chart(Kind $kind, array<Series> $series, array<Layer> $com
 ```
 
 `new Chart` makes a chart from its values. `Chart::column` and the other types make one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$kind` | `Kind` | the type of the chart, such as a column chart |
+| `$series` | `array<Series>` | the data of the chart, one entry for each `withSeries` call |
+| `$combined` | `array<Layer>` | the types and series that `combinedWith` added |
+| `$title` | `?string` | the title of the chart, or `null` |
+| `$xTitle` | `?string` | the title of the horizontal axis, or `null` |
+| `$yTitle` | `?string` | the title of the vertical axis, or `null` |
+| `$legend` | `Legend` | where the legend is, such as `Legend::Right`, or `Legend::Hidden` for no legend |
+| `$labels` | `bool` | `true` when the chart shows each value on it |
 
 <a id="core-novis-spreadsheet-chart-kind"></a>
 #### `Novis\Spreadsheet\Chart::$kind`
@@ -62464,6 +62853,10 @@ Novis\Spreadsheet\Chart::column(Options $options = null): Chart
 `Chart::column` starts a chart of vertical bars.
 `title` is the chart's title. `xTitle` and `yTitle` are the titles of its axes. `legend` is `'right'`, `'top'`, `'bottom'`, `'left'` or `'hidden'`. `labels` shows each value on the chart.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Chart`
 
 <a id="core-novis-spreadsheet-chart-bar"></a>
@@ -62474,6 +62867,10 @@ Novis\Spreadsheet\Chart::bar(Options $options = null): Chart
 ```
 
 `Chart::bar` starts a chart of horizontal bars. It takes the same options as `Chart::column`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
 
 **Returns** `Chart`
 
@@ -62486,6 +62883,10 @@ Novis\Spreadsheet\Chart::line(Options $options = null): Chart
 
 `Chart::line` starts a chart that joins the values of each series with a line. It takes the same options as `Chart::column`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Chart`
 
 <a id="core-novis-spreadsheet-chart-area"></a>
@@ -62496,6 +62897,10 @@ Novis\Spreadsheet\Chart::area(Options $options = null): Chart
 ```
 
 `Chart::area` starts a line chart with the space under each line filled. It takes the same options as `Chart::column`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
 
 **Returns** `Chart`
 
@@ -62508,6 +62913,10 @@ Novis\Spreadsheet\Chart::pie(Options $options = null): Chart
 
 `Chart::pie` starts a pie chart. Each value of the first series is one slice. It takes the same options as `Chart::column`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Chart`
 
 <a id="core-novis-spreadsheet-chart-doughnut"></a>
@@ -62519,6 +62928,10 @@ Novis\Spreadsheet\Chart::doughnut(Options $options = null): Chart
 
 `Chart::doughnut` starts a pie chart with a hole in the middle. It takes the same options as `Chart::column`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Chart`
 
 <a id="core-novis-spreadsheet-chart-scatter"></a>
@@ -62529,6 +62942,10 @@ Novis\Spreadsheet\Chart::scatter(Options $options = null): Chart
 ```
 
 `Chart::scatter` starts a chart of points. A series' `categories` are the x values of its points. It takes the same options as `Chart::column`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
 
 **Returns** `Chart`
 
@@ -62542,6 +62959,11 @@ $chart->withSeries(string $values, SeriesOptions $options = null): Chart
 `withSeries` returns the chart with one more series. `$values` is a range, such as `$sheet->column('sales')`.
 `categories` is the range of the labels under the values. `name` is the series' name in the legend. `color` is a color such as `'#1F77B4'`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$values` | `string` |  |
+| `$options` | `SeriesOptions` (default `null`) |  |
+
 **Returns** `Chart`
 
 <a id="core-novis-spreadsheet-chart-combinedwith"></a>
@@ -62553,6 +62975,10 @@ $chart->combinedWith(Chart $other): Chart
 
 `combinedWith` returns the chart with the type and the series of `$other` drawn on the same axes.
 Only column, line and area charts combine, and the two types must be different, such as columns of sales with a line of costs. The title and the legend come from this chart.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$other` | `Chart` |  |
 
 **Returns** `Chart`
 
@@ -62579,6 +63005,13 @@ new Novis\Spreadsheet\Export(callable(Workbook): void $write, Options $options, 
 `new Export` makes an export that adds its rows with `$write`. `Workbook::fromRows` and `Template::fill` make one for you.
 `$fill` writes a filled template, and keeps the whole file in `Written::bytes` when its second argument is `true`. With `$once`, a second write throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$write` | `callable(Workbook): void` |  |
+| `$options` | `Options` |  |
+| `$fill` | `?callable(callable(bytes): void, bool): Written` (default `null`) |  |
+| `$once` | `bool` (default `false`) |  |
+
 <a id="core-novis-spreadsheet-export-download"></a>
 #### `Novis\Spreadsheet\Export->download`
 
@@ -62587,6 +63020,10 @@ $export->download(string $name): void
 ```
 
 `download` sends the file to the browser as a download named `$name`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
 
 **Returns** `void`
 
@@ -62601,6 +63038,10 @@ $export->save(string $path): Written
 The bytes go to a temporary file in the same folder, which is renamed to `$path` at the end. If a write fails, the temporary file is deleted.
 The folder needs the `fs.write` capability in `nvs.toml`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` |  |
+
 **Returns** `Written`
 
 <a id="core-novis-spreadsheet-export-to"></a>
@@ -62611,6 +63052,10 @@ $export->to(Core\IO\File $file): Written
 ```
 
 `to` writes the file to `$file`, a file that your program opened for writing. It does not close `$file`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$file` | `Core\IO\File` |  |
 
 **Returns** `Written`
 
@@ -62646,6 +63091,12 @@ new Novis\Spreadsheet\Formula(tainted string $text, string|int|float|null $cache
 
 `new Formula` makes a formula from its values. `Formula::of` makes one for you.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$text` | `tainted string` | the Excel text of the formula, with no `=` at the start.
+It is `tainted`, because `Reader` can read a formula from a file. |
+| `$cached` | `string\|int\|float\|null` | the result the file has for a program that does not calculate, or `null` |
+
 <a id="core-novis-spreadsheet-formula-text"></a>
 #### `Novis\Spreadsheet\Formula::$text`
 
@@ -62679,6 +63130,11 @@ Novis\Spreadsheet\Formula::of(string $text, ?{ cached?: string|int|float } $opti
 `Formula::of` makes a formula from its Excel text, such as `'SUM(C2:C9)'`. You can write the text with or without `=` at the start. An empty text throws a `LogicError`, and so does a formula longer than 8,192 characters when it is written.
 `cached` is the result the file has for a program that does not calculate. Excel calculates every formula again when it opens the file.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$text` | `string` |  |
+| `$options` | `?{ cached?: string\|int\|float }` (default `null`) |  |
+
 **Returns** `Formula`
 
 <a id="core-novis-spreadsheet-reader"></a>
@@ -62711,6 +63167,11 @@ Novis\Spreadsheet\Reader::open(Core\Bytes::Source $source, OpenOptions $options 
 `Reader::open` opens the spreadsheet in `$source`: the bytes of the file, a file your program opened, an uploaded file, or the body of the request. Other bytes throw a `ParseError`.
 A CSV file is UTF-8 text, or UTF-16 text with a byte order mark. Other CSV text needs `csv`'s `charset`, or it throws a `ParseError`.
 A first CSV line such as `sep=;` sets the separator, and it is not a row. When you set the `separator` option, that line is a normal row.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$source` | `Core\Bytes::Source` |  |
+| `$options` | `OpenOptions` (default `null`) |  |
 
 **Returns** `Reader`
 
@@ -62748,6 +63209,10 @@ $reader->merged(tainted string|int $sheet): array<tainted string>
 `merged` returns the merged cells of the sheet `$sheet`, by name or by position from 0. Each one is a range such as `"A1:C2"`.
 When you read rows, the value of a merged range is in its top-left cell. With `merged: 'fill'`, every cell of the range has that value.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sheet` | `tainted string\|int` |  |
+
 **Returns** `array<tainted string>`
 
 <a id="core-novis-spreadsheet-reader-links"></a>
@@ -62760,6 +63225,10 @@ $reader->links(tainted string|int $sheet): array<Link>
 `links` returns the hyperlinks of the sheet `$sheet`. `anchor` is the cell, such as `"B2"`, and `target` is where the link goes.
 `external` is `true` for a URL or a file. Reading a file never opens its links.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sheet` | `tainted string\|int` |  |
+
 **Returns** `array<Link>`
 
 <a id="core-novis-spreadsheet-reader-notes"></a>
@@ -62770,6 +63239,10 @@ $reader->notes(tainted string|int $sheet): array<Note>
 ```
 
 `notes` returns the notes of the sheet `$sheet`. Each one has its cell in `noted`, its text in `note`, and its `author`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sheet` | `tainted string\|int` |  |
 
 **Returns** `array<Note>`
 
@@ -62793,6 +63266,10 @@ $reader->tables(tainted string|int $sheet): array<Table>
 ```
 
 `tables` returns the Excel tables of the sheet `$sheet`. `table` is the range, such as `"A1:C10"`, and `name` is the table name.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sheet` | `tainted string\|int` |  |
 
 **Returns** `array<Table>`
 
@@ -62818,6 +63295,10 @@ $reader->images(tainted string|int $sheet): array<Image>
 `images` returns the pictures of the sheet `$sheet`. `at` is the top-left cell, and `image` is the bytes of the picture.
 A linked picture has empty `image` bytes, and `link` is its target. Reading a file never fetches a link.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sheet` | `tainted string\|int` |  |
+
 **Returns** `array<Image>`
 
 <a id="core-novis-spreadsheet-reader-properties"></a>
@@ -62842,6 +63323,11 @@ $reader->rows(tainted string|int $sheet, RowOptions $options = null): Iterator<R
 `rows` reads the sheet `$sheet`, by name or by position from 0, and gives one `Row` at a time. With `header: true`, the keys are the header cells.
 `text: ["Zip"]` reads the column `Zip` as the text Excel shows, so `1234` with the format `00000` is `"01234"`. `text: true` reads every column this way.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$sheet` | `tainted string\|int` |  |
+| `$options` | `RowOptions` (default `null`) |  |
+
 **Returns** `Iterator<Row>`
 
 <a id="core-novis-spreadsheet-row"></a>
@@ -62863,6 +63349,11 @@ new Novis\Spreadsheet\Row(uint $number, array<mixed> $values)
 ```
 
 `new Row` makes a row from its values. `Reader::rows` makes one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$number` | `uint` | the row number in the file, starting at 1 |
+| `$values` | `array<mixed>` | the values of the row, by header text or by column letter |
 
 <a id="core-novis-spreadsheet-row-number"></a>
 #### `Novis\Spreadsheet\Row::$number`
@@ -62920,6 +63411,16 @@ new Novis\Spreadsheet\Sheet(uint $index, Writer $writer, callable(uint, array<mi
 `new Sheet` makes a sheet of a workbook. Do not call it yourself. `Workbook::addSheet` makes the sheet and returns it.
 The other values are the functions of the workbook that write the rows and the other parts of the sheet to its file.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$index` | `uint` |  |
+| `$writer` | `Writer` |  |
+| `$add` | `callable(uint, array<mixed>, RowOptions): void` |  |
+| `$ready` | `callable(uint, ?uint, bool): void` |  |
+| `$send` | `callable(bytes): void` |  |
+| `$position` | `callable(uint, string): uint` |  |
+| `$columnRange` | `callable(uint, uint): string` |  |
+
 <a id="core-novis-spreadsheet-sheet-addrow"></a>
 #### `Novis\Spreadsheet\Sheet->addRow`
 
@@ -62929,6 +63430,11 @@ $sheet->addRow(array<mixed> $row, RowOptions $options = null): Sheet
 
 `addRow` adds one row to the end of the sheet. A value goes to the column of its key, or by position from column `A`.
 `height` is the row height in points. `hidden` hides the row. `level` puts it in an outline group. `style` is its `Style`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$row` | `array<mixed>` |  |
+| `$options` | `RowOptions` (default `null`) |  |
 
 **Returns** `Sheet`
 
@@ -62942,6 +63448,10 @@ $sheet->addRows(array<array<mixed>>|Iterable<array<mixed>>|Iterator<array<mixed>
 `addRows` adds each row of `$rows` in order, as `addRow` does.
 `$rows` can be an array or a generator, so a long list of rows does not have to be in memory.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$rows` | `array<array<mixed>>\|Iterable<array<mixed>>\|Iterator<array<mixed>>` |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-sheet-cell"></a>
@@ -62953,6 +63463,11 @@ $sheet->cell(string $key, int $row): string
 
 `cell` returns the address of the column `$key` in row `$row`, such as `'C7'`.
 `$key` is a column key or an upper-case column letter, such as `'qty'` or `'C'`. A key needs the `columns` option or a row with keys first.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$key` | `string` |  |
+| `$row` | `int` |  |
 
 **Returns** `string`
 
@@ -62966,6 +63481,10 @@ $sheet->column(string $key): string
 `column` returns the cells of the column `$key` in the rows added so far, such as `'C2:C1043'`.
 The header row is not in the range. Call it after the last row to get every row. Before the first data row, it throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$key` | `string` |  |
+
 **Returns** `string`
 
 <a id="core-novis-spreadsheet-sheet-mergecells"></a>
@@ -62976,6 +63495,10 @@ $sheet->mergeCells(string $range): Sheet
 ```
 
 `mergeCells` joins the cells of `$range`, such as `'A1:C1'`, into one cell.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$range` | `string` |  |
 
 **Returns** `Sheet`
 
@@ -62989,6 +63512,12 @@ $sheet->addLink(string $cell, string $target, ?{ text?: string, tooltip?: string
 `addLink` makes the cell `$cell` a link to `$target`. The target is an `http:` or `https:` address, a `mailto:` address, or a cell such as `'Totals!A1'`.
 `text` is the text the cell shows. `tooltip` is the text a person sees over the link.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$cell` | `string` |  |
+| `$target` | `string` |  |
+| `$options` | `?{ text?: string, tooltip?: string }` (default `null`) |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-sheet-addnote"></a>
@@ -62999,6 +63528,12 @@ $sheet->addNote(string $cell, string $text, ?{ author?: string } $options = null
 ```
 
 `addNote` adds the note `$text` to the cell `$cell`. `author` is the name the note shows.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$cell` | `string` |  |
+| `$text` | `string` |  |
+| `$options` | `?{ author?: string }` (default `null`) |  |
 
 **Returns** `Sheet`
 
@@ -63012,6 +63547,11 @@ $sheet->addValidation(string $range, Validation $rule): Sheet
 `addValidation` checks what a person types into `$range` in Excel. Give one of `list`, `whole`, `decimal`, `date`, `length` or `formula`.
 `min` and `max` are the limits of a number, a date or a length. `input` is a message Excel shows, and `error` the message for a wrong value.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$range` | `string` |  |
+| `$rule` | `Validation` |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-sheet-addoutlinegroup"></a>
@@ -63023,6 +63563,11 @@ $sheet->addOutlineGroup(string $rows, ?{ collapsed?: bool } $options = null): Sh
 
 `addOutlineGroup` puts rows, such as `'5:9'`, or columns, such as `'B:D'`, in a group. A person can hide and show the group in Excel with one click.
 Add a group of rows before the rows in it, and a group of columns before the first row. `collapsed` hides the group when the file opens.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$rows` | `string` |  |
+| `$options` | `?{ collapsed?: bool }` (default `null`) |  |
 
 **Returns** `Sheet`
 
@@ -63036,6 +63581,11 @@ $sheet->addTable(string $range, TableOptions $options = null): Sheet
 `addTable` makes the cells of `$range`, such as `'A1:C9'`, an Excel table. Its first row is the header row.
 `totals` adds a row after the table. It maps a header to `'sum'`, `'average'`, `'count'`, `'min'`, `'max'` or a `Formula`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$range` | `string` |  |
+| `$options` | `TableOptions` (default `null`) |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-sheet-addconditionalformat"></a>
@@ -63047,6 +63597,11 @@ $sheet->addConditionalFormat(string $range, Conditional $rule): Sheet
 
 `addConditionalFormat` adds one conditional format to `$range`. `kind` is `'cell'`, `'formula'`, `'colorScale'`, `'dataBar'`, `'iconSet'`, `'top'`, `'bottom'`, `'duplicates'` or `'unique'`.
 `values` are Excel formula text, so a text value has quotes, such as `'"open"'`. `style` is the `Style` of the cells the rule matches.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$range` | `string` |  |
+| `$rule` | `Conditional` |  |
 
 **Returns** `Sheet`
 
@@ -63060,6 +63615,12 @@ $sheet->addImage(string $cell, bytes $data, ?{ width?: float, height?: float, of
 `addImage` puts the PNG, JPEG or GIF image `$data` at the cell `$cell`. Any other format, or a file with bytes missing at the end, throws a `LogicError`.
 `width` and `height` are in pixels. `offsetX` and `offsetY` move the image from the corner of the cell. An image that ends after column `XFD` or row 1,048,576 throws.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$cell` | `string` |  |
+| `$data` | `bytes` |  |
+| `$options` | `?{ width?: float, height?: float, offsetX?: float, offsetY?: float }` (default `null`) |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-sheet-addchart"></a>
@@ -63071,6 +63632,12 @@ $sheet->addChart(string $cell, Chart $chart, ?{ width?: float, height?: float } 
 
 `addChart` puts `$chart` at the cell `$cell`. `width` and `height` are in pixels. The chart is 480 by 288 pixels if you do not set them.
 With a series range from `column`, the chart also shows the rows you add after it.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$cell` | `string` |  |
+| `$chart` | `Chart` |  |
+| `$options` | `?{ width?: float, height?: float }` (default `null`) |  |
 
 **Returns** `Sheet`
 
@@ -63084,6 +63651,10 @@ $sheet->setPrintOptions(PrintOptions $options): Sheet
 `setPrintOptions` sets how the sheet is printed. `orientation` is `'portrait'` or `'landscape'`. `fitToPage` sets the number of pages wide and tall.
 `repeatRows`, such as `'1:1'`, prints those rows on every page. `area` is the range to print. Set `fitToPage` before the first row. A second `setPrintOptions` throws a `LogicError`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `PrintOptions` |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-sheet-protect"></a>
@@ -63095,6 +63666,10 @@ $sheet->protect(?{ password?: string, allow?: array<string> } $options = null): 
 
 `protect` locks the layout of the sheet, so a person cannot change it in Excel. It is not a security feature: any tool can remove the password.
 `allow` names what a person can still do, such as `'sort'` or `'autoFilter'`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `?{ password?: string, allow?: array<string> }` (default `null`) |  |
 
 **Returns** `Sheet`
 
@@ -63118,6 +63693,11 @@ new Novis\Spreadsheet\Style(Record $fields, string $key)
 ```
 
 `new Style` makes a style from its values. `Style::of` makes one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$fields` | `Record` | the style fields, with `null` for each field the style does not set |
+| `$key` | `string` | a text made from the fields. Two styles with equal fields have the same `key`. |
 
 <a id="core-novis-spreadsheet-style-fields"></a>
 #### `Novis\Spreadsheet\Style::$fields`
@@ -63151,6 +63731,10 @@ Novis\Spreadsheet\Style::of(Fields $fields): Style
 `Style::of` makes a style from `$fields`. A field you leave out comes from the row or the column.
 `border` is a line, such as `'thin'`. `align` is a place, such as `'center'`. `format` is a format code or a name, such as `'money'`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$fields` | `Fields` |  |
+
 **Returns** `Style`
 
 <a id="core-novis-spreadsheet-template"></a>
@@ -63176,6 +63760,11 @@ The filled file copies the formulas, links and sheets of the template without an
 To fill an uploaded template, call `Core\Taint::assertTrusted` on its bytes first, with the reason you trust it.
 `zone` is the time zone for an `Instant`, such as `'Europe/Berlin'`. Without `zone`, an `Instant` throws an error.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$source` | `bytes\|Core\IO\File` |  |
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Template`
 
 <a id="core-novis-spreadsheet-template-set"></a>
@@ -63186,6 +63775,11 @@ $template->set(string $address, mixed $value): Template
 ```
 
 `set` puts `$value` in the cell at `$address`, such as `'Summary!B2'`. Call it before `fill`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$address` | `string` |  |
+| `$value` | `mixed` |  |
 
 **Returns** `Template`
 
@@ -63200,6 +63794,10 @@ $template->fill(array<mixed> $data): Export
 The keys `'customer.name'` and `'customer' => ['name' => …]` give the same placeholder. If `$data` has both, `fill` throws an error.
 A list in `$data` is an array or an `Iterator`, such as a generator. The items of an `Iterator` are read while the file is written.
 The file is written when you call `download`, `save`, `to` or `bytes` on the result.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$data` | `array<mixed>` |  |
 
 **Returns** `Export`
 
@@ -63229,6 +63827,11 @@ Novis\Spreadsheet\Workbook::createForDownload(string $name, Options $options = n
 `Workbook::createForDownload` sends the file to the browser as a download named `$name`. The headers are sent at once, and each part of the file when it is ready.
 If the program stops before `finish`, the download is cut off and the error log names `$name`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Workbook`
 
 <a id="core-novis-spreadsheet-workbook-createforfile"></a>
@@ -63242,6 +63845,11 @@ Novis\Spreadsheet\Workbook::createForFile(string $path, Options $options = null)
 The bytes go to a temporary file in the same folder, and `finish` renames it to `$path`. If a write fails, the temporary file is deleted.
 The folder needs the `fs.write` capability in `nvs.toml`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$path` | `string` |  |
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Workbook`
 
 <a id="core-novis-spreadsheet-workbook-createforstream"></a>
@@ -63254,6 +63862,11 @@ Novis\Spreadsheet\Workbook::createForStream(Core\IO\File $file, Options $options
 `Workbook::createForStream` writes the file to `$file`, a file that your program opened for writing.
 `finish` does not close `$file`.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$file` | `Core\IO\File` |  |
+| `$options` | `Options` (default `null`) |  |
+
 **Returns** `Workbook`
 
 <a id="core-novis-spreadsheet-workbook-createinmemory"></a>
@@ -63264,6 +63877,10 @@ Novis\Spreadsheet\Workbook::createInMemory(Options $options = null): Workbook
 ```
 
 `Workbook::createInMemory` keeps the file in memory. `finish` returns it in `Written::bytes`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$options` | `Options` (default `null`) |  |
 
 **Returns** `Workbook`
 
@@ -63277,6 +63894,11 @@ Novis\Spreadsheet\Workbook::fromRows(array<array<mixed>>|Iterable<array<mixed>>|
 `Workbook::fromRows` makes a workbook with one sheet that has every row of `$rows`. Call `download`, `save`, `to` or `bytes` on the result to write it.
 `$options` has the workbook options and the sheet options. `sheet` is the name of the sheet, and the default is `'Sheet1'`. An `Iterator` of rows, such as a generator, is written once.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$rows` | `array<array<mixed>>\|Iterable<array<mixed>>\|Iterator<array<mixed>>` |  |
+| `$options` | `ExportOptions` (default `null`) |  |
+
 **Returns** `Export`
 
 <a id="core-novis-spreadsheet-workbook-addsheet"></a>
@@ -63289,6 +63911,11 @@ $workbook->addSheet(string $name, SheetOptions $options = null): Sheet
 `addSheet` starts a new sheet named `$name` and returns it. The sheet before it is finished, and you cannot add rows to it after this.
 When the rows have keys, the first row shows them in bold, with a filter, and stays at the top. `header`, `headerStyle`, `freeze` and `autofilter` change this.
 
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
+| `$options` | `SheetOptions` (default `null`) |  |
+
 **Returns** `Sheet`
 
 <a id="core-novis-spreadsheet-workbook-definename"></a>
@@ -63300,6 +63927,11 @@ $workbook->defineName(string $name, string $reference): Workbook
 
 `defineName` gives the cells at `$reference`, such as `'Orders!$C$2:$C$9'`, the name `$name`. A formula can then use the name.
 `$reference` must be a cell or a range of this workbook. Another file, a web address or a formula throws a `LogicError`.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$name` | `string` |  |
+| `$reference` | `string` |  |
 
 **Returns** `Workbook`
 
@@ -63335,6 +63967,12 @@ new Novis\Spreadsheet\Written(array<int> $rows, int $size, ?bytes $bytes)
 ```
 
 `new Written` makes a result from its values. `Workbook::finish` makes one for you.
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `$rows` | `array<int>` | the number of rows of each sheet, by sheet name |
+| `$size` | `int` | the size of the file, in bytes |
+| `$bytes` | `?bytes` | the whole file from `createInMemory`, or `null` |
 
 <a id="core-novis-spreadsheet-written-rows"></a>
 #### `Novis\Spreadsheet\Written::$rows`
@@ -66170,38 +66808,47 @@ made from the same data. `--json` is required. The object has eight top-level ke
 
 - `classes`: one object per `Core` class, with `name` and `members`. A method has `name`, `kind`
   (`static` or `instance`) and `signature` (the whole declaration, such as `length(string $s): uint`).
-  It also has `params`, `names`, `returns` and `doc`. Each parameter has `name`, `type` and `qualifier`. The
-  qualifier is `neutral`, or the tainted or secret value the parameter accepts. `doc` has `short`,
-  a `params` list with a `desc` per parameter, `return`, and `errors` where the method throws. A
-  class with constants has a `constants` list.
+  A method also has `params`, `names`, `returns` and `doc`. Each parameter has `name`, `type` and
+  `qualifier`. The `qualifier` says what the parameter does with a `tainted` value (a value from
+  outside the program, such as a request) or a `secret` value. `sink` means the parameter does not
+  accept one. `launder` means the method makes a `tainted` value safe for one use. `contagious`
+  means the result is `tainted` or `secret` when the argument is. `reveal` means the parameter
+  accepts a `secret`. `neutral` means none of these. `doc` has `short`, a `params` list with a
+  `desc` per parameter, `return`, and `errors` where the method throws. A class with constants has
+  a `constants` list.
 - `enums`: `name` plus `doc` with `short` and one `cases` entry per case.
 - `exceptions`: every error class, with `name`, `parent`, and the `properties` a class adds.
 - `interfaces`: the global interfaces, with `typeParams` where they have any.
 - `attributes`: the compiler-recognized attribute names.
-- `directives`: every `nvs.toml` directive with its `key` and when a change applies (`Reload` or
-  `Boot`).
-- `settable`: every key a request may change with `Core\Config::set`, with its `key` and `how`
-  (`up-to-ceiling`, or `off-only` for a key a request may only set to `false`).
+- `directives`: every `nvs.toml` directive with its `key` and `apply`. `apply` is `Reload` when a
+  running server uses a change after `nvs reload`, and `Boot` when the server must restart.
+- `settable`: every key a request may change with `Core\Config::set`, with its `key` and `how`.
+  `up-to-ceiling` means a request may set any value up to the value in `nvs.toml`. `off-only` means
+  a request may only set the key to `false`.
 - `capabilities`: one row for each `Core` method that needs a capability, with `class`, `member`
   and `capability`. To show a method's capability, find its row by `class` and `member`. A method
   with no row needs no capability.
 
 With an entry file, the command also reads that program and adds a ninth key, `program`. It has
 the program's own `classes`, `enums` and `types` (its `type` aliases) in the same form. It also has
-`schemas` when a class's JSON schema refers to another class. A declaration's `doc` is the `///`
-comment above it: its text as `short`, and its `@see` and `@example` tags as lists. The other
-eight keys are exactly the same as without the entry file. For a file with one documented class:
+`schemas` when the JSON schema of one class points to the schema of another class. Both classes have
+`#[Core\Json\Derive]`. A declaration's `doc` is the `///`
+comment above it: its text as `short`, and its `@see` and `@example` tags as lists. A method has
+`params` and `returns`, as a `Core` method has. A property has `type`, the type it declares. For
+`public readonly ?int $count`, `type` is `?int`. Each type is written as it is in your code. The
+other eight keys are exactly the same as without the entry file. For a file with one documented
+class:
 
 ```text
 $ nvs meta --json cart.nvs
-…,"program":{"classes":[{"doc":{"short":"A shopping cart."},"members":[{"doc":{"short":"Adds items to the cart."},"kind":"instance","name":"add","signature":"add(uint $count = 1): uint","visibility":"public"}],"name":"Cart"}]}}
+…,"program":{"classes":[{"doc":{"short":"A shopping cart."},"members":[{"kind":"property","name":"$items","signature":"uint $items","type":"uint","visibility":"public"},{"doc":{"short":"Adds items to the cart."},"kind":"instance","name":"add","names":["count"],"params":[{"default":"1","name":"count","type":"uint"}],"returns":"uint","signature":"add(uint $count = 1): uint","visibility":"public"}],"name":"Cart"}]}}
 ```
 
 A class with `#[Core\Json\Derive]` also has a `json` key. It is the JSON schema of the document the
 class encodes to, the same schema `nvs build --openapi` writes. It has the inherited keys, the
 renamed keys, and no skipped keys. Its `required` list gives the keys in the order they are written.
-A set of allowed values is a `string` or `integer` with an `enum` list. A property whose type is
-another derived class is a `$ref` to `#/program/schemas/<name>`. The `program` object then has a
+A property with a fixed set of allowed values has the type `string` or `integer` and an `enum` list.
+A property whose type is another class with `#[Core\Json\Derive]` is a `$ref` to `#/program/schemas/<name>`. The `program` object then has a
 `schemas` map with that schema, once for each class. A class with a `toJson` method you wrote
 yourself has no `json` key. For a `Post` with an inherited `id`, an allowed set and an `Author`:
 
