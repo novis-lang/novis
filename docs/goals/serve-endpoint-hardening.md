@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-host/src/worker.rs, crates/nvs-runtime/src/budget.rs, crates/nvs-host/src/quiet.rs, tools/nv/cmd/serve-mem.ts]
   - id: 2
     title: "one program's change stops only its own compile, a request-started compile is bounded, and a scheduled program stays loaded"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/serve.rs, crates/nvs-server/src/schedule.rs, crates/nvs-cli/tests/cold_memory.rs]
   - id: 3
     title: "after-response output is bounded per record, and the rules and the website say what is true"
@@ -156,11 +156,24 @@ process held before it first went idle. It buys a run that starts on time and co
 ticker's core. The session first finds where a run that fires on an unloaded program compiles it. The
 review did not find that path, and the item's test proves the decision from outside.
 
+Built: a fire resolves its script through the shared compiler (`Scheduled`'s `Fires::isolate` in
+`serve.rs`), so an unloaded program compiled on the ticker's core. `Compiler::scheduled` is the list
+of `[[schedule]]` scripts as written, the key a fire resolves with. `Compiler::new` fills it and
+`reconfigure` replaces it at each reload.
+
 **No schedule, no ticker, and the rule states the count.** The first item of the ticker work is a
 count: how often an idle server with no `[[schedule]]` wakes in ten seconds, by the thread wake
 counter the idle tests already read. If the ticker runs, `serve.rs:1647` starts it only when an entry
 exists, and a reload that adds the first entry starts it then. The rule's sentence at `:77` is
 rewritten to the count the test measures.
+
+Built as a ticker that parks, not one that is not spawned: no wake counter exists, so the count is
+the ticker's own passes (`nvs_server::ticker_passes`, `heap 1`'s `ticks`), and the old code made one
+a second. A ticker with an empty roster waits with no deadline on `Events`, which a recorded reload
+wakes, and on the drain (`Rearm::drain`). Spawning it later would need a reload to reach a core's
+scheduler, and a parked task costs no wake. The test watches 3.5 s of idle, a wait on time
+because it shows that nothing happens. The queue's crew and the exporters' watch still poll once a
+second, and the rule says so (`### Backlog`).
 
 **After-response output is cut at 64 KiB per record.** `log_output` writes at most 64 KiB of one
 callable's output and adds the whole length as a field of the record. The output of a callable that
@@ -206,13 +219,13 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### 2. one program's change stops only its own compile, a request-started compile is bounded, and a scheduled program stays loaded
 
-- [ ] `crates/nvs-cli/tests/cold_memory.rs:903`: the two tests of the check `loaded`, beside
+- [x] `crates/nvs-cli/tests/cold_memory.rs:903`: the two tests of the check `loaded`, beside
   `a_program_unused_for_the_long_idle_is_unloaded`. Each waits on an event the server reports. The
   two tests of the check `compiles` are in `script.rs`'s tests (§ *The compile tests hold a compile*).
   - [x] `a_change_to_one_program_lets_another_programs_compile_finish`, red under the old `want()`
   - [x] `at_most_two_request_started_compiles_run_at_once`
-  - [ ] `a_program_a_schedule_names_is_not_unloaded_for_being_idle`
-  - [ ] `a_server_with_no_schedule_runs_no_ticker`
+  - [x] `a_program_a_schedule_names_is_not_unloaded_for_being_idle`, red with the skip off
+  - [x] `a_server_with_no_schedule_runs_no_ticker`, red with the old once-a-second wait
 - [x] `crates/nvs-cli/src/script.rs:928` and `:557`: the generation per program root.
   - [x] `Flight::stopped`, `Under` and `outdated_at` read it
   - [x] `Compiler::want_for`, called by `revalidate` in place of `want`
@@ -220,9 +233,9 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 - [x] `crates/nvs-cli/src/script.rs:1712`: the gate two wide, with its cost in the doc comment.
   - [x] `Gate`, `InGate` and `Compiler::requested`, entered in `take` after the claim
   - [x] the rule's paragraph *At most two compiles that requests start run at once*
-- [ ] `crates/nvs-cli/src/script.rs:1452`: `unload_unused` skips a program a schedule names.
+- [x] `crates/nvs-cli/src/script.rs:1452`: `unload_unused` skips a program a schedule names.
   `rule:programs/memory-comes-back-to-its-baseline`.
-- [ ] `crates/nvs-cli/src/serve.rs:1647`: the count of § *No schedule, no ticker*, then the fix if the
+- [x] `crates/nvs-cli/src/serve.rs:1647`: the count of § *No schedule, no ticker*, then the fix if the
   count shows a ticker, then the rule's sentence at
   `docs/rules/programs/memory-comes-back-to-its-baseline.md:77`.
 
@@ -246,38 +259,33 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### State
 
-Stage 1 is done. Stage 2's first two code items are built, and the check `compiles` is green: its
-two tests ran once by name under `cargo test --bin nvs`. The first was also run once with the
-timed pass calling `want()` again, and it failed there. The build and `cargo clippy --all-targets
--- -D warnings` are green.
+Stages 1 and 2 are done, and their checks `endpoint`, `compiles` and `loaded` are green. Stage 2's
+last two items landed in two commits, each with a build and `cargo clippy --all-targets -- -D
+warnings` green, and each test was run once by name, and once red with its fix withheld.
 
-- `crates/nvs-cli/src/script.rs`: `Under`, `outdated_at`, `Flight::stopped` and
-  `Compiler::want_for` (the stop per program); `REQUEST_COMPILES`, `Gate`, `InGate` and
-  `Compiler::requested` (the gate, entered in `take` after the claim, for a request's compile only).
-  The two tests sit after `a_change_whose_compile_was_stopped_is_compiled_once_by_the_callers_behind_it`.
-- `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md`: the stop per program,
-  the gate paragraph, and a Declined entry. `a-reload-command-checks-now-and-waits.md` says a reload
-  stops every background compile.
-- The goal's check `compiles` now runs `cargo test --bin nvs`, and the check `loaded` runs the two
-  server tests (§ *The compile tests hold a compile*).
+- `crates/nvs-cli/src/script.rs`: `Compiler::scheduled`, `scheduled_scripts`, the skip in
+  `unload_unused` and the replace in `reconfigure`. Rule: `memory-comes-back-to-its-baseline`'s
+  paragraph after the hour of a production server.
+- `crates/nvs-server/src/schedule.rs`: `Events::waiting`, `Events::park_until_reload`,
+  `Rearm::drain`, `PASSES` and `ticker_passes`. `serve.rs` passes the drain, and the `heap 1` reply
+  has `ticks`. Rules: the paragraph *A server with no `[[schedule]]` entry runs no ticker pass while
+  idle* and `an-entry-runs-on-a-server-event`'s `Events` paragraph.
 
-No test is expected to go red. The stop tests beside the two new ones were not run.
+Not run: the `nvs-server` schedule tests (their `Rearm` gained `drain: None` and behave as before),
+`live_config`'s reload-adds-the-first-entry case, which now relies on the reload's wake, and the
+`zero_growth` tests that parse `heap 1` (they read fields by name). None is expected to go red.
 
 ### Next
 
-Stage 2's last two items, then its two `cold_memory` tests:
+Stage 3, which shares no file with stage 2:
 
-- `crates/nvs-cli/src/script.rs:1460` (`unload_unused`): skip a program a `[[schedule]]` entry
-  names. First find where a fire on an unloaded program compiles it (`crates/nvs-cli/src/serve.rs`,
-  `Scheduled`, and `Fires::isolate`), and how the compiler can learn the scheduled entry paths.
-  Test `a_program_a_schedule_names_is_not_unloaded_for_being_idle` in `cold_memory.rs` beside
-  `a_program_unused_for_the_long_idle_is_unloaded` (`:903`), with `unload()` at `:877`.
-- `crates/nvs-cli/src/serve.rs:1647`: the ticker count, then the fix, then the rule's sentence at
-  `docs/rules/programs/memory-comes-back-to-its-baseline.md:77`. Test
-  `a_server_with_no_schedule_runs_no_ticker`.
-
-Stage 3 shares no file with stage 2 and may run beside it. Its website item also owes the `fixed`
-entry for `tools:server/nvs-reload`: a reload that cannot wait replies that the server is busy.
+- `crates/nvs-runtime/src/deferred.rs:290`: the 64 KiB cut and the length field, with the two tests
+  of the check `output`.
+- `crates/nvs-runtime/src/pool.rs:688` and `crates/nvs-host/src/fs_events.rs:36`: § *Three small
+  items*.
+- `website/src/data/changes.json`: the entries of § *Website*, plus the `fixed` entry for
+  `tools:server/nvs-reload`: a reload that cannot wait replies that the server is busy. The
+  `tools:server/nvs-serve` entry for a scheduled program kept loaded is owed too.
 
 ### Backlog
 
@@ -287,3 +295,6 @@ entry for `tools:server/nvs-reload`: a reload that cannot wait replies that the 
   `serve-mem.ts` read it, and `zero_growth.rs` starts its server without `--probe`.
 - `revalidate` and `revalidate_now` are one pass written twice (`script.rs:1752`, `:1823`).
 - `revalidate_now` retries with no bound. The reload rule declines a bound, and this goal leaves it.
+- The queue's crew (`Crew::keep` in `crates/nvs-cli/src/worker.rs`) and the exporters' watch poll
+  once a second for a publish on the core that ticks. Each can park on `Events` as the ticker does.
+  Not in this goal's decisions.
