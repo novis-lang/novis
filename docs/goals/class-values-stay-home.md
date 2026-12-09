@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-host/src/isolate.rs, crates/nvs-runtime/src/host.rs, crates/nvs-runtime/src/object.rs]
   - id: 2
     title: "every store throws for a class value at any depth, and a check of a class value reads more than its tag"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-runtime/src/helpers.rs, crates/nvs-runtime/src/callable.rs]
   - id: 3
     title: "every thrown error names a value's kind by its word, and the rule and the website say what is true"
@@ -171,13 +171,13 @@ edits `graph.rs` or `value.rs`.
 
 - [x] `crates/nvs-runtime/src/helpers.rs:2554` and `crates/nvs-runtime/src/callable.rs:1047`: the
   search of § *A check of a class value reads the descriptor*, then the fix or the pinning case.
-- [ ] `tests/conformance/class/a-class-value-inside-a-stored-object-is-an-error-at-any-depth.nvst:1`:
+- [x] `tests/conformance/class/a-class-value-inside-a-stored-object-is-an-error-at-any-depth.nvst:1`:
   a class value in a property of an object, two objects deep and in an array of objects, given to the
   queue, the cache, a session and a query parameter.
   `rule:concurrency/a-cached-value-is-copied-across-the-boundary`.
-- [ ] `crates/nvs-stdlib/src/queue.rs:3929`: the queue's encoder refuses the value where it walks, and
+- [x] `crates/nvs-stdlib/src/queue.rs:3929`: the queue's encoder refuses the value where it walks, and
   `holds_class` goes. `crates/nvs-stdlib/src/json.rs:1883` is unchanged for `Core\Json::encode`.
-- [ ] `tests/conformance/class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst:1`: the
+- [x] `tests/conformance/class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst:1`: the
   existing case stays green, and gets the queue beside the stores it already names.
 
 ### 3. every thrown error names a value's kind by its word, and the rule and the website say what is true
@@ -212,24 +212,35 @@ disjoint, none of them builds, and the session builds once they all end.
 
 ### State
 
-Stage 1 is done. `Live::class_value` (`crates/nvs-runtime/src/graph.rs`) writes the receiving side's
-descriptor of the same name for every class value, and `declared` is the one lookup it shares with
-`Live::admit`, so an unknown class gives one error for an object and a class value. The `cross-unit`
-case and `a_class_value_lands_as_the_receivers_class_of_that_name` are green. Attack
-`02-a-class-sent-to-a-script-with-other-properties.nvs` runs to its last line. `named_class` asserts
-a debug-only mark on `ClassDesc` (`ClassDesc::is_descriptor`, one word per class in a debug build).
-The case was red before the change for the reason the review gave, so no check in front of the copy
-was missed.
+Stages 1 and 2 are done, and the `cross-unit` and `stores` checks are green.
 
-The suite run that proved the case also named
-`tests/conformance/core/task-after-response-deadline-of-zero-or-less-is-already-over.nvst` red. It
-spawns no class value, so it is not this change; the gate reads it.
+Stage 2's search found no wrong class reaching `element_has_tag`: `as array<class<T>>` is E0711.
+The bare-callable check already reads the class through the whole declared type, alone and in an
+array. `a-callable-parameter-of-a-class-reference-type-checks-the-class.nvst` pins it, and
+`element_has_tag`'s doc says why. The search found two compiler panics instead, now fixed in
+`crates/nvs-types/src/expr/type_test.rs` (`conversion_only_part`). `is array<class<T>>`, `is
+?array<class<T>>` and `is { k: class<T> }` are E0867, and `as { k: class<T> }` is E0711
+(`tests/conformance/reject/a-class-reference-inside-an-array-or-a-shape-is-no-type-test-target.nvst`).
+The E0711 help text changed, so two existing reject cases were updated.
+
+The queue now encodes with `crate::json::stored` (`crates/nvs-stdlib/src/json.rs`), which stops
+the encoder's own walk at a class value with the queue's `LogicError`. `holds_class` is gone. The
+case that was really broken is a `toJson` that writes a class value: a derived class with a
+`class<T>` property is E0756, and a class with neither is refused by JSON. The cache and the session
+already refused at any depth. A query parameter refuses every object and array.
+
+No test is expected to go red. Stage 1's run named
+`tests/conformance/core/task-after-response-deadline-of-zero-or-less-is-already-over.nvst` red; it
+spawns no class value, and the gate reads it.
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-runtime/src/helpers.rs:2554` (`element_has_tag`) and
-`crates/nvs-runtime/src/callable.rs:1047`, then the `stores` case, then `holds_class` in
-`crates/nvs-stdlib/src/queue.rs:3929`. Lines may have moved by a few; find each by its name.
+Stage 3 from its first item: `kind_of` in `crates/nvs-stdlib/src/reflect.rs` (near `:2538`), then
+the "got tag" messages in `crates/nvs-stdlib/src/cache.rs` (near `:2060`, `:2076`) and the queue,
+then the sweep. The list of "got tag" sites goes to an `Explore` subagent first. The
+`website/src/data/changes.json` entries of § *Website* also name the two fixes above: the
+`spawn script` class value and a `toJson` class value in `Core\Queue::push`. Add a line for
+`is array<class<T>>` (E0867) under `rule:types/type-test`'s feature.
 
 ### Backlog
 
