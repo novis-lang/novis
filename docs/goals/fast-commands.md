@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-cli/src/bundle.rs, crates/nvs-cli/src/phases.rs, crates/nvs-cli/tests/start_cost.rs]
   - id: 2
     title: "an unchanged program starts from one manifest of every read, and parses, checks and lowers no file"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/script.rs, docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md, docs/rules/packaging/a-bad-cache-entry-is-a-miss-never-an-error.md, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 3
     title: "an edit checks and lowers only the files whose reads moved, and a record decodes only what its caller reads"
@@ -382,11 +382,11 @@ first.
       and builds `Compiled` and the `Trace` from it.
     - [x] Its code placed by `per_file::warm_list` with the cold compile's key, and kept.
     - [x] `whole::write` under `serve` after a clean compile; `"whole"` on `program loaded`.
-- [ ] Run `whole_hit` once by name, and add the release times of a hit and a miss on the K = 100 fixture
+- [x] Run `whole_hit` once by name, and add the release times of a hit and a miss on the K = 100 fixture
   to `### State` as a note.
   - [x] `cargo test --test whole_hit`: six of six green.
-  - [ ] `bun nv start-cost --large`: the flag, which copies the large template K = 100 times.
-  - [ ] The release times of a hit and a miss, as a note in `### State`.
+  - [x] `bun nv start-cost --large`: the flag, which copies the large template K = 100 times.
+  - [x] The release times of a hit and a miss, as a note in `### State`.
 
 ### 3. an edit checks and lowers only the files whose reads moved, and a record decodes only what its caller reads
 
@@ -451,21 +451,16 @@ first.
 
 ### State
 
-Stage 2's seventh item is done: `nvs run`, `nvs test`, `nvs build --compile` and a server start
-each read their own manifest (`3d3ef55d01`). Of the eighth, `whole_hit` is six of six green, run
-once by name; the release-time note is left.
+Stage 2 is done. `nvs run`, `nvs test`, `nvs build --compile` and a server start each read their
+own manifest, and `whole_hit` is six of six green, run once by name.
 
-- **A server hit** is `Compiler::whole_hit` (`script.rs:2812`), tried at `script.rs:2955` before
-  the front end. It places the code with `cache::kept_unit` under `cache::kept_key`
-  (`cache.rs:1370`), keeps it, and builds its `Trace` from `whole::Served`. A clean compile
-  prepares the manifest (`whole::prepare`, `script.rs:3192`), `store_after_swap` writes it, and
-  `serve.rs` sets `Compiler::reading_manifests`. `Reports::loaded` reads `Compiler::whole_at`.
-- Smoke: a warm server start logs `"whole":"hit"`, `checked` 0, `lowered` 0, `emitted` 0. An edit
-  after it checks, lowers and emits one file and shares the rest of the code, because a kept warm
-  list now keeps the stored code records (`per_file::warm_list`).
+- `bun nv start-cost --large` (`tools/nv/cmd/start-cost.ts`, `large`) copies the large template
+  K = 100 times (2,101 files) and times a release `nvs run` on a fresh and a warmed data folder.
+- Note, Windows release, 5 runs each: a cold start (a miss) has a median of 3,644 ms (2,523 to
+  5,302), and a warm start (a whole hit) 207 ms (183 to 368).
 - Nightly CI ran on `8e91f6267e`. Each of its six failures has an unpushed fix in HEAD:
   `7616981df1` (supply chain), `6758b29e63` (Miri), `7431720c80` (three proofs jobs) and
-  `805a2260a5` (ext templates).
+  `805a2260a5` (ext templates). The next push carries them.
 
 May go red at the next full gate: a cold `nvs run --count` and `nvs build --compile --count` now
 write a manifest, and their `compile:` line starts with `whole=miss`. A warm one is a whole hit
@@ -476,16 +471,16 @@ dropping the store.
 
 ### Next
 
-- Stage 2's last item: `bun nv start-cost --large` (`tools/nv/cmd/start-cost.ts`, `run`), which
-  copies the large template (`crates/nvs-cli/tests/large/mod.rs:67`, `write`) K = 100 times
-  under `.agent-tmp/start-cost/`, and times a release `nvs run` on it cold (a fresh data folder,
-  a miss) and warm (the shared one, a hit). Build the release binary with
-  `bun nv relink --build` first. Put the two medians in `### State` as a note, then mark stage 2
-  done in the front matter.
-- Then stage 3, by its items.
+- Stage 3, by its items. The first measures: on the K = 20 fixture, the debug `--count` line of
+  a run after a one-line body edit and after a signature change of a class many files extend.
+  The entry must be named so the manifest misses (`warm_start`'s cases use `./app.nvs`), or the
+  edit itself makes the miss. Write both lines to `### State`.
+- Then `per_file.rs:1332` (why the emit needs every stub's instructions), `record.rs:80` (the
+  record in three parts) and `main.rs:1562` (copy and form warnings from the record).
 - Check each item with `cargo build` and clippy.
 
 ### Backlog
 
 - `nvs build --compile --count` is new help text and a changed command: stage 5's `changes.json`
   entry and the `nvs build` page name it.
+- `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note.
