@@ -10,8 +10,9 @@
 //!
 //! **Only `rename`, `move`, `delete`, `extract`, `implement`, `inline`,
 //! `signature` and `order` write**, through [`planned`] and [`committed`], the one write path: it
-//! writes and deletes only inside the project root, and only files whose
-//! bytes have not changed since this call's analysis read them. [`write_out`]
+//! writes and deletes only inside the project root, never a file of a fetched
+//! package, and only files whose bytes have not changed since this call's
+//! analysis read them. Each file is written whole or not at all. [`write_out`]
 //! prints what every write verb but `order` wrote, and [`order()`] prints what
 //! it wrote by class.
 //!
@@ -2662,10 +2663,24 @@ fn changed_while_running(project: &Project, path: &Path) -> String {
 #[cfg(debug_assertions)]
 const CHANGE_BEFORE_WRITE: &str = "NVS_TEST_CODE_CHANGE_BEFORE_WRITE";
 
+/// The variable a test sets to a file whose write fails halfway. Only a debug
+/// build reads it.
+#[cfg(debug_assertions)]
+const FAIL_WRITE: &str = "NVS_TEST_CODE_FAIL_WRITE";
+
 /// Writes `changes` once no file of them or of `gone` differs from the bytes
-/// they were computed against and nothing is at a path of `created`. Each
-/// file of `created` is created first, then `changes` are written, then each
-/// file of `gone` is removed, and then `moves` are made.
+/// they were computed against, nothing is at a path of `created`, and no path
+/// is a file of a fetched package ([`nvs_lsp::refactor::fetched`]).
+///
+/// Each of `changes` is written whole to a temporary file beside it first
+/// ([`staged`]), and a failed write there deletes them all and changes
+/// nothing. Then each file of `created` is created, each temporary file is
+/// renamed over the file it replaces, each file of `gone` is removed, and
+/// `moves` are made. So a file is the old text or the new one, never part of
+/// either. Two files can still differ in time by one rename. No journal is
+/// kept, because the check before the write already makes each state a
+/// program that compiles or one that did before
+/// (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
 fn committed(
     project: &Project,
     changes: &[Change],
@@ -2678,6 +2693,17 @@ fn committed(
         let mut bytes = std::fs::read(&path).unwrap_or_default();
         bytes.push(b'\n');
         let _ = std::fs::write(&path, bytes);
+    }
+    let touched = changes
+        .iter()
+        .chain(gone)
+        .map(|change| &change.path)
+        .chain(moves.iter().flat_map(|(from, to)| [from, to]))
+        .chain(created.iter().map(|(path, _)| path));
+    for path in touched {
+        if nvs_lsp::refactor::fetched(path) {
+            return Err(nvs_lsp::refactor::fetched_refusal(&project.shown(path)));
+        }
     }
     // Each `before` hashes to the digest the analysis read
     // ([`Project::snapshot`]), so comparing the bytes compares that digest.
@@ -2704,6 +2730,7 @@ fn committed(
             ));
         }
     }
+    let staged = staged(project, changes)?;
     let mut done: Vec<String> = Vec::new();
     let partly = |what: String, done: &[String]| {
         if done.is_empty() {
@@ -2717,12 +2744,14 @@ fn committed(
     };
     for (path, text) in created {
         if let Err(what) = create_new(project, path, text) {
+            discard(&staged);
             return Err(partly(what, &done));
         }
         done.push(project.shown(path));
     }
-    for change in changes {
-        if let Err(err) = std::fs::write(&change.path, &change.after) {
+    for (at, (temporary, change)) in staged.iter().enumerate() {
+        if let Err(err) = std::fs::rename(temporary, &change.path) {
+            discard(&staged[at..]);
             let what = format!(
                 "`{}` cannot be written: {err}.",
                 project.shown(&change.path)
@@ -2792,6 +2821,83 @@ fn committed(
         }
     }
     Ok(())
+}
+
+/// Each of `changes` written whole to a temporary file beside the file it
+/// replaces, as `(temporary, change)`. Every one is written before
+/// [`committed`] renames the first. When one cannot be written, each written
+/// so far is deleted, and the error names the file.
+///
+/// What it spends: one more file per changed file until its rename, in the
+/// same folder, and one `fsync` each, so a rename never lands before the
+/// bytes it points to.
+fn staged<'a>(
+    project: &Project,
+    changes: &'a [Change],
+) -> Result<Vec<(PathBuf, &'a Change)>, String> {
+    let mut staged = Vec::with_capacity(changes.len());
+    for change in changes {
+        match stage(change) {
+            Ok(temporary) => staged.push((temporary, change)),
+            Err(err) => {
+                discard(&staged);
+                return Err(format!(
+                    "`{}` cannot be written: {err}. Nothing was changed.",
+                    project.shown(&change.path)
+                ));
+            }
+        }
+    }
+    Ok(staged)
+}
+
+/// `change`'s new text in a new file beside it, named after it with a dot in
+/// front, so no project walk or watcher reads it. It has the permissions of
+/// the file it replaces. A read-only file is an error, as a write to it was.
+fn stage(change: &Change) -> std::io::Result<PathBuf> {
+    use std::io::Write as _;
+    let permissions = std::fs::metadata(&change.path)?.permissions();
+    if permissions.readonly() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the file is read-only",
+        ));
+    }
+    let name = change.path.file_name().unwrap_or_default().to_string_lossy();
+    let temporary = change
+        .path
+        .with_file_name(format!(".{name}.{}.nvs-write", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
+    let written = (|| {
+        #[cfg(debug_assertions)]
+        if let Some(failing) = std::env::var_os(FAIL_WRITE)
+            && std::fs::canonicalize(failing).ok() == std::fs::canonicalize(&change.path).ok()
+        {
+            let half = change.after.len() / 2;
+            file.write_all(&change.after.as_bytes()[..half])?;
+            return Err(std::io::Error::other("the test hook stopped this write"));
+        }
+        file.write_all(change.after.as_bytes())?;
+        file.set_permissions(permissions)?;
+        file.sync_all()
+    })();
+    drop(file);
+    if let Err(err) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(err);
+    }
+    Ok(temporary)
+}
+
+/// Deletes each temporary file of `staged` that was not renamed. A delete
+/// that fails leaves a dot-file no project walk reads.
+fn discard(staged: &[(PathBuf, &Change)]) {
+    for (temporary, _) in staged {
+        let _ = std::fs::remove_file(temporary);
+    }
 }
 
 /// Creates the file `path` with `text`, and each missing directory above it,

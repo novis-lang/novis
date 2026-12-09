@@ -24,6 +24,19 @@ names a renamed symbol changes its text without being new, and the edit moves th
   that text, so a file whose bytes no longer hash to the index's digest of it refuses the whole write,
   names the file and writes nothing. `a_rename_refuses_a_file_that_changed_after_its_analysis_read_it`
   in `crates/nvs-cli/src/code.rs` pins it.
+- **`nvs code` writes each file whole or not at all.** It writes every changed file to a temporary
+  file in the same folder, with the permissions of the file it replaces, before it renames the
+  first one over its file. A temporary file that cannot be written deletes them all, changes
+  nothing and names the file. No journal is kept: two files can differ in time by one rename, and
+  this check already makes each state a program that compiles or one that did before. The cost is
+  one more file and one `fsync` per changed file, until its rename. `crates/nvs-cli/tests/code.rs`'s
+  `a_refactoring_that_cannot_write_a_file_leaves_it_whole` and `a_refactoring_keeps_a_files_permissions`
+  pin it.
+- **No refactoring changes a file of a fetched package,** a file under a `vendor` folder whose
+  parent has an `nvs.toml`. The next `nvs pkg fetch` would write it again, so the edit would be
+  lost. Both clients refuse the whole edit and name the file (`nvs_lsp::refactor::fetched`): `nvs
+  code` before it writes, and the server's rename and commands before they answer.
+  `a_refactoring_that_touches_a_fetched_package_changes_nothing` pins it.
 - **A moved file is analysed at its new path,** and its old path stays readable on disk during the
   check, so a use the edit missed that names the old place adds no error.
 - **Not checked:** the editor's `willRenameFiles`. The client has already moved the file and cannot

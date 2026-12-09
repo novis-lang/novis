@@ -1271,6 +1271,96 @@ fn code_rename_refuses_a_file_that_changed_after_it_was_read() {
     assert_eq!(read(&dir, "public/index.nvs"), before[0].1);
 }
 
+/// The names in `dir` that start with a dot, which is how a refactoring names
+/// a temporary file. The scratch project has none of its own but `.nvsdata`.
+fn dot_files(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .expect("a scratch folder reads")
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().to_string_lossy().into_owned();
+            (name.starts_with('.') && name != ".nvsdata").then_some(name)
+        })
+        .collect()
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn a_refactoring_that_cannot_write_a_file_leaves_it_whole() {
+    let dir = project("write-fails", &[]);
+    let before = files(&dir);
+    // The debug binary writes half of this file's new text, then fails.
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&*dir)
+        .env("NVS_TEST_CODE_FAIL_WRITE", dir.join("src/GiftCart.nvs"))
+        .arg("--data")
+        .arg(dir.join(".nvsdata"))
+        .args(["code", "rename", r"Shop\Cart::price", "cost"])
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    let err = String::from_utf8(out.stderr).expect("the output is UTF-8");
+    assert!(!out.status.success(), "{err}");
+    assert!(err.contains("src/GiftCart.nvs"), "{err}");
+    assert!(err.contains("Nothing was changed"), "{err}");
+    // Every file of the rename, the ones before it and after it, is as it was.
+    assert_eq!(files(&dir), before);
+    assert_eq!(dot_files(&dir.join("src")), Vec::<String>::new());
+    assert_eq!(dot_files(&dir.join("public")), Vec::<String>::new());
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn a_refactoring_keeps_a_files_permissions() {
+    let dir = project("write-mode", &[]);
+    let cart = dir.join("src/Cart.nvs");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&cart, fs::Permissions::from_mode(0o640)).expect("a scratch file");
+    }
+    let before = fs::metadata(&cart).expect("the file").permissions();
+    let (_, err, ok) = code(&dir, &["rename", r"Shop\Cart::addItem", "addProduct"]);
+    assert!(ok, "{err}");
+    assert!(read(&dir, "src/Cart.nvs").contains("addProduct"));
+    assert_eq!(fs::metadata(&cart).expect("the file").permissions(), before);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = fs::metadata(&cart).expect("the file").permissions().mode();
+        assert_eq!(mode & 0o777, 0o640);
+    }
+    assert_eq!(dot_files(&dir.join("src")), Vec::<String>::new());
+}
+
+/// An entry point that requires a fetched package's file, which calls
+/// `Cart::addItem`.
+const TOOL_ENTRY: &str = "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+                          require '../vendor/acme/tools.nvs';\n\necho Acme\\Tools::total(), \"\\n\";\n";
+
+/// The fetched package's file.
+const TOOLS: &str = "<?nvs\nnamespace Acme;\n\nclass Tools {\n    \
+                     public static function total(): int {\n        \
+                     return (new Shop\\Cart())->addItem(1);\n    }\n}\n";
+
+// covers: tools:cli/nvs-code
+#[test]
+fn a_refactoring_that_touches_a_fetched_package_changes_nothing() {
+    let dir = project(
+        "write-fetched",
+        &[
+            ("public/tool.nvs", TOOL_ENTRY),
+            ("vendor/acme/tools.nvs", TOOLS),
+        ],
+    );
+    let before = files(&dir);
+    let (_, err, ok) = code(&dir, &["rename", r"Shop\Cart::addItem", "addProduct"]);
+    assert!(!ok, "{err}");
+    assert!(err.contains("vendor/acme/tools.nvs"), "{err}");
+    assert!(err.contains("fetched package"), "{err}");
+    assert_eq!(files(&dir), before);
+    assert_eq!(read(&dir, "vendor/acme/tools.nvs"), TOOLS);
+    assert_eq!(read(&dir, "public/tool.nvs"), TOOL_ENTRY);
+}
+
 /// A second entry point that requires two function files, one of which
 /// requires the other.
 const APP: &str = "<?nvs\nrequire '../lib/helpers.nvs';\nrequire '../lib/text/upper.nvs';\n\n\

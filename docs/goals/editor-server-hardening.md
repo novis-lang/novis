@@ -227,10 +227,17 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### 3. a refactoring writes each file whole or not at all, and the extension runs no binary a workspace chose
 
-- [ ] `crates/nvs-cli/tests/code.rs:597`: the three tests of the check `writes`. The first uses the
+- [x] `crates/nvs-cli/tests/code.rs:597`: the three tests of the check `writes`. The first uses the
   debug-only hook at `code.rs:2680` to fail one write.
-- [ ] `crates/nvs-cli/src/code.rs:2669`: temporary files and renames. `crates/nvs-cli/src/code.rs:2629`:
+  - [x] the three tests, after `code_rename_refuses_a_file_that_changed_after_it_was_read`
+  - [x] the hook `NVS_TEST_CODE_FAIL_WRITE` writes half the text, then fails
+  - [x] all three green, run once by name
+- [x] `crates/nvs-cli/src/code.rs:2669`: temporary files and renames. `crates/nvs-cli/src/code.rs:2629`:
   a fetched package's file is refused. `rule:ide/a-refactoring-checks-its-edit-before-it-writes`.
+  - [x] `staged`, `stage` and `discard` in `code.rs`, used by `committed`
+  - [x] `nvs_lsp::refactor::fetched` and `fetched_refusal`, called by `committed` and by the
+    server's rename and `executeCommand` (`server.rs` `fetched_refusal`)
+  - [x] the rule fragment says both, with their costs
 - [ ] `editors/vscode/package.json:134`: the `capabilities` block. `editors/vscode/src/extension.ts:396`:
   the status item shows the path and the build.
 - [ ] `editors/vscode/src/redactions.ts:263` and `editors/vscode/src/inflight.ts:41`: the second ask

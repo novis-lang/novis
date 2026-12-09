@@ -110,6 +110,32 @@ impl Broken {
     }
 }
 
+/// Whether `path` is a file of a fetched package: it lies under a folder
+/// named `vendor` whose parent has an `nvs.toml`, which is where
+/// `nvs pkg fetch` writes each package. A refactoring changes no such file,
+/// because the next fetch writes it again. Both clients refuse an edit that
+/// would ([`fetched_refusal`]). It costs one `metadata` call per `vendor`
+/// folder above `path`, and none for a path with no such folder.
+#[must_use]
+pub fn fetched(path: &Path) -> bool {
+    path.ancestors().skip(1).any(|dir| {
+        dir.file_name().is_some_and(|name| name == "vendor")
+            && dir
+                .parent()
+                .is_some_and(|app| app.join("nvs.toml").is_file())
+    })
+}
+
+/// The refusal of an edit that would change `shown`, a file of a fetched
+/// package ([`fetched`]).
+#[must_use]
+pub fn fetched_refusal(shown: &str) -> String {
+    format!(
+        "`{shown}` belongs to a fetched package, so nothing was changed. Change the package \
+         in its own project, then fetch it again."
+    )
+}
+
 /// `rewrites` and `moves`, applied in memory and analysed, or the first error
 /// they add.
 ///

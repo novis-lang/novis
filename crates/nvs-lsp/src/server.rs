@@ -2798,6 +2798,11 @@ fn rename_symbol(
         encoding,
     );
     let renamed = rename::rename(documents, index, &analysed, offset, &params.new_name)?;
+    let moved = renamed.file.iter().flat_map(|(from, to)| [from, to]);
+    let rewritten = renamed.rewrites.iter().map(|rewrite| &rewrite.site.path);
+    if let Some(refusal) = fetched_refusal(rewritten.chain(moved)) {
+        return Err(refusal);
+    }
     let edits = located(documents, &renamed.rewrites, encoding);
     let Some((from, to)) = &renamed.file else {
         return Ok(Some(workspace_edit(edits)));
@@ -2813,6 +2818,14 @@ fn rename_symbol(
         return Err(format!("`{}` cannot be renamed.", from.display()));
     };
     Ok(Some(moving_edit(edits, old_uri, new_uri)))
+}
+
+/// The refusal of an edit when one of `paths`, the files it would change,
+/// move or create, belongs to a fetched package
+/// ([`crate::refactor::fetched`]). `nvs code` gives the same refusal.
+fn fetched_refusal<'a>(mut paths: impl Iterator<Item = &'a PathBuf>) -> Option<String> {
+    let path = paths.find(|path| crate::refactor::fetched(path))?;
+    Some(crate::refactor::fetched_refusal(&path.display().to_string()))
 }
 
 /// The edits and then one file move, as `documentChanges`.
@@ -2912,6 +2925,11 @@ fn execute_command(
     }
     match crate::commands::execute(documents, index, &params.command, &params.arguments) {
         Ok(executed) => {
+            let created = executed.created.iter().map(|(path, _)| path);
+            let rewritten = executed.rewrites.iter().map(|rewrite| &rewrite.site.path);
+            if let Some(refusal) = fetched_refusal(rewritten.chain(created)) {
+                return (refused(id, refusal), None);
+            }
             let edits = located(documents, &executed.rewrites, encoding);
             let edit = match executed.created {
                 None => workspace_edit(edits),
