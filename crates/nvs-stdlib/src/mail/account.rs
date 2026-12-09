@@ -35,11 +35,21 @@
 //! each with 61 counters for every limit any of its blocks writes, 61 more for the messages of the
 //! last minute, one connection count and one pause. The configuration sets the size, and traffic
 //! never grows it. A send takes the table's lock once to check and take its slots, and once to
-//! take a connection when it opens one. It counts the last minute's messages even with no limit
-//! written, because a throttle needs that count to set the rate after it.
+//! take a connection when it opens one.
+//!
+//! **No limits, no cost.** A send of a block that writes no key under `[mail.<name>.limits]`
+//! takes no slot and reads no lock for its limits, while the account has no pause. Each pause
+//! flags its account ([`Accounts::flag`]) until [`RESTART_TIME`] after it ends, and a send of a
+//! flagged account takes its slots as any other. With no account flagged, the check is one
+//! atomic load. The cost is that such an account counts no messages before its first throttle,
+//! so after that first pause it sends at full rate at once. Its sends are counted from the first
+//! throttle on, so a second throttle within the doubling window restarts it slowly. A pause that
+//! another server recorded in `[cache.shared]` reaches such a send only after a throttle of its
+//! own.
 
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use nvs_config::mail::{Counted, Limit, Limits, Period};
@@ -59,6 +69,11 @@ const RAISE_EVERY: Duration = Duration::from_secs(60);
 /// The most raises one send applies, so an account quiet for days stops at once. The rate passes
 /// any ceiling long before.
 const MOST_RAISES: u32 = 256;
+
+/// How long after a pause ends a send still reads the account's pause and slow restart, when its
+/// block writes no limit. The rate climbs from half to the minute before the throttle by a
+/// quarter a minute, rounded up, so four raises reach it.
+const RESTART_TIME: Duration = Duration::from_secs(5 * 60);
 
 /// The process's one table, shared by every core.
 static PROCESS: LazyLock<Arc<Accounts>> = LazyLock::new(|| Arc::new(Accounts::new()));
@@ -313,6 +328,12 @@ pub(super) struct Accounts {
     table: Mutex<HashMap<Arc<str>, Account>>,
     /// The instant every slice index counts from.
     epoch: Instant,
+    /// Each account with a pause recorded in this process, here or in `[cache.shared]`, and the
+    /// instant after which its pause and its slow restart are over ([`Accounts::flagged`]).
+    flags: RwLock<HashMap<Arc<str>, Instant>>,
+    /// Whether `flags` has an entry, so a send with no limits reads no lock while no account has
+    /// a pause.
+    any_flag: AtomicBool,
 }
 
 impl Accounts {
@@ -320,6 +341,47 @@ impl Accounts {
         Self {
             table: Mutex::new(HashMap::new()),
             epoch: Instant::now(),
+            flags: RwLock::new(HashMap::new()),
+            any_flag: AtomicBool::new(false),
+        }
+    }
+
+    /// Notes that `account` has a pause that ends at `until`. A send with no limits reads the
+    /// pause and the slow restart after it until [`RESTART_TIME`] after that.
+    pub(super) fn flag(&self, account: &str, until: Instant) {
+        let mut flags = self.flags.write().unwrap_or_else(PoisonError::into_inner);
+        let ends = until + RESTART_TIME;
+        match flags.get_mut(account) {
+            Some(at) => *at = (*at).max(ends),
+            None => {
+                flags.insert(Arc::from(account), ends);
+            }
+        }
+        self.any_flag.store(true, Ordering::Release);
+    }
+
+    /// Whether a pause of `account`, or its slow restart, may still run at `now`. With no
+    /// account flagged, this is one atomic load and takes no lock. A flag past its end is
+    /// forgotten here.
+    pub(super) fn flagged(&self, account: &str, now: Instant) -> bool {
+        if !self.any_flag.load(Ordering::Acquire) {
+            return false;
+        }
+        let ends = self
+            .flags
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(account)
+            .copied();
+        match ends {
+            Some(ends) if now < ends => true,
+            Some(_) => {
+                let mut flags = self.flags.write().unwrap_or_else(PoisonError::into_inner);
+                flags.retain(|_, ends| now < *ends);
+                self.any_flag.store(!flags.is_empty(), Ordering::Release);
+                false
+            }
+            None => false,
         }
     }
 
@@ -437,6 +499,8 @@ impl Accounts {
             before,
             ended: false,
         });
+        drop(table);
+        self.flag(account, until);
         Paused { until, length }
     }
 
@@ -458,6 +522,14 @@ impl Accounts {
                 account: key,
             },
         })
+    }
+
+    /// Whether `account` has its last minute's messages counted, which every send through
+    /// [`Accounts::take`] does.
+    #[cfg(test)]
+    pub(super) fn counted(&self, account: &str) -> bool {
+        let table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        table.get(account).is_some_and(|entry| entry.sent.is_some())
     }
 
     #[cfg(test)]

@@ -20,7 +20,11 @@
 //! so a store shared by two applications keeps two counts, and nobody reading the store sees a
 //! user name or a host.
 //!
-//! **What it spends:** one store round trip per send, and one more per connection a send opens.
+//! **What it spends:** one store round trip per send of a block that writes a limit, and one
+//! more per connection such a send opens. A block that writes no key under
+//! `[mail.<name>.limits]` makes no round trip, unless this process recorded a pause of its
+//! account in the last minutes ([`super::account::Accounts::flagged`]). A throttle reply to such
+//! a send opens the store once to record the pause.
 //! In the store, one hash per account the configuration names, with 61 fields for every limit,
 //! 61 for the last minute's messages, six for the pause and its slow restart, and one for the
 //! open leases. Each hash expires once its longest window, its pause and its leases are over, so

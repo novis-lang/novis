@@ -1428,7 +1428,16 @@ fn send(
     // a full limit waits or throws `TryLater` here.
     let limits = limits_of(ctx, endpoint);
     let pool = pool_of(ctx, endpoint);
-    let store = shared_key(ctx, &account, endpoint, member)?;
+    // A block that writes no limit, on an account with no pause this process knows of, pays
+    // nothing for limits: no store round trip and no lock of the table.
+    let unlimited = limits.windows.is_empty()
+        && !limits.connections_written
+        && !account::process().flagged(&account, now);
+    let store = if unlimited {
+        None
+    } else {
+        shared_key(ctx, &account, endpoint, member)?
+    };
     let slots = Slots {
         endpoint,
         account: &account,
@@ -1438,8 +1447,11 @@ fn send(
         until,
         store: store.as_deref(),
         lease: pool.lifetime + configured.timeout,
+        unlimited,
     };
-    take_slots(ctx, &slots, member)?;
+    if !unlimited {
+        take_slots(ctx, &slots, member)?;
+    }
     let address = resolve(&configured, member, lookup_until)?;
     let lease = lease_for(ctx, endpoint, &configured.trust, until, member)?;
     let mut connect = || connection_for(ctx, &slots, member);
@@ -1466,7 +1478,7 @@ fn send(
     if sent.is_err()
         && let Some(said) = configured.throttled.take()
     {
-        pause(ctx, &slots, &said);
+        pause(ctx, &slots, &said, member);
     }
     sent?;
     Ok(Value::text(&message_id))
@@ -1484,16 +1496,29 @@ fn paused(member: &str, endpoint: &str, left: Duration) -> Fault {
 /// Pauses every send of the account after the server `said` something that throttles it, in
 /// `[cache.shared]` where it is configured and in this process otherwise, and writes one
 /// `warning` record that names the block, the reply and the end of the pause.
-fn pause(ctx: &mut Ctx, slots: &Slots<'_>, said: &str) {
+fn pause(ctx: &mut Ctx, slots: &Slots<'_>, said: &str, member: &str) {
     let now = Instant::now();
     let wait = send_error::RETRY_AFTER;
-    let shared = slots.store.and_then(|key| {
+    // A send with no limits did not open the store, so the pause opens it here.
+    let opened = if slots.unlimited {
+        shared_key(ctx, slots.account, slots.endpoint, member)
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let key = slots.store.or(opened.as_deref());
+    let shared = key.and_then(|key| {
         crate::cache::on_shared(NAME, "send", |open| {
             shared::drain(open);
             shared::pause(open, key, wait)
         })
         .ok()
     });
+    // A send with no limits reads the pause only while this process has its flag.
+    if let Some(left) = shared {
+        account::process().flag(slots.account, now + left);
+    }
     // A store that did not answer still pauses this process.
     let left = shared.unwrap_or_else(|| {
         let set = account::process().pause(slots.account, wait, now);
@@ -1564,6 +1589,8 @@ fn shared_key(
     endpoint: &str,
     member: &str,
 ) -> Result<Option<Vec<u8>>, Fault> {
+    #[cfg(test)]
+    STORE_OPENS.with(|opens| opens.set(opens.get() + 1));
     match crate::cache::open_for_runtime(ctx, member) {
         Ok(false) => Ok(None),
         Ok(true) => Ok(Some(shared::key(crate::cache::application(ctx), account))),
@@ -1574,6 +1601,13 @@ fn shared_key(
             _ => Err(fault),
         },
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often this thread's sends opened `[cache.shared]` for an account, each the start of
+    /// at least one store round trip.
+    static STORE_OPENS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// One line for each block of `config` with a `[mail.<name>.limits]` table, which says where its
@@ -1634,6 +1668,9 @@ struct Slots<'a> {
     store: Option<&'a [u8]>,
     /// How long a connection lease in the store lasts: the pool's `lifetime` and the `timeout`.
     lease: Duration,
+    /// Whether the block writes no limit and the account has no pause this process knows of, so
+    /// the send counts nothing and opens no store.
+    unlimited: bool,
 }
 
 impl Slots<'_> {

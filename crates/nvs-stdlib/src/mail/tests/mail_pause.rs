@@ -190,6 +190,67 @@ fn a_recipient_4xx_pauses_nothing() {
     assert!(!is_paused(from), "a recipient's 451 paused the account");
 }
 
+/// A block with no limit sends with `[cache.shared]` on a port where no store listens. The send
+/// opens no store and counts nothing in the process. With a limit, the same send opens the store
+/// once and throws `TryLater`.
+// covers: [mail.<name>.limits]
+#[cfg_attr(miri, ignore = "opens a loopback socket, which Miri does not emulate")]
+#[test]
+fn a_send_with_no_limits_makes_no_store_round_trip() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let closed = listener.local_addr().expect("its address").port();
+    drop(listener);
+    let site = |port: u16, from: &str, limits: &str| {
+        granted_site(
+            &format!(
+                "host = \"127.0.0.1\"
+port = {port}
+from = \"{from}\"
+pool = false
+{limits}
+                 [cache.shared]
+url = \"redis://127.0.0.1:{closed}\"
+"
+            ),
+            false,
+        )
+    };
+    let opens = || STORE_OPENS.with(std::cell::Cell::get);
+
+    let from = "no-limits@example.com";
+    let (address, server) = serve(Fake::default());
+    let before = opens();
+    send_once(&mut site(address.port(), from, "")).expect("a send with no limits");
+    server.join().expect("the fake server");
+    assert_eq!(
+        opens() - before,
+        0,
+        "a send with no limits opened the store"
+    );
+    assert!(
+        !account::process().counted(&account_of(from)),
+        "a send with no limits counted its message"
+    );
+
+    let limited = "with-limits@example.com";
+    let before = opens();
+    let fault = send_once(&mut site(
+        1,
+        limited,
+        "
+[mail.site.limits]
+messages_per_minute = 30
+",
+    ))
+    .expect_err("the store does not answer");
+    assert_eq!(
+        opens() - before,
+        1,
+        "a send with a limit opens the store once"
+    );
+    assert_eq!(seen(&fault).kind, Kind::TryLater);
+}
+
 /// A send during a pause throws `TryLater` with the time left, and the server sees no
 /// connection.
 // covers: [mail.<name>.limits]
