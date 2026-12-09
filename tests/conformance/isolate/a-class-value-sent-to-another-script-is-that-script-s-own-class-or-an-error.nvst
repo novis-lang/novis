@@ -1,0 +1,112 @@
+--TEST--
+A class value that crosses into a `spawn script` child of another file, or back out of it, arrives as the receiving script's own class of that name, and a class the receiving script does not declare throws: as an argument, inside an array and as the answer — `rule:classes/graph-copy`, `rule:types/class-reference`
+--FILE nvs.toml--
+# `spawn script` goes through a door that asks for `script.spawn` first, and
+# deny-by-default means a case with no configuration cannot spawn at all.
+[capabilities.script]
+spawn = true
+--FILE child.nvs--
+<?nvs
+// The child's own `Shape` and `Circle`. Its `Circle` has a different property
+// than the parent's, so an object built with the parent's layout would print
+// the wrong text. It does not declare `Square`.
+abstract class Shape {
+    abstract public function describe(): string;
+}
+
+final class Circle extends Shape {
+    public string $label = "child circle";
+
+    public function describe(): string {
+        return $this->label;
+    }
+}
+
+final class Triangle extends Shape {
+    public function describe(): string {
+        return "child triangle";
+    }
+}
+
+var $given = Core\Script::arguments();
+if ($given is array<mixed>) {
+    var $listed = ($given as array<mixed>)["kind"] as class<Shape>;
+    echo "child from array: ", (new $listed())->describe(), "\n";
+    if (Core\Arr::count($given as array<mixed>) > 1) {
+        return Triangle::class as class<Shape>;
+    }
+    return (Circle::class as class<Shape>);
+}
+var $kind = $given as class<Shape>;
+echo "child from argument: ", (new $kind())->describe(), "\n";
+echo "child same class: ", $kind == (Circle::class as class<Shape>) ? "yes" : "no", "\n";
+return (Circle::class as class<Shape>);
+--FILE--
+<?nvs
+// The parent's `Circle` has two properties, and its `Square` exists only here.
+abstract class Shape {
+    abstract public function describe(): string;
+}
+
+final class Circle extends Shape {
+    public int $radius = 2;
+    public string $unit = "cm";
+
+    public function describe(): string {
+        return "parent circle " . $this->radius . $this->unit;
+    }
+}
+
+final class Square extends Shape {
+    public function describe(): string {
+        return "parent square";
+    }
+}
+
+// As an argument. The child reads its own `Circle`.
+var $first = await spawn script "child.nvs" with(arguments: (Circle::class as class<Shape>), output: "capture");
+echo "ok=", $first->ok ? "true" : "false", "\n";
+echo $first->output;
+
+// As the answer. The parent reads its own `Circle`.
+var $back = $first->value as class<Shape>;
+echo "parent from answer: ", (new $back())->describe(), "\n";
+echo "parent same class: ", $back == (Circle::class as class<Shape>) ? "yes" : "no", "\n";
+
+// Inside an array.
+var $second = await spawn script "child.nvs" with(arguments: ["kind" => (Circle::class as class<Shape>)], output: "capture");
+echo "ok=", $second->ok ? "true" : "false", "\n";
+echo $second->output;
+
+// A class the child does not declare throws in the parent, before the child starts.
+try {
+    var $refused = spawn script "child.nvs" with(arguments: (Square::class as class<Shape>));
+    echo "not reached\n";
+} catch (LogicError $error) {
+    echo "refused: ", $error->message, "\n";
+}
+try {
+    var $nested = spawn script "child.nvs" with(arguments: ["kind" => (Square::class as class<Shape>)]);
+    echo "not reached\n";
+} catch (LogicError $error) {
+    echo "refused in array: ", $error->message, "\n";
+}
+
+// An answer the parent does not declare makes the child fail.
+var $third = await spawn script "child.nvs" with(arguments: ["kind" => (Circle::class as class<Shape>), "more" => true], output: "capture");
+echo "ok=", $third->ok ? "true" : "false", "\n";
+echo $third->output;
+echo "error: ", $third->error?->message, "\n";
+--EXPECTF--
+ok=true
+child from argument: child circle
+child same class: yes
+parent from answer: parent circle 2cm
+parent same class: yes
+ok=true
+child from array: child circle
+refused: %S`Square` is not a class the receiving side declares%S
+refused in array: %S`Square` is not a class the receiving side declares%S
+ok=false
+child from array: child circle
+error: %S`Triangle` is not a class the receiving side declares%S

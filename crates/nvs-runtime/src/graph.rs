@@ -280,6 +280,17 @@ trait Carrier {
         Ok(())
     }
 
+    /// A class value (`rule:types/class-reference`). Only [`Live`] overrides
+    /// it, because the walk refuses a class value at [`Door::Bytes`] before it
+    /// asks: the default copies the word as a scalar.
+    ///
+    /// # Errors
+    ///
+    /// [`GraphError`] when the receiving side does not declare the class.
+    fn class_value(&mut self, value: Value) -> Result<Self::Node, GraphError> {
+        Ok(self.scalar(value))
+    }
+
     /// Entry or field `index` of `holder`, now that it has been walked. `key`
     /// is the array key it goes under, and `None` for an object's field slot.
     fn close_entry(
@@ -349,10 +360,10 @@ fn walk<C: Carrier>(
         | Tag::EnumInt
         | Tag::EnumUint
         | Tag::Float
-        | Tag::Decimal
-        // A class value's descriptor lives as long as the compiled unit and is
-        // never refcounted, so it copies as a word.
-        | Tag::Class => Ok(carrier.scalar(value)),
+        | Tag::Decimal => Ok(carrier.scalar(value)),
+        // A class value's descriptor is never refcounted, so nothing is
+        // released here. The carrier says which descriptor the copy names.
+        Tag::Class => carrier.class_value(value),
         Tag::Str | Tag::Bytes => {
             let adopt = carrier.adopt(value);
             // The carrier reads the bytes in place. The walk's reference keeps
@@ -588,16 +599,36 @@ impl Carrier for Live<'_> {
             return Ok(());
         };
         let name = class.name();
-        match receiving.resolve(name) {
-            Some(desc) if std::ptr::eq(desc, std::ptr::from_ref(class)) => Ok(()),
-            Some(_) => Err(GraphError(format!(
+        if std::ptr::eq(declared(receiving, name)?, std::ptr::from_ref(class)) {
+            Ok(())
+        } else {
+            Err(GraphError(format!(
                 "`{name}` on the receiving side is a different class, so an \
                  instance of this one has no meaning there"
-            ))),
-            None => Err(GraphError(format!(
-                "`{name}` is not a class the receiving side declares"
-            ))),
+            )))
         }
+    }
+
+    /// A class value lands as the receiving side's own class of that name.
+    ///
+    /// A class value is only a name with a descriptor's address. The address
+    /// is valid in the compiled unit that wrote it, and a child of another
+    /// file is another unit. So the copy never keeps the sender's address: it
+    /// writes the descriptor the receiving side declares under the same name.
+    /// That is the same address when both sides are one unit. Unlike an
+    /// object, a class value carries no layout, so a same-named class of
+    /// another unit is the right answer here, not a refusal.
+    ///
+    /// **What it spends:** one name lookup per class value copied, the lookup
+    /// [`Self::admit`] makes per object. A copy with no class value pays nothing.
+    fn class_value(&mut self, value: Value) -> Result<Value, GraphError> {
+        let Some(receiving) = self.receiving else {
+            return Ok(value);
+        };
+        let Some(name) = value.named_class() else {
+            return Ok(value);
+        };
+        Ok(Value::class_desc(declared(receiving, name)?))
     }
 
     /// The live carrier's move at refcount 1, and **the one place in the runtime an allocation changes
@@ -718,6 +749,18 @@ impl Carrier for Live<'_> {
     fn stopped(&self) -> bool {
         crate::budget::refused()
     }
+}
+
+/// The descriptor `name` spells on the receiving side, or
+/// `rule:classes/graph-copy`'s unresolvable-class error. One lookup for an
+/// object ([`Live::admit`]) and for a class value ([`Live::class_value`]), so a
+/// class the receiving side does not declare gives the same error for both.
+fn declared(receiving: &Receiving<'_>, name: &str) -> Result<*const ClassDesc, GraphError> {
+    receiving.resolve(name).ok_or_else(|| {
+        GraphError(format!(
+            "`{name}` is not a class the receiving side declares"
+        ))
+    })
 }
 
 /// The graph copy's live carrier, as one call, *into* the program `receiving`
@@ -1439,6 +1482,38 @@ mod tests {
             release(held);
         }
         (result, made)
+    }
+
+    /// A class value lands as the receiving unit's own class of that name,
+    /// and a class it does not declare gives the error an object of it gives.
+    #[test]
+    fn a_class_value_lands_as_the_receivers_class_of_that_name() {
+        let mut sender = ClassTable::new();
+        sender.define("Node", &["value", "next"], &[]);
+        sender.define("Only", &["value"], &[]);
+        let receiver = table();
+        let into = Receiving::over(Some(&receiver), None);
+        let node_id = sender.id_of("Node").expect("the sender defines `Node`");
+        let mapped = copy_graph_to(Value::class_desc(sender.desc(node_id)), &into)
+            .expect("a class both units declare crosses");
+        let own = receiver.id_of("Node").expect("the receiver defines `Node`");
+        assert_eq!(mapped.as_class_desc(), Some(receiver.desc(own)));
+
+        let mut array = NvsArray::new();
+        array.append(Value::class_desc(sender.desc(node_id)));
+        let crossed =
+            copy_graph_to(Value::array(array), &into).expect("an array of class values crosses");
+        let entry = borrow_array(crossed).value_at(0).expect("one entry");
+        assert_eq!(entry.as_class_desc(), Some(receiver.desc(own)));
+        release(crossed);
+
+        let only = sender.id_of("Only").expect("the sender defines `Only`");
+        let refused = copy_graph_to(Value::class_desc(sender.desc(only)), &into)
+            .expect_err("a class the receiver does not declare is refused");
+        #[expect(unsafe_code, reason = "the table outlives the object")]
+        let object = Value::object(unsafe { NvsObj::new(sender.desc(only)) });
+        let refused_object = copy_graph_to(object, &into).expect_err("so is an object of it");
+        assert_eq!(refused.0, refused_object.0);
     }
 
     #[test]
