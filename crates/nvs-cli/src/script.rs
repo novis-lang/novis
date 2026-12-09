@@ -551,11 +551,82 @@ pub(crate) enum Rechecked {
     },
 }
 
-/// Whether `wanted` moved since a compile recorded `started`, which is
-/// [`Compiler::outdated`]. A compile with no `started` is a request's, and is
-/// never outdated.
-fn outdated_at(wanted: &AtomicU64, started: Option<u64>) -> bool {
-    started.is_some_and(|started| wanted.load(Ordering::Relaxed) != started)
+/// What a background compile started under: the process's `wanted` generation
+/// when it started, and its own flight. Every `nvs reload` moves the
+/// generation, which stops every background compile. A change the timed check
+/// finds in one program stops that program's flights alone
+/// ([`Compiler::want_for`]). A request's compile has none, and never stops.
+#[derive(Clone, Copy)]
+struct Under<'a> {
+    at: u64,
+    flight: &'a Arc<Flight>,
+}
+
+/// Whether `wanted` moved since a compile recorded `under`, or a change to its
+/// own program stopped its flight, which is [`Compiler::outdated`]. A compile
+/// with no `under` is a request's, and is never outdated.
+fn outdated_at(wanted: &AtomicU64, under: Option<Under<'_>>) -> bool {
+    under.is_some_and(|under| {
+        wanted.load(Ordering::Relaxed) != under.at || under.flight.stopped.load(Ordering::Relaxed)
+    })
+}
+
+/// How many compiles requests may run at once in one [`Compiler`]
+/// ([`Compiler::requested`]).
+const REQUEST_COMPILES: usize = 2;
+
+/// The gate a compile a request starts passes through ([`Compiler::requested`]):
+/// at most [`REQUEST_COMPILES`] run, and every other one waits for a place.
+#[derive(Debug, Default)]
+struct Gate {
+    state: Mutex<GateState>,
+    frees: Condvar,
+}
+
+/// How many compiles hold a place in a [`Gate`], and how many wait for one.
+#[derive(Debug, Default)]
+struct GateState {
+    running: usize,
+    waiting: usize,
+}
+
+impl Gate {
+    /// Waits for a place, and holds it until the returned guard is dropped,
+    /// on every way out of the compile, a panic included.
+    fn enter(&self) -> InGate<'_> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.waiting += 1;
+        while state.running >= REQUEST_COMPILES {
+            state = self
+                .frees
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        state.waiting -= 1;
+        state.running += 1;
+        InGate(self)
+    }
+
+    /// How many compiles wait for a place now.
+    #[cfg(test)]
+    fn waiting(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .waiting
+    }
+}
+
+/// One place in a [`Gate`], given back when it is dropped.
+struct InGate<'a>(&'a Gate);
+
+impl Drop for InGate<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.running -= 1;
+        drop(state);
+        self.0.frees.notify_one();
+    }
 }
 
 /// A background compile a newer change stopped at a stop point
@@ -632,6 +703,10 @@ pub(crate) fn idle_passes() -> u64 {
 struct Flight {
     landed: Mutex<bool>,
     lands: Condvar,
+    /// Set when the timed check finds a change in this flight's program
+    /// ([`Compiler::want_for`]). A background compile stops at its next stop
+    /// point once it is set ([`Under`]).
+    stopped: AtomicBool,
 }
 
 /// The process's front-end graph in [`Compiler::fronts`]: kept between two
@@ -917,15 +992,28 @@ pub(crate) struct Compiler {
     /// logs nothing for a check.
     reports: OnceLock<crate::reload::Reports>,
     /// The `wanted` generation of
-    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: a
-    /// timed pass that finds a change and every `nvs reload` that arrives
-    /// raise it ([`Self::want`]). A background compile records it when it
-    /// starts and stops at its first stop point where it moved
-    /// ([`Self::outdated`]).
+    /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: every
+    /// `nvs reload` that arrives raises it ([`Self::want`]), because it asks
+    /// for every program. A background compile records it when it starts and
+    /// stops at its first stop point where it moved ([`Self::outdated`]). A
+    /// change the timed pass finds stops only its own program's compiles
+    /// ([`Self::want_for`]).
     ///
-    /// **What it spends:** one word per cache, and one relaxed load per stop
+    /// **What it spends:** one word per cache, and two relaxed loads per stop
     /// point of a background compile. A request's compile never reads it.
     wanted: Arc<AtomicU64>,
+    /// The gate every compile a request starts passes through: at most
+    /// [`REQUEST_COMPILES`] run at once, and a third waits for a place inside
+    /// its own request's time. Such a compile is counted against the process,
+    /// because its unit outlives the request, so no request's memory limit
+    /// bounds it. The gate does.
+    ///
+    /// **What it spends:** at most two compiles' working memory beyond the
+    /// loaded units, about 22 MB each on a large app. The cost is latency for
+    /// a third program nobody has loaded, asked for at the same moment, which
+    /// happens after a start or a long idle and not in steady state. A
+    /// background check does not pass it.
+    requested: Gate,
     /// A development server's file watcher ([`watch_with_events`]), and
     /// empty for every other host. [`Self::rewatch`] replaces its watch set.
     events: OnceLock<crate::watcher::Events>,
@@ -1000,6 +1088,7 @@ impl Compiler {
             counts: false,
             reports: OnceLock::new(),
             wanted: Arc::new(AtomicU64::new(0)),
+            requested: Gate::default(),
             events: OnceLock::new(),
             evented: Arc::new(Mutex::new(None)),
             swapped: nvs_stdlib::queue::Bell::detached(),
@@ -1049,10 +1138,31 @@ impl Compiler {
     }
 
     /// Raises the `wanted` generation: every background compile running now
-    /// is outdated and stops at its next stop point. A timed pass that finds a
-    /// change calls it, and so does every `nvs reload` that arrives.
+    /// is outdated and stops at its next stop point. Every `nvs reload` that
+    /// arrives calls it.
     pub(crate) fn want(&self) {
         self.wanted.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Stops every background compile of `path` running now, at its next stop
+    /// point, and no other program's. A timed pass that finds a change in
+    /// `path`'s program calls it. A program that reads a changed file of
+    /// another program finds its own change in the same pass.
+    ///
+    /// A compile that started on its own account, without a flight in the
+    /// table, is not reached here. If the tree moved under it, it is thrown
+    /// away at its end ([`Self::moved`]).
+    ///
+    /// **What it costs:** one walk of the unit table, on the check's thread,
+    /// once per change found.
+    fn want_for(&self, path: &Path) {
+        for (key, state) in shared(&self.units).iter() {
+            if let CompileState::Compiling(flight) = state
+                && key.path() == path
+            {
+                flight.stopped.store(true, Ordering::Relaxed);
+            }
+        }
     }
 
     /// The `wanted` generation a background compile starting now records.
@@ -1065,15 +1175,25 @@ impl Compiler {
     /// the code generator's stop test is this function ([`Self::stop_test`]).
     /// `None` is a request's compile, which never stops: the request has
     /// nothing else to serve.
-    fn outdated(&self, started: Option<u64>) -> bool {
-        outdated_at(&self.wanted, started)
+    fn outdated(&self, under: Option<Under<'_>>) -> bool {
+        outdated_at(&self.wanted, under)
     }
 
     /// [`Self::outdated`] as the code generator's stop test, asked before each
     /// function it hands out.
-    fn stop_test(&self, started: u64) -> nvs_codegen::Stop {
+    fn stop_test(&self, under: Under<'_>) -> nvs_codegen::Stop {
         let wanted = Arc::clone(&self.wanted);
-        Arc::new(move || outdated_at(&wanted, Some(started)))
+        let flight = Arc::clone(under.flight);
+        let at = under.at;
+        Arc::new(move || {
+            outdated_at(
+                &wanted,
+                Some(Under {
+                    at,
+                    flight: &flight,
+                }),
+            )
+        })
     }
 
     /// Sends what every later check finds to `reports`: one log record per
@@ -1775,10 +1895,11 @@ impl Compiler {
                 soonest = Some(soonest.map_or(wait, |soonest| soonest.min(wait)));
                 continue;
             }
-            // A change found: any compile running now read an older disk, so it
-            // stops, and this pass's own compile records the raised generation.
+            // A change found: a compile of this program running now read an
+            // older disk, so it stops. This pass's own compile claims a new
+            // flight. Another program's compile goes on.
             if changed {
-                self.want();
+                self.want_for(&written);
             }
             let started = self.started();
             let _ = self.take(&path, &written, Some(entry), &observed, Some(started));
@@ -1936,7 +2057,8 @@ impl Compiler {
     /// ([`Self::revalidate`], [`Self::revalidate_now`]) recorded. Its compile
     /// stops where a newer change outdated it ([`Self::outdated`]), and it
     /// discards a compile the tree moved under ([`Self::moved`]). A request's
-    /// compile has no `started`, and neither stops nor discards.
+    /// compile has no `started`, and neither stops nor discards. It waits for
+    /// a place in the gate of request-started compiles ([`Self::requested`]).
     fn take(
         &self,
         path: &str,
@@ -2002,6 +2124,13 @@ impl Compiler {
             }
         };
         let landing = Landing(&flight);
+        let under = started.map(|at| Under {
+            at,
+            flight: &flight,
+        });
+        // A compile a request starts waits here for a place, after its claim,
+        // so a caller behind it holds no place while it waits.
+        let _place = (!background).then(|| self.requested.enter());
         // A failure is published under its own trace too, which is the key the
         // next check of this content spells while nothing it read has moved,
         // and is how it is answered rather than recompiled.
@@ -2012,9 +2141,9 @@ impl Compiler {
         let _return_freed = ReturnFreed::start();
         // The last stop point is here, before the pointer may move.
         let compiled = self
-            .compile(path, written, observed.content_hash, started)
+            .compile(path, written, observed.content_hash, under)
             .ok()
-            .filter(|_| !self.outdated(started));
+            .filter(|_| !self.outdated(under));
         let first = crate::take_first_error();
         // A stopped compile publishes nothing and records nothing. Its waiters
         // find no unit, and one of them claims the key again.
@@ -2543,7 +2672,8 @@ impl Compiler {
     /// measure.
     ///
     /// A background compile records the `wanted` generation it started
-    /// under, and returns [`Stopped`] at the first stop point a newer change
+    /// under and its own flight ([`Under`]), and returns [`Stopped`] at the
+    /// first stop point a newer reload, or a newer change to its own program,
     /// outdated it: before the front end, after it, before and after the
     /// lowering, and before each function the code generator hands out. The
     /// front end keeps each file it checked in the path's session before the
@@ -2554,7 +2684,7 @@ impl Compiler {
         path: &str,
         written: &Path,
         content: Digest,
-        under: Option<u64>,
+        under: Option<Under<'_>>,
     ) -> Result<(Result<Arc<Compiled>, String>, Trace), Stopped> {
         // Counted here rather than at the call site, and before the front end
         // rather than after it: a compile that *failed* is still a compile
@@ -4630,6 +4760,106 @@ mod tests {
         let (now, _routes) = compiler.compiled(&written).expect("the edit compiles");
         assert_eq!(finished, 1, "the change was not compiled exactly once");
         assert_eq!(said(now), "2", "the edit is not served");
+    }
+
+    /// A change the timed pass finds in one program stops that program's
+    /// compiles alone. A reload's compile of `b` is held before its check, a
+    /// timed pass finds and compiles a change in `a`, and `b`'s compile then
+    /// runs to its end once: it is checked once and swapped once. `b`'s edit
+    /// is not quiet yet, so the timed pass leaves `b` to the reload.
+    #[test]
+    fn a_change_to_one_program_lets_another_programs_compile_finish() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "other-program-goes-on";
+        let hour = std::time::Duration::from_secs(3600);
+        let dir = nvs_repo::scratch("other-program-goes-on");
+        let a = dir.join("a.nvs");
+        let b = dir.join("b.nvs");
+        write_aged(&a, "<?nvs\necho 'a1';\n", hour);
+        write_aged(&b, "<?nvs\necho 'b1';\n", hour);
+        let (a_written, b_written) = (
+            a.to_string_lossy().into_owned(),
+            b.to_string_lossy().into_owned(),
+        );
+        let compiler = Arc::new(production());
+        for written in [&a_written, &b_written] {
+            drop(compiler.compiled(written).expect("each program compiles"));
+        }
+
+        let held = stop_point::hold(MARKER, Point::Check);
+        std::fs::write(&b, format!("<?nvs\n// {MARKER}\necho 'b2';\n")).expect("b's edit");
+        let reload = {
+            let compiler = Arc::clone(&compiler);
+            std::thread::spawn(move || compiler.revalidate_now())
+        };
+        held.reached();
+        write_aged(&a, "<?nvs\necho 'a2';\n", hour);
+        compiler.revalidate();
+        held.release();
+        drop(reload.join().expect("the reload does not panic"));
+
+        let (a_now, _routes) = compiler.compiled(&a_written).expect("a compiles");
+        let (b_now, _routes) = compiler.compiled(&b_written).expect("b compiles");
+        assert_eq!(said(a_now), "a2", "a's change is not served");
+        assert_eq!(said(b_now), "b2", "b's edit is not served");
+        assert_eq!(
+            stop_point::passed(MARKER, Point::Check),
+            1,
+            "a's change stopped b's compile, and b was compiled again"
+        );
+        assert_eq!(stop_point::passed(MARKER, Point::Swap), 1);
+    }
+
+    /// Compiles that requests start pass a gate two wide. Two are held before
+    /// their check, and a third waits at the gate and does not reach its check
+    /// until one of the two ends.
+    #[test]
+    fn at_most_two_request_started_compiles_run_at_once() {
+        use super::stop_point::{self, Point};
+        let markers = ["request-gate-1", "request-gate-2", "request-gate-3"];
+        let dir = nvs_repo::scratch("request-gate");
+        let compiler = Arc::new(production());
+        let entries: Vec<String> = markers
+            .iter()
+            .map(|marker| {
+                let entry = dir.join(format!("{marker}.nvs"));
+                std::fs::write(&entry, format!("<?nvs\n// {marker}\necho '{marker}';\n"))
+                    .expect("the entry point");
+                entry.to_string_lossy().into_owned()
+            })
+            .collect();
+        let request = |written: &String| {
+            let compiler = Arc::clone(&compiler);
+            let written = written.clone();
+            std::thread::spawn(move || {
+                let (program, _routes) = compiler.compiled(&written).expect("it compiles");
+                said(program)
+            })
+        };
+        let first = stop_point::hold(markers[0], Point::Check);
+        let second = stop_point::hold(markers[1], Point::Check);
+        stop_point::count(markers[2]);
+        let running = [request(&entries[0]), request(&entries[1])];
+        first.reached();
+        second.reached();
+        let third = request(&entries[2]);
+        while compiler.requested.waiting() == 0 {
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            stop_point::passed(markers[2], Point::Check),
+            0,
+            "a third request-started compile ran beside two"
+        );
+        first.release();
+        while stop_point::passed(markers[2], Point::Check) == 0 {
+            std::thread::yield_now();
+        }
+        second.release();
+        let [one, two] = running;
+        for (thread, marker) in [one, two, third].into_iter().zip(markers) {
+            assert_eq!(thread.join().expect("the request does not panic"), marker);
+        }
     }
 
     /// A production server's compiler: `incremental` off, as production's

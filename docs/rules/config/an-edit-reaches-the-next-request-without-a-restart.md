@@ -36,14 +36,24 @@ reused. Only then does it swap the pointer, publishing only if nobody moved it s
 production server takes a change within `revalidate_freq` plus `settle`, and a watched development
 server within `settle` plus the compile.
 
-**A newer change stops the compile it outdates.** The compiler keeps one `wanted` generation. A
-watcher event, a timed pass that finds a moved stamp, and every `nvs reload` that arrives raise it.
-A compile records the generation it started under, and `Compiler::outdated` is the one test of
-whether it must stop. Each stop point calls it: before each file's check, before and after the
+**A newer change stops the compile it outdates, and no other.** The compiler keeps one `wanted`
+generation, and every `nvs reload` that arrives raises it, because a reload asks for every program.
+A change a timed pass finds in one program stops only that program's compiles: it sets the stop flag
+of each compile of that path in flight (`Compiler::want_for`). A program that reads the changed file
+finds its own change in the same pass. A compile records the generation it started under and its
+own flight, and `Compiler::outdated` is the one test of whether it must stop. Each stop point calls it: before each file's check, before and after the
 lowering, at each job the code generator's pool hands out, before the placement and before the swap.
 One function's machine-code compile is not interrupted, so a stop costs at most one function per pool
-thread, and the next compile starts at once. Cost: one relaxed atomic load per stop point, off the
+thread, and the next compile starts at once. Cost: two relaxed atomic loads per stop point, off the
 request path.
+
+**At most two compiles that requests start run at once.** A request for a program with no unit
+compiles it, and that compile is counted against the process, because the unit outlives the request.
+So no request's memory limit bounds it, and a gate two wide does (`Compiler::requested`). A third
+waits for a place inside its own request's time. It is not a setting. Cost: latency for a third
+unloaded program asked for at the same moment, which happens after a start or a long idle. It buys a
+bound of two compiles' working memory beyond the loaded units, about 22 MB each on a large app. A
+background check does not pass the gate.
 
 **A stopped compile keeps exactly what it finished, and nothing else.** A file's checked result
 enters the per-file cache only once its check ended, and a compiled function enters the kept code
@@ -214,6 +224,10 @@ switch does not reach a server that mounts one.
   updates against one another's readers. Swapping each path's pointer only if it still names the key
   the check started from needs no counter, and a slower compile of an older edit loses that compare.
   The `wanted` generation is read by a compile at its stop points only, never by a lookup.
+- **One `wanted` generation raised by every change.** A change to one program stopped the compile of
+  every other program, so a busy tree could keep a large program from ever finishing. A counter per
+  program would need a table that grows and shrinks with the loaded programs. The stop flag lives on
+  each compile's flight, which already exists for as long as the compile runs.
 - **Mutating a `Ready` entry in place instead of the path pointer.** A `Ready` entry is read
   without synchronisation because its content never changes. Collapsing the two maps into one
   `path → state` map gives that up, and every guarantee above rests on it.

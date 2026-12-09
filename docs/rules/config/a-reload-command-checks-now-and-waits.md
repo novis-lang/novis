@@ -71,7 +71,8 @@ control characters escaped, so a reply cannot drive the terminal.
 **A reload during a check stops it, and every waiting reload shares one reply.** A reply only ever
 comes from the first check that began after the reload arrived and ran to its end, because a check
 that began earlier may have read the files before the caller's writes. A reload that arrives while a
-check runs, a timed pass or another reload's, raises the compiler's `wanted` generation
+check runs, a timed pass or another reload's, raises the compiler's `wanted` generation, which
+stops every background compile
 (`rule:config/an-edit-reaches-the-next-request-without-a-restart`). The running check stops within
 one unit of work, keeps what it finished, and the next check starts at once. Every reload waiting
 replies from the check that ends. So a burst of N reloads finishes one check and stops at most N-1,
