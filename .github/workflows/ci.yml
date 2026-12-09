@@ -966,7 +966,8 @@ jobs:
       # wit-bindgen's own prebuilt binary, checked against the SHA256 its matrix row pins, as the
       # wasi-sdk step above checks its tarball. Building it from crates.io took about 3 minutes a leg.
       # Raising `WIT_BINDGEN_VERSION` raises the three digests with it. The Windows asset is a zip,
-      # which Git Bash's `unzip` reads and its GNU tar does not.
+      # which PowerShell's `Expand-Archive` reads: the runner image has no `unzip`, and Git Bash's
+      # GNU tar does not read a zip.
       - name: wit-bindgen
         shell: bash
         run: |
@@ -977,7 +978,7 @@ jobs:
           if command -v sha256sum > /dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
           echo "${{ matrix.wit-bindgen-sha256 }}  $asset" | $sum -c -
           case "$asset" in
-            *.zip) unzip -q "$asset" ;;
+            *.zip) pwsh -NoProfile -Command "Expand-Archive -LiteralPath '$asset' -DestinationPath ." ;;
             *) tar -xzf "$asset" ;;
           esac
           dir="${asset%.tar.gz}"
