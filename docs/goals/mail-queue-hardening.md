@@ -254,20 +254,19 @@ Stage 3's items are done except the last, `proofs --owed`. Four commits:
 - `changes.json` has five entries; `site --check changes` and `stale` are green.
 - The two new queue tests and `the_update_check_deletes_the_0_0_6_usage_folder` passed by name.
 
-`bun nv proofs --record-perf --goal mail-queue-hardening` was started for the mail and queue
-members' stale figures; its output is `.agent-tmp/perf.log`. If its ledger change is uncommitted,
-check the log, commit `data/perf/`, and delete the log.
+The mail and queue members' perf figures are re-measured and committed, all flat. `proofs --owed`
+now names only the review of three features' texts.
 
 ### Next
 
-1. `bun nv proofs --owed --goal mail-queue-hardening`: perf if the run above did not finish.
-2. `bun nv site --review` names four unreviewed texts: `help:Core\Mail::send`,
+1. `bun nv site --review` names four unreviewed texts: `help:Core\Mail::send`,
    `website/src/content/docs/guides/how-to-use/sending-mail.mdx`, and the about.md of
    `Core\Queue\AttemptError::message` and `tools:cli/nvs-update-check`. A newcomer review of the
    first two found many terms the page uses without a definition (`tainted`, capability, SMTP,
    `[cache.shared]`, worker) and hard sentences in the limits section (`sending-mail.mdx:232-262`).
-   Fix each finding, then `bun nv site --review --stamp <key>`.
-3. Then stage 4.
+   Fix each finding, then `bun nv site --review --stamp <key>`. Then tick the stage's last item
+   and set stage 3 to done.
+2. Then stage 4.
 
 Tests that may go red: a test matching the reload command's escaped output for a bidi character
 (none found), and `crates/nvs-cli/tests/update_check.rs` if a data folder there has `telemetry`.
