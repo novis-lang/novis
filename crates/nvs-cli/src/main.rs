@@ -899,6 +899,9 @@ struct Checked {
     /// `--count`'s `checked`, which a warm start holds at `0` on an unchanged
     /// tree (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
     checked: usize,
+    /// How many files' records this front end decoded from the store: `0` without a session or
+    /// a store, and on a warm start one per file whose record was found. `--count`'s `records`.
+    records: usize,
     /// The `[grants]` table the program was checked against, which every
     /// unit's key folds in (`nvs_config::cache::env_hash`).
     grants: nvs_config::grants::Grants,
@@ -970,9 +973,12 @@ impl Checked {
         // The file-system work this thread did since the process started: the
         // compile and the configuration it read run here, and nothing before them.
         line.push_str(&format!(" {}", nvs_diagnostics::work::so_far()));
-        // The files checked, and for a command that lowers, the files lowered: the
+        // The records the store gave, the files checked, and for a command that lowers, the files lowered: the
         // whole program, since the lowering runs over every file.
-        line.push_str(&format!(" checked={}", self.checked));
+        line.push_str(&format!(
+            " records={} checked={}",
+            self.records, self.checked
+        ));
         if program.is_some() {
             line.push_str(&format!(" lowered={}", self.files.len()));
         }
@@ -1024,11 +1030,14 @@ fn front_end(path: &std::path::Path) -> Result<Checked, ExitCode> {
 /// [`front_end`] with the extension set `extensions` loaded and the
 /// `[regex] backtracking` policy `backtracking` in force, which `nvs run` and
 /// `nvs build --compile` read from their configuration before the program
-/// compiles.
+/// compiles. `looked` is the session and store [`run_looked`] gives them, so a
+/// file whose recorded reads did not move is not checked again
+/// (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
 fn front_end_extended(
     path: &std::path::Path,
     extensions: Vec<nvs_ext::manifest::Manifest>,
     backtracking: nvs_types::Backtracking,
+    looked: Option<&mut Looked>,
 ) -> Result<Checked, ExitCode> {
     front_end_in(
         SourceMap::new(),
@@ -1039,9 +1048,28 @@ fn front_end_extended(
         nvs_hir::Asked::default(),
         Sink::Text,
         config::Init::Never,
-        None,
+        looked,
         None,
     )
+}
+
+/// The session and store a whole-program start that read its configuration checks with: a lean
+/// session the store `config` places seeds, as `nvs test` keeps one. `None` for a bundled
+/// program, whose files are not on disk and whose records the store has no path for. A start
+/// without a store keeps the session and checks every file.
+///
+/// What it spends: the session's parses and checked outputs, which the start holds anyway, and
+/// one record read per file from the store.
+fn run_looked(config: Option<&nvs_config::Config>) -> Option<Looked> {
+    if nvs_diagnostics::embedded::is_active() {
+        return None;
+    }
+    let mut looked = Looked::with_session(
+        Some(nvs_lsp::Session::lean()),
+        std::collections::HashSet::new(),
+    );
+    looked.store = config.and_then(cache::from_config);
+    Some(looked)
 }
 
 /// [`front_end`] with the deployment's `[capabilities]` block in front of it —
@@ -1364,6 +1392,8 @@ fn front_end_in(
     let plain = nvs_hir::lenders::is_plain(map.file(id).text());
     let mut lent: Option<nvs_hir::lenders::Lender> = None;
     let mut checked;
+    // The records the store gave, summed over both checks of a lent run.
+    let mut records = 0;
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
@@ -1437,7 +1467,7 @@ fn front_end_in(
                 backtracking,
             );
             if let Some(store) = &store {
-                cache::record::seed(session, store, &sources, base.as_bytes());
+                records += cache::record::seed(session, store, &sources, base.as_bytes());
             }
             let walked = session.walked();
             let enums =
@@ -1614,6 +1644,7 @@ fn front_end_in(
         autoload,
         names: module.symbols.len() + module.imports.len(),
         checked,
+        records,
         grants: namespace_grants,
         request: None,
         directory: false,
@@ -2267,7 +2298,8 @@ fn run_run(
         |_| nvs_types::Backtracking::Allow,
         |(snapshot, _)| nvs_types::Backtracking::of_config(&snapshot.config),
     );
-    let checked = match front_end_extended(path, extensions, backtracking) {
+    let mut looked = run_looked(booted.as_ref().ok().map(|(snapshot, _)| &snapshot.config));
+    let checked = match front_end_extended(path, extensions, backtracking, looked.as_mut()) {
         Ok(checked) => checked,
         Err(code) => return code,
     };

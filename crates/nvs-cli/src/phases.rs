@@ -1,6 +1,9 @@
 //! The work each phase of one start did, counted and never timed, in a debug build only.
 //!
 //! `nvs check --count` and `nvs run --count` print one `phases:` line after the `compile:` line.
+//! The `compile:` line's `records=` is how many files' check records the store gave the start
+//! (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`), and `checked=` how many files it
+//! checked. A warm start on an unchanged program prints one record per file and `checked=0`.
 //! It names the seven phases [`crate::front_end_in`] runs before a program can be compiled, in order:
 //!
 //! | phase | what it is |

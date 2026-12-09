@@ -147,8 +147,15 @@ impl<'a> Reader<'a> {
 }
 
 /// Seeds `session` with the record of each of `files` that has no output yet, checked under
-/// the front-end key `front`. Every miss is silent, and its file is checked.
-pub fn seed(session: &mut Session, store: &dyn Store, files: &[&SourceFile], front: &[u8; 32]) {
+/// the front-end key `front`. Every miss is silent, and its file is checked. Returns how many
+/// records it decoded, which `--count`'s `records=` prints.
+pub fn seed(
+    session: &mut Session,
+    store: &dyn Store,
+    files: &[&SourceFile],
+    front: &[u8; 32],
+) -> usize {
+    let mut decoded = 0;
     let keys: Vec<(SourceId, Option<FileKey>)> = files
         .iter()
         .map(|src| (src.id(), session.file_key(src)))
@@ -168,6 +175,7 @@ pub fn seed(session: &mut Session, store: &dyn Store, files: &[&SourceFile], fro
         let Some(record) = decode(&found) else {
             continue;
         };
+        decoded += 1;
         let Some(named) = record
             .paths
             .iter()
@@ -180,6 +188,7 @@ pub fn seed(session: &mut Session, store: &dyn Store, files: &[&SourceFile], fro
             FileOutput::decode(record.output, interner, &named)
         });
     }
+    decoded
 }
 
 /// The record of each file `session`'s last check checked again, among `files`, checked under

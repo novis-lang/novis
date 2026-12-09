@@ -70,14 +70,15 @@ impl nvs_lsp::Store for Cache {
 }
 
 /// Seeds `session` with the record of each of `files` that has no output yet, checked under
-/// the front-end key `front`. Every miss is silent, and its file is checked.
+/// the front-end key `front`. Every miss is silent, and its file is checked. Returns how many
+/// records it decoded.
 pub(crate) fn seed(
     session: &mut nvs_lsp::Session,
     cache: &Cache,
     files: &[&SourceFile],
     front: &[u8; 32],
-) {
-    nvs_lsp::records::seed(session, cache, files, front);
+) -> usize {
+    nvs_lsp::records::seed(session, cache, files, front)
 }
 
 /// The records one check owes the store, encoded and not yet written.

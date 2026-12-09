@@ -343,8 +343,10 @@ pub(crate) fn run(bundle: Bundle) -> ExitCode {
 ///
 /// The program is typed against the extension set `config` resolves to, and each of its files is
 /// embedded after the source (*The extensions it carries* above).
-pub(crate) fn build(entry: &Path, out: Option<&Path>, config: &[PathBuf]) -> ExitCode {
-    let (manifests, backtracking) = match crate::config::extension_set(config, entry) {
+///
+/// `count` prints `--count`'s compile line on standard error once the program is checked.
+pub(crate) fn build(entry: &Path, out: Option<&Path>, config: &[PathBuf], count: bool) -> ExitCode {
+    let (manifests, backtracking, store) = match crate::config::extension_set(config, entry) {
         Ok(read) => read,
         Err(code) => return code,
     };
@@ -363,10 +365,19 @@ pub(crate) fn build(entry: &Path, out: Option<&Path>, config: &[PathBuf]) -> Exi
                 .map(|file| format!("{}:{}", manifest.class.trim_start_matches('\\'), file.path))
         })
         .collect();
-    let checked = match super::front_end_extended(entry, manifests, backtracking) {
+    // The store's records spare the check of every file whose reads did not move
+    // (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+    let mut looked = super::run_looked(None);
+    if let Some(looked) = &mut looked {
+        looked.store = store;
+    }
+    let checked = match super::front_end_extended(entry, manifests, backtracking, looked.as_mut()) {
         Ok(checked) => checked,
         Err(code) => return code,
     };
+    if count {
+        eprintln!("{}", checked.count_line(None));
+    }
     let extensions = match extensions_of(config, entry) {
         Ok(extensions) => extensions,
         Err(code) => return code,

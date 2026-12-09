@@ -1,16 +1,20 @@
 //! A new process starts from what the last one proved
-//! (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`): `nvs check`, `nvs test` and a
-//! server's start read each file's record from the data folder's store, and check, lower and
-//! emit only the files whose recorded reads moved.
+//! (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`): `nvs check`, `nvs test`,
+//! `nvs run`, `nvs build --compile` and a server's start read each file's record from the data
+//! folder's store, and check, lower and emit only the files whose recorded reads moved.
 //!
-//! Every claim is a count, never a clock (`rule:programs/less-work-is-taken`): the `checked=` and
-//! `lowered=` of `--count`'s `compile:` line, and the `checked`, `lowered` and `emitted` of a
-//! server's `program loaded` record. The trees are generated at 20 and 160 files, because a count
-//! is exact at any size, and two sizes show it does not grow with the tree.
+//! Every claim is a count, never a clock (`rule:programs/less-work-is-taken`): the `records=`,
+//! `checked=` and `lowered=` of `--count`'s `compile:` line, and the `checked`, `lowered` and
+//! `emitted` of a server's `program loaded` record. The trees are generated at 20 and 160 files,
+//! because a count is exact at any size, and two sizes show it does not grow with the tree. The
+//! run and the compiled build are counted on the large program (`large`), which has the shape a
+//! framework has.
 //!
-//! The two equivalence cases are the safety net: a warm process reports exactly what a cold one
-//! does after every kind of edit, and a record that is damaged or names another environment is a
-//! miss. A difference there is a read the record does not hold, never a reason to skip less.
+//! The equivalence cases are the safety net: a warm process reports exactly what a cold one does
+//! after every kind of edit, and a record that is damaged or names another environment is a miss.
+//! A difference there is a read the record does not hold, never a reason to skip less.
+
+mod large;
 
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -176,6 +180,109 @@ fn a_second_test_run_of_an_unchanged_tree_checks_no_file() {
             0,
             "no file, warm, at {parts} parts"
         );
+        drop(fs::remove_dir_all(&dir));
+    }
+}
+
+/// A fresh directory named for `case` with the large program in it, and the number of its files.
+fn large_tree(case: &str) -> (PathBuf, usize) {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("warm-start")
+        .join(format!("large-{case}"));
+    drop(fs::remove_dir_all(&dir));
+    fs::create_dir_all(&dir).expect("the target's scratch directory is writable");
+    let files = large::write(&dir, large::COPIES);
+    write(&dir, "nvs.toml", CONFIG);
+    (dir, files)
+}
+
+/// `nvs` with `args` in `dir` over `data`, which must pass.
+fn passes(dir: &Path, data: &Path, args: &[&str]) -> Output {
+    let out = nvs(dir, data, args);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
+/// A second `nvs run` of the large program, unchanged, checks no file: the store gives every
+/// file's record, and the program prints what the cold run printed.
+#[test]
+fn a_warm_run_checks_no_file() {
+    let (dir, files) = large_tree("run");
+    let data = nvs_repo::scratch_private("warm-run");
+    let args = ["run", "--count", "app.nvs"];
+    let cold = passes(&dir, &data, &args);
+    assert_eq!(compiled(&cold, "checked"), files, "every file, cold");
+    assert_eq!(compiled(&cold, "records"), 0, "an empty store, cold");
+    let warm = passes(&dir, &data, &args);
+    assert_eq!(compiled(&warm, "checked"), 0, "no file, warm");
+    assert_eq!(
+        compiled(&warm, "records"),
+        files,
+        "one record per file, warm"
+    );
+    assert_eq!(warm.stdout, b"ready\n", "the same output");
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// A second `nvs build --compile` of the large program, unchanged, checks no file.
+#[test]
+fn a_warm_compiled_build_checks_no_file() {
+    let (dir, files) = large_tree("build");
+    let data = nvs_repo::scratch_private("warm-build");
+    let args = [
+        "build",
+        "--compile",
+        "--count",
+        "app.nvs",
+        "-o",
+        "app-built",
+    ];
+    let cold = passes(&dir, &data, &args);
+    assert_eq!(compiled(&cold, "checked"), files, "every file, cold");
+    let warm = passes(&dir, &data, &args);
+    assert_eq!(compiled(&warm, "checked"), 0, "no file, warm");
+    assert_eq!(
+        compiled(&warm, "records"),
+        files,
+        "one record per file, warm"
+    );
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// After each kind of edit, an `nvs run` that starts from the records the last run wrote
+/// reports what a run with an empty data folder reports: the same exit status, the same output
+/// and the same diagnostics. Nothing but `nvs run` writes the warm records here.
+#[test]
+fn a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit() {
+    let run = |dir: &Path, data: &Path| {
+        let out = nvs(dir, data, &["run", "app.nvs"]);
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    for parts in SIZES {
+        let dir = tree("run-oracle", parts);
+        let warm = nvs_repo::scratch_private("warm-run-oracle");
+        run(&dir, &warm);
+        for (kind, files) in edits(parts) {
+            for (name, text) in &files {
+                write(&dir, name, text);
+            }
+            let cold = nvs_repo::scratch_private("cold-run-oracle");
+            assert_eq!(
+                run(&dir, &cold),
+                run(&dir, &warm),
+                "nvs run after {kind}, at {parts} parts"
+            );
+        }
         drop(fs::remove_dir_all(&dir));
     }
 }

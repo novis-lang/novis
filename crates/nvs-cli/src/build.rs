@@ -36,6 +36,12 @@ pub(crate) struct Args {
     /// Where to write the executable (default: the entry file's stem).
     #[arg(short = 'o', long, value_name = "PATH", requires = "compile")]
     output: Option<PathBuf>,
+    /// Print one line on stderr with how much work the compiler did.
+    ///
+    /// The line is the one `nvs check --count` prints. `checked=` is the
+    /// number of files the compiler type-checked.
+    #[arg(long, requires = "compile")]
+    count: bool,
 }
 
 impl Args {
@@ -43,7 +49,7 @@ impl Args {
     /// `--config` files a bundle carries.
     pub(crate) fn run(self, config: &[PathBuf]) -> ExitCode {
         if self.compile {
-            crate::bundle::build(&self.file, self.output.as_deref(), config)
+            crate::bundle::build(&self.file, self.output.as_deref(), config, self.count)
         } else {
             crate::run_build(&self.file, self.openapi)
         }

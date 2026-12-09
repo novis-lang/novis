@@ -1268,12 +1268,12 @@ pub(crate) fn package_network(
     Ok(found_a_tree.then(|| snapshot.config.capabilities.clone().unwrap_or_default()))
 }
 
-/// The manifests of the extension set the tree resolves to for `entry`, and its
-/// `[regex] backtracking`, for a compile that asks the tree nothing else, as
-/// `nvs build --compile` does.
+/// The manifests of the extension set the tree resolves to for `entry`, its
+/// `[regex] backtracking` and the store it places, for a compile that asks the
+/// tree nothing else, as `nvs build --compile` does.
 ///
-/// A tree that does not resolve is no set and `allow` here, and the run's own
-/// read of the tree reports it.
+/// A tree that does not resolve is no set, `allow` and no store here, and the
+/// run's own read of the tree reports it.
 ///
 /// # Errors
 ///
@@ -1286,13 +1286,14 @@ pub(crate) fn extension_set(
     (
         Vec<nvs_ext::manifest::Manifest>,
         nvs_config::regex::Backtracking,
+        Option<crate::cache::Cache>,
     ),
     ExitCode,
 > {
     let mut sources = SourceMap::new();
     let Ok((snapshot, origins)) = boot_origins(config, Some(entry), &mut sources, Init::Never)
     else {
-        return Ok((Vec::new(), nvs_config::regex::Backtracking::Allow));
+        return Ok((Vec::new(), nvs_config::regex::Backtracking::Allow, None));
     };
     let manifests = crate::extensions::manifests(&snapshot.config, &origins, &sources).map_err(
         |diagnostic| {
@@ -1305,6 +1306,7 @@ pub(crate) fn extension_set(
     Ok((
         manifests,
         nvs_config::regex::Backtracking::of_config(&snapshot.config),
+        crate::cache::from_config(&snapshot.config),
     ))
 }
 
