@@ -1,9 +1,10 @@
 //! The per-file store: machine code kept one file per source file under a small program list, and
 //! placed again function by function (`rule:packaging/an-artifact-is-one-immutable-content-addressed-file`).
 //!
-//! Five payloads share the store's header, its verify and its eviction, and each opens with a
-//! magic of its own so no one of them decodes as another. The fifth, a source file's record of
-//! what its last check proved, is [`record`]'s:
+//! Six payloads share the store's header, its verify and its eviction, and each opens with a
+//! magic of its own so no one of them decodes as another. A source file's record of what its
+//! last check proved is [`record`]'s, and a program's manifest of every read is [`manifest`]'s.
+//! The other four are these:
 //!
 //! ```text
 //! entry  "NVSE" | pieces: u32 | piece* | literals: u32 | literal*
@@ -102,6 +103,7 @@ const CODE_RECORDS_MAGIC: [u8; 4] = *b"NVSC";
 /// The magic a source file's record opens with (`nvs_lsp::records`).
 const RECORD_MAGIC: [u8; 4] = nvs_lsp::records::MAGIC;
 
+pub(crate) mod manifest;
 pub(crate) mod record;
 
 /// What one call of [`super::unit_for_counted`] did: functions emitted, compiled and reused, bytes
@@ -355,6 +357,8 @@ pub(crate) enum Kind {
     Hint,
     /// A source file's record.
     Record,
+    /// A program's manifest ([`manifest`]).
+    Manifest,
 }
 
 impl Kind {
@@ -365,6 +369,7 @@ impl Kind {
             magic if magic == LIST_MAGIC => Some(Self::List),
             magic if magic == HINT_MAGIC => Some(Self::Hint),
             magic if magic == RECORD_MAGIC => Some(Self::Record),
+            magic if magic == manifest::MAGIC => Some(Self::Manifest),
             _ => None,
         }
     }

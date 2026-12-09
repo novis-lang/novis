@@ -1,0 +1,389 @@
+//! A program's manifest: every input one start of it read, so a later start of the same program
+//! with nothing changed parses, checks and lowers no file
+//! (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+//!
+//! It is one more payload in the store, behind the store's header and checksum, and it opens
+//! with the magic `NVSM`:
+//!
+//! ```text
+//! manifest = "NVSM" | FORMAT: u32 | unit: [u8; 32] | id: str
+//!          | reads: u32 | read* | listed: u32 | listing*
+//!          | tables: bytes | program: bytes
+//! read     = path: str | 0                   (looked for, and not there)
+//!          | path: str | 1 digest: [u8; 32]  (a source file: its text is in the source map)
+//!          | path: str | 2 digest: [u8; 32]  (another file the start read, such as a package.toml)
+//! listing  = dir: str | 0 | 1 digest: [u8; 32]   (nothing to list, or the digest of its names)
+//! str, bytes = len: u32 | the bytes
+//! ```
+//!
+//! **Its key** is the entry's canonical path, the command kind and the store's environment,
+//! which covers the configuration, the extension set and this build of `nvs`
+//! (`rule:config/the-extension-set-is-in-every-unit-key`). The key is not the content, so a
+//! start that misses replaces the manifest under the same key by one rename, as the hint is
+//! replaced. One manifest exists per entry, command kind and configuration.
+//!
+//! **A manifest holds** the compiled unit's key, the program id, every read, and two sections
+//! its callers encode: `tables`, the runtime tables and the warnings, written by
+//! `nvs_types::record`'s codec over the source files in read order; and `program`, the load view
+//! of the lowered program, which the unit's loader reads in place of a lowering.
+//!
+//! **A check reads and hashes every file the manifest names** ([`Manifest::check`]). It never
+//! trusts a size or a modification time: on Windows the clock is coarse, so a same-size edit
+//! within one tick would otherwise run old code. The texts it read become the run's source map.
+//! Any difference is a miss. A payload that does not decode is a miss too
+//! (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`), and the next start that
+//! writes a manifest replaces it.
+//!
+//! **Cost on disk:** a few KB per entry, command kind and configuration, removed by the store's
+//! eviction like any entry. **Cost of a check:** one read and one BLAKE3 pass per file the start
+//! read, and one listing per scanned folder. Nothing is kept in memory but the texts, which a
+//! cold start holds as its source map anyway.
+
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "fast-commands stage 2: `unit_for_counted` writes a manifest and `run_run` reads one next"
+    )
+)]
+
+use std::path::{Path, PathBuf};
+
+use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash};
+
+use super::{Reader, Writer};
+
+/// The magic a manifest's payload opens with.
+pub(crate) const MAGIC: [u8; 4] = *b"NVSM";
+
+/// The version of the manifest's format. It moves with every change to the layout above, or to
+/// what either section holds.
+const FORMAT: u32 = 1;
+
+/// The key the manifest of the program whose entry is `entry`, started as `kind`, is stored
+/// under in a store of environment `env`. `kind` is `run`, `test`, `build` or `serve`.
+pub(crate) fn key(entry: &Path, kind: &str, env: EnvHash) -> Digest {
+    let mut keyed = b"nvs manifest\0".to_vec();
+    keyed.extend_from_slice(kind.as_bytes());
+    keyed.push(0);
+    keyed.extend_from_slice(entry.as_os_str().as_encoded_bytes());
+    artifact_key(content_hash(&keyed), env)
+}
+
+/// What one start found at a path it read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Seen {
+    /// Nothing: a probed miss, or a `require` target that was not there.
+    Absent,
+    /// A source file of the program, with the digest of its text.
+    Source(Digest),
+    /// Another file the start read, with the digest of its bytes.
+    File(Digest),
+}
+
+/// One path the start read, and what it found there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub(crate) path: PathBuf,
+    pub(crate) seen: Seen,
+}
+
+/// One folder a discovery scan listed, and the digest of the names it held, or `None` where
+/// there was nothing to list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Listed {
+    pub(crate) dir: PathBuf,
+    pub(crate) names: Option<Digest>,
+}
+
+impl Listed {
+    /// The entry for a folder whose scan found `names`.
+    pub(crate) fn of(dir: PathBuf, names: Option<&[String]>) -> Self {
+        Self {
+            dir,
+            names: names.map(names_digest),
+        }
+    }
+}
+
+/// The digest of a folder's listed names, in the order the scan gives them.
+fn names_digest(names: &[String]) -> Digest {
+    let mut bytes = b"nvs listing\0".to_vec();
+    for name in names {
+        bytes.extend_from_slice(&u64::try_from(name.len()).unwrap_or(u64::MAX).to_le_bytes());
+        bytes.extend_from_slice(name.as_bytes());
+    }
+    content_hash(&bytes)
+}
+
+/// A program's manifest, decoded.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Manifest {
+    /// The key of the compiled unit the start ran.
+    pub(crate) unit: [u8; 32],
+    /// The program id the start gave `Core\Program::id()`.
+    pub(crate) id: String,
+    /// Every path the start read, in order. The source files are in the order of the program's
+    /// source map, the entry first.
+    pub(crate) reads: Vec<Read>,
+    /// Every folder a discovery scan listed.
+    pub(crate) listed: Vec<Listed>,
+    /// The runtime tables and the warnings, in `nvs_types::record`'s format over the source
+    /// files in [`Self::reads`]' order.
+    pub(crate) tables: Vec<u8>,
+    /// The lowered program's load view, which the unit's loader reads.
+    pub(crate) program: Vec<u8>,
+}
+
+/// Each source file a check found unchanged: its path and its text.
+pub(crate) type Sources = Vec<(PathBuf, String)>;
+
+impl Manifest {
+    /// The payload of this manifest, or `None` for a length past a `u32` or a path that is not
+    /// UTF-8. Such a manifest is not stored, and the next start takes the per-file path.
+    pub(crate) fn encode(&self) -> Option<Vec<u8>> {
+        let mut out = Writer(MAGIC.to_vec());
+        out.0.extend_from_slice(&FORMAT.to_le_bytes());
+        out.0.extend_from_slice(&self.unit);
+        out.bytes(self.id.as_bytes())?;
+        out.u32(self.reads.len())?;
+        for read in &self.reads {
+            out.bytes(read.path.to_str()?.as_bytes())?;
+            match &read.seen {
+                Seen::Absent => out.0.push(0),
+                Seen::Source(digest) => {
+                    out.0.push(1);
+                    out.0.extend_from_slice(digest.as_bytes());
+                }
+                Seen::File(digest) => {
+                    out.0.push(2);
+                    out.0.extend_from_slice(digest.as_bytes());
+                }
+            }
+        }
+        out.u32(self.listed.len())?;
+        for listed in &self.listed {
+            out.bytes(listed.dir.to_str()?.as_bytes())?;
+            match &listed.names {
+                None => out.0.push(0),
+                Some(digest) => {
+                    out.0.push(1);
+                    out.0.extend_from_slice(digest.as_bytes());
+                }
+            }
+        }
+        out.bytes(&self.tables)?;
+        out.bytes(&self.program)?;
+        Some(out.0)
+    }
+
+    /// The manifest [`Self::encode`] wrote, or `None` for any other payload, another format, or
+    /// a payload that is short, long or has a tag it does not know.
+    pub(crate) fn decode(payload: &[u8]) -> Option<Self> {
+        let mut input = Reader { bytes: payload };
+        (input.take(4)? == MAGIC).then_some(())?;
+        (input.u32()? == FORMAT).then_some(())?;
+        let unit = input.digest()?;
+        let id = input.string()?;
+        let count = input.count(4 + 1)?;
+        let mut reads = Vec::with_capacity(count);
+        for _ in 0..count {
+            let path = PathBuf::from(input.string()?);
+            let seen = match input.u8()? {
+                0 => Seen::Absent,
+                1 => Seen::Source(Digest::from_bytes(input.digest()?)),
+                2 => Seen::File(Digest::from_bytes(input.digest()?)),
+                _ => return None,
+            };
+            reads.push(Read { path, seen });
+        }
+        let count = input.count(4 + 1)?;
+        let mut listed = Vec::with_capacity(count);
+        for _ in 0..count {
+            let dir = PathBuf::from(input.string()?);
+            let names = match input.u8()? {
+                0 => None,
+                1 => Some(Digest::from_bytes(input.digest()?)),
+                _ => return None,
+            };
+            listed.push(Listed { dir, names });
+        }
+        let tables = input.bytes()?.to_vec();
+        let program = input.bytes()?.to_vec();
+        input.end()?;
+        Some(Self {
+            unit,
+            id,
+            reads,
+            listed,
+            tables,
+            program,
+        })
+    }
+
+    /// Whether every read still finds what it found: each source file and other file has the
+    /// same digest, each absent path is still absent, and each listed folder lists the same
+    /// names. On a hit, each source file's path and text, in read order. `None` at the first
+    /// difference, and for a source file that is not UTF-8.
+    ///
+    /// Every file is read and hashed whole. A size or a modification time is never trusted.
+    pub(crate) fn check(&self) -> Option<Sources> {
+        let mut sources = Vec::new();
+        for read in &self.reads {
+            match &read.seen {
+                Seen::Absent => {
+                    if std::fs::symlink_metadata(&read.path).is_ok() {
+                        return None;
+                    }
+                }
+                Seen::Source(digest) => {
+                    let text = std::fs::read_to_string(&read.path).ok()?;
+                    (content_hash(text.as_bytes()) == *digest).then_some(())?;
+                    sources.push((read.path.clone(), text));
+                }
+                Seen::File(digest) => {
+                    let bytes = std::fs::read(&read.path).ok()?;
+                    (content_hash(&bytes) == *digest).then_some(())?;
+                }
+            }
+        }
+        for listed in &self.listed {
+            let now = nvs_hir::autoload::listed_names(&listed.dir);
+            (now.as_deref().map(names_digest) == listed.names).then_some(())?;
+        }
+        Some(sources)
+    }
+}
+
+/// The manifest the store has under `key`, or `None` where it has none, or one that fails its
+/// checksum (which the store deletes) or does not decode.
+pub(crate) fn load(cache: &super::Cache, key: Digest) -> Option<Manifest> {
+    Manifest::decode(cache.load(key)?.payload())
+}
+
+/// Writes `manifest` over whatever the store has under `key`, by one rename. A manifest that
+/// does not encode, or a write that fails, leaves the store as it was, and the next start takes
+/// the per-file path (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`).
+pub(crate) fn write(cache: &super::Cache, key: Digest, manifest: &Manifest) {
+    if let Some(payload) = manifest.encode() {
+        drop(cache.replace(key, &payload));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env() -> EnvHash {
+        nvs_config::cache::env_hash(
+            &nvs_config::Config::default(),
+            &nvs_config::grants::Grants::default(),
+        )
+    }
+
+    fn manifest(dir: &Path) -> Manifest {
+        let source = dir.join("app.nvs");
+        let other = dir.join("package.toml");
+        std::fs::write(&source, "<?nvs\necho 1;\n").expect("written");
+        std::fs::write(&other, "[grants]\n").expect("written");
+        std::fs::create_dir_all(dir.join("Shop")).expect("written");
+        Manifest {
+            unit: [7; 32],
+            id: "abc".to_owned(),
+            reads: vec![
+                Read {
+                    path: source,
+                    seen: Seen::Source(content_hash(b"<?nvs\necho 1;\n")),
+                },
+                Read {
+                    path: dir.join("Over").join("Probe.nvs"),
+                    seen: Seen::Absent,
+                },
+                Read {
+                    path: other,
+                    seen: Seen::File(content_hash(b"[grants]\n")),
+                },
+            ],
+            listed: vec![Listed::of(
+                dir.join("Shop"),
+                nvs_hir::autoload::listed_names(&dir.join("Shop")).as_deref(),
+            )],
+            tables: vec![1, 2, 3],
+            program: vec![4, 5],
+        }
+    }
+
+    #[test]
+    fn a_manifest_decodes_to_what_was_encoded_and_nothing_else_does() {
+        let dir = nvs_repo::scratch_private("manifest-round-trip");
+        let written = manifest(&dir);
+        let payload = written.encode().expect("the manifest encodes");
+        assert_eq!(Manifest::decode(&payload), Some(written));
+        assert_eq!(Manifest::decode(&payload[..payload.len() - 1]), None);
+        let mut longer = payload.clone();
+        longer.push(0);
+        assert_eq!(Manifest::decode(&longer), None);
+        assert_eq!(Manifest::decode(&super::super::encode_hint(Digest::from_bytes([0; 32]))), None);
+    }
+
+    #[test]
+    fn every_kind_of_change_fails_the_check() {
+        let dir = nvs_repo::scratch_private("manifest-check");
+        let written = manifest(&dir);
+        let sources = written.check().expect("nothing changed");
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].1, "<?nvs\necho 1;\n");
+        // A same-size edit.
+        std::fs::write(dir.join("app.nvs"), "<?nvs\necho 2;\n").expect("written");
+        assert_eq!(written.check(), None);
+        let written = manifest(&dir);
+        // A file where a probe found none.
+        std::fs::create_dir_all(dir.join("Over")).expect("written");
+        std::fs::write(dir.join("Over").join("Probe.nvs"), "<?nvs\n").expect("written");
+        assert_eq!(written.check(), None);
+        std::fs::remove_file(dir.join("Over").join("Probe.nvs")).expect("removed");
+        assert!(written.check().is_some());
+        // Another file's bytes.
+        std::fs::write(dir.join("package.toml"), "[grants]\nx = 1\n").expect("written");
+        assert_eq!(written.check(), None);
+        let written = manifest(&dir);
+        // A new file in a listed folder.
+        std::fs::write(dir.join("Shop").join("New.nvs"), "<?nvs\n").expect("written");
+        assert_eq!(written.check(), None);
+    }
+
+    #[test]
+    fn a_manifest_is_replaced_under_its_key_and_a_damaged_one_is_a_miss() {
+        let dir = nvs_repo::scratch_private("manifest-store");
+        let cache = super::super::Cache::new(dir.join("store"), env())
+            .expect("a scratch directory of this test's own");
+        let at = key(&dir.join("app.nvs"), "run", env());
+        assert_eq!(load(&cache, at), None);
+        let first = manifest(&dir);
+        write(&cache, at, &first);
+        assert_eq!(load(&cache, at).as_ref(), Some(&first));
+        let second = Manifest {
+            id: "def".to_owned(),
+            ..first
+        };
+        write(&cache, at, &second);
+        assert_eq!(load(&cache, at), Some(second));
+        // The last byte of the payload is the program section's; flipping it fails the checksum.
+        let path = cache.path(at);
+        let mut bytes = std::fs::read(&path).expect("the manifest was written");
+        if let Some(last) = bytes.last_mut() {
+            *last ^= 1;
+        }
+        std::fs::write(&path, bytes).expect("written");
+        assert_eq!(load(&cache, at), None);
+        assert!(!path.exists(), "a manifest that fails its checksum is deleted");
+    }
+
+    #[test]
+    fn the_key_names_the_entry_and_the_command_kind() {
+        let env = env();
+        let entry = Path::new("/app/app.nvs");
+        assert_ne!(key(entry, "run", env), key(entry, "test", env));
+        assert_ne!(key(entry, "run", env), key(Path::new("/app/b.nvs"), "run", env));
+    }
+}
