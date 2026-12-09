@@ -1,0 +1,15 @@
+<?nvs
+namespace Shop;
+
+class Game extends Product
+{
+    public function kind(): string
+    {
+        return 'game';
+    }
+
+    public function cents(): int
+    {
+        return parent::cents() + 100;
+    }
+}

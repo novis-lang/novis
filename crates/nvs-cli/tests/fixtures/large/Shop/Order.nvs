@@ -1,0 +1,25 @@
+<?nvs
+namespace Shop;
+
+class Order
+{
+    public int $number;
+    public Cart $cart;
+    public string $status = 'open';
+
+    public function constructor(int $number, Cart $cart)
+    {
+        $this->number = $number;
+        $this->cart = $cart;
+    }
+
+    public function total(): int
+    {
+        return Tax::add($this->cart, 20);
+    }
+
+    public function close(): void
+    {
+        $this->status = 'closed';
+    }
+}

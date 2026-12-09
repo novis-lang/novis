@@ -1,0 +1,28 @@
+<?nvs
+namespace Shop;
+
+// The one class the entry script names. Its method reaches every other class of the copy, and
+// nothing calls it.
+class Hub
+{
+    public static function reach(): int
+    {
+        var $inventory = new Inventory();
+        var $cart = new Cart();
+        foreach (Catalog::items() as Item $item) {
+            $inventory->put($item->sku(), 3);
+            $cart->add($item, 1);
+        }
+        $cart->discount(new PercentOff(10));
+        $cart->discount(new FixedOff(50));
+        ?Order $order = (new Checkout($inventory))->place($cart);
+        if ($order == null) {
+            return 0;
+        }
+        $order->close();
+        (new Orders())->list();
+        int $failed = Report::run('b1') as int;
+        int $lines = Core\Arr::count(Receipt::lines($order)) as int;
+        return $lines + $failed;
+    }
+}

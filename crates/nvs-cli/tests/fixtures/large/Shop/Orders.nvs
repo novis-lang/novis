@@ -1,0 +1,16 @@
+<?nvs
+namespace Shop;
+
+use Core\Http\Method;
+
+class Orders
+{
+    #[Core\Route(path: '/Shop/orders', method: Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function list(): void
+    {
+        foreach (Catalog::titles() as string $title) {
+            echo $title, "\n";
+        }
+    }
+}

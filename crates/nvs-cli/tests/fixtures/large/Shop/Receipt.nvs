@@ -1,0 +1,13 @@
+<?nvs
+namespace Shop;
+
+class Receipt
+{
+    public static function lines(Order $order): array<string>
+    {
+        array<string> $lines = Core\Arr::map($order->cart->lines, fn(Line $line): string
+            => $line->item->title() . ' x' . $line->count . ' ' . Money::format($line->cents()));
+        $lines[] = 'total ' . Money::format($order->total());
+        return $lines;
+    }
+}

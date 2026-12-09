@@ -1,0 +1,16 @@
+<?nvs
+namespace Shop;
+
+class Money
+{
+    public static function format(int $cents): string
+    {
+        string $whole = Core\Math::quotient($cents, 100) as string;
+        return $whole . '.' . Core\Str::padStart(($cents % 100) as string, 2, '0');
+    }
+
+    public static function total(array<int> $amounts): int
+    {
+        return Core\Arr::reduce($amounts, fn(int $carry, int $amount): int => $carry + $amount, 0);
+    }
+}

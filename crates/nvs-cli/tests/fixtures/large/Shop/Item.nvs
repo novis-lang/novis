@@ -1,0 +1,9 @@
+<?nvs
+namespace Shop;
+
+interface Item extends Priced
+{
+    public function sku(): Sku;
+
+    public function title(): string;
+}

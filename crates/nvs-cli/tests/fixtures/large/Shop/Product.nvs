@@ -1,0 +1,33 @@
+<?nvs
+namespace Shop;
+
+abstract class Product implements Item
+{
+    protected Sku $sku;
+    protected string $name;
+    protected int $price;
+
+    public function constructor(string $code, string $name, int $price)
+    {
+        $this->sku = new Sku($code);
+        $this->name = $name;
+        $this->price = $price;
+    }
+
+    public function sku(): Sku
+    {
+        return $this->sku;
+    }
+
+    public function title(): string
+    {
+        return $this->kind() . ': ' . $this->name;
+    }
+
+    public function cents(): int
+    {
+        return $this->price;
+    }
+
+    abstract public function kind(): string;
+}

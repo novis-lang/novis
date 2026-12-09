@@ -1,0 +1,10 @@
+<?nvs
+namespace Shop;
+
+class Book extends Product
+{
+    public function kind(): string
+    {
+        return 'book';
+    }
+}

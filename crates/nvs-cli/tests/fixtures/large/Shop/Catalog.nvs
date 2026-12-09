@@ -1,0 +1,28 @@
+<?nvs
+namespace Shop;
+
+class Catalog
+{
+    public static function items(): array<Item>
+    {
+        array<Item> $items = [];
+        $items[] = new Book('b1', 'Notes', 1200);
+        $items[] = new Game('g1', 'Cards', 2500);
+        return $items;
+    }
+
+    public static function find(string $code): ?Item
+    {
+        foreach (self::items() as Item $item) {
+            if ($item->sku()->code == $code) {
+                return $item;
+            }
+        }
+        return null;
+    }
+
+    public static function titles(): array<string>
+    {
+        return Core\Arr::map(self::items(), fn(Item $item): string => $item->title());
+    }
+}

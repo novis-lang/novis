@@ -1,0 +1,16 @@
+<?nvs
+namespace Shop;
+
+class Report
+{
+    #[Core\Command(name: "Shop-report", about: "Prints the price of one item")]
+    public static function run(string $code): uint
+    {
+        ?Item $item = Catalog::find($code);
+        if ($item == null) {
+            return 1;
+        }
+        echo $item->title(), ' ', Money::format($item->cents()), "\n";
+        return 0;
+    }
+}

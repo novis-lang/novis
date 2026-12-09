@@ -1,0 +1,11 @@
+<?nvs
+namespace Shop;
+
+class Tax
+{
+    public static function add(Priced $priced, int $percent): int
+    {
+        int $cents = $priced->cents();
+        return $cents + Core\Math::quotient($cents * $percent, 100);
+    }
+}

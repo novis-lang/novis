@@ -1,0 +1,27 @@
+<?nvs
+namespace Shop;
+
+class Checkout
+{
+    public Inventory $inventory;
+    public int $next = 1;
+
+    public function constructor(Inventory $inventory)
+    {
+        $this->inventory = $inventory;
+    }
+
+    public function place(Cart $cart): ?Order
+    {
+        foreach ($cart->lines as Line $line) {
+            if ($this->inventory->count($line->item->sku()) < $line->count) {
+                return null;
+            }
+        }
+        foreach ($cart->lines as Line $line) {
+            $this->inventory->put($line->item->sku(), -$line->count);
+        }
+        $this->next = $this->next + 1;
+        return new Order($this->next - 1, $cart);
+    }
+}

@@ -1,0 +1,25 @@
+<?nvs
+namespace Shop;
+
+class Cart implements Priced
+{
+    public array<Line> $lines = [];
+    public array<Discount> $discounts = [];
+
+    public function add(Item $item, int $count): void
+    {
+        $this->lines[] = new Line($item, $count);
+    }
+
+    public function discount(Discount $discount): void
+    {
+        $this->discounts[] = $discount;
+    }
+
+    public function cents(): int
+    {
+        int $sum = Money::total(Core\Arr::map($this->lines, fn(Line $line): int => $line->cents()));
+        return Core\Arr::reduce($this->discounts, fn(int $carry, Discount $discount): int
+            => $discount->apply($carry), $sum);
+    }
+}

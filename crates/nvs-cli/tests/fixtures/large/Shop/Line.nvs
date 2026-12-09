@@ -1,0 +1,19 @@
+<?nvs
+namespace Shop;
+
+class Line implements Priced
+{
+    public Item $item;
+    public int $count;
+
+    public function constructor(Item $item, int $count)
+    {
+        $this->item = $item;
+        $this->count = $count;
+    }
+
+    public function cents(): int
+    {
+        return $this->item->cents() * $this->count;
+    }
+}

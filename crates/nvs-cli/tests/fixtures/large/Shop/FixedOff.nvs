@@ -1,0 +1,17 @@
+<?nvs
+namespace Shop;
+
+class FixedOff implements Discount
+{
+    public int $amount;
+
+    public function constructor(int $amount)
+    {
+        $this->amount = $amount;
+    }
+
+    public function apply(int $cents): int
+    {
+        return $cents > $this->amount ? $cents - $this->amount : 0;
+    }
+}

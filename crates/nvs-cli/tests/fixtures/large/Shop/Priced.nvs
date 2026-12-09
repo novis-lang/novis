@@ -1,0 +1,7 @@
+<?nvs
+namespace Shop;
+
+interface Priced
+{
+    public function cents(): int;
+}

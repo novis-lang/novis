@@ -1,0 +1,17 @@
+<?nvs
+namespace Shop;
+
+class PercentOff implements Discount
+{
+    public int $percent;
+
+    public function constructor(int $percent)
+    {
+        $this->percent = $percent;
+    }
+
+    public function apply(int $cents): int
+    {
+        return $cents - Core\Math::quotient($cents * $this->percent, 100);
+    }
+}

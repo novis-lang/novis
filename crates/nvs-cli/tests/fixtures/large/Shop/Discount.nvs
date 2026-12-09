@@ -1,0 +1,7 @@
+<?nvs
+namespace Shop;
+
+interface Discount
+{
+    public function apply(int $cents): int;
+}

@@ -1,0 +1,22 @@
+<?nvs
+namespace Shop;
+
+class Inventory
+{
+    public array<int> $stock = [];
+
+    public function put(Sku $sku, int $count): void
+    {
+        $this->stock[$sku->code] = $this->count($sku) + $count;
+    }
+
+    public function count(Sku $sku): int
+    {
+        return $this->stock[$sku->code] ?? 0;
+    }
+
+    public function empty(): array<string>
+    {
+        return Core\Arr::keys(Core\Arr::filter($this->stock, fn(int $count): bool => $count == 0));
+    }
+}
