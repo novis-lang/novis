@@ -777,6 +777,30 @@ impl SourceMap {
         }
     }
 
+    /// Adds a file the caller read from the disk itself: `name` is the name a
+    /// diagnostic prints, `canonical` is the path's [`canonical_key`], and
+    /// `text` is what the read found. Nothing is read again.
+    ///
+    /// A program's manifest reads and hashes every source file before a start
+    /// that checks nothing, and those texts become that start's map, named as
+    /// the start that wrote the manifest named them.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `text` exceeds [`MAX_SOURCE_LEN`], as [`add`](Self::add) does.
+    pub fn add_read(
+        &mut self,
+        name: impl Into<String>,
+        canonical: &Path,
+        text: impl Into<String>,
+    ) -> SourceId {
+        let text = text.into();
+        assert!(text.len() <= MAX_SOURCE_LEN, "source file exceeds 4 GiB");
+        let id = self.place(name.into(), canonical, Some(canonical.to_path_buf()), text);
+        self.files[id.index()].on_disk = true;
+        id
+    }
+
     /// In a map made by [`loading_once`](Self::loading_once), makes the next
     /// [`load`](Self::load) of `path` read it again, under a new id.
     ///

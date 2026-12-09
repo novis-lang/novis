@@ -37,10 +37,6 @@ pub(crate) fn start_of(entry: &Path) -> Option<(String, String)> {
 
 /// The runtime tables and the warnings of a manifest, decoded ([`Tables::decode`]).
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "fast-commands stage 2: `run_run` reads a manifest's tables next"
-)]
 pub(crate) struct Tables {
     /// The working directory and the entry as written ([`start_of`]).
     pub(crate) start: (String, String),
@@ -67,10 +63,6 @@ pub(crate) struct Tables {
 /// A copy row as the codec writes it: the reason by its name.
 type StoredCopy = (String, u32, (String, String));
 
-#[expect(
-    dead_code,
-    reason = "fast-commands stage 2: `run_run` reads a manifest's tables next"
-)]
 impl Tables {
     /// The tables a manifest's `tables` section holds, with each file given the id in `files`,
     /// in read order. `None` where the section does not decode whole, or names a copy reason
@@ -123,6 +115,7 @@ impl Tables {
 fn manifest_of(
     entry: &Path,
     looked: &Looked,
+    config: &Config<'_>,
     checked: &Checked,
     program: &nvs_ir::Program,
     unit: Digest,
@@ -160,6 +153,19 @@ fn manifest_of(
             sources.insert(path.to_path_buf());
         }
         sources.insert(path);
+    }
+    // Each configuration file a key came from, so an edit to one misses. The check reads only
+    // the extension set and the backtracking policy from it, which the store's environment
+    // already covers, and a whole file costs one hash.
+    for origin in config.origins.values() {
+        let path = nvs_diagnostics::canonical_key(&origin.path);
+        if sources.insert(path.clone()) {
+            let text = config.sources.get(origin.source)?.text();
+            reads.push(manifest::Read {
+                path,
+                seen: manifest::Seen::File(content_hash(text.as_bytes())),
+            });
+        }
     }
     // Each path looked for and not found, then each autoload probe that is not a source file.
     // A probe that found something no file of the map holds is read as a file, so a change to
@@ -227,8 +233,16 @@ fn encode_tables(
     })
 }
 
+/// The configuration a start's boot read: the file each key came from, and the map that holds
+/// each file's text.
+pub(crate) struct Config<'a> {
+    pub(crate) origins: &'a std::collections::BTreeMap<String, nvs_config::resolve::Origin>,
+    pub(crate) sources: &'a nvs_diagnostics::SourceMap,
+}
+
 /// Writes the manifest of a clean start of `entry` as `kind` into `cache`: the program
 /// `checked` and `program` hold, whose code the store keeps under `unit`, with program id `id`.
+/// `config` is the configuration the start's boot read.
 /// A start that cannot write one writes nothing, and the next start takes the per-file path.
 ///
 /// Cost: one hash of each file the start read past its source files, the encode of the tables
@@ -242,16 +256,89 @@ pub(crate) fn write(
     kind: &str,
     entry: &Path,
     looked: &Looked,
+    config: &Config<'_>,
     checked: &Checked,
     program: &nvs_ir::Program,
     unit: Digest,
     id: String,
 ) {
-    let Some(manifest) = manifest_of(entry, looked, checked, program, unit, id) else {
+    let Some(manifest) = manifest_of(entry, looked, config, checked, program, unit, id) else {
         return;
     };
     let key = manifest::key(&canonical_entry(entry), kind, cache.env());
     manifest::write(cache, key, &manifest);
+}
+
+/// A start that found its manifest and every read in it unchanged: the source map built from the
+/// texts the check hashed, the tables, the program id, and the unit the store lists.
+pub(crate) struct Hit {
+    /// Every source file, named as the start that wrote the manifest named it, with the
+    /// `secret` literals hidden again.
+    pub(crate) map: nvs_diagnostics::SourceMap,
+    pub(crate) tables: Tables,
+    /// The program id the start that wrote the manifest gave `Core\Program::id()`.
+    pub(crate) id: String,
+    pub(crate) unit: nvs_codegen::Unit,
+    /// What loading the unit did.
+    pub(crate) work: cache::Work,
+    /// With `count`, the `compile:` line of a start that parsed, checked and lowered nothing:
+    /// `whole=hit`, the zeros, and the file-system work the check of the manifest did.
+    pub(crate) line: Option<String>,
+}
+
+/// The start of `entry` as `kind` from its manifest in `cache`, or `None` for a miss: no
+/// manifest, one that fails its checksum or does not decode, a read that finds something else,
+/// another working directory or entry as written, or a unit the store no longer lists. A miss
+/// takes the per-file path, which writes a new manifest.
+///
+/// Cost of a hit: one read and one hash per file the manifest names, one listing per scanned
+/// folder, the decode of the tables and the load view, and the load of the unit. Nothing is
+/// parsed, checked or lowered.
+pub(crate) fn hit(cache: &Cache, kind: &str, entry: &Path, count: bool) -> Option<Hit> {
+    let key = manifest::key(&canonical_entry(entry), kind, cache.env());
+    let manifest = manifest::load(cache, key)?;
+    let sources = manifest.check()?;
+    if sources
+        .iter()
+        .any(|(_, text)| text.len() > nvs_diagnostics::MAX_SOURCE_LEN)
+    {
+        return None;
+    }
+    // A fresh map numbers its files from zero in the order they are added. So the ids of a
+    // scratch map decode the tables, and the real map, built in the same order, gives the same
+    // ids. The comparison below makes sure of it.
+    let mut scratch = nvs_diagnostics::SourceMap::new();
+    let files: Vec<SourceId> = sources.iter().map(|_| scratch.add("", "")).collect();
+    let tables = Tables::decode(&manifest.tables, &files)?;
+    (tables.names.len() == sources.len() && Some(&tables.start) == start_of(entry).as_ref())
+        .then_some(())?;
+    let mut map = nvs_diagnostics::SourceMap::new();
+    for ((path, text), (name, id)) in sources.into_iter().zip(tables.names.iter().zip(&files)) {
+        (map.add_read(name.clone(), &path, text) == *id).then_some(())?;
+    }
+    map.conceal(tables.concealed.iter().copied());
+    let view = nvs_ir::Program::decode_load_view(&manifest.program, &files)?;
+    // Read here, so the file-system counts stop where a cold start's stop: before the code.
+    let line = count.then(|| {
+        let mut line = format!(
+            "compile: whole=hit tokens=0 nodes=0 names=0 exprs=0 ir=0 {} records=0 checked=0 lowered=0",
+            nvs_diagnostics::work::so_far()
+        );
+        if let Some(phases) = crate::phases::line() {
+            line.push('\n');
+            line.push_str(&phases);
+        }
+        line
+    });
+    let (unit, work) = cache::listed_unit(&view, cache, Digest::from_bytes(manifest.unit))?;
+    Some(Hit {
+        map,
+        tables,
+        id: manifest.id,
+        unit,
+        work,
+        line,
+    })
 }
 
 /// The path a manifest is keyed by: the entry's canonical path.
@@ -261,6 +348,14 @@ pub(crate) fn canonical_entry(entry: &Path) -> PathBuf {
 
 /// The key a run's unit is listed under, where the store keeps its code: `cache::listed_key`
 /// over the program `checked` holds.
-pub(crate) fn unit_key(checked: &Checked, program: &nvs_ir::Program, cache: &Cache) -> Option<Digest> {
-    cache::listed_key(program, cache::program_source(&checked.program_files()), cache)
+pub(crate) fn unit_key(
+    checked: &Checked,
+    program: &nvs_ir::Program,
+    cache: &Cache,
+) -> Option<Digest> {
+    cache::listed_key(
+        program,
+        cache::program_source(&checked.program_files()),
+        cache,
+    )
 }

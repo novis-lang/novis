@@ -355,9 +355,21 @@ fn changes() -> Vec<Change> {
 
 /// After each kind of change, the next run misses the manifest and reports what a run with an
 /// empty data folder reports, and the run after it hits again and reports the same.
+///
+/// The entry asks for `implementing<T>()`, so the program scans its `routes` and `commands`
+/// folders. A folder only lists its files where a program asks for a scan, and a new file in
+/// a folder nothing scans changes no program.
 #[test]
 fn every_kind_of_change_misses_the_whole_hit() {
     let dir = tree("changes");
+    let entry = fs::read_to_string(dir.join("app.nvs")).expect("the entry is read");
+    write(
+        &dir,
+        "app.nvs",
+        &format!(
+            "{entry}echo Core\\Arr::count(Core\\Program::implementing<Shop2\\Priced>()), \"\\n\";\n"
+        ),
+    );
     let data = nvs_repo::scratch_private("whole-changes");
     let args = ["run", "--count", "app.nvs"];
     passes(&dir, &data, &args);

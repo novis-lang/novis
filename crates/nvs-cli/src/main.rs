@@ -2008,6 +2008,51 @@ fn run_build(path: &std::path::Path, openapi: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Where `nvs run`'s program came from: its manifest ([`whole::hit`]), or a cold front end with
+/// its lowered program and, with `--count`, its `compile:` line.
+enum Front {
+    Whole(Box<whole::Hit>),
+    Cold {
+        checked: Box<Checked>,
+        program: Box<nvs_ir::Program>,
+        line: Option<String>,
+    },
+}
+
+/// What `nvs run` reads once its unit is built, from the check on a cold start and from the
+/// manifest on a whole hit. A hit builds no `Checked` and no lowered program.
+struct Started {
+    unit: nvs_codegen::Unit,
+    routes: nvs_runtime::routes::Routes,
+    /// `Core\Command`'s table, `None` for a program that declares no `#[Command]`.
+    commands: Option<std::sync::Arc<nvs_runtime::commands::CommandTable>>,
+    /// `Checked::request`.
+    request: Option<nvs_diagnostics::SourceId>,
+    /// The entry file's stem, `None` for a folder's generated entry.
+    name: Option<String>,
+    program_id: String,
+    query_sites: std::sync::Arc<nvs_runtime::QuerySites>,
+    copy_sites: std::sync::Arc<nvs_runtime::CopySites>,
+    /// A cold start's check and lowered program, which the debugger, coverage and the
+    /// manifest's write read.
+    cold: Option<(Box<Checked>, Box<nvs_ir::Program>)>,
+}
+
+/// [`runtime_commands`] once, shared by the context and the unit under test. `None` for a table
+/// with no row.
+fn commands_of(
+    table: &nvs_types::commands::CommandTable,
+) -> Option<std::sync::Arc<nvs_runtime::commands::CommandTable>> {
+    (!table.rows().is_empty()).then(|| std::sync::Arc::new(runtime_commands(table)))
+}
+
+/// The stem of `path`, or an empty name for no path.
+fn file_stem(path: Option<&std::path::Path>) -> String {
+    path.and_then(std::path::Path::file_stem)
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// `rule:tooling/commands-are-compiled`'s table, as the runtime carries it.
 ///
 /// A copy rather than a borrow, because the context outlives the front end's
@@ -2307,60 +2352,105 @@ fn run_run(
         |(snapshot, _)| nvs_types::Backtracking::of_config(&snapshot.config),
     );
     let mut looked = run_looked(booted.as_ref().ok().map(|(snapshot, _)| &snapshot.config));
-    let checked = match front_end_extended(path, extensions, backtracking, looked.as_mut()) {
-        Ok(checked) => checked,
-        Err(code) => return code,
-    };
-    let src = checked.map.file(checked.id);
-
-    let lower = || {
-        nvs_ir::lower::lower_program(
-            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-            &checked.program_files(),
-            &checked.exprs,
-            &checked.interner,
-            &checked.enums,
-            &checked.layouts,
-        )
-    };
-    let program = if debug.is_some() {
-        nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
+    // The program's manifest ([`whole`]): an unchanged program starts from it, and parses,
+    // checks and lowers no file. A dump, a start under the debugger, with a fault injected or
+    // with coverage counted needs the lowered program, so it neither reads nor writes one.
+    let coverage = booted.as_ref().is_ok_and(|(snapshot, _)| {
+        nvs_config::debug::named(&snapshot.config)
+            .iter()
+            .any(|name| name == "coverage")
+    });
+    let store = booted
+        .as_ref()
+        .ok()
+        .and_then(|(snapshot, _)| cache::from_config(&snapshot.config));
+    let reads_whole = looked.is_some()
+        && store.is_some()
+        && !dump_ir
+        && !dump_asm
+        && debug.is_none()
+        && fault_inject.is_none()
+        && !coverage;
+    let hit = store
+        .as_ref()
+        .filter(|_| reads_whole)
+        .and_then(|store| whole::hit(store, "run", path, count));
+    let front = if let Some(mut hit) = hit {
+        // The warnings the check printed, rendered as the check rendered them.
+        let mut diags = Diagnostics::new();
+        for warning in std::mem::take(&mut hit.tables.warnings) {
+            diags.report(warning);
+        }
+        render_diagnostics(&mut diags, &hit.map);
+        Front::Whole(Box::new(hit))
     } else {
-        crate::in_place::lower(lower)
-    };
-    // The compile's own line, read here so that its file-system counts stop at
-    // the lowering. It is printed once the code is generated, with what code
-    // generation did, and before the program runs, whatever the program then does.
-    let count_line = count.then(|| checked.count_line(Some(&program)));
-    if dump_ir {
-        if let Some(line) = &count_line {
-            eprintln!("{line}");
-        }
-        for function in &program.functions {
-            print!("{}", nvs_ir::print::print_function(function, src));
-        }
-        return ExitCode::SUCCESS;
-    }
-
-    if dump_asm {
-        if let Some(line) = &count_line {
-            eprintln!("{line}");
-        }
-        // Deliberately the same compile `run` performs, disassembled rather
-        // than a second differently-configured one — see
-        // `nvs_codegen::disassemble`. Like `--dump-ir`, it prints instead of
-        // running.
-        return match nvs_codegen::disassemble(&program) {
-            Ok(text) => {
-                print!("{text}");
-                ExitCode::SUCCESS
-            }
-            Err(error) => {
-                eprintln!("error: {error}");
-                ExitCode::FAILURE
-            }
+        let checked = match front_end_extended(path, extensions, backtracking, looked.as_mut()) {
+            Ok(checked) => checked,
+            Err(code) => return code,
         };
-    }
+        let src = checked.map.file(checked.id);
+
+        let lower = || {
+            nvs_ir::lower::lower_program(
+                nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                &checked.program_files(),
+                &checked.exprs,
+                &checked.interner,
+                &checked.enums,
+                &checked.layouts,
+            )
+        };
+        let program = if debug.is_some() {
+            nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
+        } else {
+            crate::in_place::lower(lower)
+        };
+        // The compile's own line, read here so that its file-system counts stop at
+        // the lowering. It is printed once the code is generated, with what code
+        // generation did, and before the program runs, whatever the program then does.
+        let count_line = count.then(|| {
+            let line = checked.count_line(Some(&program));
+            if reads_whole {
+                line.replacen("compile: ", "compile: whole=miss ", 1)
+            } else {
+                line
+            }
+        });
+        if dump_ir {
+            if let Some(line) = &count_line {
+                eprintln!("{line}");
+            }
+            for function in &program.functions {
+                print!("{}", nvs_ir::print::print_function(function, src));
+            }
+            return ExitCode::SUCCESS;
+        }
+
+        if dump_asm {
+            if let Some(line) = &count_line {
+                eprintln!("{line}");
+            }
+            // Deliberately the same compile `run` performs, disassembled rather
+            // than a second differently-configured one — see
+            // `nvs_codegen::disassemble`. Like `--dump-ir`, it prints instead of
+            // running.
+            return match nvs_codegen::disassemble(&program) {
+                Ok(text) => {
+                    print!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Front::Cold {
+            checked: Box::new(checked),
+            program: Box::new(program),
+            line: count_line,
+        }
+    };
     // `rule:config/the-config-is-an-immutable-snapshot`: the tree is resolved and folded into one snapshot **before**
     // the request exists, and the request then clones it once. A refusal here is
     // a refusal to start — `rule:config/later-wins-and-every-override-is-recorded`'s later-wins and `rule:config/ownership-is-the-trust-boundary`'s boundary are only
@@ -2407,22 +2497,87 @@ fn run_run(
     // half of every key. A pre-boot default for either would address an
     // artifact by an environment this run is not in, which is the one thing the
     // key exists to prevent.
-    let (unit, work) = match cache::unit_for_counted(
-        &program,
-        cache::program_source(&checked.program_files()),
-        cache::from_config(&snapshot.config).as_ref(),
-    )
-    .map(|(unit, _, work)| (unit, work))
-    {
-        Ok(unit) => unit,
-        Err(error) => {
-            report_internal(error.to_string());
-            return ExitCode::FAILURE;
+    //
+    // A whole hit loaded its unit already, and reads every table below from its manifest.
+    let Started {
+        unit,
+        routes,
+        commands,
+        request: test_request,
+        name: test_name,
+        program_id,
+        query_sites,
+        copy_sites,
+        cold,
+    } = match front {
+        Front::Whole(hit) => {
+            let hit = *hit;
+            if let Some(line) = hit.line {
+                eprintln!("{}", with_codegen(line, hit.work));
+            }
+            let tables = hit.tables;
+            Started {
+                unit: hit.unit,
+                routes: nvs_types::crossing::routes_from(
+                    &tables.routes,
+                    tables.links_absolutely,
+                    tables.module_links,
+                ),
+                commands: commands_of(&tables.commands),
+                request: tables.request,
+                name: (!tables.directory).then(|| file_stem(Some(path))),
+                program_id: hit.id,
+                query_sites: script::query_sites_from(&tables.query_sites),
+                copy_sites: script::copy_sites_from(&tables.copy_sites),
+                cold: None,
+            }
+        }
+        Front::Cold {
+            checked,
+            program,
+            line,
+        } => {
+            let (unit, work) = match cache::unit_for_counted(
+                &program,
+                cache::program_source(&checked.program_files()),
+                store.as_ref(),
+            )
+            .map(|(unit, _, work)| (unit, work))
+            {
+                Ok(unit) => unit,
+                Err(error) => {
+                    report_internal(error.to_string());
+                    return ExitCode::FAILURE;
+                }
+            };
+            if let Some(line) = line {
+                eprintln!("{}", with_codegen(line, work));
+            }
+            // `rule:programs/no-runtime-autoload`'s program identity, which is a fact about the
+            // whole graph rather than about the entry file: every unit's content hash in
+            // `resolve_program`'s order, folded with `rule:config/the-extension-set-is-in-every-unit-key`'s
+            // environment digest. Computed eagerly, because hashing on the first call bills
+            // one unlucky request for every unit digest in the program.
+            // `nvs_config::cache::program_id` owns the formula and `Ctx::program_id` owns what
+            // the member is allowed to do with the answer, which is nothing but hand it over.
+            let program_id = nvs_config::cache::program_id(
+                &cache::unit_digests(&checked.program_files()),
+                nvs_config::cache::env_hash(&snapshot.config, &checked.grants),
+            )
+            .to_string();
+            Started {
+                unit,
+                routes: nvs_types::crossing::runtime_routes(&checked.exprs),
+                commands: commands_of(checked.exprs.commands()),
+                request: checked.request,
+                name: (!checked.directory).then(|| file_stem(checked.map.file(checked.id).path())),
+                program_id,
+                query_sites: script::query_sites(&program, &checked.map),
+                copy_sites: script::copy_sites(&program, &checked.map),
+                cold: Some((checked, program)),
+            }
         }
     };
-    if let Some(line) = count_line {
-        eprintln!("{}", with_codegen(line, work));
-    }
     // Shared rather than owned outright, because `rule:testing/in-process-request`'s in-process
     // request runs this same unit's script frame as a child isolate and the
     // seam holding it outlives no part of this run — `runner::UnderTest` is the
@@ -2430,7 +2585,8 @@ fn run_run(
     let unit = std::sync::Arc::new(unit);
     // Held for the whole run, because the session keeps the unit only while something holds it.
     let debug = debug.and_then(|debugger| {
-        let sites = script::debug_unit(&unit, &program, &checked.map, dap::file_key)?;
+        let (checked, program) = cold.as_ref()?;
+        let sites = script::debug_unit(&unit, program, &checked.map, dap::file_key)?;
         debugger.load(&sites);
         Some((debugger, sites))
     });
@@ -2474,7 +2630,7 @@ fn run_run(
     // `rule:routing/matched-once-before-the-handler`'s table, crossed into the
     // runtime's shape once: a `--request` below is matched against it, and the
     // context is handed it further down.
-    let routes = std::sync::Arc::new(nvs_types::crossing::runtime_routes(&checked.exprs));
+    let routes = std::sync::Arc::new(routes);
     // `--request`: the request is read off a file rather than off a socket,
     // and that is the whole of the difference. From here down a program
     // answering one is in the state `nvs serve` puts it in, which is what lets
@@ -2595,8 +2751,9 @@ fn run_run(
     if ctx
         .debug_ceiling()
         .contains(nvs_runtime::DebugFlags::COVERAGE)
+        && let Some((checked, program)) = &cold
     {
-        let sites = coverage::Sites::of(coverage::Probes::of(&program), &checked.map);
+        let sites = coverage::Sites::of(coverage::Probes::of(program), &checked.map);
         ctx.set_stmt_hits(Some(std::sync::Arc::new(sites.table())));
     }
     if let Some(mut inbound) = arrived {
@@ -2608,16 +2765,15 @@ fn run_run(
     // starts, like everything else this context is handed.
     // `nvs_runtime::commands` owns why they cross as a runtime value rather than
     // being folded while checking.
-    let commands = checked.exprs.commands();
-    if !commands.rows().is_empty() {
-        ctx.set_commands(std::sync::Arc::new(runtime_commands(commands)));
+    if let Some(commands) = &commands {
+        ctx.set_commands(std::sync::Arc::clone(commands));
     }
     // `rule:routing/matched-once-before-the-handler`: the same crossing one table along.
     // `Core\Router`'s own members read the table, so it is installed wherever a
     // program runs, with or without a request, rather than only where a server
     // is answering.
     if !routes.rows().is_empty() {
-        ctx.set_routes(routes);
+        ctx.set_routes(std::sync::Arc::clone(&routes));
     }
     // The words past the file are the program's own, and `Core\Command::run`
     // matches them against the table above. Written here rather than read from
@@ -2637,40 +2793,25 @@ fn run_run(
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default(),
     );
-    // `rule:programs/no-runtime-autoload`'s program identity, which is the one value written here that is
-    // a fact about the whole graph rather than about the entry file: every
-    // unit's content hash in `resolve_program`'s order, folded with `rule:config/the-extension-set-is-in-every-unit-key`
-    // 's environment digest. Computed at this point because it is the last
-    // one where the walked graph and the resolved snapshot are both in hand,
-    // and computed eagerly because the alternative — hashing on the first call
-    // — bills one unlucky request for every unit digest in the program.
-    // `nvs_config::cache::program_id` owns the formula and `Ctx::program_id`
-    // owns what the member is allowed to do with the answer, which is nothing
-    // but hand it over.
-    let program_id = nvs_config::cache::program_id(
-        &cache::unit_digests(&checked.program_files()),
-        nvs_config::cache::env_hash(&for_compiler.config, &checked.grants),
-    )
-    .to_string();
-    // The program's manifest, so the next start of this unchanged program checks nothing
-    // ([`whole`]). A start under the debugger, with a fault injected or with coverage counted
-    // needs the lowered program, so it neither writes nor reads one.
-    if let Some(looked) = &looked
-        && debug.is_none()
-        && fault_inject.is_none()
-        && !ctx
-            .debug_ceiling()
-            .contains(nvs_runtime::DebugFlags::COVERAGE)
-        && let Some(store) = cache::from_config(&for_compiler.config)
-        && let Some(key) = whole::unit_key(&checked, &program, &store)
+    // The program's manifest, written by a cold start that may read one, so the next start of
+    // this unchanged program checks nothing ([`whole`]).
+    if reads_whole
+        && let Some(looked) = &looked
+        && let Some((checked, program)) = &cold
+        && let Some(store) = &store
+        && let Some(key) = whole::unit_key(checked, program, store)
     {
         whole::write(
-            &store,
+            store,
             "run",
             path,
             looked,
-            &checked,
-            &program,
+            &whole::Config {
+                origins: &for_compiler.origins,
+                sources: &config_sources,
+            },
+            checked,
+            program,
             key,
             program_id.clone(),
         );
@@ -2678,9 +2819,9 @@ fn run_run(
     ctx.set_program_id(program_id.into());
     // `rule:observability/a-query-span-names-its-call-site`: the table a traced query reads the
     // file and line of its call from.
-    ctx.set_query_sites(script::query_sites(&program, &checked.map));
+    ctx.set_query_sites(query_sites);
     // The table a recorded run counts its copies by site in.
-    ctx.set_copy_sites(script::copy_sites(&program, &checked.map));
+    ctx.set_copy_sites(copy_sites);
     // Hands the context the unit's class table: the class a helper's
     // bare-message failure is promoted to, and the shared ownership that lets
     // the context outlive the unit. `Unit::install_in` owns both reasons.
@@ -2693,8 +2834,13 @@ fn run_run(
     // run has one, and it is this program: `Core\Test::request` inside a `nvs
     // run` asks the same entry a served request would, which is what lets a
     // conformance case reach the member at all.
-    let under_test = runner::UnderTest::new(&unit, &checked)
-        .with_mounts(&for_compiler.config, &for_compiler.origins);
+    let under_test = runner::UnderTest::of(
+        &unit,
+        routes,
+        test_request,
+        test_name.map(|name| (commands, name)),
+    )
+    .with_mounts(&for_compiler.config, &for_compiler.origins);
     // `rule:routing/a-link-reaches-another-module`: a `--request` gets the
     // link table of the row its mount and `Host` name, from the same table a
     // test request reads, so a link to another module is the one `nvs serve`

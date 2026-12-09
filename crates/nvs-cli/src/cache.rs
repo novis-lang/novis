@@ -1249,8 +1249,27 @@ fn stores_pieces(program: &nvs_ir::Program) -> bool {
 /// The key [`unit_for_counted`] keeps `program`'s list under in `cache`, for a program whose
 /// source is `source`. `None` for a program whose code the store does not keep
 /// ([`stores_pieces`]), so a program's manifest names no unit a later start cannot load.
-pub(crate) fn listed_key(program: &nvs_ir::Program, source: Source, cache: &Cache) -> Option<Digest> {
-    stores_pieces(program).then(|| unit_key(source.digest, cache.env(), nvs_codegen::opt_level()))
+pub(crate) fn listed_key(
+    program: &nvs_ir::Program,
+    source: Source,
+    cache: &Cache,
+) -> Option<Digest> {
+    (stores_pieces(program) && !PLACE_PER_FILE.load(std::sync::atomic::Ordering::Relaxed))
+        .then(|| unit_key(source.digest, cache.env(), nvs_codegen::opt_level()))
+}
+
+/// The unit the store lists under `key`, placed for `view`, a program's load view
+/// (`nvs_ir::Program::load_view`), with what the load did. `None` where any part is missing or
+/// fails its check, and under per-file placement, whose code [`listed_key`] does not name.
+pub(crate) fn listed_unit(
+    view: &nvs_ir::Program,
+    cache: &Cache,
+    key: Digest,
+) -> Option<(nvs_codegen::Unit, Work)> {
+    if PLACE_PER_FILE.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    per_file::warm_list(view, cache, key, false).map(|(unit, work, _)| (unit, work))
 }
 
 /// [`unit_for_counted`] for a process that keeps each function's code between compiles of one

@@ -1661,6 +1661,27 @@ impl UnderTest {
         }
     }
 
+    /// [`Self::new`] from tables already crossed: the route table, the file a request runs in
+    /// place of the entry, and for a program with an entry `nvs run` runs, its command table and
+    /// the entry file's stem. A start from a program's manifest has these and no `Checked`.
+    pub(crate) fn of(
+        unit: &Arc<nvs_codegen::Unit>,
+        routes: std::sync::Arc<nvs_runtime::routes::Routes>,
+        request: Option<nvs_diagnostics::SourceId>,
+        command: Option<(
+            Option<std::sync::Arc<nvs_runtime::commands::CommandTable>>,
+            String,
+        )>,
+    ) -> Self {
+        Self {
+            unit: Arc::clone(unit),
+            routes,
+            request,
+            mounts: None,
+            command: command.map(|(commands, name)| CommandEntry { commands, name }),
+        }
+    }
+
     /// Gives a unit that links to another module the mount table `config`
     /// writes, so `Core\Test::request` resolves each link as `nvs serve` does
     /// (`rule:testing/in-process-request`). The table is expanded as the boot

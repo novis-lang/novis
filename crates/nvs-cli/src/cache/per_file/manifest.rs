@@ -39,14 +39,6 @@
 //! read, and one listing per scanned folder. Nothing is kept in memory but the texts, which a
 //! cold start holds as its source map anyway.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "fast-commands stage 2: `unit_for_counted` writes a manifest and `run_run` reads one next"
-    )
-)]
-
 use std::path::{Path, PathBuf};
 
 use nvs_config::cache::{Digest, EnvHash, artifact_key, content_hash};
@@ -323,7 +315,10 @@ mod tests {
         let mut longer = payload.clone();
         longer.push(0);
         assert_eq!(Manifest::decode(&longer), None);
-        assert_eq!(Manifest::decode(&super::super::encode_hint(Digest::from_bytes([0; 32]))), None);
+        assert_eq!(
+            Manifest::decode(&super::super::encode_hint(Digest::from_bytes([0; 32]))),
+            None
+        );
     }
 
     #[test]
@@ -376,7 +371,10 @@ mod tests {
         }
         std::fs::write(&path, bytes).expect("written");
         assert_eq!(load(&cache, at), None);
-        assert!(!path.exists(), "a manifest that fails its checksum is deleted");
+        assert!(
+            !path.exists(),
+            "a manifest that fails its checksum is deleted"
+        );
     }
 
     #[test]
@@ -384,6 +382,9 @@ mod tests {
         let env = env();
         let entry = Path::new("/app/app.nvs");
         assert_ne!(key(entry, "run", env), key(entry, "test", env));
-        assert_ne!(key(entry, "run", env), key(Path::new("/app/b.nvs"), "run", env));
+        assert_ne!(
+            key(entry, "run", env),
+            key(Path::new("/app/b.nvs"), "run", env)
+        );
     }
 }
