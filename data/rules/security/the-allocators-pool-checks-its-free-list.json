@@ -1,0 +1,13 @@
+{
+  "title": "The allocator's pool checks each freed block before reuse, and stops the process on a corrupted one",
+  "status": "shipped",
+  "seeAlso": [
+    "programs/memory-priority",
+    "security/arena-is-an-ownership-root",
+    "observability/a-crash-writes-a-report-to-stderr"
+  ],
+  "guardedBy": [
+    "crates/nvs-runtime/src/alloc.rs",
+    "crates/nvs-cli/tests/release_soak.rs"
+  ]
+}

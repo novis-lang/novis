@@ -119,7 +119,8 @@
 //!
 //! # The pool checks its own free lists
 //!
-//! Each freed block's first word stores its next pointer as
+//! `rule:security/the-allocators-pool-checks-its-free-list` is the home of
+//! this decision. Each freed block's first word stores its next pointer as
 //! `next ^ key ^ block`, the encoding mimalloc's secure mode uses. The key is
 //! per thread, random from the OS, and odd. A pop decodes the word and checks
 //! it before the list follows it (`next_is_sound`): null exactly on the last
