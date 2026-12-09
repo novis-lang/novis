@@ -10,8 +10,10 @@ replies. The kind is `Unknown`. The failed mail is not in `Core\Test::sentMail`.
 Each call adds one reply, and each send uses the oldest reply that is left. When no reply is left,
 sends are kept in `sentMail` again. Each test starts with no replies.
 
-**Good to know:** a `4xx` reply also pauses the mail account for the rest of the test, as a busy
-server does in production. Every later send in that test throws `TryLater` at once. `answerMail`
+**Good to know:** a reply that asks the sender to slow down also pauses the mail account for the
+rest of the test, as it does in production. That is a `421` or `451` reply, or a `4xx` reply with a
+status that starts with `4.7.`. Every later send in that test throws `TryLater` at once. Another
+`4xx` reply, such as `452` for a full mailbox, fails that one send only. `answerMail`
 runs only under `nvs test`. Anywhere else, it throws a `LogicError`.
 
 **The examples below** show a busy server, a reply for each kind, and a sign-up that still works

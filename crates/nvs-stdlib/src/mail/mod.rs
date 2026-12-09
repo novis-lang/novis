@@ -1303,7 +1303,8 @@ fn send(
     );
     // A reply `Core\Test::answerMail` gave is the server's answer to this message, so the send
     // throws its `SendError` and keeps nothing. Once every answer is taken, sends are kept again.
-    // A 4xx after the final `.` pauses the account for the rest of the test. An answer is taken
+    // A throttle reply after the final `.` pauses the account for the rest of the test, as it
+    // does in production: a `421`, a `451` or a 4xx with a `4.7.x` status. An answer is taken
     // before the pause is read: the test asked for each answer, so a pause an earlier answer
     // started does not hide the ones after it.
     if let Some(answer) = test_records
@@ -1314,7 +1315,7 @@ fn send(
             nvs_runtime::test_records::MailAnswer::Reply(line) => {
                 if let Some(records) = &test_records
                     && send_error::answer_code(&line)
-                        .is_some_and(|code| (400..=499).contains(&code))
+                        .is_some_and(|code| smtp::throttles(code, &line))
                 {
                     let now = Instant::now();
                     let last = records.mail_paused(&account);

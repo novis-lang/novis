@@ -248,7 +248,8 @@ change it.
 ### When the provider says "too many"
 
 Sometimes the provider replies `421` or `451` anyway, for example because another program uses the
-same account. Novis then stops every send of the account for five minutes. During this pause, `send`
+same account. A `4xx` reply with a status that starts with `4.7.`, such as `450 4.7.28`, means the
+same. Novis then stops every send of the account for five minutes. During this pause, `send`
 throws `TryLater` at once and opens no connection. A second such reply in the pause doubles the
 pause, up to one hour. The log has a `warning` record when the pause starts and an `info` record when
 it ends.
@@ -257,7 +258,8 @@ After the pause, the account sends at half the rate it sent before the reply. Ea
 such a reply makes the current rate a quarter higher. This goes on until the rate reaches the limits
 in the table.
 
-A refused address, such as a `450` reply to one recipient, does not start a pause.
+A refused address, such as a `450` reply to one recipient, does not start a pause. Another `4xx`
+reply, such as `452` for a full mailbox, fails that one message and does not start a pause either.
 
 ### One server or many
 

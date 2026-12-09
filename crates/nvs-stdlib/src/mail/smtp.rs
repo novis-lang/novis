@@ -846,15 +846,29 @@ fn transaction(
     Ok(())
 }
 
-/// Notes on `endpoint` that the session's last refused reply pauses its account: a `421` to any
-/// command, and any other 4xx where `any_4xx` says the command is one whose 4xx is about the
-/// sender (`rule:core-classes/mail-send-error`).
+/// Notes on `endpoint` that the session's last refused reply pauses its account. `421` pauses it
+/// after any command. Where `any_4xx` says the command is one whose 4xx can be about the sender, a
+/// throttle reply pauses it too: a `451`, or any 4xx whose enhanced status is `4.7.x`
+/// (`rule:core-classes/mail-send-error`). Every other 4xx, such as a full mailbox's `452`, is a
+/// `TryLater` for this message alone.
 fn throttled(endpoint: &Endpoint, session: &Session, any_4xx: bool) {
     if let Some((code, line)) = &session.refused
-        && (*code == 421 || (any_4xx && (400..=499).contains(code)))
+        && (*code == 421 || (any_4xx && throttles(*code, line)))
     {
         endpoint.throttle(&format!("replied `{line}`"));
     }
+}
+
+/// Whether a reply with `code` and last `line` asks the sender to slow down. RFC 5321 gives `421`
+/// to a server that closes the session and `451` to a local problem, which providers send when a
+/// sender is over its rate. RFC 3463's class `X.7.X` is security or policy, which is where a
+/// rate or reputation limit is reported.
+pub(super) fn throttles(code: i64, line: &str) -> bool {
+    code == 421
+        || code == 451
+        || ((400..=499).contains(&code)
+            && super::send_error::enhanced_status(line)
+                .is_some_and(|status| status.starts_with("4.7.")))
 }
 
 /// The recipients a server refused, and the reply that decides the kind of the error.

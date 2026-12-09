@@ -98,6 +98,81 @@ fn a_4xx_after_the_message_pauses_the_account() {
     assert!(is_paused(from), "a 451 after the message paused nothing");
 }
 
+/// A 4xx about a mailbox, such as `450` busy or `452` out of space, fails this message alone.
+/// The account goes on sending.
+// covers: [mail.<name>.limits]
+#[cfg_attr(miri, ignore = "opens a loopback socket, which Miri does not emulate")]
+#[test]
+fn a_mailbox_reply_pauses_no_account() {
+    let cases: [(&str, Fake); 3] = [
+        (
+            "mailbox-450-from@example.com",
+            Fake {
+                answers: &[("MAIL FROM", "450 4.2.1 Mailbox busy")],
+                ..Fake::default()
+            },
+        ),
+        (
+            "mailbox-452-after-dot@example.com",
+            Fake {
+                after_message: Some("452 4.2.2 Mailbox full"),
+                ..Fake::default()
+            },
+        ),
+        (
+            "mailbox-452-data@example.com",
+            Fake {
+                answers: &[("DATA", "452 Insufficient system storage")],
+                ..Fake::default()
+            },
+        ),
+    ];
+    for (from, fake) in cases {
+        let fault = failed(fake, from);
+        assert_eq!(seen(&fault).kind, Kind::TryLater, "{from}");
+        assert!(
+            !is_paused(from),
+            "{from}: a mailbox reply paused the account"
+        );
+    }
+}
+
+/// A `421`, a `451` and any 4xx with an enhanced status `4.7.x` ask the sender to slow down, so
+/// each pauses the account.
+// covers: [mail.<name>.limits]
+#[cfg_attr(miri, ignore = "opens a loopback socket, which Miri does not emulate")]
+#[test]
+fn a_throttle_reply_pauses_the_account() {
+    let cases: [(&str, Fake); 3] = [
+        (
+            "throttle-421-from@example.com",
+            Fake {
+                answers: &[("MAIL FROM", "421 Service not available")],
+                ..Fake::default()
+            },
+        ),
+        (
+            "throttle-451-data@example.com",
+            Fake {
+                answers: &[("DATA", "451 Requested action aborted")],
+                ..Fake::default()
+            },
+        ),
+        (
+            "throttle-450-policy@example.com",
+            Fake {
+                after_message: Some("450 4.7.28 Unusual rate of mail"),
+                ..Fake::default()
+            },
+        ),
+    ];
+    for (from, fake) in cases {
+        let fault = failed(fake, from);
+        assert_eq!(seen(&fault).kind, Kind::TryLater, "{from}");
+        assert!(is_paused(from), "{from}: a throttle reply paused nothing");
+    }
+}
+
 /// A `451` to one `RCPT TO` is about that recipient, so the account goes on sending.
 // covers: [mail.<name>.limits]
 #[cfg_attr(miri, ignore = "opens a loopback socket, which Miri does not emulate")]
