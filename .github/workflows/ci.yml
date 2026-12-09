@@ -492,8 +492,8 @@ jobs:
       # workspace is compiled once. With one package per call, the three calls resolved three feature
       # sets, from the two packages' different dev-dependencies, and each compiled the `nvs-codegen`
       # chain again: about 12 minutes a time on Windows. What runs is narrowed by target instead: the
-      # probe's library and integration tests, and `nvs-cli`'s `nvs` binary. `nvs-cli`'s 70 integration
-      # tests are never built here. The timed binary therefore carries the dev-dependencies' features
+      # probe's library and integration tests, `nvs-cli`'s `nvs` binary and its one release test,
+      # `release_soak`. `nvs-cli`'s other integration tests are never built here. The timed binary therefore carries the dev-dependencies' features
       # (`jsonschema`, `wat`, `region` and the crates they turn on), which nothing on the start-up path reads.
       - name: The probe's test names, and the binary, in one feature set
         shell: bash
@@ -509,7 +509,7 @@ jobs:
             tests="$tests --test $name"
           done
           echo "ABI_TESTS=$tests" >> "$GITHUB_ENV"
-          cargo build --release -p nvs-abi-probe -p nvs-cli --bin nvs $tests
+          cargo build --release -p nvs-abi-probe -p nvs-cli --bin nvs --test release_soak $tests
 
       - name: Architecture invariants and cost guards
         shell: bash
@@ -531,6 +531,16 @@ jobs:
       - name: Serve soak
         shell: bash
         run: cargo test --release -p nvs-abi-probe -p nvs-cli --bin nvs -- --ignored live_bytes_stay_flat_while_one_core_serves_thousands_of_requests
+
+      # The release-allocator soak: the release `nvs`, with its pool and mimalloc, serves every
+      # conformance program a server can run over eight keep-alive connections on four cores, while
+      # idle cores rest and hand their pooled blocks back. It fails on a changed response or a
+      # `heap corruption` line (`rule:security/the-allocators-pool-checks-its-free-list`). It is
+      # `#[ignore]`d so the `test` legs do not run it, and it rides this job's release build.
+      - name: Release-allocator soak
+        shell: bash
+        timeout-minutes: 15
+        run: cargo test --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored
 
       # The warm-start figure is absolute where the margins above are ratios, so it has the two bounds
       # `rule:testing/perf-two-mechanisms` gives a timing (`tools/nv/cmd/bench.ts` § *The warm-start

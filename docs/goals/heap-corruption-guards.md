@@ -184,8 +184,11 @@ serves, and the `.nvst` cases the conformance harness runs in its serve mode. A 
 service the test does not start (a database server, mail, the network) is skipped by the rule its own
 runner skips it by. It runs:
 
-- four cores, eight keep-alive connections, twenty rounds, each connection sending every request of the
-  corpus once per round;
+- four cores, eight keep-alive connections, twenty rounds. Each round sends every request once, and
+  the connections share it: in round `r` connection `k` sends the requests at places `k + r` modulo
+  eight, so every connection sends every request within eight rounds. (Each connection sending the
+  whole corpus every round took about 95 s a round over 3,790 programs; shared, a round takes about
+  4 s.)
 - between rounds, and once in the middle of each round, `idle 1 30` on the reload endpoint
   (`crates/nvs-cli/src/reload_endpoint.rs:622`, driven as `rest_every_core` does at
   `crates/nvs-cli/tests/cold_memory.rs:600`), so cores with no work rest and release their pools while
@@ -196,6 +199,25 @@ runner skips it by. It runs:
 
 It is `#[ignore]`d, as `crates/nvs-cli/src/serve.rs:5522`'s serve soak is, so the debug `test` legs
 never run it.
+
+**The corpus is the `.nvst` cases a server reproduces, all on one server.** Stage 3's `Explore` found
+that neither harness runs a program under `serve`: `examples.rs` runs each example with `nvs run`, and
+the conformance harness runs each case with `nvs run --request`. So the soak writes each
+`tests/conformance` case's `--FILE--` (and its `--FILE <path>--` files) as `c<n>/index.nvs` under one
+`[[server.mount]]` with `scan = "*/index.nvs"` and `prefix = "/{1}"`, and sends the case's own query,
+body, cookies and headers. A case is left out when a server cannot reproduce it: `--SKIPIF--`, a `--RUN--`
+other than `run`, `--ARGS--`, `--ENV--`, `--EXTENSION--`, `--COPY--`, `--CLEAN--`, a `.toml` aux file,
+`--CLIENT_IP--` or `--SCHEME--`, and a program naming `Core\RateLimit` or `Core\Cache`, which keep
+state for the next request on purpose (a rate-limit case changed its answer from round one). A case
+that does not compile stays: the server boots and answers it 500
+every round. The examples stay out: each is a CLI program or starts its own server. Before round one
+every request is sent twice, and one whose two answers differ (a time, a random value, an id) is
+dropped and counted. The compared answer is the status and the body; the headers carry a date and a
+trace id. Stderr is not kept whole: the soak keeps its first 16 KiB and every `heap corruption` line,
+because every failing program writes a record per request. The server is stopped as
+`reload_command.rs` stops one (`SIGTERM`, or Ctrl-Break to its own process group). Chosen over a
+hand-picked list because the whole corpus is the widest mix of allocation shapes the tree has, at no
+upkeep.
 
 **It runs in the `cost-guards` job** (`.github/workflows/ci.yml:424`) as a step named `Release-allocator
 soak`, after `Serve soak` (`ci.yml:526`), on every leg of that job: Linux, Windows and macOS, one rule
@@ -267,13 +289,13 @@ each. The session writes the soak from that list.
 - [ ] `crates/nvs-cli/tests/release_soak.rs:1`: the soak of § *The soak serves what the corpus already
   serves*. Run once with the `soak` check's command, and once on Linux with
   `bun nv linux-test --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored`.
-- [ ] `.github/workflows/ci.yml:526`: the `Release-allocator soak` step after `Serve soak`, with its
+- [x] `.github/workflows/ci.yml:526`: the `Release-allocator soak` step after `Serve soak`, with its
   comment and `timeout-minutes: 15`, and the build step at `ci.yml:508` builds `--test release_soak` too.
-- [ ] `data/rules/security/the-allocators-pool-checks-its-free-list.json:1` and
+- [x] `data/rules/security/the-allocators-pool-checks-its-free-list.json:1` and
   `docs/rules/security/the-allocators-pool-checks-its-free-list.md:1`: the rule, its reasons, its cost
   and its Declined list, `guardedBy` the `free-list` tests and the soak. Then `bun nv rules --render`,
   and `bun nv brief --where allocator` prints it.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`: the module doc cites the new rule where it says the pool
+- [x] `crates/nvs-runtime/src/alloc.rs:1`: the module doc cites the new rule where it says the pool
   checks its list.
 
 ### 4. the goal is verified once, and every failure is fixed
@@ -285,31 +307,43 @@ each. The session writes the soak from that list.
 
 ### State
 
-Stages 1 and 2 are done. Stage 1's pool checks are in `crates/nvs-runtime/src/alloc.rs` (`pop`,
-`push`, `seed_key`, `corrupted`), green on Windows and Linux, and `pooled-cost` is green.
+Stages 1 and 2 are done. Stage 3 has three of its four items done, and the soak is written:
 
-Stage 2: `crates/nvs-runtime/src/crash.rs` is the crash report, installed at
-`crates/nvs-cli/src/main.rs:722`. `crash::write_stderr` is now the one raw stderr writer; `alloc.rs`'s
-`corrupted` calls it. The four `crash-report` tests in `crates/nvs-runtime/tests/crash_report.rs` are
-green on Windows (`cargo test --test crash_report`) and on Linux (`bun nv linux-test --test
-crash_report`). The rule `observability/a-crash-writes-a-report-to-stderr` is written and rendered.
-The workspace's `windows-sys` gained `Win32_System_Diagnostics_Debug`, `Win32_System_Kernel` and
-`Win32_System_LibraryLoader`. The standing decision on the stack walk changed: it is the unwinder, not
-frame pointers (see § *The crash report*).
+- `crates/nvs-cli/tests/release_soak.rs` serves 3,791 `tests/conformance` programs from one release
+  `nvs serve` (one `[[server.mount]]` scan, `c<n>/index.nvs`) and leaves 642 out, by § *The corpus is
+  the `.nvst` cases a server reproduces*. It is green on Windows with the `soak` check's command:
+  76,000 responses all equal the first answer, 120 rests, no `heap corruption` line, status zero at
+  the stop. It took 442 s, and 300 s of that were the stall below.
+- `.github/workflows/ci.yml`: the `Release-allocator soak` step after `Serve soak`, with
+  `timeout-minutes: 15`. The build step builds `--test release_soak` too.
+- The rule `security/the-allocators-pool-checks-its-free-list` is written and rendered, and `bun nv
+  brief --where allocator` prints it. `alloc.rs`'s *The pool checks its own free lists* cites it.
 
-The macOS paths of `crash.rs` (`thread`, `pc`) are not compiled here: `cargo check --target
-aarch64-apple-darwin` fails in `ring`'s build script. Their field names were read from `libc` 0.2.191's
-source. If CI's macOS clippy or `crash_report` goes red, look there first.
+**The soak found a server stall, and its retry hides it.** In 4 of 20 rounds, the request for
+`tests/conformance/reject/a-bare-return-is-refused-where-the-declaration-is-not-void.nvst` (a mount that
+does not compile, so a 500) took 75.0 s on a keep-alive connection. That is
+`SERVER_KEEPALIVE_TIMEOUT` (`crates/nvs-config/src/defaults.rs:200`): the server held the request
+unanswered until the connection's keep-alive timer closed it, and the client's one retry on a new
+connection got the right answer. Always that case. Candidates: a failed mount's request recompiles
+and waits on the compile check's lock, or a lost wakeup on a resting core.
 
-The nightly run 48341303290's six red jobs ran on `8e91f6267`, before the four fixes already on `main`.
+The soak's Linux run has not run yet.
 
-No test is expected to go red.
+Nightly run 48341303290's six reds are fixed on `main` (`7616981df1`, `6758b29e63`, `7431720c80`,
+`805a2260a5`); no push run proves it yet.
 
 ### Next
 
-Stage 3 from its first item, following its `**Split:**` line: the `Explore` list of how
-`crates/nvs-cli/tests/examples.rs` and the `.nvst` serve harness start programs, then
-`crates/nvs-cli/tests/release_soak.rs`, the `ci.yml:526` step, and the rule
-`security/the-allocators-pool-checks-its-free-list`.
+No test is expected to go red.
+
+
+1. Find why the request to the `a-bare-return-is-refused...` mount waits for the keep-alive timeout.
+   Reproduce it with a server over that one file and a few others, moving the idle clock with
+   `idle 1 30` as the soak does. Fix the cause in the server. Then give the soak's client a response
+   bound of 30 s (`BOUND` in `release_soak.rs` is 120 s and is also the read timeout), and have it
+   fail on a request that needed the retry after a close with no byte, so a stall is red, not hidden.
+2. Run the soak once with the `soak` check's command, and once on Linux with the `linux-test` command
+   above. Tick the first stage 3 item, and set stage 3 to done.
+3. Stage 4.
 
 ### Backlog
