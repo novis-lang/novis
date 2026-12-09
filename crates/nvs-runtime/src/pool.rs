@@ -698,6 +698,13 @@ pub fn close_idle(now: Instant, all: bool) -> (Option<Instant>, bool) {
         (retired, idle.iter().map(|entry| entry.retire).min())
     });
     let mut closed = !retired.is_empty();
+    // The drop runs on the core's own thread, and it cannot block. A driver's
+    // drop writes one goodbye message of a few bytes (`Terminate`, `COM_QUIT`)
+    // and closes the socket. An idle connection passed `is_poolable`, so the
+    // server answered every command on it, and it had to read each command's
+    // bytes before it answered. The send buffer is then empty, and a few bytes
+    // fit without a wait. No socket sets `SO_LINGER`, so the close returns at
+    // once. The stores `register_idle_store` adds close the same way.
     drop(retired);
     LIVE.with_borrow_mut(|live| {
         if live.is_empty() {

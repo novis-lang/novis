@@ -7,7 +7,8 @@
 //! the server logs once that its timed check finds those changes
 //! (`rule:config/an-edit-reaches-the-next-request-without-a-restart`).
 //!
-//! - **Linux:** `statfs`'s `f_type` names NFS, CIFS, SMB, 9p (WSL's `/mnt/<drive>`) and FUSE.
+//! - **Linux:** `statfs`'s `f_type` names NFS, CIFS, SMB, 9p (WSL's `/mnt/<drive>`), FUSE, Ceph
+//!   and AFS.
 //! - **macOS:** `statfs`'s `f_fstypename` names `nfs`, `smbfs` and `webdav`.
 //! - **Windows:** `GetDriveTypeW` on the path's volume names a network drive.
 //!
@@ -33,13 +34,20 @@ mod platform {
     use std::path::Path;
 
     /// `f_type` values from `linux/magic.h` and the file systems' own headers.
-    const KINDS: [(i128, &str); 6] = [
+    ///
+    /// Ceph and both AFS numbers were read from `/usr/include/linux/magic.h` of the 6.18 kernel
+    /// headers: `CEPH_SUPER_MAGIC`, `AFS_SUPER_MAGIC` (OpenAFS) and `AFS_FS_MAGIC` (the kernel's
+    /// own AFS client).
+    const KINDS: [(i128, &str); 9] = [
         (0x6969, "an NFS file system"),
         (0xFF53_4D42, "a CIFS file system"),
         (0x517B, "an SMB file system"),
         (0xFE53_4D42, "an SMB file system"),
         (0x0102_1997, "a 9p file system"),
         (0x6573_5546, "a FUSE file system"),
+        (0x00C3_6400, "a Ceph file system"),
+        (0x5346_414F, "an AFS file system"),
+        (0x6B41_4653, "an AFS file system"),
     ];
 
     pub(super) fn without_events(dir: &Path) -> Option<&'static str> {

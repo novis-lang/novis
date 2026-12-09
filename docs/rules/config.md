@@ -1787,7 +1787,7 @@ the price of seeing a change at all.
 
 **The watch set follows the loaded programs.** It is replaced after each swap and freed with the
 program, and it never covers the whole project tree. A file system that sends no events is named
-once: on Linux, `statfs` reports NFS, CIFS, SMB, 9p (WSL's `/mnt/<drive>`) or FUSE; on Windows,
+once: on Linux, `statfs` reports NFS, CIFS, SMB, 9p (WSL's `/mnt/<drive>`), FUSE, Ceph or AFS; on Windows,
 `GetDriveTypeW` reports a network drive; on macOS, `statfs` reports `nfs`, `smbfs` or `webdav`. On
 those, and where a watch cannot be set, the watch limit is reached or the watcher reports an error,
 the server logs one line that names the cause and says changes are found every `revalidate_freq`.

@@ -203,6 +203,12 @@ log is the one place an operator can find the text. A registration that wrote no
 record. Its buffer is a plain one, because no escaping
 can help text that never reaches a page, and it is freed when the record is written.
 
+**The `output` field has at most 64 KiB of the text, and `output_bytes` the length of all of it.**
+The cut moves back to the start of a character. A log line is read by tools that cap a line's
+length, and one registration that prints a megabyte would otherwise be a megabyte line. The buffer is
+already in memory, so the cut costs nothing and writes less. A registration that throws is logged
+the same way, with what it printed before the throw, beside the throw's own record.
+
 **The last row is not the Declined routing of `echo` to `Core\Log`.** No single `echo` becomes a
 record. One registration's whole captured text becomes one record, the way a scheduled run's
 captured output goes into that run's log line.
