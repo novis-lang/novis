@@ -112,6 +112,12 @@ hour per program. A use is one relaxed load per request on the unit, and a write
 compile check cleared it since; the check's thread keeps the times, so the request path reads no
 clock and takes no lock.
 
+A program a `[[schedule]]` entry names is never unloaded for being idle, and a reload that changes
+the entries changes the set. Its run then starts on time and compiles nothing on the core that ticks.
+The cost is that program's code and tables for the life of the process, which is what the process
+held before it first went idle, and one path per entry. Unloaded, a nightly job compiled on the core
+its requests share, at the moment it was meant to run.
+
 One fallback, taken only on a measurement. If reading the analysis state back costs the next
 change more than the work it saves on the large tree, the compact results stay and are counted in the
 baseline as a fixed size per file; the type table and the interner still go, because they grow with

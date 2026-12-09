@@ -911,6 +911,44 @@ fn a_program_unused_for_the_long_idle_is_unloaded() {
     }
 }
 
+/// A program a `[[schedule]]` entry names stays loaded past the time that unloads a program no
+/// request used. The entry runs once at the start, which loads its program, and the long idle
+/// then unloads the served program alone: its record counts the one unit the job still has.
+#[test]
+fn a_program_a_schedule_names_is_not_unloaded_for_being_idle() {
+    let served = Served::start_with_files(
+        "scheduled-stays",
+        Some(
+            "[mode]\ndefault = \"development\"\n\n[log]\nformat = \"json\"\n\n\
+             [capabilities.script]\nspawn = [\"jobs/\"]\n\n\
+             [server]\ndevelopment_hosts = [\"example.com\"]\n\n\
+             [[schedule]]\nname = \"warm\"\non = \"start\"\nscript = \"jobs/tick.nvs\"\n\
+             scope = \"host\"\n",
+        ),
+        &[("app.nvs", SERVED), ("jobs/tick.nvs", "<?nvs\nreturn 1;\n")],
+    );
+    let mut from = 0;
+    loop {
+        let (loaded, at) = served.logged("program loaded", from);
+        if loaded.contains("tick.nvs") {
+            break;
+        }
+        from = at;
+    }
+    assert_eq!(served.get("/"), "ok", "{}", served.said());
+    let from = served.said().len();
+    let (unloaded, _) = unload(&served);
+    assert!(unloaded.contains("app.nvs"), "{unloaded}");
+    assert_eq!(recorded(&unloaded, "units"), 1, "{unloaded}");
+    let said = served.said();
+    assert!(
+        !said[from..]
+            .lines()
+            .any(|line| line.contains("program unloaded") && line.contains("tick.nvs")),
+        "the scheduled program was unloaded: {said}"
+    );
+}
+
 /// The next request to an unloaded program compiles it with the front end and the code of
 /// every unchanged file read from the store, and answers as before.
 #[test]

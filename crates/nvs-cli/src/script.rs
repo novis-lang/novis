@@ -1033,6 +1033,23 @@ pub(crate) struct Compiler {
     /// ([`Self::unload_unused`]). A development server sets the long idle
     /// ([`watch_with_events`]). Every other host unloads after [`UNLOAD_IN_PRODUCTION`].
     unload_after: OnceLock<Duration>,
+    /// The script of every `[[schedule]]` entry the configuration in force writes, as written.
+    /// [`Self::unload_unused`] never unloads one of them, so a scheduled run starts on time and
+    /// compiles nothing on the core that ticks. [`Self::reconfigure`] replaces the list.
+    ///
+    /// **What it spends:** one path per entry, and each scheduled program's code and tables for
+    /// the life of the process, which is what the process held before it first went idle.
+    scheduled: RwLock<Vec<PathBuf>>,
+}
+
+/// The script of every `[[schedule]]` entry in `config`, as written, which is the path a fire
+/// resolves (`crate::serve`'s `Scheduled`).
+fn scheduled_scripts(config: &Config) -> Vec<PathBuf> {
+    config
+        .schedule
+        .iter()
+        .filter_map(|entry| entry.script.as_deref().map(PathBuf::from))
+        .collect()
 }
 
 /// How long a program of a production server, or of `nvs run`, goes with no request before it is
@@ -1093,6 +1110,7 @@ impl Compiler {
             evented: Arc::new(Mutex::new(None)),
             swapped: nvs_stdlib::queue::Bell::detached(),
             unload_after: OnceLock::new(),
+            scheduled: RwLock::new(scheduled_scripts(config)),
         }
     }
 
@@ -1513,13 +1531,18 @@ impl Compiler {
     /// Moves `[opcache] validate`, `revalidate_freq` and `settle` to what
     /// `config` writes, which is how a reload reaches them
     /// (`rule:config/reloadability-is-its-own-field`). The next check reads the
-    /// new policy.
+    /// new policy. It also replaces the scripts `[[schedule]]` names, which the
+    /// next unload skips.
     ///
     /// A policy that moved wakes [`watch`]'s thread, which runs a pass and then
     /// waits the new `revalidate_freq`. Without the wake, a server that booted
     /// with a long interval would wait that interval out once more before the
     /// shorter one applied.
     pub(crate) fn reconfigure(&self, config: &Config) {
+        let scripts = scheduled_scripts(config);
+        if *shared(&self.scheduled) != scripts {
+            *self.exclusive(&self.scheduled) = scripts;
+        }
         let next = Revalidation::from_config(config);
         {
             let mut held = self.exclusive(&self.revalidation);
@@ -1574,6 +1597,8 @@ impl Compiler {
     /// thread keeps. A use this pass finds counts from `found`, the clock before every skip made
     /// since the last pass. A path with a compile in flight is left alone.
     ///
+    /// A program a `[[schedule]]` entry names is never unloaded ([`Self::scheduled`]).
+    ///
     /// Returns how many programs it unloaded. **What it frees:** each program's unit, about
     /// 10 MB on a large app, once no request holds it. **What it costs:** one map lookup and one
     /// atomic load per loaded path per pass, on the check's thread.
@@ -1593,8 +1618,12 @@ impl Compiler {
             .map(|(path, entry)| (path.clone(), *entry))
             .collect();
         used.retain(|path, _| held.iter().any(|(held, _)| held == path));
+        let scheduled = shared(&self.scheduled);
         let mut unloaded = 0;
         for (path, entry) in held {
+            if scheduled.contains(&path) {
+                continue;
+            }
             // Made for every path held, a compile in flight included, so the map has one entry
             // per loaded path at every pass. Made only after the compile, the entry appeared at
             // whichever pass first found no compile in flight, and a rest read it or not by chance.
