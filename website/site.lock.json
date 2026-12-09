@@ -7787,7 +7787,7 @@
     "Core\\Queue\\AttemptError::errorClass": "3fc3291148b156d8"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "7616aed6eb04a645"
+    "Core\\Queue\\AttemptError::message": "ccf9802c5ef47082"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
     "Core\\Queue\\AttemptError::retryAfter": "101018fed4bc1d73"

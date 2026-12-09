@@ -11,7 +11,5 @@ file or a client. Declare the variable that keeps it as `tainted string`. Before
 a page, pass it to `Core\Html::escape`. The message cannot be the text of an SQL statement. It can
 be a bound parameter: a value passed beside the SQL text, in the place of a `?`.
 
-**In plain words:** treat the message like text a visitor typed into a form.
-
 **The examples below** print why a job failed and show the message safely on a page. The last one
 builds a short note from the first line of a long message.
