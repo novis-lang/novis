@@ -453,6 +453,13 @@ impl Documents {
         self.session.borrow_mut().unmark(path, text, stamp);
     }
 
+    /// Forgets the file at `path`, which is gone from the disk, in the change
+    /// graph ([`crate::graph::Graph::forget`]), and raises the revision.
+    pub fn forget(&self, path: &Path) {
+        self.raise();
+        self.session.borrow_mut().forget(path);
+    }
+
     /// The canonical path of every file marked since an analysis loaded it,
     /// sorted.
     #[must_use]

@@ -45,7 +45,9 @@
 //! # A file is untrusted input
 //!
 //! [`decode`] checks every length against the bytes that remain before it
-//! allocates, checks every path index against the table, and gives `None` for
+//! allocates, a count times the fewest bytes one of its items takes
+//! ([`Reader::count`]), so a list reserves room only for the items the file
+//! could hold. It checks every path index against the table, and gives `None` for
 //! any error at all, which discards the whole file. A wrong magic, format
 //! version, build stamp, root or checksum discards it too. A file in the
 //! directory can come from another build, another server or a torn write, and
@@ -317,35 +319,35 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
     {
         return None;
     }
-    let paths = reader.count()?;
+    let paths = reader.count(least::STR)?;
     let mut table = Vec::with_capacity(paths);
     for _ in 0..paths {
         table.push(PathBuf::from(reader.str()?));
     }
     reader.paths = table;
 
-    let count = reader.count()?;
-    let mut files = Vec::with_capacity(count);
+    let count = reader.count(least::FILE)?;
+    let mut files =Vec::with_capacity(count);
     for _ in 0..count {
         let path = reader.path()?;
         files.push((path, reader.indexed()?));
     }
-    let count = reader.count()?;
+    let count = reader.count(least::LIST)?;
     let mut reads = Vec::with_capacity(count);
     for _ in 0..count {
         let entry = reader.path()?;
-        let n = reader.count()?;
+        let n = reader.count(least::PATH)?;
         let mut read = Vec::with_capacity(n);
         for _ in 0..n {
             read.push(reader.path()?);
         }
         reads.push((entry, read));
     }
-    let count = reader.count()?;
+    let count = reader.count(least::LIST)?;
     let mut programs = Vec::with_capacity(count);
     for _ in 0..count {
         let entry = reader.path()?;
-        let n = reader.count()?;
+        let n = reader.count(least::FOLDER)?;
         let mut folders = Vec::with_capacity(n);
         for _ in 0..n {
             let folder = reader.path()?;
@@ -353,8 +355,8 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
         }
         programs.push((entry, folders));
     }
-    let count = reader.count()?;
-    let mut inputs = Vec::with_capacity(count);
+    let count = reader.count(least::INPUT)?;
+    let mut inputs =Vec::with_capacity(count);
     for _ in 0..count {
         let path = reader.path()?;
         let input = match reader.u8()? {
@@ -670,6 +672,46 @@ const fn kind_of(tag: u8) -> Option<DeclKind> {
     })
 }
 
+/// The fewest bytes each kind of counted item takes encoded, which
+/// [`Reader::count`] checks a count against. A `u32` length or count, a path
+/// index, a span and a site are 4, 4, 8 and 12 bytes.
+mod least {
+    use super::DIGEST;
+
+    /// A string: its length.
+    pub(super) const STR: usize = 4;
+    /// A path index.
+    pub(super) const PATH: usize = 4;
+    /// A span: two offsets.
+    pub(super) const SPAN: usize = 8;
+    /// A site: a path index and a span.
+    pub(super) const SITE: usize = PATH + SPAN;
+    /// A file: its path index and an entry with every list empty and no
+    /// optional part (content hash, two tags, rows, entry path, eleven lists,
+    /// the sole kind, two flags, the first-error tag and the error counts).
+    pub(super) const FILE: usize = PATH + DIGEST + 1 + 4 + 1 + PATH + 4 * 9 + 1 + 1 + 1 + 1 + 4;
+    /// A list of path indices with its owner: a path index and a count.
+    pub(super) const LIST: usize = PATH + 4;
+    /// A program's folder: a path index and its features byte.
+    pub(super) const FOLDER: usize = PATH + 1;
+    /// An input: a path index and its kind byte.
+    pub(super) const INPUT: usize = PATH + 1;
+    /// An error count: a key and its count.
+    pub(super) const ERROR_COUNT: usize = STR + 4;
+    /// An occurrence: a symbol, a site and the caller's tag.
+    pub(super) const OCCURRENCE: usize = STR + SITE + 1;
+    /// A declaration: a symbol, its kind, site and visibility, its
+    /// supertypes, the construction tag, its parameters, routes, three flags
+    /// and the extent's tag.
+    pub(super) const DECLARATION: usize = STR + 1 + SITE + 1 + 4 + 1 + 4 + 4 + 1 + 1 + 1 + 1;
+    /// A parameter: a name and a flag.
+    pub(super) const PARAMETER: usize = STR + 1;
+    /// A surface row: a symbol, kind and visibility bytes and two hashes.
+    pub(super) const ROW: usize = STR + 1 + 1 + DIGEST + DIGEST;
+    /// An import, a mention or a link: a string or path and a site.
+    pub(super) const NAMED_SITE: usize = STR + SITE;
+}
+
 /// The bytes not read yet, and the path table read so far.
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -713,12 +755,14 @@ impl<'a> Reader<'a> {
         Some(Digest::from_bytes(self.take(DIGEST)?.try_into().ok()?))
     }
 
-    /// A count of items that follow. Every item takes at least one byte, so a
-    /// count above the bytes that remain is an error before anything is
-    /// allocated for it.
-    fn count(&mut self) -> Option<usize> {
+    /// A count of items that follow, each at least `item` bytes encoded. A
+    /// count whose items cannot fit in the bytes that remain is an error
+    /// before anything is allocated for it. So a hostile count reserves at
+    /// most the items the file could hold, never `n` items of the decoded
+    /// type's size for an `n` that only fits as single bytes.
+    fn count(&mut self, item: usize) -> Option<usize> {
         let n = usize::try_from(self.u32()?).ok()?;
-        (n <= self.bytes.len()).then_some(n)
+        (n.checked_mul(item)? <= self.bytes.len()).then_some(n)
     }
 
     fn str(&mut self) -> Option<&'a str> {
@@ -749,8 +793,8 @@ impl<'a> Reader<'a> {
 
     /// A file's error counts, each a key and its count.
     fn error_counts(&mut self) -> Option<Vec<(String, u32)>> {
-        let n = self.count()?;
-        let mut counts = Vec::with_capacity(n);
+        let n = self.count(least::ERROR_COUNT)?;
+        let mut counts =Vec::with_capacity(n);
         for _ in 0..n {
             counts.push((self.string()?, self.u32()?));
         }
@@ -758,7 +802,7 @@ impl<'a> Reader<'a> {
     }
 
     fn strings(&mut self) -> Option<Vec<String>> {
-        let n = self.count()?;
+        let n = self.count(least::STR)?;
         let mut values = Vec::with_capacity(n);
         for _ in 0..n {
             values.push(self.string()?);
@@ -808,7 +852,7 @@ impl<'a> Reader<'a> {
     }
 
     fn occurrences(&mut self) -> Option<Vec<Occurrence>> {
-        let n = self.count()?;
+        let n = self.count(least::OCCURRENCE)?;
         let mut values = Vec::with_capacity(n);
         for _ in 0..n {
             values.push(self.occurrence()?);
@@ -836,8 +880,8 @@ impl<'a> Reader<'a> {
         } else {
             None
         };
-        let n = self.count()?;
-        let mut parameters = Vec::with_capacity(n);
+        let n = self.count(least::PARAMETER)?;
+        let mut parameters =Vec::with_capacity(n);
         for _ in 0..n {
             parameters.push(Parameter {
                 name: self.string()?,
@@ -879,8 +923,8 @@ impl<'a> Reader<'a> {
         } else {
             None
         };
-        let n = self.count()?;
-        let mut rows = Vec::with_capacity(n);
+        let n = self.count(least::ROW)?;
+        let mut rows =Vec::with_capacity(n);
         for _ in 0..n {
             rows.push(Row {
                 symbol: self.string()?,
@@ -903,8 +947,8 @@ impl<'a> Reader<'a> {
             None
         };
         let entry = self.path()?;
-        let n = self.count()?;
-        let mut decls = Vec::with_capacity(n);
+        let n = self.count(least::DECLARATION)?;
+        let mut decls =Vec::with_capacity(n);
         for _ in 0..n {
             decls.push(self.declaration()?);
         }
@@ -914,24 +958,24 @@ impl<'a> Reader<'a> {
         }
         let names = names_of(&decls);
         let occurrences = self.occurrences()?;
-        let n = self.count()?;
-        let mut imports = Vec::with_capacity(n);
+        let n = self.count(least::NAMED_SITE)?;
+        let mut imports =Vec::with_capacity(n);
         for _ in 0..n {
             imports.push(Import {
                 symbol: self.string()?,
                 site: self.site()?,
             });
         }
-        let n = self.count()?;
-        let mut mentions = Vec::with_capacity(n);
+        let n = self.count(least::NAMED_SITE)?;
+        let mut mentions =Vec::with_capacity(n);
         for _ in 0..n {
             mentions.push(Mention {
                 symbol: self.string()?,
                 site: self.site()?,
             });
         }
-        let n = self.count()?;
-        let mut linked = Vec::with_capacity(n);
+        let n = self.count(least::NAMED_SITE)?;
+        let mut linked =Vec::with_capacity(n);
         for _ in 0..n {
             linked.push(Linked {
                 target: self.path()?,
@@ -941,8 +985,8 @@ impl<'a> Reader<'a> {
         let requests = self.occurrences()?;
         let unfollowed = self.strings()?;
         let written = self.strings()?;
-        let n = self.count()?;
-        let mut queries = Vec::with_capacity(n);
+        let n = self.count(least::SPAN)?;
+        let mut queries =Vec::with_capacity(n);
         for _ in 0..n {
             queries.push(self.span()?);
         }

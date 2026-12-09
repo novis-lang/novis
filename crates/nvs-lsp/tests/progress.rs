@@ -547,3 +547,104 @@ fn an_edit_that_queues_entries_after_the_start_begins_a_run_of_its_own() {
         .expect("the server thread did not panic")
         .expect("the server served without a protocol error");
 }
+
+/// A file deleted from the disk leaves no mark in the change graph. No
+/// request loads a deleted file again, so a mark left on it would stay until
+/// the server ends. A changed file is marked, and its delete takes the mark
+/// back; a file deleted with no change before it is never marked.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn a_deleted_file_leaves_no_mark() {
+    let (dir, _) = workspace("deleted", false);
+    let documents = nvs_lsp::Documents::new();
+    let mut index = nvs_lsp::SymbolIndex::build(
+        &documents,
+        nvs_lsp::CheckScope::Workspace,
+        Some(dir.path()),
+    );
+    assert!(documents.marked().is_empty(), "a built index marks nothing");
+
+    let changed = dir.join("b.nvs");
+    fs::write(
+        &changed,
+        "<?nvs\nclass B\n{\n    public function added(): int\n    {\n        return 1;\n    }\n}\n",
+    )
+    .expect("a fixture file");
+    index.refresh(&documents, &changed);
+    let key = changed.canonicalize().expect("the file is on disk");
+    assert_eq!(
+        documents.marked(),
+        [key],
+        "a change to a file nobody has open marks it"
+    );
+
+    fs::remove_file(&changed).expect("the file is deleted");
+    index.refresh(&documents, &changed);
+    assert!(
+        documents.marked().is_empty(),
+        "the delete takes the mark back: {:?}",
+        documents.marked()
+    );
+
+    let gone = dir.join("c.nvs");
+    fs::remove_file(&gone).expect("the file is deleted");
+    index.refresh(&documents, &gone);
+    assert!(
+        documents.marked().is_empty(),
+        "a file deleted with no change before it is not marked: {:?}",
+        documents.marked()
+    );
+}
+
+/// An index file whose list count fits the bytes that remain only as single
+/// bytes reserves no room for that many entries. Each entry takes many bytes,
+/// so the load discards the file before it allocates for the list. Before the
+/// count was checked against the size of one item, this load reserved the
+/// count times the size of an entry in memory.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn an_index_file_with_a_hostile_count_reserves_no_more_than_it_holds() {
+    let dir = nvs_repo::scratch("lsp-progress-hostile-count");
+    fs::write(dir.join("a.nvs"), "<?nvs\nclass A {}\n").expect("a fixture file");
+    let documents = nvs_lsp::Documents::new();
+    let scope = nvs_lsp::CheckScope::Workspace;
+    let index_dir = nvs_repo::scratch("lsp-progress-hostile-count-index");
+    let file = index_dir.join("root.idx");
+    nvs_lsp::SymbolIndex::build(&documents, scope, Some(dir.path()))
+        .save_to(&file, dir.path())
+        .expect("the index file is written");
+
+    // The header a real file starts with: the magic, the format, the build
+    // stamp and the root, a length and its bytes.
+    let real = fs::read(&file).expect("the index file is read");
+    let root_at = 6 + 4 + 32;
+    let root_len = u32::from_le_bytes(
+        real[root_at..root_at + 4]
+            .try_into()
+            .expect("four bytes"),
+    );
+    let header = root_at + 4 + usize::try_from(root_len).expect("a length fits");
+    // No paths, then a file count that equals the bytes left after it, and
+    // that many zero bytes.
+    let hostile: u32 = 256 * 1024;
+    let mut body = real[..header].to_vec();
+    body.extend_from_slice(&0_u32.to_le_bytes());
+    body.extend_from_slice(&hostile.to_le_bytes());
+    body.resize(body.len() + hostile as usize, 0);
+    let checksum = blake3::hash(&body);
+    body.extend_from_slice(checksum.as_bytes());
+    fs::write(&file, &body).expect("the hostile index file is written");
+
+    let before = nvs_runtime::budget::allocated_bytes();
+    let loaded = nvs_lsp::SymbolIndex::load_from(&documents, scope, Some(dir.path()), &file);
+    let allocated = nvs_runtime::budget::allocated_bytes() - before;
+    drop(loaded);
+    // The load reads the file once and plans the tree of one file. An entry
+    // is hundreds of bytes, so a reservation for the count is many times this.
+    let bound = 8 * body.len();
+    assert!(
+        allocated < bound,
+        "the load allocated {allocated} bytes for a {}-byte file, over {bound}",
+        body.len()
+    );
+}

@@ -20,7 +20,8 @@ what a file read then exist, and the oracle test below pins that they agree.
 
 1. **A file is parsed and its surface rows are cut on their own,** independent of every other file.
 2. **Every cached result records what it read, by hash.**
-3. **A change marks its file, and nothing is computed eagerly.**
+3. **A change marks its file, and nothing is computed eagerly.** A file that is gone takes its mark back, since
+   no request loads it again to clear it.
 4. **A request revalidates the recorded reads.** An unchanged read keeps the result. A changed read
    recomputes that result and nothing else.
 5. **Early cutoff.** A marked file's rows are computed first, and a reader is touched only when a row

@@ -23,7 +23,9 @@
 //! comparison. That is the early cutoff: a body edit keeps every row, so it
 //! moves no read of any other file.
 //!
-//! A mark is cleared by the first request whose program loads the file. Two
+//! A mark is cleared by the first request whose program loads the file, or
+//! by the file's delete ([`Graph::forget`]), since no request loads a
+//! deleted file. Two
 //! changes to one file before a request are one mark, so an edit that is
 //! undone before the request touches no reader.
 //!
@@ -293,6 +295,16 @@ impl Graph {
     pub fn unmark(&mut self, path: &Path, text: &str, stamp: nvs_diagnostics::Stamp) {
         let key = canonical_key(path);
         self.parses.keep_text(&key, text, stamp);
+        self.marks.remove(&key);
+    }
+
+    /// Forgets the file at `path`, which is gone from the disk: its mark and
+    /// its kept text. No request loads a deleted file, so its mark would
+    /// otherwise stay until the process ends. A reader of the file sees the
+    /// rows it declared go, and is checked again for that.
+    pub fn forget(&mut self, path: &Path) {
+        let key = canonical_key(path);
+        self.parses.forget_text(&key);
         self.marks.remove(&key);
     }
 

@@ -1546,7 +1546,14 @@ impl SymbolIndex {
                 }
             }
             Some(before) => {
-                documents.mark(&key);
+                // A deleted file is forgotten in the change graph, since no
+                // request loads it again to clear a mark. The index keeps
+                // its own mark, so its readers still wait at revalidation.
+                if key.exists() {
+                    documents.mark(&key);
+                } else {
+                    documents.forget(&key);
+                }
                 self.marked.entry(key).or_insert(before);
             }
             None => {

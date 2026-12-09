@@ -136,7 +136,8 @@ the `Workspace` scope of `rule:ide/check-scope-defaults-to-the-workspace`, and e
 with a stamp (`nvs_config::cache::build_stamp`). The layout is the magic `NVSIDX`, a `u32` format version, the
 32-byte build stamp, the canonical root, the entries, and a BLAKE3 checksum of everything before it. A wrong
 magic, version, stamp or checksum discards the whole file, and the decoder checks each length against the
-bytes that remain before it allocates. At the editor's load, an entry whose file's size and modification time match is
+bytes that remain before it allocates: a count times the fewest bytes one of its items takes, so a hostile
+count reserves room only for the items the file could hold. At the editor's load, an entry whose file's size and modification time match is
 trusted. Otherwise the file is hashed, and a match is trusted and takes the new time. Otherwise its entry
 waits to index it again, which parses it once, and every entry that owns a file its moved rows reach waits
 after that turn. A
