@@ -62,11 +62,15 @@ impl Args {
     /// Runs `nvs update-check` against [`endpoints::update_url`].
     pub(crate) fn run(self) -> ExitCode {
         let mut out = std::io::stdout();
-        let deleted = nvs_config::data::current().and_then(|folder| delete_old_usage(folder.root()));
+        let deleted =
+            nvs_config::data::current().and_then(|folder| delete_old_usage(folder.root()));
         if let (Some(dir), false) = (deleted, self.json) {
             step(
                 &mut out,
-                &format!("deleted the usage folder of version 0.0.6: {}", dir.display()),
+                &format!(
+                    "deleted the usage folder of version 0.0.6: {}",
+                    dir.display()
+                ),
             );
         }
         check(&endpoints::update_url(), self.json, &mut out)
@@ -282,17 +286,32 @@ mod tests {
         let data = nvs_repo::scratch("update-check-old-usage");
         let old = data.path().join(OLD_USAGE);
         std::fs::create_dir_all(&old).expect("the old folder");
-        std::fs::write(old.join("counters"), "run 3
-").expect("the counter file");
+        std::fs::write(
+            old.join("counters"),
+            "run 3
+",
+        )
+        .expect("the counter file");
         std::fs::write(data.path().join("nvs.toml"), "").expect("a file that stays");
 
         assert_eq!(delete_old_usage(data.path()), Some(old.clone()));
         assert!(!old.exists(), "the old folder is gone");
-        assert!(data.path().join("nvs.toml").exists(), "the rest of the folder stays");
-        assert_eq!(delete_old_usage(data.path()), None, "nothing is left to delete");
+        assert!(
+            data.path().join("nvs.toml").exists(),
+            "the rest of the folder stays"
+        );
+        assert_eq!(
+            delete_old_usage(data.path()),
+            None,
+            "nothing is left to delete"
+        );
 
         std::fs::write(&old, "a file").expect("a file with the old name");
-        assert_eq!(delete_old_usage(data.path()), None, "a file is not the old folder");
+        assert_eq!(
+            delete_old_usage(data.path()),
+            None,
+            "a file is not the old folder"
+        );
         assert!(old.exists(), "and it stays");
     }
 

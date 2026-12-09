@@ -59,10 +59,10 @@ pub(super) fn address_of(text: &str, what: &str, member: &str) -> Result<String,
     if text.is_empty() {
         return refuse("it is empty");
     }
-    if text
-        .chars()
-        .any(|c| crate::printable::unprintable(c) || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b)))
-    {
+    if text.chars().any(|c| {
+        crate::printable::unprintable(c)
+            || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b))
+    }) {
         return refuse(
             "it contains a character an address may not contain: a control character, a \
              line separator, a direction control, a space, or one of `< > , ; : ( ) \" \\ %`",
@@ -720,7 +720,10 @@ mod tests {
                 format!("user@exa{kind}mple.com"),
             ] {
                 let Err(refused) = address_of(&bad, "to", member) else {
-                    panic!("{:?} was accepted as an address", bad.escape_unicode().to_string());
+                    panic!(
+                        "{:?} was accepted as an address",
+                        bad.escape_unicode().to_string()
+                    );
                 };
                 assert!(
                     format!("{refused:?}").contains("a direction control"),

@@ -4,37 +4,54 @@
 // the same constant, and it should still have its first values.
 // covers: lang:statements/foreach
 
-class Shop {
-    public static function prices(): array<int> { return [10, 20, 30]; }
+class Shop
+{
+    public static function prices(): array<int>
+    {
+        return [10, 20, 30];
+    }
 
-    public static function grid(): array<array<int>> { return [[1, 2], [3, 4]]; }
+    public static function grid(): array<array<int>>
+    {
+        return [[1, 2], [3, 4]];
+    }
 
     // One request: it doubles each price twice with a `while` loop.
-    public static function doublePrices(): string {
+    public static function doublePrices(): string
+    {
         array<int> $prices = Shop::prices();
         foreach ($prices as inout int $price) {
             int $round = 0;
-            while ($round < 2) { $price = $price * 2; $round++; }
+            while ($round < 2) {
+                $price = $price * 2;
+                $round++;
+            }
         }
         return Core\Json::encode($prices);
     }
 
     // One request: `$kept` is a copy of the array, and a `for` loop writes `$prices`.
-    public static function doubleShared(): string {
+    public static function doubleShared(): string
+    {
         array<int> $prices = Shop::prices();
         array<int> $kept = $prices;
         foreach ($prices as inout int $price) {
-            for (int $round = 0; $round < 3; $round++) { $price = $price + 1; }
+            for (int $round = 0; $round < 3; $round++) {
+                $price = $price + 1;
+            }
         }
         return Core\Json::encode($prices) . ' ' . Core\Json::encode($kept);
     }
 
     // One request: it changes the first value of each row with a `foreach` loop.
-    public static function changeRows(): string {
+    public static function changeRows(): string
+    {
         array<array<int>> $grid = Shop::grid();
         array<int> $steps = [1, 2, 3];
         foreach ($grid as inout array<int> $row) {
-            foreach ($steps as int $step) { $row[0] = $row[0] + $step; }
+            foreach ($steps as int $step) {
+                $row[0] = $row[0] + $step;
+            }
         }
         return Core\Json::encode($grid);
     }

@@ -2962,6 +2962,13 @@ it did not. The request is one `GET` with a ten-second bound over the transport 
 uses, and its reply is capped at 1 MiB. The endpoint is the tool's configuration
 ([`config/the-update-endpoint-is-configuration`](config.md#config-the-update-endpoint-is-configuration)).
 
+**It deletes the usage folder of version 0.0.6.** That version counted command use in
+`<data folder>/telemetry`, and no later version reads it. Each run deletes that folder when it is a
+folder, before the first step, and prints `deleted the usage folder of version 0.0.6: <path>` when
+the output is not `--json`. A symlink or a file with that name is left alone. A request path never
+deletes files, so the command a user runs is where it happens, at the cost of one `lstat` per run.
+Somebody who never runs the command deletes the folder by hand, and the changelog names it.
+
 The verb is `update-check`, not `update`, on purpose: updating a dependency is `nvs pkg update`
 ([`packaging/package-toml-is-a-tool-input`](packaging.md#packaging-package-toml-is-a-tool-input)), and a bare `nvs update` would read as either.
 

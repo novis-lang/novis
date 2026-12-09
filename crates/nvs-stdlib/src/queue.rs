@@ -1346,7 +1346,13 @@ fn capped(message: &str) -> std::borrow::Cow<'_, str> {
             message
                 .chars()
                 .take(MESSAGE_CAP)
-                .map(|c| if crate::printable::unprintable(c) { '\u{FFFD}' } else { c })
+                .map(|c| {
+                    if crate::printable::unprintable(c) {
+                        '\u{FFFD}'
+                    } else {
+                        c
+                    }
+                })
                 .collect(),
         ),
     }

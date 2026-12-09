@@ -1472,10 +1472,7 @@ pub(crate) mod tests {
                 error.message
             );
             assert!(
-                !error
-                    .message
-                    .chars()
-                    .any(crate::printable::unprintable),
+                !error.message.chars().any(crate::printable::unprintable),
                 "{:?}",
                 error.message
             );

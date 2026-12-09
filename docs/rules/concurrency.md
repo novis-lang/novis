@@ -1719,7 +1719,13 @@ its message, capped — as each attempt fails, and the move copies the array rat
 last failure alone. Attempts are finite and an entry is capped, so the array is bounded by
 construction. The cap exists because a thrown message is arbitrary text under the program's control,
 and without it a job row would be a place to store a megabyte; it counts characters and cuts on a
-character boundary, because half a code point is not text a reader can parse. The runtime never
+character boundary, because half a code point is not text a reader can parse. Before the cut, every
+control character, U+2028, U+2029 and `Bidi_Control` character becomes U+FFFD, so a stored message
+printed by `nvs queue`, a log reader or a dashboard is one line that reads in its own order, and the
+cap counts what is stored. The worker's warning line escapes the same characters. A `secret` cannot
+be in the message unless the program revealed it, because a `Throwable` message refuses one at
+compile time ([`security/secret-sinks-refuse`](security.md#security-secret-sinks-refuse)), so the message is not redacted. The message is
+the program's text, so `Core\Queue\AttemptError::message` returns it `tainted`. The runtime never
 deletes it. `stats` reports the dead-letter depth
 beside the pending and claimed counts, because an unwatched dead-letter table is the classic way a
 queue silently loses work and a depth nobody reads is the same as no record at all.
@@ -1737,7 +1743,9 @@ whole test. A program's own class with a `retryAfter` gives no hint, because rea
 name on an arbitrary layout costs a lookup on every failed job. `after` is optional, and without it
 the job keeps the ladder below. It is between one second and one day, and a
 value outside throws a `RuntimeError` where the error is built, because an unbounded wait is the
-unbounded retry under another name. Thrown outside a queued job, both are ordinary errors, and the
+unbounded retry under another name. The worker holds every hint it reads to the same bounds,
+because a `SendError` and a row written by hand are not checked where they are built. A `TryLater`
+still uses an attempt: a job that is always told to wait must end. Thrown outside a queued job, both are ordinary errors, and the
 uncaught message says they change the retry only in a queued job. The hint crosses the isolate as
 data, never as the object ([`security/isolate-shares-nothing`](security.md#security-isolate-shares-nothing)): the child reads the thrown class
 and its `retryAfter` and sends `After(ms)` or `GiveUp`, and a `SendError` of kind `Rejected` or
