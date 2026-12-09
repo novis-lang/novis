@@ -1,0 +1,37 @@
+<?nvs
+// The attack in the folder above starts this script. It declares its own
+// `Circle`, with other properties than the program above. It builds an object
+// of each class it is given, and it returns a class the program above does not have.
+
+abstract class Shape
+{
+    abstract public function describe(): string;
+}
+
+final class Circle extends Shape
+{
+    public string $label = 'the circle of the started script';
+
+    public function describe(): string
+    {
+        return $this->label;
+    }
+}
+
+final class Hexagon extends Shape
+{
+    public function describe(): string
+    {
+        return 'a hexagon';
+    }
+}
+
+var $given = Core\Script::arguments();
+if ($given is array<mixed>) {
+    var $listed = ($given as array<mixed>)['kind'] as class<Shape>;
+    echo (new $listed())->describe(), "\n";
+    return Hexagon::class as class<Shape>;
+}
+var $kind = $given as class<Shape>;
+echo (new $kind())->describe(), "\n";
+return $kind;

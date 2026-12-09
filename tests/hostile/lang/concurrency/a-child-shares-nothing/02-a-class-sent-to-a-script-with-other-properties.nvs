@@ -1,0 +1,71 @@
+<?nvs
+// Attack: a program sends one of its classes to a started script. The script
+// declares a class of the same name with other properties. The script must
+// build its own class, and a class it does not declare must throw an error.
+
+abstract class Shape
+{
+    abstract public function describe(): string;
+}
+
+final class Circle extends Shape
+{
+    public int $radius = 2;
+    public string $unit = 'cm';
+
+    public function describe(): string
+    {
+        return 'the circle of this program, radius ' . $this->radius . $this->unit;
+    }
+}
+
+final class Square extends Shape
+{
+    public function describe(): string
+    {
+        return 'a square';
+    }
+}
+
+// `Here::path` returns its argument as a full path. A relative path written in quotes
+// starts at the folder of this file.
+class Here
+{
+    public static function path(#[Core\Path] string $path): string
+    {
+        return $path;
+    }
+}
+
+string $job = Here::path('jobs') . '/builds-the-class-it-is-given.nvs';
+
+// Step 1: the script builds an object of the class it was sent. It prints the
+// text of its own `Circle`.
+var $sent = await spawn script $job with(arguments: Circle::class as class<Shape>, output: 'capture');
+echo 'step 1: the script printed ', $sent->output;
+
+// Step 2: the script returns the class it was sent. This program builds its own `Circle` again.
+var $back = $sent->value as class<Shape>;
+echo 'step 2: ', (new $back())->describe(), "\n";
+
+// Step 3: a class the script does not declare. The error is caught, so the next step still runs.
+try {
+    var $refused = spawn script $job with(arguments: Square::class as class<Shape>);
+    echo "step 3: the script was started\n";
+} catch (LogicError $error) {
+    echo "step 3: the class was not sent\n";
+}
+
+// Step 4: the same class, inside an array.
+try {
+    var $nested = spawn script $job with(arguments: ['kind' => Square::class as class<Shape>]);
+    echo "step 4: the script was started\n";
+} catch (LogicError $error) {
+    echo "step 4: the class was not sent\n";
+}
+
+// Step 5: the script returns a class this program does not declare. The run fails.
+var $returned = await spawn script $job with(arguments: ['kind' => Circle::class as class<Shape>], output: 'capture');
+echo 'step 5: the run ', $returned->ok ? 'succeeded' : 'failed', "\n";
+
+echo "the runtime is still standing\n";
