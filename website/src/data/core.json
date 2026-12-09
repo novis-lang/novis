@@ -25934,11 +25934,11 @@
           ],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Sends one message to the SMTP server that <code>[mail.$endpoint]</code> names. It returns when that server has accepted the message. Under <code>nvs test</code>, it sends nothing. <code>Core\\Test::sentMail</code> returns the message.",
+            "shortHtml": "Sends one message to the mail server that <code>[mail.$endpoint]</code> names. SMTP is the protocol it uses. It returns when that server has accepted the message. Under <code>nvs test</code>, it sends nothing. <code>Core\\Test::sentMail</code> returns the message.",
             "params": [
               {
                 "name": "endpoint",
-                "descHtml": "The name of the <code>[mail.&lt;name&gt;]</code> block in <code>nvs.toml</code> to send through. A value that comes from the request is <code>tainted</code>, and a <code>tainted</code> value does not compile here. Write the name in your code."
+                "descHtml": "The name of the <code>[mail.&lt;name&gt;]</code> block in <code>nvs.toml</code> to send through. A value that comes from the request is <code>tainted</code>, which means it is not checked yet. A <code>tainted</code> value does not compile here. Write the name in your code."
               },
               {
                 "name": "to",
@@ -26009,7 +26009,7 @@
               },
               {
                 "error": "Core\\Mail\\SendError",
-                "descHtml": "The mail server or the network failed the send. The error is an <code>IOError</code>, so <code>catch (IOError $e)</code> also catches it. <code>$kind</code> says if the same send can work later. <code>TryLater</code> is a short problem, such as a reply that starts with 4 or a server that cannot be reached. Nothing was sent, and <code>$retryAfter</code> is the time to wait. A queued job waits at least that long and tries again. <code>Rejected</code> is a reply that starts with 5, or a setting the server cannot use: TLS, a certificate, <code>AUTH</code>, <code>SMTPUTF8</code> or the message size. Nothing was sent, and a queued job does not try again. <code>Unknown</code> means the connection ended after the whole message was sent. The mail may have been delivered, so a queued job does not send it again. <code>$code</code> is the SMTP reply code, or <code>0</code> without a reply. <code>$status</code> is a status such as <code>4.7.1</code>, or <code>null</code>. If the server refuses a recipient, nobody gets the mail, and <code>$rejected</code> lists every refused address."
+                "descHtml": "The mail server or the network failed the send. The error is an <code>IOError</code>, so <code>catch (IOError $e)</code> also catches it. <code>$kind</code> says if the same send can work later. <code>TryLater</code> is a short problem, such as a reply that starts with 4 or a server that cannot be reached. Nothing was sent, and <code>$retryAfter</code> is the time to wait. A queued job waits at least that long and tries again. <code>Rejected</code> is a reply that starts with 5, or a setting the server cannot use: TLS, a certificate, <code>AUTH</code>, <code>SMTPUTF8</code> or the message size. Nothing was sent, and a queued job does not try again. <code>Unknown</code> means the connection ended after the whole message was sent. The mail may have been delivered, so a queued job does not send it again. <code>$code</code> is the SMTP reply code, or <code>0</code> without a reply. <code>$status</code> is a status such as <code>4.7.1</code>, or <code>null</code>. If the server refuses a recipient, nobody gets the mail, and <code>$rejected</code> lists every refused address. Part of the message is text that the mail server wrote. Each control character in that text is replaced with U+FFFD (<code>�</code>)."
               }
             ]
           },
@@ -39942,7 +39942,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "The message of the error. The queue keeps the first 1024 characters.",
+            "shortHtml": "The message of the error. The queue keeps the first 1024 characters, and replaces each control character, such as a line break, with <code>�</code>.",
             "returnHtml": "A <code>tainted string</code>. A server or a client may have written part of it, so escape it before you show it on a page."
           },
           "slug": "message",

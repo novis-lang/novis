@@ -4893,7 +4893,7 @@
     "tools:cli/nvs-test-mutate": "0259621bd0cc6ac4"
   },
   "docs/examples/tools/cli/nvs-update-check/about.md": {
-    "tools:cli/nvs-update-check": "b0e24268dc7f4737"
+    "tools:cli/nvs-update-check": "32d96b3c777cd5b6"
   },
   "docs/examples/tools/cli/one-binary/about.md": {
     "tools:cli/one-binary": "c36a3fc2387d24f4"
@@ -5217,7 +5217,7 @@
     "Core\\Mail\\ReportRecipient::Action": "12c37fe295abfd31"
   },
   "docs/examples/types/Mail-SendError/about.md": {
-    "Core\\Mail\\SendError": "e24fe0d119da356b"
+    "Core\\Mail\\SendError": "13c93f7cb00e3aed"
   },
   "docs/examples/types/Mail-SendError-Kind/about.md": {
     "Core\\Mail\\SendError::Kind": "4af064fe6bb9a6f1"
@@ -7352,7 +7352,7 @@
     "Core\\Mail\\ReportRecipient::status": "d109ea666ae5ec85"
   },
   "help:Core\\Mail\\SendError": {
-    "Core\\Mail\\SendError": "8d973db871d6a7b2"
+    "Core\\Mail\\SendError": "dd15b8096a0bbfaa"
   },
   "help:Core\\Mail\\SendError::Kind": {
     "Core\\Mail\\SendError::Kind": "1591c659c4997bce"
@@ -10277,7 +10277,7 @@
     "tools:cli/nvs-test-mutate": "a44e3b9b04aa9b93"
   },
   "help:tools:cli/nvs-update-check": {
-    "tools:cli/nvs-update-check": "ff4a05a1376825c2"
+    "tools:cli/nvs-update-check": "a4f9680ecedef881"
   },
   "help:tools:cli/one-binary": {
     "tools:cli/one-binary": "73faefd325541f1d"

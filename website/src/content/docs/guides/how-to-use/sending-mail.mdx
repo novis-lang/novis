@@ -208,8 +208,9 @@ A job cannot contain a `Markup` value, because the job is saved in the database.
 data, such as the order number, and build the HTML in the job. The fourth example of
 [`Core\Mail::send`](/reference/core/mail/send/) shows this.
 
-Some HTML is stored as text, such as a newsletter that an editor wrote. Give the job that text. The
-arguments of a job are `tainted`. A `tainted` value is a value your program has not checked yet. So
+Some HTML is stored as text, such as a newsletter that an editor wrote. Give the job that text.
+
+The arguments of a job are `tainted`. A `tainted` value is a value your program has not checked yet. So
 the job calls `Core\Taint::assertTrusted` first. Then
 [`Core\Html::fromSource`](/reference/core/html/fromsource/) returns the text as a `Markup` value.
 Each of the two calls takes a written reason.

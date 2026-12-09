@@ -161,6 +161,18 @@
     }
   ],
   "unseen": {
+    "Core\\Queue\\AttemptError::errorClass": {
+      "hash": "103f0835caa5e6bc",
+      "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "Core\\Queue\\AttemptError::retryAfter": {
+      "hash": "103f0835caa5e6bc",
+      "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "Core\\Queue\\AttemptError::startedAt": {
+      "hash": "103f0835caa5e6bc",
+      "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
     "tools:server/nvs-reload": {
       "hash": "9a948c8b96677c70",
       "why": "the tests of a server restart after an edit moved; nvs reload behaves as before"

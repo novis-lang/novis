@@ -358,14 +358,15 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "40891d61115ee26d",
+    "hash": "a445776e1026ed42",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
       "Show a company logo inside an HTML email",
       "Add a one-click unsubscribe button to a newsletter",
       "Stay under the sending limits of my email provider",
-      "Retry an email later when the provider says too many"
+      "Retry an email later when the provider says too many",
+      "Why does each email open a new connection on a server with many cores?"
     ]
   },
   "/guides/how-to-use/tainted-input/": {
@@ -1567,13 +1568,14 @@
   },
   "/reference/cli/nvs-update-check/": {
     "feature": "tools:cli/nvs-update-check",
-    "hash": "3292a3ba742798c2",
+    "hash": "82652fa671076cff",
     "questions": [
       "How do I check whether a newer Novis version exists?",
       "Check for updates from a cron job and read JSON",
       "Point the update check at my own release server",
       "Why does the update check always exit with status 0?",
-      "Why does the update check say the release could not be read?"
+      "Why does the update check say the release could not be read?",
+      "What was the telemetry folder in the Novis data folder?"
     ]
   },
   "/reference/cli/one-binary/": {
@@ -8800,7 +8802,7 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "41d95c526b2e085e",
+    "hash": "77e45ae3fa39cc57",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
@@ -8844,7 +8846,7 @@
   },
   "/reference/core/mail-address/of/": {
     "feature": "Core\\Mail\\Address::of",
-    "hash": "0b49edc61b489337",
+    "hash": "149ac66528b760b4",
     "questions": [
       "How do I send to \"Ada Lovelace\" <ada@example.com>?",
       "Why does 'Name <address>' as one string throw an error?",
@@ -12949,12 +12951,13 @@
   },
   "/reference/core/queue-attempterror/message/": {
     "feature": "Core\\Queue\\AttemptError::message",
-    "hash": "1c40c21e11214968",
+    "hash": "be4b913825e9c17a",
     "questions": [
       "Read the error message of a failed background job",
       "Why is the message of a failed job tainted?",
       "Show why a job failed on an admin page",
-      "How long can the stored message of a failed job be?"
+      "How long can the stored message of a failed job be?",
+      "Why does a failed job's message have a strange character instead of a line break?"
     ]
   },
   "/reference/core/queue-attempterror/retryafter/": {
@@ -16182,7 +16185,7 @@
   },
   "/reference/core/test/answermail/": {
     "feature": "Core\\Test::answerMail",
-    "hash": "53ac1c433aa72a4b",
+    "hash": "8eb142183e41cbe0",
     "questions": [
       "Make sending an email fail in a test",
       "Fake a busy mail server that replies 451",
@@ -19637,13 +19640,14 @@
   },
   "/reference/types/mail-senderror/": {
     "feature": "Core\\Mail\\SendError",
-    "hash": "d3d4a72e33a3fe48",
+    "hash": "b35c71f04352ef58",
     "questions": [
       "Catch the error when an email could not be sent",
       "Should I try sending a failed email again?",
       "Which addresses did the mail server reject?",
       "Read the reply code a mail server gave",
-      "Is a mail error also an IOError?"
+      "Is a mail error also an IOError?",
+      "Can I print the reply text of a mail server safely?"
     ]
   },
   "/reference/types/mail-senderror-kind/": {
@@ -21136,7 +21140,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "90310f056760257c",
+    "hash": "b7030fb69846f4d5",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
