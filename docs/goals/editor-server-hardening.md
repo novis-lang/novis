@@ -205,12 +205,19 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 - [ ] `crates/nvs-lsp/tests/progress.rs:140`: the five tests of the check `watch`, beside the existing
   watcher test. Each waits on a message the server sends. A change to the watcher runs its tests with
   `bun nv linux-test` too.
-- [ ] `crates/nvs-lsp/src/watcher.rs:81`: the logged failure and the stamp check at the long idle and
+  - [x] `a_watch_that_cannot_be_set_is_logged_once_and_stamps_are_checked`, green
+  - [x] `a_deleted_file_leaves_no_mark`, green
+  - [x] `an_index_file_with_a_hostile_count_reserves_no_more_than_it_holds`, green, and red on the
+    old bound (145 MB for a 256 KiB file)
+  - [ ] `a_renamed_folder_reaches_the_index`
+  - [ ] `an_nvsx_edit_on_disk_reaches_the_index`
+  - [ ] `bun nv linux-test` over `progress` and the watcher's unit tests
+- [x] `crates/nvs-lsp/src/watcher.rs:81`: the logged failure and the stamp check at the long idle and
   before a refactoring. `rule:ide/one-change-graph-answers-every-caller`.
 - [ ] `crates/nvs-lsp/src/watcher.rs:181` and `:136`: the folder event, the wider globs and the set.
-- [ ] `crates/nvs-lsp/src/disk_index.rs:719`: `count` takes the smallest item size.
+- [x] `crates/nvs-lsp/src/disk_index.rs:719`: `count` takes the smallest item size.
   `rule:ide/the-index-is-incremental-and-persistent`.
-- [ ] `crates/nvs-lsp/src/graph.rs:277`: a delete clears the mark.
+- [x] `crates/nvs-lsp/src/graph.rs:277`: a delete clears the mark.
 - [ ] `crates/nvs-lsp/src/file_key.rs:358`: the test of § *`missed` and `extend` get a test first*,
   and the fix only if it is red.
 
@@ -239,25 +246,42 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### State
 
-Stage 1 is built and its check `front` is green (`looper check --name front`, all of `lsp_front`).
-The front caps a message at 256 MiB (`wire::CAP`, `wire::too_long`), kills a child
-`KILL_AFTER` after it closed its input (`Running::deadline`, the `recv_deadline` in `Front::serve`),
-stays up on a failed start (`Front::start_failed`, `Running::none`), drops and stops a child of
-another build (`Front::first_sent`, `child::BUILD`, `child::announce` in `server::run_with`), starts
-a child on an edit only while the crash window has room (`Front::room`), and waits for the child's
-open requests before a planned replace. The mirror keeps the folders as two sets (`Mirror::folders`).
-The debug hooks are `NVS_LSP_TEST_CHILD` (`child::Hook`) and the front's `nvs/test/windowPassed`.
-`lsp_replace`'s `three_crashes_in_three_minutes_wait_for_the_next_edit` now proves the full window
-too, and is green. The rule fragment and `docs/rules/ide.md` say all of it.
+Stage 1 is built and its check `front` is green; the rule fragment says all of it. Left to stage 3's
+website item: the `changes.json` entry of kind `fixed` for `tools:editor/nvs-lsp` about a replaced
+binary, a capped message and a child that runs on.
 
-Not done in stage 1, left to stage 3's website item: the `changes.json` entry of kind `fixed` for
-`tools:editor/nvs-lsp` about a replaced binary, a capped message and a child that runs on.
+Stage 2 has three items built and committed, each test green by name:
+
+- The index reader's `count` takes the fewest bytes one item takes (`disk_index::least`).
+- A delete takes the graph's mark back: `mark_closed` in `index.rs` calls `Documents::forget`
+  (`Graph::forget`) for a key that no longer exists. The index's own mark stays for revalidation.
+- `Watched::start` gives its error. The server logs it once (`server::log_failed_watch`,
+  `WATCH_FAILED`), sets `watch_failed`, and pushes what `SymbolIndex::moved_on_disk`
+  (`index.rs:2807`) finds into the backlog as a `didChangeWatchedFiles` (`server::changes_of`): at
+  the long idle, and before a rename, a moved file or a command (`server::refactors`;
+  `stamps_checked_for` lets the request through once). The debug hook is
+  `initializationOptions.test.watchFails`. The rules and module docs say all three.
 
 ### Next
 
-Stage 2 from its first item: `crates/nvs-lsp/tests/progress.rs:140` and the watcher. The anchors were
-read on 2026-12-08 and stage 1 touched none of its files. No test is expected to go red from stage 1;
-the stage-4 run covers `lsp_front` and `lsp_replace` whole.
+The rest of stage 2, in this order:
+
+1. The folder event, the wider globs and the set (`crates/nvs-lsp/src/watcher.rs:146` `notification`,
+   `:163` `file_events`, `:194` `watched`). `watched` admits a path with no extension that is a
+   folder or no longer exists, `.nvsx`, and the settings files `tree_cache::inputs` names. The server's
+   handler (`crates/nvs-lsp/src/server.rs:923`, `changed_closed_sources` at `:4820`) turns a folder
+   path into every indexed file and every `.nvs` file under it; `moved_on_disk` filtered to that
+   prefix is one way. An `.nvsx` or settings path raises the revision and replans what read it.
+2. `a_renamed_folder_reaches_the_index` and `an_nvsx_edit_on_disk_reaches_the_index` in
+   `crates/nvs-lsp/tests/progress.rs`. Feed the `didChangeWatchedFiles` the watcher would send (the
+   old folder deleted, the new one created), so the test waits on the response, and add a unit test in
+   `watcher.rs` that `file_events` passes a folder rename. `tests/extensions.rs` shows how to write
+   a `.nvsx`.
+3. `bun nv linux-test` over `progress` and the watcher's unit tests.
+4. `crates/nvs-lsp/src/file_key.rs:358`: the `missed` and `extend` test, and a fix only if it is red.
+
+No existing test is expected to go red: `Watched::start`'s only caller changed with it, and the
+reader's bounds are below every real item.
 
 ### Backlog
 
