@@ -319,31 +319,64 @@ Stages 1 and 2 are done. Stage 3 has three of its four items done, and the soak 
 - The rule `security/the-allocators-pool-checks-its-free-list` is written and rendered, and `bun nv
   brief --where allocator` prints it. `alloc.rs`'s *The pool checks its own free lists* cites it.
 
-**The soak found a server stall, and its retry hides it.** In 4 of 20 rounds, the request for
-`tests/conformance/reject/a-bare-return-is-refused-where-the-declaration-is-not-void.nvst` (a mount that
-does not compile, so a 500) took 75.0 s on a keep-alive connection. That is
-`SERVER_KEEPALIVE_TIMEOUT` (`crates/nvs-config/src/defaults.rs:200`): the server held the request
-unanswered until the connection's keep-alive timer closed it, and the client's one retry on a new
-connection got the right answer. Always that case. Candidates: a failed mount's request recompiles
-and waits on the compile check's lock, or a lost wakeup on a resting core.
+**The soak's client now fails on a stall.** `BOUND` is 30 s (under the 75 s keep-alive wait) and is
+the read timeout. A request that a new connection answers after the old one gave nothing is an
+error that names the request sent before it on that connection (`Client::send`). `SOAK_ONLY=<a,b>`
+narrows the corpus to paths containing a part, and the corpus-size check is skipped then.
+
+**The stall is found, not fixed. It is a server bug on keep-alive after a streamed response, and
+it has nothing to do with the allocator, rests or compile failures.** On a keep-alive connection,
+the request sent right after a streamed (chunked) response, such as `Workbook::download`, is read
+only when the connection's 75 s keep-alive deadline fires; then it is answered at once. Seen on
+Windows in debug and release, on one connection with no rests, about once per 10 to 300 requests.
+The soak hit it on `reject/a-bare-return-...` because `novis/spreadsheet-from-rows-styles-its-header`
+(which calls `download` in a request) is the request before it on the same connection.
+
+Repro (deleted; rebuild it from this): a tree with `nvs.toml` = `[server] workers = 4, root = "."`
+and one `[[server.mount]] scan = "*/index.nvs", prefix = "/{1}"`; `c2/index.nvs` = the spreadsheet
+case's `--FILE--`; `c1/index.nvs` = `echo "hi";`. Start `target/debug/nvs.exe --data <dir> serve
+--listen 127.0.0.1:<port> --probe`, and from a Bun script send `GET /c2` then `GET /c1`, alternately,
+on one raw keep-alive socket (read chunked bodies to `0\r\n\r\n`), timing each. A `c1` takes 75 s
+within a few hundred requests.
+
+What a trace of `ConnectionIo::poll_read`/`poll_write` (`crates/nvs-server/src/io.rs:478`) and the
+drive's poll (`crates/nvs-server/src/serve.rs:2989`) showed on a stalled exchange: the download's
+last poll is `read KeepAlive pending`, then `write 3354 Ok` (the last chunk and its end), then
+`poll ends pending`. The next poll begins only at the deadline, and its read gets the 37-byte
+request at once. So the read's `Pending` armed READABLE under the connection task, and the next
+request's bytes woke nothing.
+
+Ruled out, each by a rerun of the repro:
+- the readiness bit (`NvsStream::quiet`, `crates/nvs-host/src/net.rs:220`): disabled, still stalls;
+- a single-interest registration losing READABLE when a write parks: arming the union of every
+  interest still `Pending` (`NvsStream::arm`, `net.rs:1570`), still stalls. Reverted, but the hole
+  is real (the `timed` doc at `net.rs:196` names both interests in flight) and is worth a test.
+- `joined_when_ended` (`serve.rs:1660`) parking the task: it joins only an ended isolate.
+
+The next suspect: another task polls the same `NvsStream` after the connection task's read, so
+`arm`'s "changed hands" branch (`net.rs:1581`) moves the registration to it, and that task then
+ends. The download's isolate, or a disconnect watch, is the likely one. Then the readiness wakes
+a task that is gone, and only the connection task's timer is left. To check: trace `arm`'s `me`
+and the old registration, and the reactor's delivered events (`reactor.rs:761`).
 
 The soak's Linux run has not run yet.
 
 Nightly run 48341303290's six reds are fixed on `main` (`7616981df1`, `6758b29e63`, `7431720c80`,
-`805a2260a5`); no push run proves it yet.
+`805a2260a5`), all after that run's commit; no push run proves it yet.
 
 ### Next
 
-No test is expected to go red.
+`the_release_allocator_serves_the_corpus_while_cores_rest` is expected to go red until the stall is
+fixed: the client fails on the request after the spreadsheet download.
 
-
-1. Find why the request to the `a-bare-return-is-refused...` mount waits for the keep-alive timeout.
-   Reproduce it with a server over that one file and a few others, moving the idle clock with
-   `idle 1 30` as the soak does. Fix the cause in the server. Then give the soak's client a response
-   bound of 30 s (`BOUND` in `release_soak.rs` is 120 s and is also the read timeout), and have it
-   fail on a request that needed the retry after a close with no byte, so a stall is red, not hidden.
-2. Run the soak once with the `soak` check's command, and once on Linux with the `linux-test` command
-   above. Tick the first stage 3 item, and set stage 3 to done.
+1. Find the lost readable wake after a streamed response, with the repro and the trace above, and fix
+   it in `crates/nvs-host/src/net.rs` or `crates/nvs-server/src/serve.rs`. Write a test in
+   `crates/nvs-server/src/serve.rs`'s tests that sends a streamed response and then a request on one
+   keep-alive connection many times, each answered well under the keep-alive wait. A playbook bullet
+   goes with it.
+2. Run the soak once with the `soak` check's command, and once on Linux with `bun nv linux-test
+   --release -p nvs-abi-probe -p nvs-cli --test release_soak -- --ignored`. Tick the first stage 3
+   item, and set stage 3 to done.
 3. Stage 4.
 
 ### Backlog

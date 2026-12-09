@@ -29,6 +29,16 @@
 //! a time, a random value or an id, and is dropped from the rounds and counted. The answer
 //! compared is the status and the body. The headers carry the date and a trace id.
 //!
+//! **A request the server holds unanswered is a failure, not a retry.** The client opens a new
+//! connection once when the server closes one with no byte of an answer, because a program that
+//! fails before its stream's first byte closes its connection every time. A request the new
+//! connection then answers was held on the old one, and the failure names the request sent
+//! before it on that connection. Every response is bounded by [`BOUND`], under the server's
+//! keep-alive wait, so a held request fails before the server closes its connection.
+//!
+//! `SOAK_ONLY` narrows the corpus to the cases whose path contains one of its comma-separated
+//! parts, such as `SOAK_ONLY=novis/spreadsheet,reject/`, to reproduce a failure on a few cases.
+//!
 //! Its assertions are counts: every response equals the first answer, the cores that rest add up
 //! to at least one per round, the server's standard error has no `heap corruption` line, and the
 //! server ends with status zero once it is stopped the way a service manager stops it.
@@ -55,8 +65,10 @@ const CORES: usize = 4;
 const CONNECTIONS: usize = 8;
 /// The rounds after the first pair of answers.
 const ROUNDS: usize = 20;
-/// How long one response, one rest or the stop may take before the test fails.
-const BOUND: Duration = Duration::from_secs(120);
+/// How long one response, one rest or the stop may take before the test fails. It is under the
+/// server's keep-alive wait of 75 seconds, so a request the server holds unanswered fails here
+/// before the server closes its connection.
+const BOUND: Duration = Duration::from_secs(30);
 /// How many mismatches the failure message lists in full.
 const SHOWN: usize = 8;
 
@@ -182,6 +194,12 @@ fn corpus(tree: &Path) -> (Vec<Sent>, usize) {
     for path in cases {
         if path.extension().is_none_or(|ext| ext != "nvst") {
             continue;
+        }
+        if let Ok(only) = std::env::var("SOAK_ONLY") {
+            let shown = path.to_string_lossy().replace('\\', "/");
+            if !only.split(',').any(|part| shown.contains(part)) {
+                continue;
+            }
         }
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("`{}` is not read: {error}", path.display()));
@@ -446,34 +464,54 @@ fn stop(pid: u32) {
 struct Client {
     addr: SocketAddr,
     stream: Option<(TcpStream, BufReader<TcpStream>)>,
+    /// The place in the corpus of the request this connection sent last, which a stall names.
+    previous: Option<usize>,
 }
 
 impl Client {
     fn new(addr: SocketAddr) -> Self {
-        Self { addr, stream: None }
+        Self {
+            addr,
+            stream: None,
+            previous: None,
+        }
     }
 
-    /// Sends `wire` and reads its answer. A connection the server closed before it answered is
-    /// opened again once.
-    fn send(&mut self, wire: &[u8]) -> Result<Answer, String> {
+    /// Sends the request at `place` in `corpus` and reads its answer.
+    ///
+    /// A connection the server closes with no byte of an answer is opened again once. A program
+    /// that fails before its stream's first byte closes the new connection too, and that is its
+    /// answer. A request the new connection answers is an error: the server held it unanswered
+    /// on a connection it then closed, and the error names the request sent before it there.
+    fn send(&mut self, corpus: &[Sent], place: usize) -> Result<Answer, String> {
+        let wire = &corpus[place].wire;
+        let previous = self.previous.replace(place);
+        let sent = Instant::now();
+        let first = match self.try_send(wire) {
+            Ok(answer) => return Ok(answer),
+            Err(first) => first,
+        };
+        let waited = sent.elapsed();
+        self.stream = None;
         match self.try_send(wire) {
-            Ok(answer) => Ok(answer),
-            Err(first) => {
+            Err(second) if first == CLOSED && second == CLOSED => {
                 self.stream = None;
-                match self.try_send(wire) {
-                    // A program that fails before its stream's first byte closes a new
-                    // connection too, and that is its answer.
-                    Err(second) if first == CLOSED && second == CLOSED => {
-                        self.stream = None;
-                        Ok(Answer {
-                            status: 0,
-                            body: Vec::new(),
-                            cut: true,
-                        })
-                    }
-                    other => other.map_err(|second| format!("{first}, then {second}")),
-                }
+                Ok(Answer {
+                    status: 0,
+                    body: Vec::new(),
+                    cut: true,
+                })
             }
+            Ok(answer) => Err(format!(
+                "{first} after {waited:?} with no answer, and a new connection answered {}; \
+                 the request before it there was {}",
+                answer.show(),
+                previous.map_or_else(
+                    || "none".to_owned(),
+                    |previous| format!("`{}`", corpus[previous].case.display())
+                ),
+            )),
+            Err(second) => Err(format!("{first} after {waited:?}, then {second}")),
         }
     }
 
@@ -641,7 +679,7 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
     );
     let (corpus, left_out) = corpus(tree.path());
     assert!(
-        corpus.len() > 1000,
+        corpus.len() > 1000 || std::env::var_os("SOAK_ONLY").is_some(),
         "the corpus has {} programs a server can run",
         corpus.len()
     );
@@ -665,10 +703,10 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
                     .step_by(CONNECTIONS)
                     .map(|i| {
                         let sent = Instant::now();
-                        let first = client.send(&corpus[i].wire).unwrap_or_else(|error| {
+                        let first = client.send(&corpus, i).unwrap_or_else(|error| {
                             panic!("`{}` got no answer: {error}", corpus[i].case.display())
                         });
-                        let second = client.send(&corpus[i].wire).unwrap_or_else(|error| {
+                        let second = client.send(&corpus, i).unwrap_or_else(|error| {
                             panic!("`{}` got no answer: {error}", corpus[i].case.display())
                         });
                         (i, first, second, sent.elapsed())
@@ -745,7 +783,7 @@ fn the_release_allocator_serves_the_corpus_while_cores_rest() {
                             let _ = halfway.send(());
                         }
                         let sent = Instant::now();
-                        let got = client.send(&corpus[*i].wire);
+                        let got = client.send(&corpus, *i);
                         let took = sent.elapsed();
                         {
                             let mut slowest =
