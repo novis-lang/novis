@@ -222,23 +222,18 @@ disjoint, none of them builds, and the session builds once they all end.
 
 ### State
 
-Every stage is done. Stage 4 closed the goal without the full gate: `cargo build` and `cargo clippy
---all-targets -- -D warnings` are green, and each conformance case this goal wrote or changed was run
-once by name. Twelve passed at once. `a-class-reference-inside-an-array-or-a-shape-is-no-type-test-target.nvst`
-was red because stage 3's newcomer review added a comment line above its code and left the expected
-line numbers. Its expectation now names lines 6 to 9, and it passes. The attack
+Every stage is done. `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and
+each conformance case this goal wrote or changed passes when run by name. The attack
 `02-a-class-sent-to-a-script-with-other-properties.nvs` ran every step and the runtime stayed up.
+No decision is left that only this file holds: the last one is in `describe_value`'s doc
+(`crates/nvs-runtime/src/object.rs:8060`).
 
-The decision *Every "got tag" message is an assertion* is already in `describe_value`'s doc
-(`crates/nvs-runtime/src/object.rs:8060`), so nothing is left that only this file holds.
-
-The first DONE was refused because `close` was red. Stage 4 never ran `close` itself. Four checks
-were red: rustfmt over `bytes.rs`, `json.rs` and `object.rs`, the rule pages and the concurrency
-chapter left unrendered, and the website (the objects page and its about.md unstamped, and
-`Core\Queue::push`'s questions stale). Each is fixed and committed. `push` has a question for the
-class error now. The perf records of the six `Core\Json` members and the nine concurrency features
-moved with those files and are recorded again with the release binary. `bun nv close --goal
-class-values-stay-home` is green.
+The second DONE was refused because the acceptance run of `close` had one red check:
+`website/snippets/tools/debugger/loop.dap` said "`nvs dap` did not end after `disconnect`". That
+session has a 60-second bound (`SNIPPET_MS`, `tools/nv/cmd/site.ts`), and it takes about 70 ms
+alone. It did not come back in 1,920 runs, 96 at a time (slowest 2.6 s), and `bun nv close --goal
+class-values-stay-home` is green again with no change. This goal does not touch `nvs dap`. The
+miss is in `### Backlog`.
 
 No test is expected to go red. The DONE runs the `close` check and the four earlier checks.
 
@@ -257,3 +252,10 @@ Nothing. The goal is reached, and its file is deleted when it is retired.
   constructor(public string $label = "x") {} }`, then `var $k = Circle::class as class<Shape>; echo
   (new $k())->describe();`. It is outside this goal's lanes and needs a goal of its own
   (`rule:types/class-reference-sites`).
+- Once, under the acceptance sweep's load, `nvs dap` stayed alive for 60 s after `disconnect` at the
+  end of `website/snippets/tools/debugger/loop.dap`, and no hang report was written. The stall watch
+  is 90 s (`STALL_MS`, `tools/nv/lib/hang.ts`), so it cannot tell a deadlock at process exit from a
+  slow run. If it happens again, keep the process alive and take its threads' stacks. The path from
+  `disconnect` to the end is `Session::serve` returning `Flow::Stop`
+  (`crates/nvs-cli/src/dap/mod.rs:426`), with the program's thread from `Session::start` still
+  possibly running.
