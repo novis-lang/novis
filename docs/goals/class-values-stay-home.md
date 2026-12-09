@@ -106,9 +106,11 @@ object of an unknown class throws. The copy never writes an address of another u
 (`isolate.rs:1719`), so a class value a child returns is the parent's own class or an error. Sockets,
 server-sent events and dispatch stay inside one unit and take the equal-table path.
 
-**Cost.** One pointer compare per class value copied. A name lookup only for a class value that
-crosses to another unit, which is one hash lookup per such value. Class values in task arguments are
-rare, and no request that sends none pays anything.
+**Cost.** One name lookup per class value copied, the same lookup `admit` already makes per object.
+`Live` does not know the sender's table, and threading it through every caller of `copy_graph_to`
+buys one hash lookup per class value, which are rare in a copy. Simplicity wins over that saving. A
+copy with no class value pays nothing. The function `declared` in `graph.rs` is the one lookup both
+use.
 
 **A store refuses a class value where it encodes.** The refusal moves from `holds_class` into the walk
 each store's encoder already makes, so depth and object properties are covered by the walk itself:
@@ -154,16 +156,16 @@ edits `graph.rs` or `value.rs`.
 
 ### 1. a class value copied to another unit arrives as that unit's own class or throws
 
-- [ ] `tests/conformance/isolate/a-class-value-sent-to-another-script-is-that-script-s-own-class-or-an-error.nvst:1`:
+- [x] `tests/conformance/isolate/a-class-value-sent-to-another-script-is-that-script-s-own-class-or-an-error.nvst:1`:
   a class value as an argument, inside an array, and as the answer; a class both units declare, and one
   only the sender declares. Written first. `rule:classes/graph-copy`.
-- [ ] `crates/nvs-runtime/src/graph.rs:355`: the `Live` door maps the value as § *The live copy maps a
+- [x] `crates/nvs-runtime/src/graph.rs:355`: the `Live` door maps the value as § *The live copy maps a
   class value to the receiver's class* says. The other doors are unchanged.
-- [ ] `crates/nvs-runtime/src/graph.rs:586`: `admit` and the new mapping share the lookup by name, so
+- [x] `crates/nvs-runtime/src/graph.rs:586`: `admit` and the new mapping share the lookup by name, so
   an object and a class value of the same unknown class give the same error.
-- [ ] `tests/hostile/lang/concurrency/a-child-shares-nothing/`: the attack of § *Tests*, with the next
+- [x] `tests/hostile/lang/concurrency/a-child-shares-nothing/`: the attack of § *Tests*, with the next
   free number. Its comments follow AGENTS.md § *Text an end user reads*.
-- [ ] `crates/nvs-runtime/src/value.rs:891`: the debug assertion in `named_class`.
+- [x] `crates/nvs-runtime/src/value.rs:891`: the debug assertion in `named_class`.
 
 ### 2. every store throws for a class value at any depth, and a check of a class value reads more than its tag
 
@@ -210,17 +212,33 @@ disjoint, none of them builds, and the session builds once they all end.
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. The findings were read in the code and not run, except that
-`as array<class<Shape>>` gives E0711. Every anchor was read on that day.
+Stage 1 is done. `Live::class_value` (`crates/nvs-runtime/src/graph.rs`) writes the receiving side's
+descriptor of the same name for every class value, and `declared` is the one lookup it shares with
+`Live::admit`, so an unknown class gives one error for an object and a class value. The `cross-unit`
+case and `a_class_value_lands_as_the_receivers_class_of_that_name` are green. Attack
+`02-a-class-sent-to-a-script-with-other-properties.nvs` runs to its last line. `named_class` asserts
+a debug-only mark on `ClassDesc` (`ClassDesc::is_descriptor`, one word per class in a debug build).
+The case was red before the change for the reason the review gave, so no check in front of the copy
+was missed.
+
+The suite run that proved the case also named
+`tests/conformance/core/task-after-response-deadline-of-zero-or-less-is-already-over.nvst` red. It
+spawns no class value, so it is not this change; the gate reads it.
 
 ### Next
 
-Stage 1 from its first item. If the first case is green before any change, the session reads why
-before it goes on: a check in front of the copy that the review missed would move this goal's weight
-to stages 2 and 3.
+Stage 2 from its first item: `crates/nvs-runtime/src/helpers.rs:2554` (`element_has_tag`) and
+`crates/nvs-runtime/src/callable.rs:1047`, then the `stores` case, then `holds_class` in
+`crates/nvs-stdlib/src/queue.rs:3929`. Lines may have moved by a few; find each by its name.
 
 ### Backlog
 
 - A tag of its own for a shape codec and for a source constant, so `Tag::Class` means one thing. It
   touches every reader of the tag in the runtime and the code generator.
+- `new $c()` over a `class<Shape>` whose bound declares no constructor skips the subclass's
+  constructor. A promoted `string` property with a default stays null, and `echo` of it aborts the
+  process ("null reference produced", `crates/nvs-runtime/src/string.rs:676`). Shape: `abstract
+  class Shape` with no constructor, `final class Circle extends Shape { public function
+  constructor(public string $label = "x") {} }`, then `var $k = Circle::class as class<Shape>; echo
+  (new $k())->describe();`. It is outside this goal's lanes and needs a goal of its own
+  (`rule:types/class-reference-sites`).
