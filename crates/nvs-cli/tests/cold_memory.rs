@@ -974,7 +974,12 @@ fn a_server_with_no_schedule_runs_no_ticker() {
     }
     let before = ticks();
     std::thread::sleep(NO_PASS);
-    assert_eq!(ticks(), before, "the idle ticker made a pass: {}", served.said());
+    assert_eq!(
+        ticks(),
+        before,
+        "the idle ticker made a pass: {}",
+        served.said()
+    );
     served.line("reload 1");
     let start = Instant::now();
     while ticks() == before {

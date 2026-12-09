@@ -109,7 +109,7 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use nvs_render::{Level, Record, Rendered};
+use nvs_render::{Level, Node, Record, Rendered, Scalar};
 
 use crate::OutputSink;
 use crate::ctx::Ctx;
@@ -287,6 +287,12 @@ fn drain(ctx: &mut Ctx, logged: bool) -> Option<String> {
 
 /// Writes what one registration echoed as one log record, and frees the
 /// buffer. Writes nothing for a registration that echoed nothing.
+///
+/// The `output` field has at most [`OUTPUT_CAP`] bytes of it, cut back to the
+/// start of a character, and `output_bytes` is the length of all of it
+/// (`rule:tooling/echo-always-has-a-sink`). A registration that threw is
+/// logged the same way, with what it printed before the throw. The cut costs
+/// nothing: the buffer is already in memory, and less of it is written.
 fn log_output(ctx: &mut Ctx) {
     let Some(written) = ctx.take_buffered_output() else {
         return;
@@ -294,7 +300,15 @@ fn log_output(ctx: &mut Ctx) {
     if written.is_empty() {
         return;
     }
-    let text = String::from_utf8_lossy(&written);
+    let whole = written.len();
+    let cap = whole.min(OUTPUT_CAP);
+    let mut end = cap;
+    // A byte `10xxxxxx` continues a character, so the cut moves back to the
+    // byte that starts it, at most three bytes in valid UTF-8.
+    while end < whole && cap - end < 3 && written[end] & 0xC0 == 0x80 {
+        end -= 1;
+    }
+    let text = String::from_utf8_lossy(&written[..end]);
     let mut record = Record::at(Level::Info);
     record.envelope.message = Some(Rendered::new(OUTPUT_MESSAGE));
     record
@@ -305,6 +319,10 @@ fn log_output(ctx: &mut Ctx) {
         .envelope
         .fields
         .push(("output".to_owned(), crate::floor::text(&text)));
+    record.envelope.fields.push((
+        "output_bytes".to_owned(),
+        Node::Scalar(Scalar::Int(i64::try_from(whole).unwrap_or(i64::MAX))),
+    ));
     ctx.stamp_envelope(&mut record.envelope);
     // Under `nvs test`, the record is kept for `Core\Test::logs` too, as
     // `Core\Log::write` keeps its own, so a test reads what a request's work
@@ -454,6 +472,10 @@ const ORIGIN: &str = "deferred work";
 /// The message of the record [`run_deferred_logged`] writes for one
 /// registration's output.
 pub const OUTPUT_MESSAGE: &str = "after-response output";
+
+/// The most bytes of one registration's output its record's `output` field
+/// has, 64 KiB.
+pub const OUTPUT_CAP: usize = 64 * 1024;
 
 #[cfg(test)]
 mod tests {
@@ -761,5 +783,113 @@ mod tests {
             0,
             "a tree that ended without draining kept its slot against `rule:concurrency/deferred-is-bounded-by-two-directives`'s cap"
         );
+    }
+
+    /// The bytes [`prints_past_the_cap`] writes: one byte short of the cap,
+    /// then a two-byte character that crosses it, then 100 more bytes.
+    fn past_the_cap() -> Vec<u8> {
+        let mut bytes = vec![b'a'; OUTPUT_CAP - 1];
+        bytes.extend_from_slice("é".as_bytes());
+        bytes.extend_from_slice(&[b'b'; 100]);
+        bytes
+    }
+
+    /// Work that prints [`past_the_cap`] and ends ordinarily.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes the receiver live and retained for this \
+                  callee to release, and the address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn prints_past_the_cap(
+        ctx: *mut Ctx,
+        args: *const Value,
+        out: *mut Value,
+    ) -> i32 {
+        // SAFETY: `call_callable` passed one live value and retained it, and a
+        // live context.
+        unsafe { (*args).release() };
+        // SAFETY: as above.
+        let ctx = unsafe { &mut *ctx };
+        ctx.write_output(&past_the_cap())
+            .expect("a buffer sink does not fail");
+        // SAFETY: the caller passed the address of a live `Value`.
+        unsafe { *out = Value::null() };
+        crate::abi::OK
+    }
+
+    /// Work that prints one line and then throws.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes the receiver live and retained for this \
+                  callee to release, and the address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn prints_then_throws(
+        ctx: *mut Ctx,
+        args: *const Value,
+        out: *mut Value,
+    ) -> i32 {
+        // SAFETY: `call_callable` passed one live value and retained it, and a
+        // live context.
+        unsafe { (*args).release() };
+        // SAFETY: as above.
+        let ctx = unsafe { &mut *ctx };
+        ctx.write_output(b"printed before the throw")
+            .expect("a buffer sink does not fail");
+        ctx.set_pending("the work failed");
+        // SAFETY: the caller passed the address of a live `Value`.
+        unsafe { *out = Value::null() };
+        crate::abi::THROWN
+    }
+
+    /// Runs `work` as a request's only registration through the logged drain,
+    /// and returns the fields of each record it kept, parsed.
+    fn logged_records(work: crate::abi::NvsFn) -> Vec<serde_json::Value> {
+        let records = crate::test_records::TestRecords::new();
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_test_records(std::rc::Rc::clone(&records));
+        ctx.defer(work_of(work), 0)
+            .expect("a request's own context is not sealed");
+        let _ = run_deferred_logged(&mut ctx);
+        drop(ctx);
+        let kept = records.logs();
+        kept.iter()
+            .filter(|log| log.message == OUTPUT_MESSAGE)
+            .map(|log| serde_json::from_str(&log.fields).expect("the fields are one JSON object"))
+            .collect()
+    }
+
+    /// `rule:tooling/echo-always-has-a-sink`: the record has at most 64 KiB of
+    /// the output, cut at the start of a character, and the length of all of it.
+    #[test]
+    fn after_response_output_past_the_cap_is_cut_and_its_length_kept() {
+        let kept = logged_records(prints_past_the_cap);
+        assert_eq!(kept.len(), 1, "one registration is one record: {kept:?}");
+        let output = kept[0]["output"]
+            .as_str()
+            .expect("the record has its output as text");
+        assert_eq!(
+            output.len(),
+            OUTPUT_CAP - 1,
+            "the cut is not at the start of the character that crosses the cap"
+        );
+        assert!(
+            output.bytes().all(|byte| byte == b'a'),
+            "the kept text is not the output's start"
+        );
+        assert_eq!(
+            kept[0]["output_bytes"].as_u64(),
+            u64::try_from(past_the_cap().len()).ok(),
+            "the record does not have the length of the whole output"
+        );
+    }
+
+    /// `rule:tooling/echo-always-has-a-sink`: work that throws is logged with
+    /// what it printed before the throw.
+    #[test]
+    fn a_throwing_after_response_callable_logs_what_it_printed() {
+        let kept = logged_records(prints_then_throws);
+        assert_eq!(kept.len(), 1, "the throw lost the work's output: {kept:?}");
+        assert_eq!(kept[0]["output"].as_str(), Some("printed before the throw"));
+        assert_eq!(kept[0]["output_bytes"].as_u64(), Some(24));
     }
 }
