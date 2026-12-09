@@ -581,48 +581,9 @@ fn corruption_line(found: Corruption, class: usize, line: &mut [u8; 96]) -> usiz
 fn corrupted(found: Corruption, class: usize) {
     let mut line = [0u8; 96];
     let len = corruption_line(found, class, &mut line);
-    write_stderr(line.get(..len).unwrap_or(&line));
+    crate::crash::write_stderr(line.get(..len).unwrap_or(&line));
     std::process::abort();
 }
-
-/// Writes `bytes` to standard error with one raw write.
-#[cfg(all(not(test), unix))]
-fn write_stderr(bytes: &[u8]) {
-    #[expect(
-        unsafe_code,
-        reason = "`write` reads at most `bytes.len()` bytes from a live slice"
-    )]
-    unsafe {
-        libc::write(2, bytes.as_ptr().cast(), bytes.len());
-    }
-}
-
-/// Writes `bytes` to standard error with one raw write.
-#[cfg(all(not(test), windows))]
-fn write_stderr(bytes: &[u8]) {
-    use windows_sys::Win32::Storage::FileSystem::WriteFile;
-    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
-    let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
-    let mut written = 0u32;
-    #[expect(
-        unsafe_code,
-        reason = "`WriteFile` reads at most `len` bytes from a live slice of that \
-                  length, and an invalid handle makes it fail, which is ignored"
-    )]
-    unsafe {
-        WriteFile(
-            GetStdHandle(STD_ERROR_HANDLE),
-            bytes.as_ptr(),
-            len,
-            &raw mut written,
-            ptr::null_mut(),
-        );
-    }
-}
-
-/// Writes nothing: a target with neither call stops without the line.
-#[cfg(all(not(test), not(unix), not(windows)))]
-fn write_stderr(_: &[u8]) {}
 
 #[cfg(test)]
 std::thread_local! {

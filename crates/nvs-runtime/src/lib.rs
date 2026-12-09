@@ -213,6 +213,7 @@ pub mod commands;
 pub mod conditional;
 #[cfg(test)]
 pub(crate) mod counting_alloc;
+pub mod crash;
 pub mod csrf;
 mod ctx;
 pub mod decimal;

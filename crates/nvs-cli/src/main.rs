@@ -718,6 +718,8 @@ fn sealed(code: ExitCode) -> ExitCode {
 fn main() -> ExitCode {
     // A corrupted heap stops the process before anything else runs on it.
     nvs_runtime::budget::stop_on_heap_errors();
+    // A crash writes its signal, address, thread and stack to stderr, then ends as before.
+    nvs_runtime::crash::install();
     // First of all: this binary is also the process that ends this one's
     // children when this one is killed, and that copy runs nothing else.
     if let Some(status) = nvs_runtime::child_watch::main_if_asked() {

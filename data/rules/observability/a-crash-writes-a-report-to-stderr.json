@@ -1,0 +1,12 @@
+{
+  "title": "A crash writes its signal, fault address, thread and stack to stderr, then ends the process with the status it had before",
+  "status": "shipped",
+  "seeAlso": [
+    "programs/memory-priority",
+    "errors/on-limit"
+  ],
+  "guardedBy": [
+    "crates/nvs-runtime/src/crash.rs",
+    "crates/nvs-runtime/tests/crash_report.rs"
+  ]
+}

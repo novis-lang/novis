@@ -34,6 +34,7 @@
     "observability/three-endings-fire-the-exit-queue",
     "observability/exit-hooks-run-after-the-ladder-before-teardown",
     "observability/a-fatal-and-a-cancellation-run-no-exit-hook",
-    "observability/a-hook-observes-and-never-steers"
+    "observability/a-hook-observes-and-never-steers",
+    "observability/a-crash-writes-a-report-to-stderr"
   ]
 }

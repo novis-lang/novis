@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/budget.rs, benches/abi-probe/tests/perf_guards.rs]
   - id: 2
     title: "a crash writes the signal, the address, the thread and the stack to stderr, and ends the process as it did before"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/stop.rs, crates/nvs-host/src/stack.rs]
   - id: 3
     title: "a server on the release allocator serves the corpus under concurrent load while its cores rest, in CI on every cost-guard leg"
@@ -153,9 +153,14 @@ Its code is a new module `crates/nvs-runtime/src/crash.rs`, public as `nvs_runti
 - **The stack is raw addresses, not symbols.** Symbolizing in the handler reads files and allocates, so
   it is not async-signal-safe. The release profile keeps line tables (`Cargo.toml:1405`), so
   `addr2line -e nvs <address - base>` gives file and line later. The module doc says that, with the
-  command. The walk follows frame pointers, reads only addresses between the faulting stack pointer and
-  64 MiB above it, needs each next frame higher than the last, and stops at 64 frames. A fault inside
-  the handler, caught by a per-process flag, goes straight to the default action.
+  command. **The walk is the unwinder `std` already links, not frame pointers**: `_Unwind_Backtrace`
+  on Unix, called once at install so the handler's walk finds its caches filled, and
+  `RtlCaptureStackBackTrace` on Windows. A release build on x86_64 Linux and on Windows keeps no frame
+  pointers, so a frame-pointer walk there prints whatever the frame register held, and forcing frame
+  pointers costs every function on the request path a register. The handler's own frames are skipped
+  up to the faulting instruction, read from the signal context. It stops at 64 frames. A fault inside
+  the handler, or on a second thread while a report is being written, caught by a per-process flag,
+  goes straight to the default action.
 - **On Windows**, `SetUnhandledExceptionFilter`, not a vectored handler. A vectored handler runs on
   every first-chance exception, also one a handler further up the stack would handle, and ending the
   process there stops a program that was going to go on. The filter writes the same report for
@@ -242,15 +247,15 @@ place (the `free-list` check green) and runs after it.
 
 ### 2. a crash writes the signal, the address, the thread and the stack to stderr, and ends the process as it did before
 
-- [ ] `crates/nvs-runtime/src/crash.rs:1`: the module of § *The crash report*, with its module doc
+- [x] `crates/nvs-runtime/src/crash.rs:1`: the module of § *The crash report*, with its module doc
   (what it writes, how to symbolize, what it spends: one alternate stack per thread that lacks one and
   a few statics), and `crates/nvs-runtime/src/lib.rs:1` exporting it.
-- [ ] `crates/nvs-cli/src/main.rs:711`: `nvs_runtime::crash::install()` right after
+- [x] `crates/nvs-cli/src/main.rs:711`: `nvs_runtime::crash::install()` right after
   `stop_on_heap_errors`.
-- [ ] `crates/nvs-runtime/tests/crash_report.rs:1`: the four tests of the `crash-report` check. Run once
+- [x] `crates/nvs-runtime/tests/crash_report.rs:1`: the four tests of the `crash-report` check. Run once
   with `cargo test --test crash_report`, and once on Linux with
   `bun nv linux-test --test crash_report`.
-- [ ] `data/rules/observability/a-crash-writes-a-report-to-stderr.json:1` and
+- [x] `data/rules/observability/a-crash-writes-a-report-to-stderr.json:1` and
   `docs/rules/observability/a-crash-writes-a-report-to-stderr.md:1`, then `bun nv rules --render`.
 
 ### 3. a server on the release allocator serves the corpus under concurrent load while its cores rest, in CI on every cost-guard leg
@@ -280,25 +285,31 @@ each. The session writes the soak from that list.
 
 ### State
 
-Stage 1 is done. `crates/nvs-runtime/src/alloc.rs` stores every next pointer encoded, checks it on
-each pop (`next_is_sound` at `:520`, `pop` at `:674`), and catches a block freed twice in a row at
-`push` (`:716`). The key is seeded at `seed_key` (`:426`). The stop path is `corrupted` (`:577`, its
-`cfg(test)` counter at `:633`). The five `free-list` tests are green on Windows and on Linux
-(`bun nv linux-test --lib alloc::tests`). The `pooled-cost` guard is green: 4.40 ns pooled against
-105 ns on the platform heap. The macOS `arc4random_buf` path is not compiled here; its signature
-matches `libc` 0.2.191. The workspace's `windows-sys` gained `Win32_Security_Cryptography`.
+Stages 1 and 2 are done. Stage 1's pool checks are in `crates/nvs-runtime/src/alloc.rs` (`pop`,
+`push`, `seed_key`, `corrupted`), green on Windows and Linux, and `pooled-cost` is green.
 
-The nightly run's six red jobs were all fixed on `main` before this session: serde 1.0.230, the
-Windows `Expand-Archive` step, the Miri test's 500 rounds and the queue example's U+FFFD cut. The
-example's output was checked locally.
+Stage 2: `crates/nvs-runtime/src/crash.rs` is the crash report, installed at
+`crates/nvs-cli/src/main.rs:722`. `crash::write_stderr` is now the one raw stderr writer; `alloc.rs`'s
+`corrupted` calls it. The four `crash-report` tests in `crates/nvs-runtime/tests/crash_report.rs` are
+green on Windows (`cargo test --test crash_report`) and on Linux (`bun nv linux-test --test
+crash_report`). The rule `observability/a-crash-writes-a-report-to-stderr` is written and rendered.
+The workspace's `windows-sys` gained `Win32_System_Diagnostics_Debug`, `Win32_System_Kernel` and
+`Win32_System_LibraryLoader`. The standing decision on the stack walk changed: it is the unwinder, not
+frame pointers (see § *The crash report*).
+
+The macOS paths of `crash.rs` (`thread`, `pc`) are not compiled here: `cargo check --target
+aarch64-apple-darwin` fails in `ring`'s build script. Their field names were read from `libc` 0.2.191's
+source. If CI's macOS clippy or `crash_report` goes red, look there first.
+
+The nightly run 48341303290's six red jobs ran on `8e91f6267`, before the four fixes already on `main`.
 
 No test is expected to go red.
 
 ### Next
 
-Stage 2 from its first item: the new `crates/nvs-runtime/src/crash.rs`, installed after
-`stop_on_heap_errors` at `crates/nvs-cli/src/main.rs:720`. The tree installs no handler for
-`SIGSEGV` of its own: `crates/nvs-cli/src/stop.rs` handles the stop signals, and Rust's standard
-library installs the stack-overflow handler that stage 2 chains to.
+Stage 3 from its first item, following its `**Split:**` line: the `Explore` list of how
+`crates/nvs-cli/tests/examples.rs` and the `.nvst` serve harness start programs, then
+`crates/nvs-cli/tests/release_soak.rs`, the `ci.yml:526` step, and the rule
+`security/the-allocators-pool-checks-its-free-list`.
 
 ### Backlog

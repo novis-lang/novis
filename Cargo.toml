@@ -281,6 +281,13 @@ windows-sys = { version = "0.101", features = [
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
+    # `SetUnhandledExceptionFilter`, `RtlCaptureStackBackTrace` and `GetModuleHandleW`: a crash
+    # writes its report to stderr (`rule:observability/a-crash-writes-a-report-to-stderr`), and
+    # `EXCEPTION_POINTERS` needs `Win32_System_Kernel`. `crates/nvs-runtime/src/crash.rs` is the
+    # one caller.
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
+    "Win32_System_LibraryLoader",
     # `GlobalMemoryStatusEx`: `rule:http-server/admission-is-arithmetic-not-a-number` divides
     # the memory budget by the
     # per-request cap, and on Windows this is the one call that answers what the budget is.
