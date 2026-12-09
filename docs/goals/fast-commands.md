@@ -283,11 +283,14 @@ first.
   - [x] `cache/per_file/manifest.rs`: `Manifest` with `encode`, `decode` and `check`, `key`, `load`, `write`.
   - [x] `Kind::Manifest` for the `NVSM` magic.
   - [x] Four unit tests, run once by name, green.
-- [ ] `crates/nvs-ir/src/stored.rs:1`: the program's load view, every function as a stub with its
+- [x] `crates/nvs-ir/src/stored.rs:1`: the program's load view, every function as a stub with its
   classes, shape codecs, enums, statics and copies, encoded and decoded, and `Descriptors::of` and
   `warm_list` (`per_file.rs:1335`) run on the decoded view. A round-trip unit test on a lowered
   program whose classes have constant arrays.
-- [ ] `crates/nvs-types/src/crossing.rs:25`: `runtime_routes` split so a hit crosses the route table,
+  - [x] Codecs for a class's constants, attributes, codecs and defaults, and a stub's constant arrays.
+  - [x] `Program::load_view`, `encode_load_view`, `decode_load_view`.
+  - [x] `crates/nvs-codegen/tests/load_view.rs`, run once by name, green.
+- [x] `crates/nvs-types/src/crossing.rs:25`: `runtime_routes` split so a hit crosses the route table,
   `links_absolutely` and `module_links` from the manifest's `tables`, with no expression table.
 - [ ] `crates/nvs-cli/src/cache.rs:1220`: `unit_for_counted` writes the manifest after a clean compile,
   from the reads the `Looked` collected and the probe trace the unit already records.
@@ -363,23 +366,22 @@ first.
 
 ### State
 
-Stage 1 is done, and its `run-reads-records` tests ran once by name, green. Stage 2's first two
+Stage 1 is done, and its `run-reads-records` tests ran once by name, green. Stage 2's first four
 items are done: `crates/nvs-cli/tests/whole_hit.rs` has the six `whole-hit` tests, and
 `crates/nvs-cli/src/cache/per_file/manifest.rs` is the manifest's codec, check, key, load and
 write, with four unit tests green (`cargo test --bin nvs manifest::`). Nothing calls it yet: the
 module carries a `cfg_attr(not(test), expect(dead_code))` that the first caller must remove.
 
-- **Found this session:** a hit cannot skip the lowered program outright. The unit's loader reads
-  it (§ *Standing decisions*, "A hit still needs a load view"), so two new items come before the
-  write: the load view's codec in `nvs-ir`, and a `runtime_routes` that needs no expression table.
-
-- **Their result before the fix: all six red, each for the missing manifest alone.** The cold
-  `compile:` line has no `whole=` field (`field(.., "whole")` is `None`), and no `NVSM` payload is in
-  the store. Each fixture runs: the warning program prints `warning[W1030]`, and the throwing program
-  prints the JSON error naming `Shop1\Probe.nvs` line 10. A warm run today on K = 20 shows
-  `records=422 checked=0 lowered=422 emitted=0 reused=1271 tokens=34755`, so the hit removes the
-  parse, the 422 record decodes and the 422 lowerings.
-- The large fixture is `tests/fixtures/large/Shop/` (K = 20); `whole_hit.rs` adds `Shop1\Probe` and `Over`.
+- **The load view is done** (`crates/nvs-ir/src/stored.rs`, end of file): `Program::load_view(ir)`
+  stubs every function (pass the code records' IR digests by name, or `|_| None`),
+  `encode_load_view(files)` and `Program::decode_load_view(bytes, files)`. `ConstantSlots::of`
+  reads a stub's recipes, confirmed. `crates/nvs-codegen/tests/load_view.rs` round-trips it and
+  builds equal descriptors, green. `warm_list` on a decoded view is first run by `whole_hit`.
+  A lowered part holding class constants or constant arrays is now stored (`PART_FORMAT` 3).
+- **The route crossing is split:** `nvs_types::crossing::routes_from(table, links_absolutely,
+  module_links)`; `runtime_routes(exprs)` calls it.
+- **`whole_hit` before the fix: all six red, for the missing manifest alone** (no `whole=` field,
+  no `NVSM` payload). A warm run on K = 20 today: `records=422 checked=0 lowered=422 emitted=0`.
 - The nightly CI failures ran on `8e91f6267e`, still `origin/main`; unpushed commits fix each.
 
 Tests that may go red at the next full gate: a `nvs run --count` figure with a fresh data folder now
@@ -389,15 +391,13 @@ bound from the new count, never by dropping the store.
 
 ### Next
 
-- Stage 2 (`nvs-ir/src/stored.rs`, `nvs-types/src/crossing.rs`, then `main.rs`, `cache.rs`,
-  `per_file.rs`). Next item: the load view in `crates/nvs-ir/src/stored.rs` (its `Function` codec
-  is at the `impl Codec for Function`; `Program`'s fields are `crates/nvs-ir/src/ir.rs`'s
-  `pub struct Program`). First confirm `constants::ConstantSlots::of` (`nvs-codegen`) reads a
-  stub's `ConstantRecipes` and not its blocks; the incremental reload already places stubbed
-  programs, so it should. Then `runtime_routes` split (`crossing.rs:25`). Then the manifest's write
-  in `cache::unit_for_counted` (`cache.rs:1220`) from `Looked`'s `read`, `missed`, `probed` and
+- Stage 2 (`main.rs`, `cache.rs`, `per_file.rs`, `per_file/manifest.rs`). Next item: the
+  manifest's write in `cache::unit_for_counted` (`cache.rs:1220`) from `Looked`'s `read`, `missed`, `probed` and
   `listed` (`main.rs:1176`), the grants file as a `file` read (`Grants`' `file`), and the
-  `tables` section built with `nvs_types::record::encode_with` over the map's files. Then its
+  `tables` section built with `nvs_types::record::encode_with` over the map's files (the route
+  table is `checked.exprs.routes()` plus `links_absolutely()` and `module_links()`, the three
+  `routes_from` takes), and the `program` section from `program.load_view(..)
+  .encode_load_view(files)`; either returning `None` writes no manifest. Then its
   check in `run_run` after the configuration boot (`main.rs:2301`, before `front_end_extended`).
   `whole=` goes first on the line `Checked::count_line` builds (`main.rs:946`).
 - Check each item with `cargo build` and clippy. Run `cargo test --test whole_hit` once at the
