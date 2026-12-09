@@ -231,7 +231,12 @@ export async function activate(context: ExtensionContext): Promise<Surface> {
   // First, because every spawn below and in the modules installed after it asks `binary.ts` which
   // file to run, and until this there is nowhere to keep a copy.
   installCopies(context);
-  redactions.install(context);
+  redactions.install(context, (document) =>
+    report(
+      "secrets shown",
+      `Secrets in ${workspace.asRelativePath(document.uri)} are not hidden, because nvs lsp did not answer. Restart the server to try again.`,
+      LanguageStatusSeverity.Warning,
+    ));
   // *Open Debug Viewer* and its browser twin, which ask the client that is answering for the link
   // (`rule:ide/the-debug-viewer-opens-from-one-button`).
   debugViewer.install(context, () => client);
@@ -427,10 +432,11 @@ async function start(context: ExtensionContext): Promise<void> {
   directives.serve(client);
   badges.serve(client);
   const { shown, source, origin } = chosen;
+  const itself = source === undefined ? undefined : await stamp(source);
   const answering = outcome.copied !== undefined
     ? `${shown} lsp is answering from a copy of the build of ${built(outcome.copied.stamp)}. The file may be replaced, and the new build takes over when it is.`
-    : source !== undefined
-      ? `${shown} lsp is answering from the file itself, which cannot be replaced while it runs: ${outcome.held}.`
+    : itself !== undefined
+      ? `${shown} lsp is answering from the file itself, the build of ${built(itself)}, which cannot be replaced while it runs: ${outcome.held}.`
       : `${shown} lsp is answering.`;
   const detail = origin === undefined ? answering : `${answering} ${FOUND[origin]}`;
   report(`nvs lsp ${outcome.version}`, detail, LanguageStatusSeverity.Information);

@@ -4,10 +4,11 @@
 // of those requests in flight per document: a keystroke during a request marks the document, and
 // one more request runs when the first one ends. What is pinned is that typing many characters
 // during one request sends one more request, not one per character, that the last ask is the one
-// that runs, that two documents do not wait for each other, and that a failed request does not stop
-// the next one.
+// that runs, that two documents do not wait for each other, that a failed request does not stop
+// the next one, and that a request with no answer releases its document when its time ends.
 //
-// Each test waits on the requests it starts, never on a clock.
+// Each test waits on the requests it starts, never on a clock. The test of the time limit passes
+// timers it ends itself.
 
 import * as assert from "node:assert/strict";
 
@@ -74,6 +75,34 @@ describe("the redactions requests while a user types", () => {
     asking.run("a.nvs", server.ask("a"));
     asking.run("b.nvs", server.ask("b"));
     assert.deepEqual(server.asked, ["a", "b"]);
+  });
+
+  it("release the document when a request has no answer in time", async () => {
+    const server = new Server();
+    const timers: Array<() => void> = [];
+    const asking = new OneInFlight<string>(() => {
+      let end = (): void => undefined;
+      const ended = new Promise<void>((resolve) => {
+        end = resolve;
+      });
+      timers.push(end);
+      return { ended, cancel: () => undefined };
+    });
+    asking.run("a.nvs", server.ask("a"));
+    asking.run("a.nvs", server.ask("ab"));
+    assert.deepEqual(server.asked, ["a"]);
+    // The first request never gets an answer. Its time ends, and the newest ask runs.
+    timers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(server.asked, ["a", "ab"]);
+    assert.equal(server.pending, 2);
+    timers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(asking.busy("a.nvs"), false);
   });
 
   it("go on after a request fails", async () => {

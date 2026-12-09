@@ -238,11 +238,16 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
   - [x] `nvs_lsp::refactor::fetched` and `fetched_refusal`, called by `committed` and by the
     server's rename and `executeCommand` (`server.rs` `fetched_refusal`)
   - [x] the rule fragment says both, with their costs
-- [ ] `editors/vscode/package.json:134`: the `capabilities` block. `editors/vscode/src/extension.ts:396`:
+- [x] `editors/vscode/package.json:134`: the `capabilities` block. `editors/vscode/src/extension.ts:396`:
   the status item shows the path and the build.
-- [ ] `editors/vscode/src/redactions.ts:263` and `editors/vscode/src/inflight.ts:41`: the second ask
+  - [x] `capabilities.untrustedWorkspaces.supported: false` with its description
+  - [x] the status item names the build time of the file itself too, not only of a copy
+- [x] `editors/vscode/src/redactions.ts:263` and `editors/vscode/src/inflight.ts:41`: the second ask
   and the released key.
-- [ ] `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md:1`: the rule says the extension does
+  - [x] `ask` asks once more, then the status item warns (`install`'s `warn`)
+  - [x] `OneInFlight` releases a key after `RELEASE_AFTER_MS`, with an injectable `Wait`
+  - [x] the headless test `release the document when a request has no answer in time`, green
+- [x] `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md:1`: the rule says the extension does
   not start in an untrusted workspace, and why `nvs.path` keeps its scope.
 - [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of the language server,
   the VS Code extension and `nvs code` are reread and stamped with `bun nv site --stamp`.

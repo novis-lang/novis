@@ -30,6 +30,12 @@
   "extensionKind": [
     "workspace"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Novis runs the nvs binary, and a workspace may choose which one with nvs.path. Trust the folder first."
+    }
+  },
   "activationEvents": [
     "workspaceContains:**/nvs.toml",
     "onDebugResolve:nvs",

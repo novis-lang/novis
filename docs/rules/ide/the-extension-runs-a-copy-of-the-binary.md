@@ -46,6 +46,16 @@ Copies live under `server/` in the extension's global storage, which is on the m
 deleted when a new one is made, a copy of some other binary once it is a week old, and a file another
 window is running is left for the next sweep, and so is any file this module did not write.
 
+**The extension does not start in a workspace the user has not trusted.** `package.json` declares
+`capabilities.untrustedWorkspaces.supported: false`, so VS Code asks for trust before it starts the
+extension in such a folder. A workspace's `.vscode/settings.json` can set `nvs.path`, and running the
+binary a folder chose is the act trust exists to ask about. `nvs.path` keeps its `machine-overridable`
+scope, so a trusted workspace can still pin its own `nvs`, such as a build under its `target/`. The
+status item shows the path of the binary that answers and the time of its build, so a user sees which
+one runs. The cost is one prompt per new folder. `"supported": "limited"` with `nvs.path` in
+`restrictedConfigurations` would run the extension there with the user's own binary, but it needs an
+attack first that shows the server is safe on a hostile workspace's `nvs.toml` and `package.toml`.
+
 A copy is the same program in the two places `nvs` reads its own file. A bundle's payload is read from
 the end of the running executable, which a byte copy keeps. The compile cache's build stamp hashes the
 executable's path, length and modification time, so a copy keys apart from its binary: one cold compile

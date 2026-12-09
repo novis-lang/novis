@@ -92,6 +92,8 @@ let last: Drawn[] = [];
 let concealing: TextEditorDecorationType | undefined;
 let marking: TextEditorDecorationType | undefined;
 let serving: LanguageClient | undefined;
+/** What tells the user that a document's secrets are not hidden, after two failed requests. */
+let unhidden: ((document: TextDocument) => void) | undefined;
 
 /**
  * Create the decoration and start following what this window shows.
@@ -103,7 +105,8 @@ let serving: LanguageClient | undefined;
  * A document being opened is the one thing this does not listen for. `opened` is that path, and
  * the difference between the two is a `secret` on screen.
  */
-export function install(context: ExtensionContext): void {
+export function install(context: ExtensionContext, warn: (document: TextDocument) => void): void {
+  unhidden = warn;
   concealing = bar();
   marking = glyph();
   context.subscriptions.push(
@@ -258,12 +261,22 @@ async function ask(document: TextDocument): Promise<void> {
     return;
   }
   const asked = document.version;
+  const params = { uri: document.uri.toString() };
   let answered: Redaction[];
   try {
-    answered = await client.sendRequest<Redaction[]>(METHOD, { uri: document.uri.toString() });
+    answered = await client.sendRequest<Redaction[]>(METHOD, params);
   } catch {
-    // Hold the last answer rather than clearing: see `serve`.
-    return;
+    // One failed request is asked once more. If that fails too, the user is told that this
+    // document's secrets are not hidden, before they share their screen. The last answer is
+    // still held: see `serve`.
+    try {
+      answered = await client.sendRequest<Redaction[]>(METHOD, params);
+    } catch {
+      if (!document.isClosed && document.version === asked) {
+        unhidden?.(document);
+      }
+      return;
+    }
   }
   if (document.isClosed || document.version !== asked) {
     // A later edit marked the document, and `request` asks again once this returns. Or the editor
