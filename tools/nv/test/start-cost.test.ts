@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { floorLine, median, parse, phases, readFloor, render } from "../cmd/start-cost.ts";
+import { floorLine, largeEntry, median, parse, phases, readFloor, render } from "../cmd/start-cost.ts";
 
 test("start-cost takes 25 runs by default, and --runs a whole number of 1 or more", () => {
   expect(parse([])).toEqual({ runs: 25, floor: false });
@@ -15,6 +15,21 @@ test("--floor takes --runs beside it, in either order", () => {
   expect(parse(["--floor", "--runs", "3"])).toEqual({ runs: 3, floor: true });
   expect(parse(["--runs", "3", "--floor"])).toEqual({ runs: 3, floor: true });
   expect(parse(["--floor", "--runs"])).toBe("--runs needs a number");
+});
+
+test("--large takes --runs beside it, and never --floor", () => {
+  expect(parse(["--large"])).toEqual({ runs: 25, floor: false, large: true });
+  expect(parse(["--runs", "3", "--large"])).toEqual({ runs: 3, floor: false, large: true });
+  expect(parse(["--large", "--floor"])).toBe("--floor and --large are two measurements; name one");
+});
+
+test("the large entry autoloads each copy and names each copy's Hub", () => {
+  const text = largeEntry(3);
+  expect(text.startsWith("<?nvs\n")).toBe(true);
+  expect(text).toContain("autoload('./Shop3', { prefix: 'Shop3', code: true, routes: true, commands: true });");
+  expect(text).toContain("$sum = $sum + Shop2\\Hub::reach();");
+  expect(text).not.toContain("Shop4");
+  expect(text.endsWith('echo "ready\\n";\n')).toBe(true);
 });
 
 test("the floor line runs both binaries in each round, and its output reads back by binary", () => {

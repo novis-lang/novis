@@ -25,10 +25,19 @@
 // counted by the kernel, so they are the figures that decide; the clock is a note. Windows only, like
 // `linux-test`.
 //
+//     bun nv start-cost --large     a release `nvs run` of the large program, cold and warm
+//
+// `--large` copies the large template (`crates/nvs-cli/tests/fixtures/large/Shop`) K = 100 times as
+// `Shop1` to `Shop100`, beside the entry script `crates/nvs-cli/tests/large/mod.rs` writes, under
+// `.agent-tmp/start-cost/large/`. It times a release `nvs run` of it on a fresh data folder, which
+// checks the whole program and writes its manifest, and on a shared warmed one, which reads the
+// manifest and checks no file. The runs interleave, and it prints the median and spread of each.
+//
 // What it spends: about a minute at 25 runs, on one core at a time. `--floor`'s first build in a cold
 // target directory takes tens of minutes; each one after it relinks the crates that changed.
+// `--large` writes about 2,100 files once, and each cold run fills a data folder it then deletes.
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mirrorPath, q, syncMirror, wslPath } from "../accept/mirror.ts";
 import { buildCovws } from "../lib/covws.ts";
@@ -38,7 +47,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { wslArgv } from "../lib/wsl.ts";
 
 export const summary =
-  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor]";
+  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large]";
 
 /** `linux-test`'s target directory in the distro, so `--floor` reuses what its builds compiled. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -57,15 +66,22 @@ const COMMANDS: [string, string[]][] = [
   ["run", ["run", "small.nvs"]],
 ];
 
+/** The large template's folder, which `crates/nvs-cli/tests/large/mod.rs` copies too. */
+const LARGE_TEMPLATE = join(ROOT, "crates", "nvs-cli", "tests", "fixtures", "large", "Shop");
+/** The copies `--large` takes: five times the tests' 20, for a timing a person notices. */
+export const LARGE_COPIES = 100;
+
 export interface Args {
   runs: number;
   floor: boolean;
+  large?: boolean;
 }
 
 /** The command's arguments, or the message that says what is wrong with them. */
 export function parse(args: string[]): Args | string {
   let runs = 25;
   let floor = false;
+  let large = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--runs") {
@@ -75,9 +91,82 @@ export function parse(args: string[]): Args | string {
       if (!Number.isInteger(n) || n < 1) return `--runs needs a whole number of 1 or more, not ${next}`;
       runs = n;
     } else if (arg === "--floor") floor = true;
+    else if (arg === "--large") large = true;
     else return `unknown argument ${arg}`;
   }
-  return { runs, floor };
+  if (floor && large) return "--floor and --large are two measurements; name one";
+  return large ? { runs, floor, large } : { runs, floor };
+}
+
+/**
+ * The large program's entry script, as `crates/nvs-cli/tests/large/mod.rs`'s `entry` writes it: an
+ * autoload root per copy, and one method nothing calls that names each copy's `Hub`.
+ */
+export function largeEntry(copies: number): string {
+  let text = "<?nvs\n";
+  for (let k = 1; k <= copies; k++) {
+    text += `autoload('./Shop${k}', { prefix: 'Shop${k}', code: true, routes: true, commands: true });\n`;
+  }
+  text += "\nclass Reach\n{\n    public static function all(): int\n    {\n        int $sum = 0;\n";
+  for (let k = 1; k <= copies; k++) text += `        $sum = $sum + Shop${k}\\Hub::reach();\n`;
+  return `${text}        return $sum;\n    }\n}\n\necho "ready\\n";\n`;
+}
+
+/** Writes the large program of `copies` copies into `dir`, with its entry as `app.nvs`. */
+function writeLarge(dir: string, copies: number): number {
+  rmSync(dir, { recursive: true, force: true });
+  const files = readdirSync(LARGE_TEMPLATE)
+    .sort()
+    .map((name) => [name, readFileSync(join(LARGE_TEMPLATE, name), "utf8")] as const);
+  for (let k = 1; k <= copies; k++) {
+    const folder = join(dir, `Shop${k}`);
+    mkdirSync(folder, { recursive: true });
+    for (const [name, text] of files) writeFileSync(join(folder, name), text.replaceAll("Shop", `Shop${k}`));
+  }
+  writeFileSync(join(dir, "app.nvs"), largeEntry(copies));
+  return files.length * copies + 1;
+}
+
+/** `--large`: time a release `nvs run` of the large program on a fresh and on a warmed data folder. */
+async function large(release: string, runs: number): Promise<number> {
+  const dir = join(WORK, "large");
+  const count = writeLarge(dir, LARGE_COPIES);
+  const shared = join(WORK, "large-shared");
+  rmSync(shared, { recursive: true, force: true });
+  const once = async (data: string) => {
+    const started = performance.now();
+    const result = await runProc([release, "--data", data, "run", "app.nvs"], { cwd: dir, timeoutMs: 300_000 });
+    return { ms: performance.now() - started, result };
+  };
+  // The warm-up writes the shared folder's manifest, so each timed run on it is a hit.
+  const warm = await once(shared);
+  if (warm.result.code !== 0) {
+    console.error(`nv start-cost: \`nvs run app.nvs\` on the large program exited ${warm.result.code}`);
+    console.error(warm.result.stderr.trimEnd().split("\n").slice(-10).join("\n"));
+    return 1;
+  }
+  const times = new Map<string, number[]>([["cold (miss)", []], ["warm (hit)", []]]);
+  for (let i = 0; i < runs; i++) {
+    const fresh = join(WORK, `large-fresh-${i}`);
+    const cold = await once(fresh);
+    rmSync(fresh, { recursive: true, force: true });
+    const hit = await once(shared);
+    for (const { result } of [cold, hit]) {
+      if (result.code !== 0) {
+        console.error(`nv start-cost: \`nvs run app.nvs\` on the large program exited ${result.code}`);
+        return 1;
+      }
+    }
+    times.get("cold (miss)")!.push(cold.ms);
+    times.get("warm (hit)")!.push(hit.ms);
+  }
+  rmSync(shared, { recursive: true, force: true });
+  console.log(`release \`nvs run\` of the large program, ${LARGE_COPIES} copies and ${count} files, ${runs} runs each:`);
+  for (const [key, ms] of times) {
+    const sorted = [...ms].sort((a, b) => a - b);
+    console.log(`  ${key.padEnd(12)} ${median(ms).toFixed(1).padStart(8)} ms  (${sorted[0]!.toFixed(1)} to ${sorted.at(-1)!.toFixed(1)})`);
+  }
+  return 0;
 }
 
 /**
@@ -213,8 +302,9 @@ export async function run(args: string[]): Promise<number> {
     console.error(`nv start-cost: ${rel(release)} does not exist; run \`bun nv relink --build\` first`);
     return 1;
   }
-  const debug = (await buildCovws()).nvs;
   mkdirSync(WORK, { recursive: true });
+  if (parsed.large) return large(release, parsed.runs);
+  const debug = (await buildCovws()).nvs;
   writeFileSync(join(WORK, "small.nvs"), PROGRAM);
   const shared = join(WORK, "shared");
   mkdirSync(shared, { recursive: true });
