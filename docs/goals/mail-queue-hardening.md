@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/mail/pool.rs, crates/nvs-stdlib/src/mail/shared.rs, docs/rules/core-classes/mail-send-error.md]
   - id: 2
     title: "a reply and an address carry no control character, and a limit holds under sends from several cores"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/mail/compose.rs, crates/nvs-stdlib/src/mail/tests/mail_pause.rs]
   - id: 3
     title: "a job's stored error is safe to print, and the 0.0.6 usage files are deleted"
@@ -198,15 +198,15 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### 2. a reply and an address carry no control character, and a limit holds under sends from several cores
 
-- [ ] `crates/nvs-stdlib/src/mail/smtp.rs:375`: the reply line is cleaned, with its test.
-- [ ] `crates/nvs-stdlib/src/mail/compose.rs:24`: the three kinds are refused, with its test.
-- [ ] `crates/nvs-stdlib/src/mail/tests/mail_pause.rs:290`: `a_limit_holds_under_sends_from_several_cores`,
+- [x] `crates/nvs-stdlib/src/mail/smtp.rs:375`: the reply line is cleaned, with its test.
+- [x] `crates/nvs-stdlib/src/mail/compose.rs:24`: the three kinds are refused, with its test.
+- [x] `crates/nvs-stdlib/src/mail/tests/mail_pause.rs:290`: `a_limit_holds_under_sends_from_several_cores`,
   eight threads against a per-minute limit on one scripted server. It counts accepted messages and
   waits on the threads' ends.
-- [ ] `tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst:1`: a tainted line
+- [x] `tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst:1`: a tainted line
   break in `cc`, `bcc` and `replyTo`. The attacks under `tests/hostile/core/Test-SentMail/` stay as
   they are.
-- [ ] The reference card and `docs/examples/types/Mail-SendError/about.md`: one sentence that part of
+- [x] The reference card and `docs/examples/types/Mail-SendError/about.md`: one sentence that part of
   the message comes from the mail server. Written to AGENTS.md § *Text an end user reads*.
 
 ### 3. a job's stored error is safe to print, and the 0.0.6 usage files are deleted
@@ -237,31 +237,33 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### State
 
-Stage 1 is done and its `places` check is green (`looper check --name places`). Six commits:
+Stages 1 and 2 are done. Stage 2's three tests passed by name, and its conformance case passed
+under the suite's binary (`nvs test --cases`). Three commits:
 
-- `pool::keeps` (`crates/nvs-stdlib/src/mail/pool.rs`) and a `keep` argument to `pool::deliver`.
-  `send` passes `keeps(nvs_host::worker::serving_cores_expected(), limits.connections)`, a new
-  reader in `crates/nvs-host/src/worker.rs` beside `expect_serving_cores`. 0 cores (`nvs run`)
-  keeps sessions.
-- `smtp::throttles` (`smtp.rs`, below `throttled`): `421`, `451`, or a 4xx with a `4.7.x` status.
-  The `Core\Test::answerMail` path in `send` uses it too, and `docs/examples/core/Test/answerMail/about.md`
-  and the mail guide's pause section say which replies pause.
-- `Accounts::flag` and `Accounts::flagged` (`account.rs`) and `Slots::unlimited` (`mod.rs`). An
-  unlimited send skips `shared_key` and `take_slots`. `pause` opens the store itself for such a
-  send. `STORE_OPENS` is a test-only count in `shared_key`.
-- `connection_poll` (`mod.rs`, above `take_slots`).
-- `default.toml`'s pool `max` and `connections` comments, and the rule
-  `docs/rules/core-classes/mail-account-limits.md`, with two new Declined entries.
+- `compose::unprintable` (`crates/nvs-stdlib/src/mail/compose.rs`): a control character, U+2028,
+  U+2029 or a `Bidi_Control` character. `address_of` refuses each, and its message now names "a
+  line separator, a direction control". The two example `.out` files under
+  `docs/examples/core/Mail-Address/of/` and `docs/examples/core/Mail/send/` carry the new text.
+- `Session::line` (`smtp.rs`) replaces each such character with U+FFFD, so every reply line is
+  clean before anything reads it, not only the one stored in an error.
+- `a_limit_holds_under_sends_from_several_cores` (`mail_pause.rs`) writes `connections = 8`: a
+  test thread has no host to park on, so a send that waits for a connection throws at once.
+- The `Core\Mail::send` card's `SendError` entry (`mail/mod.rs`), the `SendError` about.md, and the
+  rules `mail-send-error` and `mail-message` state the cleaning and the refusal.
 
-Only the new tests and the `mail_pause` module ran. No test is expected to go red. A snapshot of
-`default.toml`, if one exists, may need the new comment lines.
+Only the new tests ran. Tests that may go red: a test or a snapshot that matches the old address
+message ("a control character, a space, or one of"); a grep found only the two `.out` files. A
+snapshot of `default.toml`, if one exists, may need stage 1's comment lines. The `SendError` card
+edit is in `mail/mod.rs`, which holds Rust tests, so `bun nv site --check changes` may name the
+features those tests credit (playbook: a card edit moves the behaviour hash).
 
 ### Next
 
-Stage 2 from its first item: the reply line at `crates/nvs-stdlib/src/mail/smtp.rs:375`, then
-`compose.rs:24`, then `a_limit_holds_under_sends_from_several_cores` beside `send_many` at
-`mail_pause.rs:290`. The website `changes.json` entries for stage 1's two `fixed` items are stage
-3's last item, so stage 1 wrote none.
+Stage 3 from its first item: `capped` at `crates/nvs-stdlib/src/queue.rs:1332`, then `shown` for
+the worker's line at `crates/nvs-cli/src/worker.rs:1670` (`shown` is at
+`crates/nvs-cli/src/reload_cmd.rs:327`). `compose::unprintable` is the predicate stage 2 used. The
+`changes.json` item writes stage 1's two `fixed` entries and stage 2's `changed` `SendError` entry,
+and restamps the `SendError` card and about.md.
 
 ### Backlog
 
@@ -277,3 +279,7 @@ Stage 2 from its first item: the reply line at `crates/nvs-stdlib/src/mail/smtp.
 - `nvs_host::worker::serving_cores_expected` counts serving cores only. A queue worker core that
   sends mail is not counted, so a server with worker placements can still hold more kept sessions
   than `connections`. No item: the decision names serving cores.
+- A send on a thread with no runtime host (`nvs_runtime::host::with_current` is `None`) does not
+  wait for a connection or a limit slot: `connection_for` and `take_slots` in `mail/mod.rs` throw
+  `TryLater` at once. A serving core has a host. Whether every `nvs run` and CLI path has one was
+  not checked. Found by stage 2's eight-thread test.
