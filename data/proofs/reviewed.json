@@ -1605,7 +1605,7 @@
   "docs/examples/lang/classes/revocable-objects/about.md": "18841ea2c42d07da",
   "docs/examples/lang/classes/revocable-objects/details.md": "0eed1479ce61a6c4",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/05-give-the-child-a-value-with-arguments.nvs": "e063a7abdf12f1cc",
-  "docs/examples/lang/concurrency/isolates-spawn-script-and-await/about.md": "8de4ee1076a25486",
+  "docs/examples/lang/concurrency/isolates-spawn-script-and-await/about.md": "ab311f96342440a3",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/details.md": "e2c9eb6d340cfecb",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/jobs/add-up.nvs": "79b75f8f2b38f1b6",
   "docs/examples/lang/concurrency/what-does-not-exist/02-spawn-script-in-place-of-fork-and-threads.nvs": "5ebc22b7d979270a",
