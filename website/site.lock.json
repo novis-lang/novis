@@ -4149,7 +4149,7 @@
     "lang:expressions/comparison-and-equality": "501fb7232354f49c"
   },
   "docs/examples/lang/expressions/is-new-clone-throw-print-exit-isset-empty/about.md": {
-    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "bce25573201b8988"
+    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "8c037cafb45b22aa"
   },
   "docs/examples/lang/expressions/logical-operators-and-truth/about.md": {
     "lang:expressions/logical-operators-and-truth": "14ffa32ecb038b26"
@@ -10517,7 +10517,7 @@
     "lang:classes/object-the-top-of-every-class-type": "31838345f5d25b32",
     "lang:classes/objects-are-handles": "e7dc8c7c96b9f243",
     "lang:classes/what-a-class-cannot-declare": "01e5f31f2f8f17b1",
-    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "59853878a69a9a37",
+    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "4f70c0ac46a53a2d",
     "lang:types/callable-classes-object-shapes": "64aaa7fdab01cc0e"
   },
   "syntax/classes/properties.mdx": {

@@ -1460,12 +1460,15 @@ fn packed(ctx: &nvs_runtime::Ctx, format: &str, arguments: &[Value]) -> Result<V
             // Either buffer tag: a `string` is the ordinary argument for a
             // text field, and a `bytes` is what a program that already has
             // octets holds. Nothing else has octets to write.
-            let data = value.as_bytes().or_else(|| value.as_str_bytes()).ok_or_else(|| {
-                Fault::thrown(format!(
-                    "Core\\Bytes::pack: `{code}` writes a buffer field, and the argument is {}",
-                    described(value)
-                ))
-            })?;
+            let data = value
+                .as_bytes()
+                .or_else(|| value.as_str_bytes())
+                .ok_or_else(|| {
+                    Fault::thrown(format!(
+                        "Core\\Bytes::pack: `{code}` writes a buffer field, and the argument is {}",
+                        described(value)
+                    ))
+                })?;
             buffer_field(&mut out, data, repeat, code)?;
             continue;
         }

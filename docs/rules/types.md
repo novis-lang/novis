@@ -2067,8 +2067,8 @@ name does.
 |---|---|---|
 | `$x is tainted string`, `is secret bytes` | `E0813` | [`security/tainted-qualifier`](security.md#security-tainted-qualifier) erases both qualifiers before codegen. There is no runtime bit, so the question has no answer — not merely a knowable one. Over a `mixed` or `object` subject `tainted` is admitted and tested as plain text, because there it is the answer [`security/taint-propagation`](security.md#security-taint-propagation) gives anyway |
 | `$x is void`, `$x is never` | `E0811` | no value inhabits either |
-| `$c is class<Dog>`, alone or in a union | `E0867` | a class reference carries the class it names and no tag for the `T` it was declared with, so there is no run-time row. `$c as ?class<Dog>` walks the named class and gives `null` when it is not a `Dog` |
-| `$x is property<T>`, `is propertyPath<T>`, `is string<K>`, alone or in a union | `E0867` | each is a plain string at run time, so there is no run-time row. A union with a class is told apart by testing the class, and `$s as ?property<T>` checks a string's text |
+| `$c is class<Dog>`, alone, in a union, or inside an array element or a shape field | `E0867` | a class reference carries the class it names and no tag for the `T` it was declared with, so there is no run-time row. `$c as ?class<Dog>` walks the named class and gives `null` when it is not a `Dog` |
+| `$x is property<T>`, `is propertyPath<T>`, `is string<K>`, alone, in a union, or inside an array element or a shape field | `E0867` | each is a plain string at run time, so there is no run-time row. A union with a class is told apart by testing the class, and `$s as ?property<T>` checks a string's text |
 | `$xs is array<static>`, `$o is static\|int`, in a class that is not `final` | `E1021` | the lowered type cannot tell a deeper `static` from the declaring class, so there is no run-time row for the called class there. `is static` on each element is the test |
 | any `is` that writes `static`, inside an anonymous function | `E0834` | an anonymous function's frame carries no called class |
 | `$m is {name: string}` over a `mixed` or `object` subject, or an object whose `name` field is `mixed`, tainted or not declared | `E0851` | text out of `mixed` is `tainted` ([`security/taint-propagation`](security.md#security-taint-propagation)), and a written shape says so itself: `$m is tainted {name: string}` |
@@ -2220,7 +2220,7 @@ This is the whole conversion surface:
 | an enum / `mixed` → a case-subset type | checked against the named cases ([`types/enum-case-type`](types.md#types-enum-case-type)) |
 | `string` / `class<U>` → `class<T>` | the name must be `T` or a class that is one, or it throws. `Foo::class` is decided at compile time, and `class<T>` → `string` is total — the descriptor's own name, not the annotation's |
 | `string` / `property<U>` → `property<T>` | the name must be one of `T`'s public declared properties, or it throws. A written-out name is decided at compile time, and `property<T>` → `string` is total |
-| `mixed` / `object` / a union / a class → a shape | checked: the value must have every field the shape names at the named type, tested the way `$x is Shape` tests it ([`types/type-test`](types.md#types-type-test)), or it throws the `RuntimeError` a failed `as ClassName` throws. An operand that already satisfies the shape converts for free; one that holds no object, or a shape with a `secret` field, is refused where it is written. From `mixed` or `object`, or from an object whose field of that name is `mixed`, `object`, tainted or not declared, a text field must be written `tainted` — `as tainted {…}` — or the conversion is refused |
+| `mixed` / `object` / a union / a class → a shape | checked: the value must have every field the shape names at the named type, tested the way `$x is Shape` tests it ([`types/type-test`](types.md#types-type-test)), or it throws the `RuntimeError` a failed `as ClassName` throws. An operand that already satisfies the shape converts for free; one that holds no object, or a shape with a `secret` field or a `class<T>` field, is refused where it is written. From `mixed` or `object`, or from an object whose field of that name is `mixed`, `object`, tainted or not declared, a text field must be written `tainted` — `as tainted {…}` — or the conversion is refused |
 | any row above, under a qualifier | a successful checked conversion to a non-text type strips `tainted` and `secret`; a text result keeps both, and `as` is never a launderer for a value that keeps its type |
 | any row above, out of `mixed` | the one place a qualifier is added: a text result is `tainted` wherever its type can carry it, and a non-text result is clean ([`security/taint-propagation`](security.md#security-taint-propagation)) |
 
@@ -3346,7 +3346,13 @@ a class reference leaves the program, a text output writes the class's name, bec
 string` is total: JSON, a `Core\Test` failure message, the debug viewer and a log. A store that reads
 a value back (`Core\Cache`, the session, `Core\Queue` and a database parameter) throws a `LogicError`
 whose message says to convert with `as string`, because reading the name back gives a `string`, not
-the class, and a descriptor's address is valid only inside its compiled unit. A write the checker
+the class, and a descriptor's address is valid only inside its compiled unit. It throws for a class
+reference at any depth: in an array, in a property, or written by a `toJson`.
+
+**A class reference belongs to the compiled unit that wrote it.** A live copy into a spawned script,
+and the script's answer on the way back, writes the receiving unit's own class of the same name. A
+name the receiving unit does not declare throws, as an object of an unknown class does
+([`classes/graph-copy`](classes.md#classes-graph-copy)). No copy ever writes an address of another unit. A write the checker
 cannot see, through an `object` receiver or `Core\Reflect`, tests the class a `class<T>` slot is given
 against `T` and throws a `RuntimeError` for a class outside it. The tag alone admits every class
 reference, and a wrong one would reach `new $cls()`. That `RuntimeError` is the one every erased

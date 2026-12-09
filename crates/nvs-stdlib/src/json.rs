@@ -2300,7 +2300,14 @@ pub(crate) fn stored(
     class_refused: String,
     refused: impl FnOnce(&Refused) -> Fault,
 ) -> Result<String, Fault> {
-    rendered(ctx, value, Profile::COMPACT, ENCODE_MEMBER, Some(class_refused), refused)
+    rendered(
+        ctx,
+        value,
+        Profile::COMPACT,
+        ENCODE_MEMBER,
+        Some(class_refused),
+        refused,
+    )
 }
 
 /// The member a deadline stop names where the caller names none.

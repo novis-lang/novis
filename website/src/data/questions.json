@@ -12895,14 +12895,14 @@
   },
   "/reference/core/queue/push/": {
     "feature": "Core\\Queue::push",
-    "hash": "0041740b807d8934",
+    "hash": "81e4ac202239d0d0",
     "questions": [
       "How do I add a job to a background queue?",
-      "Schedule a task to run later",
       "Send an email after the order is saved",
       "Avoid adding the same job twice",
       "Retry a failed job with a growing delay",
-      "Run a job at a specific time in the future"
+      "Run a job at a specific time in the future",
+      "Why does push throw an error when the arguments contain a class?"
     ]
   },
   "/reference/core/queue/stats/": {

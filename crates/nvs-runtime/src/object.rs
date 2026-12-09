@@ -8144,7 +8144,6 @@ fn covariant_rejected(desc: &ClassDesc, index: usize, name: &str, value: Value) 
     )
 }
 
-
 /// Overwrites field slot `index` on the object at `ptr`, releasing whatever it
 /// held and taking over `value`'s reference —
 /// `nvs_ir::InstKind::FieldSet`'s out-of-line form.

@@ -2048,6 +2048,21 @@ the same sentence. Declared types make most of that a compile-time refusal at th
 site; the run-time check is what a `mixed` carrying one of them needs. An object whose class the
 receiving side cannot resolve is refused by name, never stubbed.
 
+A class value is the address of its class, and the address means something only in the compiled
+unit that wrote it ([`types/class-reference`](types.md#types-class-reference)). The live door therefore writes the receiving
+side's own class of the same name. When both sides are one unit, that is the same address, and the
+check costs one pointer compare. When they are not, it costs the one name lookup the door already
+makes per object. A name the receiving side does not declare is refused as an object of an unknown
+class is. A class value carries no layout, so a same-named class of another unit is the answer, where
+an object of that class is refused. A spawned script's answer comes back through the same door.
+
+Every bytes door refuses a class value at any depth, in an array or in a property, with "cannot store
+a class. Convert it with `as string`": a payload outlives the unit, so the address could not be read
+back. A store that writes its own format refuses it the same way inside its own walk.
+`Core\Queue::push` refuses a class value anywhere in `$args`, one a `toJson` writes included, and a
+database parameter refuses a class value with the same advice. `Core\Json::encode` writes the class's
+name, because a program that encodes JSON asked for text.
+
 One walk serves both carriers — arena-to-arena at the isolate boundary, and bytes through
 `Core\Serialize` — so a rule added to it reaches both or neither. Two implementations that agree today
 is the failure that costs.
@@ -2070,7 +2085,7 @@ Every door that lands a value takes the receiving side
 on a call that names none. A second test drives a class of every refused kind through each public
 function of the graph module, and one more drives a class of every row of the table above through
 every door and compares each answer with its row. `Core\Queue::push` is not a crossing: it writes
-`$args` as JSON, which names no class.
+`$args` as JSON, which names no class, and it refuses a class value as a store does.
 
 **Declined:**
 - **A list of the suffixes the compiler gives the classes it makes.** A new lowering would have to
@@ -2081,8 +2096,13 @@ every door and compares each answer with its row. `Core\Queue::push` is not a cr
 - **The `Core\` name prefix as the test for a `Core` class.** Six classes of the error tree have such
   a name and are rows of the program's own table, which `new` makes. The mark is set where
   `nvs_stdlib::instance` defines every `Core` descriptor.
-- **Resolving a program's class by name at the live carrier.** It keeps the descriptor it was built
-  with, so the same class is the same address. A copy that must change class is the bytes carrier.
+- **Resolving an object's class by name at the live carrier.** An object keeps the descriptor it was
+  built with, so the same class is the same address, and its layout is that class's. A copy that
+  must change class is the bytes carrier. A class value is resolved by name, because it has no
+  layout to keep.
+- **Passing the sender's class table to the live carrier, to skip the lookup for a class value.**
+  It threads one more argument through every caller of the copy to save one hash lookup per class
+  value, and class values are rare in a copy.
 
 <sub>See also [`classes/two-copy-depths`](classes.md#classes-two-copy-depths), [`classes/serialize-is-a-closed-format`](classes.md#classes-serialize-is-a-closed-format), [`classes/clone-is-shallow`](classes.md#classes-clone-is-shallow), [`types/callable-values`](types.md#types-callable-values), [`statements/inout-is-the-by-reference-spelling`](statements.md#statements-inout-is-the-by-reference-spelling).</sub>
 
