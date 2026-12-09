@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-lsp/src/front/mirror.rs, crates/nvs-cli/tests/lsp_front.rs, crates/nvs-cli/tests/lsp_replace.rs]
   - id: 2
     title: "the watcher reports a failed watch and sees every index input, and the graph forgets a deleted file"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/disk_index.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/file_key.rs, crates/nvs-lsp/tests/progress.rs]
   - id: 3
     title: "a refactoring writes each file whole or not at all, and the extension runs no binary a workspace chose"
@@ -218,12 +218,12 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 - [x] `crates/nvs-lsp/src/disk_index.rs:719`: `count` takes the smallest item size.
   `rule:ide/the-index-is-incremental-and-persistent`.
 - [x] `crates/nvs-lsp/src/graph.rs:277`: a delete clears the mark.
-- [ ] `crates/nvs-lsp/src/file_key.rs:358`: the test of § *`missed` and `extend` get a test first*,
+- [x] `crates/nvs-lsp/src/file_key.rs:358`: the test of § *`missed` and `extend` get a test first*,
   and the fix only if it is red.
   - [x] `an_extend_block_in_another_file_reaches_the_file_that_calls_its_method` in
     `crates/nvs-lsp/tests/graph.rs`, red and `#[ignore]`d
-  - [ ] an `extend` block writes surface rows (`crates/nvs-lsp/src/surface.rs:564` `file_scope`)
-  - [ ] the `#[ignore]` is removed and the test is green, and `tests/graph.rs` is green
+  - [x] an `extend` block writes surface rows (`crates/nvs-lsp/src/surface.rs:564` `file_scope`)
+  - [x] the `#[ignore]` is removed and the test is green, and `tests/graph.rs` is green
 
 ### 3. a refactoring writes each file whole or not at all, and the extension runs no binary a workspace chose
 
@@ -254,38 +254,30 @@ Stage 1 is built and its check `front` is green; the rule fragment says all of i
 website item: the `changes.json` entry of kind `fixed` for `tools:editor/nvs-lsp` about a replaced
 binary, a capped message and a child that runs on.
 
-Stage 2 has every item but the last built and committed, each test green by name; the rules
-`the-index-is-incremental-and-persistent` and `one-change-graph-answers-every-caller` and the module
-docs say what it built. The last pieces:
-
-- The watcher's `Counted::counts` passes `.nvsx`, the inputs the server names
-  (`Watched::watch_inputs`) and a created, renamed or deleted folder. The server expands a folder
-  (`SymbolIndex::under`), enters a new file under `Workspace` (`SymbolIndex::enter`), and queues the
-  readers of a changed input (`SymbolIndex::input_moved`).
-- The `extend` test is written and red. After the block's method is renamed, a fresh store reports
-  `Acme\Shop\Counter has no method named doubled` and the warm store reports nothing. Cause:
-  `surface.rs` `file_scope` gives `StmtKind::ExtendDecl` no row (it falls into `_`), so no read of
-  the caller moves and `Surfaces::missed`'s `owners` never names the target.
+Stage 2 is done, and its check `watch` is green. The rules `the-index-is-incremental-and-persistent`
+and `one-change-graph-answers-every-caller` and the module docs say what it built. Its last item: an
+`extend` block writes surface rows as a class under its own name (`surface.rs` `file_scope`), and
+`Surfaces::missed` (`file_key.rs`) counts a member as found when a block whose target is the
+receiver or a class above it declares it. A body edit inside the block moves no row. Left to stage
+3's website item: the `fixed` entry for `tools:editor/nvs-lsp` about a failed watch and a renamed
+folder.
 
 ### Next
 
-The last item of stage 2:
+Stage 3, the lane of `code.rs` and the extension, in the order of its items:
 
-1. Give an `extend` block surface rows in `crates/nvs-lsp/src/surface.rs:564` `file_scope`: an arm
-   for `StmtKind::ExtendDecl` that calls `class_like` under the block's own qualified name (`decl.name`),
-   so its header and one row per member exist. Then find which names the caller's check records for
-   `$counter->doubled()` and for `use Blog\CounterTools` (the `Uses` that `file_key::Surfaces::record`
-   reads). If they name the target (`Acme\Shop\Counter::doubled`), the block's member rows must be
-   filed under the target's qualified name too, which needs the file's `use` lines resolved in
-   `surface.rs` (it qualifies by namespace alone today), or the checker must record the block's name
-   as a use. Pick the one that keeps a body edit inside the block from moving any reader.
-2. Remove the `#[ignore]` on `an_extend_block_in_another_file_reaches_the_file_that_calls_its_method`
-   (`crates/nvs-lsp/tests/graph.rs`), run it and `cargo test --test graph` by name, and the
-   surface tests (`cargo test --lib surface`), since a new row moves the digests some tests count.
-3. Say in `file_key.rs`'s module doc that an `extend` block's members are rows, and set stage 2 done.
+1. The three tests of the check `writes` at `crates/nvs-cli/tests/code.rs:597`, the first through the
+   debug-only hook at `crates/nvs-cli/src/code.rs:2680`.
+2. `committed` at `crates/nvs-cli/src/code.rs:2669`: a temporary file per changed file, permissions
+   copied, every one written before the first rename, all deleted on a failed write. The fetched
+   package refusal at `crates/nvs-cli/src/code.rs:2629`.
+3. `editors/vscode/package.json:134` `capabilities`, the status item at
+   `editors/vscode/src/extension.ts:396`, the second ask at `editors/vscode/src/redactions.ts:263`
+   and the released key at `editors/vscode/src/inflight.ts:41`.
+4. The rule `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md`, the `changes.json` entries
+   of § *Website*, the stamps, and `bun nv vsix` once.
 
-Expected red until then: only the ignored test. A new row kind may move a count in
-`crates/nvs-lsp/tests/graph.rs` or a surface unit test; update it with the reason.
+Expected red: none. Stage 3's new tests are red until its code lands.
 
 ### Backlog
 
