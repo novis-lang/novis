@@ -256,6 +256,16 @@ counts grow with files it does not need to read gets a fix item in the same stag
 design across crates becomes a new goal right behind this one, and the bound stays at the count today
 with a comment naming that goal.
 
+**`nvs test` reads the manifest under `test` (decided in stage 2, `runner::Suited`).** The suite
+reads a `Suited`: the source map, the test classes (`runner::TestClass`, which has a codec), the
+crossed route table and what `UnderTest` reads. A cold start builds it from `Checked`, and a hit
+from the manifest, whose `tables` section ends with the test classes (empty for `run`). The test
+unit's key is `cache::listed_key` over `cache::test_program_source`. These start cold and write
+nothing: coverage, `--mutate`, `--since`, a `<file>:<line>` selection, `--update`, the debugger
+(`runner::reads_whole`), `--watch`, which keeps its own session, and a folder of programs, whose
+generated entry is in memory and has no file a later start could hash. Cost: one copy of the test
+rows per run, and the route table is now crossed once per suite where it was crossed twice.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -325,6 +335,10 @@ first.
   - [x] Five of the six `whole_hit` cases green, run once by name.
 - [ ] `crates/nvs-cli/src/main.rs:3585` and `crates/nvs-cli/src/script.rs:2749`: `nvs test` and a server
   start read the same manifest under their own command kind. `crates/nvs-cli/src/bundle.rs:366` does too.
+  - [x] `nvs test`: `runner::Suited` and `runner::Input`, the hit in `run_program_pass`, the write
+    after the suite's compile, the test classes in `whole::Tables`. Smoke: warm `whole=hit`, zeros.
+  - [ ] `nvs build --compile` under `build`.
+  - [ ] A server start under `serve`, with `"whole"` on `program loaded`.
 - [ ] Run `whole_hit` once by name, and add the release times of a hit and a miss on the K = 100 fixture
   to `### State` as a note.
 
@@ -391,17 +405,15 @@ first.
 
 ### State
 
-Stage 1 is done. Stage 2's first six items are done: `nvs run` reads and writes the manifest.
+Stage 2's first six items are done (`nvs run`), and of its seventh, `nvs test` of a `.nvs` file.
 
-- **The hit** is `whole::hit` (`crates/nvs-cli/src/whole.rs:297`): check, decode `Tables` over a
-  scratch map's ids, rebuild the map with `SourceMap::add_read`, decode the view, and load with
-  `cache::listed_unit` (`keep` off, `None` under `NOVIS_PLACE_PER_FILE`).
-- **`run_run`** (`main.rs:2301`): `Front` (`main.rs:2013`) is the hit or the cold front end;
-  `Started` is all the tail reads, with `runner::UnderTest::of`. `reads_whole` is off for a dump,
-  the debugger, a fault, coverage, a bundle and no store.
-- **`whole_hit`, run once:** five of six green; the test, build and serve case is red until those
-  starts read the manifest. Its changes case now asks for a scan (see the decision below).
-- Warm run on K = 20: `whole=hit tokens=0 ... records=0 checked=0 lowered=0 emitted=0`.
+- **The hit** is `whole::hit` (`whole.rs:297`). `run_run`'s is at `main.rs:2374`;
+  `run_program_pass`'s (`main.rs:3785`) is before the front end, with `test_input_of`
+  (`main.rs:3878`). `runner::run` takes a `runner::Input`, and the suite reads `runner::Suited`.
+- **The front end takes `looked.store`** (`main.rs:1353`): a caller clones it first.
+- Smoke: a warm `nvs test` is `whole=hit` with zero counts; a body edit misses.
+- **`whole_hit`:** five of six green when last run; the build and serve half of the kinds case
+  stays red until those starts read the manifest.
 - Nightly CI ran on `8e91f6267e`. Each of its six failures has an unpushed fix in HEAD:
   `7616981df1`, `6758b29e63`, `7431720c80` (three proofs jobs) and `805a2260a5`.
 
@@ -413,15 +425,14 @@ dropping the store.
 
 ### Next
 
-- Stage 2's next item: `nvs test` (`run_test`, `main.rs:3336`; its front end at `main.rs:3799`,
-  its count line at `main.rs:3828`), `nvs build --compile` (`bundle.rs:374`) and a server start
-  (`script.rs:2812`, `front_end_looking`) read and write the manifest under `test`, `build` and
-  `serve`, as `run_run` does: `whole::hit` before the front end, `whole::write` after a clean
-  compile, `whole=` on the `compile:` line, and `"whole":"hit"|"miss"` on the server's
-  `program loaded` record. `nvs test` keys its unit with `cache::test_program_source`, so its
-  write needs that key in place of `whole::unit_key`'s. A server keeps its unit by
-  `[opcache] incremental` (`keep` on), which `cache::listed_unit` does not place yet: decide
-  whether a hit there places per file, and record it.
+- Stage 2's seventh item, the rest: `nvs build --compile` (`bundle.rs:374`, its count line at
+  `bundle.rs:379`) and a server start (`script.rs:2812`, `front_end_looking`) read and write the
+  manifest under `build` and `serve`, as `run_run` (`main.rs:2374`) and `run_program_pass` do:
+  `whole::hit` before the front end, `whole::write` after a clean compile, `whole=` on the
+  `compile:` line, and `"whole":"hit"|"miss"` on the server's `program loaded` record. Clone the
+  store before the front end takes it. A server keeps its unit by `[opcache] incremental`
+  (`keep` on), which `cache::listed_unit` does not place yet: decide whether a hit there places
+  per file, and record it.
 - Then run `cargo test --test whole_hit` once, and add the release times of a hit and a miss on
   the K = 100 fixture (`bun nv start-cost --large`) to `### State` as a note.
 - Check each item with `cargo build` and clippy.

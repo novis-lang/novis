@@ -726,6 +726,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **The front end takes `Looked::store` out of the `Looked` it is given, so a check of
+  `looked.store` after it reads `None`.** In `fast-commands`' stage 2, `nvs test`'s manifest
+  printed no `whole=` field and wrote nothing, though the store was configured and the records
+  were read. Clone the store before the front end, as `run_run` and `run_program_pass` do. See
+  `crates/nvs-cli/src/main.rs`, `l.store.take()`.
 - **A task's readiness wake that "arrives and wakes nothing" was taken by a park inside its own
   poll, so trace each park with a backtrace, not only the reactor's events.** In
   `heap-corruption-guards`' stage 3, a keep-alive request after a streamed answer waited 75 s. The
