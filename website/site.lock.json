@@ -1839,7 +1839,7 @@
     "Core\\Mail::preview": "34ec930d664e7332"
   },
   "docs/examples/core/Mail/send/about.md": {
-    "Core\\Mail::send": "61de199b770de28c"
+    "Core\\Mail::send": "bf644c8c9b8d118f"
   },
   "docs/examples/core/Mail-Address/address/about.md": {
     "Core\\Mail\\Address::address": "0b8072bc9496d03a"
@@ -2391,7 +2391,7 @@
     "Core\\Queue\\AttemptError::errorClass": "20747a36625179a4"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "a5505b33e4963c1e"
+    "Core\\Queue\\AttemptError::message": "d731427a74637f58"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
     "Core\\Queue\\AttemptError::retryAfter": "79f0b8530fcc208c"
@@ -5436,7 +5436,7 @@
   },
   "guides/how-to-use/sending-mail.mdx": {
     "Core\\Mail::preview": "9cbfa28c0be8a922",
-    "Core\\Mail::send": "dca2ac91f5e3b3e4",
+    "Core\\Mail::send": "371192f0536bdac0",
     "Core\\Mail\\Address::of": "3bea18434d849b66",
     "Core\\Mail\\Attachment::fromBytes": "e66e04c2e9b3562d",
     "Core\\Mail\\Attachment::fromFile": "6d36b14e34ba1d3b",
@@ -7787,7 +7787,7 @@
     "Core\\Queue\\AttemptError::errorClass": "3fc3291148b156d8"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "ccf9802c5ef47082"
+    "Core\\Queue\\AttemptError::message": "6d932e4a003a5cf7"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
     "Core\\Queue\\AttemptError::retryAfter": "101018fed4bc1d73"
@@ -10277,7 +10277,7 @@
     "tools:cli/nvs-test-mutate": "a44e3b9b04aa9b93"
   },
   "help:tools:cli/nvs-update-check": {
-    "tools:cli/nvs-update-check": "1c56a2911723926e"
+    "tools:cli/nvs-update-check": "ff4a05a1376825c2"
   },
   "help:tools:cli/one-binary": {
     "tools:cli/one-binary": "73faefd325541f1d"
@@ -10846,7 +10846,7 @@
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "a83d9b0453ffde5d",
     "tools:cli/nvs-code": "aa510b64508e3879",
-    "tools:cli/nvs-update-check": "8870faa276fe7594",
+    "tools:cli/nvs-update-check": "4b92aa8384d54b54",
     "tools:cli/one-binary": "36c9467ff252fcd9",
     "tools:cli/the-compile-cache": "1d5c33fc97012f74"
   },

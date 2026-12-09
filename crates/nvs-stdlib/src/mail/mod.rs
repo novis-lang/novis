@@ -523,15 +523,15 @@ const CARD: ClassDoc = ClassDoc {
 
 /// `Core\Mail::send`'s reference card — `rule:core-api/reference-card`.
 const SEND_DOC: MethodDoc = MethodDoc {
-    short: "Sends one message to the SMTP server that `[mail.$endpoint]` names. It returns when \
-            that server has accepted the message. Under `nvs test`, it sends nothing. \
+    short: "Sends one message to the mail server that `[mail.$endpoint]` names. SMTP is the \
+            protocol it uses. It returns when that server has accepted the message. Under `nvs test`, it sends nothing. \
             `Core\\Test::sentMail` returns the message.",
     params: &[
         ParamDoc {
             name: "endpoint",
             desc: "The name of the `[mail.<name>]` block in `nvs.toml` to send through. A \
-                   value that comes from the request is `tainted`, and a `tainted` value does \
-                   not compile here. Write the name in your code.",
+                   value that comes from the request is `tainted`, which means it is not \
+                   checked yet. A `tainted` value does not compile here. Write the name in your code.",
             shape: &[],
         },
         ParamDoc {

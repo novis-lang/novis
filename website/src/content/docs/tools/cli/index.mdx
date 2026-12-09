@@ -52,8 +52,8 @@ folder of that smaller project. The search skips the folders that `.gitignore` n
 the folder of the class file.
 
 When no program loads the class file, each class that the file uses from another file is unknown.
-`nvs check` then reports that the class is not declared. The first of these errors has a note that
-names the folder it searched. [Which files the editor reads](/tools/editor/#which-files-the-editor-reads)
+`nvs check` then reports that the class is not declared. The first of these errors has a note with
+the folder it searched. [Which files the editor reads](/tools/editor/#which-files-the-editor-reads)
 has the details.
 
 ### Diagnostics as JSON
@@ -192,5 +192,8 @@ release could not be read, and is `null` when it was read.
 
 The environment variable `NVS_UPDATE_URL` replaces the GitHub address. The request has no data about
 your computer or about how you use Novis.
+
+The command also deletes the folder `telemetry` in the data folder, if it exists. Version 0.0.6
+saved counts of the commands you ran there. No later version reads these counts.
 
 Read more in [Reference: the nvs command](/reference/cli/), with every command and its options.

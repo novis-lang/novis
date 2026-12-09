@@ -6,8 +6,8 @@ description: How to set up a mail server in nvs.toml, send text and HTML mail wi
 
 import Snippet from '@components/Snippet.astro'
 
-Your program sends mail with `Core\Mail::send`. The mail server, its password and the sender
-address are in `nvs.toml`. Your code gives only the name of a block of settings. It cannot set the
+Your program sends mail with `Core\Mail::send`. It sends over SMTP, the protocol of mail servers.
+The mail server, its password and the sender address are in `nvs.toml`. Your code gives only the name of a block of settings. It cannot set the
 server or the sender address. So a program cannot send mail as somebody else.
 
 ## The settings block
@@ -27,6 +27,7 @@ password_file = "/run/secrets/mail-shop"     # the file contains the password
 send = ["shop"]                              # the blocks this program may send through
 ```
 
+A capability is a permission that the person who runs the server gives the program in `nvs.toml`.
 The `[capabilities.mail]` block allows the program to use the block. Without it, `send` throws a
 `RuntimeError`. These keys change how Novis connects:
 
@@ -183,8 +184,8 @@ If the process stops, this work is lost. [Work after the response](/guides/walkt
 shows each step.
 
 To try again when the mail server is down, use `Core\Queue`. Write the `send` call in a job file.
-[`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database, and a worker runs
-it later. If the job throws, the worker runs it again.
+[`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database. A worker, the part
+of the server that runs queued jobs, runs it later. If the job throws, the worker runs it again.
 
 Let the `Core\Mail\SendError` leave the job, and do not catch it. The worker reads its `kind`:
 
@@ -208,7 +209,8 @@ data, such as the order number, and build the HTML in the job. The fourth exampl
 [`Core\Mail::send`](/reference/core/mail/send/) shows this.
 
 Some HTML is stored as text, such as a newsletter that an editor wrote. Give the job that text. The
-arguments of a job are `tainted`, so the job calls `Core\Taint::assertTrusted` first. Then
+arguments of a job are `tainted`. A `tainted` value is a value your program has not checked yet. So
+the job calls `Core\Taint::assertTrusted` first. Then
 [`Core\Html::fromSource`](/reference/core/html/fromsource/) returns the text as a `Markup` value.
 Each of the two calls takes a written reason.
 
@@ -229,17 +231,20 @@ connections = 3
   the messages.
 - `recipients_per_second`, `recipients_per_minute`, `recipients_per_hour` and `recipients_per_day`
   limit the addresses. Each address in `to`, `cc` and `bcc` counts once.
-- `connections` limits the open connections to the server. Without `connections`, the limit is 4
-  for each server process.
+- `connections` limits the open connections to the mail server. A connection that waits for the
+  next message counts too. Without `connections`, each server process opens at most 4.
 
-Each limit counts the messages of the last minute, hour or day, counted back from now. It does not
-count a calendar day. So with `messages_per_day = 10000`, no 24 hours in a row have more than 10,000
+A server process can run on more processor cores than `connections`. Then each core closes its
+connection after each message, and the next message opens a new one. Raise `connections` to keep
+a connection open on every core.
+
+Each limit counts back from now: the last second, minute, hour or 24 hours. It does not count a
+calendar day. So with `messages_per_day = 10000`, any 24 hours in a row have at most 10,000
 messages.
 
 When a limit is full, `send` waits up to five seconds until it can send. If the wait is longer,
 `send` throws a `Core\Mail\SendError` of kind `TryLater`. Its `retryAfter` is the time until the
-account can send again, and its message names the limit. A queued job then runs again after that
-time.
+account can send again. Its message names the limit. A queued job runs again after that time.
 
 Only the person who runs the server writes this table. A program can read a value with
 `Core\Config::get`, such as `Core\Config::get('mail.shop.limits.messages_per_minute')`. It cannot
@@ -247,25 +252,26 @@ change it.
 
 ### When the provider says "too many"
 
-Sometimes the provider replies `421` or `451` anyway, for example because another program uses the
-same account. A `4xx` reply with a status that starts with `4.7.`, such as `450 4.7.28`, means the
-same. Novis then stops every send of the account for five minutes. During this pause, `send`
-throws `TryLater` at once and opens no connection. A second such reply in the pause doubles the
-pause, up to one hour. The log has a `warning` record when the pause starts and an `info` record when
-it ends.
+The provider can still reply `421` or `451`, for example when another program uses the same
+account. A `4xx` reply whose status starts with `4.7.` means the same, such as `450 4.7.28`. Novis
+then pauses the account for five minutes. During the pause, `send` throws `TryLater` at once and
+opens no connection. A second such reply soon after the first one doubles the pause, up to one
+hour. The log has a `warning` record when the pause starts and an `info` record when it ends.
 
-After the pause, the account sends at half the rate it sent before the reply. Each minute without
-such a reply makes the current rate a quarter higher. This goes on until the rate reaches the limits
-in the table.
+After the pause, the account sends half as many messages a minute as in the minute before the
+reply. Each minute without such a reply raises this rate by a quarter. The rate stops rising at the
+limits in the table. An account with no limits in the table sends at full rate after its first
+pause.
 
-A refused address, such as a `450` reply to one recipient, does not start a pause. Another `4xx`
-reply, such as `452` for a full mailbox, fails that one message and does not start a pause either.
+Other `4xx` replies do not start a pause. A `450` reply without a `4.7.` status refuses one address.
+A `452` reply for a full mailbox fails that one message.
 
 ### One server or many
 
-With `[cache.shared]`, all servers of the deployment count together, in the shared store. Without
-it, each server process counts alone. Three servers with `messages_per_minute = 30` can then send
-90 messages a minute. The startup log says which of the two applies.
+`[cache.shared]` is a store that all servers of the deployment share, such as Redis. With it, all
+servers count together in that store. Without it, each server process counts alone. Three servers
+with `messages_per_minute = 30` can then send 90 messages a minute. The startup log says which of
+the two applies.
 
 ### Example settings
 
