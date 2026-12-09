@@ -548,6 +548,133 @@ fn an_edit_that_queues_entries_after_the_start_begins_a_run_of_its_own() {
         .expect("the server served without a protocol error");
 }
 
+/// A client that cannot watch files, on a root the server cannot watch
+/// either. The server logs the failed watch once, with its folder. A surface
+/// edit written to disk then reaches the index at the long idle, where the
+/// server compares what the index read with the disk: `workspace/symbol`
+/// finds the method the edit added. The test hook fails the watch, and
+/// `nvs/idle` moves the idle clock, so nothing here waits on time.
+// covers: tools:editor/nvs-lsp
+#[test]
+fn a_watch_that_cannot_be_set_is_logged_once_and_stamps_are_checked() {
+    let (dir, mut params) = workspace("watch-failed", true);
+    params.capabilities = serde_json::from_value(serde_json::json!({
+        "window": { "workDoneProgress": true },
+    }))
+    .expect("the protocol's own shape");
+    params.initialization_options = Some(serde_json::json!({
+        "check": { "scope": "workspace" },
+        "count": { "work": true },
+        "test": { "watchFails": true },
+    }));
+    let library = dir.join("a.nvs");
+
+    let (server, client) = Connection::memory();
+    let serving = std::thread::spawn(move || nvs_lsp::serve(&server));
+    let send = |message: Message| client.sender.send(message).expect("the server is reading");
+    let mut logged: Vec<String> = Vec::new();
+    // Reads until `until` holds for a message, answers each request on the
+    // way, and keeps every logged line. A generous bound that only a hung
+    // server reaches: every wait is for a message the server sends.
+    let mut read_until = |until: &dyn Fn(&Message) -> bool| loop {
+        let message = client
+            .receiver
+            .recv_timeout(Duration::from_secs(120))
+            .expect("the server sends its next message");
+        match &message {
+            Message::Request(request) => send(Message::Response(Response::new_ok(
+                request.id.clone(),
+                serde_json::json!(null),
+            ))),
+            Message::Notification(notification) if notification.method == "window/logMessage" => {
+                logged.extend(notification.params["message"].as_str().map(str::to_owned));
+            }
+            _ => {}
+        }
+        if until(&message) {
+            return message;
+        }
+    };
+    let logs = |message: &Message, start: &str| {
+        matches!(message, Message::Notification(notification)
+            if notification.method == "window/logMessage"
+                && notification.params["message"].as_str().is_some_and(|line| line.starts_with(start)))
+    };
+
+    send(Message::Request(Request::new(
+        RequestId::from(1),
+        "initialize".to_owned(),
+        params,
+    )));
+    read_until(&|message| matches!(message, Message::Response(_)));
+    send(Message::Notification(Notification::new(
+        "initialized".to_owned(),
+        serde_json::json!({}),
+    )));
+    read_until(&|message| matches!(seen(message), Some(Seen::End(_))));
+
+    fs::write(
+        &library,
+        "<?nvs\nclass A\n{\n    public function freshlyWritten(): int\n    {\n        return 1;\n    }\n}\n",
+    )
+    .expect("a fixture file");
+    send(Message::Notification(Notification::new(
+        nvs_lsp::IDLE.to_owned(),
+        serde_json::json!({ "seconds": 3600 }),
+    )));
+    read_until(&|message| logs(message, nvs_lsp::counting::LONG_IDLE));
+    send(Message::Request(Request::new(
+        RequestId::from(2),
+        "workspace/symbol".to_owned(),
+        serde_json::json!({ "query": "freshlyWritten" }),
+    )));
+    let answer = read_until(
+        &|message| matches!(message, Message::Response(response) if response.id == RequestId::from(2)),
+    );
+
+    send(Message::Request(Request::new(
+        RequestId::from(1000),
+        "shutdown".to_owned(),
+        serde_json::json!(null),
+    )));
+    read_until(
+        &|message| matches!(message, Message::Response(response) if response.id == RequestId::from(1000)),
+    );
+    send(Message::Notification(Notification::new(
+        "exit".to_owned(),
+        serde_json::json!(null),
+    )));
+    serving
+        .join()
+        .expect("the server thread did not panic")
+        .expect("the server served without a protocol error");
+
+    let failed: Vec<&String> = logged
+        .iter()
+        .filter(|line| line.starts_with(nvs_lsp::WATCH_FAILED))
+        .collect();
+    assert_eq!(failed.len(), 1, "the failed watch is logged once: {failed:?}");
+    let root = dir
+        .path()
+        .file_name()
+        .expect("a scratch folder has a name")
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        failed[0].contains(&root),
+        "the line names the folder {root}: {}",
+        failed[0]
+    );
+    let Message::Response(response) = answer else {
+        unreachable!("the answer is a response");
+    };
+    let found = serde_json::to_string(&response.response_result.ok()).expect("a JSON value");
+    assert!(
+        found.contains("freshlyWritten"),
+        "`workspace/symbol` did not find the method written on disk: {found}"
+    );
+}
+
 /// A file deleted from the disk leaves no mark in the change graph. No
 /// request loads a deleted file again, so a mark left on it would stay until
 /// the server ends. A changed file is marked, and its delete takes the mark

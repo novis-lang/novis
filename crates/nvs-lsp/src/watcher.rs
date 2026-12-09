@@ -25,6 +25,12 @@
 //! forwarded go into the same notification, so a save that the system
 //! reports as three events is one turn of the loop.
 //!
+//! **A watch that cannot be set is said once and replaced by a check.** The
+//! server logs one `window/logMessage` warning with the folder and the
+//! reason. It then compares what the index read with the disk at the long
+//! idle and before a refactoring ([`crate::SymbolIndex::moved_on_disk`]), and
+//! takes each path that moved as this watcher's change.
+//!
 //! **What it spends:** for a client without the capability only, one OS
 //! watch over the root (recursive), the thread `notify` starts, and the
 //! forwarding thread, which only moves messages and never answers one. A
@@ -53,10 +59,14 @@ pub(crate) struct Watched {
 
 impl Watched {
     /// Watches `root` and forwards `client`'s messages and the watcher's
-    /// events into one channel. `None` when the watcher or the forwarding
-    /// thread cannot start, and the server then sees the files as they were
-    /// when it started, as before.
-    pub(crate) fn start(client: &Connection, root: &Path) -> Option<Self> {
+    /// events into one channel. The error is why the watcher or the
+    /// forwarding thread cannot start. The server then logs it once and
+    /// checks the files' stamps itself ([`crate::SymbolIndex::moved_on_disk`]).
+    /// `fail` is a debug build's test hook that fails the watch at once.
+    pub(crate) fn start(client: &Connection, root: &Path, fail: bool) -> Result<Self, String> {
+        if fail {
+            return Err("the test hook failed the watch".to_owned());
+        }
         let (events, changes) = crossbeam_channel::unbounded::<Option<FileEvent>>();
         let handler = move |event: notify::Result<notify::Event>| {
             match event {
@@ -78,15 +88,18 @@ impl Watched {
         let config = notify::Config::default()
             .with_event_kinds(EventKindMask::CORE)
             .with_fsevent_latency(Duration::ZERO);
-        let mut watcher = notify::RecommendedWatcher::new(handler, config).ok()?;
-        watcher.watch(root, RecursiveMode::Recursive).ok()?;
+        let mut watcher =
+            notify::RecommendedWatcher::new(handler, config).map_err(|error| error.to_string())?;
+        watcher
+            .watch(root, RecursiveMode::Recursive)
+            .map_err(|error| error.to_string())?;
         let (sender, receiver) = crossbeam_channel::unbounded();
         let from_client = client.receiver.clone();
         std::thread::Builder::new()
             .name("nvs-lsp-watch".to_owned())
             .spawn(move || forward(&from_client, &changes, &sender))
-            .ok()?;
-        Some(Self {
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
             connection: Connection {
                 sender: client.sender.clone(),
                 receiver,

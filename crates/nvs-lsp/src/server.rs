@@ -369,15 +369,28 @@ fn serve_generation(
     // A client that cannot register watched files gets the server's own
     // watcher over the root, whose events arrive as the same notification on
     // the one channel the loop reads ([`Watched`]).
+    // A watch that cannot be set is logged once, and the loop then checks
+    // the stamps of what the index read at the long idle and before a
+    // refactoring ([`SymbolIndex::moved_on_disk`]).
+    let mut watch_failed = false;
     let watched = if can_watch(&params) {
         connection.sender.send(watch_files().into())?;
         None
+    } else if let Some(root) = settings.root.as_deref() {
+        match Watched::start(connection, root, test_watch_fails(&params)) {
+            Ok(watched) => Some(watched),
+            Err(reason) => {
+                watch_failed = true;
+                log_failed_watch(connection, root, &reason)?;
+                None
+            }
+        }
     } else {
-        settings
-            .root
-            .as_deref()
-            .and_then(|root| Watched::start(connection, root))
+        None
     };
+    // The refactoring the stamp check let through after the changes it found,
+    // so it is not checked a second time.
+    let mut stamps_checked_for: Option<RequestId> = None;
     let connection = watched
         .as_ref()
         .map_or(connection, |watched| &watched.connection);
@@ -590,6 +603,18 @@ fn serve_generation(
                                     if let Some(under_front) = under_front.as_ref() {
                                         under_front.long_idle(connection)?;
                                     }
+                                    // No watch sees the disk, so what moved on
+                                    // it is found here and taken as a
+                                    // watcher's change, ahead of any message.
+                                    if watch_failed
+                                        && let Some(changes) = changes_of(&index.moved_on_disk(
+                                            &documents,
+                                            settings.scope,
+                                            settings.root.as_deref(),
+                                        ))
+                                    {
+                                        backlog.push_back(changes);
+                                    }
                                     continue;
                                 }
                                 Err(_) => return Ok(()),
@@ -694,6 +719,23 @@ fn serve_generation(
                         .into(),
                     )?;
                     continue;
+                }
+                // A refactoring writes files the index says it read. With no
+                // watch, what moved on disk is taken first as a watcher's
+                // change, and the request follows it once.
+                if watch_failed && refactors(&request.method) {
+                    if stamps_checked_for.as_ref() == Some(&request.id) {
+                        stamps_checked_for = None;
+                    } else if let Some(changes) = changes_of(&index.moved_on_disk(
+                        &documents,
+                        settings.scope,
+                        settings.root.as_deref(),
+                    )) {
+                        stamps_checked_for = Some(request.id.clone());
+                        backlog.push_front(Message::Request(request));
+                        backlog.push_front(changes);
+                        continue;
+                    }
                 }
                 // A request about a document the client has edited again since
                 // is about a text that no longer exists. It gets
@@ -1317,6 +1359,82 @@ fn save_index(index: &SymbolIndex, settings: &Settings) -> bool {
         return false;
     };
     nvs_config::data::create_private_root(dir).is_ok() && index.save_to(&file, root).is_ok()
+}
+
+/// How the line starts that the server logs when it cannot watch the
+/// workspace root itself. The folder and the reason follow.
+pub const WATCH_FAILED: &str = "nvs lsp: cannot watch the folder";
+
+/// Logs once that the watch of `root` could not be set, and why, as a
+/// warning in the client's log and on standard error.
+///
+/// # Errors
+///
+/// When the connection is gone.
+fn log_failed_watch(connection: &Connection, root: &Path, reason: &str) -> Result<(), ServerError> {
+    let message = format!(
+        "{WATCH_FAILED} {}: {reason}. Changes on disk are checked when the server is idle \
+         and before a refactoring.",
+        root.display()
+    );
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{message}\n").as_bytes());
+    connection.sender.send(
+        Notification::new(
+            lsp_types::notification::LogMessage::METHOD.to_owned(),
+            lsp_types::LogMessageParams {
+                typ: lsp_types::MessageType::WARNING,
+                message,
+            },
+        )
+        .into(),
+    )?;
+    Ok(())
+}
+
+/// Whether a request with `method` is a refactoring: a rename, a moved file
+/// or a command, each of which edits files the index read.
+fn refactors(method: &str) -> bool {
+    matches!(
+        method,
+        Rename::METHOD | WillRenameFiles::METHOD | ExecuteCommand::METHOD
+    )
+}
+
+/// Whether a debug build's test asked the watch to fail, with
+/// `initializationOptions.test.watchFails`. Always `false` in a release build.
+fn test_watch_fails(params: &InitializeParams) -> bool {
+    cfg!(debug_assertions)
+        && params
+            .initialization_options
+            .as_ref()
+            .and_then(|options| options.pointer("/test/watchFails"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+}
+
+/// A `workspace/didChangeWatchedFiles` that reports each path in `paths` as
+/// changed, the notification a watcher would have sent for them. `None` when
+/// no path is left once each is made a URI.
+fn changes_of(paths: &[PathBuf]) -> Option<Message> {
+    let changes: Vec<lsp_types::FileEvent> = paths
+        .iter()
+        .filter_map(|path| {
+            Some(lsp_types::FileEvent {
+                uri: uri_of(path)?,
+                typ: if path.exists() {
+                    lsp_types::FileChangeType::CHANGED
+                } else {
+                    lsp_types::FileChangeType::DELETED
+                },
+            })
+        })
+        .collect();
+    (!changes.is_empty()).then(|| {
+        Message::Notification(Notification::new(
+            DidChangeWatchedFiles::METHOD.to_owned(),
+            DidChangeWatchedFilesParams { changes },
+        ))
+    })
 }
 
 /// Logs each entry whose analysis panicked on a worker, with its path, to

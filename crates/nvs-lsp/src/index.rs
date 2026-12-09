@@ -2792,6 +2792,55 @@ impl SymbolIndex {
         std::mem::take(&mut self.unmarked)
     }
 
+    /// Every path whose file on disk is not what the index recorded: an
+    /// indexed file nobody has open that changed or is gone, a configuration
+    /// input that changed, and, under `Workspace`, a `.nvs` file under `root`
+    /// that the index does not hold. Sorted.
+    ///
+    /// It is the check a start makes ([`load_from`](Self::load_from)), for a
+    /// server whose watch could not be set
+    /// (`rule:ide/one-change-graph-answers-every-caller`). The server takes
+    /// each path as a watcher's change. **Cost:** one `metadata` call per
+    /// indexed file, a read and a hash of each whose stamp moved, one read
+    /// and hash of each input, and one walk of the root. Nothing is kept.
+    #[must_use]
+    pub fn moved_on_disk(
+        &self,
+        documents: &Documents,
+        scope: CheckScope,
+        root: Option<&Path>,
+    ) -> Vec<PathBuf> {
+        let started = SystemTime::now();
+        let mut moved: BTreeSet<PathBuf> = self
+            .files
+            .iter()
+            .filter(|(key, _)| open_document(documents, key).is_none())
+            .filter(|(key, indexed)| {
+                matches!(
+                    freshness(key, indexed, started),
+                    Freshness::Changed | Freshness::Gone
+                )
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        moved.extend(
+            self.inputs
+                .iter()
+                .filter(|(path, input)| Input::of(path) != **input)
+                .map(|(path, _)| path.clone()),
+        );
+        if scope == CheckScope::Workspace {
+            moved.extend(
+                tree(documents, scope, root)
+                    .into_iter()
+                    .map(|(path, _)| path)
+                    .filter(|path| !self.files.contains_key(path))
+                    .filter(|path| open_document(documents, path).is_none()),
+            );
+        }
+        moved.into_iter().collect()
+    }
+
     /// The declarations in `path` that nothing the index can see uses, in
     /// source order (`rule:tooling/nvs-code-answers-about-the-project`).
     ///

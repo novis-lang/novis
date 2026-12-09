@@ -108,6 +108,14 @@ renames, a query, `nvs check` and a reload. The tests count, never time
 oracle `a_cached_analysis_reports_what_a_fresh_one_does_after_every_kind_of_edit` stays the safety
 net: a disagreement is a missing read in the graph, never a reason to widen a cutoff by hand.
 
+**A watch that cannot be set is said once and replaced by a check.** When the language server's own
+watcher cannot watch the root, it logs one `window/logMessage` warning with the folder and the reason.
+At the long idle and before a refactoring (a rename, a moved file or a command) it then compares what
+the index read with the disk, the check a start with the index file makes (`SymbolIndex::moved_on_disk`),
+and takes each path that moved as the watcher's change. The cost is that pass, at those two moments
+only, and only where the watch failed: one `metadata` call per indexed file, a hash of each whose stamp
+moved and of each configuration input, and one walk of the root.
+
 **Memory is O(project), and the graph keeps only what a later request reads.** Every file keeps its
 compact result: its digest, rows, recorded reads, table parts and diagnostics. Its parse tree and full
 check output are kept only where a later request reads them. In the editor that is a document open in
