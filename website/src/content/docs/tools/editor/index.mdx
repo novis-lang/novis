@@ -371,6 +371,12 @@ extension `0.4.2` works with `nvs` `0.4.0`, and does not work with `nvs` `0.5.0`
 A change to `nvs.path` or `nvs.lsp.enable` restarts the server. After a change to another setting,
 run **Novis: Restart Language Server**.
 
+The extension starts only in a folder you trust. A folder can set `nvs.path` in its own settings, so
+VS Code asks you before it runs that program. The status item of the server shows the path of the
+`nvs` program and the time it was built.
+
+When you replace the `nvs` program while the server runs, the server asks you to restart it.
+
 The server starts a second `nvs` process that does the checking. The checking process may crash.
 The server then starts a new one with your open files, and the errors come back after a moment. You
 do not need to restart the server yourself. If the checking process crashes three times in three
@@ -409,7 +415,10 @@ other files:
 No other file is checked again.
 
 The same is true when a file changes on disk, for example after `git checkout`. The server watches
-every `.nvs` file of the project and checks the changed files in the same way. When you start the
+every `.nvs` file of the project and checks the changed files in the same way. When you rename a
+folder, the server finds the files in it. If the server cannot watch a folder, it writes one message
+to the editor's log. It then compares the files on disk with what it read, when it is idle and before
+a refactoring. When you start the
 editor again on a project that did not change, the server checks nothing again.
 
 When you type while the server works, the server stops that work and checks your new text. Find

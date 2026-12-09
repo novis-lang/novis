@@ -11,7 +11,9 @@ or a call with its value. `signature` changes a method's parameters at every cal
 `order` write missing methods and sort class members.
 
 Each command that changes files takes `--dry-run` and `--json`. If the new code would not compile,
-or a file changes while the command runs, the command changes nothing and prints why. When project
+or a file changes while the command runs, the command changes nothing and prints why. It also
+changes nothing if an edit would change a file of a fetched package under `vendor`. Each file is
+written whole or not at all, and it keeps its permissions. When project
 files have errors, every command prints a warning with their names.
 
 **Good to know:** write the name with its namespace, in single quotes. Without the quotes, the shell

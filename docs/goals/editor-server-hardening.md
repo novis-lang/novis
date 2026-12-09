@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-lsp/src/disk_index.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/file_key.rs, crates/nvs-lsp/tests/progress.rs]
   - id: 3
     title: "a refactoring writes each file whole or not at all, and the extension runs no binary a workspace chose"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/code.rs, editors/vscode/package.json, editors/vscode/src/extension.ts, editors/vscode/src/redactions.ts]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -249,9 +249,13 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
   - [x] the headless test `release the document when a request has no answer in time`, green
 - [x] `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md:1`: the rule says the extension does
   not start in an untrusted workspace, and why `nvs.path` keeps its scope.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of the language server,
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of the language server,
   the VS Code extension and `nvs code` are reread and stamped with `bun nv site --stamp`.
   `rule:testing/every-change-reaches-the-website`. `bun nv vsix` once.
+  - [x] six entries, each of one to three sentences; `site --check changes` green
+  - [x] `tools/cli/index.mdx`, `tools/editor/index.mdx` and both `about.md` say what changed
+  - [x] the eight stale keys stamped; `site --check stale` green
+  - [x] `bun nv vsix` built `editors/vscode/nvs.vsix`
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -262,34 +266,39 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### State
 
-Stage 1 is built and its check `front` is green; the rule fragment says all of it. Left to stage 3's
-website item: the `changes.json` entry of kind `fixed` for `tools:editor/nvs-lsp` about a replaced
-binary, a capped message and a child that runs on.
+Stages 1, 2 and 3 are done. Their checks `front`, `watch` and `writes` are green; `writes` ran
+once, by name. The rule fragments say what each built.
 
-Stage 2 is done, and its check `watch` is green. The rules `the-index-is-incremental-and-persistent`
-and `one-change-graph-answers-every-caller` and the module docs say what it built. Its last item: an
-`extend` block writes surface rows as a class under its own name (`surface.rs` `file_scope`), and
-`Surfaces::missed` (`file_key.rs`) counts a member as found when a block whose target is the
-receiver or a class above it declares it. A body edit inside the block moves no row. Left to stage
-3's website item: the `fixed` entry for `tools:editor/nvs-lsp` about a failed watch and a renamed
-folder.
+Stage 3 built `committed`'s temporary files (`crates/nvs-cli/src/code.rs:2834` `staged`) and the
+fetched-package refusal, which `nvs code` and the server's rename and `executeCommand` share
+(`crates/nvs-lsp/src/refactor.rs:120` `fetched`, `crates/nvs-lsp/src/server.rs:2826`). A fetched
+package is a file under a `vendor` folder whose parent has an `nvs.toml`. The extension declares
+`untrustedWorkspaces.supported: false`, asks a failed redaction request once more
+(`editors/vscode/src/redactions.ts:264`), and releases a key after `RELEASE_AFTER_MS`
+(`editors/vscode/src/inflight.ts:25`). The six `changes.json` entries are in, the eight stale texts
+are stamped, and `nvs.vsix` is built.
+
+This session also fixed the nightly sweep's reds. serde 1.0.230 replaces the yanked 1.0.229. The
+`ext templates` leg unpacks wit-bindgen's zip with `Expand-Archive`. The example
+`Queue-AttemptError/message/03` cuts at U+FFFD, because a stored error has no line break. The value
+index test runs 500 rounds under Miri.
 
 ### Next
 
-Stage 3, the lane of `code.rs` and the extension, in the order of its items:
+Stage 4, the gate. This goal is not the chain's full gate unless the pack says so. Then it closes with
+the build, clippy, its tests by name and `bun nv close --goal editor-server-hardening`.
 
-1. The three tests of the check `writes` at `crates/nvs-cli/tests/code.rs:597`, the first through the
-   debug-only hook at `crates/nvs-cli/src/code.rs:2680`.
-2. `committed` at `crates/nvs-cli/src/code.rs:2669`: a temporary file per changed file, permissions
-   copied, every one written before the first rename, all deleted on a failed write. The fetched
-   package refusal at `crates/nvs-cli/src/code.rs:2629`.
-3. `editors/vscode/package.json:134` `capabilities`, the status item at
-   `editors/vscode/src/extension.ts:396`, the second ask at `editors/vscode/src/redactions.ts:263`
-   and the released key at `editors/vscode/src/inflight.ts:41`.
-4. The rule `docs/rules/ide/the-extension-runs-a-copy-of-the-binary.md`, the `changes.json` entries
-   of § *Website*, the stamps, and `bun nv vsix` once.
+1. `bun nv site --check review` is red on six texts: the example `03-a-short-note-for-the-team.nvs`,
+   both `about.md`, `website/src/content/docs/tools/cli/index.mdx`,
+   `website/src/content/docs/tools/editor/index.mdx` and `website/src/data/changes.json`. Do the
+   newcomer review ([prose.md](../agent/prose.md) § *A newcomer reads it*), then
+   `bun nv site --review --stamp <path>` for each.
+2. `bun nv close --goal editor-server-hardening`, and fix each red it names.
+3. Move each decision only this file's prose holds into a rule or module doc, then delete the goal
+   file.
 
-Expected red: none. Stage 3's new tests are red until its code lands.
+Expected red: none. The nightly jobs `supply chain`, `proofs`, `ext templates` and `miri units` should
+be green on the next run.
 
 ### Backlog
 

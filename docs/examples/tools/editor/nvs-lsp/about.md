@@ -16,6 +16,7 @@ changed declaration. When you type, it stops its work on the old text and checks
 The server starts a second `nvs` process that does the checking. If the checking process crashes,
 the server starts a new one with your open files. After 10 minutes
 without work, the server also replaces the checking process. The old process ends, so the system
-gets all of its memory back.
+gets all of its memory back. When you replace the `nvs` binary, the server asks the editor to
+restart it.
 
 **Good to know:** while a file has a syntax error, the server reports only that error.

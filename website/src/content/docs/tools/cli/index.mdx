@@ -100,6 +100,9 @@ These commands change files:
 | `nvs code signature` | changes the parameters of a method and of every call |
 | `nvs code order` | puts the members of each class in one fixed order |
 
+A command that changes code writes each file whole. If one file cannot be written, no file changes,
+and the error names that file. A command never changes a file of a fetched package under `vendor`.
+
 A name has the full namespace, such as `Shop\Cart::addItem`. Put each name in single quotes, so the
 shell keeps the backslashes:
 

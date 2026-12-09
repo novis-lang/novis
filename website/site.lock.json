@@ -2391,7 +2391,7 @@
     "Core\\Queue\\AttemptError::errorClass": "c745abc900769b9c"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "d32d1ed68e5c4b5c"
+    "Core\\Queue\\AttemptError::message": "d3d25ee3375c0bc8"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
     "Core\\Queue\\AttemptError::retryAfter": "683bf9ad0e1efcdc"
@@ -4851,7 +4851,7 @@
     "tools:cli/nvs-check": "88f33f23d7979180"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
-    "tools:cli/nvs-code": "2f0e3d7644e1912c"
+    "tools:cli/nvs-code": "61521b9d679dc77b"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "8647a3f55ddc7c19"
@@ -4953,7 +4953,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "b9967839fa26a375"
+    "tools:editor/nvs-lsp": "f52b1de0751c098c"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -7787,7 +7787,7 @@
     "Core\\Queue\\AttemptError::errorClass": "1115569bfe736a5a"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "a263b5dec733a5e3"
+    "Core\\Queue\\AttemptError::message": "b5678e48cc000f3d"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
     "Core\\Queue\\AttemptError::retryAfter": "cbeb209325195e82"
@@ -10235,7 +10235,7 @@
     "tools:cli/nvs-check": "65789110fcfdc6e1"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "e4036892192383e8"
+    "tools:cli/nvs-code": "470bfa042f916850"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
@@ -10337,7 +10337,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "aecc8a75394d038a"
+    "tools:editor/nvs-lsp": "25efe2062880ac19"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10845,7 +10845,7 @@
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "a83d9b0453ffde5d",
-    "tools:cli/nvs-code": "aa510b64508e3879",
+    "tools:cli/nvs-code": "f0b74d42651ff055",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "36c9467ff252fcd9",
     "tools:cli/the-compile-cache": "1d5c33fc97012f74"
@@ -10860,7 +10860,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "b3871919f997d635",
+    "tools:editor/nvs-lsp": "2f44a35825fd3eff",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {
