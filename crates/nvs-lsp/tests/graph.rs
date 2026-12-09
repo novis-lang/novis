@@ -660,3 +660,79 @@ fn a_whole_tree_check_of_many_entries_checks_each_body_once() {
         "each file is parsed once, however many entries read it"
     );
 }
+
+/// `Blog\CounterTools`: a block that adds `method` to a package's class,
+/// `Acme\Shop\Counter`.
+fn counter_tools(method: &str) -> String {
+    format!(
+        "<?nvs\nnamespace Blog;\n\nuse Acme\\Shop\\Counter;\n\nextend Counter as CounterTools {{\n    \
+         public function {method}(): int {{\n        return $this->value() * 2;\n    }}\n}}\n"
+    )
+}
+
+/// The error messages of one request over `Blog/main.nvs`.
+fn errors(documents: &Documents, dir: &TempDir) -> Vec<String> {
+    analyse_file(documents, &dir.at("Blog/main.nvs"), 1)
+        .expect("the program's entry is on disk")
+        .diags
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .map(|diagnostic| diagnostic.message.clone())
+        .collect()
+}
+
+/// A file that calls a method an `extend` block in another file adds is
+/// checked again when only that block's file changes. Renaming the method
+/// gives the caller an error, and renaming it back takes the error away:
+/// the caller missed the name in between, and the block's file adds it again.
+#[test]
+#[ignore = "red: an `extend` block writes no surface row, so the caller keeps its output (editor-server-hardening, stage 2)"]
+fn an_extend_block_in_another_file_reaches_the_file_that_calls_its_method() {
+    let dir = TempDir::new(nvs_repo::scratch("lsp-graph-extend"));
+    dir.write(
+        "Blog/main.nvs",
+        "<?nvs\nautoload('./vendor/acme/shop/src', {prefix: 'Acme\\Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\
+         autoload('./src', {prefix: 'Blog', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n\n\
+         use Blog\\Home;\n\nHome $home = new Home();\necho $home->total(), \"\\n\";\n",
+    );
+    dir.write(
+        "Blog/vendor/acme/shop/src/Counter.nvs",
+        "<?nvs\nnamespace Acme\\Shop;\n\nclass Counter\n{\n    public function value(): int\n    {\n        return 1;\n    }\n}\n",
+    );
+    dir.write(
+        "Blog/vendor/acme/shop/package.toml",
+        "[package]\nname = 'Acme\\Shop'\n",
+    );
+    dir.write("Blog/src/CounterTools.nvs", &counter_tools("doubled"));
+    dir.write(
+        "Blog/src/Home.nvs",
+        "<?nvs\nnamespace Blog;\n\nuse Acme\\Shop\\Counter;\nuse Blog\\CounterTools;\n\nclass Home\n{\n    \
+         public function total(): int\n    {\n        Counter $counter = new Counter();\n        \
+         return $counter->doubled();\n    }\n}\n",
+    );
+    let documents = Documents::new();
+    let tools = dir.at("Blog/src/CounterTools.nvs");
+    assert_eq!(errors(&documents, &dir), Vec::<String>::new());
+
+    dir.write("Blog/src/CounterTools.nvs", &counter_tools("tripled"));
+    documents.mark(&tools);
+    let renamed = errors(&documents, &dir);
+    assert!(
+        errors(&Documents::new(), &dir)
+            .iter()
+            .any(|message| message.contains("doubled")),
+        "a store with nothing kept reports the lost method"
+    );
+    assert!(
+        renamed.iter().any(|message| message.contains("doubled")),
+        "the caller is checked again and names the method it lost: {renamed:?}"
+    );
+
+    dir.write("Blog/src/CounterTools.nvs", &counter_tools("doubled"));
+    documents.mark(&tools);
+    assert_eq!(
+        errors(&documents, &dir),
+        Vec::<String>::new(),
+        "the caller is checked again once the method is back"
+    );
+}
