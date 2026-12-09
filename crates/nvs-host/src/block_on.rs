@@ -31,6 +31,26 @@
 //! `hyper` keeps one for an upgrade — fires into an empty slot and sets a flag
 //! nobody reads, which is inert in exactly the way the reactor's late wake is.
 //!
+//! # A park inside the poll may take the drive's wake
+//!
+//! The reactor wakes a task by id, and a socket's readiness is an edge: one
+//! event for the bytes that arrived, and none again until a read finds the
+//! socket empty. A poll can park its task where the drive cannot see it. The
+//! connection's poll ends a streamed request once its body is written, and
+//! that ends the request's component calls, each a drive of its own that
+//! gives the core up. A guest call's `between` sends a request, which can park
+//! too. A readiness edge that lands while the task is parked there resumes
+//! that inner park, which then goes on with its own work. The drive then parks
+//! for an edge that came already, and only its deadline ends that park: a
+//! keep-alive request read 75 seconds late.
+//!
+//! So each loop reads [`crate::scheduler::suspensions`] before its poll, and
+//! polls again without parking when the count moved. The poll tries the read,
+//! and the read either finds the bytes or arms a new edge. **What it costs:**
+//! two thread-local reads per poll, and one more poll after a poll that
+//! parked. A poll that parked gave the core away, so the extra poll is never
+//! a busy loop.
+//!
 //! # One permission per call, not per park
 //!
 //! The reason is [`crate::Reactor`]'s outstanding count: it goes up when a
@@ -81,7 +101,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
 use crate::reactor::{self, RemoteWake};
-use crate::scheduler::{PastWallTime, Waiting, current_task, suspend_current};
+use crate::scheduler::{PastWallTime, Waiting, current_task, suspend_current, suspensions};
 
 /// Drives `future` to completion on this task, giving the core back whenever it
 /// answers `Pending`.
@@ -114,9 +134,14 @@ pub fn block_on<F: Future>(future: F) -> Option<F::Output> {
         // round: the commonest wake there is comes from inside `poll` itself,
         // and clearing afterwards would drop it. `rule:concurrency/a-waker-is-one-permission-to-poll`.
         signal.woken.store(false, Ordering::SeqCst);
+        let before = suspensions();
         if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
             signal.disarm();
             return Some(value);
+        }
+        // The module doc's *A park inside the poll may take the drive's wake*.
+        if suspensions() != before {
+            continue;
         }
         if !signal.park() {
             signal.disarm();
@@ -192,6 +217,7 @@ fn drive_yielding<F: Future>(
     let mut future = pin!(future);
     loop {
         signal.woken.store(false, Ordering::SeqCst);
+        let before = suspensions();
         if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
             signal.disarm();
             return Some(value);
@@ -200,7 +226,9 @@ fn drive_yielding<F: Future>(
             signal.disarm();
             return None;
         }
-        if between() {
+        // `between` may park too, so the count is read after it
+        // (the module doc's *A park inside the poll may take the drive's wake*).
+        if between() || suspensions() != before {
             continue;
         }
         let going_on = if signal.woken.load(Ordering::SeqCst) {
@@ -576,6 +604,67 @@ mod tests {
             with_current(|reactor| reactor.remote_waits()),
             Some(0),
             "the drive left a permission outstanding"
+        );
+    }
+
+    /// The module doc's *A park inside the poll may take the drive's wake*.
+    /// The first poll reads an empty socket, which arms the socket's readiness
+    /// for this task. The client then writes, and the poll parks before it
+    /// returns, as a component's end call does when a streamed request ends.
+    /// The socket's one readiness event resumes that inner park. The drive
+    /// polls again because its poll parked, and reads the byte.
+    ///
+    /// A drive that parked here waited on an edge that came already, and only
+    /// the stream's deadline woke it: the same wait that read a keep-alive
+    /// request 75 seconds late. So the case records whether the second poll
+    /// came before that deadline. Nothing here waits on a clock: the deadline
+    /// is the one wake the failing case has left.
+    #[test]
+    fn a_readiness_wake_taken_by_a_park_inside_the_poll_is_not_lost() {
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener has an address");
+        let mut client =
+            std::net::TcpStream::connect(addr).expect("the loopback refused a connection");
+        let (server, _) = listener.accept().expect("the connection did not arrive");
+        server
+            .set_nonblocking(true)
+            .expect("a socket refused non-blocking mode");
+        let mut stream = crate::NvsStream::new(mio::net::TcpStream::from_std(server));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        stream.set_deadline(Some(deadline));
+
+        let read = Rc::new(Cell::new(None));
+        let seen = Rc::clone(&read);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+            let mut polls = 0_usize;
+            let answer = block_on(std::future::poll_fn(move |_cx| {
+                polls += 1;
+                let mut buf = [0_u8; 8];
+                let outcome = stream.poll_read(&mut buf);
+                if polls == 1 {
+                    assert!(outcome.is_pending(), "an empty socket had bytes to read");
+                    std::io::Write::write_all(&mut client, b"x").expect("the write failed");
+                    let resumed = suspend_current(Waiting::Parked);
+                    assert!(resumed.suspended(), "the park inside the poll never parked");
+                    return Poll::Pending;
+                }
+                let early = Instant::now() < deadline;
+                outcome.map(|got| got.map(|n| (buf[..n].to_vec(), early)))
+            }));
+            seen.set(answer.map(|got| got.map_err(|error| error.kind())));
+        });
+
+        let report = run_until_idle(&mut sched).expect("the loop failed");
+        assert_eq!(report.finished, 1);
+        assert_eq!(
+            read.take(),
+            Some(Ok((b"x".to_vec(), true))),
+            "the drive missed the readiness its own poll's park took, and read only at its deadline"
         );
     }
 

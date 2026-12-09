@@ -1875,6 +1875,27 @@ thread_local! {
 }
 
 thread_local! {
+    /// How many times a task on this thread suspended, read through
+    /// [`suspensions`].
+    ///
+    /// Between two reads by a running task, only that task ran unless it
+    /// suspended, so a moved count means it did. [`crate::block_on()`] reads it
+    /// around each poll: a park inside the poll can take the readiness wake
+    /// the drive's own park was waiting for. **What it spends:** one word per
+    /// thread and one add per suspension.
+    static SUSPENSIONS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many times a task on this thread suspended since the thread started.
+///
+/// Only a difference between two reads means anything: a task that reads it
+/// twice suspended in between exactly when the two differ.
+#[must_use]
+pub fn suspensions() -> u64 {
+    SUSPENSIONS.get()
+}
+
+thread_local! {
     /// The message of the stack refusal whose task body [`Scheduler::refuse`]
     /// is dropping right now, and `None` at every other moment.
     ///
@@ -2064,6 +2085,7 @@ fn yield_on(raw: *const (), waiting: Waiting, tree: Option<usize>) -> Resumed {
     // the switch — a suspended coroutine dropped during teardown — therefore
     // leaves `RUNNING` empty rather than naming a task whose stack is gone.
     let mut running = RUNNING.replace(None);
+    SUSPENSIONS.set(SUSPENSIONS.get().wrapping_add(1));
     // The tree this suspension hands the scheduler: the one the park site
     // named, or else the one the task last stated. Whichever it is, the task
     // keeps it, so a later park with no context to name one does not hand
