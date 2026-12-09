@@ -202,24 +202,28 @@ chain. Stage 3's extension work ends with `bun nv vsix`.
 
 ### 2. the watcher reports a failed watch and sees every index input, and the graph forgets a deleted file
 
-- [ ] `crates/nvs-lsp/tests/progress.rs:140`: the five tests of the check `watch`, beside the existing
+- [x] `crates/nvs-lsp/tests/progress.rs:140`: the five tests of the check `watch`, beside the existing
   watcher test. Each waits on a message the server sends. A change to the watcher runs its tests with
   `bun nv linux-test` too.
   - [x] `a_watch_that_cannot_be_set_is_logged_once_and_stamps_are_checked`, green
   - [x] `a_deleted_file_leaves_no_mark`, green
   - [x] `an_index_file_with_a_hostile_count_reserves_no_more_than_it_holds`, green, and red on the
     old bound (145 MB for a 256 KiB file)
-  - [ ] `a_renamed_folder_reaches_the_index`
-  - [ ] `an_nvsx_edit_on_disk_reaches_the_index`
-  - [ ] `bun nv linux-test` over `progress` and the watcher's unit tests
+  - [x] `a_renamed_folder_reaches_the_index`, green, and red before `SymbolIndex::enter`
+  - [x] `an_nvsx_edit_on_disk_reaches_the_index`, green, and red with `changed_inputs` turned off
+  - [x] `bun nv linux-test` over `progress` and the watcher's unit tests, green
 - [x] `crates/nvs-lsp/src/watcher.rs:81`: the logged failure and the stamp check at the long idle and
   before a refactoring. `rule:ide/one-change-graph-answers-every-caller`.
-- [ ] `crates/nvs-lsp/src/watcher.rs:181` and `:136`: the folder event, the wider globs and the set.
+- [x] `crates/nvs-lsp/src/watcher.rs:181` and `:136`: the folder event, the wider globs and the set.
 - [x] `crates/nvs-lsp/src/disk_index.rs:719`: `count` takes the smallest item size.
   `rule:ide/the-index-is-incremental-and-persistent`.
 - [x] `crates/nvs-lsp/src/graph.rs:277`: a delete clears the mark.
 - [ ] `crates/nvs-lsp/src/file_key.rs:358`: the test of § *`missed` and `extend` get a test first*,
   and the fix only if it is red.
+  - [x] `an_extend_block_in_another_file_reaches_the_file_that_calls_its_method` in
+    `crates/nvs-lsp/tests/graph.rs`, red and `#[ignore]`d
+  - [ ] an `extend` block writes surface rows (`crates/nvs-lsp/src/surface.rs:564` `file_scope`)
+  - [ ] the `#[ignore]` is removed and the test is green, and `tests/graph.rs` is green
 
 ### 3. a refactoring writes each file whole or not at all, and the extension runs no binary a workspace chose
 
@@ -250,38 +254,38 @@ Stage 1 is built and its check `front` is green; the rule fragment says all of i
 website item: the `changes.json` entry of kind `fixed` for `tools:editor/nvs-lsp` about a replaced
 binary, a capped message and a child that runs on.
 
-Stage 2 has three items built and committed, each test green by name:
+Stage 2 has every item but the last built and committed, each test green by name; the rules
+`the-index-is-incremental-and-persistent` and `one-change-graph-answers-every-caller` and the module
+docs say what it built. The last pieces:
 
-- The index reader's `count` takes the fewest bytes one item takes (`disk_index::least`).
-- A delete takes the graph's mark back: `mark_closed` in `index.rs` calls `Documents::forget`
-  (`Graph::forget`) for a key that no longer exists. The index's own mark stays for revalidation.
-- `Watched::start` gives its error. The server logs it once (`server::log_failed_watch`,
-  `WATCH_FAILED`), sets `watch_failed`, and pushes what `SymbolIndex::moved_on_disk`
-  (`index.rs:2807`) finds into the backlog as a `didChangeWatchedFiles` (`server::changes_of`): at
-  the long idle, and before a rename, a moved file or a command (`server::refactors`;
-  `stamps_checked_for` lets the request through once). The debug hook is
-  `initializationOptions.test.watchFails`. The rules and module docs say all three.
+- The watcher's `Counted::counts` passes `.nvsx`, the inputs the server names
+  (`Watched::watch_inputs`) and a created, renamed or deleted folder. The server expands a folder
+  (`SymbolIndex::under`), enters a new file under `Workspace` (`SymbolIndex::enter`), and queues the
+  readers of a changed input (`SymbolIndex::input_moved`).
+- The `extend` test is written and red. After the block's method is renamed, a fresh store reports
+  `Acme\Shop\Counter has no method named doubled` and the warm store reports nothing. Cause:
+  `surface.rs` `file_scope` gives `StmtKind::ExtendDecl` no row (it falls into `_`), so no read of
+  the caller moves and `Surfaces::missed`'s `owners` never names the target.
 
 ### Next
 
-The rest of stage 2, in this order:
+The last item of stage 2:
 
-1. The folder event, the wider globs and the set (`crates/nvs-lsp/src/watcher.rs:146` `notification`,
-   `:163` `file_events`, `:194` `watched`). `watched` admits a path with no extension that is a
-   folder or no longer exists, `.nvsx`, and the settings files `tree_cache::inputs` names. The server's
-   handler (`crates/nvs-lsp/src/server.rs:923`, `changed_closed_sources` at `:4820`) turns a folder
-   path into every indexed file and every `.nvs` file under it; `moved_on_disk` filtered to that
-   prefix is one way. An `.nvsx` or settings path raises the revision and replans what read it.
-2. `a_renamed_folder_reaches_the_index` and `an_nvsx_edit_on_disk_reaches_the_index` in
-   `crates/nvs-lsp/tests/progress.rs`. Feed the `didChangeWatchedFiles` the watcher would send (the
-   old folder deleted, the new one created), so the test waits on the response, and add a unit test in
-   `watcher.rs` that `file_events` passes a folder rename. `tests/extensions.rs` shows how to write
-   a `.nvsx`.
-3. `bun nv linux-test` over `progress` and the watcher's unit tests.
-4. `crates/nvs-lsp/src/file_key.rs:358`: the `missed` and `extend` test, and a fix only if it is red.
+1. Give an `extend` block surface rows in `crates/nvs-lsp/src/surface.rs:564` `file_scope`: an arm
+   for `StmtKind::ExtendDecl` that calls `class_like` under the block's own qualified name (`decl.name`),
+   so its header and one row per member exist. Then find which names the caller's check records for
+   `$counter->doubled()` and for `use Blog\CounterTools` (the `Uses` that `file_key::Surfaces::record`
+   reads). If they name the target (`Acme\Shop\Counter::doubled`), the block's member rows must be
+   filed under the target's qualified name too, which needs the file's `use` lines resolved in
+   `surface.rs` (it qualifies by namespace alone today), or the checker must record the block's name
+   as a use. Pick the one that keeps a body edit inside the block from moving any reader.
+2. Remove the `#[ignore]` on `an_extend_block_in_another_file_reaches_the_file_that_calls_its_method`
+   (`crates/nvs-lsp/tests/graph.rs`), run it and `cargo test --test graph` by name, and the
+   surface tests (`cargo test --lib surface`), since a new row moves the digests some tests count.
+3. Say in `file_key.rs`'s module doc that an `extend` block's members are rows, and set stage 2 done.
 
-No existing test is expected to go red: `Watched::start`'s only caller changed with it, and the
-reader's bounds are below every real item.
+Expected red until then: only the ignored test. A new row kind may move a count in
+`crates/nvs-lsp/tests/graph.rs` or a surface unit test; update it with the reason.
 
 ### Backlog
 
@@ -289,6 +293,10 @@ reader's bounds are below every real item.
   (`freshness`, `crates/nvs-lsp/src/index.rs:4045`). A tool that rewrites a file with the same size
   inside one tick of the file system's clock is not seen. A content hash at the long idle would close
   it.
+- A client that registers watchers (VS Code) is not asked to watch an included settings file whose
+  name is not `nvs.toml`. Registering each input path as its own glob, again when the inputs move,
+  would close it.
+- An event for a folder whose name has a dot, such as `v1.2`, is not taken as a folder.
 - `"supported": "limited"` with `nvs.path` in `restrictedConfigurations` would let the extension run
   in an untrusted folder with the user's own binary. It needs an attack first that shows the server
   is safe on a hostile workspace's `nvs.toml` and `package.toml`.
