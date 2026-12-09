@@ -2,6 +2,7 @@
 `is` against an array or a shape that contains `class<T>` is `E0867`, as `is class<T>` is, and `as` to a shape with a `class<T>` field is `E0711` — `rule:types/type-test` and `rule:types/conversion`
 --FILE--
 <?nvs
+// covers: lang:expressions/is-new-clone-throw-print-exit-isset-empty
 abstract class Shape {}
 mixed $m = [1];
 // Each element would need the test `is class<Shape>`, and that test does not exist.

@@ -4,6 +4,40 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "A class value that you pass to `spawn script`, or that the script returns, is the receiving script's own class of that name. If that script has no class of that name, an error is thrown. Before, the value could point to a class of the other script."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "`Core\\Queue::push` throws an error for a class value anywhere in `$args`, also for one that a `toJson` method writes. The message says to convert it with `as string`. Before, a `toJson` method could store a class value in the job."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "lang:expressions/is-new-clone-throw-print-exit-isset-empty"
+      ],
+      "text": "`$v is array<class<Shape>>`, `$v is ?array<class<Shape>>` and `$v is { k: class<Shape> }` do not compile, with error `E0867`. `$v as { k: class<Shape> }` does not compile, with error `E0711`. Before, the compiler stopped with an internal error."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "lang:classes/covariant",
+        "lang:expressions/anonymous-functions",
+        "Core\\Bytes::pack"
+      ],
+      "text": "An error about a value of the wrong type uses the type name you write in code, such as `a string`. Before, some errors said `a value of type string`, and `Core\\Bytes::pack` said `a Str`."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "tools:cli/nvs-cache"
       ],
       "text": "`nvs cache gc` and `nvs cache clear` also delete temporary files that are older than one hour. A compile that stopped before it finished can leave such a file. Before, these files stayed in the cache folder."

@@ -516,7 +516,7 @@
     "Core\\Bytes::length": "5c0e29a1acf4cc34"
   },
   "docs/examples/core/Bytes/pack/about.md": {
-    "Core\\Bytes::pack": "950dac53322f1441"
+    "Core\\Bytes::pack": "93038683482d5ee3"
   },
   "docs/examples/core/Bytes/repeat/about.md": {
     "Core\\Bytes::repeat": "d78cc6e3801bae4a"
@@ -2379,7 +2379,7 @@
     "Core\\Queue::purge": "07fe1ec172f1730e"
   },
   "docs/examples/core/Queue/push/about.md": {
-    "Core\\Queue::push": "351a22cd9b32aa50"
+    "Core\\Queue::push": "f038c2cd6d187177"
   },
   "docs/examples/core/Queue/stats/about.md": {
     "Core\\Queue::stats": "a1cbbd0b6de72a67"
@@ -3972,7 +3972,7 @@
     "lang:classes/constants-and-class": "b0917314776ea259"
   },
   "docs/examples/lang/classes/covariant/about.md": {
-    "lang:classes/covariant": "7b40b27ce9419968"
+    "lang:classes/covariant": "97d4c0af13b66e5c"
   },
   "docs/examples/lang/classes/declaring-a-class/about.md": {
     "lang:classes/declaring-a-class": "e7e29f3cb55816ff"
@@ -4044,7 +4044,7 @@
     "lang:concurrency/core-task-map-one-task-per-element": "08815d6d3525158f"
   },
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/about.md": {
-    "lang:concurrency/isolates-spawn-script-and-await": "a6bb4bef1c65d777"
+    "lang:concurrency/isolates-spawn-script-and-await": "7c331cffe31569af"
   },
   "docs/examples/lang/concurrency/limit-and-deadline/about.md": {
     "lang:concurrency/limit-and-deadline": "2f579a00620aee0c"
@@ -4128,7 +4128,7 @@
     "lang:expressions/and-the-ternary": "3211bb3e7c5e9df2"
   },
   "docs/examples/lang/expressions/anonymous-functions/about.md": {
-    "lang:expressions/anonymous-functions": "04416daf9cbf28bf"
+    "lang:expressions/anonymous-functions": "ab2b84c601dd5781"
   },
   "docs/examples/lang/expressions/anonymous-objects/about.md": {
     "lang:expressions/anonymous-objects": "fee1646d562fa002"
@@ -4149,7 +4149,7 @@
     "lang:expressions/comparison-and-equality": "501fb7232354f49c"
   },
   "docs/examples/lang/expressions/is-new-clone-throw-print-exit-isset-empty/about.md": {
-    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "51e4b01c82c30fdd"
+    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "bce25573201b8988"
   },
   "docs/examples/lang/expressions/logical-operators-and-truth/about.md": {
     "lang:expressions/logical-operators-and-truth": "14ffa32ecb038b26"
@@ -5801,7 +5801,7 @@
     "Core\\Bytes::length": "c2a5018bd9ef0666"
   },
   "help:Core\\Bytes::pack": {
-    "Core\\Bytes::pack": "17454e000e8dcf2f"
+    "Core\\Bytes::pack": "59901502ab107cb9"
   },
   "help:Core\\Bytes::repeat": {
     "Core\\Bytes::repeat": "1042c5e27d89514f"
@@ -7775,7 +7775,7 @@
     "Core\\Queue::purge": "784eadb50bb4fd0e"
   },
   "help:Core\\Queue::push": {
-    "Core\\Queue::push": "62d61121f2fc0b5c"
+    "Core\\Queue::push": "12fcab962188e45f"
   },
   "help:Core\\Queue::stats": {
     "Core\\Queue::stats": "e2f1914f664b7f8b"
@@ -10497,7 +10497,7 @@
     "lang:expressions/anonymous-objects": "1b7e259e59cefe30"
   },
   "syntax/classes/covariant.mdx": {
-    "lang:classes/covariant": "e88710ff7316be68"
+    "lang:classes/covariant": "ef62964c7412c4d2"
   },
   "syntax/classes/declaring.mdx": {
     "lang:classes/declaring-a-class": "105095d5ce39ba12"
@@ -10517,7 +10517,7 @@
     "lang:classes/object-the-top-of-every-class-type": "31838345f5d25b32",
     "lang:classes/objects-are-handles": "e7dc8c7c96b9f243",
     "lang:classes/what-a-class-cannot-declare": "01e5f31f2f8f17b1",
-    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "4fd6e3c93f62cc2b",
+    "lang:expressions/is-new-clone-throw-print-exit-isset-empty": "59853878a69a9a37",
     "lang:types/callable-classes-object-shapes": "64aaa7fdab01cc0e"
   },
   "syntax/classes/properties.mdx": {
@@ -10556,7 +10556,7 @@
   "syntax/concurrency/isolates.mdx": {
     "lang:concurrency/a-child-s-failure-is-a-value": "acfc9fd38f2e660b",
     "lang:concurrency/a-child-shares-nothing": "ee1f2f1855389835",
-    "lang:concurrency/isolates-spawn-script-and-await": "bb4648c4913b02e1"
+    "lang:concurrency/isolates-spawn-script-and-await": "ab5024c95d0c5dc9"
   },
   "syntax/concurrency/limits-and-errors.mdx": {
     "lang:concurrency/a-child-s-throw": "fe2485872de426d7",
@@ -10653,7 +10653,7 @@
     "lang:errors/try-catch-finally": "3dded1d540d73c1e"
   },
   "syntax/functions/anonymous-functions.mdx": {
-    "lang:expressions/anonymous-functions": "90a69cf6083a89f8"
+    "lang:expressions/anonymous-functions": "85d5c0fbe117c2d4"
   },
   "syntax/functions/calls.mdx": {
     "lang:expressions/calls": "52c9e75ff8e8f32d"

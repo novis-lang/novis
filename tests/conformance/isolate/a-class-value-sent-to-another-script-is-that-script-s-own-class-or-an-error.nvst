@@ -43,6 +43,7 @@ echo "child same class: ", $kind == (Circle::class as class<Shape>) ? "yes" : "n
 return (Circle::class as class<Shape>);
 --FILE--
 <?nvs
+// covers: lang:concurrency/isolates-spawn-script-and-await
 // The parent's `Circle` has two properties, and its `Square` exists only here.
 abstract class Shape {
     abstract public function describe(): string;

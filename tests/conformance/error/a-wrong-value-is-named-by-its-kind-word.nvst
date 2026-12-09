@@ -4,6 +4,7 @@ An error a program can catch names a wrong value by the word for its kind, the t
 <?nvs
 // covers: lang:expressions/anonymous-functions
 // covers: lang:classes/covariant
+// covers: Core\Bytes::pack
 class Box
 {
 }
