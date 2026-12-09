@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **`proofs --record-perf --group 'Core\Queue'` measures the class's own members, not its nested
+  classes, so name each nested class's group too.** In `mail-queue-hardening`'s stage 4, 32
+  figures were stale and the run recorded 12. `Core\Queue\AttemptError`, `Id`, `JobStatus` and
+  `Stats` each needed its own `--group`. The run also stops at calibration while another build
+  uses the CPU, so check for `rustc` first. See `tools/nv/cmd/proofs.ts`, `--record-perf`.
 - **An LSan suppression matches by function name, so a leak CI reports with offsets only is not
   suppressed, and a local `nv deep --only asan` that symbolizes is green.** In
   `lsp-analysis-child`'s stage 1, CI's `asan` was red on 56 bytes at three runs while `deep` was

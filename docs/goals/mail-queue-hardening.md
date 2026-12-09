@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-cli/src/worker.rs, crates/nvs-cli/src/update_check.rs, crates/nvs-config/src/data.rs, docs/rules/concurrency/attempts-are-finite-and-a-dead-letter-is-kept.md]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: places
@@ -230,53 +230,47 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 3 is done. Its last item, the newcomer review, landed in one commit:
+Every stage is done, and the goal is reached. The full gate covered this goal and
+shared-arrays-stay-intact, stored-parts-match-callees, class-values-stay-home and
+serve-endpoint-hardening.
 
-- `help:Core\Mail::send` (`mail/mod.rs`, `SEND_DOC`) defines SMTP and `tainted` where they first
-  appear.
-- `sending-mail.mdx` defines SMTP, capability, worker, `tainted` and `[cache.shared]`. Its limits
-  section is rewritten in short sentences. It now also says that a core past `connections` closes
-  its connection after each message, and that an account with no limits restarts at full rate.
-- The about.md of `Core\Queue\AttemptError::message` defines a queued job, a worker, an attempt and
-  `tainted`. The about.md of `nvs update-check` says what the data folder and the old counts are.
-- `tools/cli/index.mdx` says that `nvs update-check` deletes `telemetry`.
-- Every text is review-stamped and site-stamped. `site --check stale`, `review` and `changes` are
-  green, and `proofs --gate --goal mail-queue-hardening` owes nothing.
+`looper verify` was red four times, each time on a different step, and is green on its fifth run:
+
+- `rules-render`: three rule chapters were rendered again (`288a78feb0`, with rustfmt's four
+  files and `nvs-fmt`'s foreach attack).
+- Five tests (`2ed1d07f1e`): the worker snapshot test expects U+FFFD where a stored error had a
+  line break. The pool idle-time test in `cold_memory.rs` writes `connections = 1024`, because
+  this machine has more cores than the default 4. The OS-gate scan in `capability.rs` reads a file
+  an inline `#[cfg(test)] mod tests` declares as test code. `json.rs`'s class-value refusal carries
+  the `LogicError`'s message.
+- One conformance case: `queue-attempt-error-reads-the-last-entry-of-the-errors.nvst` expects
+  U+FFFD.
+- `soundness --check`: `tools/nv/cmd/soundness.ts`, `describeArgument`, describes a scalar as the
+  runtime does, "a string".
+
+After it, `close`, `verify --doc` and `ci --check` are green. The 32 stale perf figures of
+`Core\Json` and `Core\Queue` are measured again (`4658c842f2`). The website texts, questions and
+stamps are current (`736a847978`, `8bf10f640b`).
 
 ### Next
 
-1. Stage 4, the gate stage. Run the check the pack names for it: at a full gate `looper verify`,
-   at a close the build, clippy, this goal's tests by name, and `bun nv close --goal
-   mail-queue-hardening`. The tests by name are the acceptance list: the five of `places`, the three
-   of `clean-text`, the two of `job-errors`, `the_update_check_deletes_the_0_0_6_usage_folder`, and
-   the conformance cases `mail-a-line-break-in-any-address-field-throws.nvst`,
-   `queue-a-secret-in-a-job-s-error-message-does-not-compile.nvst` and
-   `queue-an-attempt-error-s-message-is-tainted.nvst`.
+1. Nothing. The goal is reached. Each standing decision has its home in the mail rules, the
+   update-check rule, `update_check.rs`'s module doc, the attempts rule and `Core\Queue\TryLater`'s
+   about.md, so the file can be deleted.
 
-Tests that may go red: a test matching the reload command's escaped output for a bidi character
-(none found), `crates/nvs-cli/tests/update_check.rs` if a data folder there has `telemetry`, and a
-test that matches the first line of `Core\Mail::send`'s help card, which now says "mail server".
+Tests that may go red: none known.
 
 ### Backlog
 
-- The review read the pause kept in the process table as written and never read
-  (`mod.rs:1489`). On the second read it is read: `Accounts::take` reads `entry.pause` at
-  `account.rs:351`, reached from `Slots::take` at `mod.rs:1634`. No item. A test that a pause holds
-  with no shared store configured would pin it.
-- The review read the update check's doc comment and its help as disagreeing on the exit status. On
-  the second read both say the status is 0 (`update_check.rs:8`, `:40`). The module doc at
-  `crates/nvs-cli/src/main.rs:86` was not compared.
-- `nvs_host::worker::serving_cores_expected` counts serving cores only. A queue worker core that
-  sends mail is not counted, so a server with worker placements can still hold more kept sessions
-  than `connections`. No item: the decision names serving cores.
-- A send on a thread with no runtime host (`nvs_runtime::host::with_current` is `None`) does not
-  wait for a connection or a limit slot: `connection_for` and `take_slots` in `mail/mod.rs` throw
-  `TryLater` at once. A serving core has a host. Whether every `nvs run` and CLI path has one was
-  not checked. Found by stage 2's eight-thread test.
+- Three items moved to `review-0-0-7-fixes`'s `### Backlog`: a worker core that sends mail is
+  not counted by `serving_cores_expected`, a send with no runtime host does not wait, and no test
+  pins that a pause holds with no `[cache.shared]`.
+- The update check's module doc at `crates/nvs-cli/src/main.rs:86` was not compared with its help
+  on the exit status. Both `update_check.rs:8` and `:40` say the status is 0.

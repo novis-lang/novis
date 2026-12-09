@@ -286,3 +286,12 @@ whose files it has loaded.
 - `crabgrind` and `bindgen` are in `Cargo.lock` for one optional tool.
 - `features_at` unions the features of every root that contains a path. An inner folder cannot take a
   feature away from an outer one. Nobody asked for it.
+- From `mail-queue-hardening`: `nvs_host::worker::serving_cores_expected` counts serving cores only.
+  A queue worker core that sends mail is not counted, so a server with worker placements can keep
+  more mail sessions than `connections`.
+- From `mail-queue-hardening`: a send on a thread with no runtime host
+  (`nvs_runtime::host::with_current` is `None`) does not wait for a connection or a limit slot.
+  `connection_for` and `take_slots` in `mail/mod.rs` throw `TryLater` at once. Whether every
+  `nvs run` and CLI path has a host is not checked.
+- From `mail-queue-hardening`: no test pins that a mail pause holds with no `[cache.shared]`.
+  `Accounts::take` reads `entry.pause` (`mail/account.rs`), reached from `Slots::take`.
