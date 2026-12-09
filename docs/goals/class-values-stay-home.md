@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-runtime/src/helpers.rs, crates/nvs-runtime/src/callable.rs]
   - id: 3
     title: "every thrown error names a value's kind by its word, and the rule and the website say what is true"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/reflect.rs, crates/nvs-stdlib/src/cache.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -136,6 +136,16 @@ tag.
 got a class". Every error a program can catch uses it. An internal assertion that can only fire on a
 compiler bug keeps its tag number, because the number is what the person debugging the compiler needs.
 
+**Every "got tag" message is an assertion.** Stage 3's sweep found 381 "got tag" texts under
+`crates/`, and every one is a `Fault::fatal` whose doc says the checker refuses the call first, so
+each keeps its tag number. `cache.rs:2060` and `:2076` and the queue's are among them. The catchable
+errors that named a kind badly were elsewhere: `Core\Bytes::pack` said "a Str", and a malformed
+value was a tag number in `Core\Out::capture` and `Core\Json::encode`. The one function is
+`nvs_runtime::describe_value` (`crates/nvs-runtime/src/object.rs`), which joined the two describers
+the runtime had. Every crate that builds an error text already depends on `nvs-runtime`.
+`reflect.rs`'s `kind_of` gives the `TypeKind` ordinal, not a word, so it stays. An enum case in a
+`mixed` is its backing integer, so it is named "an int", as `Core\Reflect::typeOf` names it.
+
 **Tests.** The conformance cases of the three checks, with `Shape`, `Circle` and `Square` as fixtures.
 One attack under `tests/hostile/lang/concurrency/a-child-shares-nothing/`: a parent sends a class
 value to a child script that declares a class of the same name with other properties, and the child
@@ -187,21 +197,143 @@ of *thrown* or *assertion*. The session lands the one function and converts `cac
 itself. Then writing subagents convert the rest, one per crate folder, side by side. Their files are
 disjoint, none of them builds, and the session builds once they all end.
 
-- [ ] `crates/nvs-stdlib/src/reflect.rs:2538`: the function that gives a kind's word is reachable from
+- [x] `crates/nvs-stdlib/src/reflect.rs:2538`: the function that gives a kind's word is reachable from
   every crate that builds an error text, without a new dependency between crates. If `nvs-runtime`
   needs it, it lives there and `reflect.rs` calls it.
-- [ ] `crates/nvs-stdlib/src/cache.rs:2060`, `:2076` and the queue's messages: converted by the
+- [x] `crates/nvs-stdlib/src/cache.rs:2060`, `:2076` and the queue's messages: converted by the
   session, as the shape the subagents follow.
-- [ ] Every *thrown* hit of the list: converted. Every *assertion* hit: unchanged.
-- [ ] `tests/conformance/error/a-wrong-value-is-named-by-its-kind-word.nvst:1`: one wrong value per
+- [x] Every *thrown* hit of the list: converted. Every *assertion* hit: unchanged.
+- [x] `tests/conformance/error/a-wrong-value-is-named-by-its-kind-word.nvst:1`: one wrong value per
   kind against three members of different classes, and the message holds the word.
-- [ ] `docs/rules/classes/graph-copy.md:1`: the rule says what the live door does with a class value,
+- [x] `docs/rules/classes/graph-copy.md:1`: the rule says what the live door does with a class value,
   and what a store does. `docs/rules/types.md:3201`: `rule:types/class-reference` says a class value
   belongs to its unit.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `spawn script`,
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `spawn script`,
   `class<T>` and `Core\Queue::push` are reread and stamped with `bun nv site --stamp`.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal class-values-stay-home`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal class-values-stay-home`, and every proof it names is written.
+
+### 4. the goal is verified once, and every failure is fixed
+
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Stages 1, 2 and 3 are done. The `cross-unit`, `stores`, `kind-words` and `proofs` checks are green.
+
+Stage 3 found that every "got tag" message is an internal assertion (see § *Standing decisions*), so
+none changed. `nvs_runtime::describe_value` is the one function that names a value in a catchable
+error: "a string", "`null`", "a `bytes` value", "a `class<Box>` value". The covariant checks, the call
+of a non-callable, `Core\Bytes::pack`, `Core\Out::capture` and `Core\Json::encode` use it. Seven
+conformance cases changed their expected text from "a value of type `string`" or "a Str" to it, and
+each was run once by name and passes. `tests/conformance/error/a-wrong-value-is-named-by-its-kind-word.nvst`
+is new.
+
+`rule:classes/graph-copy` and `rule:types/class-reference` say what a class value does at the live
+door and in a store. `website/src/data/changes.json` has four entries. The about.md pages of
+`spawn script` and `Core\Queue::push` say what happens to a `class<T>` value, are newcomer-reviewed and
+stamped. The stage-1 to stage-3 cases now carry `// covers:` markers. The perf figures of every json,
+bytes, out and queue member were recorded with the release binary.
+
+No test is expected to go red. Stage 1's run named
+`tests/conformance/core/task-after-response-deadline-of-zero-or-less-is-already-over.nvst` red; it
+spawns no class value.
+
+### Next
+
+Stage 4 closes the goal. This goal is not the chain's full gate unless the pack says so: run
+`cargo build`, `cargo clippy --all-targets -- -D warnings`, the goal's own cases by name (the four
+checks above), and `bun nv close --goal class-values-stay-home`. Fix each red it names. Before
+deleting this file, move the decision under § *Standing decisions* that only this file holds
+(*Every "got tag" message is an assertion*) into `describe_value`'s doc, which already says it.
+
+### Backlog`: it touches every reader of the
+tag.
+
+**A kind is named by its word.** One function gives the word for a value's kind, the same word
+`Core\Reflect::typeOf` gives (`kind_of`, `crates/nvs-stdlib/src/reflect.rs:2538`): "expected a string,
+got a class". Every error a program can catch uses it. An internal assertion that can only fire on a
+compiler bug keeps its tag number, because the number is what the person debugging the compiler needs.
+
+**Every "got tag" message is an assertion.** Stage 3's sweep found 381 "got tag" texts under
+`crates/`, and every one is a `Fault::fatal` whose doc says the checker refuses the call first, so
+each keeps its tag number. `cache.rs:2060` and `:2076` and the queue's are among them. The catchable
+errors that named a kind badly were elsewhere: `Core\Bytes::pack` said "a Str", and a malformed
+value was a tag number in `Core\Out::capture` and `Core\Json::encode`. The one function is
+`nvs_runtime::describe_value` (`crates/nvs-runtime/src/object.rs`), which joined the two describers
+the runtime had. Every crate that builds an error text already depends on `nvs-runtime`.
+`reflect.rs`'s `kind_of` gives the `TypeKind` ordinal, not a word, so it stays. An enum case in a
+`mixed` is its backing integer, so it is named "an int", as `Core\Reflect::typeOf` names it.
+
+**Tests.** The conformance cases of the three checks, with `Shape`, `Circle` and `Square` as fixtures.
+One attack under `tests/hostile/lang/concurrency/a-child-shares-nothing/`: a parent sends a class
+value to a child script that declares a class of the same name with other properties, and the child
+tries to build an object with the parent's layout.
+
+**Website.** Two `website/src/data/changes.json` entries of kind `fixed`: a class value passed to
+`spawn script`, and a class value inside an object given to `Core\Queue::push`. One entry of kind
+`changed` for the wording of type errors, under the feature the first changed message belongs to.
+
+**What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
+attempt is written to `### Backlog` with what blocked it.
+
+**Lanes.** Stage 1 owns `graph.rs`. Stage 2 owns the encoders. Stage 3 touches many files for one
+mechanical change and runs last, so no other stage rebases over it. No other goal of this review
+edits `graph.rs` or `value.rs`.
+
+## Stages
+
+### 1. a class value copied to another unit arrives as that unit's own class or throws
+
+- [x] `tests/conformance/isolate/a-class-value-sent-to-another-script-is-that-script-s-own-class-or-an-error.nvst:1`:
+  a class value as an argument, inside an array, and as the answer; a class both units declare, and one
+  only the sender declares. Written first. `rule:classes/graph-copy`.
+- [x] `crates/nvs-runtime/src/graph.rs:355`: the `Live` door maps the value as § *The live copy maps a
+  class value to the receiver's class* says. The other doors are unchanged.
+- [x] `crates/nvs-runtime/src/graph.rs:586`: `admit` and the new mapping share the lookup by name, so
+  an object and a class value of the same unknown class give the same error.
+- [x] `tests/hostile/lang/concurrency/a-child-shares-nothing/`: the attack of § *Tests*, with the next
+  free number. Its comments follow AGENTS.md § *Text an end user reads*.
+- [x] `crates/nvs-runtime/src/value.rs:891`: the debug assertion in `named_class`.
+
+### 2. every store throws for a class value at any depth, and a check of a class value reads more than its tag
+
+- [x] `crates/nvs-runtime/src/helpers.rs:2554` and `crates/nvs-runtime/src/callable.rs:1047`: the
+  search of § *A check of a class value reads the descriptor*, then the fix or the pinning case.
+- [x] `tests/conformance/class/a-class-value-inside-a-stored-object-is-an-error-at-any-depth.nvst:1`:
+  a class value in a property of an object, two objects deep and in an array of objects, given to the
+  queue, the cache, a session and a query parameter.
+  `rule:concurrency/a-cached-value-is-copied-across-the-boundary`.
+- [x] `crates/nvs-stdlib/src/queue.rs:3929`: the queue's encoder refuses the value where it walks, and
+  `holds_class` goes. `crates/nvs-stdlib/src/json.rs:1883` is unchanged for `Core\Json::encode`.
+- [x] `tests/conformance/class/a-class-value-leaving-the-program-is-its-name-or-an-error.nvst:1`: the
+  existing case stays green, and gets the queue beside the stores it already names.
+
+### 3. every thrown error names a value's kind by its word, and the rule and the website say what is true
+
+**Split:** an `Explore` subagent first lists every `got tag` under `crates/`, as `file:line` and one
+of *thrown* or *assertion*. The session lands the one function and converts `cache.rs` and `queue.rs`
+itself. Then writing subagents convert the rest, one per crate folder, side by side. Their files are
+disjoint, none of them builds, and the session builds once they all end.
+
+- [x] `crates/nvs-stdlib/src/reflect.rs:2538`: the function that gives a kind's word is reachable from
+  every crate that builds an error text, without a new dependency between crates. If `nvs-runtime`
+  needs it, it lives there and `reflect.rs` calls it.
+- [x] `crates/nvs-stdlib/src/cache.rs:2060`, `:2076` and the queue's messages: converted by the
+  session, as the shape the subagents follow.
+- [x] Every *thrown* hit of the list: converted. Every *assertion* hit: unchanged.
+- [x] `tests/conformance/error/a-wrong-value-is-named-by-its-kind-word.nvst:1`: one wrong value per
+  kind against three members of different classes, and the message holds the word.
+- [x] `docs/rules/classes/graph-copy.md:1`: the rule says what the live door does with a class value,
+  and what a store does. `docs/rules/types.md:3201`: `rule:types/class-reference` says a class value
+  belongs to its unit.
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `spawn script`,
+  `class<T>` and `Core\Queue::push` are reread and stamped with `bun nv site --stamp`.
+  `rule:testing/every-change-reaches-the-website`.
+- [x] `bun nv proofs --owed --goal class-values-stay-home`, and every proof it names is written.
 
 ### 4. the goal is verified once, and every failure is fixed
 
