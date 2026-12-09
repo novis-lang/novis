@@ -6,7 +6,7 @@
       "features": [
         "tools:editor/nvs-lsp"
       ],
-      "text": "When you replace the `nvs` binary while `nvs lsp` runs, the language server asks the editor to restart it. A message longer than 256 MiB ends the server with an error."
+      "text": "When you replace the `nvs` binary while `nvs lsp` runs, the language server asks the editor to restart it. A message to the server that is longer than 256 MiB stops the server with an error."
     },
     {
       "kind": "fixed",
@@ -14,7 +14,7 @@
       "features": [
         "tools:editor/nvs-lsp"
       ],
-      "text": "If the language server cannot watch a folder for changes, it writes one message to the editor's log. It then compares the files on disk with what it read, when it is idle and before a refactoring. A renamed folder, an `.nvsx` file and an included settings file now reach the server."
+      "text": "If the language server cannot watch a folder for changes, it writes one message to the editor's log. It then compares the files on disk with what it read, when it is idle and before a refactoring. The server now also sees a renamed folder, a changed `.nvsx` file and a changed included settings file."
     },
     {
       "kind": "fixed",
@@ -32,7 +32,7 @@
         "tools:cli/nvs-code",
         "tools:editor/nvs-lsp"
       ],
-      "text": "A refactoring that would change a file of a fetched package under `vendor` changes nothing, and the error names that file. This is true for `nvs code` and for the rename and the commands in the editor."
+      "text": "A refactoring that would change a file of a package that `nvs pkg` downloaded into `vendor/` changes nothing, and the error names that file. This is true for `nvs code` and for the rename and the commands in the editor."
     },
     {
       "kind": "changed",
@@ -50,7 +50,7 @@
       "features": [
         "tools:editor/the-vs-code-extension"
       ],
-      "text": "The extension asks the server again when it does not answer which values in a file are secret. If the second request fails too, the status item says that the secrets in the file are not hidden."
+      "text": "The extension asks the server for the secret values of a file. When that request fails, the extension sends it once more. If the second request fails too, the status item says that the secrets in the file are not hidden."
     },
     {
       "kind": "fixed",

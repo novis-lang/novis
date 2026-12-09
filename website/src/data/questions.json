@@ -1335,7 +1335,7 @@
   },
   "/reference/cli/nvs-code/": {
     "feature": "tools:cli/nvs-code",
-    "hash": "899e5be1cae424d3",
+    "hash": "4dad570977487c94",
     "questions": [
       "Find every place a method is used in my project",
       "Move a class to another namespace and update every use line",
@@ -1459,7 +1459,7 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "7c00af98082cbc70",
+    "hash": "739e9e0302936cb9",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
@@ -1483,10 +1483,10 @@
   },
   "/reference/cli/nvs-meta-json/": {
     "feature": "tools:cli/nvs-meta-json",
-    "hash": "1b6fd9c9d1e17980",
+    "hash": "da5ab2f4acc5a060",
     "questions": [
       "Export the standard library documentation as JSON",
-      "Get a machine-readable list of every Core class and method",
+      "Get the parameter and return types of each method as JSON",
       "Which standard library functions need a permission?",
       "Generate API documentation from my own classes and doc comments",
       "Get the JSON schema of each class that encodes itself to JSON",
@@ -10211,7 +10211,7 @@
   },
   "/reference/core/novis-image-barcode/render/": {
     "feature": "Novis\\Image\\Barcode::render",
-    "hash": "feba6e6bd56d1e69",
+    "hash": "e1e66a1a4812bd37",
     "questions": [
       "Make a barcode as a PNG image",
       "Print an EAN-13 product barcode",
@@ -10222,7 +10222,7 @@
   },
   "/reference/core/novis-image-barcode/svg/": {
     "feature": "Novis\\Image\\Barcode::svg",
-    "hash": "c6a6d333533a8083",
+    "hash": "2f8fc811cbd68243",
     "questions": [
       "Make a barcode as SVG for a web page",
       "Sharp barcode that scales to any size",
@@ -10243,7 +10243,7 @@
   },
   "/reference/core/novis-image-color/hex/": {
     "feature": "Novis\\Image\\Color::hex",
-    "hash": "6c9bd05a6dc50173",
+    "hash": "894359d5d1c592d6",
     "questions": [
       "How do I use a hex color like #ff8800?",
       "Convert a hex color code to RGB",
@@ -10253,7 +10253,7 @@
   },
   "/reference/core/novis-image-color/rgba/": {
     "feature": "Novis\\Image\\Color::rgba",
-    "hash": "02f2fa6a810c4e69",
+    "hash": "d4a73713034e9933",
     "questions": [
       "How do I make a color from red, green and blue numbers?",
       "Set a half transparent color",
@@ -10274,7 +10274,7 @@
   },
   "/reference/core/novis-image-comparison/constructor/": {
     "feature": "Novis\\Image\\Comparison::constructor",
-    "hash": "686c791efd1e3767",
+    "hash": "ad7f2e0990c7ef6e",
     "questions": [
       "How do I create an image comparison result by hand?",
       "Make a fake image diff in my tests",
@@ -10296,7 +10296,7 @@
   },
   "/reference/core/novis-image-font/frombytes/": {
     "feature": "Novis\\Image\\Font::fromBytes",
-    "hash": "ef350863018374bd",
+    "hash": "1566839aa0198d42",
     "questions": [
       "How do I load a TTF or OTF font file?",
       "Load a font once and use it for many images",
@@ -10317,7 +10317,7 @@
   },
   "/reference/core/novis-image-image/blurred/": {
     "feature": "Novis\\Image\\Image::blurred",
-    "hash": "ba89a815d509d7a1",
+    "hash": "a42ac93b9fa78b8f",
     "questions": [
       "How do I make an image blurry?",
       "Blur a background behind text",
@@ -10327,7 +10327,7 @@
   },
   "/reference/core/novis-image-image/compare/": {
     "feature": "Novis\\Image\\Image::compare",
-    "hash": "a373e1429921a590",
+    "hash": "7921828c76c655c9",
     "questions": [
       "How do I check if two images are the same?",
       "Compare two screenshots in a visual test",
@@ -10339,7 +10339,7 @@
   },
   "/reference/core/novis-image-image/create/": {
     "feature": "Novis\\Image\\Image::create",
-    "hash": "275132b97e2274f1",
+    "hash": "cebb5f37580fa81f",
     "questions": [
       "How do I make a blank image of one colour?",
       "Create an empty transparent canvas",
@@ -10350,7 +10350,7 @@
   },
   "/reference/core/novis-image-image/cropped/": {
     "feature": "Novis\\Image\\Image::cropped",
-    "hash": "d7fb6ea8d2705294",
+    "hash": "a45e86542658b6b4",
     "questions": [
       "How do I cut out part of an image?",
       "Crop a picture to a box at x and y",
@@ -10371,7 +10371,7 @@
   },
   "/reference/core/novis-image-image/encodevariants/": {
     "feature": "Novis\\Image\\Image::encodeVariants",
-    "hash": "98a96ccefb767a36",
+    "hash": "9bcc59ae59e0a503",
     "questions": [
       "How do I make several sizes of one image at once?",
       "Create images for responsive srcset widths",
@@ -10381,7 +10381,7 @@
   },
   "/reference/core/novis-image-image/extension/": {
     "feature": "Novis\\Image\\Image::extension",
-    "hash": "aa52ec3c0e87eb22",
+    "hash": "cda179e55dc7463e",
     "questions": [
       "Which file extension should an uploaded image get?",
       "Get jpg or png from an image format",
@@ -10391,7 +10391,7 @@
   },
   "/reference/core/novis-image-image/flattened/": {
     "feature": "Novis\\Image\\Image::flattened",
-    "hash": "7bf295b10dc57988",
+    "hash": "59d3ed4575a2f57a",
     "questions": [
       "How do I remove transparency from a PNG?",
       "Put a transparent image on a white background",
@@ -10401,7 +10401,7 @@
   },
   "/reference/core/novis-image-image/flipped/": {
     "feature": "Novis\\Image\\Image::flipped",
-    "hash": "3f21a6c53ffdeb50",
+    "hash": "956c31e08c047c07",
     "questions": [
       "How do I mirror an image?",
       "Flip a picture upside down",
@@ -10411,7 +10411,7 @@
   },
   "/reference/core/novis-image-image/fromraw/": {
     "feature": "Novis\\Image\\Image::fromRaw",
-    "hash": "2aa5ba01e41d6d06",
+    "hash": "e2cf7f1639d8fbdc",
     "questions": [
       "How do I build an image from pixel data?",
       "Turn an array of RGBA bytes into a PNG",
@@ -10431,7 +10431,7 @@
   },
   "/reference/core/novis-image-image/hash/": {
     "feature": "Novis\\Image\\Image::hash",
-    "hash": "8f810be75a885d34",
+    "hash": "342757f1227147de",
     "questions": [
       "How do I find duplicate images?",
       "Make a fingerprint of a picture to store in a database",
@@ -10443,7 +10443,7 @@
   },
   "/reference/core/novis-image-image/hashdistance/": {
     "feature": "Novis\\Image\\Image::hashDistance",
-    "hash": "9e9f9f387ad8b584",
+    "hash": "c0c5ce139a9a15d4",
     "questions": [
       "How similar are two image fingerprints?",
       "Count the different bits between two hashes",
@@ -10453,7 +10453,7 @@
   },
   "/reference/core/novis-image-image/info/": {
     "feature": "Novis\\Image\\Image::info",
-    "hash": "cf4f2d8159aacfd4",
+    "hash": "ff3dffa91f8e9d4e",
     "questions": [
       "How do I get the width and height of an image?",
       "Read the image size without loading the pixels",
@@ -10475,7 +10475,7 @@
   },
   "/reference/core/novis-image-image/measuretext/": {
     "feature": "Novis\\Image\\Image::measureText",
-    "hash": "302eb60e449f434a",
+    "hash": "3b802793f4b96e22",
     "questions": [
       "How wide will my text be in pixels?",
       "Measure a caption before drawing it",
@@ -10486,7 +10486,7 @@
   },
   "/reference/core/novis-image-image/mime/": {
     "feature": "Novis\\Image\\Image::mime",
-    "hash": "6b68a8021bf1278a",
+    "hash": "0ca1f56d97648c0a",
     "questions": [
       "What Content-Type header should I send for an image?",
       "Get image/webp from an image format",
@@ -10496,7 +10496,7 @@
   },
   "/reference/core/novis-image-image/open/": {
     "feature": "Novis\\Image\\Image::open",
-    "hash": "2902e10590c2611c",
+    "hash": "e0e4c77bba2a3805",
     "questions": [
       "How do I load an uploaded image?",
       "Open a JPEG, AVIF or JPEG XL file from disk",
@@ -10508,7 +10508,7 @@
   },
   "/reference/core/novis-image-image/palette/": {
     "feature": "Novis\\Image\\Image::palette",
-    "hash": "92f154dc8e307ccd",
+    "hash": "5c55a83956826789",
     "questions": [
       "How do I get the main colours of a photo?",
       "Find the dominant colour of an image",
@@ -10518,7 +10518,7 @@
   },
   "/reference/core/novis-image-image/placeholder/": {
     "feature": "Novis\\Image\\Image::placeholder",
-    "hash": "f359745d4662e370",
+    "hash": "c18c8194bd069a65",
     "questions": [
       "How do I show a blurred preview while an image loads?",
       "Make a BlurHash for an uploaded image",
@@ -10538,7 +10538,7 @@
   },
   "/reference/core/novis-image-image/resized/": {
     "feature": "Novis\\Image\\Image::resized",
-    "hash": "f3b8a0cda92dfa27",
+    "hash": "a4899b9f5edb4cf4",
     "questions": [
       "How do I resize an image to fit a thumbnail?",
       "Scale a photo to 800 pixels wide and keep proportions",
@@ -10549,7 +10549,7 @@
   },
   "/reference/core/novis-image-image/rotated/": {
     "feature": "Novis\\Image\\Image::rotated",
-    "hash": "6f8a9508c965974e",
+    "hash": "666098319fcd6aa1",
     "questions": [
       "How do I rotate an image 90 degrees?",
       "Turn a picture by any angle",
@@ -10559,7 +10559,7 @@
   },
   "/reference/core/novis-image-image/sharpened/": {
     "feature": "Novis\\Image\\Image::sharpened",
-    "hash": "9dd4c02e443fe06e",
+    "hash": "127172c9aa54152a",
     "questions": [
       "How do I make a blurry image sharper?",
       "Make a thumbnail look clear after resizing",
@@ -10569,7 +10569,7 @@
   },
   "/reference/core/novis-image-image/tinted/": {
     "feature": "Novis\\Image\\Image::tinted",
-    "hash": "2622fe1484913d1d",
+    "hash": "48e29deaddf442c4",
     "questions": [
       "How do I colour an image with one colour?",
       "Make a sepia or old brown photo effect",
@@ -10579,7 +10579,7 @@
   },
   "/reference/core/novis-image-image/trimmed/": {
     "feature": "Novis\\Image\\Image::trimmed",
-    "hash": "12469c273282d42a",
+    "hash": "620f27cfcc41aca9",
     "questions": [
       "How do I remove white borders from an image?",
       "Cut off empty space around a picture",
@@ -10589,7 +10589,7 @@
   },
   "/reference/core/novis-image-image/withbrightness/": {
     "feature": "Novis\\Image\\Image::withBrightness",
-    "hash": "4b21e7c2b299ff1b",
+    "hash": "3332a18d973acfbd",
     "questions": [
       "How do I make a photo brighter?",
       "Darken an image by half",
@@ -10599,7 +10599,7 @@
   },
   "/reference/core/novis-image-image/withcontrast/": {
     "feature": "Novis\\Image\\Image::withContrast",
-    "hash": "c774392ae531992c",
+    "hash": "8c7d223833b67db4",
     "questions": [
       "How do I increase the contrast of a photo?",
       "Make dark parts darker and light parts lighter",
@@ -10609,7 +10609,7 @@
   },
   "/reference/core/novis-image-image/withformat/": {
     "feature": "Novis\\Image\\Image::withFormat",
-    "hash": "7ac69902523d587f",
+    "hash": "031a333e84c64f40",
     "questions": [
       "How do I convert a PNG to WebP?",
       "Set the JPEG quality of an output image",
@@ -10620,7 +10620,7 @@
   },
   "/reference/core/novis-image-image/withgamma/": {
     "feature": "Novis\\Image\\Image::withGamma",
-    "hash": "a47c2d5c37f2de6f",
+    "hash": "c8b6ea42317d1e12",
     "questions": [
       "How do I lighten the shadows of a dark photo?",
       "Change the middle tones but keep black and white",
@@ -10630,7 +10630,7 @@
   },
   "/reference/core/novis-image-image/withoverlay/": {
     "feature": "Novis\\Image\\Image::withOverlay",
-    "hash": "74370019e3476c45",
+    "hash": "99291b84c6721296",
     "questions": [
       "How do I put a watermark on a photo?",
       "Draw a logo in the bottom-right corner of an image",
@@ -10641,7 +10641,7 @@
   },
   "/reference/core/novis-image-image/withtext/": {
     "feature": "Novis\\Image\\Image::withText",
-    "hash": "27eb0027fe555032",
+    "hash": "614335b27bb48f15",
     "questions": [
       "How do I write text on an image?",
       "Add a caption at the bottom of a photo",
@@ -10663,7 +10663,7 @@
   },
   "/reference/core/novis-image-qrcode/girocode/": {
     "feature": "Novis\\Image\\QrCode::giroCode",
-    "hash": "d954c403666cf12f",
+    "hash": "e768a0e9ff044d4d",
     "questions": [
       "How do I put a bank transfer QR code on an invoice?",
       "SEPA payment QR code for a banking app",
@@ -10674,7 +10674,7 @@
   },
   "/reference/core/novis-image-qrcode/render/": {
     "feature": "Novis\\Image\\QrCode::render",
-    "hash": "e81e0c0beacd9a90",
+    "hash": "52bb96d17075200d",
     "questions": [
       "How do I turn a link into a QR code image?",
       "Make a QR code PNG of a set size",
@@ -10685,7 +10685,7 @@
   },
   "/reference/core/novis-image-qrcode/svg/": {
     "feature": "Novis\\Image\\QrCode::svg",
-    "hash": "978d713db05d71c7",
+    "hash": "8a88a6edbe961500",
     "questions": [
       "QR code as SVG for a web page",
       "Make a QR code that stays sharp at any size",
@@ -10706,7 +10706,7 @@
   },
   "/reference/core/novis-intl-collator/sort/": {
     "feature": "Novis\\Intl\\Collator::sort",
-    "hash": "7048eab84e2a9960",
+    "hash": "3dba4e8a75e0a3e1",
     "questions": [
       "Sort names in German alphabetical order",
       "How do I sort a list of strings for Swedish users?",
@@ -10717,7 +10717,7 @@
   },
   "/reference/core/novis-intl-collator/sortkeys/": {
     "feature": "Novis\\Intl\\Collator::sortKeys",
-    "hash": "b5c6d5f4724b5c2d",
+    "hash": "0bdd2d24d5ea6f55",
     "questions": [
       "How do I store a sort order in a database column?",
       "Sort database rows by name in the user's language",
@@ -10738,7 +10738,7 @@
   },
   "/reference/core/novis-intl-dateformat/dates/": {
     "feature": "Novis\\Intl\\DateFormat::dates",
-    "hash": "f69fd798328b18a6",
+    "hash": "4e8bef84c73c530f",
     "questions": [
       "How do I write a date as 24.12.2026 for German users?",
       "Show a date with the month name in the user's language",
@@ -10750,7 +10750,7 @@
   },
   "/reference/core/novis-intl-dateformat/datetimes/": {
     "feature": "Novis\\Intl\\DateFormat::dateTimes",
-    "hash": "0d9e010c0b6176d7",
+    "hash": "e23d2fe219475e1d",
     "questions": [
       "How do I show a date and time with the time zone?",
       "Show when an order was placed, with date and hour",
@@ -10762,7 +10762,7 @@
   },
   "/reference/core/novis-intl-dateformat/times/": {
     "feature": "Novis\\Intl\\DateFormat::times",
-    "hash": "d3a312d7363029c5",
+    "hash": "53d571dad149e0f6",
     "questions": [
       "How do I show 21:30 or 9:30 PM depending on the country?",
       "12-hour or 24-hour clock for the user's language",
@@ -10783,7 +10783,7 @@
   },
   "/reference/core/novis-intl-listformat/join/": {
     "feature": "Novis\\Intl\\ListFormat::join",
-    "hash": "7f3c5fbe49785aca",
+    "hash": "a7bf1a9ea0d81a4d",
     "questions": [
       "Join items as \"a, b, and c\"",
       "How do I join a list with or instead of and?",
@@ -10804,7 +10804,7 @@
   },
   "/reference/core/novis-intl-locale/negotiate/": {
     "feature": "Novis\\Intl\\Locale::negotiate",
-    "hash": "16a2b1082c3701d1",
+    "hash": "cb63c8176f65908e",
     "questions": [
       "How do I read the Accept-Language header?",
       "Choose the best page language from the browser settings",
@@ -10815,7 +10815,7 @@
   },
   "/reference/core/novis-intl-locale/resolve/": {
     "feature": "Novis\\Intl\\Locale::resolve",
-    "hash": "0d6f639dd12d1e82",
+    "hash": "5da616feaa535981",
     "questions": [
       "Which language data is used for my locale tag?",
       "Check if a language has its own date rules",
@@ -10836,7 +10836,7 @@
   },
   "/reference/core/novis-intl-numberformat/compact/": {
     "feature": "Novis\\Intl\\NumberFormat::compact",
-    "hash": "76436356cfe8f123",
+    "hash": "3509ae99d49f7b9a",
     "questions": [
       "How do I show 1500000 as 1.5M?",
       "Write large numbers short, like 1.2K",
@@ -10846,7 +10846,7 @@
   },
   "/reference/core/novis-intl-numberformat/currency/": {
     "feature": "Novis\\Intl\\NumberFormat::currency",
-    "hash": "1d212f3a47fb6c41",
+    "hash": "4f552c45abb6c98f",
     "questions": [
       "How do I show a price in the user's currency?",
       "Format money as €1,234.50 or 1.234,50 €",
@@ -10857,7 +10857,7 @@
   },
   "/reference/core/novis-intl-numberformat/decimal/": {
     "feature": "Novis\\Intl\\NumberFormat::decimal",
-    "hash": "1b483f809d68c9f2",
+    "hash": "bd471bb7d07a8262",
     "questions": [
       "How do I add thousands separators to a number?",
       "Write 1234.5 as 1.234,5 for German users",
@@ -10868,7 +10868,7 @@
   },
   "/reference/core/novis-intl-numberformat/percent/": {
     "feature": "Novis\\Intl\\NumberFormat::percent",
-    "hash": "d6d577d4674e1a48",
+    "hash": "17f31a789a3ab3fb",
     "questions": [
       "How do I show 0.25 as 25%?",
       "Format a percentage for the user's language",
@@ -10888,7 +10888,7 @@
   },
   "/reference/core/novis-intl-pluralrules/cardinal/": {
     "feature": "Novis\\Intl\\PluralRules::cardinal",
-    "hash": "96b0a29d3489f88e",
+    "hash": "e214ea10705d59f2",
     "questions": [
       "Show \"1 item\" or \"3 items\" correctly",
       "Which plural form does a count need in Russian?",
@@ -10899,7 +10899,7 @@
   },
   "/reference/core/novis-intl-pluralrules/ordinal/": {
     "feature": "Novis\\Intl\\PluralRules::ordinal",
-    "hash": "44564b39e484a051",
+    "hash": "3ac9e1a73754d662",
     "questions": [
       "How do I write 1st, 2nd, 3rd and 4th?",
       "Ordinal number endings for a ranking",
@@ -10919,7 +10919,7 @@
   },
   "/reference/core/novis-intl-relativetime/format/": {
     "feature": "Novis\\Intl\\RelativeTime::format",
-    "hash": "1e411b317037359f",
+    "hash": "8349df3e14f5d582",
     "questions": [
       "Write \"in 2 hours\" or \"3 days ago\"",
       "How do I show yesterday instead of 1 day ago?",
@@ -10940,7 +10940,7 @@
   },
   "/reference/core/novis-intl-segmenter/sentences/": {
     "feature": "Novis\\Intl\\Segmenter::sentences",
-    "hash": "130d999ce3dfc1a1",
+    "hash": "dea82df8a9e714f5",
     "questions": [
       "How do I split a paragraph into sentences?",
       "Find where each sentence ends in a text",
@@ -10950,7 +10950,7 @@
   },
   "/reference/core/novis-intl-segmenter/words/": {
     "feature": "Novis\\Intl\\Segmenter::words",
-    "hash": "a19abfc48e8ffd35",
+    "hash": "1625c37c08658493",
     "questions": [
       "How do I count the words in a text?",
       "Split Japanese or Chinese text into words",
@@ -10971,7 +10971,7 @@
   },
   "/reference/core/novis-pdf-document/fromhtml/": {
     "feature": "Novis\\Pdf\\Document::fromHtml",
-    "hash": "df774d4813047874",
+    "hash": "237b9dfa79e60a0f",
     "questions": [
       "Start a PDF from an HTML string",
       "Escape user text in a PDF with an html template",
@@ -10995,7 +10995,7 @@
   },
   "/reference/core/novis-pdf-document/withasset/": {
     "feature": "Novis\\Pdf\\Document::withAsset",
-    "hash": "1e57c9fc4a518248",
+    "hash": "85fcfba353fdec40",
     "questions": [
       "Add a logo image to a PDF",
       "Why does my PDF render fail for an image file?",
@@ -11006,7 +11006,7 @@
   },
   "/reference/core/novis-pdf-document/withcreationtime/": {
     "feature": "Novis\\Pdf\\Document::withCreationTime",
-    "hash": "75de4f0d2f583173",
+    "hash": "938020f26f4b8a74",
     "questions": [
       "Set the creation date of a PDF",
       "Why does PDF/A need a creation time?",
@@ -11016,7 +11016,7 @@
   },
   "/reference/core/novis-pdf-document/withfooter/": {
     "feature": "Novis\\Pdf\\Document::withFooter",
-    "hash": "e792e1da36a5fe97",
+    "hash": "b76ee903f3eda76f",
     "questions": [
       "Add a footer to every PDF page",
       "Show a running total at the bottom of each page",
@@ -11027,7 +11027,7 @@
   },
   "/reference/core/novis-pdf-document/withheader/": {
     "feature": "Novis\\Pdf\\Document::withHeader",
-    "hash": "44808842404fa5c8",
+    "hash": "c6b1f8a4d3523bf2",
     "questions": [
       "Add a header to every PDF page",
       "Number the pages of a PDF report",
@@ -11038,7 +11038,7 @@
   },
   "/reference/core/novis-pdf-document/withinvoicexml/": {
     "feature": "Novis\\Pdf\\Document::withInvoiceXml",
-    "hash": "7f3a77ce143f359d",
+    "hash": "0c628af0609531b5",
     "questions": [
       "Create a ZUGFeRD or Factur-X invoice PDF",
       "Attach invoice XML to a PDF",
@@ -11050,7 +11050,7 @@
   },
   "/reference/core/novis-pdf-document/withpassword/": {
     "feature": "Novis\\Pdf\\Document::withPassword",
-    "hash": "d149027f63982080",
+    "hash": "c093d99ab298f89a",
     "questions": [
       "Protect a PDF with a password",
       "Encrypt a bank statement before sending it by email",
@@ -11060,7 +11060,7 @@
   },
   "/reference/core/novis-pdf-document/withslots/": {
     "feature": "Novis\\Pdf\\Document::withSlots",
-    "hash": "dfcc53dc8761f38f",
+    "hash": "41f6ba2c6666ee93",
     "questions": [
       "Carry a total forward in a table that spans pages",
       "Fill a cell in the repeated table header on each page",
@@ -11072,7 +11072,7 @@
   },
   "/reference/core/novis-pdf-document/withstandard/": {
     "feature": "Novis\\Pdf\\Document::withStandard",
-    "hash": "3a9af86de693ce53",
+    "hash": "f7ce0eb67e6fdd15",
     "questions": [
       "Make a PDF/A file for long-term archiving",
       "Create an accessible PDF for screen readers",
@@ -11095,7 +11095,7 @@
   },
   "/reference/core/novis-pdf-page/constructor/": {
     "feature": "Novis\\Pdf\\Page::constructor",
-    "hash": "c01cf33fb1c09233",
+    "hash": "1b43b964f39fe331",
     "questions": [
       "Test a footer function without rendering a PDF",
       "Make a page object by hand for a test",
@@ -11126,7 +11126,7 @@
   },
   "/reference/core/novis-pdf-page/marks/": {
     "feature": "Novis\\Pdf\\Page::marks",
-    "hash": "749cb294d55edb8a",
+    "hash": "7bbb88bea057dabe",
     "questions": [
       "Add up the amounts on one page of a PDF",
       "Count the table rows on each page",
@@ -11136,7 +11136,7 @@
   },
   "/reference/core/novis-pdf-page/marksupto/": {
     "feature": "Novis\\Pdf\\Page::marksUpTo",
-    "hash": "655b59bfd7968ac4",
+    "hash": "75cc4ecfb07915ae",
     "questions": [
       "Running total up to the current page",
       "Total of the earlier pages in the header",
@@ -11146,7 +11146,7 @@
   },
   "/reference/core/novis-pdf-page/string/": {
     "feature": "Novis\\Pdf\\Page::string",
-    "hash": "1bbc2514e38fccc1",
+    "hash": "b84a9e646b43e167",
     "questions": [
       "Read a CSS string-set value in a header",
       "Customer name on every page of a batch of invoices",
@@ -11167,7 +11167,7 @@
   },
   "/reference/core/novis-pdf-pages/merge/": {
     "feature": "Novis\\Pdf\\Pages::merge",
-    "hash": "ea47bd9138f227b7",
+    "hash": "8f8b98db79ad8878",
     "questions": [
       "How do I merge several PDF files into one?",
       "Add terms and conditions to a contract PDF",
@@ -11179,7 +11179,7 @@
   },
   "/reference/core/novis-pdf-pages/of/": {
     "feature": "Novis\\Pdf\\Pages::of",
-    "hash": "0051fe7d1fd97c6f",
+    "hash": "8c53225716ead9d9",
     "questions": [
       "Choose pages 1 and 3 of a PDF",
       "Reorder the pages of a PDF",
@@ -11222,7 +11222,7 @@
   },
   "/reference/core/novis-pdf-reader/open/": {
     "feature": "Novis\\Pdf\\Reader::open",
-    "hash": "1df66f6809f902e6",
+    "hash": "19364f305ae2dc8e",
     "questions": [
       "Get the page count of an uploaded PDF",
       "Read the title and author of a PDF",
@@ -11234,7 +11234,7 @@
   },
   "/reference/core/novis-pdf-reader/text/": {
     "feature": "Novis\\Pdf\\Reader::text",
-    "hash": "1f33cce44e22f544",
+    "hash": "552308f281269512",
     "questions": [
       "Extract text from a PDF page",
       "Find the total line on an invoice PDF",
@@ -11258,7 +11258,7 @@
   },
   "/reference/core/novis-pdf-rendered/constructor/": {
     "feature": "Novis\\Pdf\\Rendered::constructor",
-    "hash": "38bbcfa300793c0c",
+    "hash": "88ae393920e1aee3",
     "questions": [
       "Fail a test when the PDF ignores CSS",
       "Make a fake render result for a test",
@@ -11280,7 +11280,7 @@
   },
   "/reference/core/novis-spreadsheet-cell/constructor/": {
     "feature": "Novis\\Spreadsheet\\Cell::constructor",
-    "hash": "a78ef8bdcf76889f",
+    "hash": "cc2690cd1d3323a3",
     "questions": [
       "Create a cell with a value and style by hand",
       "Read the value and style of a cell object",
@@ -11292,7 +11292,7 @@
   },
   "/reference/core/novis-spreadsheet-cell/of/": {
     "feature": "Novis\\Spreadsheet\\Cell::of",
-    "hash": "d8b7da06efc4612a",
+    "hash": "be38e106e3a728bb",
     "questions": [
       "Make a total red in an Excel file",
       "Highlight a name in a spreadsheet row",
@@ -11302,7 +11302,7 @@
   },
   "/reference/core/novis-spreadsheet-cell/rich/": {
     "feature": "Novis\\Spreadsheet\\Cell::rich",
-    "hash": "157ee2cfd0a25194",
+    "hash": "751721c985bea2ad",
     "questions": [
       "Make one word bold inside an Excel cell",
       "Use two colors of text in one cell",
@@ -11324,7 +11324,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/area/": {
     "feature": "Novis\\Spreadsheet\\Chart::area",
-    "hash": "6596bb1539e9f712",
+    "hash": "7acc70a4a19a5c5d",
     "questions": [
       "Area chart in an Excel export",
       "Line chart with the space under the line filled",
@@ -11334,7 +11334,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/bar/": {
     "feature": "Novis\\Spreadsheet\\Chart::bar",
-    "hash": "7724577daa54d152",
+    "hash": "d7450efb21ac654b",
     "questions": [
       "Horizontal bar chart in Excel",
       "Chart for long product or shop names",
@@ -11344,7 +11344,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/column/": {
     "feature": "Novis\\Spreadsheet\\Chart::column",
-    "hash": "a4fae1771fae1cef",
+    "hash": "0faf03c085d56de1",
     "questions": [
       "Column chart of monthly sales",
       "Add axis titles to an Excel chart",
@@ -11355,7 +11355,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/combinedwith/": {
     "feature": "Novis\\Spreadsheet\\Chart::combinedWith",
-    "hash": "d9c64c17ab287aba",
+    "hash": "d579f6a748bfda74",
     "questions": [
       "Columns of sales with a line of costs",
       "Two chart types on the same axes",
@@ -11366,7 +11366,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/constructor/": {
     "feature": "Novis\\Spreadsheet\\Chart::constructor",
-    "hash": "96692e9436760857",
+    "hash": "9472121a4e67b857",
     "questions": [
       "Which parameters does new Chart take?",
       "Read the kind and series of a chart object",
@@ -11377,7 +11377,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/doughnut/": {
     "feature": "Novis\\Spreadsheet\\Chart::doughnut",
-    "hash": "1a15d569977fe665",
+    "hash": "77b0cf3f3bd91cbd",
     "questions": [
       "Doughnut chart in Excel",
       "Pie chart with a hole in the middle",
@@ -11387,7 +11387,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/line/": {
     "feature": "Novis\\Spreadsheet\\Chart::line",
-    "hash": "edc048d0aa03a1ee",
+    "hash": "9ce7f6365396329f",
     "questions": [
       "Line chart of visitors per day",
       "Show values over time in Excel",
@@ -11397,7 +11397,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/pie/": {
     "feature": "Novis\\Spreadsheet\\Chart::pie",
-    "hash": "ccd2ad53742e758e",
+    "hash": "bb8892c776c95405",
     "questions": [
       "Pie chart of sales per shop",
       "Show the value on each pie slice",
@@ -11407,7 +11407,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/scatter/": {
     "feature": "Novis\\Spreadsheet\\Chart::scatter",
-    "hash": "c992c0bc06138f21",
+    "hash": "be8e5af3a34494bd",
     "questions": [
       "Scatter plot of price against units sold",
       "Chart of points with x and y values",
@@ -11417,7 +11417,7 @@
   },
   "/reference/core/novis-spreadsheet-chart/withseries/": {
     "feature": "Novis\\Spreadsheet\\Chart::withSeries",
-    "hash": "14e73c25c79bcc00",
+    "hash": "dd2df10c973543cc",
     "questions": [
       "Add data to an Excel chart",
       "Set the color of a chart line or bar",
@@ -11449,7 +11449,7 @@
   },
   "/reference/core/novis-spreadsheet-export/constructor/": {
     "feature": "Novis\\Spreadsheet\\Export::constructor",
-    "hash": "d0d8c0686cb4a22e",
+    "hash": "50f02d6106d883bc",
     "questions": [
       "Create an export with my own write function",
       "Short export call for a workbook with several sheets",
@@ -11460,7 +11460,7 @@
   },
   "/reference/core/novis-spreadsheet-export/download/": {
     "feature": "Novis\\Spreadsheet\\Export::download",
-    "hash": "88a22bb774c48641",
+    "hash": "2fd5069756877002",
     "questions": [
       "Let the user download an Excel file",
       "Send a CSV download to the browser",
@@ -11470,7 +11470,7 @@
   },
   "/reference/core/novis-spreadsheet-export/save/": {
     "feature": "Novis\\Spreadsheet\\Export::save",
-    "hash": "af77b9228e299fea",
+    "hash": "fad2cb9318b90b2b",
     "questions": [
       "Save a spreadsheet to a file path",
       "Write an xlsx file to disk",
@@ -11481,7 +11481,7 @@
   },
   "/reference/core/novis-spreadsheet-export/to/": {
     "feature": "Novis\\Spreadsheet\\Export::to",
-    "hash": "4f30e7103db80034",
+    "hash": "ff519b4d77599eec",
     "questions": [
       "Write a spreadsheet to an open file",
       "Export into a file I already opened",
@@ -11501,7 +11501,7 @@
   },
   "/reference/core/novis-spreadsheet-formula/constructor/": {
     "feature": "Novis\\Spreadsheet\\Formula::constructor",
-    "hash": "46e2b46cfe238dca",
+    "hash": "e95491b4c65a2af5",
     "questions": [
       "Read the text of a formula from a file",
       "Why is formula text tainted?",
@@ -11511,7 +11511,7 @@
   },
   "/reference/core/novis-spreadsheet-formula/of/": {
     "feature": "Novis\\Spreadsheet\\Formula::of",
-    "hash": "c2b81fd110ca6f94",
+    "hash": "01174f6695f3a8eb",
     "questions": [
       "Add a SUM formula to an Excel cell",
       "Can user text run as a formula?",
@@ -11545,7 +11545,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/images/": {
     "feature": "Novis\\Spreadsheet\\Reader::images",
-    "hash": "8dd3f6b58c27e4b7",
+    "hash": "6305f299a3c7f33d",
     "questions": [
       "Get pictures from an Excel sheet",
       "Extract product images from a spreadsheet",
@@ -11557,7 +11557,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/links/": {
     "feature": "Novis\\Spreadsheet\\Reader::links",
-    "hash": "315383086a586dd1",
+    "hash": "8732cea9ece0e222",
     "questions": [
       "Read hyperlinks from an Excel sheet",
       "Tell a website link from a link to a cell",
@@ -11578,7 +11578,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/merged/": {
     "feature": "Novis\\Spreadsheet\\Reader::merged",
-    "hash": "bf74b303fe6e7d21",
+    "hash": "6a209b2627eee350",
     "questions": [
       "Find merged cells in a sheet",
       "Why are cells of a merged area null?",
@@ -11599,7 +11599,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/notes/": {
     "feature": "Novis\\Spreadsheet\\Reader::notes",
-    "hash": "5fc743b24c13b2b5",
+    "hash": "c24d9253c28b117c",
     "questions": [
       "Read cell comments from an Excel file",
       "Get the author of a cell note",
@@ -11611,7 +11611,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/open/": {
     "feature": "Novis\\Spreadsheet\\Reader::open",
-    "hash": "b380bd76670a89c1",
+    "hash": "d0f3c60205455c37",
     "questions": [
       "Open an uploaded spreadsheet",
       "Read a CSV file that starts with a sep= line",
@@ -11634,7 +11634,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/rows/": {
     "feature": "Novis\\Spreadsheet\\Reader::rows",
-    "hash": "718cee1272089401",
+    "hash": "ff01cdc3b65ec68a",
     "questions": [
       "Read rows of an Excel sheet one by one",
       "Use the first row as column names",
@@ -11658,7 +11658,7 @@
   },
   "/reference/core/novis-spreadsheet-reader/tables/": {
     "feature": "Novis\\Spreadsheet\\Reader::tables",
-    "hash": "88e9f036dee1fdc7",
+    "hash": "333c6e78faa4c8d2",
     "questions": [
       "Find the Excel tables in a sheet",
       "Read the rows of a named table",
@@ -11680,7 +11680,7 @@
   },
   "/reference/core/novis-spreadsheet-row/constructor/": {
     "feature": "Novis\\Spreadsheet\\Row::constructor",
-    "hash": "5923db80259ca5e8",
+    "hash": "f2d05c7db3550658",
     "questions": [
       "Create a row by hand for a test",
       "Test import code without a spreadsheet file",
@@ -11701,7 +11701,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addchart/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addChart",
-    "hash": "e505717793f92b05",
+    "hash": "7585d8c9900bb015",
     "questions": [
       "Place a chart at a cell in a sheet",
       "Set the size of a chart in pixels",
@@ -11713,7 +11713,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addconditionalformat/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addConditionalFormat",
-    "hash": "228a63654be59dc4",
+    "hash": "433f2949ab78b046",
     "questions": [
       "Mark low stock in red",
       "Conditional formatting in an Excel export",
@@ -11724,7 +11724,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addimage/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addImage",
-    "hash": "0d7b06ba6ec85879",
+    "hash": "0144851857297ada",
     "questions": [
       "Put a logo at the top of an Excel report",
       "Add a picture for each product",
@@ -11736,7 +11736,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addlink/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addLink",
-    "hash": "a658738898296e9d",
+    "hash": "58768df85aa45110",
     "questions": [
       "Add a hyperlink to a cell",
       "Link to a cell on another sheet",
@@ -11746,7 +11746,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addnote/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addNote",
-    "hash": "d08c2df42fcd8f5a",
+    "hash": "a715240fce9c4245",
     "questions": [
       "Add a comment to an Excel cell",
       "Note with an author name",
@@ -11756,7 +11756,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addoutlinegroup/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addOutlineGroup",
-    "hash": "6020e9e0ed21e2d4",
+    "hash": "4c2aec303e8ec1a2",
     "questions": [
       "Group rows so they can be collapsed",
       "Hide a group of columns",
@@ -11766,7 +11766,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addrow/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addRow",
-    "hash": "108fcf47bb3018b9",
+    "hash": "75966f8bcf1e4693",
     "questions": [
       "Add one row to an Excel sheet",
       "Set the height of a row",
@@ -11778,7 +11778,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addrows/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addRows",
-    "hash": "4c5a352dbbd33455",
+    "hash": "1489fac21a9adaf3",
     "questions": [
       "Add many rows to a sheet at once",
       "Write rows from a generator",
@@ -11788,7 +11788,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addtable/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addTable",
-    "hash": "b822939ecd2b5eeb",
+    "hash": "f44091007a5b7e13",
     "questions": [
       "Make an Excel table with filter buttons",
       "Add a totals row with sum or average",
@@ -11798,7 +11798,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/addvalidation/": {
     "feature": "Novis\\Spreadsheet\\Sheet::addValidation",
-    "hash": "77a81f5dd04800fa",
+    "hash": "d333c07057183d96",
     "questions": [
       "Limit a whole column to a list of choices",
       "Allow only whole numbers between two limits",
@@ -11810,7 +11810,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/cell/": {
     "feature": "Novis\\Spreadsheet\\Sheet::cell",
-    "hash": "38eaf34f47eaf3b6",
+    "hash": "adc15f591b5a97a8",
     "questions": [
       "Get the address of a cell such as C7",
       "Use a cell address in a formula",
@@ -11821,7 +11821,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/column/": {
     "feature": "Novis\\Spreadsheet\\Sheet::column",
-    "hash": "c8beaf583a3c454b",
+    "hash": "c9e2d39a24d5bf64",
     "questions": [
       "Get the range of a column such as C2:C1043",
       "Add a total row with SUM over a column",
@@ -11832,7 +11832,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/constructor/": {
     "feature": "Novis\\Spreadsheet\\Sheet::constructor",
-    "hash": "72c389da08d22c8c",
+    "hash": "126b12cfdd6a8d2b",
     "questions": [
       "Can I create a sheet with new Sheet?",
       "How is a sheet connected to its workbook?",
@@ -11842,7 +11842,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/mergecells/": {
     "feature": "Novis\\Spreadsheet\\Sheet::mergeCells",
-    "hash": "8d8adbcd3a4c75d6",
+    "hash": "315a01b5410480c3",
     "questions": [
       "Merge cells for a title over three columns",
       "Join cells A1 to C1",
@@ -11852,7 +11852,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/protect/": {
     "feature": "Novis\\Spreadsheet\\Sheet::protect",
-    "hash": "3d704ccaa1ef5e40",
+    "hash": "64a5a4069e603561",
     "questions": [
       "Lock a sheet so people cannot change it",
       "Allow sorting and filters on a locked sheet",
@@ -11862,7 +11862,7 @@
   },
   "/reference/core/novis-spreadsheet-sheet/setprintoptions/": {
     "feature": "Novis\\Spreadsheet\\Sheet::setPrintOptions",
-    "hash": "f414bd91669f6dd5",
+    "hash": "0bb96f2da0fd17ac",
     "questions": [
       "Print a wide report on one page",
       "Repeat the header row on every printed page",
@@ -11883,7 +11883,7 @@
   },
   "/reference/core/novis-spreadsheet-style/constructor/": {
     "feature": "Novis\\Spreadsheet\\Style::constructor",
-    "hash": "20f2f34e174e094f",
+    "hash": "d5649deed5976b58",
     "questions": [
       "Create a style with new Style",
       "Why do two equal styles share one key?",
@@ -11893,7 +11893,7 @@
   },
   "/reference/core/novis-spreadsheet-style/of/": {
     "feature": "Novis\\Spreadsheet\\Style::of",
-    "hash": "a5fe3054ed542302",
+    "hash": "ade44a86495e7d76",
     "questions": [
       "Make text bold in an Excel cell",
       "Set a background color and border",
@@ -11914,7 +11914,7 @@
   },
   "/reference/core/novis-spreadsheet-template/fill/": {
     "feature": "Novis\\Spreadsheet\\Template::fill",
-    "hash": "baee62ae8619527c",
+    "hash": "9f39039418a00b1e",
     "questions": [
       "Fill placeholders with my data",
       "Repeat a row for each item in a list",
@@ -11926,7 +11926,7 @@
   },
   "/reference/core/novis-spreadsheet-template/open/": {
     "feature": "Novis\\Spreadsheet\\Template::open",
-    "hash": "d76fc4197cb6c060",
+    "hash": "aa70abb124c785a8",
     "questions": [
       "Open an xlsx template",
       "Fill the same template for each customer",
@@ -11937,7 +11937,7 @@
   },
   "/reference/core/novis-spreadsheet-template/set/": {
     "feature": "Novis\\Spreadsheet\\Template::set",
-    "hash": "eee5981a33f29b37",
+    "hash": "576e5177d22a3555",
     "questions": [
       "Write a value into one cell of a template",
       "Set a title cell by its address",
@@ -11958,7 +11958,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/addsheet/": {
     "feature": "Novis\\Spreadsheet\\Workbook::addSheet",
-    "hash": "59f773b6126f1a93",
+    "hash": "ab4f872640feb491",
     "questions": [
       "Add a second sheet to a workbook",
       "Rules for sheet names",
@@ -11970,7 +11970,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/createfordownload/": {
     "feature": "Novis\\Spreadsheet\\Workbook::createForDownload",
-    "hash": "2df0cc898fb8c766",
+    "hash": "1ee54a5f97f02c5d",
     "questions": [
       "Stream an Excel download to the browser",
       "Large CSV export download without memory problems",
@@ -11981,7 +11981,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/createforfile/": {
     "feature": "Novis\\Spreadsheet\\Workbook::createForFile",
-    "hash": "5f72ef4ac732bb5c",
+    "hash": "07bd393d6961c1be",
     "questions": [
       "Write an Excel file to a path row by row",
       "Is the old file kept when writing the new one fails?",
@@ -11993,7 +11993,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/createforstream/": {
     "feature": "Novis\\Spreadsheet\\Workbook::createForStream",
-    "hash": "3baba62df124700d",
+    "hash": "052d0dc6880260f0",
     "questions": [
       "Stream rows into a file I opened myself",
       "Write two exports into one file",
@@ -12003,7 +12003,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/createinmemory/": {
     "feature": "Novis\\Spreadsheet\\Workbook::createInMemory",
-    "hash": "05ae78043711886a",
+    "hash": "5b547a295b50ef1a",
     "questions": [
       "Make an Excel file in memory",
       "Build a CSV in memory and get the bytes",
@@ -12013,7 +12013,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/definename/": {
     "feature": "Novis\\Spreadsheet\\Workbook::defineName",
-    "hash": "1575350e23b1361f",
+    "hash": "b48c62510037e30b",
     "questions": [
       "Give a range a name for formulas",
       "Create a named range",
@@ -12035,7 +12035,7 @@
   },
   "/reference/core/novis-spreadsheet-workbook/fromrows/": {
     "feature": "Novis\\Spreadsheet\\Workbook::fromRows",
-    "hash": "fa176ab4c0185f1c",
+    "hash": "abf3e2fac5b36bfc",
     "questions": [
       "Export an array of rows to Excel in one call",
       "Quick CSV export from a list",
@@ -12057,7 +12057,7 @@
   },
   "/reference/core/novis-spreadsheet-written/constructor/": {
     "feature": "Novis\\Spreadsheet\\Written::constructor",
-    "hash": "00a2195af5529b8c",
+    "hash": "6ea0799d4f0c3dd6",
     "questions": [
       "Create a spreadsheet result object in a test",
       "Make a Written value without writing a file",
@@ -12950,7 +12950,7 @@
   },
   "/reference/core/queue-attempterror/message/": {
     "feature": "Core\\Queue\\AttemptError::message",
-    "hash": "be4b913825e9c17a",
+    "hash": "9f25bb284b98d1bb",
     "questions": [
       "Read the error message of a failed background job",
       "Why is the message of a failed job tainted?",
@@ -16367,12 +16367,13 @@
   },
   "/reference/core/test/partial/": {
     "feature": "Core\\Test::partial",
-    "hash": "81fd7251668f5ebf",
+    "hash": "053e115f9e0d25c9",
     "questions": [
       "How do I replace only one method of a real object?",
       "Partial mock: keep real behaviour, override one method",
       "Simulate a full disk in a test",
-      "Fake one method and forward the others"
+      "Fake one method and forward the others",
+      "Replace a method that an interface default method calls"
     ]
   },
   "/reference/core/test/request/": {
@@ -21139,7 +21140,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "b7030fb69846f4d5",
+    "hash": "1df4c1723a5ac481",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
@@ -21175,7 +21176,7 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "df774fb6145985e5",
+    "hash": "dace049bfb8e3516",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",

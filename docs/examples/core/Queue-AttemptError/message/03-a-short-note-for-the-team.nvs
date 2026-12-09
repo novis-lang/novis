@@ -26,7 +26,7 @@ $db->execute($dead, []);
 class FailureNote
 {
     // This function returns the class of the error and the first line of its message.
-    // The queue replaces each line break with `\u{FFFD}`, so the first line ends there.
+    // The queue stores each line break as `\u{FFFD}`, so the first line ends at that character.
     public static function of(Core\Queue\Id $id): tainted string
     {
         var $error = Queue::status($id)->lastError();

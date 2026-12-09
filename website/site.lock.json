@@ -2391,7 +2391,7 @@
     "Core\\Queue\\AttemptError::errorClass": "c745abc900769b9c"
   },
   "docs/examples/core/Queue-AttemptError/message/about.md": {
-    "Core\\Queue\\AttemptError::message": "d3d25ee3375c0bc8"
+    "Core\\Queue\\AttemptError::message": "f315d9c2c05301d6"
   },
   "docs/examples/core/Queue-AttemptError/retryAfter/about.md": {
     "Core\\Queue\\AttemptError::retryAfter": "683bf9ad0e1efcdc"
@@ -7787,7 +7787,7 @@
     "Core\\Queue\\AttemptError::errorClass": "1115569bfe736a5a"
   },
   "help:Core\\Queue\\AttemptError::message": {
-    "Core\\Queue\\AttemptError::message": "b5678e48cc000f3d"
+    "Core\\Queue\\AttemptError::message": "e117e6ef0953bcd4"
   },
   "help:Core\\Queue\\AttemptError::retryAfter": {
     "Core\\Queue\\AttemptError::retryAfter": "cbeb209325195e82"
@@ -10235,7 +10235,7 @@
     "tools:cli/nvs-check": "65789110fcfdc6e1"
   },
   "help:tools:cli/nvs-code": {
-    "tools:cli/nvs-code": "470bfa042f916850"
+    "tools:cli/nvs-code": "bb4a183d236473e5"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
     "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
@@ -10337,7 +10337,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "25efe2062880ac19"
+    "tools:editor/nvs-lsp": "d46877fbff6daebb"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10845,7 +10845,7 @@
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
     "tools:cli/nvs-check": "a83d9b0453ffde5d",
-    "tools:cli/nvs-code": "f0b74d42651ff055",
+    "tools:cli/nvs-code": "94eb05773d1fa994",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "36c9467ff252fcd9",
     "tools:cli/the-compile-cache": "1d5c33fc97012f74"
@@ -10860,7 +10860,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "2f44a35825fd3eff",
+    "tools:editor/nvs-lsp": "88bfd007d929dba2",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

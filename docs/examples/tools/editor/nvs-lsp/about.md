@@ -11,12 +11,11 @@ It offers quick fixes (edits that repair an error), such as `(int)$x` to `$x as 
 renames, moves, inlines and deletes code.
 
 When a `.nvs` file of your project changes, the server checks that file and the files that use a
-changed declaration. When you type, it stops its work on the old text and checks the new text.
+changed declaration. When you type, it stops and checks the new text.
 
-The server starts a second `nvs` process that does the checking. If the checking process crashes,
-the server starts a new one with your open files. After 10 minutes
-without work, the server also replaces the checking process. The old process ends, so the system
-gets all of its memory back. When you replace the `nvs` binary, the server asks the editor to
-restart it.
+A second `nvs` process does the checking. If the checking process crashes, the server starts a new
+one with your open files. After 10 minutes without work, the server also replaces the checking
+process. The old process ends and frees all of its memory. When you replace the `nvs` binary, the
+server asks the editor to restart it.
 
 **Good to know:** while a file has a syntax error, the server reports only that error.
