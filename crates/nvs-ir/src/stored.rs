@@ -1,5 +1,7 @@
 //! The codec of a stub's types, so a file's lowered part is written to the store with no
-//! process's ids in it and read by a new process (`crate::lower::reuse`).
+//! process's ids in it and read by a new process (`crate::lower::reuse`), and of a program's
+//! load view ([`Program::load_view`]), which is what a unit's loader reads of the program. A
+//! start from the whole-program manifest decodes the view in place of lowering.
 //!
 //! Each type is written by `nvs_types::record`'s codec and its format: a value field by field,
 //! a span as its file's index in a list the caller gives. A struct or an enum whose every field
@@ -8,20 +10,26 @@
 //!
 //! **What a stub never holds fails the encode.** A [`Function`] with blocks, debug tables, loop
 //! or form candidates, or no stub is not written, and nor is a [`ParamChecks`] with pending
-//! types. A [`Class`] with constants, attributes, JSON or row codecs or property defaults is not
-//! written either: the classes a file's lowering makes have none of them. A file whose part has
-//! one is a miss in the next process, and is lowered as now. Each such field is written by hand
-//! below, so it too is named and cannot be forgotten.
+//! types. A file whose part has one is a miss in the next process, and is lowered as now. Each
+//! such field is written by hand below, so it too is named and cannot be forgotten. A
+//! [`Class`] and a constant array are written whole. A default that names a class is written
+//! by its label; only `nvs-codegen` resolves it to a descriptor, and a resolved one fails the
+//! encode.
 //!
 //! **A form row's id is read back from [`crate::forms::ROWS`].** An id not on that list fails
 //! the decode.
 
-use nvs_types::record::{Codec, Reader, Writer, codec_enum, codec_struct};
+use nvs_diagnostics::SourceId;
+use nvs_types::record::{Codec, Reader, Writer, codec_enum, codec_struct, codec_tuple};
+use nvs_types::ty::TypeInterner;
 
 use crate::copies::{Fix, KeptCopy, Reason};
 use crate::effects::{Own, Summary, Touches};
 use crate::forms::Recorded;
-use crate::ir::{Class, ConstantRecipes, Function, Linked, ParamChecks, SlotCheck, Stub};
+use crate::ir::{
+    Class, ConstantRecipes, Enum, Function, Linked, ParamChecks, Program, PropertyDefault, ShapeCodec,
+    SlotCheck, StaticProp, Stub,
+};
 use crate::ty::{EnumRepr, Ty};
 
 codec_enum!(Ty {
@@ -123,18 +131,7 @@ codec_struct!(Stub {
     linked,
 });
 
-/// An empty list writes nothing, and a stub with a constant array fails the encode
-/// ([`ConstantRecipes`]'s reason).
-impl Codec for ConstantRecipes {
-    fn put(&self, w: &mut Writer<'_>) {
-        if !self.0.is_empty() {
-            w.fail();
-        }
-    }
-    fn take(_: &mut Reader<'_>) -> Option<Self> {
-        Some(Self::default())
-    }
-}
+codec_tuple!(ConstantRecipes(recipes));
 
 impl Codec for ParamChecks {
     fn put(&self, w: &mut Writer<'_>) {
@@ -275,15 +272,6 @@ impl Codec for Class {
             no_instances,
             parent,
         } = self;
-        if !constants.is_empty()
-            || !attributes.is_empty()
-            || !codec.is_empty()
-            || !db_codec.is_empty()
-            || !defaults.is_empty()
-        {
-            w.fail();
-            return;
-        }
         label.put(w);
         fields.put(w);
         field_reprs.put(w);
@@ -293,6 +281,8 @@ impl Codec for Class {
         protected_fields.put(w);
         readonly_fields.put(w);
         lateinit_fields.put(w);
+        constants.put(w);
+        attributes.put(w);
         field_types.put(w);
         field_classes.put(w);
         field_checks.put(w);
@@ -302,6 +292,9 @@ impl Codec for Class {
             put_method(method, w);
         }
         hooks.put(w);
+        codec.put(w);
+        db_codec.put(w);
+        defaults.put(w);
         ctor_arity.put(w);
         is_callable.put(w);
         no_instances.put(w);
@@ -317,6 +310,8 @@ impl Codec for Class {
         let protected_fields = Codec::take(r)?;
         let readonly_fields = Codec::take(r)?;
         let lateinit_fields = Codec::take(r)?;
+        let constants = Codec::take(r)?;
+        let attributes = Codec::take(r)?;
         let field_types = Codec::take(r)?;
         let field_classes = Codec::take(r)?;
         let field_checks = Codec::take(r)?;
@@ -326,6 +321,10 @@ impl Codec for Class {
         for _ in 0..count {
             methods.push(take_method(r)?);
         }
+        let hooks = Codec::take(r)?;
+        let codec = Codec::take(r)?;
+        let db_codec = Codec::take(r)?;
+        let defaults = Codec::take(r)?;
         Some(Self {
             label,
             fields,
@@ -336,21 +335,122 @@ impl Codec for Class {
             protected_fields,
             readonly_fields,
             lateinit_fields,
-            constants: Vec::new(),
-            attributes: Vec::new(),
+            constants,
+            attributes,
             field_types,
             field_classes,
             field_checks,
             conforms,
             methods,
-            hooks: Codec::take(r)?,
-            codec: Vec::new(),
-            db_codec: Vec::new(),
-            defaults: Vec::new(),
+            hooks,
+            codec,
+            db_codec,
+            defaults,
             ctor_arity: Codec::take(r)?,
             is_callable: Codec::take(r)?,
             no_instances: Codec::take(r)?,
             parent: Codec::take(r)?,
+        })
+    }
+}
+
+codec_enum!(PropertyDefault {
+    0 => Value(value),
+    1 => Class(label),
+});
+codec_struct!(ShapeCodec { key, fields });
+codec_struct!(Enum {
+    label,
+    unsigned,
+    cases,
+});
+codec_struct!(StaticProp {
+    class,
+    name,
+    repr,
+    default_value,
+});
+
+/// The version of a load view's format. It moves with every change to a type the view holds.
+const VIEW_FORMAT: u32 = 1;
+
+impl Program {
+    /// What a unit's loader reads of this program, and nothing else: every function as a stub
+    /// in program order, with its spans, parameter checks and recorded rows, and the classes,
+    /// statics, shape codecs, enums and kept copies whole. The diagnostic tables of the passes
+    /// after the link stay empty.
+    ///
+    /// `ir` gives a function's IR digest by its name. A function it does not name keeps the
+    /// digest of its stub, or the zero digest, which no code record holds, so its key is never
+    /// reused from the view.
+    ///
+    /// **What it spends:** a copy of the program's lowered parts with no instruction, for as
+    /// long as the caller holds it.
+    #[must_use]
+    pub fn load_view(&self, ir: impl Fn(&str) -> Option<[u8; 32]>) -> Self {
+        let functions = self
+            .functions
+            .iter()
+            .enumerate()
+            .filter_map(|(at, function)| {
+                let digest = ir(&function.name)
+                    .or_else(|| function.stub.as_ref().map(|stub| stub.ir))
+                    .unwrap_or_default();
+                self.stub(at, digest)
+            })
+            .collect();
+        Self {
+            functions,
+            classes: self.classes.clone(),
+            statics: self.statics.clone(),
+            shape_codecs: self.shape_codecs.clone(),
+            enums: self.enums.clone(),
+            in_place: self.in_place,
+            cheaper_forms: self.cheaper_forms,
+            mutant_switch: self.mutant_switch,
+            copies: self.copies.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// The record of this program's load view ([`Self::load_view`]), with each span's file named
+    /// by its index in `files`. `None` where a function is not a stub, a value has no stored
+    /// form (a class reference resolved to a descriptor), a span names a file outside `files`,
+    /// or the program was lowered with a switch the store does not key on.
+    #[must_use]
+    pub fn encode_load_view(&self, files: &[SourceId]) -> Option<Vec<u8>> {
+        if !self.in_place || !self.cheaper_forms || self.mutant_switch {
+            return None;
+        }
+        nvs_types::record::encode_with(&TypeInterner::default(), files, |w| {
+            VIEW_FORMAT.put(w);
+            self.functions.put(w);
+            self.classes.put(w);
+            self.statics.put(w);
+            self.shape_codecs.put(w);
+            self.enums.put(w);
+            self.copies.put(w);
+        })
+    }
+
+    /// The load view a record of [`Self::encode_load_view`] holds, with each span's file given
+    /// the id in `files`. `None` where the record does not decode whole.
+    #[must_use]
+    pub fn decode_load_view(bytes: &[u8], files: &[SourceId]) -> Option<Self> {
+        nvs_types::record::decode_with(bytes, &mut TypeInterner::default(), files, |r| {
+            (u32::take(r)? == VIEW_FORMAT).then_some(())?;
+            Some(Self {
+                functions: Codec::take(r)?,
+                classes: Codec::take(r)?,
+                statics: Codec::take(r)?,
+                shape_codecs: Codec::take(r)?,
+                enums: Codec::take(r)?,
+                in_place: true,
+                cheaper_forms: true,
+                mutant_switch: false,
+                copies: Codec::take(r)?,
+                ..Self::default()
+            })
         })
     }
 }

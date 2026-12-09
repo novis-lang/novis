@@ -102,6 +102,15 @@ pub enum ConstValue {
     Ineligible,
 }
 
+crate::record::codec_enum!(ConstValue {
+    0 => Str(text),
+    1 => Int(number),
+    2 => Bool(bit),
+    3 => Float(number),
+    4 => Decimal { negative, mantissa, scale },
+    5 => Ineligible,
+});
+
 /// One class constant, as much of it as this table holds: `rule:types/constant-in-type-position`'s
 /// folded value, and beside it the one bit `rule:security/secret-sinks-refuse`'s attribute-payload
 /// sink needs.

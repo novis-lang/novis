@@ -378,6 +378,21 @@ pub struct ClassConstant {
     pub value: ConstValue,
 }
 
+crate::record::codec_struct!(ClassAttribute {
+    member,
+    parameter,
+    name,
+    name_span,
+    fields,
+});
+crate::record::codec_struct!(ClassConstant {
+    name,
+    public,
+    protected,
+    secret,
+    value,
+});
+
 impl ClassLayout {
     /// The slot `field` occupies, if this class has one for it.
     #[must_use]

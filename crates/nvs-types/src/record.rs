@@ -782,3 +782,85 @@ codec_enum!(nvs_runtime::object::AllowedValues {
     0 => Str(texts),
     1 => Int(numbers),
 });
+codec_struct!(nvs_runtime::object::CodecField {
+    key,
+    slot,
+    param,
+    ty,
+    element,
+    class,
+    cases,
+    allowed,
+    shape,
+    nullable,
+    required,
+    default,
+});
+
+/// A `decimal` as its sign, mantissa and scale. Parts that are no `decimal` fail the decode.
+impl Codec for nvs_runtime::Decimal {
+    fn put(&self, w: &mut Writer<'_>) {
+        self.is_negative().put(w);
+        self.mantissa().put(w);
+        self.scale().put(w);
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let negative = Codec::take(r)?;
+        let mantissa = Codec::take(r)?;
+        let scale = Codec::take(r)?;
+        Self::new(negative, mantissa, scale)
+    }
+}
+
+/// A default's recipe. A class reference holds a descriptor's address, which only the process
+/// that built the descriptor knows, so it fails the encode.
+impl Codec for nvs_runtime::FieldDefault {
+    fn put(&self, w: &mut Writer<'_>) {
+        let tag: u8 = match self {
+            Self::Bool(_) => 0,
+            Self::Int(_) => 1,
+            Self::Uint(_) => 2,
+            Self::EnumInt(_) => 3,
+            Self::EnumUint(_) => 4,
+            Self::Float(_) => 5,
+            Self::Decimal(_) => 6,
+            Self::Str(_) => 7,
+            Self::EmptyArray => 8,
+            Self::Array(_) => 9,
+            Self::Null => 10,
+            Self::Unset => 11,
+            Self::Class(_) => {
+                w.fail();
+                return;
+            }
+        };
+        tag.put(w);
+        match self {
+            Self::Bool(v) => v.put(w),
+            Self::Int(v) | Self::EnumInt(v) => v.put(w),
+            Self::Uint(v) | Self::EnumUint(v) => v.put(w),
+            Self::Float(v) => v.put(w),
+            Self::Decimal(v) => v.put(w),
+            Self::Str(v) => v.put(w),
+            Self::Array(entries) => entries.put(w),
+            Self::EmptyArray | Self::Null | Self::Unset | Self::Class(_) => {}
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        Some(match u8::take(r)? {
+            0 => Self::Bool(Codec::take(r)?),
+            1 => Self::Int(Codec::take(r)?),
+            2 => Self::Uint(Codec::take(r)?),
+            3 => Self::EnumInt(Codec::take(r)?),
+            4 => Self::EnumUint(Codec::take(r)?),
+            5 => Self::Float(Codec::take(r)?),
+            6 => Self::Decimal(Codec::take(r)?),
+            7 => Self::Str(Codec::take(r)?),
+            8 => Self::EmptyArray,
+            9 => Self::Array(Codec::take(r)?),
+            10 => Self::Null,
+            11 => Self::Unset,
+            _ => return None,
+        })
+    }
+}

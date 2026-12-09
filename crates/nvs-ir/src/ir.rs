@@ -928,10 +928,8 @@ pub struct Function {
 
 /// A stub's [`Stub::constant_arrays`]. Two lists are equal when they print the same, since a
 /// recipe holds a `float` and has no equality of its own, and a `float` prints exactly.
-///
-/// It has no stored codec yet: a stub with a constant array is not written to the store
-/// (`crate::stored`), so its file is lowered again in a new process. A reload in the same
-/// process keeps it.
+/// `crate::stored` writes each recipe, so a new process reads a stub's constant arrays from
+/// the store.
 #[derive(Clone, Debug, Default)]
 pub struct ConstantRecipes(pub Vec<nvs_types::FieldDefault>);
 
