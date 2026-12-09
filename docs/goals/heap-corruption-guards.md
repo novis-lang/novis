@@ -6,7 +6,7 @@ context: [crates/nvs-runtime/src/alloc.rs, docs/rules/programs/memory-priority.m
 stages:
   - id: 1
     title: "the pool's free list stores each next pointer encoded and checks it on every pop, and a block pushed twice in a row stops the process"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/budget.rs, benches/abi-probe/tests/perf_guards.rs]
   - id: 2
     title: "a crash writes the signal, the address, the thread and the stack to stderr, and ends the process as it did before"
@@ -114,9 +114,13 @@ The line is formatted into a stack buffer and written with one raw `write(2)` to
 `WriteFile` to the standard error handle on Windows. Neither allocates or takes a lock.
 
 - **Under `cfg(test)` it does not abort.** It adds one to a test-only counter, the pop returns null and
-  sets the class empty, and the push hands the block to `Backing`. The unit tests corrupt a cached
-  block's first word, then read the counter. One `cfg(test)` hook, beside the module's existing
-  `cfg(test)` items.
+  sets the class empty, and the push ignores the second free and answers that it kept the block.
+  Handing it to `Backing` would free a block that is still on the list, a real double free in the
+  test binary. The unit tests corrupt a block's first word on a `Cache` of their own, then read the
+  counter. One `cfg(test)` hook, beside the module's existing `cfg(test)` items.
+- **The head compare runs before the capacity check**, so a full class catches a block freed twice
+  in a row too. A seeded key is odd, so a plain 16-aligned pointer written over a freed block always
+  decodes misaligned and fails the check, whatever the key.
 
 **What it spends** goes in the module doc's *What it spends* (`alloc.rs:17`): one XOR pair and one
 compare per pooled allocation, one XOR pair and one compare per pooled free, one word per thread for the
@@ -223,17 +227,17 @@ place (the `free-list` check green) and runs after it.
 
 ### 1. the pool's free list stores each next pointer encoded and checks it on every pop, and a block pushed twice in a row stops the process
 
-- [ ] `crates/nvs-runtime/src/alloc.rs:324` and `:348`: the key field of `Cache`, zero in `Cache::new`,
+- [x] `crates/nvs-runtime/src/alloc.rs:324` and `:348`: the key field of `Cache`, zero in `Cache::new`,
   and the seeding on the first push, as § *The key lives in the per-thread cache* says.
   `crates/nvs-runtime/Cargo.toml:117`: the `windows-sys` feature `ProcessPrng` needs, if it is missing.
   `rule:programs/memory-priority`.
-- [ ] `crates/nvs-runtime/src/alloc.rs:429` and `:399`: encode on push, decode and check on pop, the
+- [x] `crates/nvs-runtime/src/alloc.rs:429` and `:399`: encode on push, decode and check on pop, the
   head compare on push, and the stop path beside `on_heap_error` (`:296`) with its `cfg(test)` counter.
-- [ ] `crates/nvs-runtime/src/alloc.rs:17` and `:101`: *What it spends* gains the cost line, and *The
+- [x] `crates/nvs-runtime/src/alloc.rs:17` and `:101`: *What it spends* gains the cost line, and *The
   backing* says which blocks mimalloc's checks cover and that the pool checks its own.
-- [ ] `crates/nvs-runtime/src/alloc.rs:695`: the five tests of the `free-list` check, in the module's
+- [x] `crates/nvs-runtime/src/alloc.rs:695`: the five tests of the `free-list` check, in the module's
   existing test block. Run once by name with `cargo test --lib -- alloc::`.
-- [ ] `benches/abi-probe/tests/perf_guards.rs:2777`: run the `pooled-cost` check's command once, and
+- [x] `benches/abi-probe/tests/perf_guards.rs:2777`: run the `pooled-cost` check's command once, and
   read its figures as § *What it spends* says.
 
 ### 2. a crash writes the signal, the address, the thread and the stack to stderr, and ends the process as it did before
@@ -276,14 +280,25 @@ each. The session writes the soak from that list.
 
 ### State
 
-Written by an interactive session on 2026-12-09. Nothing of this goal is built. Every anchor was read
-on that day. The tree installs no handler for `SIGSEGV` of its own: `crates/nvs-cli/src/stop.rs`
-handles the stop signals, and Rust's standard library installs the stack-overflow handler that stage 2
-chains to.
+Stage 1 is done. `crates/nvs-runtime/src/alloc.rs` stores every next pointer encoded, checks it on
+each pop (`next_is_sound` at `:520`, `pop` at `:674`), and catches a block freed twice in a row at
+`push` (`:716`). The key is seeded at `seed_key` (`:426`). The stop path is `corrupted` (`:577`, its
+`cfg(test)` counter at `:633`). The five `free-list` tests are green on Windows and on Linux
+(`bun nv linux-test --lib alloc::tests`). The `pooled-cost` guard is green: 4.40 ns pooled against
+105 ns on the platform heap. The macOS `arc4random_buf` path is not compiled here; its signature
+matches `libc` 0.2.191. The workspace's `windows-sys` gained `Win32_Security_Cryptography`.
+
+The nightly run's six red jobs were all fixed on `main` before this session: serde 1.0.230, the
+Windows `Expand-Archive` step, the Miri test's 500 rounds and the queue example's U+FFFD cut. The
+example's output was checked locally.
+
+No test is expected to go red.
 
 ### Next
 
-Stage 1 from its first item, in `crates/nvs-runtime/src/alloc.rs` (`Cache` at `:348`, `pop` at `:399`,
-`push` at `:429`, `release_cache` at `:495`, tests at `:695`). Stage 2 may run beside it as a side goal.
+Stage 2 from its first item: the new `crates/nvs-runtime/src/crash.rs`, installed after
+`stop_on_heap_errors` at `crates/nvs-cli/src/main.rs:720`. The tree installs no handler for
+`SIGSEGV` of its own: `crates/nvs-cli/src/stop.rs` handles the stop signals, and Rust's standard
+library installs the stack-overflow handler that stage 2 chains to.
 
 ### Backlog

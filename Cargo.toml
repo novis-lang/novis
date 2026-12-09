@@ -276,6 +276,9 @@ windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
+    # `ProcessPrng`: the allocator's pool seeds each thread's free-list key from the OS random
+    # source without allocating. `crates/nvs-runtime/src/alloc.rs` is the one caller.
+    "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
     # `GlobalMemoryStatusEx`: `rule:http-server/admission-is-arithmetic-not-a-number` divides

@@ -38,6 +38,11 @@
 //! server held 7.6 MB where glibc held 10.7 MB. That heap returns its empty
 //! pages to the system, so it too is O(in-flight) and never O(served).
 //!
+//! The free-list checks (*The pool checks its own free lists* below) cost one
+//! XOR pair and one compare on each pooled allocation and each pooled free, one
+//! word per thread for the key, and one OS random call per thread that ever
+//! frees a small block. They add no memory per request.
+//!
 //! The cache's free-list heads are 256 bytes of `budget`'s per-thread
 //! storage, beside the memory counters, and add no lookup of their own: the
 //! registered allocator looks that storage up once per allocation, free or
@@ -106,6 +111,27 @@
 //! [`stop_on_heap_errors`] makes every such detection stop the process, as
 //! glibc's `free(): double free detected` does. C libraries linked into the
 //! binary, such as SQLite, call `malloc` and stay on the platform heap.
+//!
+//! mimalloc's checks cover only the blocks it holds: a large block, and a
+//! small block once the pool hands it back. A small block in the pool's cache
+//! is not mimalloc's, so the pool checks its own lists, as the next section
+//! says.
+//!
+//! # The pool checks its own free lists
+//!
+//! Each freed block's first word stores its next pointer as
+//! `next ^ key ^ block`, the encoding mimalloc's secure mode uses. The key is
+//! per thread, random from the OS, and odd. A pop decodes the word and checks
+//! it before the list follows it (`next_is_sound`): null exactly on the last
+//! block, otherwise 16-aligned, at or above 64 KiB and, on a 64-bit target,
+//! with its top eight bits clear. The key is odd, so a plain aligned pointer
+//! written over a freed block always decodes to an odd one and fails. A push
+//! of the block that is already its class's head is a block freed twice in a
+//! row. Either finding writes one `heap corruption:` line to standard error
+//! and aborts, as `on_heap_error` does. A block freed twice with other frees
+//! between is caught only where its encoding is later followed and fails.
+//! Walking the list on every free would catch it too, at O(list) per free, so
+//! it is not done. No check reads the memory a decoded pointer names.
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::cell::Cell;
@@ -319,6 +345,10 @@ const CLASS_CAPACITY: u32 = 512;
 /// One class's free list: an intrusive singly-linked list whose next pointer
 /// lives in the first word of each free block, plus its length.
 ///
+/// The first word holds the next pointer encoded, as the module doc's *The
+/// pool checks its own free lists* says. The head is kept in the thread's
+/// storage and is not encoded.
+///
 /// The length is not derivable from the list without walking it, and the cap
 /// is checked on every `dealloc`, so it is stored rather than counted.
 struct Class {
@@ -334,8 +364,14 @@ struct Class {
 /// thread-local's doc carries the module doc's *The one trap*.
 /// [`budget::with_cache`](crate::budget::with_cache) is how [`Pooled`] and the
 /// functions below reach it.
+///
+/// `key` encodes every next pointer the lists store. It is zero until the
+/// thread's first `push` seeds it, and a seeded key is odd.
 #[derive(Debug)]
-pub(crate) struct Cache([Class; CLASS_COUNT]);
+pub(crate) struct Cache {
+    classes: [Class; CLASS_COUNT],
+    key: Cell<usize>,
+}
 
 impl std::fmt::Debug for Class {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -353,15 +389,253 @@ impl Cache {
     /// mutability is copied at each use, which is what
     /// `clippy::declare_interior_mutable_const` refuses.
     pub(crate) const fn new() -> Self {
-        Self(
-            [const {
+        Self {
+            classes: [const {
                 Class {
                     head: Cell::new(ptr::null_mut()),
                     len: Cell::new(0),
                 }
             }; CLASS_COUNT],
-        )
+            key: Cell::new(0),
+        }
     }
+
+    /// The key every next pointer of this cache is encoded with, seeded on
+    /// first use.
+    #[inline]
+    fn key(&self) -> usize {
+        let key = self.key.get();
+        if key != 0 {
+            return key;
+        }
+        let seeded = seed_key(ptr::from_ref(self).addr());
+        self.key.set(seeded);
+        seeded
+    }
+}
+
+/// A new key for one thread's cache: random bits from the OS, with the low bit
+/// set so that no key is zero.
+///
+/// It reads the OS random source by a direct platform call, which allocates
+/// nothing and takes no lock the allocator could be inside. If that call fails,
+/// the key mixes the cache's address, a stack address and a counter, as
+/// mimalloc's own weak fallback does.
+#[cold]
+#[inline(never)]
+fn seed_key(cache: usize) -> usize {
+    let mut bytes = [0u8; size_of::<usize>()];
+    let key = if os_random(&mut bytes) {
+        usize::from_ne_bytes(bytes)
+    } else {
+        weak_key(cache)
+    };
+    key | 1
+}
+
+/// Fills `bytes` from the OS random source, or answers `false`.
+#[cfg(target_os = "linux")]
+fn os_random(bytes: &mut [u8]) -> bool {
+    #[expect(
+        unsafe_code,
+        reason = "`getrandom` writes at most `bytes.len()` bytes into the buffer \
+                  it is given, and the buffer is that long"
+    )]
+    let read = unsafe { libc::getrandom(bytes.as_mut_ptr().cast(), bytes.len(), 0) };
+    usize::try_from(read).is_ok_and(|read| read == bytes.len())
+}
+
+/// Fills `bytes` from the OS random source, or answers `false`.
+#[cfg(target_vendor = "apple")]
+fn os_random(bytes: &mut [u8]) -> bool {
+    #[expect(
+        unsafe_code,
+        reason = "`arc4random_buf` writes exactly `bytes.len()` bytes into the \
+                  buffer it is given, and the buffer is that long"
+    )]
+    unsafe {
+        libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len());
+    }
+    true
+}
+
+/// Fills `bytes` from the OS random source, or answers `false`.
+#[cfg(windows)]
+fn os_random(bytes: &mut [u8]) -> bool {
+    #[expect(
+        unsafe_code,
+        reason = "`ProcessPrng` writes exactly `bytes.len()` bytes into the \
+                  buffer it is given, and the buffer is that long"
+    )]
+    let done = unsafe {
+        windows_sys::Win32::Security::Cryptography::ProcessPrng(bytes.as_mut_ptr(), bytes.len())
+    };
+    done != 0
+}
+
+/// Fills `bytes` from the OS random source, or answers `false`: a target with
+/// no call named here takes the weak key.
+#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
+fn os_random(_: &mut [u8]) -> bool {
+    false
+}
+
+/// The key when the OS random source fails: the cache's address, a stack
+/// address and a process-wide counter, mixed by splitmix64's finalizer. An
+/// attacker who knows the binary's layout may guess it, so it is a fallback
+/// only.
+fn weak_key(cache: usize) -> usize {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let local = 0u8;
+    let mut mixed = (cache as u64)
+        ^ (ptr::from_ref(&local).addr() as u64).rotate_left(32)
+        ^ (CALLS.fetch_add(1, Ordering::Relaxed) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    mixed ^= mixed >> 31;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a key is as wide as a pointer, and on a 32-bit target its low \
+                  half is as random as the whole"
+    )]
+    let key = mixed as usize;
+    key
+}
+
+/// The lowest address a decoded next pointer may have. No target Novis builds
+/// for maps user memory in the first 64 KiB.
+const LOWEST_BLOCK: usize = 64 * 1024;
+
+/// Whether `next`, decoded from the first word of a class's head block, may
+/// be followed. `len` is the class's length before the pop.
+///
+/// Every check reads only `next` and `len`, never the memory `next` names. A
+/// next pointer is null exactly on the last block. Any other is 16-aligned, at
+/// or above [`LOWEST_BLOCK`], and on a 64-bit target has its top eight bits
+/// clear, which no user-space address sets. Because a key is odd, a plain
+/// 16-aligned pointer written over a freed block decodes to an odd one, so
+/// that write is caught every time.
+#[inline]
+fn next_is_sound(next: usize, len: u32) -> bool {
+    if next == 0 {
+        return len == 1;
+    }
+    let high_clear = if cfg!(target_pointer_width = "64") {
+        next >> (usize::BITS - 8) == 0
+    } else {
+        true
+    };
+    len > 1 && next.is_multiple_of(MAX_ALIGN) && next >= LOWEST_BLOCK && high_clear
+}
+
+/// What a failed check found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Corruption {
+    /// A freed block's next pointer failed [`next_is_sound`].
+    Written,
+    /// A block was freed while it was its class's head.
+    FreedTwice,
+}
+
+/// Writes the stop line for `found` in `class` into `line`, and answers its
+/// length. It formats into the caller's buffer and allocates nothing.
+fn corruption_line(found: Corruption, class: usize, line: &mut [u8; 96]) -> usize {
+    let what: &[u8] = match found {
+        Corruption::Written => {
+            b"heap corruption: a freed block was written after it was freed (pool class "
+        }
+        Corruption::FreedTwice => b"heap corruption: a block was freed twice (pool class ",
+    };
+    let mut len = 0;
+    let mut put = |bytes: &[u8]| {
+        for byte in bytes {
+            if let Some(slot) = line.get_mut(len) {
+                *slot = *byte;
+                len += 1;
+            }
+        }
+    };
+    put(what);
+    let class = class.min(99);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "each digit is below ten after the `min` above"
+    )]
+    let digits = [b'0' + (class / 10) as u8, b'0' + (class % 10) as u8];
+    put(if class < 10 {
+        &digits[1..]
+    } else {
+        &digits[..]
+    });
+    put(b")\n");
+    len
+}
+
+/// Stops the process for corrupted free-list state, as `on_heap_error` does
+/// for mimalloc's own checks. One line goes to standard error with one raw
+/// write, which takes no lock and allocates nothing.
+#[cfg(not(test))]
+#[cold]
+#[inline(never)]
+fn corrupted(found: Corruption, class: usize) {
+    let mut line = [0u8; 96];
+    let len = corruption_line(found, class, &mut line);
+    write_stderr(line.get(..len).unwrap_or(&line));
+    std::process::abort();
+}
+
+/// Writes `bytes` to standard error with one raw write.
+#[cfg(all(not(test), unix))]
+fn write_stderr(bytes: &[u8]) {
+    #[expect(
+        unsafe_code,
+        reason = "`write` reads at most `bytes.len()` bytes from a live slice"
+    )]
+    unsafe {
+        libc::write(2, bytes.as_ptr().cast(), bytes.len());
+    }
+}
+
+/// Writes `bytes` to standard error with one raw write.
+#[cfg(all(not(test), windows))]
+fn write_stderr(bytes: &[u8]) {
+    use windows_sys::Win32::Storage::FileSystem::WriteFile;
+    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
+    let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+    let mut written = 0u32;
+    #[expect(
+        unsafe_code,
+        reason = "`WriteFile` reads at most `len` bytes from a live slice of that \
+                  length, and an invalid handle makes it fail, which is ignored"
+    )]
+    unsafe {
+        WriteFile(
+            GetStdHandle(STD_ERROR_HANDLE),
+            bytes.as_ptr(),
+            len,
+            &raw mut written,
+            ptr::null_mut(),
+        );
+    }
+}
+
+/// Writes nothing: a target with neither call stops without the line.
+#[cfg(all(not(test), not(unix), not(windows)))]
+fn write_stderr(_: &[u8]) {}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How many failed checks this thread's caches met. A test build counts
+    /// them where a shipped build stops.
+    static CAUGHT: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Counts corrupted free-list state, where a shipped build stops. The caller
+/// then empties the class, or ignores the second free.
+#[cfg(test)]
+fn corrupted(_: Corruption, _: usize) {
+    CAUGHT.with(|caught| caught.set(caught.get() + 1));
 }
 
 /// The class that serves `layout`, or `None` when the platform heap does.
@@ -395,9 +669,14 @@ fn block_layout(class: usize) -> Layout {
 
 impl Cache {
     /// Takes a block off `class`'s free list, or null when it is empty.
+    ///
+    /// It decodes the head block's next pointer and checks it with
+    /// [`next_is_sound`] before the list follows it. A pointer that fails
+    /// stops the process. A test build counts it, empties the class and
+    /// answers null.
     #[inline]
     fn pop(&self, class: usize) -> *mut u8 {
-        let entry = &self.0[class];
+        let entry = &self.classes[class];
         let head = entry.head.get();
         if head.is_null() {
             return head;
@@ -406,15 +685,27 @@ impl Cache {
             unsafe_code,
             reason = "every block on this list was pushed by `push` below, so \
                       it is at least 16 bytes and 16-aligned, and its first \
-                      word holds the next pointer written there"
+                      word holds the encoded next pointer written there"
         )]
-        let next = unsafe { ptr::read(head.cast::<*mut u8>()) };
-        entry.head.set(next);
-        entry.len.set(entry.len.get().saturating_sub(1));
+        let stored = unsafe { ptr::read(head.cast::<usize>()) };
+        let next = stored ^ self.key.get() ^ head.addr();
+        let len = entry.len.get();
+        if !next_is_sound(next, len) {
+            corrupted(Corruption::Written, class);
+            entry.head.set(ptr::null_mut());
+            entry.len.set(0);
+            return ptr::null_mut();
+        }
+        entry.head.set(ptr::with_exposed_provenance_mut(next));
+        entry.len.set(len.saturating_sub(1));
         head
     }
 
     /// Puts `block` on `class`'s free list, or answers `false` when it is full.
+    ///
+    /// The next pointer is stored as `next ^ key ^ block`. A block that is
+    /// already its class's head is being freed twice, which stops the process.
+    /// A test build counts it and ignores the second free.
     ///
     /// # Safety
     ///
@@ -427,21 +718,48 @@ impl Cache {
     )]
     #[inline]
     unsafe fn push(&self, class: usize, block: *mut u8) -> bool {
-        let entry = &self.0[class];
+        let entry = &self.classes[class];
+        let head = entry.head.get();
+        if block == head {
+            corrupted(Corruption::FreedTwice, class);
+            return true;
+        }
         if entry.len.get() >= CLASS_CAPACITY {
             return false;
         }
+        let stored = head.expose_provenance() ^ self.key() ^ block.addr();
         #[expect(
             unsafe_code,
             reason = "a block of any class is at least 16 bytes and 16-aligned, \
-                      so its first word holds a pointer"
+                      so its first word holds a pointer-sized word"
         )]
         unsafe {
-            ptr::write(block.cast::<*mut u8>(), entry.head.get());
+            ptr::write(block.cast::<usize>(), stored);
         }
         entry.head.set(block);
         entry.len.set(entry.len.get() + 1);
         true
+    }
+
+    /// Hands every block this cache keeps back to [`Backing`]. Each block is
+    /// taken by [`Cache::pop`], so its next pointer is checked as on any pop.
+    fn release(&self) {
+        for class in 0..CLASS_COUNT {
+            loop {
+                let block = self.pop(class);
+                if block.is_null() {
+                    break;
+                }
+                #[expect(
+                    unsafe_code,
+                    reason = "every cached block of `class` was allocated with \
+                              `block_layout(class)`, which is what `Backing` requires"
+                )]
+                unsafe {
+                    Backing.dealloc(block, block_layout(class));
+                }
+            }
+        }
     }
 }
 
@@ -453,7 +771,7 @@ impl Cache {
 pub(crate) fn cached_blocks(layout: Layout) -> u32 {
     class_of(layout).map_or(0, |class| {
         crate::budget::with_cache(|cache| {
-            let entry = &cache.0[class];
+            let entry = &cache.classes[class];
             // A shut class has no head and a full length ([`shut_cache`]).
             if entry.head.get().is_null() {
                 0
@@ -480,7 +798,7 @@ pub(crate) fn cached_blocks(layout: Layout) -> u32 {
 pub(crate) fn shut_cache() {
     release_cache();
     crate::budget::with_cache(|cache| {
-        for class in &cache.0 {
+        for class in &cache.classes {
             class.len.set(CLASS_CAPACITY);
         }
     });
@@ -493,24 +811,7 @@ pub(crate) fn shut_cache() {
 /// that ended stay allocated and no other thread can use them, because the
 /// cache holds no `Drop` type (the module doc's *The one trap*).
 pub(crate) fn release_cache() {
-    crate::budget::with_cache(|cache| {
-        for class in 0..CLASS_COUNT {
-            loop {
-                let block = cache.pop(class);
-                if block.is_null() {
-                    break;
-                }
-                #[expect(
-                    unsafe_code,
-                    reason = "every cached block of `class` was allocated with \
-                              `block_layout(class)`, which is what `Backing` requires"
-                )]
-                unsafe {
-                    Backing.dealloc(block, block_layout(class));
-                }
-            }
-        }
-    });
+    crate::budget::with_cache(Cache::release);
 }
 
 /// [`Backing`], with the calling thread's size-class cache in front of it.
@@ -698,7 +999,7 @@ mod tests {
 
     /// How many blocks `class` is currently caching.
     fn cached(class: usize) -> u32 {
-        crate::budget::with_cache(|cache| cache.0[class].len.get())
+        crate::budget::with_cache(|cache| cache.classes[class].len.get())
     }
 
     /// Allocates and immediately frees one block, answering its address — two
@@ -909,5 +1210,146 @@ mod tests {
             Pooled.dealloc(fresh, layout(48));
         }
         crate::budget::release_pooled_blocks();
+    }
+
+    /// The class the free-list tests use, on a cache of their own, so no
+    /// other allocation of the test thread moves its list.
+    const CHECKED: usize = 2;
+
+    /// How many failed checks this thread has met so far.
+    fn caught() -> u32 {
+        CAUGHT.with(Cell::get)
+    }
+
+    /// `count` blocks of [`CHECKED`], freed into `cache` in order, so the
+    /// last one is the head.
+    fn freed_blocks(cache: &Cache, count: usize) -> Vec<*mut u8> {
+        let blocks: Vec<*mut u8> = (0..count)
+            .map(|_| {
+                #[expect(unsafe_code, reason = "the class layout is non-zero-sized")]
+                unsafe {
+                    Backing.alloc(block_layout(CHECKED))
+                }
+            })
+            .collect();
+        for block in &blocks {
+            #[expect(unsafe_code, reason = "the block was allocated with the class layout")]
+            let kept = unsafe { cache.push(CHECKED, *block) };
+            assert!(kept, "an empty class did not keep a block");
+        }
+        blocks
+    }
+
+    /// Hands `blocks` back to [`Backing`] after a check emptied their class.
+    fn give_back(blocks: &[*mut u8]) {
+        for block in blocks {
+            #[expect(unsafe_code, reason = "each block was allocated with the class layout")]
+            unsafe {
+                Backing.dealloc(*block, block_layout(CHECKED));
+            }
+        }
+    }
+
+    /// Writes `word` over the first word of a freed `block`, as a write after
+    /// free would.
+    fn overwrite(block: *mut u8, word: usize) {
+        #[expect(unsafe_code, reason = "the block is live and 48 bytes")]
+        unsafe {
+            ptr::write(block.cast::<usize>(), word);
+        }
+    }
+
+    #[test]
+    fn a_written_next_pointer_in_a_freed_block_is_caught() {
+        let cache = Cache::new();
+        let blocks = freed_blocks(&cache, 2);
+        let before = caught();
+        // A plain pointer to a live block, the most plausible thing to forge.
+        overwrite(blocks[1], blocks[0].addr());
+        assert!(
+            cache.pop(CHECKED).is_null(),
+            "a forged next pointer was followed"
+        );
+        assert_eq!(caught(), before + 1, "the write was not caught");
+        assert_eq!(
+            cache.classes[CHECKED].len.get(),
+            0,
+            "the class was not emptied"
+        );
+        give_back(&blocks);
+    }
+
+    #[test]
+    fn a_null_next_pointer_before_the_last_block_is_caught() {
+        let cache = Cache::new();
+        let blocks = freed_blocks(&cache, 2);
+        let before = caught();
+        // The encoding of null: it decodes cleanly, but one block remains.
+        overwrite(blocks[1], cache.key.get() ^ blocks[1].addr());
+        assert!(cache.pop(CHECKED).is_null(), "a cut list was followed");
+        assert_eq!(caught(), before + 1, "the cut list was not caught");
+        give_back(&blocks);
+    }
+
+    #[test]
+    fn a_small_block_freed_twice_in_a_row_is_refused() {
+        let cache = Cache::new();
+        let blocks = freed_blocks(&cache, 1);
+        let before = caught();
+        #[expect(unsafe_code, reason = "the second free the check exists for")]
+        let kept = unsafe { cache.push(CHECKED, blocks[0]) };
+        assert!(kept, "the second free reached the heap");
+        assert_eq!(caught(), before + 1, "the second free was not caught");
+        assert_eq!(
+            cache.classes[CHECKED].len.get(),
+            1,
+            "the list took the block twice"
+        );
+        let mut line = [0u8; 96];
+        let len = corruption_line(Corruption::FreedTwice, CHECKED, &mut line);
+        assert_eq!(
+            &line[..len],
+            b"heap corruption: a block was freed twice (pool class 2)\n"
+        );
+        assert_eq!(cache.pop(CHECKED), blocks[0]);
+        give_back(&blocks);
+    }
+
+    #[test]
+    fn a_next_pointer_is_stored_encoded_with_the_threads_key() {
+        let cache = Cache::new();
+        let blocks = freed_blocks(&cache, 2);
+        let key = cache.key.get();
+        assert_eq!(key & 1, 1, "a seeded key is odd");
+        #[expect(unsafe_code, reason = "the block is live and 48 bytes")]
+        let stored = unsafe { ptr::read(blocks[1].cast::<usize>()) };
+        assert_ne!(
+            stored,
+            blocks[0].addr(),
+            "the next pointer was stored plain"
+        );
+        assert_eq!(stored, blocks[0].addr() ^ key ^ blocks[1].addr());
+        #[expect(unsafe_code, reason = "the block is live and 48 bytes")]
+        let last = unsafe { ptr::read(blocks[0].cast::<usize>()) };
+        assert_eq!(
+            last,
+            key ^ blocks[0].addr(),
+            "the last block's null was stored plain"
+        );
+        assert_eq!(cache.pop(CHECKED), blocks[1]);
+        assert_eq!(cache.pop(CHECKED), blocks[0]);
+        give_back(&blocks);
+    }
+
+    #[test]
+    fn release_cache_checks_every_block_it_hands_back() {
+        let cache = Cache::new();
+        let blocks = freed_blocks(&cache, 3);
+        let before = caught();
+        // The middle block: the release hands the head back, then reads this.
+        overwrite(blocks[1], 0);
+        cache.release();
+        assert_eq!(caught(), before + 1, "the release followed a written block");
+        give_back(&blocks[..2]);
     }
 }
