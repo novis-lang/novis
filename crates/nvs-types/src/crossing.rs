@@ -23,7 +23,17 @@
 /// is the closed set a matcher needs instead. That enum's `Unconverted` doc
 /// owns what is left under it.
 pub fn runtime_routes(exprs: &crate::ExprTypeTable) -> nvs_runtime::routes::Routes {
-    let table = exprs.routes();
+    routes_from(exprs.routes(), exprs.links_absolutely(), exprs.module_links())
+}
+
+/// [`runtime_routes`] from its three inputs alone: the route table, whether the unit builds an
+/// absolute link, and the handlers of another module it links to. A start from the
+/// whole-program manifest stores these three and has no expression table to read them from.
+pub fn routes_from(
+    table: &crate::routes::RouteTable,
+    links_absolutely: bool,
+    module_links: Vec<String>,
+) -> nvs_runtime::routes::Routes {
     let crossed = nvs_runtime::routes::Routes::new(
         table
             .rows()
@@ -97,14 +107,14 @@ pub fn runtime_routes(exprs: &crate::ExprTypeTable) -> nvs_runtime::routes::Rout
     // Taken here so that every program this binary runs carries the same
     // answer, since a table marked in one builder and not in another is a
     // check that passes on which path compiled it.
-    let crossed = if exprs.links_absolutely() {
+    let crossed = if links_absolutely {
         crossed.linking_absolutely()
     } else {
         crossed
     };
     // The handlers of another module the unit links to, for the same reason:
     // the server reads them off this table at boot to find each one's mount.
-    let crossed = crossed.linking_to_modules(exprs.module_links());
+    let crossed = crossed.linking_to_modules(module_links);
     // And the dispatch half, for the same reason: whether the unit calls
     // `Core\Router::dispatch` is a call the checker saw, and the door reads it
     // off this table to choose refusal mode.
