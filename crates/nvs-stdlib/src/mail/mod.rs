@@ -673,7 +673,8 @@ const SEND_DOC: MethodDoc = MethodDoc {
                    does not send it again. `$code` is the SMTP reply code, or `0` without a \
                    reply. `$status` is a status such as `4.7.1`, or `null`. If the server \
                    refuses a recipient, nobody gets the mail, and `$rejected` lists every \
-                   refused address.",
+                   refused address. Part of the message is text that the mail server wrote. \
+                   Each control character in that text is replaced with U+FFFD (`�`).",
         },
     ],
 };

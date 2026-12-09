@@ -1,0 +1,61 @@
+--TEST--
+A tainted address with a line break throws in `cc`, `bcc` and `replyTo` before anything is sent — `rule:errors/ambiguous-input-refused`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Mail::send
+// A user typed each address, and each one has a line break and a second header.
+use Core\Mail;
+use Core\Test;
+
+final class LineBreakInAddressTest {
+    #[Test]
+    public function everyAddressFieldThrows(): void {
+        tainted string $typed = "bo@example.com\r\nBcc: spy@example.com";
+
+        // `cc` throws, and no message is kept.
+        bool $thrown = false;
+        try {
+            Mail::send("site", ["ada@example.com"], "Hi", "Hello", { cc: [$typed] });
+        } catch (RuntimeError $error) {
+            $thrown = true;
+        }
+        Test::assertTrue($thrown);
+        Test::assertCount(Test::sentMail(), 0);
+
+        // `bcc` throws, and no message is kept.
+        $thrown = false;
+        try {
+            Mail::send("site", ["ada@example.com"], "Hi", "Hello", { bcc: [$typed] });
+        } catch (RuntimeError $error) {
+            $thrown = true;
+        }
+        Test::assertTrue($thrown);
+        Test::assertCount(Test::sentMail(), 0);
+
+        // `replyTo` throws, and no message is kept.
+        $thrown = false;
+        try {
+            Mail::send("site", ["ada@example.com"], "Hi", "Hello", { replyTo: $typed });
+        } catch (RuntimeError $error) {
+            $thrown = true;
+        }
+        Test::assertTrue($thrown);
+        Test::assertCount(Test::sentMail(), 0);
+    }
+}
+--FILE nvs.toml--
+[mail.site]
+host = "127.0.0.1"
+port = 1
+from = "hello@example.com"
+timeout = "1s"
+
+[capabilities.mail]
+send = ["site"]
+--EXPECTF--
+  LineBreakInAddressTest
+    ✓ everyAddressFieldThrows          %f ms
+
+  0 failed, 1 passed, 0 skipped, 0 flaky in %d ms

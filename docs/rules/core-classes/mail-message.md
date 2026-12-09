@@ -19,7 +19,9 @@ replaces the name, never the address. `Core\Mail\Address::of(string $address, st
 named address; a plain string is an address only and is never parsed for a name
 (`rule:errors/ambiguous-input-refused`). Every name and the subject are RFC 2047 encoded by one path,
 so no value adds a header. An address with a second `@` throws, because two readers would split it
-at different places. `inReplyTo` and `references` take message ids only. `unsubscribe` takes an
+at different places. An address with a control character, U+2028, U+2029 or a `Bidi_Control`
+character throws too, because a reader may break the line there or show the address turned
+around. `inReplyTo` and `references` take message ids only. `unsubscribe` takes an
 `https://` URL and writes `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
 (RFC 8058). `Auto-Submitted: auto-generated` (RFC 3834) is on every message unless `autoSubmitted:
 false`, because most mail a web app sends is automatic and the header stops out-of-office replies. A

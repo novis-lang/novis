@@ -27,6 +27,12 @@ that a queued job tries again after the wait. A queued job reads `retryAfter` an
 code (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`): `TryLater` waits at least
 `retryAfter`, and `Rejected` and `Unknown` dead-letter the job at once.
 
+**The server's text is cleaned where it is read.** Every reply line has each control character,
+U+2028, U+2029 and each `Bidi_Control` character replaced by U+FFFD before anything reads it, so the
+message of a `SendError` can be written to a log or a terminal as it is. The card says that part of
+the message is text the server wrote. The cost is one pass over each reply line, which is at most 4
+KiB.
+
 **What stays a `RuntimeError`.** A settings error and an argument error `send` throws today, such as
 a block that does not exist, a recipients list over its limit or a malformed address, is not a
 `SendError`. It is a bug in the program or the configuration, never a server's answer, and a retry
