@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/mail/mod.rs, crates/nvs-stdlib/src/mail/account.
 stages:
   - id: 1
     title: "an idle kept session holds no place another core waits for, only a throttle reply pauses an account, and a send with no limits pays nothing"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/mail/pool.rs, crates/nvs-stdlib/src/mail/shared.rs, docs/rules/core-classes/mail-send-error.md]
   - id: 2
     title: "a reply and an address carry no control character, and a limit holds under sends from several cores"
@@ -128,6 +128,14 @@ recorded makes no store round trip and takes no lock for limits. The process kee
 account that says a pause exists, set where a pause is recorded. The proof is a count of store calls
 in `a_send_with_no_limits_makes_no_store_round_trip`.
 
+**An unlimited account's first pause has no slow restart.** Decided in stage 1. A send with no
+limits counts no messages, so the minute before a first throttle reads as none and the climb after
+it ends at once. Each pause flags the account until five minutes after it ends
+(`Accounts::flag`, `account.rs`), and a flagged account counts every send, so a second throttle
+restarts slowly. A pause another server recorded in `[cache.shared]` reaches an unlimited send only
+after a throttle of its own. Counting the minute lock-free was declined: it is a second counter
+beside the table's, for an account whose operator wrote no limit. The rule states both costs.
+
 **A waiter backs off.** The wait doubles from 50 ms to 1 s. A place that frees inside the first
 100 ms is still taken within 50 ms. A waiter that has waited a second costs one store round trip per
 second, where it cost twenty.
@@ -176,23 +184,23 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### 1. an idle kept session holds no place another core waits for, only a throttle reply pauses an account, and a send with no limits pays nothing
 
-- [ ] `crates/nvs-stdlib/src/mail/pool.rs:38`: the rule of § *A core past the connection count keeps
+- [x] `crates/nvs-stdlib/src/mail/pool.rs:38`: the rule of § *A core past the connection count keeps
   no session*, with its test. `rule:core-classes/mail-account-limits`.
-- [ ] `crates/nvs-stdlib/src/mail/smtp.rs:852`: `throttled` as § *Only a throttle reply pauses the
+- [x] `crates/nvs-stdlib/src/mail/smtp.rs:852`: `throttled` as § *Only a throttle reply pauses the
   account* says, with the two tests on a scripted server. `rule:core-classes/mail-send-error`.
-- [ ] `crates/nvs-stdlib/src/mail/mod.rs:1428`: the flag and the early return of § *No limits, no
+- [x] `crates/nvs-stdlib/src/mail/mod.rs:1428`: the flag and the early return of § *No limits, no
   cost*, with the counting test and the cost in the doc comment at `shared.rs:23`.
-- [ ] `crates/nvs-stdlib/src/mail/mod.rs:1681`: the doubling wait, with its test on a paused clock.
-- [ ] `crates/nvs-config/src/default.toml:1014` and `:1041`: the comments of the pool's `max` and of
+- [x] `crates/nvs-stdlib/src/mail/mod.rs:1681`: the doubling wait, with its test on a paused clock.
+- [x] `crates/nvs-config/src/default.toml:1014` and `:1041`: the comments of the pool's `max` and of
   `connections` each name the other key and say which one bounds what.
-- [ ] `docs/rules/core-classes/mail-account-limits.md:1`: the rule states the four decisions and what
+- [x] `docs/rules/core-classes/mail-account-limits.md:1`: the rule states the four decisions and what
   each costs.
 
 ### 2. a reply and an address carry no control character, and a limit holds under sends from several cores
 
 - [ ] `crates/nvs-stdlib/src/mail/smtp.rs:375`: the reply line is cleaned, with its test.
 - [ ] `crates/nvs-stdlib/src/mail/compose.rs:24`: the three kinds are refused, with its test.
-- [ ] `crates/nvs-stdlib/src/mail/tests/mail_pause.rs:237`: `a_limit_holds_under_sends_from_several_cores`,
+- [ ] `crates/nvs-stdlib/src/mail/tests/mail_pause.rs:290`: `a_limit_holds_under_sends_from_several_cores`,
   eight threads against a per-minute limit on one scripted server. It counts accepted messages and
   waits on the threads' ends.
 - [ ] `tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst:1`: a tainted line
@@ -229,13 +237,31 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. Every finding was read in the code and none was run. Every anchor was
-read on that day.
+Stage 1 is done and its `places` check is green (`looper check --name places`). Six commits:
+
+- `pool::keeps` (`crates/nvs-stdlib/src/mail/pool.rs`) and a `keep` argument to `pool::deliver`.
+  `send` passes `keeps(nvs_host::worker::serving_cores_expected(), limits.connections)`, a new
+  reader in `crates/nvs-host/src/worker.rs` beside `expect_serving_cores`. 0 cores (`nvs run`)
+  keeps sessions.
+- `smtp::throttles` (`smtp.rs`, below `throttled`): `421`, `451`, or a 4xx with a `4.7.x` status.
+  The `Core\Test::answerMail` path in `send` uses it too, and `docs/examples/core/Test/answerMail/about.md`
+  and the mail guide's pause section say which replies pause.
+- `Accounts::flag` and `Accounts::flagged` (`account.rs`) and `Slots::unlimited` (`mod.rs`). An
+  unlimited send skips `shared_key` and `take_slots`. `pause` opens the store itself for such a
+  send. `STORE_OPENS` is a test-only count in `shared_key`.
+- `connection_poll` (`mod.rs`, above `take_slots`).
+- `default.toml`'s pool `max` and `connections` comments, and the rule
+  `docs/rules/core-classes/mail-account-limits.md`, with two new Declined entries.
+
+Only the new tests and the `mail_pause` module ran. No test is expected to go red. A snapshot of
+`default.toml`, if one exists, may need the new comment lines.
 
 ### Next
 
-Stage 1 from its first item, after the three Declined lists are read.
+Stage 2 from its first item: the reply line at `crates/nvs-stdlib/src/mail/smtp.rs:375`, then
+`compose.rs:24`, then `a_limit_holds_under_sends_from_several_cores` beside `send_many` at
+`mail_pause.rs:290`. The website `changes.json` entries for stage 1's two `fixed` items are stage
+3's last item, so stage 1 wrote none.
 
 ### Backlog
 
@@ -248,3 +274,6 @@ Stage 1 from its first item, after the three Declined lists are read.
   `crates/nvs-cli/src/main.rs:86` was not compared.
 - `Core\Queue`'s `AttemptError` has no `about.md` of its own. `bun nv proofs --owed` decides whether
   it owes one.
+- `nvs_host::worker::serving_cores_expected` counts serving cores only. A queue worker core that
+  sends mail is not counted, so a server with worker placements can still hold more kept sessions
+  than `connections`. No item: the decision names serving cores.
