@@ -928,6 +928,13 @@ impl SourceMap {
         self.concealed.extend(spans);
     }
 
+    /// Every span [`conceal`](Self::conceal) recorded, in the order it was given. A program's
+    /// manifest stores them, so a start that checks nothing hides the same literals.
+    #[must_use]
+    pub fn concealed(&self) -> &[Span] {
+        &self.concealed
+    }
+
     /// Whether `span` touches a concealed byte. An empty span counts when it
     /// sits strictly inside a concealed range.
     #[must_use]

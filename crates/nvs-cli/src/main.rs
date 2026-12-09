@@ -288,6 +288,7 @@ mod update_check;
 mod viewer;
 mod wall;
 mod watcher;
+mod whole;
 mod worker;
 
 /// The two lines every `nvs --help` opens with: what this program is, then
@@ -914,6 +915,11 @@ struct Checked {
     /// bring every file into the compile. `Core\Test::run` runs the entry `nvs
     /// run` runs, and a folder has none (`rule:testing/a-test-runs-a-command`).
     directory: bool,
+    /// Every diagnostic the front end rendered, as it was before rendering: only warnings, since
+    /// a program with an error builds no `Checked`. A program's manifest stores them, so a start
+    /// that checks nothing prints what this one printed ([`whole`]). Cost: one copy of the
+    /// warnings, for as long as the run holds this.
+    warnings: Vec<nvs_diagnostics::Diagnostic>,
 }
 
 /// `line`, [`Checked::count_line`]'s, with what code generation did:
@@ -1631,6 +1637,7 @@ fn front_end_in(
         emit_diagnostics(&mut diags, &map, sink);
         return Err(ExitCode::FAILURE);
     };
+    let warnings = diags.iter().cloned().collect();
     emit_diagnostics(&mut diags, &map, sink);
 
     Ok(Checked {
@@ -1648,6 +1655,7 @@ fn front_end_in(
         grants: namespace_grants,
         request: None,
         directory: false,
+        warnings,
     })
 }
 
@@ -2639,14 +2647,35 @@ fn run_run(
     // `nvs_config::cache::program_id` owns the formula and `Ctx::program_id`
     // owns what the member is allowed to do with the answer, which is nothing
     // but hand it over.
-    ctx.set_program_id(
-        nvs_config::cache::program_id(
-            &cache::unit_digests(&checked.program_files()),
-            nvs_config::cache::env_hash(&for_compiler.config, &checked.grants),
-        )
-        .to_string()
-        .into(),
-    );
+    let program_id = nvs_config::cache::program_id(
+        &cache::unit_digests(&checked.program_files()),
+        nvs_config::cache::env_hash(&for_compiler.config, &checked.grants),
+    )
+    .to_string();
+    // The program's manifest, so the next start of this unchanged program checks nothing
+    // ([`whole`]). A start under the debugger, with a fault injected or with coverage counted
+    // needs the lowered program, so it neither writes nor reads one.
+    if let Some(looked) = &looked
+        && debug.is_none()
+        && fault_inject.is_none()
+        && !ctx
+            .debug_ceiling()
+            .contains(nvs_runtime::DebugFlags::COVERAGE)
+        && let Some(store) = cache::from_config(&for_compiler.config)
+        && let Some(key) = whole::unit_key(&checked, &program, &store)
+    {
+        whole::write(
+            &store,
+            "run",
+            path,
+            looked,
+            &checked,
+            &program,
+            key,
+            program_id.clone(),
+        );
+    }
+    ctx.set_program_id(program_id.into());
     // `rule:observability/a-query-span-names-its-call-site`: the table a traced query reads the
     // file and line of its call from.
     ctx.set_query_sites(script::query_sites(&program, &checked.map));

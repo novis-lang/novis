@@ -194,7 +194,7 @@ use rand::rngs::SysRng;
 
 mod per_file;
 
-pub(crate) use per_file::record;
+pub(crate) use per_file::{manifest, record};
 
 pub(crate) use per_file::{Built, Kept, Pending, Source, Work, mappings};
 
@@ -1235,6 +1235,24 @@ pub(crate) fn unit_for_counted(
     })
 }
 
+/// Whether [`unit_for_kept`] reads and writes the store's code for `program`. The comment at its
+/// one call says why each switch keeps a program out.
+fn stores_pieces(program: &nvs_ir::Program) -> bool {
+    HOST_PUBLISHES
+        && !nvs_codegen::is_checking_types()
+        && !program.is_debug()
+        && !program.mutant_switch
+        && program.in_place
+        && program.cheaper_forms
+}
+
+/// The key [`unit_for_counted`] keeps `program`'s list under in `cache`, for a program whose
+/// source is `source`. `None` for a program whose code the store does not keep
+/// ([`stores_pieces`]), so a program's manifest names no unit a later start cannot load.
+pub(crate) fn listed_key(program: &nvs_ir::Program, source: Source, cache: &Cache) -> Option<Digest> {
+    stores_pieces(program).then(|| unit_key(source.digest, cache.env(), nvs_codegen::opt_level()))
+}
+
 /// [`unit_for_counted`] for a process that keeps each function's code between compiles of one
 /// program (`[opcache] incremental`): every piece `kept` holds is reused before the disk is read,
 /// and with `keep` the pieces of the unit built come back for the caller to hold until the next
@@ -1279,12 +1297,7 @@ pub(crate) fn unit_for_kept(
     // only the differential checks run it. A host [`HOST_PUBLISHES`] says no for has no loader.
     // Kept code is subject to the same filter: it was built under the key, which covers none of
     // these switches.
-    let pieces = HOST_PUBLISHES
-        && !nvs_codegen::is_checking_types()
-        && !program.is_debug()
-        && !program.mutant_switch
-        && program.in_place
-        && program.cheaper_forms;
+    let pieces = stores_pieces(program);
     if !pieces || (cache.is_none() && kept.is_none() && !keep) {
         return whole(0);
     }

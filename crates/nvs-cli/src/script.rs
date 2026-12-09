@@ -276,7 +276,20 @@ pub(crate) fn copy_sites(
     program: &nvs_ir::Program,
     map: &nvs_diagnostics::SourceMap,
 ) -> Arc<nvs_runtime::CopySites> {
-    let mut sites = nvs_runtime::CopySites::new();
+    copy_sites_from(&copy_site_rows(program, map))
+}
+
+/// One located copy site: its file, its line, the hash of the file's text and why the copy is
+/// kept.
+pub(crate) type CopyRow = (String, u32, String, nvs_ir::copies::Reason);
+
+/// Each row of [`copy_sites`]' table, by site id, and `None` for a site whose file `map` does
+/// not have. A program's manifest stores these, so a start that lowers nothing builds the same
+/// table ([`copy_sites_from`]).
+pub(crate) fn copy_site_rows(
+    program: &nvs_ir::Program,
+    map: &nvs_diagnostics::SourceMap,
+) -> Vec<Option<CopyRow>> {
     // `copy_table` keeps the rows' order and leaves out a row whose file is not in `map`, so
     // walking both together finds each copy's located row, or none.
     let mut located = program.copy_table(map).into_iter().peekable();
@@ -286,13 +299,25 @@ pub(crate) fn copy_sites(
         .map(|copy| located.next_if(|row| row.span == copy.span && row.reason == copy.reason))
         .collect();
     // Compiled code numbers its sites in function order, which is not the table's order.
-    for site in program.copy_site_rows() {
-        let row = usize::try_from(site)
-            .ok()
-            .and_then(|site| site.checked_sub(1))
-            .and_then(|at| rows.get(at)?.as_ref());
+    program
+        .copy_site_rows()
+        .into_iter()
+        .map(|site| {
+            let row = usize::try_from(site)
+                .ok()
+                .and_then(|site| site.checked_sub(1))
+                .and_then(|at| rows.get(at)?.as_ref())?;
+            Some((row.file.clone(), row.line, row.text_hash.clone(), row.reason))
+        })
+        .collect()
+}
+
+/// The copy site table of `rows`, which [`copy_site_rows`] gave.
+pub(crate) fn copy_sites_from(rows: &[Option<CopyRow>]) -> Arc<nvs_runtime::CopySites> {
+    let mut sites = nvs_runtime::CopySites::new();
+    for row in rows {
         match row {
-            Some(row) => sites.push(&row.file, row.line, &row.text_hash, row.reason.name()),
+            Some((file, line, hash, reason)) => sites.push(file, *line, hash, reason.name()),
             None => sites.skip(),
         }
     }
@@ -309,9 +334,27 @@ pub(crate) fn query_sites(
     program: &nvs_ir::Program,
     map: &nvs_diagnostics::SourceMap,
 ) -> Arc<nvs_runtime::QuerySites> {
+    query_sites_from(&query_site_rows(program, map))
+}
+
+/// Each row of [`query_sites`]' table, by site id: the file, the line and the hash of the
+/// file's text. A program's manifest stores these ([`query_sites_from`]).
+pub(crate) fn query_site_rows(
+    program: &nvs_ir::Program,
+    map: &nvs_diagnostics::SourceMap,
+) -> Vec<(String, u32, String)> {
+    program
+        .query_site_table(map)
+        .into_iter()
+        .map(|site| (site.file, site.line, site.text_hash))
+        .collect()
+}
+
+/// The query site table of `rows`, which [`query_site_rows`] gave.
+pub(crate) fn query_sites_from(rows: &[(String, u32, String)]) -> Arc<nvs_runtime::QuerySites> {
     let mut sites = nvs_runtime::QuerySites::new();
-    for site in program.query_site_table(map) {
-        sites.push(&site.file, site.line, &site.text_hash);
+    for (file, line, hash) in rows {
+        sites.push(file, *line, hash);
     }
     Arc::new(sites)
 }
