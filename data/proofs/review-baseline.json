@@ -5787,7 +5787,6 @@
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/02-two-files-at-the-same-time.nvs": "ab09f7cbb5727c8a",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/03-work-on-the-page-while-the-report-is-built.nvs": "661493662a1861da",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/04-print-the-child-s-output-and-await-once.nvs": "1f2a306ed083b784",
-  "docs/examples/lang/concurrency/isolates-spawn-script-and-await/about.md": "5af34c0dcb132dda",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/jobs/build-report.nvs": "74afa7a6c2decdfd",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/jobs/count-rows.nvs": "588c9ad50e43070c",
   "docs/examples/lang/concurrency/isolates-spawn-script-and-await/jobs/fetch-prices.nvs": "96f1952183f4406e",
