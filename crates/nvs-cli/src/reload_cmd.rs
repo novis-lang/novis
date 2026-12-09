@@ -336,11 +336,13 @@ fn lines(servers: &[Server]) -> String {
     text
 }
 
-/// `text` with every control character written as its escape, such as `\n` or `\u{1b}`.
-fn shown(text: &str) -> String {
+/// `text` with every character [`nvs_stdlib::str::unprintable`] names written as its escape,
+/// such as `\n`, `\u{1b}` or `\u{202e}`, so text a server or a program wrote prints as one line.
+/// The queue worker's warning line uses it too.
+pub(crate) fn shown(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if c.is_control() {
+        if nvs_stdlib::str::unprintable(c) {
             out.extend(c.escape_default());
         } else {
             out.push(c);

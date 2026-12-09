@@ -1328,11 +1328,27 @@ pub fn attempt_errors(
 /// frames or a rendered document does not, and a job row is not where either belongs.
 pub const MESSAGE_CAP: usize = 1_024;
 
-/// [`MESSAGE_CAP`] applied, borrowing when the message already fits.
+/// The message an attempt's error keeps: every character [`crate::str::unprintable`] names
+/// replaced by U+FFFD, then [`MESSAGE_CAP`] applied. It borrows when the message is clean and
+/// already fits.
+///
+/// Cleaned before it is cut, so the cap counts the characters a reader sees. A thrown message is
+/// text the program wrote, often from what a request sent, and the stored one is printed by
+/// `nvs queue`, by a log reader and by a dashboard. Cleaned, it cannot move a terminal's cursor,
+/// start a second log line or turn the text after it around. What it spends: one pass over the
+/// message per failed attempt, and one copy only where a character is replaced or cut.
 fn capped(message: &str) -> std::borrow::Cow<'_, str> {
-    match message.char_indices().nth(MESSAGE_CAP) {
-        Some((at, _)) => std::borrow::Cow::Owned(message[..at].to_string()),
-        None => std::borrow::Cow::Borrowed(message),
+    let clean = !message.chars().any(crate::str::unprintable);
+    match (clean, message.char_indices().nth(MESSAGE_CAP)) {
+        (true, None) => std::borrow::Cow::Borrowed(message),
+        (true, Some((at, _))) => std::borrow::Cow::Owned(message[..at].to_string()),
+        (false, _) => std::borrow::Cow::Owned(
+            message
+                .chars()
+                .take(MESSAGE_CAP)
+                .map(|c| if crate::str::unprintable(c) { '\u{FFFD}' } else { c })
+                .collect(),
+        ),
     }
 }
 
@@ -1383,6 +1399,12 @@ pub fn retry_at(now: i64, attempts: i64, backoff_ms: i64, id: i64) -> i64 {
 /// itself (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
 const HINT_CAP_MS: i64 = 3_600_000;
 
+/// The shortest hint [`retry_after_hint`] reads: [`AFTER_MIN_NANOS`] in milliseconds.
+const HINT_MIN_MS: i64 = AFTER_MIN_NANOS / 1_000_000;
+
+/// The longest hint [`retry_after_hint`] reads: [`AFTER_MAX_NANOS`] in milliseconds.
+const HINT_MAX_MS: i64 = AFTER_MAX_NANOS / 1_000_000;
+
 /// When a job becomes due again after an error that gave a retry hint of `retry_after_ms`: the
 /// rule's formula, beside [`retry_at`]'s ladder for an error with none.
 ///
@@ -1390,6 +1412,12 @@ const HINT_CAP_MS: i64 = 3_600_000;
 /// of the hint and `backoff_ms`, and the wait is `base × 2^(attempts-1)`, capped at the larger of
 /// one hour and the hint. The jitter is added on top, up to a quarter of that wait, so the wait is
 /// never shorter than the hint. The spread comes from the job's id for [`retry_at`]'s reason.
+///
+/// **The hint is held between one second and one day**, the bounds a `Core\Queue\TryLater`'s own
+/// `after` is checked against ([`AFTER_MIN_NANOS`], [`AFTER_MAX_NANOS`]). `TryLater` cannot give a
+/// hint outside them, and a `Core\Mail\SendError` or a row written by hand can. A hint of a year
+/// would park the job for a year, which is the unbounded wait the rule forbids, and a hint of zero
+/// would retry at once.
 pub fn retry_after_hint(
     now: i64,
     attempts: i64,
@@ -1397,7 +1425,9 @@ pub fn retry_after_hint(
     retry_after_ms: u64,
     id: i64,
 ) -> i64 {
-    let hint = i64::try_from(retry_after_ms).unwrap_or(i64::MAX);
+    let hint = i64::try_from(retry_after_ms)
+        .unwrap_or(i64::MAX)
+        .clamp(HINT_MIN_MS, HINT_MAX_MS);
     let base = hint.max(backoff_ms).max(0);
     let rungs = u32::try_from(attempts.saturating_sub(1))
         .unwrap_or(0)

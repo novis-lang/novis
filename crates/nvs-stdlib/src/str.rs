@@ -3056,6 +3056,29 @@ fn map_char(subject: &str, at: usize, c: char, case: Case) -> Mapped {
     }
 }
 
+/// Whether `c` changes how a line of text is shown rather than being shown:
+/// a control character, U+2028 and U+2029 (which some readers take as a line
+/// break), or a character of the Unicode class `Bidi_Control` (which turns the
+/// text after it around).
+///
+/// `Core\Mail` refuses each in an address and replaces each in a reply line
+/// with U+FFFD. `Core\Queue` replaces each in a job's stored error message, and
+/// `nvs` escapes each in a line it prints from text a program or a server wrote.
+#[must_use]
+pub fn unprintable(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{2028}'
+                | '\u{2029}'
+                | '\u{061C}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+        )
+}
+
 /// What `Core\Str::lower`, `Core\Str::upper` or `Core\Str::fold` returns for
 /// `text`, by the same mappings as those members, and `None` for any other
 /// `member`. The compiler reads it for a literal a mapped call is compared

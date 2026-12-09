@@ -1667,9 +1667,12 @@ fn run(ctx: &mut nvs_runtime::Ctx, job: &Job) -> Option<nvs_host::Failure> {
             // attempt is never dead-lettered, so nothing but the log ever reports the attempts it
             // spent — and a queue whose failures are silent is the one thing
             // `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` exists to prevent.
+            // The message is the program's text, so it is escaped and the warning stays one line.
             eprintln!(
                 "warning: the queued job `{}` threw {}: {}",
-                job.script, failure.class, failure.message
+                job.script,
+                failure.class,
+                crate::reload_cmd::shown(&failure.message)
             );
             Some(failure)
         }

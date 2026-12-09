@@ -1,0 +1,34 @@
+--TEST--
+`Core\Queue\AttemptError::message` returns a `tainted string`, so it does not compile as HTML until it is escaped — `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+--FILE--
+<?nvs
+// covers: Core\Queue\AttemptError::message
+// A job's error message can contain text a visitor or a server wrote.
+// `Core\Html::escape` makes it safe to show on a page.
+class Page {
+    public static function shown(Core\Queue\AttemptError $error): Core\Html\Markup {
+        return Core\Html::escape($error->message());
+    }
+
+    // Used as HTML without an escape, the message does not compile.
+    public static function unsafe(Core\Queue\AttemptError $error): Core\Html\Markup {
+        return Core\Html::fromSource($error->message(), "the job's error");
+    }
+
+    // A plain `string` does not accept it either.
+    public static function plain(Core\Queue\AttemptError $error): string {
+        return $error->message();
+    }
+}
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `tainted string`
+   --> case.nvs:12:38
+%A
+error[E0403]: this method declares `string` but returns `tainted string`
+   --> case.nvs:17:16
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

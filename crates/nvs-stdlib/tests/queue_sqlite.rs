@@ -1917,3 +1917,83 @@ fn a_dead_lettered_job_keeps_its_token() {
     assert_eq!(status_as(&reader, pushed, &token), Some(3));
     assert_eq!(status_as(&reader, pushed, &fresh_token()), None);
 }
+
+/// The message of every stored attempt, from the `errors` column of job `id`.
+fn stored_messages(conn: &SqliteConn, id: i64) -> Vec<String> {
+    let read = rows(
+        conn,
+        "select errors from nvs_jobs where id = ?",
+        vec![SqliteValue::Int(id)],
+    );
+    let Some(SqliteValue::Text(errors)) = read.first().map(|row| &row[0]) else {
+        panic!("the retried job has an `errors` document: {read:?}");
+    };
+    let parsed: serde_json::Value = serde_json::from_str(errors).expect("`errors` is JSON");
+    parsed
+        .as_array()
+        .expect("`errors` is an array")
+        .iter()
+        .map(|entry| entry["message"].as_str().expect("a message").to_string())
+        .collect()
+}
+
+/// A thrown message with a line break, a terminal escape, a line separator and a
+/// direction control is stored with U+FFFD in place of each. A message over the
+/// cap is cut after it is cleaned, so the cap counts the stored characters.
+// covers: Core\Queue\AttemptError
+#[test]
+fn a_stored_job_error_has_no_control_character() {
+    let (worker, reader) = two_connections("nvs-stdlib-queue-clean-error");
+    let id = push(&worker, NOW, 0, 0, None);
+    let claimed = claim(&worker, NOW, NOW - WINDOW).expect("the pushed job is due");
+    assert_eq!(int(&claimed[0]), id);
+
+    let thrown = "line one\nwarning: forged\r\u{1b}[2J\u{2028}\u{202e}txt.exe";
+    let long = "\u{7}".repeat(queue::MESSAGE_CAP + 10);
+    let first = queue::attempt_errors(None, NOW, "LogicError", thrown, None);
+    let both = queue::attempt_errors(Some(&first), NOW, "LogicError", &long, None);
+    assert_eq!(
+        affected(
+            &worker,
+            queue::RETRY_SQLITE,
+            vec![
+                SqliteValue::Int(NOW + 250),
+                SqliteValue::Text(both),
+                SqliteValue::Int(id),
+                SqliteValue::Int(NOW),
+            ],
+        ),
+        1,
+        "the retry lands under the worker's lease"
+    );
+
+    let messages = stored_messages(&reader, id);
+    assert_eq!(
+        messages[0],
+        "line one\u{FFFD}warning: forged\u{FFFD}\u{FFFD}[2J\u{FFFD}\u{FFFD}txt.exe"
+    );
+    assert_eq!(messages[1], "\u{FFFD}".repeat(queue::MESSAGE_CAP));
+    assert!(
+        messages
+            .iter()
+            .all(|message| !message.chars().any(nvs_stdlib::str::unprintable)),
+        "{messages:?}"
+    );
+}
+
+/// A retry hint under one second waits one second, and a hint over one day waits
+/// one day, with the jitter of up to a quarter on top.
+// covers: Core\Queue\TryLater
+#[test]
+fn a_retry_hint_is_held_between_a_second_and_a_day() {
+    const SECOND: i64 = 1_000;
+    const DAY: i64 = 86_400 * SECOND;
+    for id in 1..100 {
+        let short = queue::retry_after_hint(NOW, 1, 0, 0, id) - NOW;
+        assert!((SECOND..=SECOND + SECOND / 4).contains(&short), "{short}");
+        let long = queue::retry_after_hint(NOW, 1, 0, u64::MAX, id) - NOW;
+        assert!((DAY..=DAY + DAY / 4).contains(&long), "{long}");
+        let held = queue::retry_after_hint(NOW, 6, 0, (365 * DAY).unsigned_abs(), id) - NOW;
+        assert!((DAY..=DAY + DAY / 4).contains(&held), "{held}");
+    }
+}
