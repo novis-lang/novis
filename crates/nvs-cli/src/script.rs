@@ -706,6 +706,11 @@ struct Flight {
     /// Set when the timed check finds a change in this flight's program
     /// ([`Compiler::want_for`]). A background compile stops at its next stop
     /// point once it is set ([`Under`]).
+    ///
+    /// The flag lives on the flight and not in a count per program, because
+    /// the flight lives exactly as long as the compile does. A count per
+    /// program would be a table that grows and shrinks with the loaded
+    /// programs, and a change elsewhere would still have to find it.
     stopped: AtomicBool,
 }
 

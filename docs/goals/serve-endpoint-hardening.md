@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/deferred.rs, crates/nvs-runtime/src/pool.rs, crates/nvs-host/src/fs_events.rs]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: endpoint
@@ -252,44 +252,38 @@ shares no file with the first two and may run as a side goal once stage 1 has la
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+  - [x] `cargo build` and `cargo clippy --all-targets -- -D warnings` green
+  - [x] the nine tests of `endpoint`, `compiles`, `loaded` and `output`, by name, green
+  - [x] the newcomer review of the four texts, its findings fixed, and the texts stamped
+  - [x] `bun nv close --goal serve-endpoint-hardening` green
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are done, and the checks `endpoint`, `compiles`, `loaded` and `output` are green.
-Stage 3 landed in three commits, each with `cargo clippy --all-targets -- -D warnings` green.
+All four stages are done. Stage 4 closed the goal without the full gate.
 
-- `crates/nvs-runtime/src/deferred.rs`: `log_output` cuts at `OUTPUT_CAP` (64 KiB), back to the start
-  of a character, and adds `output_bytes`. The two tests of `output` passed by name. The rule's home
-  is `rule:tooling/echo-always-has-a-sink`, which owns the record's shape, not
-  `after-response-outlives-the-connection`, which never names the record.
-- `crates/nvs-runtime/src/pool.rs`, `close_idle`: dropping an idle connection on the core cannot
-  block, so the drop stays and a comment says why (a goodbye of a few bytes into an empty send
-  buffer, no `SO_LINGER`).
-- `crates/nvs-host/src/fs_events.rs`: Ceph and both AFS numbers from the installed
-  `linux/magic.h`; `bun nv linux-test --lib a_local_directory_sends_events` green. vboxsf is not
-  added: see `### Backlog`.
-- `website/src/data/changes.json`: four `fixed` entries (the cut, a scheduled program kept loaded,
-  Ceph and AFS, and a busy reload). `runAfterResponse/about.md`, `nvs-serve/details.md` and
-  `nvs-reload/about.md` say the same, and four keys were stamped. `site --check stale` and
-  `changes` are green; `review` is red on `changes.json`, which the gate stage's newcomer review
-  owes.
-- `crates/nvs-cli/tests/cold_memory.rs` was rustfmt-ed: stage 2 left one line unformatted.
+- `cargo build` and `cargo clippy --all-targets -- -D warnings` are green, and the nine tests of
+  `endpoint`, `compiles`, `loaded` and `output` passed by name.
+- The newcomer review read `changes.json`, `runAfterResponse/about.md`, `nvs-reload/about.md` and
+  `nvs-serve/details.md`. The fixes: the reload exit-code list is whole again, and two entries
+  explain a timed check and a connection. Two `about.md` files were cut under 200 words. Each of the
+  three pages has one question for this goal's change. All texts, help keys and pages are stamped.
+- `bun nv close --goal serve-endpoint-hardening` is green.
+- The one decision that had no home outside this file is in `Flight::stopped`'s doc in
+  `crates/nvs-cli/src/script.rs`: why the stop is a flag on the flight and not a count per program.
+  Every other decision is in a rule or a module doc.
 
 Not run, and none expected to go red: the `nvs-server` schedule tests, `live_config`'s
 reload-adds-the-first-entry case, and the `zero_growth` tests that parse `heap 1`.
 
 ### Next
 
-Stage 4, the gate stage. The pack names whether it is a full gate or a close.
-
-- The newcomer review of `website/src/data/changes.json` (`bun nv site --review --brief`), then
-  `bun nv site --review --stamp website/src/data/changes.json`.
-- `bun nv close --goal serve-endpoint-hardening`, every red it names fixed. Move each decision only
-  this file holds into a rule or module doc before the file is deleted.
+Nothing. The goal is reached. The driver runs its checks at `DONE` and retires the file. A red
+check comes back to a retry session, which reruns it alone with `looper check --name <id>`. This
+goal closed without the full gate; the next goal on the chain, or the chain's last, takes it.
 
 ### Backlog
 
