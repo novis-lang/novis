@@ -1,0 +1,59 @@
+--TEST--
+A partial runs a default method of its interface that the real class does not override on itself, so the default calls the partial's replacements; a default the real class overrides and a method the real class declares still run on the real object — `rule:testing/doubles`
+--FILE--
+<?nvs
+// covers: Core\Test::partial
+interface Settings {
+    public function name(): string;
+
+    public function summary(): string;
+
+    public function allowsGuests(): bool {
+        return false;
+    }
+
+    public function describe(): string {
+        return $this->name() . ($this->allowsGuests() ? " with guests" : " without guests");
+    }
+
+    public function label(): string {
+        return "settings";
+    }
+}
+
+class SiteSettings implements Settings {
+    public function name(): string {
+        return "site";
+    }
+
+    public function summary(): string {
+        return $this->allowsGuests() ? "open" : "closed";
+    }
+
+    public function label(): string {
+        return "site label, " . ($this->allowsGuests() ? "open" : "closed");
+    }
+}
+
+Settings $settings = Core\Test::partial<Settings>(new SiteSettings(), {
+    allowsGuests: fn(): bool => true,
+});
+
+// The partial replaces `allowsGuests`, so this prints `true`.
+echo $settings->allowsGuests() ? "true" : "false", "\n";
+
+// `SiteSettings` does not declare `describe`. The interface body runs on the partial,
+// so it calls the replaced `allowsGuests`.
+echo $settings->describe(), "\n";
+
+// `SiteSettings` declares its own `label`. It runs on the real object,
+// so it calls the real `allowsGuests`.
+echo $settings->label(), "\n";
+
+// `summary` is a method of `SiteSettings`. It also runs on the real object.
+echo $settings->summary(), "\n";
+--EXPECT--
+true
+site with guests
+site label, closed
+closed

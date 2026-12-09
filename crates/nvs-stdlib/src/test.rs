@@ -195,8 +195,10 @@
 //! `partial` therefore reads its **delegated** half off `$real`'s method table
 //! instead, that class being where the shape of a call it does not answer
 //! itself is written down; a row is published for every method behind it but
-//! its constructor, which is why the ceiling can refuse a partial whose real
-//! class is fat while the interface it stands in for is small.
+//! its constructor and the interface defaults it does not override, which is
+//! why the ceiling can refuse a partial whose real class is fat while the
+//! interface it stands in for is small. A skipped default runs its interface
+//! body on the partial, as it does on a plain double.
 //!
 //! **The rows are not `native`.** That flag is an ownership claim and not a
 //! "written in Rust" one — the two readers of it in `nvs_runtime::dispatch`
@@ -5164,15 +5166,23 @@ nvs_runtime::nvs_helper! {
     /// docs give: the class behind the double is the only place the shape of a
     /// call it does not answer itself is written down. That is also why the
     /// ceiling can refuse a partial whose *real* class is fat while the
-    /// interface is small — a row is published for every method behind it, and
-    /// `descriptor_for`'s message names the count it found.
+    /// interface is small — a row is published for every method behind it but
+    /// an interface default it does not override, and `descriptor_for`'s
+    /// message names the count it found.
     fn nvs_core_test_partial(_ctx, args: [5]) {
         let interface = written_interface(args[0], "partial")?;
         let real = args[3];
         let (_, behind) = object_of(real, "partial")?;
         let given = answers_of(args[4], "partial")?;
+        #[expect(
+            unsafe_code,
+            reason = "argument 0 is the interface's descriptor, which belongs to \
+                      the compiled unit making this call and is live for it, as \
+                      `descriptor_for`'s read of its name also relies on"
+        )]
+        let declared = unsafe { &*interface };
         let mut rows = rows_of(&given);
-        rows.extend(delegated_rows(behind, &given));
+        rows.extend(delegated_rows(declared, behind, &given));
         let class = descriptor_for(
             "partial",
             interface,
@@ -5522,12 +5532,28 @@ fn rows_of(given: &[Given]) -> Vec<Answer> {
 ///
 /// A constructor is skipped: it is not a method an interface view can name, and
 /// a row for it would spend a slot against the ceiling for nothing.
-fn delegated_rows(real: &nvs_runtime::ClassDesc, overridden: &[Given]) -> Vec<Answer> {
+///
+/// **A default method of `interface` that `real`'s class does not override is
+/// skipped too**, so the partial runs that interface body itself, with the
+/// partial as `$this`, exactly as a plain double without that field does
+/// (`rule:testing/doubles`): a call inside the body to a method the shape
+/// replaces reaches the replacement. A row is the interface's default when
+/// its code is the address `interface`'s own row for that name holds, which
+/// is the one compiled `Interface::method` function both tables bind. A
+/// default the real class overrides has another address and is delegated.
+fn delegated_rows(
+    interface: &nvs_runtime::ClassDesc,
+    real: &nvs_runtime::ClassDesc,
+    overridden: &[Given],
+) -> Vec<Answer> {
     (0..real.method_count())
         .filter_map(|index| real.method_at(index))
         .filter(|row| {
             row.name != nvs_runtime::CONSTRUCTOR
                 && !overridden.iter().any(|(name, _)| *name == row.name)
+                && !interface
+                    .method_row(&row.name)
+                    .is_some_and(|default| !row.is_static && default.code == row.code)
         })
         .map(|row| Answer {
             name: row.name.clone(),
@@ -6855,8 +6881,9 @@ mod tests {
     }
 
     /// A partial publishes a delegated row for every method of the class
-    /// behind it that its shape does not answer, and none for the constructor
-    /// or for a method the shape overrides. Each delegated row keeps the real
+    /// behind it that its shape does not answer, and none for the constructor,
+    /// for a method the shape overrides or for an interface default the class
+    /// does not override. Each delegated row keeps the real
     /// method's arity, and the rows together build a descriptor.
     // covers: Core\Test::partial
     #[test]
@@ -6882,6 +6909,9 @@ mod tests {
         let mut table = nvs_runtime::ClassTable::new();
         let interface = table.define("Prices", &[] as &[&str], &[]);
         let real = table.define("Table", &["base"], &[interface]);
+        // `label` is a default of the interface that `Table` does not
+        // override: both rows hold the same code, so no row delegates it.
+        table.set_methods(interface, vec![row("label", 0)]);
         table.set_methods(
             real,
             vec![
@@ -6889,17 +6919,18 @@ mod tests {
                 row("rate", 1),
                 row("total", 1),
                 row("currency", 0),
+                row("label", 0),
             ],
         );
         #[expect(
             unsafe_code,
-            reason = "the table above lives until the test returns, and so does \
-                      the descriptor"
+            reason = "the table above lives until the test returns, and so do \
+                      both descriptors"
         )]
-        let behind = unsafe { &*table.desc(real) };
+        let (declared, behind) = unsafe { (&*table.desc(interface), &*table.desc(real)) };
 
         let given: Vec<Given> = vec![("total".to_owned(), Value::null())];
-        let delegated = delegated_rows(behind, &given);
+        let delegated = delegated_rows(declared, behind, &given);
         let mut names: Vec<(&str, u32)> = delegated
             .iter()
             .map(|answer| (answer.name.as_str(), answer.arity))
@@ -6908,7 +6939,8 @@ mod tests {
         assert_eq!(
             names,
             [("currency", 0), ("rate", 1)],
-            "every real method but the constructor and the overridden one"
+            "every real method but the constructor, the overridden one and the \
+             interface default the real class does not override"
         );
         assert!(
             delegated.iter().all(|answer| answer.delegated),
@@ -6939,7 +6971,7 @@ mod tests {
         )]
         let inner = unsafe { &*first };
         let mut again = rows_of(&given);
-        again.extend(delegated_rows(inner, &given));
+        again.extend(delegated_rows(declared, inner, &given));
         let wrapped = descriptor_for("partial", table.desc(interface), Some(first), &again)
             .expect("the same three methods");
         assert!(

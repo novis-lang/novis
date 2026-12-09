@@ -891,7 +891,9 @@ The third is [`types/callable-arity`](types.md#types-callable-arity) and [`types
 nothing more: a field may declare fewer parameters than the method and accept wider ones, and is
 refused only where it would turn away what a call site passes or hand back something that call site
 was never promised. `Core\Test::partial<T>($real, {...})` overrides named methods and delegates the
-rest to a real implementation.
+rest to a real implementation, except a default method of `T` the real class does not override: that
+runs its interface body with the partial as `$this`, as on a double without that field, so a call it
+makes to a replaced method reaches the replacement.
 
 No class is generated, no source is evaluated, and nothing the author never wrote appears in a
 backtrace. There is no builder, no matcher mini-language and no notion of a "nice" or "loose"

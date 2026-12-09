@@ -5,7 +5,9 @@ want to replace. The result has the interface type, so you can pass it to any co
 A call to a replaced method runs your callable. A call to any other method runs the method of the
 real object, with the same arguments. Inside the real object, `$this` is still the real object. So
 when a real method calls another method on `$this`, it calls the real one and not your callable.
-Like `Core\Test::double`, a partial keeps a list of its calls for `Core\Test::assertCalled`.
+An interface can give a method a body. This is a default method. If the real class does not declare
+that method, it runs on the partial. So a call from it to a replaced method runs your callable. Like
+`Core\Test::double`, a partial keeps a list of its calls for `Core\Test::assertCalled`.
 
 **The examples below** show how to replace one method, how the real object keeps its own state, and
 a test of a disk that is full.
