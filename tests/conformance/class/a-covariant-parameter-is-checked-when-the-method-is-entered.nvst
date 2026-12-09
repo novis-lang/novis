@@ -137,7 +137,7 @@ try {
 dog kennel feeds a dog
 dog 5
 1: The parameter `$a` of `DogKennel::feed` has the type `Dog`. The argument is an object of class `Cat`.
-2: The parameter `$id` of `DogKennel::label` has the type `int`. The argument is a value of type `string`.
+2: The parameter `$id` of `DogKennel::label` has the type `int`. The argument is a string.
 3: The parameter `$a` of `DogKennel::walk` has the type `Dog`. The argument is `null`.
 2
 4: The parameter `$all` of `DogKennel::all` has the type `Dog`. One of the arguments is an object of class `Cat`.

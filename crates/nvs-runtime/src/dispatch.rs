@@ -312,7 +312,7 @@ pub(crate) fn check_param_types(
                 crate::object::Mismatch::Class(written) | crate::object::Mismatch::Rest(written),
             ) => written,
             // No tag is passed, so this arm describes the value as the others do.
-            Err(crate::object::Mismatch::Tag { .. }) => crate::object::describe_written(arg),
+            Err(crate::object::Mismatch::Tag { .. }) => crate::object::describe_value(arg),
         };
         // A callable's `invoke` row carries no type spellings, so its sentence
         // names the value alone.

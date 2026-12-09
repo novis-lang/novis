@@ -1288,16 +1288,14 @@ fn unknown_code(member: &str, code: char) -> Fault {
     })
 }
 
-/// How a `mixed` argument's runtime type is named in a throw.
+/// How a `mixed` argument's runtime type is named in a throw: "a string".
 ///
-/// A `FATAL` names the [`Tag`] the checker placed; this names the one the
+/// A `FATAL` names the [`Tag`] the checker placed. This names the one the
 /// *program* placed, because `mixed` is `rule:types/grammar`'s one unchecked position
-/// and a wrong type here is the caller's mistake rather than a miscompile.
+/// and a wrong type here is the caller's mistake. The words are
+/// [`nvs_runtime::describe_value`]'s, which every catchable error uses.
 fn described(value: &Value) -> String {
-    value.tag().map_or_else(
-        || format!("tag {}", value.tag_byte()),
-        |tag| format!("{tag:?}"),
-    )
+    nvs_runtime::describe_value(*value)
 }
 
 /// The next argument a field consumes, or the throw for a format that asks for
@@ -1464,7 +1462,7 @@ fn packed(ctx: &nvs_runtime::Ctx, format: &str, arguments: &[Value]) -> Result<V
             // octets holds. Nothing else has octets to write.
             let data = value.as_bytes().or_else(|| value.as_str_bytes()).ok_or_else(|| {
                 Fault::thrown(format!(
-                    "Core\\Bytes::pack: `{code}` writes a buffer field, and the argument is a {}",
+                    "Core\\Bytes::pack: `{code}` writes a buffer field, and the argument is {}",
                     described(value)
                 ))
             })?;
@@ -1495,7 +1493,7 @@ fn packed(ctx: &nvs_runtime::Ctx, format: &str, arguments: &[Value]) -> Result<V
                 .ok_or_else(|| {
                     Fault::thrown(format!(
                         "Core\\Bytes::pack: `{code}` writes an integer field, and the argument \
-                         is a {}",
+                         is {}",
                         described(value)
                     ))
                 })?;
@@ -1507,7 +1505,7 @@ fn packed(ctx: &nvs_runtime::Ctx, format: &str, arguments: &[Value]) -> Result<V
                 };
                 let number = number.ok_or_else(|| {
                     Fault::thrown(format!(
-                        "Core\\Bytes::pack: `{code}` writes a float field, and the argument is a \
+                        "Core\\Bytes::pack: `{code}` writes a float field, and the argument is \
                          {}",
                         described(value)
                     ))

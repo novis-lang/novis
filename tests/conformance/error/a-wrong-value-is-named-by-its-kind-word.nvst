@@ -1,0 +1,97 @@
+--TEST--
+An error a program can catch names a wrong value by the word for its kind, the type name a program writes, and never by a number — a `Core` member, a property of the program's own class and a call of a value that is not a callable — `rule:types/class-reference`
+--FILE--
+<?nvs
+// covers: lang:expressions/anonymous-functions
+// covers: lang:classes/covariant
+class Box
+{
+}
+
+class Holder
+{
+    public function constructor(public mixed $value) {}
+}
+
+final class IntHolder extends Holder
+{
+    public covariant int $value;
+
+    public function constructor(int $value) { parent::constructor($value); }
+}
+
+final class Probe
+{
+    // `Core\Bytes::pack` with `N` writes an integer field.
+    public static function pack(mixed $value): tainted string {
+        try {
+            Core\Bytes::pack("N", $value);
+            return "packed";
+        } catch (Throwable $e) {
+            return $e->message;
+        }
+    }
+
+    // The property of `IntHolder` has the type `int`.
+    public static function write(mixed $value): tainted string {
+        Holder $holder = new IntHolder(2);
+        try {
+            $holder->value = $value;
+            return "written";
+        } catch (LogicError $e) {
+            return $e->message;
+        }
+    }
+
+    // A value that is not a callable cannot be called.
+    public static function call(mixed $value): tainted string {
+        try {
+            $value();
+            return "called";
+        } catch (LogicError $e) {
+            return $e->message;
+        }
+    }
+}
+
+// One wrong value of each kind.
+array<mixed> $values = [
+    null,
+    true,
+    1.5,
+    "text",
+    "A" as bytes,
+    [1],
+    new Box(),
+    Box::class as class<Box>,
+];
+foreach ($values as mixed $value) {
+    echo Probe::pack($value), "\n";
+    echo Probe::write($value), "\n";
+    echo Probe::call($value), "\n";
+}
+--EXPECT--
+Core\Bytes::pack: `N` writes an integer field, and the argument is `null`
+The property `$value` of `IntHolder` has the type `int`. The value is `null`.
+`null` cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is a bool
+The property `$value` of `IntHolder` has the type `int`. The value is a bool.
+a bool cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is a float
+The property `$value` of `IntHolder` has the type `int`. The value is a float.
+a float cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is a string
+The property `$value` of `IntHolder` has the type `int`. The value is a string.
+a string cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is a `bytes` value
+The property `$value` of `IntHolder` has the type `int`. The value is a `bytes` value.
+a `bytes` value cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is an array
+The property `$value` of `IntHolder` has the type `int`. The value is an array.
+an array cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is an object of class `Box`
+The property `$value` of `IntHolder` has the type `int`. The value is an object of class `Box`.
+an object of class `Box` cannot be called. Only an anonymous function or a method reference is a `callable`
+Core\Bytes::pack: `N` writes an integer field, and the argument is a `class<Box>` value
+The property `$value` of `IntHolder` has the type `int`. The value is a `class<Box>` value.
+a `class<Box>` value cannot be called. Only an anonymous function or a method reference is a `callable`

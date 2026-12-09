@@ -1907,16 +1907,10 @@ impl Stack {
             // program actually reaches, and a caller who handed a buffer to a
             // text format needs to be told *that* rather than told a number
             // only this crate can read.
-            Some(tag) => {
+            _ => {
                 return Err(refuse(format!(
-                    "a `{}` value has no JSON encoding",
-                    tag.describe()
-                )));
-            }
-            None => {
-                return Err(refuse(format!(
-                    "tag {} has no JSON encoding",
-                    value.tag_byte()
+                    "{} has no JSON encoding",
+                    nvs_runtime::describe_value(value)
                 )));
             }
         }

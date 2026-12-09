@@ -150,13 +150,13 @@ subclass mixed: The property `$x` of `Child2` has the type `Dog`. The value is a
 subclass property-key: The property `$x` of `Child2` has the type `Dog`. The value is an object of class `Animal`.
 subclass union-tested: The property `$x` of `Child2` has the type `Dog`. The value is an object of class `Animal`.
 subclass union-fallthrough: The property `$x` of `Child2` has the type `Dog`. The value is an object of class `Animal`.
-int-under-int-string parent-variable: The property `$x` of `Child5` has the type `int`. The value is a value of type `string`.
+int-under-int-string parent-variable: The property `$x` of `Child5` has the type `int`. The value is a string.
 int-under-int-string child-variable: int 2
-int-under-int-string object: The property `$x` of `Child5` has the type `int`. The value is a value of type `string`.
-int-under-int-string mixed: The property `$x` of `Child5` has the type `int`. The value is a value of type `string`.
-int-under-int-string property-key: The property `$x` of `Child5` has the type `int`. The value is a value of type `string`.
-int-under-int-string union-tested: The property `$x` of `Child5` has the type `int`. The value is a value of type `string`.
-int-under-int-string union-fallthrough: The property `$x` of `Child5` has the type `int`. The value is a value of type `string`.
+int-under-int-string object: The property `$x` of `Child5` has the type `int`. The value is a string.
+int-under-int-string mixed: The property `$x` of `Child5` has the type `int`. The value is a string.
+int-under-int-string property-key: The property `$x` of `Child5` has the type `int`. The value is a string.
+int-under-int-string union-tested: The property `$x` of `Child5` has the type `int`. The value is a string.
+int-under-int-string union-fallthrough: The property `$x` of `Child5` has the type `int`. The value is a string.
 t-under-nullable parent-variable: The property `$x` of `Child8` has the type `Animal`. The value is `null`.
 t-under-nullable child-variable: Dog
 t-under-nullable object: The property `$x` of `Child8` has the type `Animal`. The value is `null`.

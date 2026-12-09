@@ -138,10 +138,10 @@ Core\Bytes::pack: the format writes 1 of the 2 arguments the call wrote
 [00]
 [0000]
 Core\Bytes::pack: `x*` has nothing to repeat — `x` consumes no argument, so write the number of NUL bytes
-Core\Bytes::pack: `a` writes a buffer field, and the argument is a Int
-Core\Bytes::pack: `Z` writes a buffer field, and the argument is a Float
-Core\Bytes::pack: `N` writes an integer field, and the argument is a Str
-Core\Bytes::pack: `C` writes an integer field, and the argument is a Float
-Core\Bytes::pack: `G` writes a float field, and the argument is a Int
-Core\Bytes::pack: `e` writes a float field, and the argument is a Str
+Core\Bytes::pack: `a` writes a buffer field, and the argument is an int
+Core\Bytes::pack: `Z` writes a buffer field, and the argument is a float
+Core\Bytes::pack: `N` writes an integer field, and the argument is a string
+Core\Bytes::pack: `C` writes an integer field, and the argument is a float
+Core\Bytes::pack: `G` writes a float field, and the argument is an int
+Core\Bytes::pack: `e` writes a float field, and the argument is a string
 3 7 4 1 of 15

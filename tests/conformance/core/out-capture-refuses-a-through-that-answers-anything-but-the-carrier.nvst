@@ -76,6 +76,6 @@ echo Core\Out::capture(fn (): void => { echo "no filter"; }), "\n";
 --EXPECT--
 written
 1|7|7
-`Core\Out::capture`'s `through` must answer a `Core\Cli\Text`, and this one answered a value of type `int`
+`Core\Out::capture`'s `through` must answer a `Core\Cli\Text`, and this one answered an int
 `Core\Out::capture`'s `through` must answer a `Core\Cli\Text`, and this one answered an instance of `Impostor`
 no filter

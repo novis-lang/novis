@@ -136,7 +136,7 @@ a puppy
 still a puppy
 3: The property `$pet` of `DogHome` has the type `Dog`. The value is an object of class `Cat`.
 5 6
-4: The property `$id` of `DogHome` has the type `int`. The value is a value of type `string`.
+4: The property `$id` of `DogHome` has the type `int`. The value is a string.
 4 5
 5: The property `$rooms` of `DogHome` has the type `int`. The value is `null`.
 6: The property `$pet` of `DogShelter` has the type `Dog`. The value is an object of class `Cat`.

@@ -95,10 +95,10 @@ subclass parent-variable: The parameter `$a` of `Child2::m` has the type `Dog`. 
 subclass child-variable: Child2.m Puppy
 subclass mixed: The parameter `$a` of `Child2::m` has the type `Dog`. The argument is an object of class `Animal`.
 subclass callable: The parameter `$a` of `Child2::m` has the type `Dog`. The argument is an object of class `Animal`.
-int-under-int-string parent-variable: The parameter `$a` of `Child5::m` has the type `int`. The argument is a value of type `string`.
+int-under-int-string parent-variable: The parameter `$a` of `Child5::m` has the type `int`. The argument is a string.
 int-under-int-string child-variable: Child5.m int 2
-int-under-int-string mixed: The parameter `$a` of `Child5::m` has the type `int`. The argument is a value of type `string`.
-int-under-int-string callable: The parameter `$a` of `Child5::m` has the type `int`. The argument is a value of type `string`.
+int-under-int-string mixed: The parameter `$a` of `Child5::m` has the type `int`. The argument is a string.
+int-under-int-string callable: The parameter `$a` of `Child5::m` has the type `int`. The argument is a string.
 t-under-nullable parent-variable: The parameter `$a` of `Child8::m` has the type `Animal`. The argument is `null`.
 t-under-nullable child-variable: Child8.m Dog
 t-under-nullable mixed: The parameter `$a` of `Child8::m` has the type `Animal`. The argument is `null`.

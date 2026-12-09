@@ -245,10 +245,7 @@ pub(crate) fn not_text(member: &str) -> Fault {
 /// name, which is what a descriptor carries.
 fn not_the_carrier(value: Value, carrier: &str) -> Option<String> {
     let Some(ptr) = value.obj_ptr() else {
-        return Some(value.tag().map_or_else(
-            || format!("a value carrying tag {}", value.tag_byte()),
-            |tag| format!("a value of type `{}`", tag.describe()),
-        ));
+        return Some(nvs_runtime::describe_value(value));
     };
     #[expect(
         unsafe_code,

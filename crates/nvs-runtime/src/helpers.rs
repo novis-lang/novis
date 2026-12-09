@@ -210,7 +210,7 @@ crate::nvs_helper! {
         Err(Fault::fatal(format!(
             "{}, but the value is {}",
             String::from_utf8_lossy(message),
-            crate::object::describe_written(args[1])
+            crate::object::describe_value(args[1])
         )))
     }
 }
@@ -228,7 +228,7 @@ crate::nvs_helper! {
             format!(
                 "{} {}.",
                 String::from_utf8_lossy(message),
-                crate::object::describe_argument(args[1])
+                crate::object::describe_value(args[1])
             ),
         ))
     }

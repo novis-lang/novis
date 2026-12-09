@@ -2379,7 +2379,7 @@ impl ClassDesc {
                     || format!("`{}`", declared.describe()),
                     |ty| format!("`{ty}`"),
                 ),
-                describe_written(value),
+                describe_value(value),
             ),
             Mismatch::Class(written) => (
                 format!(
@@ -7563,7 +7563,7 @@ fn write_property(
             let held = if current.tag() == Some(Tag::Unset) {
                 "is not set".to_owned()
             } else {
-                format!("is {}", describe_written(current))
+                format!("is {}", describe_value(current))
             };
             return Err(Fault::thrown(format!(
                 "field `{name}` of an anonymous object {held}, so {written} cannot be written to it"
@@ -7727,7 +7727,7 @@ pub(crate) fn check_declared(
         }) {
             Some(Ok(())) => {}
             Some(Err(written)) => return Err(Mismatch::Class(written)),
-            None => return Err(Mismatch::Class(describe_written(value))),
+            None => return Err(Mismatch::Class(describe_value(value))),
         }
     }
     // An array's elements, a shape's fields and a union's arms are not in the
@@ -7833,7 +7833,7 @@ impl SlotCheck {
                 if value.fits_tag(*tag) {
                     Ok(())
                 } else {
-                    Err(describe_written(value))
+                    Err(describe_value(value))
                 }
             }
             Self::Values(tag, values) => {
@@ -7845,14 +7845,14 @@ impl SlotCheck {
                 if value.exact_tag() == Some(*tag) && values.binary_search(&bits).is_ok() {
                     Ok(())
                 } else {
-                    Err(describe_written(value))
+                    Err(describe_value(value))
                 }
             }
             Self::Class(label) => {
                 if with_class(value, |class| class.conforms_to_name(label)) == Some(true) {
                     Ok(())
                 } else {
-                    Err(describe_written(value))
+                    Err(describe_value(value))
                 }
             }
             Self::ClassRef(label) => {
@@ -7867,12 +7867,12 @@ impl SlotCheck {
                 if conforms {
                     Ok(())
                 } else {
-                    Err(describe_written(value))
+                    Err(describe_value(value))
                 }
             }
             Self::Array(element) => {
                 let Some(array) = value.as_array() else {
-                    return Err(describe_written(value));
+                    return Err(describe_value(value));
                 };
                 // The array's tag word answers in one step when every tag
                 // ever written is one the element type admits by its tag alone.
@@ -7894,7 +7894,7 @@ impl SlotCheck {
             }
             Self::Shape(fields) => {
                 let Some(ptr) = value.obj_ptr().filter(|ptr| !ptr.is_null()) else {
-                    return Err(describe_written(value));
+                    return Err(describe_value(value));
                 };
                 for field in fields {
                     let slot = with_class(value, |class| class.field_slot(&field.name, 0));
@@ -7933,7 +7933,7 @@ impl SlotCheck {
                         .iter()
                         .find(|arm| !matches!(arm, Self::Tag(Tag::Null)))
                         .and_then(|arm| arm.admits(value).err())
-                        .unwrap_or_else(|| describe_written(value)))
+                        .unwrap_or_else(|| describe_value(value)))
                 }
             }
         }
@@ -7968,13 +7968,13 @@ fn with_class<R>(value: Value, read: impl FnOnce(&ClassDesc) -> R) -> Option<R> 
 fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> Result<(), String> {
     let tag = current.exact_tag();
     if tag != value.exact_tag() || tag == Some(Tag::Unset) {
-        return Err(describe_written(value));
+        return Err(describe_value(value));
     }
     if let (Some(held), Some(written)) = (current.as_array(), value.as_array()) {
         let mut from = 0;
         while let Some(slot) = written.next_slot(from) {
             if let Some(item) = written.value_at(slot) {
-                let mut found = Err(describe_written(item));
+                let mut found = Err(describe_value(item));
                 let mut at = 0;
                 while let Some(other) = held.next_slot(at) {
                     let pushed = seen.len();
@@ -8011,7 +8011,7 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
     let (held_class, written_class) =
         unsafe { (&*NvsObj::class_of(held), &*NvsObj::class_of(written)) };
     if !written_class.conforms_to_name(held_class.name()) {
-        return Err(describe_written(value));
+        return Err(describe_value(value));
     }
     if !held_class.is_shape() {
         return Ok(());
@@ -8052,9 +8052,17 @@ pub(crate) fn describe_object(class: &ClassDesc) -> String {
     }
 }
 
-/// "an object of class `Animal`", "`null`" or "a string": what a refused
-/// write names.
-pub(crate) fn describe_written(value: Value) -> String {
+/// What `value` is, in the words every error a program can catch uses:
+/// "an object of class `Animal`", "`null`", "a string", "a `bytes` value" or
+/// "a `class<Shape>` value". "expected a string, got a class" is the shape.
+///
+/// It is the one function that names a value's kind in a message, so every
+/// crate that builds an error text calls it. The words are [`Tag::describe`]'s,
+/// which are the type names a program writes. A fatal error that only a
+/// compiler bug reaches names the tag number instead, because that is what the
+/// person debugging the compiler needs.
+#[must_use]
+pub fn describe_value(value: Value) -> String {
     with_class(value, describe_object).unwrap_or_else(|| {
         if value.tag() == Some(Tag::Null) {
             return "`null`".to_owned();
@@ -8062,6 +8070,10 @@ pub(crate) fn describe_written(value: Value) -> String {
         // A class value is described by the class it names.
         if let Some(name) = value.named_class() {
             return format!("a `class<{name}>` value");
+        }
+        // `bytes` is a plural word, so it takes a noun of its own.
+        if value.tag() == Some(Tag::Bytes) {
+            return "a `bytes` value".to_owned();
         }
         let tag = value.tag().map_or("malformed value", Tag::describe);
         if tag.starts_with("an ") {
@@ -8127,25 +8139,11 @@ fn covariant_rejected(desc: &ClassDesc, index: usize, name: &str, value: Value) 
         format!(
             "The property `${name}` of `{}` has the type `{declared}`. The value is {}.",
             desc.name(),
-            describe_argument(value)
+            describe_value(value)
         ),
     )
 }
 
-/// What `value` is, for a message a program reads: "an object of class `Cat`",
-/// "`null`", or "a value of type `string`".
-pub(crate) fn describe_argument(value: Value) -> String {
-    with_class(value, describe_object).unwrap_or_else(|| match value.tag() {
-        Some(Tag::Null) => "`null`".to_owned(),
-        // A class value is described by the class it names.
-        Some(Tag::Class) => format!(
-            "a value of type `class<{}>`",
-            value.named_class().unwrap_or_default()
-        ),
-        Some(tag) => format!("a value of type `{}`", tag.describe()),
-        None => "a malformed value".to_owned(),
-    })
-}
 
 /// Overwrites field slot `index` on the object at `ptr`, releasing whatever it
 /// held and taking over `value`'s reference —

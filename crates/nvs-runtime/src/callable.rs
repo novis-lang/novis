@@ -668,16 +668,7 @@ pub fn bind_callable(callable: Value, this: Value) -> Result<Value, Fault> {
                 Some(format!("an object of class `{}`", class.name()))
             }
         }
-        _ => Some(match this.tag() {
-            Some(Tag::Null) => "`null`".to_owned(),
-            // A class value is described by the class it names.
-            Some(Tag::Class) => format!(
-                "a value of type `class<{}>`",
-                this.named_class().unwrap_or_default()
-            ),
-            Some(tag) => format!("a value of type `{}`", tag.describe()),
-            None => "a malformed value".to_owned(),
-        }),
+        _ => Some(crate::object::describe_value(this)),
     };
     if let Some(given) = refused {
         let wanted = admitted.first().map_or("its own class", String::as_str);
@@ -775,16 +766,7 @@ fn require_callable(callable: Value) -> Result<(), Fault> {
             }
             format!("an object of class `{}`", class.name())
         }
-        _ => match callable.tag() {
-            Some(Tag::Null) => "`null`".to_owned(),
-            // A class value is described by the class it names.
-            Some(Tag::Class) => format!(
-                "a value of type `class<{}>`",
-                callable.named_class().unwrap_or_default()
-            ),
-            Some(tag) => format!("a value of type `{}`", tag.describe()),
-            None => "a malformed value".to_owned(),
-        },
+        _ => crate::object::describe_value(callable),
     };
     Err(Fault::thrown_as(
         crate::ThrownClass::Logic,
