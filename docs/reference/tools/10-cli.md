@@ -1146,38 +1146,47 @@ made from the same data. `--json` is required. The object has eight top-level ke
 
 - `classes`: one object per `Core` class, with `name` and `members`. A method has `name`, `kind`
   (`static` or `instance`) and `signature` (the whole declaration, such as `length(string $s): uint`).
-  It also has `params`, `names`, `returns` and `doc`. Each parameter has `name`, `type` and `qualifier`. The
-  qualifier is `neutral`, or the tainted or secret value the parameter accepts. `doc` has `short`,
-  a `params` list with a `desc` per parameter, `return`, and `errors` where the method throws. A
-  class with constants has a `constants` list.
+  A method also has `params`, `names`, `returns` and `doc`. Each parameter has `name`, `type` and
+  `qualifier`. The `qualifier` says what the parameter does with a `tainted` value (a value from
+  outside the program, such as a request) or a `secret` value. `sink` means the parameter does not
+  accept one. `launder` means the method makes a `tainted` value safe for one use. `contagious`
+  means the result is `tainted` or `secret` when the argument is. `reveal` means the parameter
+  accepts a `secret`. `neutral` means none of these. `doc` has `short`, a `params` list with a
+  `desc` per parameter, `return`, and `errors` where the method throws. A class with constants has
+  a `constants` list.
 - `enums`: `name` plus `doc` with `short` and one `cases` entry per case.
 - `exceptions`: every error class, with `name`, `parent`, and the `properties` a class adds.
 - `interfaces`: the global interfaces, with `typeParams` where they have any.
 - `attributes`: the compiler-recognized attribute names.
-- `directives`: every `nvs.toml` directive with its `key` and when a change applies (`Reload` or
-  `Boot`).
-- `settable`: every key a request may change with `Core\Config::set`, with its `key` and `how`
-  (`up-to-ceiling`, or `off-only` for a key a request may only set to `false`).
+- `directives`: every `nvs.toml` directive with its `key` and `apply`. `apply` is `Reload` when a
+  running server uses a change after `nvs reload`, and `Boot` when the server must restart.
+- `settable`: every key a request may change with `Core\Config::set`, with its `key` and `how`.
+  `up-to-ceiling` means a request may set any value up to the value in `nvs.toml`. `off-only` means
+  a request may only set the key to `false`.
 - `capabilities`: one row for each `Core` method that needs a capability, with `class`, `member`
   and `capability`. To show a method's capability, find its row by `class` and `member`. A method
   with no row needs no capability.
 
 With an entry file, the command also reads that program and adds a ninth key, `program`. It has
 the program's own `classes`, `enums` and `types` (its `type` aliases) in the same form. It also has
-`schemas` when a class's JSON schema refers to another class. A declaration's `doc` is the `///`
-comment above it: its text as `short`, and its `@see` and `@example` tags as lists. The other
-eight keys are exactly the same as without the entry file. For a file with one documented class:
+`schemas` when the JSON schema of one class points to the schema of another class. Both classes have
+`#[Core\Json\Derive]`. A declaration's `doc` is the `///`
+comment above it: its text as `short`, and its `@see` and `@example` tags as lists. A method has
+`params` and `returns`, as a `Core` method has. A property has `type`, the type it declares. For
+`public readonly ?int $count`, `type` is `?int`. Each type is written as it is in your code. The
+other eight keys are exactly the same as without the entry file. For a file with one documented
+class:
 
 ```text
 $ nvs meta --json cart.nvs
-…,"program":{"classes":[{"doc":{"short":"A shopping cart."},"members":[{"doc":{"short":"Adds items to the cart."},"kind":"instance","name":"add","signature":"add(uint $count = 1): uint","visibility":"public"}],"name":"Cart"}]}}
+…,"program":{"classes":[{"doc":{"short":"A shopping cart."},"members":[{"kind":"property","name":"$items","signature":"uint $items","type":"uint","visibility":"public"},{"doc":{"short":"Adds items to the cart."},"kind":"instance","name":"add","names":["count"],"params":[{"default":"1","name":"count","type":"uint"}],"returns":"uint","signature":"add(uint $count = 1): uint","visibility":"public"}],"name":"Cart"}]}}
 ```
 
 A class with `#[Core\Json\Derive]` also has a `json` key. It is the JSON schema of the document the
 class encodes to, the same schema `nvs build --openapi` writes. It has the inherited keys, the
 renamed keys, and no skipped keys. Its `required` list gives the keys in the order they are written.
-A set of allowed values is a `string` or `integer` with an `enum` list. A property whose type is
-another derived class is a `$ref` to `#/program/schemas/<name>`. The `program` object then has a
+A property with a fixed set of allowed values has the type `string` or `integer` and an `enum` list.
+A property whose type is another class with `#[Core\Json\Derive]` is a `$ref` to `#/program/schemas/<name>`. The `program` object then has a
 `schemas` map with that schema, once for each class. A class with a `toJson` method you wrote
 yourself has no `json` key. For a `Post` with an inherited `id`, an allowed set and an `Author`:
 

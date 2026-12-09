@@ -105,7 +105,10 @@
 //!
 //! Its shape mirrors the registry's rather than inventing one: `classes` and
 //! `interfaces` each carry `members` and `constants`, `enums` carry `cases`,
-//! and `types` carries the type each alias stands for. A `Core` class carries
+//! and `types` carries the type each alias stands for. A method carries
+//! `params` with each parameter's `type` and `returns`, and a property its
+//! `type`, beside `signature`, so a consumer that generates types never parses
+//! a signature. Every type there is the source text, as a constant's `type` is. A `Core` class carries
 //! a `types` of the same shape, from [`nvs_stdlib::registry::ALIASES`]. A body owning
 //! aliases carries a `types` of its own, the same card shape under the same
 //! key, each named `Owner::Name` as a program reaches it
@@ -831,19 +834,17 @@ fn reached_words(public: &[Value], promoted: &[String]) -> rustc_hash::FxHashSet
     reached
 }
 
-/// A source class with its private and protected members left out, and each
-/// method's `returns` beside its signature, as a registry member carries it:
-/// the type written after the parameter list's `): `.
+/// A source class with its private and protected members left out, and a
+/// `returns` on every member, as every registry member carries one: a method's
+/// own written return type, which [`user_method_json`] puts there, and `void`
+/// for a member that writes none.
 fn public_surface(mut class: Value) -> Value {
     if let Some(members) = class["members"].as_array_mut() {
         members.retain(|member| member["visibility"] == "public");
         for member in members {
-            let returns = member["signature"]
-                .as_str()
-                .and_then(|signature| signature.rsplit_once("): "))
-                .map_or("void", |(_, returns)| returns)
-                .to_owned();
-            member["returns"] = Value::from(returns);
+            if member.get("returns").is_none() {
+                member["returns"] = Value::from("void");
+            }
         }
     }
     class
@@ -1360,12 +1361,15 @@ fn body_json(members: &[ClassMember], src: &SourceFile, owner: &str, out: &mut M
     put_values(out, "types", alias_cards(members, src, owner));
 }
 
-/// One user method: its name, its `kind`, its signature as written, and its
-/// card.
+/// One user method: its name, its `kind`, its signature as written, its
+/// `params` and `returns` as a registry member carries them, and its card.
 ///
 /// `kind` is the registry's own vocabulary, `constructor` included: a class's
 /// constructor is spelled `constructor` in Novis, so the name decides it and no
-/// second rule is needed.
+/// second rule is needed. `returns` is the return type as written, and a
+/// method that writes none, such as a constructor, has no `returns` key: this
+/// document reports the declaration and does not guess, as a constant's
+/// `type` does. See [`user_params_json`] for `params`.
 fn user_method_json(method: &MethodMember, doc: Option<&DocComment>, src: &SourceFile) -> Value {
     let kind = match text(src, method.name) {
         "constructor" => "constructor",
@@ -1383,10 +1387,50 @@ fn user_method_json(method: &MethodMember, doc: Option<&DocComment>, src: &Sourc
         "signature".into(),
         Value::from(method_signature(method, src)),
     );
+    put_values(&mut out, "params", user_params_json(method, src));
+    if let Some(ret) = &method.return_type {
+        out.insert("returns".into(), Value::from(text(src, ret.span)));
+    }
     let names = param_names(method, src);
     put_list(&mut out, "names", &names, |name| Value::from(*name));
     put_doc(&mut out, doc, src, &names);
     Value::Object(out)
+}
+
+/// Each parameter of a user method in the shape [`positional_json`] gives a
+/// registry parameter: `name` without its `$`, `type`, `default`, and
+/// `variadic: true` on a `...` tail, whose `type` is the element type written
+/// before the `...`, as the registry's is.
+///
+/// `type` and `default` are the source text, the spelling a user constant's
+/// `type` and `value` have, so a consumer such as a type generator reads a
+/// parameter's type without parsing `signature`. A parameter written without a
+/// type has no `type` key, and one without a default no `default`. `inout` and
+/// `covariant` stay in `signature` alone, because a registry parameter has
+/// neither.
+fn user_params_json(method: &MethodMember, src: &SourceFile) -> Vec<Value> {
+    method
+        .params
+        .iter()
+        .map(|param| {
+            let name = text(src, param.name);
+            let mut out = Map::new();
+            out.insert(
+                "name".into(),
+                Value::from(name.strip_prefix('$').unwrap_or(name)),
+            );
+            if let Some(ty) = &param.ty {
+                out.insert("type".into(), Value::from(text(src, ty.span)));
+            }
+            if param.variadic {
+                out.insert("variadic".into(), Value::Bool(true));
+            }
+            if let Some(default) = &param.default {
+                out.insert("default".into(), Value::from(text(src, default.span)));
+            }
+            Value::Object(out)
+        })
+        .collect()
 }
 
 /// Each parameter's name without its `$`, in signature order: the registry's
@@ -1423,6 +1467,9 @@ fn promoted_json(method: &MethodMember, doc: Option<&DocComment>, src: &SourceFi
             );
             let ty = param.ty.as_ref().map_or("", |ty| text(src, ty.span));
             out.insert("signature".into(), Value::from(format!("{ty} {name}")));
+            if param.ty.is_some() {
+                out.insert("type".into(), Value::from(ty));
+            }
             let bare = name.strip_prefix('$').unwrap_or(name);
             if let Some((_, desc)) = params
                 .iter()
@@ -1523,7 +1570,12 @@ fn visibility(modifiers: &[Modifier]) -> &'static str {
 }
 
 /// One user property: its name with the `$` a program writes it with, its
-/// declared type as its signature, and its card.
+/// [`property_signature`], its declared `type`, and its card.
+///
+/// `type` is the declared type's source text without the `readonly` and
+/// `lateinit` modifiers, `?int` for `public readonly ?int $count`: the spelling
+/// a user constant's `type` has, so a consumer reads the type without parsing
+/// `signature`. A property always declares a type, so it always has the key.
 fn user_property_json(
     property: &PropertyMember,
     doc: Option<&DocComment>,
@@ -1540,6 +1592,7 @@ fn user_property_json(
         "signature".into(),
         Value::from(property_signature(property, src)),
     );
+    out.insert("type".into(), Value::from(text(src, property.ty.span)));
     put_doc(&mut out, doc, src, &[]);
     Value::Object(out)
 }

@@ -16,7 +16,12 @@ card's keys (`rule:tooling/doc-comment-tags-are-closed-and-checked`). `short` is
 A `@see` file target in `see` is written relative to the program root, the entry file's folder, with `/`
 separators and its anchor kept, so a consumer finds the file without knowing which source file wrote it.
 Each key is left out when it is empty. A method also carries `names`, its parameters without their `$`, as
-a registry member does. A promoted constructor parameter is listed as a `property` member, and its card's
+a registry member does, and the registry member's typed keys: `params`, each parameter as `{name, type,
+default, variadic}` with its `name` without the `$`, and `returns`. A property carries `type`, its
+declared type without `readonly` or `lateinit`, so `public readonly ?int $count` has `"type": "?int"`.
+Each type and default is the source text, the spelling a user constant's `type` and `value` have, and a
+key the declaration does not write is left out: a constructor has no `returns`. A consumer that generates
+types reads these keys and never parses `signature`. A promoted constructor parameter is listed as a `property` member, and its card's
 `short` is the constructor's `@param` for it. A property's signature writes its `readonly` and
 `lateinit` modifiers before the type, in source order, as `lateinit ?Customer $buyer`; `nvs code` writes
 a property's signature with the same function. The `Core` half of that shape is the registry's and is
@@ -53,7 +58,8 @@ The no-argument form must emit byte-identical output before and after the argume
 one input added to one document, never a fork.
 
 **Memory:** nothing at run time; this is compile-time output. The document grows by one short string per
-lineage edge, and by one schema per derived class plus one per class a `$ref` reaches.
+lineage edge, per property and per parameter, and by one schema per derived class plus one per class a
+`$ref` reaches.
 
 **Declined:**
 - **The names as written.** `Item` means `Shop\Item` only in the file that imported it, so a renderer

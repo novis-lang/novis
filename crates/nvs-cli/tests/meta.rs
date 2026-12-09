@@ -723,6 +723,62 @@ fn a_property_signature_carries_lateinit_and_readonly() {
     assert_eq!(signature("$id"), "readonly int $id");
 }
 
+/// Every user property carries its declared type under `type`, without its
+/// `readonly` and `lateinit` modifiers, a promoted constructor parameter
+/// included. A method carries `params` with each parameter's `type` and
+/// `default` as written, and `returns`. A constructor writes no return type, so
+/// it has no `returns`. Each value is exact, because a consumer that generates
+/// types from this document reads these keys and never parses `signature`.
+// covers: tools:cli/nvs-meta-json
+#[test]
+fn a_user_property_and_parameter_carry_their_declared_type() {
+    let dir = nvs_repo::scratch("meta-declared-types");
+    std::fs::write(dir.join("nvs.toml"), "").expect("the project file is written");
+    std::fs::write(
+        dir.join("main.nvs"),
+        "<?nvs\nclass Customer\n{\n    public string $name = 'Ada';\n}\n\n\
+         class Basket\n{\n    public array<string> $tags = [];\n    \
+         public readonly ?int $count;\n    public lateinit ?Customer $buyer;\n\n    \
+         public function constructor(?int $count, public string $label = 'main')\n    {\n        \
+         $this->count = $count;\n    }\n\n    \
+         public function weigh(string $tag, int ...$weights): array<string>\n    {\n        \
+         return $this->tags;\n    }\n}\n\n\
+         var $basket = new Basket(2);\necho $basket->label, \"\\n\";\n",
+    )
+    .expect("the entry is written");
+
+    let entry = dir.join("main.nvs").display().to_string();
+    let program = program(&["--json", &entry]);
+    let basket = declared(&program, "classes", "Basket");
+    let member = |name: &str| declared(&basket, "members", name);
+
+    assert_eq!(member("$tags")["type"], "array<string>");
+    assert_eq!(member("$count")["type"], "?int");
+    assert_eq!(member("$count")["signature"], "readonly ?int $count");
+    assert_eq!(member("$buyer")["type"], "?Customer");
+    assert_eq!(member("$label")["type"], "string");
+
+    let constructor = member("constructor");
+    assert_eq!(
+        constructor["params"],
+        serde_json::json!([
+            { "name": "count", "type": "?int" },
+            { "name": "label", "type": "string", "default": "'main'" },
+        ])
+    );
+    assert!(constructor.get("returns").is_none(), "{constructor}");
+
+    let weigh = member("weigh");
+    assert_eq!(
+        weigh["params"],
+        serde_json::json!([
+            { "name": "tag", "type": "string" },
+            { "name": "weights", "type": "int", "variadic": true },
+        ])
+    );
+    assert_eq!(weigh["returns"], "array<string>");
+}
+
 /// An enum a class body owns is emitted inside its owner's entry, under an
 /// `enums` key and in the card shape a file-scope enum has, named
 /// `Shop\Order::Status`: the name a program sees (`rule:enums/reflection`).
@@ -788,6 +844,7 @@ fn an_extend_block_is_written_with_its_target_and_members() {
                     "kind": "instance",
                     "visibility": "public",
                     "signature": "isBusinessDay(): bool",
+                    "returns": "bool",
                     "doc": { "short": "Whether the date is a business day." },
                 },
                 {
@@ -795,6 +852,8 @@ fn an_extend_block_is_written_with_its_target_and_members() {
                     "kind": "static",
                     "visibility": "public",
                     "signature": "newYear(int $year): Date",
+                    "params": [{ "name": "year", "type": "int" }],
+                    "returns": "Date",
                     "names": ["year"],
                     "doc": { "short": "The first day of a year." },
                 },
@@ -803,6 +862,7 @@ fn an_extend_block_is_written_with_its_target_and_members() {
                     "kind": "instance",
                     "visibility": "private",
                     "signature": "isWeekend(): bool",
+                    "returns": "bool",
                 },
             ],
             "constants": [
@@ -965,6 +1025,7 @@ fn a_user_method_card_has_the_core_card_shape() {
     let owner = named("$owner");
     assert_eq!(owner["kind"], "property");
     assert_eq!(owner["signature"], "string $owner");
+    assert_eq!(owner["type"], "string");
     assert_eq!(
         owner["doc"],
         serde_json::json!({ "short": "who runs this till" })
