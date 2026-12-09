@@ -28,10 +28,31 @@ stops `SITES` and a host call that sets the flags keeps it. Probes change no com
 cache needs no key for them. Request path: one relaxed load per context made, and the bit is off
 outside this run. Memory: nothing.
 
+**The probes run also places every unit per source file.** CI sets `NOVIS_PLACE_PER_FILE` for it,
+and `nvs_cli`'s `cache::unit_for_counted` then places each unit the way a development server places
+its units under `[opcache] incremental`: one mapping per source file, and every call between the
+program's functions loaded from the call table at `CALLS_OFFSET` in the running context. `nvs test`
+and `nvs run` otherwise place one mapping with direct calls, the production shape, so without this a
+context that runs program code without its request's call table fails only on a development server.
+A `Core\Task` task, a `Core\Html::later` slot and `Core\Task::runAfterResponse` work each run on a
+context of their own (`Ctx::child`), and a case that reaches one runs there under this layout.
+`crates/nvs-cli/tests/incremental_reload.rs` proves the switch reaches the placement. The layout is
+joined to the probes run rather than run as a fifth pass because the two axes do not interact:
+probes change no compiled code and the placement changes no result. A failure in that run is one
+or the other, and setting one variable at a time locates it. **CI cost:** the per-file placement of
+each case's unit and an indirect call per call, inside a pass that already runs. **Request path:**
+nothing, because the switch is read once per compile and is off outside this run.
+
 The fourth run is the checked build (`nvs_codegen::compile_checked_types`): each typed read also
 tests its value against its declared type, and a value of another type stops the process naming the
 line. A case whose output is right can still read a value as another type, and only this run sees
 that.
+
+Declined for the placement: *a fifth pass of the suite*, which costs a whole conformance run per
+leg for an axis that does not interact with the probes; *a debug assertion where compiled code is
+entered*, because the runtime cannot tell at a call whether its target was placed through the table;
+and *running only the cases that start a task*, because any other context a host makes is the same
+bug class and a list of cases would miss the next one.
 
 Why one bit that records nothing, and not every recording bit on with its data discarded: a
 recording bit is observable. `TRACE` files query spans and warns of a missing grant, and

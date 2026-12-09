@@ -423,6 +423,12 @@ const TASKS: &str = "<?nvs\nrequire './a.nvs';\nrequire './b.nvs';\n\
                      Core\\Html\\Markup $slot = Core\\Html::later(fn(): Core\\Html\\Markup => html`<?= B::two() ?>`);\n\
                      echo $parts->one, $slot;\n";
 
+/// A command-line entry over [`A`] whose one call into the program runs in a `Core\Task::all`
+/// field.
+const RUN_TASK: &str = "<?nvs\nrequire './a.nvs';\n\
+                        var $parts = Core\\Task::all({ one: fn(): string => A::one() });\n\
+                        echo $parts->one;\n";
+
 /// Code placed per source file loads every call's address from the program version's call
 /// table, and a task, a `later` slot and after-response work each run on a context of their
 /// own. Each of them reads the request's table, so the page answers rather than the worker
@@ -439,6 +445,37 @@ fn a_task_and_a_later_slot_call_through_the_call_table() {
         "the server wrote: {}",
         served.said()
     );
+}
+
+/// `NOVIS_PLACE_PER_FILE` places a run's unit per source file, as [`keeping`] places a server's,
+/// so `nvs run` calls through the call table too. One conformance pass sets it, and this is the
+/// proof that the switch reaches the placement: a task's call into the program runs on a context
+/// of its own, which faults at its first call when it has no table.
+// covers: tools:server/nvs-serve
+#[test]
+fn a_run_placed_per_file_calls_through_the_call_table_in_a_task() {
+    let dir = scratch("run-per-file");
+    for (name, text) in [("a.nvs", A), ("app.nvs", RUN_TASK)] {
+        write_file(&dir.join(name), text);
+    }
+    let data = nvs_repo::scratch_private("nvsdata");
+    let ran = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&*data)
+        .args(["run", "app.nvs"])
+        .env("NOVIS_PLACE_PER_FILE", "1")
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "one",
+        "the run ended with {} and wrote: {}",
+        ran.status,
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    drop(std::fs::remove_dir_all(&dir));
 }
 
 /// The kept graph holds what the next reload reads, and nothing an editor alone reads: no file

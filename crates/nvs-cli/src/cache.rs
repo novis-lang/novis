@@ -1222,7 +1222,8 @@ pub(crate) fn unit_for_counted(
     source: Source,
     cache: Option<&Cache>,
 ) -> Result<(nvs_codegen::Unit, Provenance, Work), nvs_codegen::CodegenError> {
-    unit_for_kept(program, source, cache, None, false).map(|built| {
+    let per_file = PLACE_PER_FILE.load(std::sync::atomic::Ordering::Relaxed);
+    unit_for_kept(program, source, cache, None, per_file).map(|built| {
         let mut work = built.work;
         // Written here, before the unit runs: this caller swaps nothing in.
         work.written = built.pending.map_or(0, |pending| {
@@ -1421,6 +1422,23 @@ pub(crate) fn placed(config: &nvs_config::Config) -> Result<Option<Cache>, (Stri
 /// parts of the compiler a program reaches, where a cache hit would skip the code generator — and
 /// such a run cannot edit the `nvs.toml` of each program it starts.
 pub(crate) const NO_FILE_CACHE: &str = "NOVIS_NO_FILE_CACHE";
+
+/// Whether [`unit_for_counted`] places every unit per source file, with its calls through a call
+/// table, as a development server places its units under `[opcache] incremental`
+/// ([`per_file::place_files`]). `NOVIS_PLACE_PER_FILE` turns it on once, before any command
+/// compiles ([`place_every_unit_per_file`]), and nothing turns it off.
+///
+/// It exists for one check: a conformance pass runs every case in that layout
+/// (`rule:testing/probes-on-is-a-tested-configuration`), so a context that runs program code
+/// without its request's call table fails there and not only on a development server. **Request
+/// path:** nothing, because it is read once per compile. Its units are keyed apart from one
+/// mapping's, as a kept unit's are.
+static PLACE_PER_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turns [`PLACE_PER_FILE`] on for the rest of this process.
+pub(crate) fn place_every_unit_per_file() {
+    PLACE_PER_FILE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// [`placed`], with the value of [`NO_FILE_CACHE`] handed in.
 fn placed_unless(

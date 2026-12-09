@@ -188,9 +188,15 @@ function conformance(nvs: string): string[][] {
   return [
     [nvs, "test", "--shared-worker", "tests/conformance/"],
     [nvs, "test", "--opt-level", "none", "tests/conformance/"],
-    [nvs, "test", "--probes", "tests/conformance/"],
   ];
 }
+
+/** The conformance runs that set the environment, as CI's steps of the same name do: probes on with
+ * every unit placed per source file, and the checked build. */
+const CONFORMANCE_ENV: { args: string[]; env: Record<string, string> }[] = [
+  { args: ["test", "--probes", "tests/conformance/"], env: { NOVIS_PLACE_PER_FILE: "1" } },
+  { args: ["test", "tests/conformance/"], env: { NOVIS_CHECK_TYPES: "1" } },
+];
 
 /** Every local step, in the order a run takes them: the quick file checks first, the long runs last. */
 export function steps(root: string = ROOT): Step[] {
@@ -436,7 +442,7 @@ export function steps(root: string = ROOT): Step[] {
         { argv: ["cargo", "test", "--workspace", "--benches"] },
         { argv: ["cargo", "test", "--workspace", "--doc"] },
         ...conformance(DEBUG_NVS).map((argv) => ({ argv })),
-        { argv: [DEBUG_NVS, "test", "tests/conformance/"], env: { NOVIS_CHECK_TYPES: "1" } },
+        ...CONFORMANCE_ENV.map(({ args, env }) => ({ argv: [DEBUG_NVS, ...args], env })),
       ],
       note: "the three nextest shards run as one, and the conformance runs use the built binary, not `cargo run -p`",
     },
@@ -452,7 +458,7 @@ export function steps(root: string = ROOT): Step[] {
         { wsl: "cargo test --workspace --benches" },
         { wsl: "cargo test --workspace --doc" },
         ...conformance(WSL_NVS).map((argv) => ({ wsl: argv.map(q).join(" ") })),
-        { wsl: `${WSL_NVS} test tests/conformance/`, env: { NOVIS_CHECK_TYPES: "1" } },
+        ...CONFORMANCE_ENV.map(({ args, env }) => ({ wsl: [WSL_NVS, ...args].map(q).join(" "), env })),
       ],
       note:
         "the conformance runs use the built binary, not `cargo run -p`; the services stay up, since WSL and Windows share one Docker daemon and the job's `down --volumes` would stop them under every other session and delete the CA their copies of `tests/db/ca.crt` name",

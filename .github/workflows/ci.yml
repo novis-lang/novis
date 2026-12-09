@@ -397,11 +397,15 @@ jobs:
       - name: Conformance suite, unoptimised
         if: matrix.part != 'tests' && matrix.half != 2
         run: cargo run --quiet -p nvs-cli -- test --opt-level none tests/conformance/
-      # The same suite with every probe site on (`rule:testing/probes-on-is-a-tested-configuration`).
-      # Each statement, branch and call takes its probe's slow path and records nothing, so a case
-      # that fails only here is a probe crossed with compiled code.
-      - name: Conformance suite, probes on
+      # The same suite with every probe site on and every unit placed per source file
+      # (`rule:testing/probes-on-is-a-tested-configuration`). Each statement, branch and call takes
+      # its probe's slow path and records nothing, and each call between the program's functions
+      # goes through the call table a development server uses. A case that fails only here is a
+      # probe or that table crossed with compiled code.
+      - name: Conformance suite, probes on, placed per file
         if: matrix.part != 'tests' && matrix.half != 1
+        env:
+          NOVIS_PLACE_PER_FILE: '1'
         run: cargo run --quiet -p nvs-cli -- test --probes tests/conformance/
       # The same suite under the checked build (`rule:testing/probes-on-is-a-tested-configuration`):
       # each typed read also tests its value against its declared type, and a value of another type

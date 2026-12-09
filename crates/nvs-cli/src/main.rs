@@ -338,6 +338,12 @@ const CHECK_TYPES: &str = "NOVIS_CHECK_TYPES";
 /// each process a `.nvst` case starts (`rule:testing/probes-on-is-a-tested-configuration`).
 const PROBES: &str = "NOVIS_PROBES";
 
+/// The variable that places every unit of this process per source file, with its calls through a
+/// call table, as a development server does under `[opcache] incremental`
+/// (`crate::cache::place_every_unit_per_file`). It works on presence, and one conformance pass sets
+/// it (`rule:testing/probes-on-is-a-tested-configuration`).
+const PLACE_PER_FILE: &str = "NOVIS_PLACE_PER_FILE";
+
 /// The variable that makes this process parse its command line and exit 0, running nothing. It
 /// works on presence. A command line clap does not accept still exits with clap's error, so a
 /// website check (`bun nv site --check code`) can test each `nvs` line a page shows without
@@ -357,9 +363,12 @@ Environment:
                        bug in Novis. Reads and writes no compiled artifact.
   NOVIS_PROBES         Run every debug probe of a program, and record nothing.
                        `nvs test --probes` sets it for the programs a `.nvst` case runs.
+  NOVIS_PLACE_PER_FILE Compile each source file of a program into its own block of memory, as a
+                       development server does. Used to test that layout.
   NOVIS_PARSE_ONLY     Check the command line and exit with 0 if it is valid. Nothing runs.
   NVS_UPDATE_URL       The address `nvs update-check` reads the latest release from. The default
-                       is the GitHub Releases API of the Novis repository.  NVS_FOOTPRINT_LOG    Append each `Core` class looked up, file read, directory listed and path
+                       is the GitHub Releases API of the Novis repository.
+  NVS_FOOTPRINT_LOG    Append each `Core` class looked up, file read, directory listed and path
                        tested to this file, one line each. Used to record what a test run needs.";
 
 #[derive(ClapParser)]
@@ -763,6 +772,9 @@ fn main() -> ExitCode {
     }
     if std::env::var_os(PROBES).is_some() {
         nvs_runtime::probe_every_site();
+    }
+    if std::env::var_os(PLACE_PER_FILE).is_some() {
+        cache::place_every_unit_per_file();
     }
 
     let cli = Cli::parse();
