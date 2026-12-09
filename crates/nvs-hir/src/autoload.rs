@@ -1234,6 +1234,16 @@ impl AutoloadMap {
         self.enumerate_into(&mut Vec::new(), true)
     }
 
+    /// [`Self::enumerate_listed`], with each directory it listed and the names
+    /// it held. `nvs build --compile` keeps them in its manifest, so a new file
+    /// in one of them changes what the next build carries.
+    #[must_use]
+    pub fn enumerate_listings(&self) -> (Vec<(QName, PathBuf)>, Vec<Listing>) {
+        let mut listed = Vec::new();
+        let found = self.enumerate_into(&mut listed, true);
+        (found, listed)
+    }
+
     /// [`Self::enumerate_listed`], keeping every directory it listed in this
     /// map's [`ProbeTrace`] — the graph walk's scan, for the reason
     /// [`Self::resolve_recording`] is the graph walk's resolve.

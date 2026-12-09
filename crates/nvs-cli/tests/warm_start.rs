@@ -211,15 +211,17 @@ fn passes(dir: &Path, data: &Path, args: &[&str]) -> Output {
 
 /// A second `nvs run` of the large program, unchanged, checks no file: the store gives every
 /// file's record, and the program prints what the cold run printed.
+///
+/// The second run names the entry `./app.nvs`. The program's manifest records the entry as the
+/// first run wrote it, so this run misses it and starts from the records alone.
 #[test]
 fn a_warm_run_checks_no_file() {
     let (dir, files) = large_tree("run");
     let data = nvs_repo::scratch_private("warm-run");
-    let args = ["run", "--count", "app.nvs"];
-    let cold = passes(&dir, &data, &args);
+    let cold = passes(&dir, &data, &["run", "--count", "app.nvs"]);
     assert_eq!(compiled(&cold, "checked"), files, "every file, cold");
     assert_eq!(compiled(&cold, "records"), 0, "an empty store, cold");
-    let warm = passes(&dir, &data, &args);
+    let warm = passes(&dir, &data, &["run", "--count", "./app.nvs"]);
     assert_eq!(compiled(&warm, "checked"), 0, "no file, warm");
     assert_eq!(
         compiled(&warm, "records"),
@@ -230,22 +232,16 @@ fn a_warm_run_checks_no_file() {
     drop(fs::remove_dir_all(&dir));
 }
 
-/// A second `nvs build --compile` of the large program, unchanged, checks no file.
+/// A second `nvs build --compile` of the large program, unchanged, checks no file. It names
+/// the entry `./app.nvs`, so it misses the program's manifest, as the warm run above does.
 #[test]
 fn a_warm_compiled_build_checks_no_file() {
     let (dir, files) = large_tree("build");
     let data = nvs_repo::scratch_private("warm-build");
-    let args = [
-        "build",
-        "--compile",
-        "--count",
-        "app.nvs",
-        "-o",
-        "app-built",
-    ];
-    let cold = passes(&dir, &data, &args);
+    let args = |entry| ["build", "--compile", "--count", entry, "-o", "app-built"];
+    let cold = passes(&dir, &data, &args("app.nvs"));
     assert_eq!(compiled(&cold, "checked"), files, "every file, cold");
-    let warm = passes(&dir, &data, &args);
+    let warm = passes(&dir, &data, &args("./app.nvs"));
     assert_eq!(compiled(&warm, "checked"), 0, "no file, warm");
     assert_eq!(
         compiled(&warm, "records"),

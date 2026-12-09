@@ -1268,9 +1268,20 @@ pub(crate) fn package_network(
     Ok(found_a_tree.then(|| snapshot.config.capabilities.clone().unwrap_or_default()))
 }
 
-/// The manifests of the extension set the tree resolves to for `entry`, its
-/// `[regex] backtracking` and the store it places, for a compile that asks the
-/// tree nothing else, as `nvs build --compile` does.
+/// What `nvs build --compile` reads from the tree for `entry`: the manifests of the extension
+/// set, its `[regex] backtracking`, the store it places, and the file each key came from.
+pub(crate) struct ExtensionSet {
+    pub(crate) manifests: Vec<nvs_ext::manifest::Manifest>,
+    pub(crate) backtracking: nvs_config::regex::Backtracking,
+    pub(crate) store: Option<crate::cache::Cache>,
+    /// Where each key was written, and the files it was read from. Empty where the tree does not
+    /// resolve.
+    pub(crate) origins: std::collections::BTreeMap<String, nvs_config::resolve::Origin>,
+    pub(crate) sources: SourceMap,
+}
+
+/// The [`ExtensionSet`] the tree resolves to for `entry`, for a compile that asks the tree
+/// nothing else, as `nvs build --compile` does.
 ///
 /// A tree that does not resolve is no set, `allow` and no store here, and the
 /// run's own read of the tree reports it.
@@ -1279,21 +1290,17 @@ pub(crate) fn package_network(
 ///
 /// The exit code to return when an extension's manifest does not read. The
 /// diagnostic is rendered before it comes back.
-pub(crate) fn extension_set(
-    config: &[PathBuf],
-    entry: &Path,
-) -> Result<
-    (
-        Vec<nvs_ext::manifest::Manifest>,
-        nvs_config::regex::Backtracking,
-        Option<crate::cache::Cache>,
-    ),
-    ExitCode,
-> {
+pub(crate) fn extension_set(config: &[PathBuf], entry: &Path) -> Result<ExtensionSet, ExitCode> {
     let mut sources = SourceMap::new();
     let Ok((snapshot, origins)) = boot_origins(config, Some(entry), &mut sources, Init::Never)
     else {
-        return Ok((Vec::new(), nvs_config::regex::Backtracking::Allow, None));
+        return Ok(ExtensionSet {
+            manifests: Vec::new(),
+            backtracking: nvs_config::regex::Backtracking::Allow,
+            store: None,
+            origins: std::collections::BTreeMap::new(),
+            sources: SourceMap::new(),
+        });
     };
     let manifests = crate::extensions::manifests(&snapshot.config, &origins, &sources).map_err(
         |diagnostic| {
@@ -1303,11 +1310,13 @@ pub(crate) fn extension_set(
             ExitCode::FAILURE
         },
     )?;
-    Ok((
+    Ok(ExtensionSet {
         manifests,
-        nvs_config::regex::Backtracking::of_config(&snapshot.config),
-        crate::cache::from_config(&snapshot.config),
-    ))
+        backtracking: nvs_config::regex::Backtracking::of_config(&snapshot.config),
+        store: crate::cache::from_config(&snapshot.config),
+        origins,
+        sources,
+    })
 }
 
 /// A resolved tree folded for one entry: the snapshot, where each key was written, and the files

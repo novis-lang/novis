@@ -345,85 +345,22 @@ pub(crate) fn run(bundle: Bundle) -> ExitCode {
 /// embedded after the source (*The extensions it carries* above).
 ///
 /// `count` prints `--count`'s compile line on standard error once the program is checked.
+///
+/// An unchanged program builds from its manifest under `build` (`crate::whole`): the files it
+/// carries come from the texts the manifest's check hashed, and nothing is parsed or checked.
 pub(crate) fn build(entry: &Path, out: Option<&Path>, config: &[PathBuf], count: bool) -> ExitCode {
-    let (manifests, backtracking, store) = match crate::config::extension_set(config, entry) {
-        Ok(read) => read,
+    let set = match crate::config::extension_set(config, entry) {
+        Ok(set) => set,
         Err(code) => return code,
     };
-    // A file an extension's source section carries travels inside its `.nvsx`, under the name
-    // the compiler gives it, and has no path on disk. A built-in component's travels inside the
-    // host binary the bundle copies.
-    let built_in = crate::extensions::with_built_in(Vec::new());
-    let carried: HashSet<String> = built_in
-        .iter()
-        .map(|manifest| &**manifest)
-        .chain(&manifests)
-        .flat_map(|manifest| {
-            manifest
-                .source
-                .iter()
-                .map(|file| format!("{}:{}", manifest.class.trim_start_matches('\\'), file.path))
-        })
-        .collect();
-    // The store's records spare the check of every file whose reads did not move
-    // (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
-    let mut looked = super::run_looked(None);
-    if let Some(looked) = &mut looked {
-        looked.store = store;
-    }
-    let checked = match super::front_end_extended(entry, manifests, backtracking, looked.as_mut()) {
-        Ok(checked) => checked,
+    let sources = match bundled_sources(entry, set, count) {
+        Ok(sources) => sources,
         Err(code) => return code,
     };
-    if count {
-        eprintln!("{}", checked.count_line(None));
-    }
     let extensions = match extensions_of(config, entry) {
         Ok(extensions) => extensions,
         Err(code) => return code,
     };
-
-    let mut sources: Vec<(PathBuf, String)> = Vec::with_capacity(checked.files.len());
-    for file in &checked.files {
-        let src = checked.map.file(file.id);
-        if src.path().is_none() && carried.contains(src.name().trim_start_matches('\\')) {
-            continue;
-        }
-        let Some(path) = src
-            .path()
-            .map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
-        else {
-            eprintln!("error: a file in the require graph has no path on disk to bundle");
-            return ExitCode::FAILURE;
-        };
-        sources.push((path, src.text().to_owned()));
-    }
-
-    // The files of every folder a scan lists, beside the ones the compile
-    // loaded. A folder with only `code` adds only the files the compile loaded
-    // from it, since nothing at run time loads a class (`rule:programs/no-runtime-autoload`).
-    // `enumerate_listed` is sorted by name and canonicalizes what it finds, as
-    // the loop above does, so the payload's tail is the same list in the same
-    // order on every host that builds it and a file the graph walk already
-    // loaded is recognised rather than embedded twice. A program that declared
-    // no `autoload` walks no directory here.
-    let mut seen: HashSet<PathBuf> = sources.iter().map(|(path, _)| path.clone()).collect();
-    for (_, path) in checked.autoload.enumerate_listed() {
-        if !seen.insert(path.clone()) {
-            continue;
-        }
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(err) => {
-                eprintln!(
-                    "error: {} is declared by an autoload root and cannot be read to bundle it: {err}",
-                    path.display()
-                );
-                return ExitCode::FAILURE;
-            }
-        };
-        sources.push((path, text));
-    }
 
     let Some(root) = common_root(&sources) else {
         eprintln!(
@@ -479,6 +416,172 @@ pub(crate) fn build(entry: &Path, out: Option<&Path>, config: &[PathBuf], count:
             ExitCode::FAILURE
         }
     }
+}
+
+/// Each source file `nvs build --compile` carries, with its text, in the bundle's order: the
+/// files the compile loaded, then the files of every folder a scan lists. `count` prints
+/// `--count`'s compile line on standard error once the program is checked.
+///
+/// An unchanged program takes them from its manifest under `build` (`crate::whole`) and checks
+/// nothing. Its line starts with `whole=hit`, and with `whole=miss` where the manifest missed.
+/// A clean check writes the manifest the next build reads.
+///
+/// # Errors
+///
+/// The exit code after the front end's diagnostics, or after one line naming a file that cannot
+/// be bundled.
+fn bundled_sources(
+    entry: &Path,
+    set: crate::config::ExtensionSet,
+    count: bool,
+) -> Result<Vec<(PathBuf, String)>, ExitCode> {
+    let crate::config::ExtensionSet {
+        manifests,
+        backtracking,
+        store,
+        origins,
+        sources: config_sources,
+    } = set;
+    // The store's records spare the check of every file whose reads did not move
+    // (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`), and its manifest spares
+    // the parse of every file when no read moved.
+    let mut looked = super::run_looked(None);
+    let whole_store = store.clone().filter(|_| looked.is_some());
+    if let Some(hit) = whole_store
+        .as_ref()
+        .and_then(|store| crate::whole::unchanged(store, "build", entry, count))
+    {
+        let mut diags = nvs_diagnostics::Diagnostics::new();
+        for warning in hit.tables.warnings {
+            diags.report(warning);
+        }
+        super::render_diagnostics(&mut diags, &hit.map);
+        if let Some(line) = hit.line {
+            eprintln!(
+                "{}",
+                super::with_codegen(line, crate::cache::Work::default())
+            );
+        }
+        let texts: std::collections::HashMap<PathBuf, &str> = hit
+            .map
+            .files()
+            .filter_map(|file| Some((file.canonical()?.into_owned(), file.text())))
+            .collect();
+        return hit
+            .tables
+            .bundled
+            .into_iter()
+            .map(|path| {
+                let path = PathBuf::from(path);
+                let text = match texts.get(&nvs_diagnostics::canonical_key(&path)) {
+                    Some(text) => (*text).to_owned(),
+                    None => read_listed(&path)?,
+                };
+                Ok((path, text))
+            })
+            .collect();
+    }
+
+    // A file an extension's source section carries travels inside its `.nvsx`, under the name
+    // the compiler gives it, and has no path on disk. A built-in component's travels inside the
+    // host binary the bundle copies.
+    let built_in = crate::extensions::with_built_in(Vec::new());
+    let carried: HashSet<String> = built_in
+        .iter()
+        .map(|manifest| &**manifest)
+        .chain(&manifests)
+        .flat_map(|manifest| {
+            manifest
+                .source
+                .iter()
+                .map(|file| format!("{}:{}", manifest.class.trim_start_matches('\\'), file.path))
+        })
+        .collect();
+    if let Some(looked) = &mut looked {
+        looked.store = store;
+    }
+    let checked = super::front_end_extended(entry, manifests, backtracking, looked.as_mut())?;
+    if count {
+        let line = checked.count_line(None);
+        match whole_store {
+            Some(_) => eprintln!("{}", line.replacen("compile: ", "compile: whole=miss ", 1)),
+            None => eprintln!("{line}"),
+        }
+    }
+
+    let mut sources: Vec<(PathBuf, String)> = Vec::with_capacity(checked.files.len());
+    for file in &checked.files {
+        let src = checked.map.file(file.id);
+        if src.path().is_none() && carried.contains(src.name().trim_start_matches('\\')) {
+            continue;
+        }
+        let Some(path) = src
+            .path()
+            .map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
+        else {
+            eprintln!("error: a file in the require graph has no path on disk to bundle");
+            return Err(ExitCode::FAILURE);
+        };
+        sources.push((path, src.text().to_owned()));
+    }
+
+    // The files of every folder a scan lists, beside the ones the compile
+    // loaded. A folder with only `code` adds only the files the compile loaded
+    // from it, since nothing at run time loads a class (`rule:programs/no-runtime-autoload`).
+    // `enumerate_listings` is sorted by name and canonicalizes what it finds, as
+    // the loop above does, so the payload's tail is the same list in the same
+    // order on every host that builds it and a file the graph walk already
+    // loaded is recognised rather than embedded twice. A program that declared
+    // no `autoload` walks no directory here.
+    let mut seen: HashSet<PathBuf> = sources.iter().map(|(path, _)| path.clone()).collect();
+    let (found, listed) = checked.autoload.enumerate_listings();
+    for (_, path) in found {
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let text = read_listed(&path)?;
+        sources.push((path, text));
+    }
+
+    // The manifest the next build of this unchanged program reads.
+    if let (Some(store), Some(looked)) = (&whole_store, &looked) {
+        crate::whole::write(
+            store,
+            "build",
+            crate::whole::Start {
+                entry,
+                looked,
+                config: crate::whole::Config {
+                    origins: &origins,
+                    sources: &config_sources,
+                },
+                checked: &checked,
+                compiled: None,
+                id: String::new(),
+                tests: Vec::new(),
+                bundled: crate::whole::Bundled {
+                    files: &sources,
+                    listed: &listed,
+                },
+            },
+        );
+    }
+    Ok(sources)
+}
+
+/// The text of `path`, a file an autoload root lists, to bundle it.
+///
+/// # Errors
+///
+/// The exit code after one line naming the file that cannot be read.
+fn read_listed(path: &Path) -> Result<String, ExitCode> {
+    fs::read_to_string(path).map_err(|err| {
+        eprintln!(
+            "error: {} is declared by an autoload root and cannot be read to bundle it: {err}",
+            path.display()
+        );
+        ExitCode::FAILURE
+    })
 }
 
 /// What a bundle says about itself on Windows: § *What it says about itself on Windows*.

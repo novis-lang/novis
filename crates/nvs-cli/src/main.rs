@@ -2804,17 +2804,19 @@ fn run_run(
         whole::write(
             store,
             "run",
-            path,
-            looked,
-            &whole::Config {
-                origins: &for_compiler.origins,
-                sources: &config_sources,
+            whole::Start {
+                entry: path,
+                looked,
+                config: whole::Config {
+                    origins: &for_compiler.origins,
+                    sources: &config_sources,
+                },
+                checked,
+                compiled: Some(whole::Compiled { program, unit: key }),
+                id: program_id.clone(),
+                tests: Vec::new(),
+                bundled: whole::Bundled::default(),
             },
-            checked,
-            program,
-            key,
-            program_id.clone(),
-            Vec::new(),
         );
     }
     ctx.set_program_id(program_id.into());
@@ -3842,17 +3844,22 @@ fn run_program_pass(
                 whole::write(
                     store,
                     "test",
-                    entry,
-                    looked,
-                    &whole::Config {
-                        origins: &tree.snapshot.origins,
-                        sources: &tree.sources,
+                    whole::Start {
+                        entry,
+                        looked,
+                        config: whole::Config {
+                            origins: &tree.snapshot.origins,
+                            sources: &tree.sources,
+                        },
+                        checked,
+                        compiled: Some(whole::Compiled {
+                            program: lowered,
+                            unit: key,
+                        }),
+                        id: String::new(),
+                        tests: runner::test_classes(&checked.exprs),
+                        bundled: whole::Bundled::default(),
                     },
-                    checked,
-                    lowered,
-                    key,
-                    String::new(),
-                    runner::test_classes(&checked.exprs),
                 );
             }
         }) as runner::Write<'_>
