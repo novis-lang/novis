@@ -138,10 +138,16 @@ and behind the same header and checksum (`rule:packaging/an-artifact-is-a-reloca
   manifest. A manifest that fails its checksum, is truncated or names another environment is a miss
   and is deleted (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`).
 - **No manifest is written for a program with an error**, so a hit never skips an error.
-- **These starts take the per-file path and never the manifest:** `--count` runs (which still print the
-  line with `whole=miss`), `--dump-ir`, `--dump-asm`, a run under `nvs dap`, a fault-injection run and
+- **These starts take the per-file path and never the manifest:** `--dump-ir`, `--dump-asm`, a run
+  under `nvs dap`, a fault-injection run, a run whose `[debug] mode` lets coverage start, and
   `nvs check`, which is the authoritative report. Each of these needs the lowered program or the full
   diagnostics. A later goal may store what one of them needs.
+- **A `--count` run reads the manifest like any other start** (decided in stage 2, replacing an
+  earlier bullet that excluded it). The count is the only proof a hit did no work, and the acceptance
+  tests read it. A hit's `compile:` line prints `whole=hit` first and counts what the start did:
+  `tokens=0 nodes=0 names=0 exprs=0 ir=0`, its file-system work, `records=0 checked=0 lowered=0`
+  and the code generator's `emitted=0`. A miss prints `whole=miss` and the per-file path's line. A
+  ledger read from a warm `--count` run moves to these zeros, which is the gain the goal is for.
 - **Security.** The manifest lives in the store, which already holds code the process runs, behind
   the store folder's owner check (`cache::from_config`, `crates/nvs-cli/src/cache.rs:1398`). It adds
   no new trust: a person who can write a manifest can already write a unit. No daemon, no socket and
@@ -156,6 +162,19 @@ and behind the same header and checksum (`rule:packaging/an-artifact-is-a-reloca
   daemon); a manifest in the project folder (the project is untrusted input, as the editor's index file
   is, `rule:ide/the-index-is-incremental-and-persistent`). If an implementation forces a choice these
   bullets do not cover, the safe default is a miss.
+- **Its payload and place (decided in stage 2, pinned by `tests/whole_hit.rs`).** The payload opens
+  with the magic `NVSM` after the store's 78-byte header. Its key is not its content, so a miss
+  replaces it by the same rename, as the hint is replaced, and one manifest exists per entry, command
+  kind and configuration. The `compile:` line of `nvs run`, `nvs test` and `nvs build --compile`
+  carries `whole=`, and a server's `program loaded` record carries `"whole":"hit"` or `"miss"`.
+- **A hit builds no `Checked` and no lowered `Program` (decided in stage 2).** It stores what
+  `run_run` reads after the unit as the runtime values the crossing already returns: the routes
+  (`nvs_types::crossing::runtime_routes`), the commands (`runtime_commands`), the program id's unit
+  digests and grants, the query and copy sites (`script::query_sites`, `script::copy_sites`), and
+  what `runner::UnderTest::new` reads (`runner.rs:1641`: `directory`, `request`, the entry's file).
+  The source map is rebuilt from the hashed texts. A value with no codec gets one beside the
+  manifest's. A program with a value the codec cannot write takes the per-file path, never a guess.
+  Cost: on disk, the size of those tables per manifest; in memory, nothing a cold start does not hold.
 
 **The rule's Declined item is restated, not reversed.** `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
 declines "a record of diagnostics alone, with a whole-program fallback" as a replacement for per-file
@@ -234,7 +253,7 @@ the fixture every later stage measures with.
 **Does:** builds the manifest of § *The whole-program manifest*, and every start that may use it reads it
 first.
 
-- [ ] `crates/nvs-cli/tests/whole_hit.rs:1`: the six tests of the `whole-hit` check, written first.
+- [x] `crates/nvs-cli/tests/whole_hit.rs:1`: the six tests of the `whole-hit` check, written first.
   `every_kind_of_change_misses_the_whole_hit` covers a body edit, a same-size edit, a new file that
   shadows an autoloaded class, a new file in a scanned folder, a deleted file, an `nvs.toml` change, a
   `package.toml` grant change and another extension set. Their result before the fix goes in `### State`.
@@ -314,23 +333,19 @@ first.
 
 ### State
 
-Stage 1 is done, and its `run-reads-records` tests ran once by name, green.
+Stage 1 is done, and its `run-reads-records` tests ran once by name, green. Stage 2's first item is
+done: `crates/nvs-cli/tests/whole_hit.rs` has the six `whole-hit` tests, clippy-clean.
 
-- The large fixture is `crates/nvs-cli/tests/fixtures/large/Shop/` (21 files per copy) and its copier
-  is `crates/nvs-cli/tests/large/mod.rs` (`mod large;`, `large::write(dir, large::COPIES)`, K = 20,
-  21 K + 1 files). The template is one folder, so a stage 4 copier in `start-cost.ts` replaces every
-  `Shop` with `Shop<k>` and writes the same entry (`large::entry`) with K = 100.
-- `nvs run` and `nvs build --compile` check through `run_looked` (`main.rs`, beside
-  `front_end_extended`): a lean session the store seeds. A bundled program keeps no session.
-  `config::extension_set` also returns the store, for `bundle::build`.
-- The `compile:` line has `records=` (records decoded) before `checked=`, and `nvs build --compile`
-  takes `--count`, which prints that line once the program is checked. `nvs_lsp::records::seed`
-  returns the records it decoded.
-- The nightly CI run of 2026-12-09 (`supply chain`, `miri units`, three `proofs` jobs and
-  `ext templates / windows-x86_64`) ran on `8e91f6267e`, before the 49 commits not yet pushed. Each
-  of its failures is fixed by one of them: serde 1.0.230 (`7616981df1`), the Miri round count
-  (`6758b29e63`), the queue error's cut at U+FFFD (`7431720c80`, its three examples green locally) and
-  the Windows zip unpacked with `Expand-Archive` (`805a2260a5`). The next push clears them.
+- **Their result before the fix: all six red, each for the missing manifest alone.** The cold
+  `compile:` line has no `whole=` field (`field(.., "whole")` is `None`), and no `NVSM` payload is in
+  the store. Each fixture runs: the warning program prints `warning[W1030]`, and the throwing program
+  prints the JSON error naming `Shop1\Probe.nvs` line 10. A warm run today on K = 20 shows
+  `records=422 checked=0 lowered=422 emitted=0 reused=1271 tokens=34755`, so the hit removes the
+  parse, the 422 record decodes and the 422 lowerings.
+- The large fixture is `crates/nvs-cli/tests/fixtures/large/Shop/`, copied by `tests/large/mod.rs`
+  (K = 20, 21 K + 1 files). `whole_hit.rs` adds `Shop1\Probe` and an `Over` root in front of `Shop1`.
+- The nightly CI failures of 2026-12-09 ran on `8e91f6267e`, still `origin/main` (`gh run view`).
+  The unpushed commits fix each one: `7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`.
 
 Tests that may go red at the next full gate: a `nvs run --count` figure with a fresh data folder now
 pays for writing every file's record, so a ledger or bound read from a cold run's `count:` allocations
@@ -339,10 +354,14 @@ bound from the new count, never by dropping the store.
 
 ### Next
 
-- Stage 2 (`main.rs`, `cache.rs`, `per_file.rs`, the new `tests/whole_hit.rs`). First item: the six
-  `whole-hit` tests in `crates/nvs-cli/tests/whole_hit.rs`, written first, each over `large::write`.
-  Then the manifest's codec beside `per_file.rs:1332`, its write in `cache::unit_for_counted`
-  (`cache.rs:1220`), and its check in `run_run` right after `run_looked` (`main.rs`, `fn run_run`).
+- Stage 2 (`main.rs`, `cache.rs`, `per_file.rs`, `tests/whole_hit.rs`). Next item: the manifest's
+  codec and read path beside `warm_list` (`per_file.rs:1332`), with the runtime tables of
+  § *State*'s last bullet. Then its write in `cache::unit_for_counted` (`cache.rs:1220`) from
+  `Looked`'s `read`, `missed`, `probed` and `listed` (`main.rs:1176`), and its check in `run_run`
+  after the configuration boot (`main.rs:2301`, before `front_end_extended`). `whole=` goes first on
+  the line `Checked::count_line` builds (`main.rs:946`).
+- Check each item with `cargo build` and clippy. Run `cargo test --test whole_hit` once at the
+  stage's last item; it is red until the run, test, build and serve paths all read the manifest.
 
 ### Backlog
 
