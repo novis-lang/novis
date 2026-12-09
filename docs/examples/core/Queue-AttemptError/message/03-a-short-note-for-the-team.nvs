@@ -25,7 +25,8 @@ $db->execute($dead, []);
 
 class FailureNote
 {
-    // This function returns one line: the class of the error and the first line of its message.
+    // This function returns the class of the error and the first line of its message.
+    // The queue replaces each line break with `\u{FFFD}`, so the first line ends there.
     public static function of(Core\Queue\Id $id): tainted string
     {
         var $error = Queue::status($id)->lastError();
@@ -33,7 +34,7 @@ class FailureNote
             return 'no error';
         }
         tainted string $message = $error->message();
-        tainted string $first = Core\Str::before($message, "\n") ?? $message;
+        tainted string $first = Core\Str::before($message, "\u{FFFD}") ?? $message;
         return $error->errorClass() . ': ' . $first;
     }
 }
