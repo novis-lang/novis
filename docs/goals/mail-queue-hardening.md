@@ -211,19 +211,19 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### 3. a job's stored error is safe to print, and the 0.0.6 usage files are deleted
 
-- [ ] `crates/nvs-stdlib/src/queue.rs:1332`: `capped` cleans before it cuts, with
+- [x] `crates/nvs-stdlib/src/queue.rs:1332`: `capped` cleans before it cuts, with
   `a_stored_job_error_has_no_control_character` in `crates/nvs-stdlib/tests/queue_sqlite.rs`.
-- [ ] `crates/nvs-cli/src/worker.rs:1670`: the line goes through `shown`.
-- [ ] The secret check of § *A job's message is cleaned before it is stored*, and its conformance
+- [x] `crates/nvs-cli/src/worker.rs:1670`: the line goes through `shown`.
+- [x] The secret check of § *A job's message is cleaned before it is stored*, and its conformance
   case under `tests/conformance/core/`.
-- [ ] `tests/conformance/core/queue-an-attempt-error-s-message-is-tainted.nvst:1`: the message of
+- [x] `tests/conformance/core/queue-an-attempt-error-s-message-is-tainted.nvst:1`: the message of
   `AttemptError` cannot be printed as markup without an escape.
-- [ ] `crates/nvs-stdlib/src/queue.rs:1393`: the hint's bounds, with its test.
+- [x] `crates/nvs-stdlib/src/queue.rs:1393`: the hint's bounds, with its test.
   `docs/examples/types/Queue-TryLater/about.md`: the sentence about attempts.
   `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
-- [ ] `crates/nvs-cli/src/update_check.rs:8`: the delete of § *The 0.0.6 files are deleted by the
+- [x] `crates/nvs-cli/src/update_check.rs:8`: the delete of § *The 0.0.6 files are deleted by the
   update check*, with a test on a temporary data folder.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `Core\Mail::send`,
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of `Core\Mail::send`,
   the mail limits and `Core\Queue` are reread and stamped with `bun nv site --stamp`.
   `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal mail-queue-hardening`, and every proof it names is written.
@@ -237,33 +237,40 @@ and the update check, shares no file with them, and may run as a side goal.
 
 ### State
 
-Stages 1 and 2 are done. Stage 2's three tests passed by name, and its conformance case passed
-under the suite's binary (`nvs test --cases`). Three commits:
+Stage 3's items are done except the last, `proofs --owed`. Four commits:
 
-- `compose::unprintable` (`crates/nvs-stdlib/src/mail/compose.rs`): a control character, U+2028,
-  U+2029 or a `Bidi_Control` character. `address_of` refuses each, and its message now names "a
-  line separator, a direction control". The two example `.out` files under
-  `docs/examples/core/Mail-Address/of/` and `docs/examples/core/Mail/send/` carry the new text.
-- `Session::line` (`smtp.rs`) replaces each such character with U+FFFD, so every reply line is
-  clean before anything reads it, not only the one stored in an error.
-- `a_limit_holds_under_sends_from_several_cores` (`mail_pause.rs`) writes `connections = 8`: a
-  test thread has no host to park on, so a send that waits for a connection throws at once.
-- The `Core\Mail::send` card's `SendError` entry (`mail/mod.rs`), the `SendError` about.md, and the
-  rules `mail-send-error` and `mail-message` state the cleaning and the refusal.
+- `capped` (`queue.rs`) replaces each character `nvs_stdlib::printable::unprintable` names with
+  U+FFFD, then cuts. The predicate moved from `mail::compose` to `crates/nvs-stdlib/src/printable.rs`
+  so `str.rs` stays unchanged: in `str.rs` it staled 76 `Core\Str` perf figures.
+- `reload_cmd::shown` is `pub(crate)`, escapes the same set, and the worker's warning line uses it.
+- The secret check: the compiler already refuses a `secret` as any `Throwable` message (E0422), so
+  nothing is redacted. `queue-a-secret-in-a-job-s-error-message-does-not-compile.nvst` pins it for
+  `TryLater` and `GiveUp`, and `queue-an-attempt-error-s-message-is-tainted.nvst` the tainted
+  result. Both passed under `nvs test --cases`.
+- `retry_after_hint` clamps the hint to 1 s..1 day (`HINT_MIN_MS`, `HINT_MAX_MS`). The TryLater
+  about.md already said a `TryLater` uses an attempt. The rule states both and the cleaning.
+- `nvs update-check` deletes `<data>/telemetry` when it is a real folder (`delete_old_usage`), and
+  the rule `update-check-states-the-whole-picture` says so.
+- `changes.json` has five entries; `site --check changes` and `stale` are green.
+- The two new queue tests and `the_update_check_deletes_the_0_0_6_usage_folder` passed by name.
 
-Only the new tests ran. Tests that may go red: a test or a snapshot that matches the old address
-message ("a control character, a space, or one of"); a grep found only the two `.out` files. A
-snapshot of `default.toml`, if one exists, may need stage 1's comment lines. The `SendError` card
-edit is in `mail/mod.rs`, which holds Rust tests, so `bun nv site --check changes` may name the
-features those tests credit (playbook: a card edit moves the behaviour hash).
+`bun nv proofs --record-perf --goal mail-queue-hardening` was started for the mail and queue
+members' stale figures; its output is `.agent-tmp/perf.log`. If its ledger change is uncommitted,
+check the log, commit `data/perf/`, and delete the log.
 
 ### Next
 
-Stage 3 from its first item: `capped` at `crates/nvs-stdlib/src/queue.rs:1332`, then `shown` for
-the worker's line at `crates/nvs-cli/src/worker.rs:1670` (`shown` is at
-`crates/nvs-cli/src/reload_cmd.rs:327`). `compose::unprintable` is the predicate stage 2 used. The
-`changes.json` item writes stage 1's two `fixed` entries and stage 2's `changed` `SendError` entry,
-and restamps the `SendError` card and about.md.
+1. `bun nv proofs --owed --goal mail-queue-hardening`: perf if the run above did not finish.
+2. `bun nv site --review` names four unreviewed texts: `help:Core\Mail::send`,
+   `website/src/content/docs/guides/how-to-use/sending-mail.mdx`, and the about.md of
+   `Core\Queue\AttemptError::message` and `tools:cli/nvs-update-check`. A newcomer review of the
+   first two found many terms the page uses without a definition (`tainted`, capability, SMTP,
+   `[cache.shared]`, worker) and hard sentences in the limits section (`sending-mail.mdx:232-262`).
+   Fix each finding, then `bun nv site --review --stamp <key>`.
+3. Then stage 4.
+
+Tests that may go red: a test matching the reload command's escaped output for a bidi character
+(none found), and `crates/nvs-cli/tests/update_check.rs` if a data folder there has `telemetry`.
 
 ### Backlog
 

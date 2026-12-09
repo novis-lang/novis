@@ -62,6 +62,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `crates/nvs-stdlib/src/test/records.rs` made `site --check changes` name eight `Core\Test\SentMail`
   readers. Record them with `bun nv site --changes --unseen --why <text> <id>...`, rerun it after
   each later edit of that file, and restamp their texts. See `tools/nv/lib/texts.ts`, `behaviour`.
+- **A shared helper put in a class's file stales the perf figure of every member of that class.**
+  In `mail-queue-hardening`'s stage 3, a predicate moved into `crates/nvs-stdlib/src/str.rs` made
+  `proofs --owed` name 76 `Core\Str` members for perf. Put a helper that several classes share in a
+  module of its own, such as `crates/nvs-stdlib/src/printable.rs`. See
+  `rule:testing/member-perf-ledger`, `impl_hash`.
 - **A `serve-mem` step that lands in a different round each run is a timed event, so read
   which thread's CPU time moved before you bisect.** In `option-marks`'s refused DONE, a session
   began a bisect of `flat-reloads`' 60 MB step. The step was the registry's every-minute jobs'
