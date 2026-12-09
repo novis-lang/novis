@@ -1036,6 +1036,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A keep-alive test client that retries after a close hides a server that never answered, so
+  time every request and print the slowest one per round.** In `heap-corruption-guards`' stage 3,
+  the release soak was green while one request in four rounds waited 75 s, the keep-alive timeout,
+  and then passed on the retry. Only a per-round slowest-request line showed it. See
+  `crates/nvs-cli/tests/release_soak.rs`, `Client::send`.
 - **A comment added above a reject case's code moves every line its expected errors name, so a
   text-only review reruns each case it edits.** In `class-values-stay-home`'s stage 3, a newcomer
   review added one comment line to a reject case and ran nothing. The close found it red, with each
