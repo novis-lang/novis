@@ -1013,6 +1013,15 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A comment added above a reject case's code moves every line its expected errors name, so a
+  text-only review reruns each case it edits.** In `class-values-stay-home`'s stage 3, a newcomer
+  review added one comment line to a reject case and ran nothing. The close found it red, with each
+  `--> case.nvs:N:1` and `N |` one line short. Rerun every `.nvst` a comment pass touched, by name.
+  See `tests/conformance/reject/a-class-reference-inside-an-array-or-a-shape-is-no-type-test-target.nvst`.
+- **A goal's `## Handoff` is replaced by an anchor that is unique in the file, never by `### Backlog`
+  alone.** In `class-values-stay-home`'s stage 3, a standing decision that named `` `### Backlog` ``
+  took the new handoff, and the file held its stages and handoff twice. Anchor on `## Handoff` up to
+  the end. See `docs/goals/class-values-stay-home.md`.
 - **`openssl s_server` writes its connection report to standard error, and only in a mode such as
   `-rev` that reads data.** In `post-quantum-hybrids`' stage 1, a case read stdout for `Peer Temp
   Key:` and hung, then found only the session-cache totals there. `ACCEPT <address>` is on stdout
