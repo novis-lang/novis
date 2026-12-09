@@ -1614,8 +1614,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // is where the refusal for a `fleet` entry this host will not run lives, and
     // it is still named while an operator is reading the start. The ticker is
     // spawned on that worker even for a tree with no `[[schedule]]`, because a
-    // reload may add the first entry (`rule:config/reloadability-is-its-own-field`),
-    // and an empty roster costs one wake per `SCHEDULE_POLL` and no fire.
+    // reload may add the first entry (`rule:config/reloadability-is-its-own-field`).
+    // An empty roster waits for the next reload or the drain with no deadline, so
+    // it costs one parked task and no wake.
     //
     // `rule:config/a-fleet-entry-fires-at-most-once-under-a-lease`'s lease, and
     // this binary is the one place it can be opened: `nvs-server` names no
@@ -1722,6 +1723,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                     // The reload endpoint opened before this core started, so every reload
                     // since the process started is the ticker's to run for.
                     seen: Some(0),
+                    // With an empty roster the ticker waits for a reload or this drain, and
+                    // makes no pass in between.
+                    drain: Some(ticking.bit()),
                 }),
                 || {
                     // The same drain the accept loop reads, so a stop ends the

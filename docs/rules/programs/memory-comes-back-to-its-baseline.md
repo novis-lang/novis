@@ -73,9 +73,14 @@ The error, cancel and limit paths are in the list because a leak hides on a way 
 take: every way out releases what the normal one does.
 
 **Two idle times, both constants.** The short idle is 30 s with no request, edit, compile or job. The
-long idle is 10 minutes. Each is one deadline on a wait the process already does, so an idle process
-wakes twice and then not again until work arrives. A test-only hook moves the idle clock, so no test
-sleeps.
+long idle is 10 minutes. Each is one deadline on a wait the process already does, so neither adds a
+wake. A test-only hook moves the idle clock, so no test sleeps for it.
+
+**A server with no `[[schedule]]` entry runs no ticker pass while idle.** Its ticker waits for the next
+reload or the drain with no deadline, and in 3.5 s of idle it makes no pass
+(`a_server_with_no_schedule_runs_no_ticker`, read through `heap 1`'s `ticks`). A reload wakes it once,
+and a reload that adds the first entry arms it then. A ticker with entries wakes once a second. The
+queue's crew and the exporters' watch on the core that ticks still look for a reload once a second.
 
 **The short idle frees what is cheap to rebuild:**
 

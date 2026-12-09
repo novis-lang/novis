@@ -133,7 +133,7 @@ use nvs_host::{
     Completion, Isolate, PastWallTime, TaskId, Waiting, Wake, spawn_child, suspend_current,
 };
 use nvs_runtime::host::{Narrowing, Woken};
-use nvs_runtime::{Ctx, OutputSink, TaskRoot};
+use nvs_runtime::{Ctx, Drain, OutputSink, TaskRoot};
 
 /// One entry of the roster, with the expression the boot accepted and the instant it next fires.
 ///
@@ -327,10 +327,11 @@ const FAILED_FLOOR: Duration = Duration::from_secs(60);
 ///
 /// `nvs serve` makes one at boot and shares it as an [`Arc`] with the reload, the ticker and the
 /// queue workers, so this is `Send + Sync`. The ticker polls it once per pass, which is at most one
-/// `Rearm::every` late, and no task, thread or wake is added for it.
+/// `Rearm::every` late. A ticker with no entry waits here with no deadline instead
+/// ([`Events::park_until_reload`]), so a reload wakes it.
 ///
-/// **What it spends:** per process, two atomics, one reload outcome, and a set of entry names no
-/// larger than the roster. Nothing per request.
+/// **What it spends:** per process, two atomics, one reload outcome, one wake, and a set of entry
+/// names no larger than the roster. Nothing per request.
 #[derive(Debug, Default)]
 pub struct Events {
     /// Moves once for each reload outcome. The ticker compares it with the generation it last
@@ -344,6 +345,8 @@ pub struct Events {
     failing: AtomicBool,
     /// Every failure since the ticker last took them.
     failures: Mutex<Failures>,
+    /// The wake of a ticker with no entry, parked until the next reload outcome.
+    waiting: Mutex<Option<nvs_host::RemoteWake>>,
 }
 
 impl Events {
@@ -354,6 +357,34 @@ impl Events {
         let generation = self.generation.load(Ordering::Relaxed).wrapping_add(1);
         *newest = Some((generation, outcome));
         self.generation.store(generation, Ordering::Release);
+        drop(newest);
+        // After the store, so a ticker that registers after this reads the new generation.
+        if let Some(wake) = locked(&self.waiting).take() {
+            drop(wake.wake());
+        }
+    }
+
+    /// Parks this task until a reload outcome newer than `heard` is recorded, or `drain` begins.
+    /// Returns at once where one is newer already. Answers `false` when the task was cancelled.
+    ///
+    /// The generation is read under the lock the wake is stored under, and [`Events::reloaded`]
+    /// takes the wake after it stores the generation, so no reload falls between the two.
+    fn park_until_reload(&self, heard: u64, drain: &Drain) -> bool {
+        let Some(wake) = nvs_host::wake_this_task() else {
+            return true;
+        };
+        {
+            let mut waiting = locked(&self.waiting);
+            if self.generation() != heard {
+                return true;
+            }
+            *waiting = Some(wake);
+        }
+        let _drained = nvs_host::wake_at_drain(drain);
+        let resumed = suspend_current(Waiting::ParkedPast(PastWallTime::ServerTask));
+        // A resume by the drain leaves the wake here, and it is let go undelivered.
+        locked(&self.waiting).take();
+        !resumed.cancelled()
     }
 
     /// Records that the run of the entry `name` failed.
@@ -828,6 +859,10 @@ pub struct Rearm<'a> {
     /// reload endpoint opens before its cores start, so a reload can come before the ticker's
     /// first pass, and the process has seen it.
     pub seen: Option<u64>,
+    /// The drain that ends the ticker, or [`None`]. With it and [`Rearm::events`], a ticker with
+    /// no entry waits for the next reload or the drain, with no deadline, and makes no pass in
+    /// between. Without either, it waits [`Rearm::every`] and asks again.
+    pub drain: Option<&'a Drain>,
 }
 
 impl std::fmt::Debug for Rearm<'_> {
@@ -858,6 +893,16 @@ impl std::fmt::Debug for Roster {
             .field("leases", &self.leases.is_some())
             .finish()
     }
+}
+
+/// How many passes every ticker of this process has made. A test reads it to see that an idle
+/// ticker with no entry makes none. One relaxed add per pass.
+static PASSES: AtomicU64 = AtomicU64::new(0);
+
+/// How many passes every ticker of this process has made since it started ([`tick_on_this_core`]).
+#[must_use]
+pub fn ticker_passes() -> u64 {
+    PASSES.load(Ordering::Relaxed)
 }
 
 /// `fresh` as the roster, with what each entry of `old` that shares its `name` had in flight.
@@ -903,9 +948,12 @@ fn carry_over(old: Vec<Armed>, mut fresh: Vec<Armed>) -> Vec<Armed> {
 ///
 /// With no `rearm`, stops as soon as the roster has no minute left — an empty roster, one of `on`
 /// entries alone, or one where every entry has retired — because a task that can never do anything
-/// again is one the process should not be kept alive by. With one, a reload can still add an entry,
-/// so an empty roster waits out [`Rearm::every`] and asks again. Each pass asks for a new roster
-/// before it computes its wait, and no wait is longer than [`Rearm::every`].
+/// again is one the process should not be kept alive by. With one, a reload can still add an entry.
+/// An empty roster then waits for the next reload outcome or the drain where [`Rearm::events`] and
+/// [`Rearm::drain`] are both given, so an idle server with no `[[schedule]]` entry makes no pass.
+/// Otherwise it waits out [`Rearm::every`] and asks again. Each pass asks for a new roster before
+/// it computes its wait, and no other wait is longer than [`Rearm::every`]. Each pass adds one to
+/// [`ticker_passes`].
 ///
 /// **The two process events are this loop's own** (`rule:config/an-entry-runs-on-a-server-event`).
 /// The first pass runs each `on = "start"` entry once, after it took the roster a reload may have
@@ -959,6 +1007,10 @@ where
         .unwrap_or_else(|| events.as_deref().map_or(0, Events::generation));
     // Whether the loop ended on the drain, which is the one ending that runs `stop` entries.
     let drained = loop {
+        PASSES.fetch_add(1, Ordering::Relaxed);
+        // Read before the roster, so a reload that publishes after the roster was read has a
+        // newer generation, and the park below returns at once.
+        let heard = events.as_deref().map(Events::generation);
         if let Some(fresh) = rearm.as_mut().and_then(|rearm| (rearm.roster)()) {
             *entries = carry_over(std::mem::take(entries), fresh.armed);
             leases = fresh.leases;
@@ -990,7 +1042,17 @@ where
         // *ending* rather than on a minute arriving, and a run ending is a wake: `wait_until`
         // returns on either, where `sleep` deliberately re-arms past a wake because its caller
         // asked for an instant. So the interval stays the bound and the ending is the answer.
-        let woken = if entries.iter().any(Armed::held) {
+        let unbounded = rearm
+            .as_ref()
+            .and_then(|rearm| rearm.drain)
+            .filter(|_| entries.is_empty());
+        let woken = if let (Some(drain), Some(events), Some(heard)) = (unbounded, &events, heard) {
+            if events.park_until_reload(heard, drain) {
+                Woken::Elapsed
+            } else {
+                Woken::Cancelled
+            }
+        } else if entries.iter().any(Armed::held) {
             nvs_host::wait_until_past(Instant::now() + wait, PastWallTime::ServerTask)
         } else if wait.is_zero() {
             Woken::Elapsed
@@ -1867,6 +1929,7 @@ mod tests {
                         roster: &mut roster,
                         events: None,
                         seen: None,
+                        drain: None,
                     }),
                     || ControlFlow::Break(()),
                     TEST_DRAIN,
@@ -2695,6 +2758,7 @@ mod tests {
                         roster: &mut unchanged,
                         events: None,
                         seen: None,
+                        drain: None,
                     }),
                     move || {
                         let pass = seen.get();
@@ -2896,6 +2960,7 @@ mod tests {
                         roster: &mut unchanged,
                         events: Some(events),
                         seen: None,
+                        drain: None,
                     }),
                     move || {
                         let at = pass.get();

@@ -1656,14 +1656,24 @@ reused. Only then does it swap the pointer, publishing only if nobody moved it s
 production server takes a change within `revalidate_freq` plus `settle`, and a watched development
 server within `settle` plus the compile.
 
-**A newer change stops the compile it outdates.** The compiler keeps one `wanted` generation. A
-watcher event, a timed pass that finds a moved stamp, and every `nvs reload` that arrives raise it.
-A compile records the generation it started under, and `Compiler::outdated` is the one test of
-whether it must stop. Each stop point calls it: before each file's check, before and after the
+**A newer change stops the compile it outdates, and no other.** The compiler keeps one `wanted`
+generation, and every `nvs reload` that arrives raises it, because a reload asks for every program.
+A change a timed pass finds in one program stops only that program's compiles: it sets the stop flag
+of each compile of that path in flight (`Compiler::want_for`). A program that reads the changed file
+finds its own change in the same pass. A compile records the generation it started under and its
+own flight, and `Compiler::outdated` is the one test of whether it must stop. Each stop point calls it: before each file's check, before and after the
 lowering, at each job the code generator's pool hands out, before the placement and before the swap.
 One function's machine-code compile is not interrupted, so a stop costs at most one function per pool
-thread, and the next compile starts at once. Cost: one relaxed atomic load per stop point, off the
+thread, and the next compile starts at once. Cost: two relaxed atomic loads per stop point, off the
 request path.
+
+**At most two compiles that requests start run at once.** A request for a program with no unit
+compiles it, and that compile is counted against the process, because the unit outlives the request.
+So no request's memory limit bounds it, and a gate two wide does (`Compiler::requested`). A third
+waits for a place inside its own request's time. It is not a setting. Cost: latency for a third
+unloaded program asked for at the same moment, which happens after a start or a long idle. It buys a
+bound of two compiles' working memory beyond the loaded units, about 22 MB each on a large app. A
+background check does not pass the gate.
 
 **A stopped compile keeps exactly what it finished, and nothing else.** A file's checked result
 enters the per-file cache only once its check ended, and a compiled function enters the kept code
@@ -1834,6 +1844,10 @@ switch does not reach a server that mounts one.
   updates against one another's readers. Swapping each path's pointer only if it still names the key
   the check started from needs no counter, and a slower compile of an older edit loses that compare.
   The `wanted` generation is read by a compile at its stop points only, never by a lookup.
+- **One `wanted` generation raised by every change.** A change to one program stopped the compile of
+  every other program, so a busy tree could keep a large program from ever finishing. A counter per
+  program would need a table that grows and shrinks with the loaded programs. The stop flag lives on
+  each compile's flight, which already exists for as long as the compile runs.
 - **Mutating a `Ready` entry in place instead of the path pointer.** A `Ready` entry is read
   without synchronisation because its content never changes. Collapsing the two maps into one
   `path → state` map gives that up, and every guarantee above rests on it.
@@ -2015,6 +2029,21 @@ draining replies `{"stopping":true}` and checks nothing. A check that panics rep
 kind `server`, and the panic goes to the log. So every request read in full gets a line, and a
 connection that closes with none is a failed server.
 
+**At most 8 reloads wait at once.** The endpoint answers at most 16 connections at once, and a
+reload waits for its check with no deadline. So at most 8 of the 16 may wait in a reload. A ninth
+replies `{"busy":true}` at once and checks nothing, and the command prints that the server is busy
+and counts it as a failed server. The other 8 slots stay free for the lines that are answered at
+once, such as the capture lines. Both counts are constants, not settings. Cost: one counter per
+process.
+
+**The probe lines answer only behind a start-time switch.** `idle 1 <seconds>` moves the idle clock
+([`programs/memory-comes-back-to-its-baseline`](programs.md#programs-memory-comes-back-to-its-baseline)), and `hold 1` holds the reload check until its
+connection closes, so a test fills the waiting slots without a clock. A server answers them only
+when it was started with the hidden `nvs serve --probe` flag, and any other server closes them as
+unknown lines. The tests and `bun nv serve-mem` pass the flag. It is a flag and not a cargo feature,
+because the tests run one binary and need a server with the switch and one without. The idle clock's
+skip saturates at about 100 years, so a skip of any size panics nothing.
+
 **One deadline bounds what the peer controls.** The request must arrive within 5 s of the accept,
 and the reply must be written within 5 s again. The check between them has none, because it waits
 for compiles. A peer past the deadline is cut off, by a socket shutdown on Unix and `CancelIoEx` on
@@ -2025,7 +2054,8 @@ control characters escaped, so a reply cannot drive the terminal.
 **A reload during a check stops it, and every waiting reload shares one reply.** A reply only ever
 comes from the first check that began after the reload arrived and ran to its end, because a check
 that began earlier may have read the files before the caller's writes. A reload that arrives while a
-check runs, a timed pass or another reload's, raises the compiler's `wanted` generation
+check runs, a timed pass or another reload's, raises the compiler's `wanted` generation, which
+stops every background compile
 ([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)). The running check stops within
 one unit of work, keeps what it finished, and the next check starts at once. Every reload waiting
 replies from the check that ends. So a burst of N reloads finishes one check and stops at most N-1,
@@ -2049,8 +2079,8 @@ each get the reload, and the command reports each.
 
 A server that replied it is stopping changes none of the three. The requests that reach a refused program fail
 ([`config/a-broken-edit-fails-the-requests-that-resolve-it`](config.md#config-a-broken-edit-fails-the-requests-that-resolve-it)). `--json` prints one document, in
-the shape `nvs cache --json` prints. Each server's `state` is `replied`, `stopped`, `silent` or
-`unreachable`.
+the shape `nvs cache --json` prints. Each server's `state` is `replied`, `stopped`, `busy`, `silent`
+or `unreachable`.
 
 **Only `nvs serve` has an endpoint.** `nvs run` and `nvs test` start a new process that compiles
 from disk, so they need no reload, and a long `nvs run` worker is not reached.
@@ -2095,6 +2125,10 @@ that does not compile now, so a program that stays broken keeps the outcome `ref
   retries would fail a healthy program while somebody types.
 - **A `--timeout`.** Every compile is bounded by its own limits, and a server that stops during a
   reload replies that it stops or closes the connection.
+- **A deadline on a waiting reload.** The caller can close the connection, and the waiting slots
+  already keep the endpoint answering.
+- **The probe lines behind a cargo feature.** The tests run the one binary cargo builds, and need a
+  server that answers the lines and one that does not.
 - **A `never` value for `revalidate_freq` or `validate`.** A forgotten reload would then pin the old
   code until a restart; a long interval gives the same quiet with a bound
   ([`config/opcache-revalidation-is-system-class`](config.md#config-opcache-revalidation-is-system-class)).
@@ -2954,9 +2988,11 @@ resolution `cron` already has.
 **The events reach the ticker through one process-wide `Events`**, beside `Armed` in
 `nvs_server::schedule`, made once at boot and shared with the reload path and the queue workers. It
 holds a reload generation with the newest outcome and the failure tally: a set of failed entry names
-and a dead-letter count. The ticker already wakes every `SCHEDULE_POLL`, so an event runs at most one
-poll late and no new task, thread or wake exists. Memory: per process, one `Events` with a set no
-larger than the roster, and one run per event. Nothing per request.
+and a dead-letter count. A ticker with entries already wakes every `SCHEDULE_POLL`, so an event runs
+at most one poll late and no new task or thread exists. A ticker with no entry waits on `Events` with
+no deadline, and a recorded reload or the drain wakes it, so an idle server with no `[[schedule]]`
+makes no ticker pass. Memory: per process, one `Events` with a set no larger than the roster and one
+wake, and one run per event. Nothing per request.
 
 **Only `nvs serve` runs event entries**, as for every entry. A job dead-lettered by a queue worker
 under `nvs run` is logged and runs no `failed` entry.

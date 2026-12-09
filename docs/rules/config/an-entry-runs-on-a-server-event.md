@@ -63,9 +63,11 @@ resolution `cron` already has.
 **The events reach the ticker through one process-wide `Events`**, beside `Armed` in
 `nvs_server::schedule`, made once at boot and shared with the reload path and the queue workers. It
 holds a reload generation with the newest outcome and the failure tally: a set of failed entry names
-and a dead-letter count. The ticker already wakes every `SCHEDULE_POLL`, so an event runs at most one
-poll late and no new task, thread or wake exists. Memory: per process, one `Events` with a set no
-larger than the roster, and one run per event. Nothing per request.
+and a dead-letter count. A ticker with entries already wakes every `SCHEDULE_POLL`, so an event runs
+at most one poll late and no new task or thread exists. A ticker with no entry waits on `Events` with
+no deadline, and a recorded reload or the drain wakes it, so an idle server with no `[[schedule]]`
+makes no ticker pass. Memory: per process, one `Events` with a set no larger than the roster and one
+wake, and one run per event. Nothing per request.
 
 **Only `nvs serve` runs event entries**, as for every entry. A job dead-lettered by a queue worker
 under `nvs run` is logged and runs no `failed` entry.

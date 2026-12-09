@@ -949,6 +949,47 @@ fn a_program_a_schedule_names_is_not_unloaded_for_being_idle() {
     );
 }
 
+/// An idle server with no `[[schedule]]` entry makes no ticker pass until a reload. The ticker
+/// waits for a reload or the stop with no deadline, so its count of passes stays still for
+/// [`NO_PASS`], which holds three of the old once-a-second passes. A reload then wakes it once.
+///
+/// The window is a wait on time, because it shows that nothing happens. A slow runner makes no
+/// more passes than a fast one, so the wait cannot make the case fail.
+#[test]
+fn a_server_with_no_schedule_runs_no_ticker() {
+    let served = Served::developing("no-ticker");
+    let ticks = || {
+        served.line("heap 1")["ticks"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("the reply has the ticks: {}", served.said()))
+    };
+    let start = Instant::now();
+    while ticks() == 0 {
+        assert!(
+            start.elapsed() < BOUND,
+            "the ticker made no first pass: {}",
+            served.said()
+        );
+        std::thread::sleep(POLL);
+    }
+    let before = ticks();
+    std::thread::sleep(NO_PASS);
+    assert_eq!(ticks(), before, "the idle ticker made a pass: {}", served.said());
+    served.line("reload 1");
+    let start = Instant::now();
+    while ticks() == before {
+        assert!(
+            start.elapsed() < BOUND,
+            "the reload did not wake the ticker: {}",
+            served.said()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+/// How long [`a_server_with_no_schedule_runs_no_ticker`] watches an idle ticker.
+const NO_PASS: Duration = Duration::from_millis(3500);
+
 /// The next request to an unloaded program compiles it with the front end and the code of
 /// every unchanged file read from the store, and answers as before.
 #[test]

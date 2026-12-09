@@ -392,9 +392,14 @@ The error, cancel and limit paths are in the list because a leak hides on a way 
 take: every way out releases what the normal one does.
 
 **Two idle times, both constants.** The short idle is 30 s with no request, edit, compile or job. The
-long idle is 10 minutes. Each is one deadline on a wait the process already does, so an idle process
-wakes twice and then not again until work arrives. A test-only hook moves the idle clock, so no test
-sleeps.
+long idle is 10 minutes. Each is one deadline on a wait the process already does, so neither adds a
+wake. A test-only hook moves the idle clock, so no test sleeps for it.
+
+**A server with no `[[schedule]]` entry runs no ticker pass while idle.** Its ticker waits for the next
+reload or the drain with no deadline, and in 3.5 s of idle it makes no pass
+(`a_server_with_no_schedule_runs_no_ticker`, read through `heap 1`'s `ticks`). A reload wakes it once,
+and a reload that adds the first entry arms it then. A ticker with entries wakes once a second. The
+queue's crew and the exporters' watch on the core that ticks still look for a reload once a second.
 
 **The short idle frees what is cheap to rebuild:**
 
@@ -430,6 +435,12 @@ store, which always costs more than a warm hit's one lookup, so production pays 
 hour per program. A use is one relaxed load per request on the unit, and a write only when the
 compile check cleared it since; the check's thread keeps the times, so the request path reads no
 clock and takes no lock.
+
+A program a `[[schedule]]` entry names is never unloaded for being idle, and a reload that changes
+the entries changes the set. Its run then starts on time and compiles nothing on the core that ticks.
+The cost is that program's code and tables for the life of the process, which is what the process
+held before it first went idle, and one path per entry. Unloaded, a nightly job compiled on the core
+its requests share, at the moment it was meant to run.
 
 One fallback, taken only on a measurement. If reading the analysis state back costs the next
 change more than the work it saves on the large tree, the compact results stay and are counted in the
