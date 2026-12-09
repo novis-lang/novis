@@ -1,0 +1,324 @@
+---
+looper: 1
+title: "an unchanged program starts without a check, an edit checks only what it reached, and every nvs command has a counted bound"
+summary: "Reached when nvs run, nvs test, nvs build --compile and a server start of an unchanged program parse, check and lower no file, an edit to one method body checks and lowers only that file, a stored result equals a fresh one after every kind of change, and every nvs subcommand on a large program stays within its counted bounds."
+context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cli/src/cache/per_file.rs, docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md, crates/nvs-cli/tests/warm_start.rs]
+stages:
+  - id: 1
+    title: "nvs run and nvs build --compile read the store's check records, and a large program is a test fixture"
+    status: open
+    context: [crates/nvs-cli/src/bundle.rs, crates/nvs-cli/src/phases.rs, crates/nvs-cli/tests/start_cost.rs]
+  - id: 2
+    title: "an unchanged program starts from one manifest of every read, and parses, checks and lowers no file"
+    status: open
+    context: [crates/nvs-cli/src/script.rs, docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md, docs/rules/packaging/a-bad-cache-entry-is-a-miss-never-an-error.md, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
+  - id: 3
+    title: "an edit checks and lowers only the files whose reads moved, and a record decodes only what its caller reads"
+    status: open
+    context: [crates/nvs-types/src/record.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-cli/src/check.rs]
+  - id: 4
+    title: "every nvs subcommand on a large program has a counted bound, and each one past it is fixed"
+    status: open
+    context: [tools/nv/cmd/start-cost.ts, crates/nvs-cli/tests/start_cost.rs, crates/nvs-cli/src/fmt.rs, crates/nvs-cli/src/code.rs, crates/nvs-cli/src/meta.rs]
+  - id: 5
+    title: "the rules say what a start reuses, and the website says what got faster"
+    status: open
+    context: [website/src/data/changes.json]
+  - id: 6
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: run-reads-records
+    stage: 1
+    name: "a warm nvs run and a warm nvs build --compile of an unchanged large program check no file, and a warm run reports and runs what a cold one does after every kind of edit"
+    run: [cargo, test, --test, warm_start]
+    tests: [a_warm_run_checks_no_file, a_warm_compiled_build_checks_no_file, a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit]
+    timeout: 1800
+  - id: whole-hit
+    stage: 2
+    name: "an unchanged run, test, compiled build and server start parse, check and lower no file, every kind of change misses, a hit prints the warnings and renders a runtime error as a cold start does, and a bad manifest is a miss"
+    run: [cargo, test, --test, whole_hit]
+    tests: [an_unchanged_run_parses_checks_and_lowers_no_file, an_unchanged_test_build_and_server_start_parse_no_file, every_kind_of_change_misses_the_whole_hit, a_whole_hit_prints_the_warnings_a_cold_run_prints, a_runtime_error_after_a_whole_hit_renders_as_after_a_cold_run, a_bad_manifest_is_a_miss]
+    timeout: 1800
+  - id: edit-cost
+    stage: 3
+    name: "a body edit checks and lowers only its file, a surface edit checks only the files that read the moved row, a warm nvs check lowers no unchanged file, and an unchanged file's record decodes no expression table"
+    run: [cargo, test, --test, warm_start]
+    tests: [a_body_edit_checks_and_lowers_only_its_file, a_surface_edit_checks_only_the_files_that_read_it, a_warm_check_lowers_no_unchanged_file, an_unchanged_file_decodes_no_expression_table]
+    timeout: 1800
+  - id: command-bounds
+    stage: 4
+    name: "every nvs subcommand on the large fixture, warm and after a one-file edit, stays within its counted work"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_small_program_starts_within_its_counted_work, every_command_on_a_large_program_stays_within_its_counted_work, an_edit_to_a_large_program_stays_within_its_counted_work]
+    timeout: 1800
+  - id: proofs
+    stage: 5
+    name: "every feature the goal's work reached has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, fast-commands]
+    timeout: 1800
+  - id: close
+    stage: 6
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, fast-commands]
+    timeout: 900
+---
+
+# an unchanged program starts without a check, an edit checks only what it reached, and every nvs command has a counted bound
+
+## Why
+
+`nvs run` checks the whole program on every start and keeps nothing of that check for the next one. A
+script that reaches a large program pays about a second before its first statement. A script that a
+commit hook or a scheduled job runs pays it every time. A script that reaches no class of the program
+starts in tens of milliseconds, so the cost is all front end.
+
+Reproduced on the release binary of 2026-12-09 with ten renamed copies of `apps/registry/src`: 361
+files, about 700 classes, 100k lines. The script reached every class and ran none of them. The loop
+was building at the same time, so the times are a note and the counts decide.
+
+| warm, nothing changed | release time | files checked | files lowered | functions compiled |
+|---|---|---|---|---|
+| `nvs run` of a one-line script | 55 ms | – | – | – |
+| `nvs check` of the large script | ~560 ms | 0, from records | – | – |
+| `nvs run` of the large script | ~720 ms | 361 | 361 | 0 (3,368 reused) |
+
+There are four causes:
+
+1. **`nvs run` reads no check record.** `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
+   says `nvs run`, `nvs test` and a server start read the same records. `nvs run` enters through
+   `front_end_extended` (`crates/nvs-cli/src/main.rs:1026`), which passes no session and no store, so
+   every run checks every file. `nvs build --compile` takes the same path (`crates/nvs-cli/src/bundle.rs:366`).
+   `nvs test` (`main.rs:3585`) and the server (`crates/nvs-cli/src/script.rs:2749`) do read records.
+2. **Reading records still costs most of a check.** A warm `nvs check` that checks 0 files still parses
+   every file and decodes every record whole. It also lowers the whole program again for its copy and
+   form warnings (`main.rs:1562`). That is about 2.1M allocations and 270 MB allocated in the
+   `collection` and `check` phases. The rule gives a record as about 10 KB for a 220-byte file.
+3. **A run lowers every file on every start** (`lowered=361`), even when every function's code comes
+   from the store. The rule says so itself: a stub holds no instructions, so after an edit the whole
+   program is lowered once, and a production compile always lowers every file.
+4. **Other commands were not measured on a large program.** On the same tree, `nvs fmt --check` of
+   350 files took about 2.4 s, and `fmt::run` formats one file after another (`crates/nvs-cli/src/fmt.rs:159`).
+   `nvs code outline` of one file took 1.2 to 2.9 s. `nvs check <folder>` (`main.rs:1779`), `nvs meta`
+   (`crates/nvs-cli/src/meta.rs:224`), `nvs agent` (`crates/nvs-cli/src/agent.rs:2814`) and the
+   configuration's entry check (`crates/nvs-cli/src/config.rs:1716`) keep no session either.
+
+A run after a one-line body edit took about 1.0 s against 0.7 s with no edit, and compiled no new
+function on that edit. A report of 3 s after an edit did not reproduce at this size. Stage 3 measures
+it again with counts.
+
+## Standing decisions
+
+**A, B and C in one goal, then the sweep D (the user's call, 2026-12-09).** A connects every caller to
+the per-file records. B adds a whole-program shortcut on top of them. C makes the per-file path cheap
+after an edit. D bounds every subcommand. The user also placed this goal third on the chain, behind
+`heap-corruption-guards`, because security outranks speed.
+
+**The whole-program manifest (stage 2).** It is one more store entry beside the compiled unit, written
+by the same atomic rename (`rule:packaging/a-writer-publishes-by-one-atomic-rename-and-never-a-lock`)
+and behind the same header and checksum (`rule:packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header`).
+
+- **Its key** is the entry's canonical path, the command kind (`run`, `test`, `build`, `serve`, as
+  `per_file::program_name` already separates them, `crates/nvs-cli/src/cache/per_file.rs:317`), the
+  configuration and extension digest (`rule:config/the-extension-set-is-in-every-unit-key`), and the
+  environment hash, which covers this build of `nvs`. A new `nvs` binary never reads an old manifest.
+- **It holds** every read the front end and the lowering made, in order: each file's canonical path and
+  BLAKE3 digest of its text, each autoload probe and each probed miss
+  (`rule:packaging/autoload-probes-fold-into-the-cache-key` already records these for the unit), each
+  scanned folder's sorted listing digest, and each `package.toml` and `nvs.toml` the start read. It also
+  holds the compiled unit's key, the runtime tables the run reads from `Checked` and the lowered program
+  (routes, commands, layouts, descriptors), and the rendered warnings of the check.
+- **The check of a manifest reads and hashes every file it names, and never trusts a size or a
+  modification time.** On Windows the clock is coarse, and a same-size edit within one tick would
+  otherwise run old code. Hashing 3 MB of source costs a few milliseconds. The bytes read for the hash
+  become the run's source map, so a runtime error renders as it does after a cold start.
+- **A hit** loads the unit by its key, prints the stored warnings exactly as a cold start prints them,
+  and runs. **Any difference is a miss** and takes the per-file path of stage 1, which writes a new
+  manifest. A manifest that fails its checksum, is truncated or names another environment is a miss
+  and is deleted (`rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`).
+- **No manifest is written for a program with an error**, so a hit never skips an error.
+- **These starts take the per-file path and never the manifest:** `--count` runs (which still print the
+  line with `whole=miss`), `--dump-ir`, `--dump-asm`, a run under `nvs dap`, a fault-injection run and
+  `nvs check`, which is the authoritative report. Each of these needs the lowered program or the full
+  diagnostics. A later goal may store what one of them needs.
+- **Security.** The manifest lives in the store, which already holds code the process runs, behind
+  the store folder's owner check (`cache::from_config`, `crates/nvs-cli/src/cache.rs:1398`). It adds
+  no new trust: a person who can write a manifest can already write a unit. No daemon, no socket and
+  no file in the project.
+- **Memory.** Nothing extra in a running process: the hashed texts are the source map a cold start
+  holds anyway. On disk, a few KB per entry, command kind and configuration, removed by the store's
+  eviction like any entry. It grows with programs, never with runs.
+- **Speed.** A hit costs the bare start (55 ms on Windows) plus reading and hashing the program's files
+  and loading the unit. The count line of a hit shows `tokens=0 checked=0 lowered=0 emitted=0`.
+- **Declined:** a manifest trusted by size and modification time (it runs stale code after a fast
+  same-size edit); a resident process that keeps the check between runs (the rule already declines a
+  daemon); a manifest in the project folder (the project is untrusted input, as the editor's index file
+  is, `rule:ide/the-index-is-incremental-and-persistent`). If an implementation forces a choice these
+  bullets do not cover, the safe default is a miss.
+
+**The rule's Declined item is restated, not reversed.** `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
+declines "a record of diagnostics alone, with a whole-program fallback" as a replacement for per-file
+records. The manifest sits on top of the per-file records and holds more than diagnostics. Stage 5
+rewrites the Declined item to say so, and the rule's title stops saying a warm hit never skips the
+front end.
+
+**After an edit (stage 3).** Parsing every file stays: the rule's Declined item "skipping the parse of
+an unchanged file" holds, because other files' reads compare against its rows, and the parse runs on
+every core. What changes:
+
+- A record is split so a caller decodes only what it reads: its reads and row hashes first, then its
+  diagnostics, then its expression table. An unchanged file whose lowered part is in the store needs
+  no expression table. The record's `FORMAT` moves (`crates/nvs-types/src/record.rs:80`).
+- A start after an edit lowers only the files whose lowering key moved. The stage's first item finds
+  why the emit needs every stub's instructions today. If the emit truly needs the IR of every
+  function, the lowered part stores each function's IR. That costs disk about the size of the IR per
+  file, and memory only for the files a start lowers.
+- `nvs check`'s copy and form warnings of a file whose reads did not move come from its record, so a
+  warm `nvs check` lowers no unchanged file (`main.rs:1562`).
+- A production compile (`[opcache] incremental` off) also reads lowered parts. It already reads code
+  from the store, and the stub's key is the same.
+
+**The large fixture.** One template folder, `crates/nvs-cli/tests/fixtures/large/`, written in neutral
+names (`Shop`) and in the shape a framework has: an autoload prefix, about twenty classes with
+inheritance, interfaces, generics, closures, a route and a command. A test copies it K times under
+namespaces `Shop1` to `ShopK` into a temporary folder, with an entry script that reaches every class and
+runs none. The tests use K = 20, so a debug build runs them in seconds. `bun nv start-cost --large`
+copies the same template with K = 100 for release timings. The template folder is the one home, and
+each copier is a few lines.
+
+**Counts decide, times are a note** (`rule:testing/perf-two-mechanisms`, `rule:programs/less-work-is-taken`).
+Every bound is a count from the debug `--count` line. The count line gains `whole=hit|miss` and
+`records=` (records decoded). A command's bound is the count of what it must read, never a figure
+measured once and padded.
+
+**The sweep (stage 4) covers these commands, each warm and after a one-file body edit:** `run`,
+`check <file>`, `check <folder>`, `test`, `build`, `build --compile`, `fmt`, `fmt --check`,
+`code outline`, `code show`, `code refs`, `doc`, `meta <entry>`, `ast`, `config check`, a server start
+to its first answer, `reload`, and `lsp` start (`bun nv lsp-start` already measures it). A command whose
+counts grow with files it does not need to read gets a fix item in the same stage. A fix that needs a
+design across crates becomes a new goal right behind this one, and the bound stays at the count today
+with a comment naming that goal.
+
+**Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
+Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
+touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
+waits behind it on the chain.
+
+## Stages
+
+### 1. nvs run and nvs build --compile read the store's check records, and a large program is a test fixture
+
+**Does:** gives every whole-program start the session and store that `nvs test` already uses, and adds
+the fixture every later stage measures with.
+
+**Split:** an `Explore` subagent lists every caller of `front_end`, `front_end_extended` and
+`front_end_granted` with whether it passes a session, before the second item.
+
+- [ ] `crates/nvs-cli/tests/fixtures/large/` and a copier in `crates/nvs-cli/tests/support/` (or the
+  folder the existing tests share helpers from): the template and the K-copy generator of § *The large
+  fixture*. `rule:testing/perf-two-mechanisms`.
+- [ ] `crates/nvs-cli/src/main.rs:1026`: `front_end_extended` takes a `Looked` with a lean session and
+  the store `cache::from_config` places, as `main.rs:3585` does. `run_run` (`main.rs:2268`) boots the
+  configuration before the front end already, so the store is known there.
+  `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
+- [ ] `crates/nvs-cli/src/bundle.rs:366`: `nvs build --compile` passes the same.
+- [ ] `crates/nvs-cli/src/main.rs:941`: the count line gains `records=`, and `crates/nvs-cli/src/phases.rs:1`
+  documents it.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:352`: `a_warm_run_checks_no_file`,
+  `a_warm_compiled_build_checks_no_file` and `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit`,
+  the last one built the way the existing check test is. Run once by name.
+
+### 2. an unchanged program starts from one manifest of every read, and parses, checks and lowers no file
+
+**Does:** builds the manifest of § *The whole-program manifest*, and every start that may use it reads it
+first.
+
+- [ ] `crates/nvs-cli/tests/whole_hit.rs:1`: the six tests of the `whole-hit` check, written first.
+  `every_kind_of_change_misses_the_whole_hit` covers a body edit, a same-size edit, a new file that
+  shadows an autoloaded class, a new file in a scanned folder, a deleted file, an `nvs.toml` change, a
+  `package.toml` grant change and another extension set. Their result before the fix goes in `### State`.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1332`: the manifest's codec and its read path, next to
+  `warm_list`, under the store's header and checksum. `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`.
+- [ ] `crates/nvs-cli/src/cache.rs:1220`: `unit_for_counted` writes the manifest after a clean compile,
+  from the reads the `Looked` collected and the probe trace the unit already records.
+  `rule:packaging/autoload-probes-fold-into-the-cache-key`.
+- [ ] `crates/nvs-cli/src/main.rs:2215`: `run_run` checks the manifest after the configuration boot and
+  before `front_end_extended`. A hit builds the source map from the hashed texts, prints the stored
+  warnings and runs the stored unit. The excluded starts of § *The whole-program manifest* skip it.
+- [ ] `crates/nvs-cli/src/main.rs:3585` and `crates/nvs-cli/src/script.rs:2749`: `nvs test` and a server
+  start read the same manifest under their own command kind. `crates/nvs-cli/src/bundle.rs:366` does too.
+- [ ] Run `whole_hit` once by name, and add the release times of a hit and a miss on the K = 100 fixture
+  to `### State` as a note.
+
+### 3. an edit checks and lowers only the files whose reads moved, and a record decodes only what its caller reads
+
+**Does:** makes the miss path proportional to the edit, as § *After an edit* says.
+
+- [ ] Measure first: on the K = 20 fixture, the debug `--count` line of a run after a one-line body edit
+  and after a change to a method signature of a class many files extend. Write both lines to `### State`.
+  If the reported 3 s case appears, it is an item of this stage.
+- [ ] `crates/nvs-cli/src/cache/per_file.rs:1332`: find why the emit needs every stub's instructions, and
+  lower only the files whose lowering key moved, on the safe default of § *After an edit*.
+- [ ] `crates/nvs-types/src/record.rs:80`: the record in three parts, decoded on demand, `FORMAT` moved.
+  `crates/nvs-lsp/src/graph.rs:263` seeds a lean session from the first parts only.
+- [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
+  record, and the whole-program lowering runs only over files whose reads moved.
+- [ ] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
+
+### 4. every nvs subcommand on a large program has a counted bound, and each one past it is fixed
+
+**Does:** the sweep of § *The sweep*, then a fix for every command that reads what it does not need.
+
+**Split:** the measuring is one session. Fixes in disjoint files (`fmt.rs`, `code.rs`, `meta.rs`,
+`agent.rs`, `config.rs`) go to writing subagents side by side, and the session builds once they end.
+
+- [ ] `tools/nv/cmd/start-cost.ts:1`: `--large` copies the fixture template with K = 100 and times every
+  command of § *The sweep*, warm and after a one-file edit, interleaved, with each command's debug
+  counts beside its time.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:50`: `every_command_on_a_large_program_stays_within_its_counted_work`
+  and `an_edit_to_a_large_program_stays_within_its_counted_work`, one bound per command, from the
+  counts of what each command must read.
+- [ ] `crates/nvs-cli/src/fmt.rs:159`: `fmt::run` formats files on every core, and reports in path order.
+- [ ] `crates/nvs-cli/src/main.rs:1779`: `nvs check <folder>` keeps a session with the folder's
+  generated entry on top, as the rule's paragraph on the three callers says
+  (`Program::front_end`, `main.rs:3735`).
+- [ ] `crates/nvs-cli/src/meta.rs:224`, `crates/nvs-cli/src/agent.rs:2814` and
+  `crates/nvs-cli/src/config.rs:1716`: each reads records, or its doc says why it checks every file.
+- [ ] `crates/nvs-cli/src/code.rs:1`: `nvs code outline` of one file reads no file but the one it
+  outlines and the index, or its bound names the reads it needs.
+- [ ] One item per further command whose counts exceeded its bound, written by the measuring session
+  into this list before it is fixed.
+
+### 5. the rules say what a start reuses, and the website says what got faster
+
+- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:1`: the title and the text say
+  what a start reuses now: the manifest, the per-file records and the lowered parts. The paragraph on
+  "three callers read no record yet" goes. The Declined list is restated as § *Standing decisions*
+  says, with the Declined items of the manifest added. Then `bun nv rules --render`.
+- [ ] `docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md:1`: one sentence that the
+  manifest reads the same probe trace.
+- [ ] `website/src/data/changes.json:1`: one `changed` entry for `nvs run`, `breaking: false`, with the
+  feature id `bun nv proofs --owed --goal fast-commands` prints. Its text follows AGENTS.md § *Text an
+  end user reads*, for example "`nvs run` starts an unchanged program without checking its files
+  again." One more entry for each command stage 4 made faster. `rule:testing/every-change-reaches-the-website`.
+- [ ] Every page that says what `nvs run` does before it runs is reread and stamped (`bun nv site --stamp`).
+- [ ] `bun nv proofs --owed --goal fast-commands`, and every proof it names is written.
+
+### 6. the goal is verified once, and every failure is fixed
+
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Not started. § *Why* reproduces on the release binary of 2026-12-09.
+
+### Next
+
+- Stage 1 (`main.rs`, `bundle.rs`, the fixture), gate: `heap-corruption-guards` reached. First item: the
+  large fixture template and its copier, `crates/nvs-cli/tests/fixtures/large/`.
+
+### Backlog
