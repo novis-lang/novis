@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache.rs, crates/nvs-cl
 stages:
   - id: 1
     title: "nvs run and nvs build --compile read the store's check records, and a large program is a test fixture"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/bundle.rs, crates/nvs-cli/src/phases.rs, crates/nvs-cli/tests/start_cost.rs]
   - id: 2
     title: "an unchanged program starts from one manifest of every read, and parses, checks and lowers no file"
@@ -215,17 +215,17 @@ the fixture every later stage measures with.
 **Split:** an `Explore` subagent lists every caller of `front_end`, `front_end_extended` and
 `front_end_granted` with whether it passes a session, before the second item.
 
-- [ ] `crates/nvs-cli/tests/fixtures/large/` and a copier in `crates/nvs-cli/tests/support/` (or the
+- [x] `crates/nvs-cli/tests/fixtures/large/` and a copier in `crates/nvs-cli/tests/support/` (or the
   folder the existing tests share helpers from): the template and the K-copy generator of § *The large
   fixture*. `rule:testing/perf-two-mechanisms`.
-- [ ] `crates/nvs-cli/src/main.rs:1026`: `front_end_extended` takes a `Looked` with a lean session and
+- [x] `crates/nvs-cli/src/main.rs:1026`: `front_end_extended` takes a `Looked` with a lean session and
   the store `cache::from_config` places, as `main.rs:3585` does. `run_run` (`main.rs:2268`) boots the
   configuration before the front end already, so the store is known there.
   `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`.
-- [ ] `crates/nvs-cli/src/bundle.rs:366`: `nvs build --compile` passes the same.
-- [ ] `crates/nvs-cli/src/main.rs:941`: the count line gains `records=`, and `crates/nvs-cli/src/phases.rs:1`
+- [x] `crates/nvs-cli/src/bundle.rs:366`: `nvs build --compile` passes the same.
+- [x] `crates/nvs-cli/src/main.rs:941`: the count line gains `records=`, and `crates/nvs-cli/src/phases.rs:1`
   documents it.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:352`: `a_warm_run_checks_no_file`,
+- [x] `crates/nvs-cli/tests/warm_start.rs:352`: `a_warm_run_checks_no_file`,
   `a_warm_compiled_build_checks_no_file` and `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit`,
   the last one built the way the existing check test is. Run once by name.
 
@@ -314,11 +314,37 @@ first.
 
 ### State
 
-Not started. § *Why* reproduces on the release binary of 2026-12-09.
+Stage 1 is done, and its `run-reads-records` tests ran once by name, green.
+
+- The large fixture is `crates/nvs-cli/tests/fixtures/large/Shop/` (21 files per copy) and its copier
+  is `crates/nvs-cli/tests/large/mod.rs` (`mod large;`, `large::write(dir, large::COPIES)`, K = 20,
+  21 K + 1 files). The template is one folder, so a stage 4 copier in `start-cost.ts` replaces every
+  `Shop` with `Shop<k>` and writes the same entry (`large::entry`) with K = 100.
+- `nvs run` and `nvs build --compile` check through `run_looked` (`main.rs`, beside
+  `front_end_extended`): a lean session the store seeds. A bundled program keeps no session.
+  `config::extension_set` also returns the store, for `bundle::build`.
+- The `compile:` line has `records=` (records decoded) before `checked=`, and `nvs build --compile`
+  takes `--count`, which prints that line once the program is checked. `nvs_lsp::records::seed`
+  returns the records it decoded.
+- The nightly CI run of 2026-12-09 (`supply chain`, `miri units`, three `proofs` jobs and
+  `ext templates / windows-x86_64`) ran on `8e91f6267e`, before the 49 commits not yet pushed. Each
+  of its failures is fixed by one of them: serde 1.0.230 (`7616981df1`), the Miri round count
+  (`6758b29e63`), the queue error's cut at U+FFFD (`7431720c80`, its three examples green locally) and
+  the Windows zip unpacked with `Expand-Archive` (`805a2260a5`). The next push clears them.
+
+Tests that may go red at the next full gate: a `nvs run --count` figure with a fresh data folder now
+pays for writing every file's record, so a ledger or bound read from a cold run's `count:` allocations
+or `read=` counts may move (`zero_growth`, `footprint`, `start_cost` and the perf ledgers). Fix the
+bound from the new count, never by dropping the store.
 
 ### Next
 
-- Stage 1 (`main.rs`, `bundle.rs`, the fixture), gate: `heap-corruption-guards` reached. First item: the
-  large fixture template and its copier, `crates/nvs-cli/tests/fixtures/large/`.
+- Stage 2 (`main.rs`, `cache.rs`, `per_file.rs`, the new `tests/whole_hit.rs`). First item: the six
+  `whole-hit` tests in `crates/nvs-cli/tests/whole_hit.rs`, written first, each over `large::write`.
+  Then the manifest's codec beside `per_file.rs:1332`, its write in `cache::unit_for_counted`
+  (`cache.rs:1220`), and its check in `run_run` right after `run_looked` (`main.rs`, `fn run_run`).
 
 ### Backlog
+
+- `nvs build --compile --count` is new help text and a changed command: stage 5's `changes.json`
+  entry and the `nvs build` page name it.
