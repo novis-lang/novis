@@ -2863,7 +2863,11 @@ fn stage(change: &Change) -> std::io::Result<PathBuf> {
             "the file is read-only",
         ));
     }
-    let name = change.path.file_name().unwrap_or_default().to_string_lossy();
+    let name = change
+        .path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
     let temporary = change
         .path
         .with_file_name(format!(".{name}.{}.nvs-write", std::process::id()));

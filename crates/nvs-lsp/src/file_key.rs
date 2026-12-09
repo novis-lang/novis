@@ -381,9 +381,10 @@ impl<'a> Surfaces<'a> {
                 // member it adds to the receiver or a class above it is found.
                 let found = declares(receiver)
                     || ancestors.iter().any(|class| declares(class))
-                    || self.graph.blocks().any(|(block, target)| {
-                        reaches(target) && declares(&block.to_string())
-                    });
+                    || self
+                        .graph
+                        .blocks()
+                        .any(|(block, target)| reaches(target) && declares(&block.to_string()));
                 hasher.update(&[u8::from(found)]);
             }
             None => {

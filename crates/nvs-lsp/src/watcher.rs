@@ -94,7 +94,8 @@ impl Counted {
     /// to watch ([`globbed`]), it is a configuration input of the index or a
     /// file in an included folder, or it is a folder that was created,
     /// renamed or deleted. A folder is a path with no extension that is a
-    /// folder or is gone, outside `target`, `vendor` and a dot-folder.
+    /// folder or is gone, outside `target`, `vendor` and a dot-folder. So a
+    /// folder whose name has a dot, such as `v1.2`, is not taken as a folder.
     fn counts(&self, path: &Path) -> bool {
         if globbed(path) {
             return true;

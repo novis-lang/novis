@@ -4212,6 +4212,10 @@ fn freshen(
 /// `started` is when the load began, which [`Stamp::of`] needs. A file
 /// whose size and modification time match its stamp is not read. Every other
 /// file is read and hashed, and none is parsed.
+///
+/// **The bound.** A tool that rewrites a file at the same size, within one
+/// tick of the file system's clock after its stamp was taken, is not seen
+/// here. A content hash at the long idle would close it.
 fn freshness(key: &Path, indexed: &Indexed, started: SystemTime) -> Freshness {
     let Ok(metadata) = std::fs::metadata(key) else {
         return Freshness::Gone;

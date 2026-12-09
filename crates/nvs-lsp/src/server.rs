@@ -2825,7 +2825,9 @@ fn rename_symbol(
 /// ([`crate::refactor::fetched`]). `nvs code` gives the same refusal.
 fn fetched_refusal<'a>(mut paths: impl Iterator<Item = &'a PathBuf>) -> Option<String> {
     let path = paths.find(|path| crate::refactor::fetched(path))?;
-    Some(crate::refactor::fetched_refusal(&path.display().to_string()))
+    Some(crate::refactor::fetched_refusal(
+        &path.display().to_string(),
+    ))
 }
 
 /// The edits and then one file move, as `documentChanges`.
@@ -4817,6 +4819,10 @@ fn can_watch(params: &InitializeParams) -> bool {
 /// [`completion_files::WATCHED`], every [`MANIFESTS`], every [`SOURCES`],
 /// every [`SETTINGS`] and every [`EXTENSIONS`]. A glob alone, with no kind, is a watcher for a file created, changed or
 /// deleted.
+///
+/// **The bound.** An included settings file whose name is not `nvs.toml` is
+/// not watched here. Registering each index input as its own glob, again
+/// whenever the inputs move, would close it.
 fn watch_files() -> Request {
     let options = DidChangeWatchedFilesRegistrationOptions {
         watchers: [
