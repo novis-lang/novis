@@ -1011,6 +1011,8 @@
 # This header stays commented out, because `pool = false` above is the same key. The bounds are
 # `[db.<name>.pool]`'s: `max` connections per core, `idle` kept open, `lifetime` before a connection
 # is closed, and `acquire`, how long a send waits for a free connection before it throws.
+# `max` counts the connections of one core. `[mail.<name>.limits] connections` counts the
+# connections of the whole account, across all cores, and a send needs a place under both.
 #max = 4                              # default
 #idle = 2                             # default
 #lifetime = "5m"                      # default
@@ -1035,9 +1037,13 @@
 #recipients_per_minute = 500          # default: no limit
 #recipients_per_hour = 5000           # default: no limit
 #recipients_per_day = 10000           # default: no limit
-# The most connections the account has open at once, across all cores. A kept connection counts
-# while it waits for the next send. A value you write here counts across every server when
-# `[cache.shared] url` is set. The default of 4 is for each server process.
+# The most connections the account has open at once, across all cores. The pool's `max` is a
+# second limit, for each core. A kept connection counts while it waits for the next send. A
+# value you write here counts across every server when `[cache.shared] url` is set. The default
+# of 4 is for each server process.
+# A server with more cores than `connections` keeps no connection open between sends. Each send
+# then opens its own connection. Raise `connections` to keep one open on every core, if your
+# provider allows that many.
 #connections = 4                      # default
 
 
