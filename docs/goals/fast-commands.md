@@ -289,6 +289,19 @@ debugger, not with coverage counted (`self.counts`) and not under the type check
 hit that keeps nothing, so a reload after it places every function again; it saves no work a
 cold start does and costs the first reload its reuse.
 
+**A server's manifest keeps its trace, and is written after the swap (decided in stage 2,
+`whole::Served`).** The compile table keys a unit by the program digest and the probe hash, and
+its check reads each file, probe and listed folder the compile read. So `tables` ends with the
+cold compile's `Trace` without stamps: the program digest, each probe and its answer, each read
+with its digest, and each listed folder's names. A hit recomputes the probe hash from them, and
+its first check reads each file again and stamps it. A server reads manifests only where serve
+sets `Compiler::reading_manifests`, with the configuration files its boot read, so a `spawn
+script` child of a server reads them too and no other host does. The manifest is prepared in the
+compile and written in `store_after_swap`, after the unit's list, so a swap waits on no disk
+write. A kept warm list now also keeps the code records stored beside it, so the first edit
+after a warm start emits only the functions that moved. Cost: on disk, one path and digest per
+read per server manifest; in memory, one path and digest per configuration file per process.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -356,21 +369,24 @@ first.
   - [x] `run_run`'s tail reads `Started`, from the check or the manifest; `UnderTest::of`.
   - [x] `whole=hit` and `whole=miss` on the `compile:` line.
   - [x] Five of the six `whole_hit` cases green, run once by name.
-- [ ] `crates/nvs-cli/src/main.rs:3585` and `crates/nvs-cli/src/script.rs:2749`: `nvs test` and a server
+- [x] `crates/nvs-cli/src/main.rs:3585` and `crates/nvs-cli/src/script.rs:2749`: `nvs test` and a server
   start read the same manifest under their own command kind. `crates/nvs-cli/src/bundle.rs:366` does too.
   - [x] `nvs test`: `runner::Suited` and `runner::Input`, the hit in `run_program_pass`, the write
     after the suite's compile, the test classes in `whole::Tables`. Smoke: warm `whole=hit`, zeros.
   - [x] `nvs build --compile` under `build`: `whole::unchanged`, `bundle::bundled_sources`,
     `Tables::bundled`. Smoke: warm `whole=hit`, the bundle runs; an edit misses.
-  - [ ] A server start under `serve`, with `"whole"` on `program loaded`.
-    - [ ] The manifest keeps what a server's `Trace` needs: the program digest
+  - [x] A server start under `serve`, with `"whole"` on `program loaded`.
+    - [x] The manifest keeps what a server's `Trace` needs: the program digest
       (`cache::program_source`) and the probe hash.
-    - [ ] `Compiler::compile` (`script.rs:2764`) tries `whole::unchanged` before the front end,
+    - [x] `Compiler::compile` (`script.rs:2764`) tries `whole::unchanged` before the front end,
       and builds `Compiled` and the `Trace` from it.
-    - [ ] Its code placed by `per_file::warm_list` with the cold compile's key, and kept.
-    - [ ] `whole::write` under `serve` after a clean compile; `"whole"` on `program loaded`.
+    - [x] Its code placed by `per_file::warm_list` with the cold compile's key, and kept.
+    - [x] `whole::write` under `serve` after a clean compile; `"whole"` on `program loaded`.
 - [ ] Run `whole_hit` once by name, and add the release times of a hit and a miss on the K = 100 fixture
   to `### State` as a note.
+  - [x] `cargo test --test whole_hit`: six of six green.
+  - [ ] `bun nv start-cost --large`: the flag, which copies the large template K = 100 times.
+  - [ ] The release times of a hit and a miss, as a note in `### State`.
 
 ### 3. an edit checks and lowers only the files whose reads moved, and a record decodes only what its caller reads
 
@@ -435,41 +451,38 @@ first.
 
 ### State
 
-Stage 2's first six items are done (`nvs run`), and of its seventh, `nvs test` of a `.nvs` file
-and `nvs build --compile` (`340366ebd8`). The server start is left.
+Stage 2's seventh item is done: `nvs run`, `nvs test`, `nvs build --compile` and a server start
+each read their own manifest (`3d3ef55d01`). Of the eighth, `whole_hit` is six of six green, run
+once by name; the release-time note is left.
 
-- **The check** is `whole::unchanged` (every read, the tables, the source map, the count line),
-  and `whole::hit` adds the load view and the unit. `whole::write` takes a `whole::Start`, with
-  `compiled: None` for a build. `run_run`'s hit is at `main.rs:2374`, `run_program_pass`'s at
-  `main.rs:3785`, and the build's in `bundle::bundled_sources`.
-- **The front end takes `looked.store`** (`main.rs:1353`): a caller clones it first.
-- Smoke: a warm `nvs test` and a warm `nvs build --compile` are `whole=hit` with zero counts; an
-  edit misses, and the warm build's bundle runs.
-- `warm_start`'s `a_warm_run_checks_no_file` and `a_warm_compiled_build_checks_no_file` start warm
-  from `./app.nvs`, so they still count the records. Both green, run once by name.
-- **`whole_hit`:** five of six green when last run; the serve half of the kinds case stays red
-  until a server start reads the manifest. It was not run this session.
+- **A server hit** is `Compiler::whole_hit` (`script.rs:2812`), tried at `script.rs:2955` before
+  the front end. It places the code with `cache::kept_unit` under `cache::kept_key`
+  (`cache.rs:1370`), keeps it, and builds its `Trace` from `whole::Served`. A clean compile
+  prepares the manifest (`whole::prepare`, `script.rs:3192`), `store_after_swap` writes it, and
+  `serve.rs` sets `Compiler::reading_manifests`. `Reports::loaded` reads `Compiler::whole_at`.
+- Smoke: a warm server start logs `"whole":"hit"`, `checked` 0, `lowered` 0, `emitted` 0. An edit
+  after it checks, lowers and emits one file and shares the rest of the code, because a kept warm
+  list now keeps the stored code records (`per_file::warm_list`).
 - Nightly CI ran on `8e91f6267e`. Each of its six failures has an unpushed fix in HEAD:
   `7616981df1` (supply chain), `6758b29e63` (Miri), `7431720c80` (three proofs jobs) and
   `805a2260a5` (ext templates).
 
 May go red at the next full gate: a cold `nvs run --count` and `nvs build --compile --count` now
 write a manifest, and their `compile:` line starts with `whole=miss`. A warm one is a whole hit
-with zero counts. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s other cases and the
-perf ledgers may move. Fix the bound from the new count, never by dropping the store.
+with zero counts. A warm server start is now a hit with `checked` 0, and its `program loaded`
+record has a `whole` field. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server
+cases, `serve_reload` and the perf ledgers may move. Fix the bound from the new count, never by
+dropping the store.
 
 ### Next
 
-- Stage 2's seventh item, the server start, by the checkpoints under it and § *A server hit
-  places its code as its cold first compile does*. `Compiler::compile` (`script.rs:2764`) returns
-  `Compiled` (built at `script.rs:3018`) and a `Trace` (`script.rs:3053`). A hit builds both: the
-  routes from `nvs_types::crossing`'s split over `tables` (as `run_run`'s hit does), the query and
-  copy sites from `tables`, `checked: 0`, `lowered: 0`, no records, no pending. The `Trace` needs
-  the program digest and the probe hash, which the manifest does not keep yet, and its reads in
-  the shape `looks` (`script.rs:2829`) gives, with `started` taken before the check. The
-  `program loaded` record is written at `script.rs:1772` and `serve.rs:604`.
-- Then run `cargo test --test whole_hit` once, and add the release times of a hit and a miss on
-  the K = 100 fixture (`bun nv start-cost --large`) to `### State` as a note.
+- Stage 2's last item: `bun nv start-cost --large` (`tools/nv/cmd/start-cost.ts`, `run`), which
+  copies the large template (`crates/nvs-cli/tests/large/mod.rs:67`, `write`) K = 100 times
+  under `.agent-tmp/start-cost/`, and times a release `nvs run` on it cold (a fresh data folder,
+  a miss) and warm (the shared one, a hit). Build the release binary with
+  `bun nv relink --build` first. Put the two medians in `### State` as a note, then mark stage 2
+  done in the front matter.
+- Then stage 3, by its items.
 - Check each item with `cargo build` and clippy.
 
 ### Backlog
