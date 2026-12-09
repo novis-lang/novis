@@ -1721,9 +1721,24 @@ impl Slots<'_> {
     }
 }
 
-/// How often a send that waits for a connection of its account checks again. Another core
-/// frees the connection, and a core cannot wake a task on another core, so the wait is a poll.
+/// The first wait of a send that waits for a connection of its account. Another core frees the
+/// connection, and a core cannot wake a task on another core, so the wait is a poll.
 const CONNECTION_POLL: Duration = Duration::from_millis(50);
+
+/// The longest wait between two checks for a connection.
+const LONGEST_POLL: Duration = Duration::from_secs(1);
+
+/// How long a send that has `waited` for a connection waits before it checks again: 50 ms for
+/// the first 100 ms, then as long as it has waited, up to a second. A connection that frees in
+/// the first 100 ms is taken within 50 ms. A send that has waited a second checks once a second,
+/// so it costs one store round trip a second where a fixed 50 ms cost twenty.
+fn connection_poll(waited: Duration) -> Duration {
+    if waited < 2 * CONNECTION_POLL {
+        CONNECTION_POLL
+    } else {
+        waited.min(LONGEST_POLL)
+    }
+}
 
 /// Takes the send's places under every `[mail.<name>.limits]` window of its account, and waits
 /// for a place that frees within `acquire`.
@@ -1803,7 +1818,8 @@ fn connection_for(
 ) -> Result<account::Connection, Fault> {
     let endpoint = slots.endpoint;
     let cap = slots.limits.connections;
-    let deadline = slots.until.min(Instant::now() + slots.acquire);
+    let started = Instant::now();
+    let deadline = slots.until.min(started + slots.acquire);
     loop {
         if let Some(connection) = slots.connect(member)? {
             return Ok(connection);
@@ -1826,7 +1842,7 @@ fn connection_for(
         if now >= deadline {
             return Err(full());
         }
-        let park = deadline.min(now + CONNECTION_POLL);
+        let park = deadline.min(now + connection_poll(now.saturating_duration_since(started)));
         match nvs_runtime::host::with_current(|host| host.park(Some(park))) {
             Some(nvs_runtime::host::Woken::Cancelled) => return Err(ctx.cancel()),
             Some(_) => {}
@@ -1889,6 +1905,31 @@ mod tests {
     use super::*;
 
     mod mail_pause;
+
+    /// A send that waits for a connection checks after 50 ms twice, then doubles its wait up to
+    /// a second. The clock here is the sum of the waits, so the case runs in no time.
+    // covers: [mail.<name>.limits]
+    #[test]
+    fn a_waiter_doubles_its_wait_up_to_a_second() {
+        let mut waited = Duration::ZERO;
+        let mut waits = Vec::new();
+        let mut checks = Vec::new();
+        for _ in 0..9 {
+            let wait = connection_poll(waited);
+            waits.push(wait.as_millis());
+            waited += wait;
+            checks.push(waited.as_millis());
+        }
+        assert_eq!(waits, [50, 50, 100, 200, 400, 800, 1000, 1000, 1000]);
+        // A connection that frees at any instant of the first 100 ms is seen within 50 ms.
+        for freed in 1..=100 {
+            let seen = checks
+                .iter()
+                .find(|at| **at >= freed)
+                .expect("a check after it");
+            assert!(seen - freed <= 50, "freed at {freed} ms, seen at {seen} ms");
+        }
+    }
 
     /// `rule:programs/framework-core-half`'s rule, over the two halves that could break it: the
     /// endpoint is a *name* the grant answers about, and there is no parameter
