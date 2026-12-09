@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A `changes.json` entry has one to three sentences, and one that names
+  `tools:editor/the-vs-code-extension` for a change under `editors/vscode/src/` needs `security`,
+  `highlight` or kind `faster`, because the feature's behaviour hash does not read those files.** In
+  `editor-server-hardening`'s stage 3, `site --check changes` failed four entries for length, then
+  named the extension "not moved since v0.0.7". Split an entry rather than join its sentences. See
+  `tools/nv/lib/changes.ts`, `mayNameUnmoved`.
 - **`proofs --record-perf --group 'Core\Queue'` measures the class's own members, not its nested
   classes, so name each nested class's group too.** In `mail-queue-hardening`'s stage 4, 32
   figures were stale and the run recorded 12. `Core\Queue\AttemptError`, `Id`, `JobStatus` and
