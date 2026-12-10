@@ -1,5 +1,16 @@
 import { expect, test } from "bun:test";
-import { floorLine, largeEntry, median, parse, phases, readFloor, render } from "../cmd/start-cost.ts";
+import { join } from "node:path";
+import {
+  floorLine,
+  largeEntry,
+  median,
+  parse,
+  phases,
+  readFloor,
+  render,
+  sweepCommands,
+  workLine,
+} from "../cmd/start-cost.ts";
 
 test("start-cost takes 25 runs by default, and --runs a whole number of 1 or more", () => {
   expect(parse([])).toEqual({ runs: 25, floor: false });
@@ -61,4 +72,14 @@ test("a phases line reads into a table by phase, and each row gives its share of
   expect(rows[1]).toMatch(/^configuration\s+25\b.*25\.0%$/);
   expect(rows[2]).toMatch(/^core\s+75\b.*75\.0%$/);
   expect(phases("compile: tokens=2\n").size).toBe(0);
+});
+
+test("the sweep writes under out/ alone, and its counts are the work: line", () => {
+  const dir = join("p", "prog");
+  const commands = sweepCommands(dir);
+  expect(commands.map(([name]) => name)).toContain("code outline");
+  const written = commands.flatMap(([, argv]) => argv.filter((arg) => arg.startsWith(dir)));
+  expect(written).toEqual([join(dir, "out", "exe"), join(dir, "out", "doc")]);
+  expect(workLine("compile: x=1\r\nwork: read=2 parsed=3\n")).toBe("read=2 parsed=3");
+  expect(workLine("nothing\n")).toBe("(no work: line)");
 });

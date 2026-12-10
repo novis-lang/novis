@@ -12,6 +12,10 @@
 //! | `loaded` | `nvs_hir::requires`'s walk | one file brought into an analysis, from disk, a buffer or a kept parse |
 //! | `visited` | `nvs_lsp`'s `SymbolIndex::entries` | one file's entry of the language server's index, read by a scan of the whole index |
 //!
+//! Two more kinds are counted only in a debug build's process totals ([`totals`]): `parsed`, in
+//! `nvs_syntax::parse`, one source file parsed, and `walked`, in `nvs_types`'s check, one file's
+//! bodies type-checked.
+//!
 //! `nvs check --count` and `nvs run --count` print them after the compile counts, and the language
 //! server's index sums them per entry (`rule:testing/bench-counters`). The language server also logs
 //! them for each message when its client asks (`nvs_lsp`'s `Settings::count_work`), and
@@ -48,6 +52,10 @@ pub enum Kind {
     Loaded,
     /// An index entry read by a scan of the whole index.
     Visited,
+    /// A source file parsed. Counted in the process's totals alone ([`totals`]).
+    Parsed,
+    /// A source file's bodies walked by the type check. Counted in the process's totals alone.
+    Walked,
 }
 
 /// The seven counts, as one thread's running totals or as the delta between two of them.
@@ -86,8 +94,10 @@ thread_local! {
     static COUNTS: Cell<FileWork> = const { Cell::new(FileWork::ZERO) };
 }
 
-/// Counts one piece of `kind`'s work on this thread.
+/// Counts one piece of `kind`'s work on this thread, and in a debug build in the process's totals.
 pub fn count(kind: Kind) {
+    #[cfg(debug_assertions)]
+    process::add(kind);
     COUNTS.with(|counts| {
         let mut now = counts.get();
         let slot = match kind {
@@ -98,10 +108,59 @@ pub fn count(kind: Kind) {
             Kind::Programs => &mut now.programs,
             Kind::Loaded => &mut now.loaded,
             Kind::Visited => &mut now.visited,
+            Kind::Parsed | Kind::Walked => return,
         };
         *slot = slot.wrapping_add(1);
         counts.set(now);
     });
+}
+
+/// The work every thread of this process did, in a debug build: the seven kinds and the files
+/// parsed and walked. A command whose work runs on worker threads is counted whole here, where
+/// [`so_far`] sees one thread. A release build keeps no totals and returns `None`.
+///
+/// `NOVIS_COUNT_WORK` makes a debug `nvs` print them as one `work:` line on standard error when
+/// any command ends, so a command with no `--count` is counted too
+/// (`crates/nvs-cli/tests/start_cost.rs` bounds them). Cost, in a debug build alone: one atomic
+/// add per counted call.
+#[must_use]
+pub fn totals() -> Option<String> {
+    #[cfg(debug_assertions)]
+    {
+        Some(process::line())
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
+}
+
+#[cfg(debug_assertions)]
+mod process {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::Kind;
+
+    /// Each kind's name on the `work:` line, in [`Kind`]'s order.
+    const NAMES: [&str; 9] = [
+        "resolved", "read", "listed", "settings", "programs", "loaded", "visited", "parsed",
+        "walked",
+    ];
+
+    static TOTALS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+
+    pub(super) fn add(kind: Kind) {
+        TOTALS[kind as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// `work: resolved=1 read=2 ... parsed=2 walked=2`.
+    pub(super) fn line() -> String {
+        let mut line = String::from("work:");
+        for (name, total) in NAMES.iter().zip(&TOTALS) {
+            line.push_str(&format!(" {name}={}", total.load(Ordering::Relaxed)));
+        }
+        line
+    }
 }
 
 /// This thread's running totals. Two readings around some work give its count:

@@ -6,8 +6,19 @@
 //! exception: its count follows the length of the directory's path, 25 from `.agent-tmp/` and 33
 //! from this test's scratch directory, so its bound is 60. A change that adds work to a start phase
 //! past its bound fails here, and a change that removes work lowers the bound in the same commit.
+//!
+//! The large program's cases bound every command of the sweep (`docs/goals/fast-commands.md`
+//! § *The sweep*) on `large::write`'s program, warm and after a one-file body edit. Each bound is
+//! what the command must read, as a count of the program's files `n`, never a measured figure:
+//! the `work:` line a debug `nvs` prints under `NOVIS_COUNT_WORK` (every thread's files read,
+//! parsed and walked by the type check), and for the commands that have it, `--count`'s
+//! `compile:` line. A server's start and reload are bounded by `warm_start.rs` and `whole_hit.rs`
+//! from its `program loaded` record, and the language server's start by `bun nv lsp-start`.
 
-use std::process::Command;
+mod large;
+
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
 
 /// Each phase's allocation bound, in the order the line prints them. The measured figures on
 /// Windows are 482, 63, 5,811, 27, 6,853, 1,303 and 9,751. `store` opens the store `--data`
@@ -89,4 +100,325 @@ fn a_small_program_starts_within_its_counted_work() {
         }
     }
     assert!(count("collection.resolved") <= 1, "{stderr}");
+}
+
+/// The `Novis\` components' source files `nvs meta --json` and `nvs doc` parse on every start,
+/// whatever the program: `nvs meta --json` with no entry parses them and nothing else.
+fn component_sources(dir: &Path, data: &Path) -> usize {
+    let out = counted(dir, data, &["meta", "--json"]);
+    counts(&out)
+        .iter()
+        .find(|(name, _)| name == "parsed")
+        .and_then(|(_, value)| value.parse().ok())
+        .unwrap_or_else(|| panic!("`nvs meta --json` prints a `work:` line: {out:?}"))
+}
+
+/// One command of the sweep: its arguments, the exit codes it may end with, whether a warm run
+/// of it is a whole hit, and the largest value each count may have, warm and after an edit.
+struct Swept {
+    name: &'static str,
+    args: Vec<String>,
+    exits: &'static [i32],
+    hit: bool,
+    warm: Vec<(&'static str, usize)>,
+    edited: Vec<(&'static str, usize)>,
+}
+
+/// The large program's folder and data folder for `case`, with `n`, the number of its files.
+fn large_program(case: &str) -> (nvs_repo::Scratch, nvs_repo::Scratch, usize) {
+    let dir = nvs_repo::scratch_private(&format!("cost-{case}"));
+    let n = large::write(&dir, large::COPIES);
+    std::fs::write(dir.join("nvs.toml"), "").expect("the project's configuration is written");
+    std::fs::create_dir_all(dir.join("out")).expect("the folder for what a command writes");
+    let data = nvs_repo::scratch_private(&format!("cost-{case}-data"));
+    (dir, data, n)
+}
+
+/// Every command of the sweep on a program of `n` files, with `c` component sources. A body edit
+/// changes `Shop3/Book.nvs`, so a bound after it allows that one file to be checked again.
+fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
+    // What a command writes goes under `out/`, where no command of the sweep reads.
+    let out = |name: &str| dir.join("out").join(name).display().to_string();
+    let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    // What a command that reads the whole program must do: read and parse every file once.
+    let whole = |walked: usize| vec![("read", n), ("parsed", n), ("walked", walked)];
+    // A whole hit reads no source file, and parses and checks none.
+    let hit = vec![("read", 0), ("parsed", 0), ("walked", 0)];
+    // The one file the command is about, read and parsed once.
+    let one = vec![("read", 1), ("parsed", 1), ("walked", 0)];
+    let with = |mut bounds: Vec<(&'static str, usize)>, more: &[(&'static str, usize)]| {
+        bounds.extend_from_slice(more);
+        bounds
+    };
+    vec![
+        Swept {
+            name: "run",
+            args: args(&["run", "--count", "app.nvs"]),
+            exits: &[0],
+            hit: true,
+            warm: hit.clone(),
+            edited: with(whole(1), &[("compile.checked", 1), ("compile.lowered", 1)]),
+        },
+        Swept {
+            name: "check <file>",
+            args: args(&["check", "--count", "app.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: with(whole(0), &[("compile.lowered", 0), ("compile.facts", 0)]),
+            // The copy and form warnings lower the whole program after any edit (§ *`nvs
+            // check`'s copy and form warnings are one store entry per program*).
+            edited: with(whole(1), &[("compile.checked", 1), ("compile.lowered", n)]),
+        },
+        Swept {
+            name: "check <folder>",
+            args: args(&["check", "Shop3"]),
+            exits: &[0],
+            hit: false,
+            warm: vec![("walked", 0)],
+            edited: vec![("walked", 1)],
+        },
+        Swept {
+            name: "test",
+            args: args(&["test", "--count", "app.nvs"]),
+            exits: &[0],
+            hit: true,
+            warm: hit.clone(),
+            edited: with(whole(1), &[("compile.checked", 1)]),
+        },
+        Swept {
+            name: "build --openapi",
+            args: args(&["build", "--openapi", "app.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: whole(0),
+            edited: whole(1),
+        },
+        Swept {
+            name: "build --compile",
+            args: args(&[
+                "build",
+                "--compile",
+                "--count",
+                "-o",
+                &out("exe"),
+                "app.nvs",
+            ]),
+            exits: &[0],
+            hit: true,
+            // A hit has each file's canonical path in its manifest, so it resolves a few paths
+            // of its own, as a run's hit does.
+            warm: with(hit.clone(), &[("resolved", 10)]),
+            // A build lowers nothing, so it decodes no file's expression facts.
+            edited: with(whole(1), &[("compile.checked", 1), ("compile.facts", 0)]),
+        },
+        Swept {
+            name: "fmt --check <file>",
+            args: args(&["fmt", "--check", "Shop3/Book.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: one.clone(),
+            edited: one.clone(),
+        },
+        Swept {
+            name: "fmt --check <folder>",
+            args: args(&["fmt", "--check", "."]),
+            // `1` is a file that would change, and the generated entry is not in layout.
+            exits: &[0, 1],
+            hit: false,
+            warm: whole(0),
+            edited: whole(0),
+        },
+        Swept {
+            name: "fmt <file>",
+            args: args(&["fmt", "Shop3/Book.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: one.clone(),
+            edited: one.clone(),
+        },
+        Swept {
+            name: "code outline",
+            args: args(&["code", "outline", "Shop3/Book.nvs"]),
+            exits: &[0],
+            hit: false,
+            // The index has every other file's answer: a warm outline reads its one file.
+            warm: one.clone(),
+            edited: vec![("read", 1), ("parsed", 1), ("walked", 1)],
+        },
+        Swept {
+            name: "code show",
+            args: args(&["code", "show", "Shop3\\Book"]),
+            exits: &[0],
+            hit: false,
+            warm: one.clone(),
+            edited: vec![("read", 1), ("parsed", 1), ("walked", 1)],
+        },
+        Swept {
+            name: "code refs",
+            args: args(&["code", "refs", "Shop3\\Book"]),
+            exits: &[0],
+            hit: false,
+            warm: vec![("read", 0), ("parsed", 0), ("walked", 0)],
+            edited: vec![("read", 1), ("parsed", 1), ("walked", 1)],
+        },
+        Swept {
+            name: "doc",
+            args: args(&["doc", "--out", &out("doc"), "app.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: vec![("read", n), ("parsed", n + c), ("walked", 0)],
+            edited: vec![("read", n), ("parsed", n + c), ("walked", 1)],
+        },
+        Swept {
+            name: "meta <entry>",
+            args: args(&["meta", "--json", "app.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: vec![("read", n), ("parsed", n + c), ("walked", 0)],
+            edited: vec![("read", n), ("parsed", n + c), ("walked", 1)],
+        },
+        Swept {
+            name: "ast",
+            args: args(&["ast", "Shop3/Book.nvs"]),
+            exits: &[0],
+            hit: false,
+            warm: one.clone(),
+            edited: one,
+        },
+        Swept {
+            name: "config check",
+            args: args(&["config", "check"]),
+            exits: &[0],
+            hit: false,
+            warm: vec![("read", 0), ("parsed", 0), ("settings", 1)],
+            edited: vec![("read", 0), ("parsed", 0), ("settings", 1)],
+        },
+    ]
+}
+
+/// `nvs` with `args` in `dir` over `data`, printing its `work:` line.
+fn counted(dir: &Path, data: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(data)
+        .args(args)
+        .current_dir(dir)
+        .env("NOVIS_COUNT_WORK", "1")
+        .stdin(Stdio::null())
+        .output()
+        .expect("the `nvs` binary this test was built beside runs")
+}
+
+/// Every `name=value` of the `work:` line, then each of the `compile:` line as `compile.name`.
+fn counts(out: &Output) -> Vec<(String, String)> {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut counts = Vec::new();
+    for line in stderr.lines() {
+        let (prefix, rest) = if let Some(rest) = line.strip_prefix("work: ") {
+            ("", rest)
+        } else if let Some(rest) = line.strip_prefix("compile: ") {
+            ("compile.", rest)
+        } else {
+            continue;
+        };
+        for pair in rest.split(' ') {
+            if let Some((name, value)) = pair.split_once('=') {
+                counts.push((format!("{prefix}{name}"), value.to_owned()));
+            }
+        }
+    }
+    counts
+}
+
+/// Each way `swept`'s run in `dir` exceeded `bounds`, as one line per count.
+fn over(swept: &Swept, out: &Output, bounds: &[(&str, usize)], hit: bool) -> Vec<String> {
+    let found = counts(out);
+    let value = |name: &str| {
+        found
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    };
+    let mut over = Vec::new();
+    let code = out.status.code().unwrap_or(-1);
+    if !swept.exits.contains(&code) {
+        over.push(format!(
+            "`{}` exited {code}: {}",
+            swept.name,
+            String::from_utf8_lossy(&out.stderr)
+        ));
+        return over;
+    }
+    if hit && value("compile.whole") != Some("hit") {
+        over.push(format!("`{}` is not a whole hit", swept.name));
+    }
+    for (name, bound) in bounds {
+        match value(name).and_then(|v| v.parse::<usize>().ok()) {
+            Some(count) if count <= *bound => {}
+            Some(count) => over.push(format!(
+                "`{}`: {name}={count}, over its bound of {bound}",
+                swept.name
+            )),
+            None => over.push(format!("`{}` printed no `{name}`", swept.name)),
+        }
+    }
+    over
+}
+
+/// Runs every command once, so the store, the index and the manifests hold what it wrote.
+fn prime(dir: &Path, data: &Path, sweep: &[Swept]) {
+    for swept in sweep {
+        let args: Vec<&str> = swept.args.iter().map(String::as_str).collect();
+        let out = counted(dir, data, &args);
+        assert!(
+            swept.exits.contains(&out.status.code().unwrap_or(-1)),
+            "`{}` runs on the large program: {}",
+            swept.name,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+/// On an unchanged large program, a second run of each command reads what it must and no more:
+/// a whole hit reads no source file, and nothing checks a file a record already proved.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn every_command_on_a_large_program_stays_within_its_counted_work() {
+    let (dir, data, n) = large_program("warm");
+    let c = component_sources(&dir, &data);
+    let sweep = sweep(&dir, n, c);
+    prime(&dir, &data, &sweep);
+    let mut over_bound = Vec::new();
+    for swept in &sweep {
+        let args: Vec<&str> = swept.args.iter().map(String::as_str).collect();
+        let out = counted(&dir, &data, &args);
+        over_bound.extend(over(swept, &out, &swept.warm, swept.hit));
+    }
+    assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
+}
+
+/// After a body edit to one file, each command checks that file again and no other.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn an_edit_to_a_large_program_stays_within_its_counted_work() {
+    let (dir, data, n) = large_program("edit");
+    let c = component_sources(&dir, &data);
+    let sweep = sweep(&dir, n, c);
+    prime(&dir, &data, &sweep);
+    let mut over_bound = Vec::new();
+    for (i, swept) in sweep.iter().enumerate() {
+        // A new body for each command, so each one meets an edit no earlier command checked.
+        let book = large::copied("Book.nvs", 3).replace("'book'", &format!("'novel{i}'"));
+        std::fs::write(dir.join("Shop3/Book.nvs"), book).expect("the edit is written");
+        let args: Vec<&str> = swept.args.iter().map(String::as_str).collect();
+        let out = counted(&dir, &data, &args);
+        over_bound.extend(over(swept, &out, &swept.edited, false));
+    }
+    assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
 }

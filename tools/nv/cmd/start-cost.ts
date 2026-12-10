@@ -25,13 +25,17 @@
 // counted by the kernel, so they are the figures that decide; the clock is a note. Windows only, like
 // `linux-test`.
 //
-//     bun nv start-cost --large     a release `nvs run` of the large program, cold and warm
+//     bun nv start-cost --large     every command on the large program, warm and after an edit
 //
 // `--large` copies the large template (`crates/nvs-cli/tests/fixtures/large/Shop`) K = 100 times as
 // `Shop1` to `Shop100`, beside the entry script `crates/nvs-cli/tests/large/mod.rs` writes, under
 // `.agent-tmp/start-cost/large/`. It times a release `nvs run` of it on a fresh data folder, which
 // checks the whole program and writes its manifest, and on a shared warmed one, which reads the
 // manifest and checks no file. The runs interleave, and it prints the median and spread of each.
+// Then it times each command of the sweep (`sweepCommands`, the ones `tests/start_cost.rs` bounds),
+// warm and after a body edit to one file, interleaved. Beside each median it prints the `work:` line
+// one debug run of that command printed under `NOVIS_COUNT_WORK`: the files every thread read,
+// listed, parsed and type-checked.
 //
 // What it spends: about a minute at 25 runs, on one core at a time. `--floor`'s first build in a cold
 // target directory takes tens of minutes; each one after it relinks the crates that changed.
@@ -124,10 +128,97 @@ function writeLarge(dir: string, copies: number): number {
     for (const [name, text] of files) writeFileSync(join(folder, name), text.replaceAll("Shop", `Shop${k}`));
   }
   writeFileSync(join(dir, "app.nvs"), largeEntry(copies));
+  writeFileSync(join(dir, "nvs.toml"), "");
+  mkdirSync(join(dir, "out"), { recursive: true });
   return files.length * copies + 1;
 }
 
-/** `--large`: time a release `nvs run` of the large program on a fresh and on a warmed data folder. */
+/**
+ * The sweep's commands on the large program, as `crates/nvs-cli/tests/start_cost.rs`'s `sweep`
+ * bounds them. What one writes goes under `out/`, where none of them reads.
+ */
+export function sweepCommands(dir: string): [string, string[]][] {
+  return [
+    ["run", ["run", "app.nvs"]],
+    ["check <file>", ["check", "app.nvs"]],
+    ["check <folder>", ["check", "Shop3"]],
+    ["test", ["test", "app.nvs"]],
+    ["build --openapi", ["build", "--openapi", "app.nvs"]],
+    ["build --compile", ["build", "--compile", "-o", join(dir, "out", "exe"), "app.nvs"]],
+    ["fmt --check <file>", ["fmt", "--check", "Shop3/Book.nvs"]],
+    ["fmt --check <folder>", ["fmt", "--check", "."]],
+    ["code outline", ["code", "outline", "Shop3/Book.nvs"]],
+    ["code show", ["code", "show", "Shop3\\Book"]],
+    ["code refs", ["code", "refs", "Shop3\\Book"]],
+    ["doc", ["doc", "--out", join(dir, "out", "doc"), "app.nvs"]],
+    ["meta <entry>", ["meta", "--json", "app.nvs"]],
+    ["ast", ["ast", "Shop3/Book.nvs"]],
+    ["config check", ["config", "check"]],
+  ];
+}
+
+/** The `work:` line a debug `nvs` prints under `NOVIS_COUNT_WORK`, without its prefix. */
+export function workLine(stderr: string): string {
+  return stderr.split(/\r?\n/).find((line) => line.startsWith("work: "))?.slice(6) ?? "(no work: line)";
+}
+
+/** Each command of the sweep on the large program, timed by a release `nvs` and counted by a debug one. */
+async function sweep(release: string, debug: string, dir: string, runs: number): Promise<number> {
+  const commands = sweepCommands(dir);
+  const shared = join(WORK, "large-sweep");
+  rmSync(shared, { recursive: true, force: true });
+  const book = join(dir, "Shop3", "Book.nvs");
+  const original = readFileSync(book, "utf8");
+  let edits = 0;
+  const edit = () => writeFileSync(book, original.replace("'book'", `'novel${++edits}'`));
+  const once = async (exe: string, argv: string[]) => {
+    const started = performance.now();
+    const result = await runProc([exe, "--data", shared, ...argv], {
+      cwd: dir,
+      timeoutMs: 300_000,
+      env: { NOVIS_COUNT_WORK: "1" },
+    });
+    // `nvs fmt --check` ends 1 where a file would change, which the generated entry does.
+    if (result.code !== 0 && !(result.code === 1 && argv[0] === "fmt")) {
+      console.error(`nv start-cost: \`nvs ${argv.join(" ")}\` on the large program exited ${result.code}`);
+      console.error(result.stderr.trimEnd().split("\n").slice(-10).join("\n"));
+      return undefined;
+    }
+    return { ms: performance.now() - started, stderr: result.stderr };
+  };
+  // One run of each, so the store, the index and the manifests hold what it writes.
+  for (const [, argv] of commands) if (!(await once(release, argv))) return 1;
+  const times = new Map<string, number[]>();
+  for (let i = 0; i < runs; i++) {
+    for (const [name, argv] of commands) {
+      const warm = await once(release, argv);
+      edit();
+      const edited = await once(release, argv);
+      if (!warm || !edited) return 1;
+      times.set(`${name} warm`, [...(times.get(`${name} warm`) ?? []), warm.ms]);
+      times.set(`${name} edited`, [...(times.get(`${name} edited`) ?? []), edited.ms]);
+    }
+  }
+  console.log(`\nrelease sweep, ${runs} runs each, then the debug \`work:\` counts of one run:`);
+  for (const [name, argv] of commands) {
+    const warm = await once(debug, argv);
+    edit();
+    const edited = await once(debug, argv);
+    if (!warm || !edited) return 1;
+    for (const [shape, counted] of [["warm", warm], ["edited", edited]] as const) {
+      const ms = times.get(`${name} ${shape}`)!;
+      console.log(`  ${`${name} ${shape}`.padEnd(28)} ${median(ms).toFixed(1).padStart(8)} ms  ${workLine(counted.stderr)}`);
+    }
+  }
+  writeFileSync(book, original);
+  rmSync(shared, { recursive: true, force: true });
+  return 0;
+}
+
+/**
+ * `--large`: time a release `nvs run` of the large program on a fresh and on a warmed data folder,
+ * then every command of the sweep, warm and after a one-file body edit.
+ */
 async function large(release: string, runs: number): Promise<number> {
   const dir = join(WORK, "large");
   const count = writeLarge(dir, LARGE_COPIES);
@@ -166,7 +257,7 @@ async function large(release: string, runs: number): Promise<number> {
     const sorted = [...ms].sort((a, b) => a - b);
     console.log(`  ${key.padEnd(12)} ${median(ms).toFixed(1).padStart(8)} ms  (${sorted[0]!.toFixed(1)} to ${sorted.at(-1)!.toFixed(1)})`);
   }
-  return 0;
+  return sweep(release, (await buildCovws()).nvs, dir, runs);
 }
 
 /**

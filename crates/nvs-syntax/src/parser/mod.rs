@@ -645,6 +645,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// Parses statements until end of input — the body both whole-file entry
     /// points share, so neither can drift from the other.
     fn parse_all(&mut self) -> Vec<Stmt> {
+        nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Parsed);
         let mut stmts = Vec::new();
         while !self.at(TokenKind::Eof) && !self.stopping() {
             let before = self.peek().span;

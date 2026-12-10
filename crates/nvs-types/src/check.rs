@@ -612,6 +612,7 @@ fn walk_file(
     interner: &mut TypeInterner,
     diags: &mut Diagnostics,
 ) -> u32 {
+    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Walked);
     let mut env = file_env(file.src, file.stmts, shared, output, interner, diags);
     let mut frame = ScriptFrame {
         scope: LocalScope::new(),

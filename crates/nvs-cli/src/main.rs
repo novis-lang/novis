@@ -345,6 +345,12 @@ const PROBES: &str = "NOVIS_PROBES";
 /// it (`rule:testing/probes-on-is-a-tested-configuration`).
 const PLACE_PER_FILE: &str = "NOVIS_PLACE_PER_FILE";
 
+/// The variable that makes a debug `nvs` print one `work:` line on standard error when its
+/// command ends: the files every thread of the process read, listed, parsed and type-checked
+/// (`nvs_diagnostics::work::totals`). It works on presence, and a release build ignores it. It
+/// counts a command that has no `--count`, and `tests/start_cost.rs` bounds each command by it.
+const COUNT_WORK: &str = "NOVIS_COUNT_WORK";
+
 /// The variable that makes this process parse its command line and exit 0, running nothing. It
 /// works on presence. A command line clap does not accept still exits with clap's error, so a
 /// website check (`bun nv site --check code`) can test each `nvs` line a page shows without
@@ -822,7 +828,7 @@ fn main() -> ExitCode {
     let init = config::init_gate(initializes(&command), cli.no_init, no_init.as_deref());
     in_place::set(in_place_switch(Some(&command)));
 
-    match command {
+    let status = match command {
         Command::Ast(args) => args.run(),
         Command::Check(args) => args.run(&cli.config, init),
         // The main thread's local values are not dropped at exit, so its debug spool file is
@@ -859,7 +865,14 @@ fn main() -> ExitCode {
         Command::Stubs(args) => args.run(),
         Command::Code(args) => args.run(),
         Command::Agent(args) => args.run(),
+    };
+    // A debug build counts what the whole command did, on every thread (`COUNT_WORK`).
+    if std::env::var_os(COUNT_WORK).is_some()
+        && let Some(work) = nvs_diagnostics::work::totals()
+    {
+        eprintln!("{work}");
     }
+    status
 }
 
 /// A **program** that has been through the whole front end with no error.
