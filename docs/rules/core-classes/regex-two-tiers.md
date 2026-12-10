@@ -16,7 +16,10 @@ backtracking engine also counts its work, one unit per instruction and one per 6
 sub-search is given, and polls the request's deadline every 4,096 units
 (`rule:http-server/time-is-bounded-inside-a-helper`). A passed deadline is the CPU or wall-time
 fatal, never this throw, and a search that spent its steps after its deadline passed is the fatal too.
-The engine is the vendored `fancy-regex` with that one patch. It costs one add and one compare per
+The engine is the vendored `fancy-regex` with that one patch. On this tier a lookahead is atomic and
+a lookbehind is not: `(?<=x|(x))\1` matches `xx`, because the search goes back into the lookbehind and
+takes `(x)` once `\1` fails after `x`. That is the engine's own behaviour, kept so the patch stays
+one. The patch costs one add and one compare per
 instruction, one relaxed load per poll, and one reference count per backtracking call, and no
 memory. The linear tier reads each byte a bounded number of times, so one search needs no poll
 inside it, and the members that search many times poll between two matches.

@@ -1,0 +1,14 @@
+--TEST--
+On the backtracking tier a lookbehind is not atomic: the search goes back into it and tries its next alternative
+--FILE--
+<?nvs
+// covers: Core\Regex::matches, Core\Regex::match
+// The lookbehind first matches `x` with group 1 empty, and `\1` then fails.
+// The search goes back into the lookbehind, takes `(x)`, and `\1` matches.
+echo (Core\Regex::matches("xx", "(?<=x|(x))\\1") as string), "|\n";
+echo Core\Regex::match("xx", "(?<=x|(x))\\1")?->text() ?? "none", "\n";
+echo (Core\Regex::matches("x", "(?<=x|(x))\\1") as string), "|\n";
+--EXPECT--
+1|
+x
+|

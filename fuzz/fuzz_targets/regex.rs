@@ -1,4 +1,5 @@
-//! Fuzz target: `Core\Regex`'s pattern compiler.
+//! Fuzz target: `Core\Regex`'s pattern compiler and its two engines' search.
+//! An input is a pattern, then a NUL byte and a subject.
 //!
 //! The check is `nvs_fuzz_checks::regex`, which `cargo test` also runs over
 //! every saved input under `fuzz/seeds/`. Search with

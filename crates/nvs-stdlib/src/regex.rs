@@ -1526,6 +1526,56 @@ pub fn validate(pattern: &str) -> Result<Tier, String> {
     })
 }
 
+/// One search of a subject on each of [`build`]'s two engines, for the fuzz
+/// check `nvs_fuzz_checks::regex`. A field is `None` where that engine does
+/// not compile the pattern. A match is its byte span.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct EachTier {
+    /// The linear engine's first match, where it compiles the pattern.
+    pub linear: Option<Option<(usize, usize)>>,
+    /// The backtracking engine's first match, or the error its search ended
+    /// with, such as a spent step budget.
+    pub backtracking: Option<Result<Option<(usize, usize)>, String>>,
+}
+
+/// Searches `subject` with `pattern` on each engine that compiles it, with
+/// the shipped step budget and no deadline.
+///
+/// [`build`] runs a pattern on the second engine only when the first refuses
+/// it, so a pattern both accept is searched here alone on the second. The
+/// fuzz check compares the two spans there, and searches a pattern only the
+/// second accepts to find a panic or a hang. Each engine is built the way
+/// [`build`] builds it, so a subroutine call is refused here too.
+///
+/// **What it spends:** nothing on any request's path. Only the fuzz check and
+/// its replay under `cargo test` call it.
+#[doc(hidden)]
+#[must_use]
+pub fn search_each_tier(pattern: &str, subject: &str) -> EachTier {
+    let spelled = effective(pattern, NO_FLAGS);
+    let linear = regex::RegexBuilder::new(&spelled)
+        .nest_limit(NEST_LIMIT)
+        .build()
+        .ok()
+        .map(|re| re.find(subject).map(|m| (m.start(), m.end())));
+    let backtracking = match backtracking(pattern, &spelled, Backtrack::Within(BACKTRACK_BUDGET))
+    {
+        Ok(Compiled::Backtracking(engine)) => Some(
+            engine
+                .re
+                .find(subject)
+                .map(|found| found.map(|m| (m.start(), m.end())))
+                .map_err(|err| err.to_string()),
+        ),
+        Ok(Compiled::Linear(_)) | Err(_) => None,
+    };
+    EachTier {
+        linear,
+        backtracking,
+    }
+}
+
 /// Which of [`build`]'s two engines a pattern compiles on — its routing rule
 /// as a value, for the caller that wants the fact and not the automaton.
 ///
