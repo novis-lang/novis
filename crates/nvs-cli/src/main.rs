@@ -1470,7 +1470,9 @@ fn front_end_in(
     // The files whose expression facts the check decoded, summed the same way.
     let mut facts = 0;
     let lowers_parts = looked.as_deref().is_some_and(|looked| looked.lowers_parts);
-    let lowers_nothing = looked.as_deref().is_some_and(|looked| looked.lowers_nothing);
+    let lowers_nothing = looked
+        .as_deref()
+        .is_some_and(|looked| looked.lowers_nothing);
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
@@ -4518,12 +4520,14 @@ fn unrequired(
     map: &mut SourceMap,
 ) -> Vec<PathBuf> {
     // Every file is loaded, not only those up to the first that requires
-    // something, so the compile reads none of them again.
+    // something, so the compile reads none of them again. Each keeps the
+    // canonical path it was resolved to as its key, so the session's parse
+    // cache and the store's records do not resolve it again.
     let requiring = files
         .iter()
         .filter(|file| {
             nvs_hir::requires::canonicalize(file)
-                .and_then(|path| map.load(path).ok())
+                .and_then(|path| map.load_keyed(&path).ok())
                 .is_some_and(|id| map.file(id).text().contains("require"))
         })
         .count();

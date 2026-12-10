@@ -223,6 +223,65 @@ fn nvs_check_refuses_a_wrong_argument_to_an_extension_call() {
     assert!(stderr.contains("bad.nvs:2:"), "{stderr}");
 }
 
+/// The commands that read the checked program and run nothing type it against the configured
+/// extension set as `nvs check` and `nvs run` do: `nvs meta --json <entry>`, `nvs doc` and
+/// `nvs build --openapi` each succeed on a program that calls an extension and refuse the wrong
+/// argument with the same `E0401`, and `nvs config check --program` compiles the program
+/// (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`, `main.rs`'s `front_end_stored`).
+// covers: tools:cli/nvs-meta-json
+// covers: lang:programs/doc-comments
+// covers: tools:cli/nvs-build-openapi
+// covers: tools:cli/nvs-config-check-and-nvs-config-dump
+#[test]
+fn the_reading_commands_type_an_extension_call_from_the_configured_set() {
+    let dir = extension_tree("extension-reading-commands", "(component)");
+    let data = nvs_repo::scratch_private("nvsdata");
+    let nvs = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(&*data)
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("the `nvs` binary this test was built beside runs")
+    };
+    let commands: [&[&str]; 3] = [
+        &["meta", "--json"],
+        &["doc", "--out", "pages"],
+        &["build", "--openapi"],
+    ];
+    for command in commands {
+        let good = nvs(&[command, &["good.nvs"]].concat());
+        let stderr = String::from_utf8_lossy(&good.stderr);
+        assert_eq!(good.status.code(), Some(0), "{command:?}: {stderr}");
+        assert!(!stderr.contains("error["), "{command:?}: {stderr}");
+
+        let bad = nvs(&[command, &["bad.nvs"]].concat());
+        let stderr = String::from_utf8_lossy(&bad.stderr);
+        assert_ne!(bad.status.code(), Some(0), "{command:?}: {stderr}");
+        assert!(stderr.contains("error[E0401]"), "{command:?}: {stderr}");
+        assert!(stderr.contains("bad.nvs:2:"), "{command:?}: {stderr}");
+    }
+
+    // `nvs config check --program` reads a program only to find the settings it reads, and a
+    // program that does not compile is a note. So the case gives it a setting to judge: the
+    // program compiles, and the setting no program reads is named.
+    let toml = fs::read_to_string(dir.join("nvs.toml")).unwrap();
+    fs::write(
+        dir.join("nvs.toml"),
+        format!("{toml}\n[settings]\nunread = 1\n"),
+    )
+    .unwrap();
+    let audit = nvs(&["config", "check", "--program", "good.nvs"]);
+    let stderr = String::from_utf8_lossy(&audit.stderr);
+    let stdout = String::from_utf8_lossy(&audit.stdout);
+    assert!(!stderr.contains("does not compile"), "{stdout}{stderr}");
+    assert!(
+        format!("{stdout}{stderr}").contains("settings.unread"),
+        "{stdout}{stderr}"
+    );
+}
+
 /// The component imports a function no host provides, so instantiating it fails: `nvs run`
 /// cannot, and `nvs check` still types the program, because it reads only the manifest.
 #[test]
@@ -259,10 +318,10 @@ fn compile_counts(stderr: &str) -> Vec<(String, u64)> {
         .find_map(|line| line.strip_prefix("compile: "))
         .unwrap_or_else(|| panic!("a `compile:` line on stderr: {stderr}"));
     line.split(' ')
-        .map(|pair| {
-            let (name, value) = pair.split_once('=').expect("`name=value`");
-            (name.to_owned(), value.parse().expect("a whole number"))
-        })
+        .map(|pair| pair.split_once('=').expect("`name=value`"))
+        // `whole=hit` or `whole=miss` is a verdict, not a count.
+        .filter(|(name, _)| *name != "whole")
+        .map(|(name, value)| (name.to_owned(), value.parse().expect("a whole number")))
         .collect()
 }
 
@@ -290,7 +349,7 @@ fn check_count_prints_what_each_phase_produced() {
         names,
         [
             "tokens", "nodes", "names", "exprs", "resolved", "read", "listed", "settings",
-            "programs", "loaded", "visited", "checked"
+            "programs", "loaded", "visited", "records", "facts", "checked", "lowered"
         ],
         "{stderr}"
     );
@@ -367,7 +426,10 @@ fn count_reports_file_system_work() {
             ("programs", 0),
             ("loaded", 2),
             ("visited", 0),
-            ("checked", 2)
+            ("records", 0),
+            ("facts", 0),
+            ("checked", 2),
+            ("lowered", 2)
         ],
         "{stderr}"
     );
@@ -459,10 +521,11 @@ fn an_autoloaded_file_is_resolved_once() {
 
 /// An uncached `nvs run` resolves each path its settings and its program name
 /// once (`rule:testing/bench-counters`): `nvs.toml`, a CA file two `[db]`
-/// blocks share, and the entry. The entry is resolved twice, once for its
-/// `[[app]]` blocks and once by the compile, which keys files in the verbatim
-/// form a Windows path takes. It was nine: the snapshot resolved the entry
-/// twice, and each block checked the CA file again.
+/// blocks share, and the entry. The entry is resolved three times: once for its
+/// `[[app]]` blocks, once for the key of the program's manifest, which the run
+/// looks up before it compiles anything, and once by the compile, which keys
+/// files in the verbatim form a Windows path takes. It was nine: the snapshot
+/// resolved the entry twice, and each block checked the CA file again.
 #[test]
 fn a_run_resolves_each_settings_path_once() {
     let dir = scratch("count-run-settings");
@@ -495,7 +558,7 @@ fn a_run_resolves_each_settings_path_once() {
         .find(|(name, _)| name == "resolved")
         .map(|(_, value)| *value)
         .unwrap_or_else(|| panic!("`--count` counts `resolved`: {stderr}"));
-    assert_eq!(resolved, 4, "{stderr}");
+    assert_eq!(resolved, 5, "{stderr}");
 }
 
 /// The require scan of a directory, its walk and the compile share one map, so
