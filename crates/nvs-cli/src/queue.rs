@@ -52,6 +52,18 @@
 //! process; it opens no pool, because a pool exists to be reused by a second request and this is a
 //! command.
 //!
+//! ## `list` and `retry` are the operator's view of dead jobs
+//!
+//! `nvs queue list` and `nvs queue retry` open the connection `migrate` applies over, the same way
+//! and as the same principal, so neither asks `queue.purge`: the grant bounds a program, and these
+//! are the operator's commands. The statements are `Core\Queue::jobs`' and `Core\Queue::retry`'s
+//! own, sent through [`nvs_stdlib::queue::listed`] and [`nvs_stdlib::queue::requeued`], so a
+//! command and a member list and move the same rows. The operator's retry names a job by its id
+//! and queue, with no token, because the person who runs the server may move any of its jobs.
+//! A job's error is text a program wrote, so a listed line prints it through
+//! [`crate::reload_cmd::shown`], which escapes every character that would change how the line is
+//! shown.
+//!
 
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
@@ -76,13 +88,52 @@ pub(crate) struct Args {
 
 /// `nvs queue`'s own subcommands.
 ///
-/// `migrate` is the one `rule:core-classes/queue-storage-is-a-table` names outright. Everything
-/// else an operator might want of a queue — its depth, a job retried by hand —
-/// is a question `Core\Queue::stats` already answers from inside a request, and
-/// a second answer here would need this binary to open a connection for it,
-/// which is the same wall this module's doc describes.
+/// `migrate` is the one `rule:core-classes/queue-storage-is-a-table` names outright. `list` and
+/// `retry` are the operator's view of the dead-letter table (`rule:concurrency/queue-members`),
+/// and this module's doc says why they ask no grant.
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Print the jobs of a queue that are in one state, newest first.
+    ///
+    /// Each line has the job's id, its attempts, and the first line of its last
+    /// error. Use the id with `nvs queue retry`.
+    List {
+        /// The state to list: `pending`, `claimed`, `succeeded`, `dead` or
+        /// `cancelled`.
+        #[arg(long)]
+        state: String,
+        /// The queue to list. The default is `default`.
+        #[arg(long, default_value = "default")]
+        queue: String,
+        /// The most jobs to print, from 1 to 1000.
+        #[arg(long, default_value_t = 50)]
+        limit: i64,
+        /// Use this `[db.<name>]` block instead of the one `[queue]
+        /// connection` names.
+        #[arg(long)]
+        connection: Option<String>,
+        /// The root files to read, in order — `config check`'s list, read the
+        /// same way.
+        files: Vec<PathBuf>,
+    },
+    /// Run a dead job again.
+    ///
+    /// The job moves back to the queue with its attempts set to zero. It keeps
+    /// its id, its arguments and its errors.
+    Retry {
+        /// The job's id, as `nvs queue list` prints it.
+        id: u64,
+        /// The queue the job is in. The default is `default`.
+        #[arg(long, default_value = "default")]
+        queue: String,
+        /// Use this `[db.<name>]` block instead of the one `[queue]
+        /// connection` names.
+        #[arg(long)]
+        connection: Option<String>,
+        /// The root files to read, in order — `config check`'s list, read the
+        /// same way.
+        files: Vec<PathBuf>,
+    },
     /// Create the queue's jobs and dead-letter tables in its database.
     ///
     /// The schema is the runtime's own, and this command is what makes issuing
@@ -126,6 +177,122 @@ impl Args {
                 dry_run,
                 including_risky,
             ),
+            Command::List {
+                state,
+                queue,
+                limit,
+                connection,
+                files,
+            } => list(
+                config,
+                &files,
+                connection.as_deref(),
+                &state,
+                &queue,
+                limit,
+            ),
+            Command::Retry {
+                id,
+                queue,
+                connection,
+                files,
+            } => retry(config, &files, connection.as_deref(), &queue, id),
+        }
+    }
+}
+
+/// `nvs queue list --state <state> [--queue <name>] [--limit N] [<file>...]`.
+///
+/// One line per job on standard output, and nothing for a queue with no job in the state, so a
+/// script can count the lines. The state and the limit are judged before anything is opened.
+fn list(
+    config: &[PathBuf],
+    paths: &[PathBuf],
+    connection: Option<&str>,
+    state: &str,
+    queue: &str,
+    limit: i64,
+) -> ExitCode {
+    let Some(ordinal) = nvs_stdlib::queue::state_ordinal(state) else {
+        eprintln!("error: `{}` is not a job state", crate::reload_cmd::shown(state));
+        eprintln!(
+            "note: the states are {}",
+            nvs_stdlib::queue::state_names()
+                .iter()
+                .map(|name| format!("`{}`", name.to_ascii_lowercase()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        return ExitCode::FAILURE;
+    };
+    if !(1..=1000).contains(&limit) {
+        eprintln!("error: `--limit` must be from 1 to 1000, and it is {limit}");
+        return ExitCode::FAILURE;
+    }
+    let name = match block_name(config, paths, connection, "list") {
+        Ok(name) => name,
+        Err(code) => return code,
+    };
+    let mut conn = match crate::schema::opened(config, paths, &name) {
+        Ok(conn) => conn,
+        Err(code) => return code,
+    };
+    match nvs_stdlib::queue::listed(&mut conn, &name, queue, ordinal, limit) {
+        Ok(jobs) => {
+            for job in jobs {
+                let error = job.last_error.lines().next().unwrap_or("");
+                println!(
+                    "{}  {}/{}  {}",
+                    job.id,
+                    job.attempts,
+                    job.maximum_attempts,
+                    crate::reload_cmd::shown(error)
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(refused) => {
+            eprintln!("error: {refused}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `nvs queue retry <id> [--queue <name>] [<file>...]`.
+///
+/// Succeeds when the job moved, and fails when no dead job of the queue has the id, so a script
+/// can tell the two apart.
+fn retry(
+    config: &[PathBuf],
+    paths: &[PathBuf],
+    connection: Option<&str>,
+    queue: &str,
+    id: u64,
+) -> ExitCode {
+    let name = match block_name(config, paths, connection, "retry") {
+        Ok(name) => name,
+        Err(code) => return code,
+    };
+    let mut conn = match crate::schema::opened(config, paths, &name) {
+        Ok(conn) => conn,
+        Err(code) => return code,
+    };
+    let now = nvs_stdlib::queue::now_millis();
+    match nvs_stdlib::queue::requeued(&mut conn, &name, queue, id, now) {
+        Ok(true) => {
+            println!("job {id} is waiting to run again");
+            ExitCode::SUCCESS
+        }
+        Ok(false) => {
+            eprintln!(
+                "error: the `{}` queue has no dead job with the id {id}",
+                crate::reload_cmd::shown(queue)
+            );
+            ExitCode::FAILURE
+        }
+        Err(refused) => {
+            eprintln!("error: {refused}");
+            ExitCode::FAILURE
         }
     }
 }
@@ -180,60 +347,9 @@ pub(crate) fn migrate(
     dry_run: bool,
     including_risky: bool,
 ) -> ExitCode {
-    let files = LocalFiles;
-    let mut sources = SourceMap::new();
-    let named = named_roots(config, paths);
-    let resolved = working_directory().and_then(|cwd| {
-        let roots = crate::config::roots_in(&named, &cwd);
-        nvs_config::resolve::resolve(&roots, &mut sources, &files)
-    });
-    let resolved = match resolved {
-        Ok(resolved) => resolved,
-        Err(diagnostic) => return refuse(diagnostic, &mut sources),
-    };
-
-    let name = match connection {
-        Some(named) => named.to_owned(),
-        // No flag, so the block decides — and `queue_for` is the same resolution the runtime does at
-        // boot, refusals included, rather than a second reading of the same keys.
-        None => match nvs_config::queue::queue_for(&resolved.config, &resolved.origins) {
-            Ok(Some(bounds)) => bounds.connection,
-            Ok(None) => {
-                eprintln!(
-                    "error: this tree writes no `[queue]` block, so nothing names the database the \
-                     jobs table belongs in"
-                );
-                eprintln!(
-                    "note: write a `[queue]` block with `connection = \"main\"`, or name a \
-                     `[db.<name>]` here with `--connection <name>`"
-                );
-                return ExitCode::FAILURE;
-            }
-            Err(diagnostic) => return refuse(diagnostic, &mut sources),
-        },
-    };
-
-    let Some(block) = resolved.config.db.get(&name) else {
-        // The roster is the whole of the help this refusal can give, and it is nearly always
-        // enough: the mistake is a typo or an include that was expected to bring the block in.
-        let known = if resolved.config.db.is_empty() {
-            "this tree writes no `[db]` block at all".to_owned()
-        } else {
-            let names: Vec<String> = resolved
-                .config
-                .db
-                .keys()
-                .map(|known| format!("`{known}`"))
-                .collect();
-            format!("the blocks this tree writes are {}", names.join(", "))
-        };
-        eprintln!("error: no `[db.{name}]` block is in force, so there is nothing to migrate");
-        eprintln!("note: {known}");
-        return ExitCode::FAILURE;
-    };
-
-    let Some(driver) = dialect_of(&name, block.driver.as_deref()) else {
-        return ExitCode::FAILURE;
+    let (name, driver) = match queue_block(config, paths, connection, "migrate") {
+        Ok(found) => found,
+        Err(code) => return code,
     };
 
     if dry_run {
@@ -255,6 +371,85 @@ pub(crate) fn migrate(
     }
 
     apply(config, paths, &name, including_risky)
+}
+
+/// [`queue_block`]'s name alone, for the commands that open it.
+fn block_name(
+    config: &[PathBuf],
+    paths: &[PathBuf],
+    connection: Option<&str>,
+    purpose: &str,
+) -> Result<String, ExitCode> {
+    queue_block(config, paths, connection, purpose).map(|(name, _)| name)
+}
+
+/// The `[db.<name>]` block a `nvs queue` command works on, and its driver: `--connection` when it
+/// is given, and `[queue] connection` otherwise. `purpose` is the command's verb, which a refusal
+/// names.
+///
+/// Every refusal is printed here, and the error is the exit status the command returns.
+fn queue_block(
+    config: &[PathBuf],
+    paths: &[PathBuf],
+    connection: Option<&str>,
+    purpose: &str,
+) -> Result<(String, nvs_db::Driver), ExitCode> {
+    let files = LocalFiles;
+    let mut sources = SourceMap::new();
+    let named = named_roots(config, paths);
+    let resolved = working_directory().and_then(|cwd| {
+        let roots = crate::config::roots_in(&named, &cwd);
+        nvs_config::resolve::resolve(&roots, &mut sources, &files)
+    });
+    let resolved = match resolved {
+        Ok(resolved) => resolved,
+        Err(diagnostic) => return Err(refuse(diagnostic, &mut sources)),
+    };
+
+    let name = match connection {
+        Some(named) => named.to_owned(),
+        // No flag, so the block decides — and `queue_for` is the same resolution the runtime does at
+        // boot, refusals included, rather than a second reading of the same keys.
+        None => match nvs_config::queue::queue_for(&resolved.config, &resolved.origins) {
+            Ok(Some(bounds)) => bounds.connection,
+            Ok(None) => {
+                eprintln!(
+                    "error: this tree writes no `[queue]` block, so nothing names the database the \
+                     jobs table belongs in"
+                );
+                eprintln!(
+                    "note: write a `[queue]` block with `connection = \"main\"`, or name a \
+                     `[db.<name>]` here with `--connection <name>`"
+                );
+                return Err(ExitCode::FAILURE);
+            }
+            Err(diagnostic) => return Err(refuse(diagnostic, &mut sources)),
+        },
+    };
+
+    let Some(block) = resolved.config.db.get(&name) else {
+        // The roster is the whole of the help this refusal can give, and it is nearly always
+        // enough: the mistake is a typo or an include that was expected to bring the block in.
+        let known = if resolved.config.db.is_empty() {
+            "this tree writes no `[db]` block at all".to_owned()
+        } else {
+            let names: Vec<String> = resolved
+                .config
+                .db
+                .keys()
+                .map(|known| format!("`{known}`"))
+                .collect();
+            format!("the blocks this tree writes are {}", names.join(", "))
+        };
+        eprintln!("error: no `[db.{name}]` block is in force, so there is nothing to {purpose}");
+        eprintln!("note: {known}");
+        return Err(ExitCode::FAILURE);
+    };
+
+    let Some(driver) = dialect_of(&name, block.driver.as_deref()) else {
+        return Err(ExitCode::FAILURE);
+    };
+    Ok((name, driver))
 }
 
 /// The applying half: the `[db.<name>]` opened, and the database converged onto

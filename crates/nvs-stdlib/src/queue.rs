@@ -125,6 +125,12 @@ const JOBS_OF: &str = r"Core\Queue::jobs";
 /// `retry`'s, which names the same denial for the queue the receipt carries.
 const RETRY_OF: &str = r"Core\Queue::retry";
 
+/// The command [`listed`] serves, as its refusals name it.
+const LIST_OF: &str = "nvs queue list";
+
+/// The command [`requeued`] serves, as its refusals name it.
+const RETRY_COMMAND: &str = "nvs queue retry";
+
 /// The most rows one `jobs` call may ask for. A listing is a page an operator reads, and this
 /// bound is what keeps one call's rows, and the record built for each, a small fixed cost.
 const JOBS_LIMIT_MAX: i64 = 1_000;
@@ -2104,6 +2110,26 @@ pub const REQUEUE_SQLSERVER: Split = Split {
            and token = @p3",
 };
 
+/// `nvs queue retry`'s first statement: the token of one dead job, found by its id and queue.
+///
+/// **The operator's retry has no receipt, so it reads one.** The command runs as the person who
+/// runs the server, on the connection `nvs queue migrate` opens, so the id and the queue are
+/// enough to name the job. The token it reads is then sent with [`REQUEUE_POSTGRES`], so there is
+/// one move and not a second one without a token. A row moved or deleted between the two
+/// statements makes the move match nothing, and the command reports that no dead job has the id.
+pub const DEAD_TOKEN_POSTGRES: &str =
+    "select token from nvs_dead_jobs where id = $1::bigint and queue = $2::text";
+
+/// [`DEAD_TOKEN_POSTGRES`] in MySQL's dialect, which MariaDB runs unchanged.
+pub const DEAD_TOKEN_MYSQL: &str = "select token from nvs_dead_jobs where id = ? and queue = ?";
+
+/// [`DEAD_TOKEN_MYSQL`], which SQLite runs unchanged.
+pub const DEAD_TOKEN_SQLITE: &str = DEAD_TOKEN_MYSQL;
+
+/// [`DEAD_TOKEN_POSTGRES`] in T-SQL.
+pub const DEAD_TOKEN_SQLSERVER: &str =
+    "select token from nvs_dead_jobs where id = cast(@p1 as bigint) and queue = @p2";
+
 /// `rule:concurrency/queue-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s `stats`, as one aggregate over one queue.
 ///
 /// **Named for what it reads rather than for the member**, because [`STATS`] is the class that
@@ -2341,6 +2367,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("purge dead", PURGE_DEAD_POSTGRES),
                 ("jobs", JOBS_POSTGRES),
                 ("jobs dead", JOBS_DEAD_POSTGRES),
+                ("dead token", DEAD_TOKEN_POSTGRES),
                 ("requeue", REQUEUE_POSTGRES),
             ],
         ),
@@ -2366,6 +2393,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("purge dead", PURGE_DEAD_MYSQL),
                 ("jobs", JOBS_MYSQL),
                 ("jobs dead", JOBS_DEAD_MYSQL),
+                ("dead token", DEAD_TOKEN_MYSQL),
             ],
         ),
         nvs_db::Driver::Sqlite => flattened(
@@ -2389,6 +2417,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("purge dead", PURGE_DEAD_SQLITE),
                 ("jobs", JOBS_SQLITE),
                 ("jobs dead", JOBS_DEAD_SQLITE),
+                ("dead token", DEAD_TOKEN_SQLITE),
             ],
         ),
         nvs_db::Driver::SqlServer => flattened(
@@ -2412,6 +2441,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("purge dead", PURGE_DEAD_SQLSERVER),
                 ("jobs", JOBS_SQLSERVER),
                 ("jobs dead", JOBS_DEAD_SQLSERVER),
+                ("dead token", DEAD_TOKEN_SQLSERVER),
             ],
         ),
     }
@@ -4678,13 +4708,7 @@ fn queue_connection<'a>(
                 "{member}: the connection filed under the key {key} is not `nvs-db`'s"
             ))
         })?;
-    match connection {
-        nvs_db::Connection::Postgres(postgres) => Ok(Queued::Postgres(postgres)),
-        nvs_db::Connection::MySql(mysql) => Ok(Queued::Framed(crate::db::Framed::MySql(mysql))),
-        nvs_db::Connection::MariaDb(maria) => Ok(Queued::Framed(crate::db::Framed::MariaDb(maria))),
-        nvs_db::Connection::Sqlite(sqlite) => Ok(Queued::Sqlite(sqlite)),
-        nvs_db::Connection::SqlServer(tds) => Ok(Queued::SqlServer(tds)),
-    }
+    Ok(queued_of(connection))
 }
 
 /// The queue's connection, borrowed as the driver whose dialect the member holds.
@@ -6964,96 +6988,133 @@ nvs_runtime::nvs_helper! {
         // Shared, for `status`'s reason: a listing on a second connection would not see the jobs
         // the request's own open transaction pushed.
         let handle = crate::db::open_named(ctx, &block, true, None, JOBS_OF)?;
-        let queue_sent = queue.clone().into_bytes();
-        let limit_sent = limit.to_string().into_bytes();
-        let sending: Vec<Option<Vec<u8>>> = if dead {
-            vec![Some(queue_sent), Some(limit_sent)]
-        } else {
-            vec![
-                Some(queue_sent),
-                Some(ordinal.to_string().into_bytes()),
-                Some(limit_sent),
-            ]
-        };
-        let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
-        let (postgres, framed_text, sqlserver_text, sqlite_sql, table) = if dead {
-            (
-                JOBS_DEAD_POSTGRES,
-                JOBS_DEAD_MYSQL,
-                JOBS_DEAD_SQLSERVER,
-                JOBS_DEAD_SQLITE,
-                DEAD_TABLE,
-            )
-        } else {
-            (JOBS_POSTGRES, JOBS_MYSQL, JOBS_SQLSERVER, JOBS_SQLITE, JOBS_TABLE)
-        };
-        let refused_by_server = |refused: &dyn std::fmt::Display| {
-            Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{JOBS_OF}: listing the `{queue}` queue's jobs in `{table}` on \
-                     `[db.{block}]` was refused: {refused} — `nvs queue migrate` is what creates \
-                     that table"
-                ),
-            )
-        };
         // `rule:observability/a-query-is-a-trace-event`'s event, as `push` files it and for the reason given there.
         let mut spans = Spans::of(ctx, &block);
-        // Every value is read once by every text, so each dialect binds the same array in the
-        // same order.
-        let counted = counted_row(
+        let counted = jobs_counted(
             queue_connection(ctx, handle, JOBS_OF)?,
-            (postgres, &bound),
-            Framing::One(framed_text, &bound),
-            (Tds::One(sqlserver_text), &bound),
-            &|| {
-                let queued = sqlite_text(Some(&queue));
-                let bounded = nvs_db::SqliteValue::Int(limit);
-                let values = if dead {
-                    vec![queued, bounded]
-                } else {
-                    vec![queued, nvs_db::SqliteValue::Int(ordinal), bounded]
-                };
-                Sent::One(sqlite_sql, values)
-            },
-            JOBS_COLUMNS,
+            (&queue, ordinal, dead, limit),
             &block,
-            &refused_by_server,
+            JOBS_OF,
             &mut spans,
         )?;
         // As `status`: filed before the rows are judged.
         spans.file(ctx);
+        let table = if dead { DEAD_TABLE } else { JOBS_TABLE };
         let mut listed = nvs_runtime::NvsArray::with_capacity(counted.rows.len());
         for read in &counted.rows {
-            // A row with no integer id is a hand-edited table, which `status`'s reading throws
-            // about as an `IOError`.
-            let id = read
-                .ints
-                .get(JOBS_ID_AT)
-                .copied()
-                .flatten()
-                .and_then(|id| u64::try_from(id).ok())
-                .ok_or_else(|| {
-                    Fault::thrown_as(
-                        ThrownClass::Io,
-                        format!(
-                            "{JOBS_OF}: a row of the `{queue}` queue in `{table}` has an `id` \
-                             that is not a whole number"
-                        ),
-                    )
-                })?;
-            // A row written before the `token` column has none, and its receipt is the empty
-            // token [`ID_TOKEN_SLOT`] describes, which matches no row.
-            let token = read
-                .texts
-                .iter()
-                .find(|(at, _)| *at == JOBS_TOKEN_AT)
-                .map(|(_, token)| token.clone())
-                .unwrap_or_default();
+            let (id, token) = listed_receipt(read, &queue, table, JOBS_OF)?;
             listed.append(job_status(read, (id, queue.clone(), token), JOBS_OF)?);
         }
         Ok(Value::array(listed))
     }
+}
+
+/// The `id` and `token` of one row a `jobs` statement answered.
+///
+/// # Errors
+///
+/// An `IOError` for a row whose `id` is not a whole number: a hand-edited table, which `status`'s
+/// reading throws about the same way.
+fn listed_receipt(
+    read: &Read,
+    queue: &str,
+    table: &str,
+    member: &str,
+) -> Result<(u64, String), Fault> {
+    let id = read
+        .ints
+        .get(JOBS_ID_AT)
+        .copied()
+        .flatten()
+        .and_then(|id| u64::try_from(id).ok())
+        .ok_or_else(|| {
+            Fault::thrown_as(
+                ThrownClass::Io,
+                format!(
+                    "{member}: a row of the `{queue}` queue in `{table}` has an `id` that is not \
+                     a whole number"
+                ),
+            )
+        })?;
+    // A row written before the `token` column has none, and its receipt is the empty token
+    // [`ID_TOKEN_SLOT`] describes, which matches no row.
+    let token = read
+        .texts
+        .iter()
+        .find(|(at, _)| *at == JOBS_TOKEN_AT)
+        .map(|(_, token)| token.clone())
+        .unwrap_or_default();
+    Ok((id, token))
+}
+
+/// One `jobs` statement on `queued`: at most `limit` jobs of `queue` in the state `ordinal`
+/// names, read from [`DEAD_TABLE`] when `dead`. `Core\Queue::jobs` and `nvs queue list` both send
+/// it, so the command and the member list the same rows.
+///
+/// # Errors
+///
+/// An `IOError` naming the table when the server refuses the statement.
+fn jobs_counted(
+    queued: Queued<'_>,
+    (queue, ordinal, dead, limit): (&str, i64, bool, i64),
+    block: &str,
+    member: &str,
+    spans: &mut Spans,
+) -> Result<Counted, Fault> {
+    let queue_sent = queue.as_bytes().to_vec();
+    let limit_sent = limit.to_string().into_bytes();
+    let sending: Vec<Option<Vec<u8>>> = if dead {
+        vec![Some(queue_sent), Some(limit_sent)]
+    } else {
+        vec![
+            Some(queue_sent),
+            Some(ordinal.to_string().into_bytes()),
+            Some(limit_sent),
+        ]
+    };
+    let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+    let (postgres, framed_text, sqlserver_text, sqlite_sql, table) = if dead {
+        (
+            JOBS_DEAD_POSTGRES,
+            JOBS_DEAD_MYSQL,
+            JOBS_DEAD_SQLSERVER,
+            JOBS_DEAD_SQLITE,
+            DEAD_TABLE,
+        )
+    } else {
+        (JOBS_POSTGRES, JOBS_MYSQL, JOBS_SQLSERVER, JOBS_SQLITE, JOBS_TABLE)
+    };
+    let refused_by_server = |refused: &dyn std::fmt::Display| {
+        Fault::thrown_as(
+            ThrownClass::Io,
+            format!(
+                "{member}: listing the `{queue}` queue's jobs in `{table}` on `[db.{block}]` was \
+                 refused: {refused} — `nvs queue migrate` is what creates that table"
+            ),
+        )
+    };
+    // Every value is read once by every text, so each dialect binds the same array in the same
+    // order.
+    counted_row(
+        queued,
+        (postgres, &bound),
+        Framing::One(framed_text, &bound),
+        (Tds::One(sqlserver_text), &bound),
+        &|| {
+            let queued = sqlite_text(Some(queue));
+            let bounded = nvs_db::SqliteValue::Int(limit);
+            let values = if dead {
+                vec![queued, bounded]
+            } else {
+                vec![queued, nvs_db::SqliteValue::Int(ordinal), bounded]
+            };
+            Sent::One(sqlite_sql, values)
+        },
+        JOBS_COLUMNS,
+        block,
+        &refused_by_server,
+        spans,
+    )
 }
 
 nvs_runtime::nvs_helper! {
@@ -7082,47 +7143,14 @@ nvs_runtime::nvs_helper! {
         // Shared, for `delete`'s reason.
         let handle = crate::db::open_named(ctx, &block, true, None, RETRY_OF)?;
         let now = crate::time::wall_clock(ctx).map_or_else(now_millis, |at| at.as_millisecond());
-        // The receipt, then the instant: PostgreSQL and T-SQL read `$4` / `@p4` for `run_at`, and
-        // a numbered marker carries its own position.
-        let sending: [Option<Vec<u8>>; 4] = [
-            Some(id.to_string().into_bytes()),
-            Some(queue.clone().into_bytes()),
-            Some(token.clone().into_bytes()),
-            Some(now.to_string().into_bytes()),
-        ];
-        let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
-        // [`REQUEUE_MYSQL`]'s order: its insert names `run_at`'s `?` before the receipt.
-        let framed_first: Vec<Option<&[u8]>> = vec![bound[3], bound[0], bound[1], bound[2]];
-        let refused_by_server = |refused: &dyn std::fmt::Display| {
-            Fault::thrown_as(
-                ThrownClass::Io,
-                format!(
-                    "{RETRY_OF}: moving job {id} from `{DEAD_TABLE}` back to `{JOBS_TABLE}` on \
-                     `[db.{block}]` was refused: {refused} — `nvs queue migrate` is what creates \
-                     those tables"
-                ),
-            )
-        };
         // `rule:observability/a-query-is-a-trace-event`'s event, as `push` files it and for the reason given there.
         let mut spans = Spans::of(ctx, &block);
-        let counted = counted_row(
+        let counted = requeue_counted(
             queue_connection(ctx, handle, RETRY_OF)?,
-            (REQUEUE_POSTGRES, &bound),
-            Framing::Pair(REQUEUE_MYSQL, &framed_first, &bound[..3]),
-            (Tds::Pair(REQUEUE_SQLSERVER), &bound),
-            &|| {
-                let receipt = vec![
-                    sqlite_id(id),
-                    sqlite_text(Some(&queue)),
-                    sqlite_text(Some(&token)),
-                ];
-                let mut first = vec![nvs_db::SqliteValue::Int(now)];
-                first.extend(receipt.iter().cloned());
-                Sent::Pair(REQUEUE_SQLITE, first, receipt)
-            },
-            0,
+            (id, &queue, &token),
+            now,
             &block,
-            &refused_by_server,
+            RETRY_OF,
             &mut spans,
         )?;
         // As `push`: taken while the rows still lend the span out, filed once they have let the
@@ -7130,6 +7158,248 @@ nvs_runtime::nvs_helper! {
         spans.file(ctx);
         Ok(Value::bool(counted.touched()))
     }
+}
+
+/// [`REQUEUE_POSTGRES`]'s move on `queued`, for the receipt `(id, queue, token)`, with `now` as
+/// the job's next run. `Core\Queue::retry` and `nvs queue retry` both send it.
+///
+/// # Errors
+///
+/// An `IOError` naming both tables when the server refuses the move.
+fn requeue_counted(
+    queued: Queued<'_>,
+    (id, queue, token): (u64, &str, &str),
+    now: i64,
+    block: &str,
+    member: &str,
+    spans: &mut Spans,
+) -> Result<Counted, Fault> {
+    // The receipt, then the instant: PostgreSQL and T-SQL read `$4` / `@p4` for `run_at`, and a
+    // numbered marker carries its own position.
+    let sending: [Option<Vec<u8>>; 4] = [
+        Some(id.to_string().into_bytes()),
+        Some(queue.as_bytes().to_vec()),
+        Some(token.as_bytes().to_vec()),
+        Some(now.to_string().into_bytes()),
+    ];
+    let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+    // [`REQUEUE_MYSQL`]'s order: its insert names `run_at`'s `?` before the receipt.
+    let framed_first: Vec<Option<&[u8]>> = vec![bound[3], bound[0], bound[1], bound[2]];
+    let refused_by_server = |refused: &dyn std::fmt::Display| {
+        Fault::thrown_as(
+            ThrownClass::Io,
+            format!(
+                "{member}: moving job {id} from `{DEAD_TABLE}` back to `{JOBS_TABLE}` on \
+                 `[db.{block}]` was refused: {refused} — `nvs queue migrate` is what creates \
+                 those tables"
+            ),
+        )
+    };
+    counted_row(
+        queued,
+        (REQUEUE_POSTGRES, &bound),
+        Framing::Pair(REQUEUE_MYSQL, &framed_first, &bound[..3]),
+        (Tds::Pair(REQUEUE_SQLSERVER), &bound),
+        &|| {
+            let receipt = vec![
+                sqlite_id(id),
+                sqlite_text(Some(queue)),
+                sqlite_text(Some(token)),
+            ];
+            let mut first = vec![nvs_db::SqliteValue::Int(now)];
+            first.extend(receipt.iter().cloned());
+            Sent::Pair(REQUEUE_SQLITE, first, receipt)
+        },
+        0,
+        block,
+        &refused_by_server,
+        spans,
+    )
+}
+
+/// The driver a plain connection speaks, as the send path the queue's statements take.
+///
+/// [`queue_connection`] for a caller that holds the connection itself and has no context:
+/// `nvs queue list` and `nvs queue retry`, which open the operator's connection the way
+/// `nvs queue migrate` does.
+fn queued_of(connection: &mut nvs_db::Connection) -> Queued<'_> {
+    match connection {
+        nvs_db::Connection::Postgres(postgres) => Queued::Postgres(postgres),
+        nvs_db::Connection::MySql(mysql) => Queued::Framed(crate::db::Framed::MySql(mysql)),
+        nvs_db::Connection::MariaDb(maria) => Queued::Framed(crate::db::Framed::MariaDb(maria)),
+        nvs_db::Connection::Sqlite(sqlite) => Queued::Sqlite(sqlite),
+        nvs_db::Connection::SqlServer(tds) => Queued::SqlServer(tds),
+    }
+}
+
+/// One job `nvs queue list` prints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// The job's id, which `nvs queue retry` takes.
+    pub id: u64,
+    /// The attempts the job has used.
+    pub attempts: i64,
+    /// The attempts the job may use.
+    pub maximum_attempts: i64,
+    /// The newest error in the job's `errors` column as [`last_error`] reads it, and empty for a
+    /// job that has not failed. The text is the program's, so a printer escapes it.
+    pub last_error: String,
+}
+
+/// The `[queue]` state an operator names on the command line, as `Core\Queue\State`'s ordinal.
+/// The match ignores case, so `dead` and `Dead` both name the dead state. `None` for a name no
+/// case has.
+#[must_use]
+pub fn state_ordinal(name: &str) -> Option<i64> {
+    STATE
+        .cases
+        .iter()
+        .find(|(case, _)| case.eq_ignore_ascii_case(name))
+        .map(|&(_, ordinal)| ordinal)
+}
+
+/// The names of `Core\Queue\State`'s cases, in their order, for a command's help and its refusal.
+#[must_use]
+pub fn state_names() -> Vec<&'static str> {
+    STATE.cases.iter().map(|&(case, _)| case).collect()
+}
+
+/// `nvs queue list`: at most `limit` jobs of `queue` in the state `ordinal`, newest first, on a
+/// connection the caller opened. The statement is `Core\Queue::jobs`' own.
+///
+/// **No grant is asked.** The caller is the operator's command, which runs over configuration
+/// only a trusted account may write, as `nvs queue migrate` does.
+///
+/// # Errors
+///
+/// The text of the refusal: a limit outside `1..=1000`, a state no case names, a server that
+/// refused the statement, or a row whose `id` is not a whole number.
+pub fn listed(
+    connection: &mut nvs_db::Connection,
+    block: &str,
+    queue: &str,
+    ordinal: i64,
+    limit: i64,
+) -> Result<Vec<Listed>, String> {
+    if !(1..=JOBS_LIMIT_MAX).contains(&limit) {
+        return Err(format!(
+            "the limit must be from 1 to {JOBS_LIMIT_MAX}, and this one is {limit}"
+        ));
+    }
+    let Some(&(case, _)) = STATE.cases.iter().find(|(_, value)| *value == ordinal) else {
+        return Err(format!("{ordinal} names no `{STATE_NAME}` case"));
+    };
+    let dead = case == "Dead";
+    let table = if dead { DEAD_TABLE } else { JOBS_TABLE };
+    let mut spans = Spans::unwatched();
+    let counted = jobs_counted(
+        queued_of(connection),
+        (queue, ordinal, dead, limit),
+        block,
+        LIST_OF,
+        &mut spans,
+    )
+    .map_err(|fault| fault_text(&fault))?;
+    counted
+        .rows
+        .iter()
+        .map(|read| {
+            let (id, _) =
+                listed_receipt(read, queue, table, LIST_OF).map_err(|fault| fault_text(&fault))?;
+            let whole = |at: usize| read.ints.get(at).copied().flatten().unwrap_or(0);
+            let last_error = read
+                .texts
+                .iter()
+                .find(|(at, _)| *at == STATUS_ERRORS_AT)
+                .map(|(_, errors)| last_error(errors))
+                .unwrap_or_default();
+            Ok(Listed {
+                id,
+                attempts: whole(1),
+                maximum_attempts: whole(2),
+                last_error,
+            })
+        })
+        .collect()
+}
+
+/// `nvs queue retry`: the dead job `id` of `queue` moved back to waiting, on a connection the
+/// caller opened. It returns `false` when no dead job of that queue has the id.
+///
+/// **Matched by the id and the queue alone.** [`DEAD_TOKEN_POSTGRES`] reads the job's token
+/// first, and the move is then `Core\Queue::retry`'s own, sent with that token. No grant is asked,
+/// for [`listed`]'s reason.
+///
+/// **What it spends:** two statements on PostgreSQL, and one more on the backends whose move is
+/// a transaction of two.
+///
+/// # Errors
+///
+/// The text of a server's refusal.
+pub fn requeued(
+    connection: &mut nvs_db::Connection,
+    block: &str,
+    queue: &str,
+    id: u64,
+    now: i64,
+) -> Result<bool, String> {
+    let mut spans = Spans::unwatched();
+    let id_sent = id.to_string().into_bytes();
+    let bound: [Option<&[u8]>; 2] = [Some(&id_sent), Some(queue.as_bytes())];
+    let refused_by_server = |refused: &dyn std::fmt::Display| {
+        Fault::thrown_as(
+            ThrownClass::Io,
+            format!(
+                "{RETRY_COMMAND}: reading job {id} from `{DEAD_TABLE}` on `[db.{block}]` was \
+                 refused: {refused} — `nvs queue migrate` is what creates that table"
+            ),
+        )
+    };
+    let found = counted_row(
+        queued_of(connection),
+        (DEAD_TOKEN_POSTGRES, &bound),
+        Framing::One(DEAD_TOKEN_MYSQL, &bound),
+        (Tds::One(DEAD_TOKEN_SQLSERVER), &bound),
+        &|| {
+            Sent::One(
+                DEAD_TOKEN_SQLITE,
+                vec![sqlite_id(id), sqlite_text(Some(queue))],
+            )
+        },
+        1,
+        block,
+        &refused_by_server,
+        &mut spans,
+    )
+    .map_err(|fault| fault_text(&fault))?;
+    let Some(read) = found.first() else {
+        return Ok(false);
+    };
+    // A row written before the `token` column has none, and the empty token matches no row, as
+    // it does for a receipt.
+    let token = read
+        .texts
+        .into_iter()
+        .find(|(at, _)| *at == 0)
+        .map(|(_, token)| token)
+        .unwrap_or_default();
+    let moved = requeue_counted(
+        queued_of(connection),
+        (id, queue, &token),
+        now,
+        block,
+        RETRY_COMMAND,
+        &mut spans,
+    )
+    .map_err(|fault| fault_text(&fault))?;
+    Ok(moved.touched())
+}
+
+/// What a command prints for a fault one of the queue's statements raised.
+fn fault_text(fault: &Fault) -> String {
+    fault
+        .text()
+        .map_or_else(|| String::from("the statement failed"), str::to_owned)
 }
 
 /// Which of the queue's two tables a `purge`'s `{ state: … }` selects, and the ordinal that table's
