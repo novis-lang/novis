@@ -795,7 +795,7 @@
     "Core\\Db\\Connection::queryEachAs": "ab5accbe39674d44"
   },
   "docs/examples/core/Db-Connection/runTransaction/about.md": {
-    "Core\\Db\\Connection::runTransaction": "ce13aac96939e9b5"
+    "Core\\Db\\Connection::runTransaction": "5d82fad913ee24b0"
   },
   "docs/examples/core/Db-Connection/serverVersion/about.md": {
     "Core\\Db\\Connection::serverVersion": "511cbad9ce7b97f9"
@@ -2919,13 +2919,13 @@
     "Core\\Session::remove": "67d732d3d611a29c"
   },
   "docs/examples/core/Session/setLongLived/about.md": {
-    "Core\\Session::setLongLived": "172484b14e86b261"
+    "Core\\Session::setLongLived": "09abd1d9e9c88d53"
   },
   "docs/examples/core/Session/setLongLivedSecret/about.md": {
     "Core\\Session::setLongLivedSecret": "69917ad9d56399ab"
   },
   "docs/examples/core/Session/setShortLived/about.md": {
-    "Core\\Session::setShortLived": "5f1bb3e365cafc74"
+    "Core\\Session::setShortLived": "dad21e849cf062de"
   },
   "docs/examples/core/Session/setShortLivedSecret/about.md": {
     "Core\\Session::setShortLivedSecret": "f5e454a144d99157"
@@ -6116,7 +6116,7 @@
     "Core\\Db\\Connection::queryEachAs": "5425542b6c9b05bc"
   },
   "help:Core\\Db\\Connection::runTransaction": {
-    "Core\\Db\\Connection::runTransaction": "9d19162fc9dcfc40"
+    "Core\\Db\\Connection::runTransaction": "eae243c9fdae6353"
   },
   "help:Core\\Db\\Connection::serverVersion": {
     "Core\\Db\\Connection::serverVersion": "2ccd5913185ae28e"
@@ -8351,13 +8351,13 @@
     "Core\\Session::remove": "5f3cc20060d8526b"
   },
   "help:Core\\Session::setLongLived": {
-    "Core\\Session::setLongLived": "229fd0515c6adb09"
+    "Core\\Session::setLongLived": "65ac3a50e5585244"
   },
   "help:Core\\Session::setLongLivedSecret": {
     "Core\\Session::setLongLivedSecret": "ff8f46b2fc358083"
   },
   "help:Core\\Session::setShortLived": {
-    "Core\\Session::setShortLived": "4a36992764a56511"
+    "Core\\Session::setShortLived": "d1639f1e48975700"
   },
   "help:Core\\Session::setShortLivedSecret": {
     "Core\\Session::setShortLivedSecret": "527ce95251169eae"

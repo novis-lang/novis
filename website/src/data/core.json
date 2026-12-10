@@ -46415,7 +46415,7 @@
                 "descHtml": "The value to save: a string, a number, a bool, <code>null</code>, an array or an object. A <code>tainted</code> value (text that came from the request) is not allowed here, so the call does not compile."
               }
             ],
-            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. The first short-lived value in a session also sends a second cookie. Its name is <code>[session] cookie</code> with <code>-short</code> added. Two requests that change different keys at the same time keep both changes. If they change the same key, the request that ends last wins.",
+            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. The first short-lived value in a session also sends a second cookie. Its name is <code>[session] cookie</code> with <code>-short</code> added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.",
             "errors": [
               {
                 "error": "LogicError",
@@ -46486,7 +46486,7 @@
                 "descHtml": "The value to save: a string, a number, a bool, <code>null</code>, an array or an object. A <code>tainted</code> value (text that came from the request) is not allowed here, so the call does not compile."
               }
             ],
-            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. While the session has a long-lived value, the session cookie has a <code>Max-Age</code>, so the browser keeps it after it closes. Do not save a login here: it would stay signed in after the browser closes.",
+            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. While the session has a long-lived value, the session cookie has a <code>Max-Age</code>, so the browser keeps it after it closes. Do not save a login here: the visitor would stay signed in after the browser closes.",
             "errors": [
               {
                 "error": "LogicError",

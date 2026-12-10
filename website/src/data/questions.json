@@ -15166,13 +15166,14 @@
   },
   "/reference/core/session/setlonglived/": {
     "feature": "Core\\Session::setLongLived",
-    "hash": "3bb95c492571c0ab",
+    "hash": "f153e26739082ce3",
     "questions": [
       "How do I remember a choice after the browser closes?",
       "Keep the language a visitor chose for months",
       "Save a cookie consent choice in the session",
       "How long does a long-lived session value stay?",
-      "Keep a shopping cart between visits"
+      "Keep a shopping cart between visits",
+      "What happens when a saved choice cannot be written to the store?"
     ]
   },
   "/reference/core/session/setlonglivedsecret/": {
@@ -15187,13 +15188,14 @@
   },
   "/reference/core/session/setshortlived/": {
     "feature": "Core\\Session::setShortLived",
-    "hash": "0a25d0b48634f3cf",
+    "hash": "9e26e9ed6c299077",
     "questions": [
       "How do I save a value in the session?",
       "Keep a user signed in until the browser closes",
       "Store data for the next request from the same visitor",
       "Replace an existing session value",
-      "Which values can I put in a session?"
+      "Which values can I put in a session?",
+      "What does the visitor see when a login cannot be saved?"
     ]
   },
   "/reference/core/session/setshortlivedsecret/": {

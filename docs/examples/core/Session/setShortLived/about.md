@@ -9,10 +9,12 @@ by default. For a choice the visitor should keep, such as their language, use
 A new value replaces the old value of the key, and the key becomes short-lived. The value can be a
 string, a number, a bool, `null`, an array or an object.
 
-The method throws a `LogicError` for a callable. It also throws a `LogicError` inside
-`Core\Html::later` or `Core\Task::runAfterResponse`, and in a program that handles no request. It throws
-a `RuntimeError` when the session store (the place where the server keeps session data) cannot be
-opened. It throws an `IOError` when the store cannot be reached.
+The changed keys are saved when the request ends. If that save fails, the visitor gets your error
+page with status `500`.
+
+The method throws a `LogicError` for a callable, in a program that handles no request, and after the
+response headers are sent. It throws a `RuntimeError` when the session store (where the server keeps
+session data) cannot be opened. It throws an `IOError` when the store cannot be reached.
 
 **The examples below** show how to save a value, how a new value replaces the old one, and how a
 sign-out deletes a short-lived value.

@@ -9,10 +9,12 @@ save a login here. The visitor would stay signed in after closing the browser. F
 A new value replaces the old value of the key, and the key becomes long-lived. The value can be a
 string, a number, a bool, `null`, an array or an object.
 
-The method throws a `LogicError` for a callable. It also throws a `LogicError` inside
-`Core\Html::later` or `Core\Task::runAfterResponse`, and in a program that handles no request. It throws
-a `RuntimeError` when the session store (the place where the server keeps session data) cannot be
-opened. It throws an `IOError` when the store cannot be reached.
+The changed keys are saved when the request ends. If that save fails, the visitor gets your error
+page with status `500`.
 
-**The examples below** show how to remember a language, how to keep a shopping cart, and how a cookie
-consent stays after a sign-out.
+The method throws a `LogicError` for a callable, in a program that handles no request, and after the
+response headers are sent. It throws a `RuntimeError` when the session store (where the server keeps
+session data) cannot be opened. It throws an `IOError` when the store cannot be reached.
+
+**The examples below** remember a language, keep a shopping cart, and keep a cookie consent after a
+sign-out.

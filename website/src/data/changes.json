@@ -7,7 +7,7 @@
         "Core\\Session::setShortLived",
         "Core\\Session::setLongLived"
       ],
-      "text": "Many requests that save a session at the same time no longer wait for seconds. Each session is saved, also with the default `db` store on a server with one core."
+      "text": "Many requests that save a session at the same time no longer wait for seconds. Before, some of their session changes were also lost. This happened with the default session store, which keeps sessions in a SQLite file."
     },
     {
       "kind": "fixed",
@@ -16,7 +16,7 @@
         "Core\\Session::setShortLived",
         "Core\\Session::setLongLived"
       ],
-      "text": "When a session change cannot be saved, the request now answers with status `500` and your error page. A response that is sent as a stream keeps its status, and the error is written to the log."
+      "text": "When a session change cannot be saved, the visitor now gets your error page with status `500`. A streamed response is sent in parts while the program runs. Its status is already sent, so the error is only written to the log."
     },
     {
       "kind": "fixed",
@@ -24,7 +24,7 @@
       "features": [
         "Core\\Queue::push"
       ],
-      "text": "Many requests that call `Core\\Queue::push` at the same time on a SQLite queue no longer fail with a `Deadlock` error. A worker that claims jobs beside them no longer waits for seconds."
+      "text": "Many requests that call `Core\\Queue::push` at the same time on a SQLite queue no longer fail with a `Deadlock` error. A worker that takes jobs from the same queue at that time no longer waits for seconds."
     },
     {
       "kind": "fixed",

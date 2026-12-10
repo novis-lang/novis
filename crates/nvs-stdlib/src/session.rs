@@ -435,10 +435,11 @@ const SET_SHORT_LIVED_DOC: MethodDoc = MethodDoc {
             a login. The value is deleted when the browser closes, or when the visitor is \
             inactive for `[session] short_lived`, which is 2 hours by default.",
     params: &[SET_KEY, SET_VALUE],
-    ret: "Nothing. When the request ends, the keys it changed are saved to the store. The first \
+    ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
+          save fails, the visitor gets your error page with status `500`. The first \
           short-lived value in a session also sends a second cookie. Its name is `[session] \
           cookie` with `-short` added. Two requests that change different keys at the same time \
-          keep both changes. If they change the same key, the request that ends last wins.",
+          keep both changes. If they change the same key, the value of the request that ends last is kept.",
     errors: SET_ERRORS,
 };
 
@@ -449,9 +450,10 @@ const SET_LONG_LIVED_DOC: MethodDoc = MethodDoc {
             is kept for `[session] long_lived`, which is 180 days by default. It is kept after \
             the browser closes.",
     params: &[SET_KEY, SET_VALUE],
-    ret: "Nothing. When the request ends, the keys it changed are saved to the store. While the \
+    ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
+          save fails, the visitor gets your error page with status `500`. While the \
           session has a long-lived value, the session cookie has a `Max-Age`, so the browser \
-          keeps it after it closes. Do not save a login here: it would stay signed in after the \
+          keeps it after it closes. Do not save a login here: the visitor would stay signed in after the \
           browser closes.",
     errors: SET_ERRORS,
 };

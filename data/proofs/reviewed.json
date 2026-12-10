@@ -1193,8 +1193,8 @@
   "docs/examples/core/Session/clearShortLived/about.md": "1fd4acf41e49ebdd",
   "docs/examples/core/Session/regenerate/about.md": "83f4f509ab7eac9b",
   "docs/examples/core/Session/remove/about.md": "4d1a61643d596a53",
-  "docs/examples/core/Session/setLongLived/about.md": "a9817feffddf4499",
-  "docs/examples/core/Session/setShortLived/about.md": "4553d59945ea38d4",
+  "docs/examples/core/Session/setLongLived/about.md": "370bb84b2e7f779b",
+  "docs/examples/core/Session/setShortLived/about.md": "ac886cb555c60415",
   "docs/examples/core/Socket-Message/text/03-reading-chat-commands.nvs": "b005ae4a36cd38e5",
   "docs/examples/core/Socket/upgrade/03-a-chat-for-signed-in-users.nvs": "3a02c2f6f4a7b738",
   "docs/examples/core/Socket/upgrade/about.md": "a9134313e2186e21",
@@ -2281,9 +2281,9 @@
   "help:Core\\Session::openWithIdentifier": "7ff085689c7e9005",
   "help:Core\\Session::regenerate": "2d7279ae4d807fe7",
   "help:Core\\Session::remove": "aa4dea66930461be",
-  "help:Core\\Session::setLongLived": "358dd1189ecd0e0f",
+  "help:Core\\Session::setLongLived": "e5830be8ebfefd3b",
   "help:Core\\Session::setLongLivedSecret": "41b1ebd6401b4282",
-  "help:Core\\Session::setShortLived": "221b46437aea950f",
+  "help:Core\\Session::setShortLived": "1efd17b1530095cd",
   "help:Core\\Session::setShortLivedSecret": "87d41857ef4f3e17",
   "help:Core\\Signature::sign": "4ab42aae8fef0fe4",
   "help:Core\\Socket::upgrade": "86c3f5e33f2e52ed",
@@ -3143,5 +3143,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "de0982d35e0475c9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "365b0f657784bc44"
+  "website/src/data/changes.json": "65bed9946f98a7fa"
 }
