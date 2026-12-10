@@ -6,13 +6,6 @@
   ],
   "themes": [
     {
-      "title": "Faster commands on an unchanged program",
-      "text": "When no file of a program changed, `nvs` starts it without checking it again. After an edit, `nvs` checks only the code that the edit can change.",
-      "goals": [
-        "fast-commands"
-      ]
-    },
-    {
       "title": "Keyed jobs that are pushed at the same time",
       "text": "Two pushes of a job with the same key at the same time return the same pending job. A job that a test pushes stays in the queue, so the test can check it.",
       "goals": [
