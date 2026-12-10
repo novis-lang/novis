@@ -52,6 +52,34 @@ body_idle_timeout = "30s"    # the longest pause while a client sends the body
 Every wait has a time limit. If you do not set one, Novis uses a default. A slow client cannot keep a connection open
 forever.
 
+## Idle times
+
+An idle time is the longest time a connection may stay silent. The timer starts again each time
+data arrives or is sent. When the time passes, the server closes the connection. Each idle time has a
+default, so no connection waits forever.
+
+| Setting | Default | The server closes the connection when |
+|---|---|---|
+| `[server] body_idle_timeout` | `30s` | a client sends no part of the request body for this time |
+| `[server] write_idle_timeout` | `30s` | a client reads no part of the response for this time |
+| `[server] keepalive_timeout` | `75s` | a client sends no new request on an open connection for this time |
+| `[server.connection] idle_timeout` | `5m` | a WebSocket client sends no message for this time. A ping does not count. |
+| `[http.client] idle` | `30s` | a server that `Core\Http\Client::openStream` reads from sends nothing for this time |
+| `[http.client] pool_idle_timeout` | `30s` | a pooled outbound connection is not used for this time |
+
+`[server] header_timeout` is not an idle time. It is the total time a client has to send the
+request head, and it is `10s` by default. A request can set `idle` for one call to
+`openStream`. Only the person who runs the server can set the other keys:
+
+```toml
+[server]
+body_idle_timeout = "15s"
+keepalive_timeout = "30s"
+
+[server.connection]
+idle_timeout = "2m"
+```
+
 ## The log
 
 `[log] target` is where the server writes its log. The log has every record your program writes with

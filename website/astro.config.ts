@@ -607,6 +607,11 @@ export default defineConfig({
                   attrs: { 'data-subtext': 'The settings a production server needs' },
                 },
                 {
+                  label: 'Encrypted connections',
+                  link: '/guides/production/encrypted-connections/',
+                  attrs: { 'data-subtext': 'The key exchange of every TLS and SSH connection' },
+                },
+                {
                   label: 'Security checklist',
                   link: '/guides/production/security-checklist/',
                   attrs: { 'data-subtext': 'What to check before the first request' },

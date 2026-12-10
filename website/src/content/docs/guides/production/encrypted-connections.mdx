@@ -1,0 +1,48 @@
+---
+title: Encrypted connections
+covers: []
+description: Every TLS and SSH connection of Novis uses a key exchange that also protects against quantum computers. It needs no setting.
+---
+
+Novis encrypts a connection with TLS or SSH, for example a call with `Core\Http\Client` or a
+database connection with TLS. Each of these connections starts with a key exchange. The key
+exchange creates the secret key that encrypts the rest of the connection.
+
+## The hybrid key exchange
+
+A hybrid key exchange uses two methods together. Novis joins ML-KEM-768 and X25519:
+
+- **X25519** is the key exchange most TLS and SSH connections use today.
+- **ML-KEM-768** is a newer method, standardised as FIPS 203. A quantum computer cannot break it.
+
+The secret key comes from both methods. An attacker must break both of them to read the
+connection.
+
+This protects against one specific attack. An attacker records encrypted traffic today and keeps
+it. Later, a quantum computer could break X25519 and decrypt the recording. With the hybrid key
+exchange, the recording stays secret, because ML-KEM-768 still protects it.
+
+Certificates and signatures do not change. A quantum computer would have to forge a signature
+during the connection, so a recording does not help an attacker there.
+
+## It is always on
+
+There is no setting. Every TLS connection that Novis opens or accepts offers the hybrid first. In
+TLS its name is `X25519MLKEM768`. In SSH its name is `mlkem768x25519-sha256`.
+
+## A peer that does not know the hybrid
+
+A server that does not support the hybrid key exchange still works. The connection uses X25519
+alone, and it is as secure as before.
+
+- **TLS.** Novis sends a hybrid key and a plain X25519 key in its first message. The server picks
+  the one it supports. The connection needs no extra round trip.
+- **SSH.** Novis lists the hybrid first and `curve25519-sha256` next. A server without the hybrid
+  picks `curve25519-sha256`, again with no extra round trip.
+- **TLS 1.2.** The hybrid exists only in TLS 1.3. A connection with TLS 1.2 uses X25519.
+
+## What it costs
+
+The first message of a TLS connection is about 1.2 KB larger, and the server's reply is about
+1.1 KB larger. Each new connection spends a few tens of microseconds more on the key exchange. A
+connection that is reused from a pool does not exchange a key again.
