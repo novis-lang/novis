@@ -24,7 +24,7 @@ An attempt ceiling of zero is refused at the call rather than accepted: it asks 
 by the enqueue that created it, and attempts are finite, not optional.
 
 **An error can carry a retry hint, and the queue reads it.** The hint belongs to the error, not to
-mail. Three `Core` classes give one: `Core\Mail\SendError` (`rule:core-classes/mail-send-error`),
+mail. Four `Core` classes give one: `Core\Db\DbError`, below, and `Core\Mail\SendError` (`rule:core-classes/mail-send-error`),
 and the two a job's own failure throws, `Core\Queue\TryLater` and `Core\Queue\GiveUp`, both
 `RuntimeError`s and sealed like every `Core` class:
 `throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)})` and
@@ -40,6 +40,12 @@ uncaught message says they change the retry only in a queued job. The hint cross
 data, never as the object (`rule:security/isolate-shares-nothing`): the child reads the thrown class
 and its `retryAfter` and sends `After(ms)` or `GiveUp`, and a `SendError` of kind `Rejected` or
 `Unknown` crosses as `GiveUp`.
+
+**A deadlock waits at least one second.** A `Core\Db\DbError` whose `kind` is `Deadlock` or
+`SerializationFailure` gives a hint of one second, read from its `kind` slot. The other transaction
+needs a moment to finish, and a retry at once mostly meets it again. The formula below applies, so
+`push`'s `backoff` makes the wait longer and never shorter. Every other kind gives no hint. SQLite's
+busy refusal is a `Deadlock` too, so a job that meets another writer waits the same way.
 
 - **After a hint of `retryAfter`**, with attempt `n` (1 for the first failure), `base = max(retryAfter,
   backoff)` and the wait is `min(base × 2^(n-1), max(1 hour, retryAfter))`. The jitter is added on
@@ -63,6 +69,8 @@ are released when the row is deleted or purged, so the cost is O(in-flight work)
   contends over, a second thing `purge` has to delete, and a join to answer a question whose only
   reader is a person looking at one dead job.
 - **A `nvs.toml` setting for the wait after a hint.** `push`'s `backoff` makes it longer, and a job's
-  own `Core\Queue\TryLater` gives any other wait.
+  own `Core\Queue\TryLater` gives any other wait. The same holds for the second a deadlock waits.
+- **An interface any class implements to give a hint.** The queue reads the classes of `Core`
+  alone, for the lookup cost above, and a job that wants another wait throws `Core\Queue\TryLater`.
 - **Keeping only the last error.** It makes the common failure, a job that failed differently on each
   attempt, unreadable from the row.

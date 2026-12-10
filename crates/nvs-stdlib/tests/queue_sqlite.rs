@@ -2027,3 +2027,77 @@ fn a_retry_hint_is_held_between_a_second_and_a_day() {
         assert!((DAY..=DAY + DAY / 4).contains(&held), "{held}");
     }
 }
+
+/// The retry hint of the `Core\Db\DbError` a refusal of `kind` becomes, raised
+/// on a context with the class tree a job's isolate has and taken back as the
+/// worker takes it.
+///
+/// The hint is read while `ctx` is alive: the context owns the class table the
+/// exception's descriptor points into, so the `Thrown` must not outlive it.
+fn db_error_retry(ordinal: i64) -> Option<nvs_runtime::host::Retry> {
+    use nvs_runtime::{ClassTable, Ctx, ErrorClass, ThrownClass, Value};
+    const WIDE: [&str; 5] = ["message", "previous", "backtrace", "location", "kind"];
+    const NARROW: [&str; 4] = ["message", "previous", "backtrace", "location"];
+    let mut table = ClassTable::new();
+    let root = table.define("RuntimeError", &NARROW, &[]);
+    table.define("Core\\Db\\DbError", &WIDE, &[root]);
+    let mut ctx = Ctx::buffered();
+    ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::new(table), root));
+    #[expect(
+        unsafe_code,
+        reason = "an enum case carries no reference for the slot to take over, and \
+                  the descriptor is the context's own table"
+    )]
+    // SAFETY: as the reason says.
+    unsafe {
+        ctx.raise_with_slots(
+            ThrownClass::DbError,
+            "refused",
+            &[(nvs_runtime::KIND_SLOT, Value::enum_int(ordinal))],
+        );
+    }
+    let thrown = ctx.take_thrown();
+    let retry = thrown.retry();
+    drop(thrown);
+    retry
+}
+
+/// A job whose statement meets a deadlock waits at least one second before it
+/// runs again, and longer where the queue's own backoff is longer. Any other
+/// database error keeps the plain backoff.
+// covers: Core\Queue
+#[test]
+fn a_deadlock_in_a_job_waits_at_least_a_second() {
+    use nvs_runtime::host::Retry;
+    use nvs_runtime::throwable::{
+        CONFLICT_RETRY_MS, DB_KIND_DEADLOCK, DB_KIND_SERIALIZATION_FAILURE,
+    };
+
+    // A real conflict: SQLite has one writer, and the first connection is it.
+    let (first, second) = two_connections("nvs-stdlib-queue-a-deadlock-waits");
+    first.begin_immediate().expect("the first transaction");
+    let refused = second
+        .begin_immediate()
+        .expect_err("the second writer is refused");
+    let server = nvs_db::ServerError::of(&refused).expect("the refusal has a kind");
+    assert_eq!(server.kind, nvs_db::DbErrorKind::Deadlock);
+    first.commit().expect("the first transaction ends");
+
+    for ordinal in [DB_KIND_DEADLOCK, DB_KIND_SERIALIZATION_FAILURE] {
+        assert_eq!(
+            db_error_retry(ordinal),
+            Some(Retry::After(CONFLICT_RETRY_MS)),
+            "kind {ordinal}"
+        );
+    }
+    // A unique violation is not a conflict, so it gives no hint.
+    assert_eq!(db_error_retry(0), None);
+
+    const SECOND: i64 = 1_000;
+    for id in 1..100 {
+        let wait = queue::retry_after_hint(NOW, 1, 0, CONFLICT_RETRY_MS, id) - NOW;
+        assert!((SECOND..=SECOND + SECOND / 4).contains(&wait), "{wait}");
+        let backoff = queue::retry_after_hint(NOW, 1, 5 * SECOND, CONFLICT_RETRY_MS, id) - NOW;
+        assert!(backoff >= 5 * SECOND, "{backoff}");
+    }
+}

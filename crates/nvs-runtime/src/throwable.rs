@@ -319,6 +319,22 @@ const GIVE_UP_NAME: &str = "Core\\Queue\\GiveUp";
 /// `the_runtime_reads_the_try_later_ordinal` holds this copy to it.
 pub const SEND_KIND_TRY_LATER: i64 = 0;
 
+/// `Core\Db\DbError`, by name, for [`Thrown::retry`].
+const DB_ERROR_NAME: &str = "Core\\Db\\DbError";
+
+/// The `Core\Db\DbError::Kind::Deadlock` and `SerializationFailure` ordinals.
+/// `nvs_stdlib::db`'s `ERROR_KIND` is the home, and `nvs_stdlib`'s test
+/// `the_runtime_reads_the_conflict_ordinals` holds these copies to it.
+pub const DB_KIND_DEADLOCK: i64 = 4;
+/// See [`DB_KIND_DEADLOCK`].
+pub const DB_KIND_SERIALIZATION_FAILURE: i64 = 5;
+
+/// The hint a deadlock or a serialization failure gives a queued job: one
+/// second. The other transaction needs a moment to finish, and a retry at once
+/// would most likely meet it again. The queue's own backoff still applies when
+/// it is longer.
+pub const CONFLICT_RETRY_MS: u64 = 1_000;
+
 /// The length of the `Core\Time\Duration` in `value`, in whole milliseconds and
 /// rounded up so a wait is never shorter than the duration, or `None` for
 /// `null`, a value that is not a `Duration`, or a length that is not positive.
@@ -872,7 +888,7 @@ impl Thrown {
     /// gives none (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
     ///
     /// Read on the child's side, so the hint crosses the isolate as data and
-    /// the object never does (`rule:security/isolate-shares-nothing`). Three
+    /// the object never does (`rule:security/isolate-shares-nothing`). Four
     /// classes give one, and each is sealed, so the name is the whole test:
     ///
     /// - `Core\Mail\SendError` of kind `TryLater` gives its `retryAfter`, and
@@ -880,6 +896,8 @@ impl Thrown {
     /// - `Core\Queue\TryLater` gives its `retryAfter`, or nothing where it is
     ///   `null`.
     /// - `Core\Queue\GiveUp` gives [`crate::host::Retry::GiveUp`].
+    /// - `Core\Db\DbError` of kind `Deadlock` or `SerializationFailure` gives
+    ///   [`CONFLICT_RETRY_MS`], and of any other kind gives nothing.
     ///
     /// A program's own class gives nothing: a job that wants a hint throws
     /// one of the two queue errors.
@@ -887,6 +905,13 @@ impl Thrown {
     pub fn retry(&self) -> Option<crate::host::Retry> {
         use crate::host::Retry;
         match self.class_name().as_str() {
+            DB_ERROR_NAME => {
+                let kind = self.field(KIND_SLOT)?.bits();
+                [DB_KIND_DEADLOCK, DB_KIND_SERIALIZATION_FAILURE]
+                    .into_iter()
+                    .any(|ordinal| Value::enum_int(ordinal).bits() == kind)
+                    .then_some(Retry::After(CONFLICT_RETRY_MS))
+            }
             SEND_ERROR_NAME => {
                 let kind = self.field(SEND_ERROR_KIND_SLOT)?;
                 if kind.bits() != Value::enum_int(SEND_KIND_TRY_LATER).bits() {

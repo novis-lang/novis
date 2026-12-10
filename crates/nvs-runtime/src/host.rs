@@ -433,7 +433,7 @@ pub struct Failure {
 /// (`rule:security/isolate-shares-nothing`).
 ///
 /// **What it spends:** one word and a tag on every [`Failure`], filled only
-/// for the three classes [`crate::Thrown::retry`] names.
+/// for the four classes [`crate::Thrown::retry`] names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retry {
     /// Wait at least this many milliseconds before the next attempt.

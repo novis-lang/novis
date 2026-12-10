@@ -10023,5 +10023,21 @@ mod tests {
                 .map(|(_, ordinal)| *ordinal);
             assert_eq!(try_later, Some(nvs_runtime::throwable::SEND_KIND_TRY_LATER));
         }
+
+        #[test]
+        fn the_runtime_reads_the_conflict_ordinals() {
+            for (kind, copy) in [
+                (
+                    nvs_db::DbErrorKind::Deadlock,
+                    nvs_runtime::throwable::DB_KIND_DEADLOCK,
+                ),
+                (
+                    nvs_db::DbErrorKind::SerializationFailure,
+                    nvs_runtime::throwable::DB_KIND_SERIALIZATION_FAILURE,
+                ),
+            ] {
+                assert_eq!(crate::db::error_kind_value(kind).as_int(), Some(copy));
+            }
+        }
     }
 }
