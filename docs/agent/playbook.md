@@ -55,6 +55,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   figures were stale and the run recorded 12. `Core\Queue\AttemptError`, `Id`, `JobStatus` and
   `Stats` each needed its own `--group`. The run also stops at calibration while another build
   uses the CPU, so check for `rustc` first. See `tools/nv/cmd/proofs.ts`, `--record-perf`.
+- **A `--record-perf` run that shares the CPU with a build can finish and still record noise.** In
+  `review-0-0-7-fixes`' close, a run beside another session's `cargo` calibrated at 230.8 ns per
+  unit, not about 3 ns. It wrote `Core\Regex::match` at 1.78 ms and many members at `0.0`. Read the
+  `unit =` line before committing. Discard a run with a large unit, and record again once
+  `tasklist | grep rustc` is empty. See `tools/nv/proofs/perf.ts`, `calibrate`.
 - **A `changes.json` `fixed` entry may name only a feature whose tests moved, so a fix proved by
   new Rust tests needs a `// covers:` marker on them first.** In `session-store-one-job`'s stage
   2, `site --check changes` named `Core\Session::setShortLived` and
