@@ -6,7 +6,7 @@ context: [docs/rules/http-server/the-accept-fan-out-is-one-worker-per-core.md, d
 stages:
   - id: 1
     title: "a core accepts only while it holds at most its share of the process's load, and a burst spreads over every live core"
-    status: open
+    status: done
     context: [crates/nvs-server/src/admit.rs, crates/nvs-host/src/watchdog.rs, docs/rules/concurrency/try-the-syscall-then-park.md]
   - id: 2
     title: "the queue workers are armed round-robin over every core, and a running job counts in its core's share"
@@ -119,7 +119,15 @@ arms every worker on its one core, as now.
 - **A parked loop leaves a fresh `RemoteWake` in its core's slot each time it parks.** A
   `RemoteWake` is one-shot, so a wake published once at start cannot be reused. The slot's list is
   taken only on the over-share path. The live count reads the watchdog's `Shed` through
-  `Admission::wedged_cores`, so `nvs-host` needed no change.
+  `Admission::wedged_cores`.
+- **A change in the wedged count wakes every parked loop.** A wedge raises every other core's share,
+  and with the other cores wedged or parked nothing else would wake a loop now under it.
+  `Shed::on_change` (`crates/nvs-host/src/watchdog.rs`) takes one callback, called under the
+  watchdog's lock when the wedged count moves, and `Share::follow` sets it at the first seat.
+- **The tests wedge cores to pick where connections land.** A request for `/wedge` arms a due
+  deadline on its task and blocks its core's thread until the test drops a sender. A watched fleet
+  (`Watchdog::with`, 200 ms margin, 20 ms sweep) sheds the wedged cores, an unwatched one keeps them
+  in the live count.
 - **The turn is handed back with `suspend_current(Waiting::Yielded)`,** which already exists. It runs
   only where the server has a share, so a server of one core keeps its run order.
 - **The tests drive four real cores through `nvs_server::serve_on_this_core`, not `nvs serve`.** The
@@ -160,16 +168,16 @@ share only the per-core counter, which stage 1 lands, so they run in order.
 
 ### 1. a core accepts only while it holds at most its share of the process's load, and a burst spreads over every live core
 
-- [ ] `crates/nvs-cli/tests/accept_share.rs:1`: the five tests of the `share` check, written first with
+- [x] `crates/nvs-cli/tests/accept_share.rs:1`: the five tests of the `share` check, written first with
   `[server] workers = 4` and a handler that holds its connection until the test releases it. Each reads
   which core served a request from the debug index's `writer` or a response header, never a clock. Run
   once by name, and the result before the fix goes in `### State`.
   - [x] the four-core harness (`Fleet`), whose handler answers with its core's index
   - [x] `a_burst_of_concurrent_connections_spreads_over_every_core` and
     `one_connection_at_a_time_stays_on_one_core`, green
-  - [ ] `a_core_over_its_share_accepts_nothing_until_one_of_its_connections_ends`
-  - [ ] `a_wedged_core_leaves_its_connections_to_the_others`
-  - [ ] `a_connection_waits_for_no_core_while_another_is_under_its_share`
+  - [x] `a_core_over_its_share_accepts_nothing_until_one_of_its_connections_ends`
+  - [x] `a_wedged_core_leaves_its_connections_to_the_others`
+  - [x] `a_connection_waits_for_no_core_while_another_is_under_its_share`
 - [x] `crates/nvs-server/src/serve.rs:3850`: the per-core load counter beside `outstanding`, counted
   over every listener of the core, and the share check before `arrived_or_woken` at `:3870`.
 - [x] `crates/nvs-server/src/serve.rs:3929`: the turn handed back after each spawned connection, and
@@ -177,7 +185,7 @@ share only the per-core counter, which stage 1 lands, so they run in order.
 - [x] `crates/nvs-host/src/reactor.rs:1026`: each core's published accept wake, and the wake of the core
   with the lowest load from a core over its share.
 - [x] `crates/nvs-host/src/watchdog.rs:563`: the live-core count the share divides by.
-- [ ] `docs/rules/http-server/the-accept-fan-out-is-one-worker-per-core.md:9` and
+- [x] `docs/rules/http-server/the-accept-fan-out-is-one-worker-per-core.md:9` and
   `docs/rules/http-server/a-wedged-core-is-shed-never-killed.md:1`, then `bun nv rules --render`.
 
 ### 2. the queue workers are armed round-robin over every core, and a running job counts in its core's share
@@ -211,33 +219,26 @@ connections or queue jobs run, as `file:line` and one line each.
 
 ### State
 
-The share check is in, committed as `feat(server): a core accepts only while it holds at most its
-share of the load`: `crates/nvs-server/src/share.rs`, the check and the yield in `serve_on_this_core`,
-the count in `Served`, and `.sharing(workers)` in `crates/nvs-cli/src/serve.rs`. The build and
-`cargo clippy --all-targets -- -D warnings` are green. `share::tests` has three unit tests, green.
-`cargo test --test accept_share` runs two of the five `share` tests, both green. They were written
-after the fix, so no run before it is on record.
+Stage 1 is done. `cargo test --test accept_share` runs all five `share` tests, green in 0.37 s. They
+were written after the fix, so no run before it is on record. Writing them found a gap: a loop
+parked over its share was not woken when a wedge raised its share. `Shed::on_change` and
+`Share::follow` close it, committed as `feat(server): a core parked over its share wakes when the
+watchdog reports a wedge`. The two rules carry the share, committed as `docs(rules): a core accepts
+only while its load is at most its share`. The build and `cargo clippy --all-targets -- -D warnings`
+are green.
 
-The nightly CI reds of run 48341303290 are all fixed by commits already in HEAD and not yet pushed:
-serde 1.0.230 (`7616981df1`), the Miri round cut (`6758b29e63`), the example's cut at U+FFFD
-(`7431720c80`), and `Expand-Archive` for wit-bindgen on Windows (`805a2260a5`).
+The nightly CI reds of run 48341303290 (head `8e91f6267e`) are all fixed by commits in HEAD after
+that head and not yet pushed: serde 1.0.230 (`7616981df1`), the Miri round cut (`6758b29e63`), the
+example's cut at U+FFFD (`7431720c80`), and `Expand-Archive` for wit-bindgen on Windows
+(`805a2260a5`).
 
 ### Next
 
-- `crates/nvs-cli/tests/accept_share.rs`: the three `share` tests still to write.
-  - `a_wedged_core_leaves_its_connections_to_the_others`: give `Fleet::start` a watchdog
-    (`Watchdog::reporting_after` with a short margin, `admission.subscribe(watchdog.shed())`, each core
-    registered with `watchdog.register(cpu, reactor.deadline_view())`). Give each core a task that
-    sleeps in a loop, so a wedged core leaves a deadline behind. Wedge one core with a handler path
-    that blocks its thread on a channel the test releases. Wait until `shed.wedged() == 1`, then check
-    that every new connection is answered by another core.
-  - The over-share and no-wait cases cannot pick which core a connection lands on. Build them on
-    wedged cores, so the live count leaves one or two cores that must take every connection.
-- `docs/rules/http-server/the-accept-fan-out-is-one-worker-per-core.md:9` and
-  `a-wedged-core-is-shed-never-killed.md:1`, then `bun nv rules --render`. Use
-  § *How stage 1 built it* and the Declined list.
-- Then stage 2. No test is expected to go red. The yield changes the run order only where a
-  share is set. Only the tests that start `nvs serve` set one, and they make no assertion about
-  which core accepts.
+- Stage 2, from its items' anchors. The three `jobs` tests go in `crates/nvs-cli/tests/accept_share.rs`
+  beside the `share` ones. A running job counts through `Seat::enter` and `Seat::leave`
+  (`crates/nvs-server/src/share.rs`), and a queue worker's core takes its seat through
+  `Serving::seat`, so a core that runs jobs and accepts counts both in one slot.
+- No test is expected to go red. The yield changes the run order only where a share is set. Only
+  the tests that start `nvs serve` set one, and they make no assertion about which core accepts.
 
 ### Backlog
