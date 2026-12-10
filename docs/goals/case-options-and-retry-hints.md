@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/str.rs, crates/nvs-runtime/src/throwable.rs, cra
 stages:
   - id: 1
     title: "the nine Core\\Str members that search text take both case options"
-    status: open
+    status: done
     context: [crates/nvs-types/src/case_options.rs, crates/nvs-ir/src/forms.rs]
   - id: 2
     title: "a deadlock and an HTTP 429 give a job its wait, and a dead-lettered job can be listed and retried"
@@ -120,9 +120,14 @@ no option compiles to what it compiles to today, so it costs nothing. A call wit
 - **Usability.** One rule for the whole class: a member that looks for text takes the options.
 - **Simplicity.** Nine more option tables, no new concept.
 - **`split`.** The separator is matched under the option, and the parts keep their own case.
-- **W1040 and I1001** (`crates/nvs-types/src/case_options.rs:60`, `crates/nvs-ir/src/forms.rs:1601`)
-  cover the nine members as they cover the six: `contains(lower($a), 'x')` gets the hint to use the
-  option.
+- **W1040 covers the search members, and I1001 does not.** `contains`, `startsWith` and `endsWith`
+  over a `lower`, `upper` or `fold` call with a literal needle the mapping changes, and no option
+  bag, raise `W1040` (`check_mapped_search`, `crates/nvs-types/src/case_options.rs`): the call is
+  always `false`, and the help names the option. No `I1001` and no forms row for a search of two
+  mapped strings: the table holds only same-result rows, and `contains(lower($a), lower($b))` tests
+  grapheme boundaries in the lowered text, which the option tests in the original. An info that
+  says "the same result" where the result can differ costs correctness for no gain. Both rules say
+  so.
 
 **`Core\Arr` gets no case option.** An array search compares values, not text, and an option that
 applies to the string elements alone would be a second kind of equality. The rule's Declined list
@@ -205,11 +210,12 @@ it. Stage 1 may run as a side goal.
   - [x] `prefix_end` and `suffix_start` for the four edge members
   - [x] `rfind_in` returns the match length, and `split` searches the whole subject
   - [x] the unit tests' calls take the new arity, and `every_search_member_takes_both_case_options`
-- [ ] `crates/nvs-types/src/case_options.rs:60` and `crates/nvs-ir/src/forms.rs:1601`: W1040 and I1001
+- [x] `crates/nvs-types/src/case_options.rs:60` and `crates/nvs-ir/src/forms.rs:1601`: W1040 and I1001
   cover the nine.
-  - [ ] decide what "cover" means for a search member (see `### Next`)
-  - [ ] the matcher in `forms.rs` beside `case_mapped_compared`, or a warning in `case_options.rs`
-  - [ ] a conformance case for the hint
+  - [x] decide what "cover" means for a search member (see `## Standing decisions`)
+  - [x] a warning in `case_options.rs`, `check_mapped_search`
+  - [x] the warning's tests in `crates/nvs-types/tests/mapped_literal.rs`; a conformance case pins
+    output and errors, never a warning
 - [x] `docs/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.md:1`: the rule lists
   fifteen members, and its Declined list has `Core\Arr`.
 
@@ -261,41 +267,32 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stage 1's case options are built (commit ac5715fda9). `contains`, `startsWith`, `endsWith`,
-`countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` take both options in
-`crates/nvs-stdlib/src/str.rs`. The edge members match through `prefix_end` and `suffix_start`
-(beside `rfind_in`). `rfind_in` and `rfind_from` return `(start, length)`. `split`'s `separated`
-searches the whole subject from an offset. The conformance case
-`tests/conformance/core/str-every-search-takes-the-case-options.nvst` was checked by running its
-program on `target/debug/nvs.exe`. Its suite run was not finished, because other sessions held the
-CPU. The unit tests `every_search_member_takes_both_case_options` and
-`every_search_and_compare_stops_at_an_expired_deadline` pass. The rule lists fifteen members and
-declines `Core\Arr`. Clippy over the workspace is green.
-
-Open in stage 1: the W1040/I1001 item.
+Stage 1 is done. The case options are commit ac5715fda9. The case-options acceptance check
+(`bun nv suite tests/conformance/ --case tests/conformance/core/str-every-search-takes-the-case-options.nvst`)
+passes. Commit c9753fc0bd makes `W1040` read `contains`, `startsWith` and `endsWith` over a mapped
+subject with a literal needle the mapping changes (`check_mapped_search` in
+`crates/nvs-types/src/case_options.rs`, called from `crates/nvs-types/src/expr/calls.rs:982`).
+Its tests are in `crates/nvs-types/tests/mapped_literal.rs` and pass. There is no `I1001` for the
+search members, as `## Standing decisions` records. The `W1040` card and both rules say this.
+Clippy over the workspace is green.
 
 The fixes for nightly run 48605834825 are commits e17d1c282c to 06fb5b8151. They are not pushed.
-This session's sweep listed the same run again, so it holds nothing new.
+This session's sweep listed the same run again, so it has nothing new.
 
 ### Next
 
-Stage 1's W1040/I1001 item. W1040 (`crates/nvs-types/src/case_options.rs:70`,
-`check_mapped_literal`) is about `lower($x) == "Admin"`. It reads `==` alone, not a member. I1001's
-case rows are `case_mapped_compared` (`crates/nvs-ir/src/forms.rs:691`): `lower(a) == lower(b)`
-compiles as `equals`. For the nine, `contains(lower($a), lower($b))` is **not** provably the same
-result as `contains($a, $b, { ignoreCaseByLetter: true })`: the grapheme test runs on the lowered
-text, and `before`, `after` and `split` return lowered text. So the row cannot be a `Proof::Static`
-rewrite. Recommended: a hint with no automatic rewrite, an `I1001` info whose fix is the option,
-limited to `contains`, `startsWith`, `endsWith` and `countOf` with both text arguments mapped by the
-same member. The table's module doc says a new row brings a measurement; record one figure from
-`bun nv proofs --record-perf --group 'Core\Str'` with the row. Then the stage is done; set its status
-in the front matter.
-
-Stage 2 can start: `docs/goals/mail-queue-hardening.md` is deleted.
+Stage 2, its first item: the deadlock hint. Read `Thrown::retry` at
+`crates/nvs-runtime/src/throwable.rs:887` and `retry_after_hint` at
+`crates/nvs-stdlib/src/queue.rs:1393`. Check that SQLSTATE `40001` maps to a deadlock or
+serialization kind at `crates/nvs-db/src/conn.rs:1697` before writing the hint. The test is
+`a_deadlock_in_a_job_waits_at_least_a_second` in `crates/nvs-stdlib/tests/queue_sqlite.rs`. Then
+`Core\Http\Response::retryAfter` at `crates/nvs-stdlib/src/http.rs:1869`, after
+`bun nv names --check` accepts the name. `jobs`, `retry` and the two commands follow.
 
 Tests that may go red at the gate: a snapshot of `nvs meta --json` or of the LSP's signatures that
-lists the nine members' parameters, and the website's question stamps for the nine members' cards,
-whose text changed (`site --questions --stamp`, as the playbook's `nvs meta --json` bullet says).
+lists the nine members' parameters; the website's question stamps for the nine members' cards,
+whose text changed (`site --questions --stamp`, as the playbook's `nvs meta --json` bullet says);
+and any snapshot or website page built from the `W1040` card, whose text grew.
 
 ### Backlog
 
