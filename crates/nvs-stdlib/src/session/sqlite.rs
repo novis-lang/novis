@@ -964,6 +964,44 @@ mod tests {
         assert!(results.iter().all(|result| matches!(result, Ok(true))));
     }
 
+    /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: many requests on one core
+    /// write back their own sessions while one more request loads another session, with a pool of
+    /// two threads. Every write-back commits, the load returns, and each session keeps its key.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn write_backs_to_many_sessions_and_a_load_all_finish_on_one_core() {
+        /// The one task of [`on_one_core`] that loads its session instead of writing it.
+        const LOADER: &str = "writer0000000000000007";
+        let (_dir, path) = store("session-many-and-a-load");
+        let (results, _) = on_one_core(&path, |path, id| {
+            if id == LOADER {
+                load(path, APP, id).map(|record| record.is_some())
+            } else {
+                save(path, APP, id, &setting(b"seen", b"yes"))
+            }
+        });
+        assert_eq!(results.len(), WRITERS, "every task ran to its end");
+        let failed: Vec<String> = results
+            .iter()
+            .filter_map(|result| result.as_ref().err().map(ToString::to_string))
+            .collect();
+        assert!(failed.is_empty(), "calls failed: {failed:?}");
+        assert!(
+            results.iter().all(|result| matches!(result, Ok(true))),
+            "every write-back saved, and the load found its session"
+        );
+        for n in 0..WRITERS {
+            let id = format!("writer{n:016}");
+            let expected = if id == LOADER {
+                entries(&[(b"n", b"0")])
+            } else {
+                entries(&[(b"n", b"0"), (b"seen", b"yes")])
+            };
+            assert_eq!(keys_under(&path, &id), Some(expected), "session {id}");
+        }
+        closed();
+    }
+
     /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: a write-back on an open
     /// connection is one blocking job, its `BEGIN IMMEDIATE`, its four statements and its
     /// `COMMIT` together. Before, it was one job per statement.
