@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-diagnostics/src/code/names.rs, crates/nvs-types/src/package.rs, docs/rules/programs/autoload.md]
   - id: 3
     title: "a request near its ceiling collects as its live data grows, and the allocator's doc, the regex checks and the key files say and do what is true"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/ctx/safepoint.rs, crates/nvs-fuzz-checks/src/regex.rs, crates/nvs-cli/src/registry.rs, tools/nv/cmd/deep.ts]
   - id: 4
     title: "the tests that waited on time wait on an event, and the rules and the website say what is true"
@@ -171,7 +171,10 @@ compares. The loop stays, with the count in its doc.
 half of the room left under the ceiling, and never less than the live size plus one sixteenth of the
 ceiling. A request whose live data is near its ceiling then collects once per sixteenth of the ceiling
 it allocates, where it collected at every check. The memory spent is the garbage of one such step,
-inside the ceiling the request already has. The proof is a count: the program of § *Why* with 300
+inside the ceiling the request already has. The floor of seven eighths stays, so a request below it
+makes no extra collection. Measured with 64M: 54M live and a 4.5 MB temporary per round went from
+300 collections to 1. With 58M live the temporary still crosses half the room each round, so it
+collects once per round, under one per sixteenth it allocates. The proof is a count: the program of § *Why* with 300
 rounds collects fewer than 150 times. An allocation past the ceiling is still refused where
 `rule:errors/an-allocation-past-the-ceiling-is-refused-in-front-of-itself` says.
 
@@ -188,13 +191,19 @@ and what bounds them today.
 **The regex engine keeps its one patch.** The rule says a lookbehind is not atomic, with the example,
 and a conformance case pins the result. The fuzz check compiles the pattern, searches a short input
 with it, and compares the answer of the two tiers where both accept the pattern. `bun nv deep` runs
-`cargo test` in `vendor/fancy-regex`.
+`cargo test` in `vendor/fancy-regex`. Landed: the rule, the case and the fuzz check, through the
+hidden `nvs_stdlib::regex::search_each_tier`. The vendored tests did not land in one attempt
+(`### Backlog`).
 
 **A key file is written whole, and a key leaves memory.** `nvs registry key` writes a temporary file
 with owner-only access and renames it. On Windows the folder it writes into is created with an access
 list for the owner alone, by the function the data folder already uses, or a new one in the same
 module if there is none. The ML-KEM private keys are held in a type that clears itself when dropped.
 The session checks first whether the SSH crate's `Secret` type already does that.
+Checked: it does not, and `libcrux-ml-kem` 0.0.12's key has no `Drop` and no mutable access to its
+bytes. `ClearedKey` in `kex.rs` and in `tls/hybrid.rs` assigns the all-zero `Default` on drop and
+passes it to `black_box`. `nvs registry key` refuses a file that exists before the temporary is
+written, and the rename does not check again.
 
 **Tests wait on events.** The three memory tests wait until the server reports that it has rested (the
 `rested` count, `crates/nvs-host/src/quiet.rs:268`, through the endpoint line they already read),
@@ -245,16 +254,17 @@ after it.
 
 ### 3. a request near its ceiling collects as its live data grows, and the allocator's doc, the regex checks and the key files say and do what is true
 
-- [ ] `crates/nvs-runtime/src/budget.rs:1248`: `rearm_collect` as § *The next collection follows the
+- [x] `crates/nvs-runtime/src/budget.rs:1248`: `rearm_collect` as § *The next collection follows the
   live data* says, with the counting test and the memory it spends in the doc comment.
-- [ ] `crates/nvs-runtime/src/alloc.rs:166`: the purge sentence. The doc at `:102`, the check and its
+- [x] `crates/nvs-runtime/src/alloc.rs:166`: the purge sentence. The doc at `:102`, the check and its
   test are `heap-corruption-guards`'s, and this item only confirms they landed.
-- [ ] `data/gaps/`: the SQLite record.
-- [ ] `docs/rules/core-classes/regex-two-tiers.md:19` and
+- [x] `data/gaps/`: the SQLite record.
+- [x] `docs/rules/core-classes/regex-two-tiers.md:19` and
   `tests/conformance/core/regex-a-lookbehind-is-not-atomic.nvst:1`: the sentence and the case.
-- [ ] `crates/nvs-fuzz-checks/src/regex.rs:6` and `tools/nv/cmd/deep.ts:71`: the fuzz check searches
-  and compares, and `bun nv deep` runs the vendored crate's tests.
-- [ ] `crates/nvs-cli/src/registry.rs:250`: the key file. `crates/nvs-ssh/src/kex.rs:84` and
+- [x] `crates/nvs-fuzz-checks/src/regex.rs:6` and `tools/nv/cmd/deep.ts:71`: the fuzz check searches
+  and compares, and `bun nv deep` runs the vendored crate's tests. The second half is in
+  `### Backlog`.
+- [x] `crates/nvs-cli/src/registry.rs:250`: the key file. `crates/nvs-ssh/src/kex.rs:84` and
   `crates/nvs-host/src/tls/hybrid.rs:126`: the cleared keys.
   `rule:security/every-key-exchange-is-hybrid-post-quantum-first`.
 
@@ -279,34 +289,42 @@ after it.
 
 ### State
 
-Stages 1 and 2 are done. The checks `reasons`, `case-forms` and `autoload-lines` ran green by name.
-The nightly CI failures of run 48341303290 (supply chain, miri, proofs, ext templates) were each
-already fixed by a later commit on `main`, and nothing was changed for them.
+Stages 1, 2 and 3 are done, and the checks `reasons`, `case-forms`, `autoload-lines` and
+`collections` ran green by name. The nightly CI failures of run 48341303290 were already fixed.
 
-- The removed keyword form is gone from every text but the parser's refusal and its tests, the
-  rule's sentence on it and `CHANGELOG.md`. `website/src/data/core.json` and `llms-full.txt` keep the
-  old text until the site is regenerated.
-- `nvs_types::package::program_features` reports the new `E0668` for `routes`, `commands`, `tests`
-  or `discoverable` on a package's line. `prefix_segments` refuses a first segment `Core` as `E0327`.
-  `features_at`'s doc gives its count, and the loop stays.
+- `data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json` names this goal, so
+  `close` in stage 5 is red on it until it is built or moved to a later owner. The new SQLite record
+  is owned by `db-time-and-schema`.
+- `website/src/data/core.json` and `llms-full.txt` keep the removed autoload form until the site is
+  regenerated.
 - `changes.json` has two of stage 4's five entries: `Core\Html::fromSource`/`toSource` and
   `tools:cli/nvs-check`.
 
 Tests expected to go red: none known. A test that compares the text of E0897's or E0898's message,
 or the `--autoload-map` help, may need its text updated. `close` may name stale the cards of
 `Core\Router::url`, E0327, E0668 and E0897, and the pages of `Core\Html::toSource`/`fromSource`:
-reread and stamp them in stage 4. `proofs --comments` is green on the two hostile files.
+reread and stamp them in stage 4, with the pages of `Core\Regex` and the memory limit.
+`proofs --comments` is green on the two hostile files.
 
 ### Next
 
-Stage 3 from its first item. `serve-endpoint-hardening` is reached, so `budget.rs` is free. Anchors:
-`crates/nvs-runtime/src/budget.rs:1248` (`rearm_collect`, `collect_at`), `alloc.rs:166` (the purge
-sentence), `data/gaps/` (SQLite), `docs/rules/core-classes/regex-two-tiers.md:19`,
-`crates/nvs-fuzz-checks/src/regex.rs:6`, `tools/nv/cmd/deep.ts:71`, `crates/nvs-cli/src/registry.rs:250`.
-Stage 4's `changes.json` entry for `lang:programs/autoload-find-a-class-by-its-namespace` names the
-package line (E0668) and the `Core` prefix.
+Stage 4 from its first item. Anchors: `crates/nvs-cli/tests/zero_growth.rs:42`,
+`crates/nvs-cli/tests/cold_memory.rs:954`, `crates/nvs-lsp/tests/lsp_zero_growth.rs:324`, the
+`rested` count at `crates/nvs-host/src/quiet.rs:268`, `crates/nvs-cli/tests/incremental_reload.rs:970`,
+`crates/nvs-cli/tests/test_watch.rs:176` and `website/src/data/changes.json:1`. The entry for
+`lang:programs/autoload-find-a-class-by-its-namespace` names the package line (E0668) and the `Core`
+prefix. The `[limits] memory` entry names the collections near the ceiling, and the `nvs registry
+key` entry the whole key file. A `fixed` entry names only a feature whose tests moved, so the new
+Rust tests may need a `// covers:` marker first.
 
 ### Backlog
+
+- The vendored `fancy-regex`'s own unit tests run nowhere. `cargo test --locked -p fancy-regex
+  --lib` from the root resolves, but the tests import `regex`, `matches` and `quickcheck`, and the
+  vendored `Cargo.toml` has no dev-dependencies. Adding them puts `quickcheck` and `matches` in the
+  lockfile and under the supply-chain checks. Then a `test-vendored` step in `deep.ts` (job `test`)
+  and a step on `ci.yml`'s `linux-x86_64` conformance 2/2 leg run it.
+- SSH's shared secret `Secret` (`kex.rs`) is a `Vec<u8>` that is not cleared on drop.
 
 - W1040 for a constant whose value has the wrong case, as it warns for a written text.
 - A glob with no `prefix` that matches a folder named `Core` gives that folder the prefix `Core`.
