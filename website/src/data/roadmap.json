@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "One program for a test folder",
-      "text": "`nvs check` on one file, the editor and `nvs code` see the same program that `nvs test` builds for the folder of that test.",
-      "goals": [
-        "test-folder-check"
-      ]
-    },
-    {
       "title": "Case options on every text search, and retry times for jobs",
       "text": "Every `Core\\Str` method that searches text takes the options `ignoreCase` and `ignoreCaseByLetter`. A job that fails with a database deadlock waits before it runs again, and `Core\\Http\\Response` returns the wait a `Retry-After` header gives. A job that used all its attempts can be listed and started again.",
       "goals": [
