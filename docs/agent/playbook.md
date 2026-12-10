@@ -63,6 +63,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   lost it again when its call ended. One `run_in_background` call of `docker desktop start`, a
   `docker info` wait loop and `bun nv proofs --record-perf` recorded all 12 figures. See
   `tools/nv/proofs/run.ts`, `servicesFor`.
+- **A `db-matrix` leg whose server image moved a major version fails `up --wait` until `bun nv
+  db-matrix --down` drops the old container's data.** In `keyed-push-races`' stage 1, `postgres:19.0`
+  refused the `18/docker` data an older container left, and the log said only "a service never
+  became healthy". Run `--down` and then the legs in the same background call as `docker desktop
+  start`. See `tests/db/compose.yaml`, the `postgres` service.
 - **An LSan suppression matches by function name, so a leak CI reports with offsets only is not
   suppressed, and a local `nv deep --only asan` that symbolizes is green.** In
   `lsp-analysis-child`'s stage 1, CI's `asan` was red on 56 bytes at three runs while `deep` was
