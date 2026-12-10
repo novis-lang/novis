@@ -270,15 +270,20 @@ after it.
 
 ### 4. the tests that waited on time wait on an event, and the rules and the website say what is true
 
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:42`, `crates/nvs-cli/tests/cold_memory.rs:954` and
+- [x] `crates/nvs-cli/tests/zero_growth.rs:42`, `crates/nvs-cli/tests/cold_memory.rs:954` and
   `crates/nvs-lsp/tests/lsp_zero_growth.rs:324`: each waits on the rest count.
   [testing.md](../agent/testing.md) § *A test holds on every CI runner*.
-- [ ] `crates/nvs-cli/tests/incremental_reload.rs:970`: compiled for debug builds only.
-- [ ] `crates/nvs-cli/tests/test_watch.rs:176`: the order of arming and printing, read and then fixed
+- [x] `crates/nvs-cli/tests/incremental_reload.rs:970`: compiled for debug builds only.
+- [x] `crates/nvs-cli/tests/test_watch.rs:176`: the order of arming and printing, read and then fixed
   where the line is printed.
 - [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of
   `Core\Html::fromSource`, `autoload`, the memory limit and the registry key are reread and stamped
   with `bun nv site --stamp`. `rule:testing/every-change-reaches-the-website`.
+  - [x] The five entries, with `// covers:` markers on the tests they need, and `site --check
+    changes` green.
+  - [ ] The 22 pages and cards `site --check stale` names are reread, corrected where untrue, and
+    stamped.
+  - [ ] `Core\Html::fromSource`'s owed `about` is paid.
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -289,33 +294,37 @@ after it.
 
 ### State
 
-Stages 1, 2 and 3 are done, and the checks `reasons`, `case-forms`, `autoload-lines` and
-`collections` ran green by name. The nightly CI failures of run 48341303290 were already fixed.
+Stages 1 to 3 are done, and stage 4 but its pages. Nightly run 48341303290's failures were
+already fixed on `main`.
 
+- The three memory tests read the heap once every core rests (`idle 1` lines; the language server's
+  `at rest` line under `count.work`), and ran green by name. `nvs test --watch` already armed its
+  trace before printing (`Rerun::arm`), so only a comment changed.
+- `changes.json` has all five entries and `site --check changes` is green. The new test
+  `a_registry_key_is_written_whole_and_never_over_a_file` ran green by name. `Core\Regex::match`
+  and `matches` are `unseen`: their new case pins behaviour that did not move.
 - `data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json` names this goal, so
-  `close` in stage 5 is red on it until it is built or moved to a later owner. The new SQLite record
-  is owned by `db-time-and-schema`.
+  `close` is red on it until it is built or moved to a later owner.
 - `website/src/data/core.json` and `llms-full.txt` keep the removed autoload form until the site is
   regenerated.
-- `changes.json` has two of stage 4's five entries: `Core\Html::fromSource`/`toSource` and
-  `tools:cli/nvs-check`.
+- `proofs --owed --goal` lists `perf` for each `Core\Regex` and `Core\Html` member, `about` for
+  `fromSource`, and `reviewed` for six features. Stage 5 records the perf with `--record-perf
+  --group` for `Core\Regex`, `Core\Regex\Match` and `Core\Html`, with no other build running.
 
-Tests expected to go red: none known. A test that compares the text of E0897's or E0898's message,
-or the `--autoload-map` help, may need its text updated. `close` may name stale the cards of
-`Core\Router::url`, E0327, E0668 and E0897, and the pages of `Core\Html::toSource`/`fromSource`:
-reread and stamp them in stage 4, with the pages of `Core\Regex` and the memory limit.
-`proofs --comments` is green on the two hostile files.
+Tests expected to go red: none known. A slow runner makes each language server reading about
+half a second longer, because the server logs `at rest` after 500 ms of quiet.
 
 ### Next
 
-Stage 4 from its first item. Anchors: `crates/nvs-cli/tests/zero_growth.rs:42`,
-`crates/nvs-cli/tests/cold_memory.rs:954`, `crates/nvs-lsp/tests/lsp_zero_growth.rs:324`, the
-`rested` count at `crates/nvs-host/src/quiet.rs:268`, `crates/nvs-cli/tests/incremental_reload.rs:970`,
-`crates/nvs-cli/tests/test_watch.rs:176` and `website/src/data/changes.json:1`. The entry for
-`lang:programs/autoload-find-a-class-by-its-namespace` names the package line (E0668) and the `Core`
-prefix. The `[limits] memory` entry names the collections near the ceiling, and the `nvs registry
-key` entry the whole key file. A `fixed` entry names only a feature whose tests moved, so the new
-Rust tests may need a `// covers:` marker first.
+Stage 4's last item: `bun nv site --check stale` names 22 pages and help cards. They are the
+pages `syntax/programs/namespaces.mdx`, `tools/cli/index.mdx` and `tools/editor/index.mdx`, and
+the `about.md` and card of `Core\Regex::matches`/`match`, `Core\Router::url`,
+`Core\Html::toSource`/`fromSource`, `directive:limits`, the autoload feature, `tools:cli/nvs-check`,
+`tools:server/nvs-serve`, `tools:packages/the-transparency-log` and `tools:editor/nvs-lsp`. Reread
+each against this goal's changes: the autoload page names E0668 for a package's line and E0327 for
+a `Core` prefix, and the transparency log's page may say the key file is written whole. Then run
+`bun nv site --stamp <key>...` and pay `Core\Html::fromSource`'s `about`. This is a batch of
+similar files, so split it across writing subagents by feature. Then stage 5.
 
 ### Backlog
 
