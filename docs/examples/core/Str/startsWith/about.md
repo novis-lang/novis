@@ -5,7 +5,7 @@ you give it, and `false` otherwise. A text longer than the string is never at it
 result is `false`.
 
 The check is case-sensitive, so `"HTTPS://example.com"` does not start with `"https://"`. To ignore
-upper and lower case, change the string to lower case with `Core\Str::lower` first. An empty text is
+upper and lower case, use the option `{ ignoreCase: true }`. An empty text is
 at the start of every string, so the result is `true`.
 
 The text must also end after a whole character, the way a person reads it. `"e\u{301}"` is an "e"

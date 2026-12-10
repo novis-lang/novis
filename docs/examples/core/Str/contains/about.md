@@ -4,7 +4,7 @@ Checks whether a piece of text appears anywhere in a string.
 does not matter: the start, the middle and the end all count.
 
 The search is case-sensitive, so `"Error"` does not find `"error"`. To ignore upper and lower case,
-change both strings to lower case with `Core\Str::lower` first. An empty search text is found in
+use the option `{ ignoreCase: true }`. An empty search text is found in
 every string, so the result is `true`.
 
 `Core\Str::contains` only tells you whether the text is there. To find where it is, use

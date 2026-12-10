@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to remove "https://" from a web address that a person typed in any case.
+
+array<string> $addresses = ['https://example.com/shop', 'HTTPS://Example.com/Blog', 'http://example.com'];
+
+foreach ($addresses as string $address) {
+    // `ignoreCase: true` matches "HTTPS://" too. The rest of the address keeps its own case.
+    // An address that does not start with "https://" gives `null`.
+    ?string $rest = Core\Str::afterPrefix($address, 'https://', { ignoreCase: true });
+
+    // This prints `example.com/shop`, then `Example.com/Blog`, then `(not secure)`.
+    echo $address, ': ', $rest ?? '(not secure)', "\n";
+}

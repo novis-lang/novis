@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to take the name of a CSV file without its extension, in any case.
+
+array<string> $files = ['Report.CSV', 'prices.Csv', 'notes.txt'];
+
+foreach ($files as string $file) {
+    // `ignoreCase: true` matches ".CSV" and ".Csv" too. A file that is not CSV gives `null`.
+    ?string $name = Core\Str::beforeSuffix($file, '.csv', { ignoreCase: true });
+
+    // This prints `Report`, then `prices`, then `(not a CSV file)`.
+    echo $file, ': ', $name ?? '(not a CSV file)', "\n";
+}

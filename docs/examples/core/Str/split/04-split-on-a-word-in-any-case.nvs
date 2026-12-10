@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to split a search on the word "or", however the user typed it.
+
+string $search = 'Red OR Blue or GREEN';
+
+// `ignoreCase: true` finds " or " and " OR " as the separator.
+// Each part keeps the case the user typed.
+array<string> $colors = Core\Str::split($search, ' or ', { ignoreCase: true });
+
+// This prints `Red`, `Blue` and `GREEN`, one on each line.
+foreach ($colors as string $color) {
+    echo $color, "\n";
+}

@@ -1,0 +1,15 @@
+<?nvs
+// Shows how to find a street name that a person typed in capital letters.
+
+array<string> $addresses = ['Hauptstraße 5', 'Bahnhofstrasse 12', 'Marktplatz 3'];
+
+foreach ($addresses as string $address) {
+    // `ignoreCase` treats "ß" and "ss" as the same, so it finds "straße" and "strasse".
+    bool $folded = Core\Str::contains($address, 'STRASSE', { ignoreCase: true });
+
+    // `ignoreCaseByLetter` changes each letter to lower case. "ß" stays "ß", so it does not match "SS".
+    bool $byLetter = Core\Str::contains($address, 'STRASSE', { ignoreCaseByLetter: true });
+
+    // This prints `yes, no` for the first address, `yes, yes` for the second and `no, no` for the third.
+    echo $address, ': ', $folded ? 'yes' : 'no', ', ', $byLetter ? 'yes' : 'no', "\n";
+}

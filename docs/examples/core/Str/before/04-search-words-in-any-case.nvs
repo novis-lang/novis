@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to read the first search word before "and", however the user typed it.
+
+array<string> $queries = ['cats AND dogs', 'Red and Blue', 'green'];
+
+foreach ($queries as string $query) {
+    // `ignoreCase: true` finds " and " in any case. The result keeps the case the user typed.
+    // A query without " and " gives `null`.
+    ?string $first = Core\Str::before($query, ' and ', { ignoreCase: true });
+
+    // This prints `cats`, then `Red`, then `(none)`.
+    echo $query, ': ', $first ?? '(none)', "\n";
+}

@@ -5,7 +5,7 @@ give it, and `false` otherwise. A text longer than the string is never at its en
 `false`.
 
 The check is case-sensitive, so `"photo.JPG"` does not end with `".jpg"`. To ignore upper and lower
-case, change the string to lower case with `Core\Str::lower` first. An empty text is at the end of
+case, use the option `{ ignoreCase: true }`. An empty text is at the end of
 every string, so the result is `true`.
 
 The text must also start at a whole character, the way a person reads it. `"\r\n"` is one line

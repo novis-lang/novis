@@ -1,0 +1,16 @@
+<?nvs
+// Shows how to read the character set out of a `Content-Type` header in any case.
+
+array<string> $headers = [
+    'text/html; charset=utf-8',
+    'text/plain; CHARSET=ISO-8859-1',
+    'image/png',
+];
+
+foreach ($headers as string $header) {
+    // `ignoreCase: true` finds "charset=" and "CHARSET=". A header without it gives `null`.
+    ?string $charset = Core\Str::after($header, 'charset=', { ignoreCase: true });
+
+    // This prints `utf-8`, then `ISO-8859-1`, then `(none)`.
+    echo $header, ': ', $charset ?? '(none)', "\n";
+}

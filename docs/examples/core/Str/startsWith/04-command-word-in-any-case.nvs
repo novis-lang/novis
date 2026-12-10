@@ -1,0 +1,11 @@
+<?nvs
+// Shows how to check the command word at the start of a line, in any case.
+
+array<string> $lines = ['QUIT', 'Quit now', 'quiet please', 'exit'];
+
+foreach ($lines as string $line) {
+    // `ignoreCase: true` ignores upper and lower case, so "QUIT" and "Quit" both match "quit".
+    // This prints `yes` for the first two lines and `no` for the other two.
+    bool $isQuit = Core\Str::startsWith($line, 'quit', { ignoreCase: true });
+    echo $line, ': ', $isQuit ? 'yes' : 'no', "\n";
+}

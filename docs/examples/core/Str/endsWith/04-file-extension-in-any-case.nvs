@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to check a file extension when the name may use capital letters.
+
+array<string> $files = ['Holiday.JPG', 'scan.Png', 'notes.txt'];
+
+foreach ($files as string $file) {
+    // `ignoreCase: true` ignores upper and lower case, so ".JPG" matches ".jpg".
+    bool $isImage = Core\Str::endsWith($file, '.jpg', { ignoreCase: true })
+        || Core\Str::endsWith($file, '.png', { ignoreCase: true });
+
+    // This prints `image` for the first two files and `other` for the third.
+    echo $file, ': ', $isImage ? 'image' : 'other', "\n";
+}
