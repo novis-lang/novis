@@ -31,10 +31,11 @@
 //! The other half of `rule:http-server/a-wedged-core-is-shed-never-killed` is
 //! admission control's, which is `nvs_server::admit`, and it reads this
 //! report rather than growing a second detector. Every sweep writes [`Shed`]'s
-//! two counts and each core's own flag: admission refuses a request on a core
-//! [`this_core_is_wedged`] names, and takes the wedged cores' share off
-//! `max_in_flight`. The sweep that finds the core turning again clears both,
-//! so the share returns within one interval.
+//! two counts and each core's own flag: admission takes the wedged cores' share
+//! off `max_in_flight`, and leaves out the core it runs on, which
+//! [`this_core_is_wedged`] names and which is turning if it admits. The sweep
+//! that finds the core turning again clears both, so the share returns within
+//! one interval.
 //!
 //! A stall is reported **once per deadline**, not once per sweep: a wedged core
 //! republishes nothing, so its earliest deadline is a stable identity for the
@@ -515,10 +516,11 @@ thread_local! {
 
 /// Whether the core this thread runs is reported as wedged now.
 ///
-/// What `nvs_server::admit` checks before it gives a request a place: a core
-/// the watchdog reported takes no new work until a sweep finds it turning
-/// again. `false` on a thread that registered no core. One thread-local read
-/// and one relaxed load.
+/// The flag lags the core by up to one interval: only a sweep clears it, so a
+/// core that turned again reads `true` until the next one. `nvs_server::admit`
+/// reads it to leave the calling core out of the wedged count, because a core
+/// that admits a request is turning. `false` on a thread that registered no
+/// core. One thread-local read and one relaxed load.
 #[must_use]
 pub fn this_core_is_wedged() -> bool {
     WEDGED

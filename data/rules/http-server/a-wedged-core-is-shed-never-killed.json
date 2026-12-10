@@ -1,5 +1,5 @@
 {
-  "title": "A reported core stops accepting and `max_in_flight` counts its share as unavailable; a wedged worker is never killed in-process",
+  "title": "A reported core's share of `max_in_flight` counts as unavailable, the core that admits is never counted, and a wedged worker is never killed in-process",
   "status": "shipped",
   "seeAlso": [
     "http-server/a-wedged-core-is-detected-by-its-deadline",

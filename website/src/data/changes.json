@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "One request can keep a worker busy for longer than `[server] watchdog_margin`. The next requests on that worker no longer get `503`, and the server answers them as usual."
+    },
+    {
       "kind": "faster",
       "breaking": false,
       "highlight": true,

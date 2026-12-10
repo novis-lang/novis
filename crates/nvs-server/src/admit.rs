@@ -67,13 +67,20 @@
 //!
 //! `rule:http-server/a-wedged-core-is-shed-never-killed`: admission reads the
 //! watchdog's report through [`Admission::subscribe`] and has no detector of
-//! its own. A core the watchdog reports takes no new work, because
-//! [`Admission::admit`] refuses on a thread [`nvs_host::this_core_is_wedged`]
-//! names. `max_in_flight` drops by the wedged cores' share, so the cores
-//! still turning are not asked to carry a ceiling that counts the wedged one.
-//! When a sweep finds the core turning again, its share returns. Nothing is
-//! killed. A valve with no subscription, which is every test and `nvs run`,
-//! sheds nothing.
+//! its own. A wedged core takes no new work because it runs nothing, so
+//! admission refuses nothing on its behalf. `max_in_flight` drops by the
+//! wedged cores' share, so the cores still turning are not asked to carry a
+//! ceiling that counts the wedged one. When a sweep finds the core turning
+//! again, its share returns. Nothing is killed. A valve with no subscription,
+//! which is every test and `nvs run`, sheds nothing.
+//!
+//! **The core that admits is never counted as wedged.** Admission runs on the
+//! core a request arrived on, so that core is turning, whatever its flag says.
+//! The flag is cleared only by the next sweep, up to one interval after the
+//! core turned again, so the first requests after a long helper call met a
+//! stale flag. [`Admission::admit`] takes the calling core off the wedged
+//! count it reads ([`nvs_host::this_core_is_wedged`]), and a server with one
+//! core is never left with a ceiling of zero by its own recovery.
 //!
 //! **What it spends**, per `rule:programs/memory-priority`: five words for the
 //! whole process — the count, the three numbers a reload moves and the
@@ -229,14 +236,11 @@ impl Admission {
     /// for [`in_flight`](Self::in_flight) to be worth exporting under
     /// `rule:observability/the-runtime-exports-what-it-already-measures`.
     ///
-    /// A core the watchdog reports as wedged is given no place, and the count
-    /// refuses at `max_in_flight` less the wedged cores' share. The module
-    /// doc's *A wedged core is shed* owns both.
+    /// The count refuses at `max_in_flight` less the share of the cores the
+    /// watchdog reports as wedged, the calling core never among them. The
+    /// module doc's *A wedged core is shed* owns both.
     #[must_use]
     pub fn admit(&self) -> Option<InFlight<'_>> {
-        if nvs_host::this_core_is_wedged() {
-            return None;
-        }
         nvs_runtime::budget::publish_held();
         let max_in_flight = self.available();
         let fits = self.memory_fits();
@@ -267,7 +271,8 @@ impl Admission {
 
     /// `max_in_flight` less the share of the cores the watchdog reports as
     /// wedged, rounded so that a wedged core takes no more than its share.
-    /// Every core wedged leaves `0`.
+    /// The calling core is turning, so its own flag is not counted: the module
+    /// doc's *The core that admits is never counted as wedged*.
     fn available(&self) -> usize {
         let max_in_flight = self.max_in_flight();
         let Some(shed) = self.shed.get() else {
@@ -276,7 +281,10 @@ impl Admission {
         let cores = shed.cores();
         // Two loads, so a core leaving between them can read one more wedged
         // core than there are cores.
-        let wedged = shed.wedged().min(cores);
+        let wedged = shed
+            .wedged()
+            .saturating_sub(usize::from(nvs_host::this_core_is_wedged()))
+            .min(cores);
         if cores == 0 || wedged == 0 {
             return max_in_flight;
         }
@@ -707,36 +715,77 @@ mod tests {
         }
     }
 
-    /// The core the watchdog reports is refused a place even with the count
-    /// at zero, and a core beside it is still admitted.
+    /// A core that is still flagged when it admits a request is turning, so
+    /// it is admitted and its own share is not taken off the count, while a
+    /// thread beside it still sees the share gone.
     #[test]
-    fn a_wedged_core_takes_no_new_work() {
+    fn a_core_flagged_wedged_that_admits_is_turning() {
         let dog = a_quick_watchdog();
         let admission = Admission::new(&Ceiling::of(&capacity(4, None, None)));
         admission.subscribe(dog.shed());
         let turning = nvs_host::Timers::default();
         let _turning = dog.register(a_cpu(), turning.view());
         let wedged = a_wedged_table(a_task());
-        // Registered last, so this thread is the wedged core.
+        // Registered last, so this thread is the flagged core.
         let _wedged = dog.register(a_cpu(), wedged.view());
 
         until("the watchdog never reported the wedged core", || {
             dog.shed().wedged() == 1
         });
         assert!(nvs_host::this_core_is_wedged());
-        assert!(
-            admission.admit().is_none(),
-            "a wedged core was given a place"
-        );
-        assert_eq!(admission.in_flight(), 0);
+        let places: Vec<_> = (0..4)
+            .map(|n| {
+                admission
+                    .admit()
+                    .unwrap_or_else(|| panic!("request {n} on the flagged core was refused"))
+            })
+            .collect();
+        assert_eq!(admission.in_flight(), 4);
+        drop(places);
 
+        // A thread that is no core counts the flagged core's share: two of
+        // four.
         let beside = std::thread::scope(|scope| {
             scope
-                .spawn(|| admission.admit().is_some())
+                .spawn(|| {
+                    let first = admission.admit();
+                    let second = admission.admit();
+                    let third = admission.admit();
+                    (first.is_some(), second.is_some(), third.is_none())
+                })
                 .join()
-                .expect("the other core panicked")
+                .expect("the other thread panicked")
         });
-        assert!(beside, "a core that is not wedged was refused");
+        assert_eq!(
+            beside,
+            (true, true, true),
+            "the share of the wedged core was not taken off for another core"
+        );
+    }
+
+    /// The whole server is one core, it is flagged, and it admits: the
+    /// reported case, where the first requests after one long helper call met
+    /// a flag the next sweep had not cleared yet and were answered `503`.
+    #[test]
+    fn a_lone_core_flagged_wedged_still_admits() {
+        let dog = a_quick_watchdog();
+        let admission = Admission::new(&Ceiling::of(&capacity(2, None, None)));
+        admission.subscribe(dog.shed());
+        let wedged = a_wedged_table(a_task());
+        let _wedged = dog.register(a_cpu(), wedged.view());
+
+        until("the watchdog never reported the wedged core", || {
+            dog.shed().wedged() == 1
+        });
+        assert!(nvs_host::this_core_is_wedged());
+        let first = admission
+            .admit()
+            .expect("the flagged core refused a request it was running");
+        let second = admission
+            .admit()
+            .expect("the flagged core counted its own share as unavailable");
+        assert!(admission.admit().is_none(), "the count passed two");
+        drop((first, second));
     }
 
     /// One wedged core of two takes half of `max_in_flight` with it.
@@ -779,22 +828,31 @@ mod tests {
         until("the watchdog never reported the wedged core", || {
             dog.shed().wedged() == 1
         });
-        assert!(
-            admission.admit().is_none(),
-            "a wedged core was given a place"
-        );
+        // Asked from a thread that is no core, so the wedged core's share
+        // counts: one core of one leaves nothing.
+        let refused = std::thread::scope(|scope| {
+            scope
+                .spawn(|| admission.admit().is_none())
+                .join()
+                .expect("the other thread panicked")
+        });
+        assert!(refused, "the wedged core's share was not taken off");
 
         assert!(wedged.disarm(task), "the deadline was not filed");
         until("the core that turned again was still reported", || {
             dog.shed().wedged() == 0
         });
         assert!(!nvs_host::this_core_is_wedged());
-        let first = admission
-            .admit()
-            .expect("a core that turned again was refused");
-        let second = admission
-            .admit()
-            .expect("the share did not return to the ceiling");
-        drop((first, second));
+        let returned = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let first = admission.admit();
+                    let second = admission.admit();
+                    first.is_some() && second.is_some()
+                })
+                .join()
+                .expect("the other thread panicked")
+        });
+        assert!(returned, "the share did not return to the ceiling");
     }
 }
