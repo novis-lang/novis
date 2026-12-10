@@ -40,8 +40,9 @@
 //!
 //! `build` is [`crate::package::build`]: one release's archive, built from a git commit.
 //!
-//! `key` makes a new hybrid Ed25519 and ML-DSA-65 key ([`crate::package::note`]): it writes the signer key to a file that did not exist, readable and
-//! writable by this account alone on Unix, and prints the verifier key that clients pin as the
+//! `key` makes a new hybrid Ed25519 and ML-DSA-65 key ([`crate::package::note`]): it writes the signer key whole to a file that did not exist, readable and
+//! writable by this account alone on Unix. On Windows the file takes its folder's access list,
+//! and a missing folder is made with one for this account alone ([`key`]). It prints the verifier key that clients pin as the
 //! `key` of the registry's `[registries]` line. The key's name is the origin of every checkpoint
 //! the log signs, so a client opens a checkpoint with the key's name as its origin.
 
@@ -247,16 +248,38 @@ impl Args {
 
 /// `nvs registry key`: the verifier key of a new hybrid Ed25519 and ML-DSA-65 key, whose signer
 /// key is written to `file`.
+///
+/// **The file is written whole, and only this account can read it.** A folder that does not exist
+/// is made by [`nvs_config::data::create_private_root`], the function the data folder is made by:
+/// `0700` on Unix, and on Windows an access list for this account alone. The key goes to a
+/// temporary file beside `file`, made `0600` on Unix and inheriting the folder's access list on
+/// Windows, and is renamed to `file` once it is written and flushed. So `file` never holds part of
+/// a key. A `file` that exists is refused before anything is written.
 fn key(file: &Path, name: &str) -> Result<String, String> {
+    let shown = |err: io::Error| format!("{}: {err}", file.display());
+    if fs::symlink_metadata(file).is_ok() {
+        return Err(shown(io::ErrorKind::AlreadyExists.into()));
+    }
+    if let Some(folder) = file.parent() {
+        nvs_config::data::create_private_root(folder)
+            .map_err(|err| format!("{}: {err}", folder.display()))?;
+    }
     let (signer, skey) = Signer::generate(name).map_err(|err| format!("--name: {err}"))?;
+    let mut partial = file.as_os_str().to_owned();
+    partial.push(format!(".partial-{}", std::process::id()));
+    let partial = PathBuf::from(partial);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let written = options
-        .open(file)
-        .and_then(|mut opened| io::Write::write_all(&mut opened, format!("{skey}\n").as_bytes()));
-    written.map_err(|err| format!("{}: {err}", file.display()))?;
+    let written = options.open(&partial).and_then(|mut opened| {
+        io::Write::write_all(&mut opened, format!("{skey}\n").as_bytes())?;
+        opened.sync_all()
+    });
+    if let Err(err) = written.and_then(|()| fs::rename(&partial, file)) {
+        let _ = fs::remove_file(&partial);
+        return Err(shown(err));
+    }
     Ok(signer.verifier().to_string())
 }
 
