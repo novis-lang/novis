@@ -44,7 +44,7 @@ checks:
     timeout: 1800
   - id: names
     stage: 3
-    name: "the naming check is green with maximumOutput and the new members"
+    name: the naming check is green with maximumOutput and the new members
     run: [bun, nv, names, --check]
     timeout: 600
   - id: proofs
@@ -203,6 +203,12 @@ a recording would need. **Checked in stage 3: nothing is recorded**, so `sentCli
 moves the decision of what is safe into every call. The Declined list of
 `rule:core-classes/html-attributes` (`docs/rules/core-classes/html-attributes.md:89`) says so.
 
+**The three `nvs queue` commands are one reference chapter and one feature.** `migrate`, `list`
+and `retry` work on the same tables with the same connection, so one chapter of
+`docs/reference/tools/10-cli.md` says what all three do, and its feature
+(`tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry`) owes one set of proofs where
+three features would owe three. The tests' `covers:` markers name it.
+
 **Pages.** One handwritten page under the website's production guides on encrypted connections: what
 the hybrid key exchange is, that it is on with no setting, and what a peer that does not know it gets.
 One section in `website/src/content/docs/guides/production/limits-and-logs.mdx` that lists every idle
@@ -289,14 +295,21 @@ it. Stage 1 may run as a side goal.
 `retry`. Their folders are disjoint. None of them builds, and the session builds once they all
 end. The nine changed `Core\Str` members get one more example each from one further subagent.
 
-- [ ] For each new member: `about.md`, three examples, one bench with its growth, one attack and the
+- [x] For each new member: `about.md`, three examples, one bench with its growth, one attack and the
   tests from Novis and from Rust, at the paths `bun nv proofs --id '<feature>'` prints.
   `rule:testing/feature-proofs`.
-- [ ] The two commands' pages and their help in the binary.
-- [ ] The two handwritten pages of § *Pages*, stamped with `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+  - [x] `retryAfter`, `jobs`, `JobStatus::id` and `retry`, each green under `proofs --run`
+  - [x] one more example for each of the nine `Core\Str` search members
+- [x] The two commands' pages and their help in the binary. The three `nvs queue` commands are one
+  chapter of `docs/reference/tools/10-cli.md`, so one feature
+  (`tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry`) with its own proofs.
+- [x] The two handwritten pages of § *Pages*. Both cover no feature, so there is nothing to stamp.
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal case-options-and-retry-hints`, and every proof it names is written.
+  - [x] every `about`, `examples`, `hostile` and `tests` proof
+  - [ ] `perf`: `--record-perf` for every stale group
+  - [ ] `reviewed`: the newcomer review of every changed text, then `site --review --stamp`
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -307,60 +320,63 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 3's check, `bun nv names --check`, is green, and so are clippy,
-`rules --check` and `bun test tools/nv/test/names.test.ts`. The nightly-run fixes (e17d1c282c to
-06fb5b8151) are not pushed. The sweep keeps listing that run (48605834825), and it has nothing new.
+Stages 1, 2 and 3 are done, and stage 4's writing is done. Every `about`, `examples`, `hostile`
+and `tests` proof the goal owes is written and green under `proofs --run --nvs
+target/release/nvs.exe`. Its new conformance cases pass by name. The nightly-run fixes (e17d1c282c
+to 06fb5b8151) are still not pushed, and the sweep still lists that run (48605834825).
 
-Stage 3: `names.ts` now judges an option field for a math name inside a longer name, as it does a
-member name. That named 22 more options, so the stage renamed six in all, over 105 files with one
-word-bounded replace: `maxOutput`, `maxDepth`, `maxAge`, `tlsMinVersion`, `maxDuration` and
-`maxMessage` became `maximum…` and `tlsMinimumVersion` (§ *Every option that put a math name …*).
-The history files (`CHANGELOG.md`, `website/src/data/core-changelog.json`, `changes.json`) and
-`vendor/` keep the old names. The generated `website/public/llms-full.txt` and
-`website/src/data/core.json` were renamed in place, and the site build writes them again. The
-webcrypto vectors' `options.maxAge` became `maximumAge` in the JSON, in its generator
-`tools/nv/cmd/webcrypto-vectors.ts` and in its reader `jwt.rs`. `Core\Test::sentCli` is not written,
-because nothing records a process run under a test (see `### Backlog`). The `allowAnyUrl` declined
-line is in `html-attributes.md`. The two `default.toml` comments already named each other.
+This session:
 
-Stage 2's commands (`crates/nvs-cli/src/queue.rs:208`, `:265`) carry `// covers:
-tools:cli/nvs-queue-list` and `tools:cli/nvs-queue-retry`, which `proofs --id` reads only after a
-relink.
+- **Fixed a startup panic.** `retryAfter`, `jobs`, `retry` and `JobStatus::id` had no arm in their
+  module's `address` match, so every binary built since stage 2 panicked before it ran a line
+  (5c9eb44cf8). `target/release/nvs.exe` is rebuilt from the tree after the fix.
+- **Proofs** for `retryAfter` (672645dc64), `jobs` and `JobStatus::id` (a790c41e92), `retry`
+  (beb1c12b7b) and the `nvs queue` commands (72531994f1). Each of the nine `Core\Str` search members
+  has a fourth example that uses a case option (2fae510cda).
+- **Pages.** `guides/production/encrypted-connections.mdx` is new, and `limits-and-logs.mdx` has an
+  `## Idle times` table (4b01286322). The three `nvs queue` commands are one chapter of
+  `docs/reference/tools/10-cli.md` and one feature (§ *The three `nvs queue` commands …*), and the
+  `nvs queue` help is rewritten in plain words (0a4cc098f6).
+- **`changes.json`** has the goal's seven entries, and `site --check changes` is green. The
+  deadlock entry names `Core\Db\DbError`, because `Core\Queue` is not a roster feature: the
+  deadlock test now covers `Core\Db\DbError`, and its `about.md` says a deadlock in a job waits at
+  least one second. The features whose tests moved with no user-visible change have `unseen`
+  records.
 
 ### Next
 
-Stage 4, as its `**Split:**` line says: three writing subagents for the proofs of `retryAfter`,
-`jobs` and `retry`, and one for the nine `Core\Str` examples. Then the two command pages, the two
-handwritten pages, and the `changes.json` entries of § *Website*, which now include a `changed`
-entry for each member whose option was renamed. Run `bun nv relink --build` first, so `proofs --id`
-and the site read a binary with the new commands and the new option names. Then run `bun nv proofs
---owed --goal case-options-and-retry-hints`.
+Stage 4's check, `bun nv proofs --gate --goal case-options-and-retry-hints`, is red for two kinds
+of proof alone, over about 155 features:
 
-Tests that may go red at the gate, from stage 3: every `site --check stale` and question stamp of
-the members whose option was renamed (the JSON decoders, `Request::json`/`jsonAs`,
-`Test\Response::json`/`jsonAs`, `Http\Response::jsonAs`, `addCookie`, `Jwt::verifyIssued`, every
-`Http\Client` member, `Db::open`, `Ldap::open`, `Queue::push`). Restamp them in one
-`site --questions --stamp` call, as the playbook's `nvs meta --json` bullet says. Also: a conformance
-`.nvst` whose expected diagnostic gives a column after a renamed option, where the longer name moves
-the column; a hostile `.out` or a reference card snapshot that quotes an error message naming the
-option; and the webcrypto vectors check, if CI writes the vectors again from the generator and
-compares them.
+1. **`reviewed`.** The newcomer review of every changed text, as `docs/agent/prose.md` § *A
+   newcomer reads it* says: `bun nv site --review` lists the keys, batches of at most 20 go to
+   `reader` subagents with `site --review --brief <key>...`, every finding is fixed, then
+   `site --review --stamp <key>...`. The new `about.md` files of `retryAfter`, `jobs`,
+   `JobStatus::id`, `retry` and the queue commands are among them.
+2. **`perf`.** `bun nv proofs --record-perf` for each stale group: `Core\Str`, `Core\Queue` and
+   each nested class (`Core\Queue\JobStatus` and the rest, as the playbook's `--group` bullet
+   says), `Core\Http\Response`, `Core\Http\Client`, `Core\Http\Socket`, `Core\Http\Stream`,
+   `Core\Json`, `Core\Response`, `Core\Jwt`. Check `tasklist | grep rustc` is empty first, and read
+   each run's `unit =` line.
 
-Tests that may go red at the gate, from stage 2: a snapshot of `nvs --help` or of
-`nvs queue --help`, which now list `list` and `retry`; the website's CLI pages, which stage 4
-writes for the two commands; and the `tests/queue.rs` dialect cases for `DEAD_TOKEN_*` on the
-servers `bun nv db-matrix` runs.
+Then rerun the gate check, set stage 4 to done, and take stage 5. Also restamp the stale pages
+`site --check stale` names (the members whose option was renamed) in one call.
 
-Tests that may go red at the gate: a snapshot of `nvs meta --json` or of the LSP's signatures that
-lists the nine members' parameters or `Core\Queue`'s members; the website's question stamps for the
-nine members' cards and the queue's cards (`site --questions --stamp`, as the playbook's
-`nvs meta --json` bullet says); any snapshot or website page built from the `W1040` card; the
-`tests/queue.rs` dialect cases against MySQL, MariaDB and PostgreSQL for the new texts and the
-dead-letter columns, which only `bun nv db-matrix` runs; and the conformance `.nvst` cases whose
-rule citation moved to `queue-members`.
+Tests that may go red at the gate: a snapshot of `nvs queue --help` or `nvs --help`, whose text
+changed; the CLI pages built from `10-cli.md`; every `site --check stale` and question stamp of
+the members whose option was renamed (restamp them with one `site --questions --stamp` call, as the
+playbook's `nvs meta --json` bullet says); a conformance `.nvst` whose expected column moved with a
+longer option name; a hostile `.out` or a card snapshot that quotes a renamed option; the webcrypto
+vectors check; the `tests/queue.rs` dialect cases for the new texts and columns, which only
+`bun nv db-matrix` runs; and a snapshot of `nvs meta --json` or the LSP's signatures.
 
 ### Backlog
 
+- **`==` on two `Core\Queue\Id` values for the same job is `false`.** It compares the objects, so
+  `$listed->id() == $pushed` is `false`, and the proofs compare `toString()`. Whether `Id` gets
+  value equality is a design call for a later goal.
+- **`Core\Queue::jobs` throws for the whole list when one row cannot be read**, such as a text
+  `id` or an `attempts` of `'many'`. Skipping the row is the other choice.
 - A page or a card for W1040 on the website. The card exists in the binary
   (`crates/nvs-diagnostics/src/code/warnings.rs:429`). Whether the website builds a page from every
   card was not checked.
