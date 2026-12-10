@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-runtime/src/ctx/safepoint.rs, crates/nvs-fuzz-checks/src/regex.rs, crates/nvs-cli/src/registry.rs, tools/nv/cmd/deep.ts]
   - id: 4
     title: "the tests that waited on time wait on an event, and the rules and the website say what is true"
-    status: open
+    status: done
     context: [crates/nvs-cli/tests/zero_growth.rs, crates/nvs-cli/tests/cold_memory.rs, crates/nvs-lsp/tests/lsp_zero_growth.rs, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -281,9 +281,9 @@ after it.
   with `bun nv site --stamp`. `rule:testing/every-change-reaches-the-website`.
   - [x] The five entries, with `// covers:` markers on the tests they need, and `site --check
     changes` green.
-  - [ ] The 22 pages and cards `site --check stale` names are reread, corrected where untrue, and
+  - [x] The 22 pages and cards `site --check stale` names are reread, corrected where untrue, and
     stamped.
-  - [ ] `Core\Html::fromSource`'s owed `about` is paid.
+  - [x] `Core\Html::fromSource`'s owed `about` is paid.
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -294,21 +294,22 @@ after it.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 but its pages. Nightly run 48341303290's failures were
-already fixed on `main`.
+Stages 1 to 4 are done. Nightly run 48341303290's six failures were each fixed on `main` before
+this session: serde 1.0.230 (`7616981df1`), the Miri value-index rounds (`6758b29e63`), the
+`Queue-AttemptError` example (`7431720c80`) and `Expand-Archive` on Windows (`805a2260a5`).
 
-- The three memory tests read the heap once every core rests (`idle 1` lines; the language server's
-  `at rest` line under `count.work`), and ran green by name. `nvs test --watch` already armed its
-  trace before printing (`Rerun::arm`), so only a comment changed.
-- `changes.json` has all five entries and `site --check changes` is green. The new test
-  `a_registry_key_is_written_whole_and_never_over_a_file` ran green by name. `Core\Regex::match`
-  and `matches` are `unseen`: their new case pins behaviour that did not move.
+- `site --check stale` is green: all 22 pages and cards were reread and stamped. The namespaces
+  page and the autoload `about.md` name E0327 and E0668, the transparency log's `about.md` says the
+  key goes to a new owner-only file, and `fromSource`'s `about.md` is 160 words or fewer. Those four
+  texts are review-stamped. The help cards of `toSource`/`fromSource` still say an empty reason
+  throws `LogicError`, which stays true for a call the checker cannot see.
+- `changes.json` has all five entries and `site --check changes` is green.
 - `data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json` names this goal, so
   `close` is red on it until it is built or moved to a later owner.
 - `website/src/data/core.json` and `llms-full.txt` keep the removed autoload form until the site is
   regenerated.
-- `proofs --owed --goal` lists `perf` for each `Core\Regex` and `Core\Html` member, `about` for
-  `fromSource`, and `reviewed` for six features. Stage 5 records the perf with `--record-perf
+- `proofs --owed --goal` lists `perf` for each `Core\Regex` and `Core\Html` member, and `reviewed`
+  for the features whose texts this session did not edit. Stage 5 records the perf with `--record-perf
   --group` for `Core\Regex`, `Core\Regex\Match` and `Core\Html`, with no other build running.
 
 Tests expected to go red: none known. A slow runner makes each language server reading about
@@ -316,15 +317,13 @@ half a second longer, because the server logs `at rest` after 500 ms of quiet.
 
 ### Next
 
-Stage 4's last item: `bun nv site --check stale` names 22 pages and help cards. They are the
-pages `syntax/programs/namespaces.mdx`, `tools/cli/index.mdx` and `tools/editor/index.mdx`, and
-the `about.md` and card of `Core\Regex::matches`/`match`, `Core\Router::url`,
-`Core\Html::toSource`/`fromSource`, `directive:limits`, the autoload feature, `tools:cli/nvs-check`,
-`tools:server/nvs-serve`, `tools:packages/the-transparency-log` and `tools:editor/nvs-lsp`. Reread
-each against this goal's changes: the autoload page names E0668 for a package's line and E0327 for
-a `Core` prefix, and the transparency log's page may say the key file is written whole. Then run
-`bun nv site --stamp <key>...` and pay `Core\Html::fromSource`'s `about`. This is a batch of
-similar files, so split it across writing subagents by feature. Then stage 5.
+Stage 5, a close (not a full gate): `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+then `bun nv close --goal review-0-0-7-fixes`, and fix each red it names. Expected reds: the gap
+`data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json` (move it to a later
+owner on the chain), `perf` for `Core\Regex`, `Core\Regex\Match` and `Core\Html` (record with
+`bun nv proofs --record-perf --group <class>`, one group each, no `rustc` running), and `reviewed`
+(`bun nv site --review --brief <key>`, then `--review --stamp`). Then run the acceptance checks by
+name (`looper check --name reasons` and so on) and delete the goal file once `close` is green.
 
 ### Backlog
 
