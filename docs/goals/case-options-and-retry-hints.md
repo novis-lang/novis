@@ -310,6 +310,8 @@ end. The nine changed `Core\Str` members get one more example each from one furt
   - [x] every `about`, `examples`, `hostile` and `tests` proof
   - [ ] `perf`: `--record-perf` for every stale group
   - [ ] `reviewed`: the newcomer review of every changed text, then `site --review --stamp`
+    - [x] six reader batches over the 115 texts, every finding fixed, 114 stamped
+    - [ ] the 44 texts still listed: review, fix, stamp
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -325,34 +327,37 @@ and `tests` proof the goal owes is written and green under `proofs --run --nvs
 target/release/nvs.exe`. Its new conformance cases pass by name. The nightly-run fixes (e17d1c282c
 to 06fb5b8151) are still not pushed, and the sweep still lists that run (48605834825).
 
-This session:
+The last session:
 
-- **Fixed a startup panic.** `retryAfter`, `jobs`, `retry` and `JobStatus::id` had no arm in their
-  module's `address` match, so every binary built since stage 2 panicked before it ran a line
-  (5c9eb44cf8). `target/release/nvs.exe` is rebuilt from the tree after the fix.
-- **Proofs** for `retryAfter` (672645dc64), `jobs` and `JobStatus::id` (a790c41e92), `retry`
-  (beb1c12b7b) and the `nvs queue` commands (72531994f1). Each of the nine `Core\Str` search members
-  has a fourth example that uses a case option (2fae510cda).
-- **Pages.** `guides/production/encrypted-connections.mdx` is new, and `limits-and-logs.mdx` has an
-  `## Idle times` table (4b01286322). The three `nvs queue` commands are one chapter of
-  `docs/reference/tools/10-cli.md` and one feature (§ *The three `nvs queue` commands …*), and the
-  `nvs queue` help is rewritten in plain words (0a4cc098f6).
-- **`changes.json`** has the goal's seven entries, and `site --check changes` is green. The
-  deadlock entry names `Core\Db\DbError`, because `Core\Queue` is not a roster feature: the
-  deadlock test now covers `Core\Db\DbError`, and its `about.md` says a deadlock in a job waits at
-  least one second. The features whose tests moved with no user-visible change have `unseen`
-  records.
+- **Newcomer review** (2abba36f7c). Six `reader` batches reviewed the 115 texts `site --review`
+  listed. Five writers fixed every finding in the texts, and 114 are stamped. The Http client
+  cards' `RuntimeError` text is still one entry per class: `crates/nvs-cli/tests/meta.rs:149`
+  asserts that convention, so a split into two entries was merged back.
+
+- **Before it:** the proofs, the two pages and `changes.json`'s seven entries (`site --check
+  changes` green). The deadlock entry names `Core\Db\DbError`, because `Core\Queue` is not a
+  roster feature.
 
 ### Next
 
 Stage 4's check, `bun nv proofs --gate --goal case-options-and-retry-hints`, is red for two kinds
-of proof alone, over about 155 features:
+of proof alone:
 
-1. **`reviewed`.** The newcomer review of every changed text, as `docs/agent/prose.md` § *A
-   newcomer reads it* says: `bun nv site --review` lists the keys, batches of at most 20 go to
-   `reader` subagents with `site --review --brief <key>...`, every finding is fixed, then
-   `site --review --stamp <key>...`. The new `about.md` files of `retryAfter`, `jobs`,
-   `JobStatus::id`, `retry` and the queue commands are among them.
+1. **`reviewed`: 44 texts left.** `bun nv site --review` lists them. They are:
+   - the 36 `.nvs` examples under `docs/examples/core/Queue*/` other than `jobs`, `retry` and
+     `JobStatus/id`, whose setup comment about `nvs queue migrate` and a database not saved to
+     disk was reworded in every file;
+   - `tests/hostile/core/Queue/retry/01-jobs-it-may-not-retry.nvs`, whose findings are still
+     open: "The retry should not break the rule of one waiting job per key" (state the rule),
+     "The id still names `other`" (unclear), and "token" (define it as the random part of the id,
+     as `tests/hostile/core/Queue-JobStatus/id/01` does);
+   - `help:Core\Http\Identity::read` and the `compare`, `equals`, `indexOf`, `lastIndexOf`,
+     `replace` and `replaceAll` cards of `Core\Str`, which took the rewritten shared texts.
+
+   Brief two or three `reader` batches with `site --review --brief <key>...`, fix, then stamp.
+   Leftovers a reader named outside the batch: `docs/rules/concurrency/queue-members.md` quotes
+   the old `Core\Queue` help wording, and `docs/examples/core/Queue-JobStatus/id/01-the-id-is-the-receipt.nvs`
+   keeps "receipt" in its file name.
 2. **`perf`.** `bun nv proofs --record-perf` for each stale group: `Core\Str`, `Core\Queue` and
    each nested class (`Core\Queue\JobStatus` and the rest, as the playbook's `--group` bullet
    says), `Core\Http\Response`, `Core\Http\Client`, `Core\Http\Socket`, `Core\Http\Stream`,
