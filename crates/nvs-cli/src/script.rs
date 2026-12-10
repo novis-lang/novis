@@ -3095,7 +3095,9 @@ impl Compiler {
                     return Ok(());
                 }
                 crate::report_internal(format!("`{path}`: a stored check record did not decode"));
-                Err(format!("`{path}` could not be compiled; see the errors above"))
+                Err(format!(
+                    "`{path}` could not be compiled; see the errors above"
+                ))
             };
             let whole = |checked: &crate::Checked| {
                 let files = checked.program_files();
@@ -3148,7 +3150,8 @@ impl Compiler {
                         &canonical,
                     )
                 });
-            let ids: Vec<nvs_diagnostics::SourceId> = files.iter().map(|file| file.src.id()).collect();
+            let ids: Vec<nvs_diagnostics::SourceId> =
+                files.iter().map(|file| file.src.id()).collect();
             drop(files);
             let cache = shared(&self.cache).clone();
             let part_files: Option<Vec<crate::cache::record::PartFile<'_>>> = ids

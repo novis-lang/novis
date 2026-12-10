@@ -420,6 +420,50 @@ fn an_unchanged_file_decodes_no_expression_table() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// A second `nvs check` of the large program, unchanged, lowers no file: its copy and form
+/// warnings come from the store, so no file's expression facts are decoded either. After a body
+/// edit, the check lowers the whole program once, since the ownership pass reads the callees'
+/// bodies across files.
+#[test]
+fn a_warm_check_lowers_no_unchanged_file() {
+    let (dir, files) = large_tree("check");
+    let data = nvs_repo::scratch_private("warm-check-lowers");
+    let cold = passes(&dir, &data, &["check", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&cold.stderr);
+    assert_eq!(
+        compiled(&cold, "lowered"),
+        files,
+        "every file, cold: {line}"
+    );
+    let warm = passes(&dir, &data, &["check", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&warm.stderr);
+    assert_eq!(compiled(&warm, "checked"), 0, "no file checked: {line}");
+    assert_eq!(compiled(&warm, "lowered"), 0, "no file lowered: {line}");
+    assert_eq!(compiled(&warm, "facts"), 0, "no facts decoded: {line}");
+    assert_eq!(warm.stdout, cold.stdout, "the same report");
+    let report = |out: &Output| {
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .filter(|line| !line.starts_with("compile: ") && !line.starts_with("phases: "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(report(&warm), report(&cold), "the same warnings");
+    let book = large::copied("Book.nvs", 2).replace("'book'", "'novel'");
+    write(&dir.join("Shop2"), "Book.nvs", &book);
+    let edited = passes(&dir, &data, &["check", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&edited.stderr);
+    assert_eq!(compiled(&edited, "checked"), 1, "the edited file: {line}");
+    assert_eq!(
+        compiled(&edited, "lowered"),
+        files,
+        "the whole program: {line}"
+    );
+    let again = passes(&dir, &data, &["check", "--count", "app.nvs"]);
+    assert_eq!(compiled(&again, "lowered"), 0, "stored after the edit");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// After a new method in a class that other files of its copy extend, a run of the large
 /// program checks the files that read the class's row, and no file of another copy.
 #[test]

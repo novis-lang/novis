@@ -907,6 +907,10 @@ struct Checked {
     /// lowers only the files whose lowered part the store lacks decodes only theirs.
     /// `--count`'s `facts`.
     facts: usize,
+    /// How many files `nvs check` lowered for its copy and form warnings: every loaded file, or
+    /// `0` where the store had them for this program. `None` for any other command, and where
+    /// the check found an error. `--count`'s `lowered` for `nvs check`.
+    lowered: Option<usize>,
     /// The `[grants]` table the program was checked against, which every
     /// unit's key folds in (`nvs_config::cache::env_hash`).
     grants: nvs_config::grants::Grants,
@@ -983,7 +987,7 @@ impl Checked {
             " records={} facts={} checked={}",
             self.records, self.facts, self.checked
         ));
-        if let Some((_, lowered)) = program {
+        if let Some(lowered) = program.map(|(_, lowered)| lowered).or(self.lowered) {
             line.push_str(&format!(" lowered={lowered}"));
         }
         // A debug build adds the `phases:` line, each start phase's own share ([`phases`]).
@@ -1411,7 +1415,14 @@ fn front_end_in(
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
+    // `nvs check`'s copy and form warnings, which lower the whole program: their key in the
+    // store, and what the store gave under it.
+    let warns = matches!(sink, Sink::Check { .. } | Sink::Fix);
+    let mut warning_key;
+    let mut stored_warnings: Option<cache::warnings::Warnings>;
     let (mut diags, module, loaded, autoload, interner, exprs, enums, layouts) = loop {
+        warning_key = None;
+        stored_warnings = None;
         let borrowed = lent
             .as_ref()
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
@@ -1500,7 +1511,22 @@ fn front_end_in(
                 Vec::new()
             };
             let mut wanted = |rows: &[u8; 32]| {
-                let store = store.as_ref().filter(|_| lowers_parts)?;
+                let store = store.as_ref()?;
+                // `nvs check` lowers the whole program only for its copy and form warnings. Where
+                // the store has them for this program, it lowers nothing and needs no facts.
+                if warns {
+                    warning_key =
+                        cache::warnings::key(&sources, base.as_bytes(), rows, store.env());
+                    let ids: Vec<_> = sources.iter().map(|file| file.id()).collect();
+                    stored_warnings =
+                        warning_key.and_then(|key| cache::warnings::load(store, key, &ids));
+                    return stored_warnings
+                        .is_some()
+                        .then(rustc_hash::FxHashSet::default);
+                }
+                if !lowers_parts {
+                    return None;
+                }
                 let parts = cache::record::Found::load(*rows, store, &files, &canonical)?;
                 let wanted = parts.wanted(&files);
                 found = Some(parts);
@@ -1624,40 +1650,58 @@ fn front_end_in(
     // an edit can make faster and the same value read twice
     // (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
     // They come from the ownership pass's, the forms pass's and the rereads' own tables, so
-    // the program is lowered as `nvs run` lowers it. Before the secret literals are concealed, so a warning's
-    // snippet hides them too. `nvs check --fix` takes the forms' infos alone: each fix gives the
-    // same result, and the warnings' fixes are a person's choice.
-    if matches!(sink, Sink::Check { .. } | Sink::Fix)
-        && let Some(layouts) = &layouts
-    {
-        let files: Vec<_> = loaded
-            .iter()
-            .map(|file| nvs_types::ProgramFile {
-                src: map.file(file.id),
-                stmts: &file.stmts,
-            })
-            .collect();
-        let program = nvs_ir::lower::lower_program(
-            nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-            &files,
-            &exprs,
-            &interner,
-            &enums,
-            layouts,
-        );
-        let copies = if matches!(sink, Sink::Fix) {
-            nvs_ir::forms::warnings(&program.forms)
+    // the program is lowered as `nvs run` lowers it, unless the store has them for this program
+    // ([`cache::warnings`]). Before the secret literals are concealed, so a warning's snippet
+    // hides them too. `nvs check --fix` takes the forms' infos alone: each fix gives the same
+    // result, and the warnings' fixes are a person's choice.
+    let mut lowered_for_warnings = None;
+    if warns && let Some(layouts) = &layouts {
+        let warnings = if let Some(stored) = stored_warnings.take() {
+            lowered_for_warnings = Some(0);
+            stored
+        } else {
+            let files: Vec<_> = loaded
+                .iter()
+                .map(|file| nvs_types::ProgramFile {
+                    src: map.file(file.id),
+                    stmts: &file.stmts,
+                })
+                .collect();
+            let program = nvs_ir::lower::lower_program(
+                nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                &files,
+                &exprs,
+                &interner,
+                &enums,
+                layouts,
+            );
+            drop(files);
+            lowered_for_warnings = Some(loaded.len());
+            let mut rest = nvs_ir::rereads::warnings(&program.rereads);
+            rest.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
+            let warnings = cache::warnings::Warnings {
+                copies: nvs_ir::copies::warnings(&program.copies, &map),
+                forms: nvs_ir::forms::warnings(&program.forms),
+                rest,
+            };
+            if let (Some(store), Some(key)) = (&store, warning_key) {
+                let ids: Vec<_> = loaded.iter().map(|file| file.id).collect();
+                cache::warnings::store(store, key, &ids, &warnings);
+            }
+            warnings
+        };
+        let copies: Vec<_> = if matches!(sink, Sink::Fix) {
+            warnings
+                .forms
                 .into_iter()
                 .filter(|form| form.severity == nvs_diagnostics::Severity::Info)
                 .collect()
         } else {
-            let mut copies = nvs_ir::copies::warnings(&program.copies, &map);
-            copies.extend(nvs_ir::forms::warnings(&program.forms));
-            copies.extend(nvs_ir::rereads::warnings(&program.rereads));
-            copies.extend(nvs_ir::hand_cuts::warnings(&program.hand_cuts));
+            let mut copies = warnings.copies;
+            copies.extend(warnings.forms);
+            copies.extend(warnings.rest);
             copies
         };
-        drop(files);
         diags.extend(copies.into_iter().filter(|warning| {
             warning
                 .primary_span()
@@ -1696,6 +1740,7 @@ fn front_end_in(
         checked,
         records,
         facts,
+        lowered: lowered_for_warnings,
         grants: namespace_grants,
         request: None,
         directory: false,
@@ -4619,7 +4664,10 @@ fn complete_facts(checked: &mut Checked, looked: Option<&mut Looked>) -> bool {
 
 /// [`complete_facts`] from the session the check ran in, which a server holds apart from its
 /// [`Looked`] until its lowering ends.
-pub(crate) fn complete_session_facts(checked: &mut Checked, session: &mut nvs_lsp::Session) -> bool {
+pub(crate) fn complete_session_facts(
+    checked: &mut Checked,
+    session: &mut nvs_lsp::Session,
+) -> bool {
     let files: Vec<&nvs_diagnostics::SourceFile> = checked
         .files
         .iter()

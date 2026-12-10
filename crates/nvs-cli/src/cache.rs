@@ -194,7 +194,7 @@ use rand::rngs::SysRng;
 
 mod per_file;
 
-pub(crate) use per_file::{manifest, record};
+pub(crate) use per_file::{manifest, record, warnings};
 
 pub(crate) use per_file::{Built, Kept, Pending, Source, Work, mappings};
 
