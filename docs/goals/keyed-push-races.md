@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/queue.rs, crates/nvs-stdlib/tests/queue.rs, docs
 stages:
   - id: 1
     title: "a keyed push that loses the race to another push of its key returns the pending job on every server backend"
-    status: open
+    status: done
   - id: 2
     title: "under nvs test a push stores nothing, Core\\Test::pushedJobs returns it, and the website says what changed"
     status: open
@@ -125,6 +125,24 @@ test's list exactly as against the table. A test that wants a job's effect runs 
 - **Running pushed jobs under `nvs test` in process.** A test would run work it never asked for, and a
   job that calls a service would reach it.
 
+**Settled while building stage 1.**
+
+- **The throw inside the caller's transaction carries the server's kind.** It is `Deadlock` for
+  `1213`, `40P01` and `1205`, and `SerializationFailure` for `40001`. Both are the kinds
+  `runTransaction`'s `retries` repeats (`crates/nvs-stdlib/src/db/transaction.rs:478`), so a caller
+  with `retries` set gets the repeat with no code of its own.
+- **On MySQL and MariaDB, the second read inside the caller's transaction locks.** It is
+  `REREAD_MYSQL`, `lock in share mode`. The transaction's plain reads see the snapshot of its first
+  read, and the winner committed after it, so a plain read would miss the winner three times.
+  Outside the caller's transaction each attempt opens its own, and the read stays plain.
+- **SQL Server's read loses `updlock, holdlock` too.** It is the same gap-lock deadlock, and the
+  unique key decides the race as on MySQL.
+- **The retry is `queue::push_row`, `pub`, over `queue::PushConn`.** `tests/queue.rs` runs it on
+  connections of its own, so the race tests run the push's own statements and loop, not a copy.
+  `push` builds the row in `INSERT_MYSQL`'s order once, and `push_row` reorders it for PostgreSQL.
+- **Every attempt losing to a job already gone throws `IOError`.** That is `PushRefused::Contended`,
+  and it needs the winner's job claimed three times between a loser's insert and its read.
+
 **The rules.** Stage 1 adds the race to `rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them` and
 the statement shapes to `rule:core-classes/queue-storage-is-a-table`. Stage 2 adds the queue to
 `rule:testing/a-test-reads-its-logs-and-mail`. Each fragment states the trade-offs above and its
@@ -148,18 +166,18 @@ them on the chain, and stage 1 touches only the server dialects' push.
 
 ### 1. a keyed push that loses the race to another push of its key returns the pending job on every server backend
 
-- [ ] `crates/nvs-stdlib/tests/queue.rs:97`: `concurrent_pushes_of_a_new_key_return_one_job`, many
+- [x] `crates/nvs-stdlib/tests/queue.rs:97`: `concurrent_pushes_of_a_new_key_return_one_job`, many
   threads pushing one new key at once on the run's leg, written first and run once by name on the
   PostgreSQL and MariaDB legs. Its result before the fix goes in `### State`.
-- [ ] `crates/nvs-stdlib/src/queue.rs:597`: `INSERT_POSTGRES` with `on conflict (dedupe_pending) do
+- [x] `crates/nvs-stdlib/src/queue.rs:597`: `INSERT_POSTGRES` with `on conflict (dedupe_pending) do
   nothing`, and `push_in_one` reads the key again on an empty answer.
-- [ ] `crates/nvs-stdlib/src/queue.rs:887` and `:4737`: `INSERT_MYSQL`'s read without `for update`, and
+- [x] `crates/nvs-stdlib/src/queue.rs:887` and `:4737`: `INSERT_MYSQL`'s read without `for update`, and
   `push_in_two` retries a `1062` or `1213` outside the caller's transaction, at most three attempts.
-- [ ] `crates/nvs-stdlib/src/queue.rs:4789`: `push_in_tds` the same, checked on the SQL Server leg.
-- [ ] `crates/nvs-stdlib/src/queue.rs:4646`: a deadlock inside the caller's transaction throws
+- [x] `crates/nvs-stdlib/src/queue.rs:4789`: `push_in_tds` the same, checked on the SQL Server leg.
+- [x] `crates/nvs-stdlib/src/queue.rs:4646`: a deadlock inside the caller's transaction throws
   `Core\Db\DbError` of kind `Deadlock` with the message of § *Standing decisions*, and
   `concurrent_pushes_of_a_new_key_inside_transactions_throw_a_repeatable_error_or_return_one_job`.
-- [ ] `docs/rules/concurrency/a-tag-groups-jobs-and-a-key-dedupes-them.md:1` and
+- [x] `docs/rules/concurrency/a-tag-groups-jobs-and-a-key-dedupes-them.md:1` and
   `docs/rules/core-classes/queue-storage-is-a-table.md:1`, then `bun nv rules --render`.
 
 ### 2. under nvs test a push stores nothing, Core\Test::pushedJobs returns it, and the website says what changed
@@ -186,10 +204,30 @@ them on the chain, and stage 1 touches only the server dialects' push.
 
 ### State
 
-Not started. The cause in § *Why* is read from the code; the race is not yet reproduced by a test.
+Stage 1 is done, in commit `fix(queue): a keyed push that loses the race …`.
+
+- **Before the fix**, run by name with one attempt and the old statement texts: on PostgreSQL both race
+  tests failed in round 0 with `23505` on `nvs_jobs_dedupe`. On MariaDB the outside-a-transaction test
+  failed in round 0 with `1213` (deadlock), and the inside-a-transaction one passed.
+- **After the fix**, `bun nv db-matrix` was green on the PostgreSQL, MariaDB and SQL Server legs, both
+  sockets included, with both race tests in the `queue` suite. The MySQL leg was not run. It sends
+  MariaDB's texts unchanged, and stage 3 can run it with `bun nv db-matrix --driver mysql`.
+- The retry is `queue::push_row` (`crates/nvs-stdlib/src/queue.rs`, `PushConn`, `PushRefused`,
+  `retry_after`), and § *Standing decisions* § *Settled while building stage 1* records its choices.
+- No tests are expected to go red. `INSERT_MYSQL.first` lost `for update` and `INSERT_SQLSERVER.first`
+  lost `updlock, holdlock`, and no test pinned either text.
+- The sweep's six nightly failures (run 48341303290) were already fixed at HEAD before this session:
+  serde 1.0.230 in every lockfile, `Expand-Archive` for wit-bindgen, the Miri test's 500 rounds, and the
+  U+FFFD example, whose 3 examples and 2 attacks pass locally.
 
 ### Next
 
-- Stage 1's first item: `concurrent_pushes_of_a_new_key_return_one_job`, written first.
+- Stage 2, after its `**Split:**` line: an `Explore` subagent lists every test that pushes under
+  `nvs test` and reads the queue back. Then `pushedJobs` beside `sentMail` at
+  `crates/nvs-stdlib/src/test.rs:884`, and `Core\Test\PushedJob` in
+  `crates/nvs-stdlib/src/test/records.rs:627`. Then `push`'s test branch at the top of
+  `crates/nvs-stdlib/src/queue.rs`'s `push` body, before `open_named`.
+- The `changes.json` `fixed` entry for `Core\Queue::push` needs a `// covers:` marker on the two race
+  tests first (playbook: a fix proved by new Rust tests).
 
 ### Backlog
