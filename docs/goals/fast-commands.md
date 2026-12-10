@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/script.rs, docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md, docs/rules/packaging/a-bad-cache-entry-is-a-miss-never-an-error.md, docs/rules/packaging/an-artifact-is-one-immutable-content-addressed-file.md]
   - id: 3
     title: "an edit checks and lowers only the files whose reads moved, and a record decodes only what its caller reads"
-    status: open
+    status: done
     context: [crates/nvs-types/src/record.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-cli/src/check.rs]
   - id: 4
     title: "every nvs subcommand on a large program has a counted bound, and each one past it is fixed"
@@ -410,6 +410,20 @@ write. A kept warm list now also keeps the code records stored beside it, so the
 after a warm start emits only the functions that moved. Cost: on disk, one path and digest per
 read per server manifest; in memory, one path and digest per configuration file per process.
 
+**`nvs check`'s copy and form warnings are one store entry per program (decided in stage 3,
+`cache::warnings`).** The ownership pass reads the callees' bodies across files, so no file's
+part of the warnings is its own, and the graph already declines a fold of per-file parts. So the
+store keeps the copies, the forms and the rest of one program under a key over every file's
+canonical path and text in order, the hash of every row and the check's configuration digest:
+the inputs the graph keys them by in memory (`Graph::copy_warnings`). The key is known once the
+rows are, inside the check's `wanted` callback, so a hit wants no file's facts and lowers no
+file. Any edit moves the key, and the check lowers the whole program once and stores them again:
+the stage's "lowering runs only over files whose reads moved" is declined for these warnings,
+for the graph's reason. `--count` gains `lowered=` for `nvs check`. Cost: on disk, one entry per
+program and configuration, about the size of its warnings; on each check, one hash of every
+file's text. Declined: per-file warnings, which would need each function's reads of other
+files' bodies recorded.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -511,7 +525,7 @@ first.
   - [x] `cache::record::Parts` and `lowering_keys`, shared by `run_run` and the server's compile.
   - [x] `run_run` links stored parts, falls back to a whole lowering when a stub's record fails,
     and writes the parts it lowered.
-- [ ] `crates/nvs-types/src/record.rs:80`: the record in three parts, decoded on demand, `FORMAT` moved.
+- [x] `crates/nvs-types/src/record.rs:80`: the record in three parts, decoded on demand, `FORMAT` moved.
   `crates/nvs-lsp/src/graph.rs:263` seeds a lean session from the first parts only.
   - [x] The reads and `uses` first, the output second (`FileOutput::encode_parts`), `FORMAT` 3.
   - [x] The graph keeps a seeded output encoded and decodes it only where no read moved
@@ -533,9 +547,13 @@ first.
     - [x] Every other reader of a per-span fact after the walk or outside a lowering found,
       and each made a row or a site copy, before the switch below.
     - [x] `run_run` sets `Looked::lowers_parts`; the server's compile (`script.rs:3079`) too.
-- [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
+- [x] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
   record, and the whole-program lowering runs only over files whose reads moved.
-- [ ] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
+  - [x] `cache::warnings`: one store entry per program, as § *`nvs check`'s copy and form
+    warnings are one store entry per program* says.
+  - [x] `nvs check --count` prints `lowered=`, and a hit wants no file's facts.
+- [x] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
+  - [x] `a_warm_check_lowers_no_unchanged_file`, green once by name.
 
 ### 4. every nvs subcommand on a large program has a counted bound, and each one past it is fixed
 
@@ -585,41 +603,38 @@ first.
 
 ### State
 
-Stage 3's first three items are done. The audit found no other fact reader after the walk
-(§ *No pass after the walk reads a per-span fact*). `run_run` sets `Looked::lowers_parts`,
-and a server's compile sets it where no lowering is kept, holding its lent graph through the
-lowering (`script::Held`, § *A server holds its lent graph*). `Found::reusable_under` is the
-one test that a lowering reads exactly the found parts. After a body edit a warm run prints
-`facts=0` (`an_unchanged_file_decodes_no_expression_table`, green once by name, as are the
-body-edit and the warm-run equivalence cases). The server's change ran no test. The six nightly failures of run `48341303290` ran
-on `8e91f626`; their fixes are unpushed in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`,
-`805a2260a5`), and the next full gate pushes them.
+Stage 3 is done. A warm `nvs check` of an unchanged program takes its copy and form warnings
+from the store (`cache::warnings`, § *`nvs check`'s copy and form warnings are one store entry
+per program*): `lowered=0 facts=0 checked=0`. After a body edit it checks one file and lowers
+the whole program once. `a_warm_check_lowers_no_unchanged_file` and the check equivalence case
+`a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit` are green once by name. The
+six nightly failures of run `48341303290` ran on `8e91f626`; their fixes are unpushed in HEAD
+(`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`), and the next full gate pushes them.
 
 May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
 start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
 `program loaded` record has `whole`. A warm run after an edit prints fewer `lowered=` and
-`records=`. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server cases,
-`serve_reload` and the perf ledgers may move: fix each bound from the new count. The
-concealment now applies with no diagnostic too, so a test that prints a runtime error's
-snippet over a `secret` literal (`whole_hit`'s runtime error case, the `secret` conformance
-cases and `nvs-cli` render tests) may now show the mask; the mask is the intended output.
-A server test where two programs compile at once (`Point::Waits`) may see the second wait
-through the first's code generation; that order is intended.
+`records=`, and `nvs check --count` now ends with `lowered=`. So `zero_growth`, `footprint`,
+`start_cost`, `warm_start`'s server cases, `serve_reload` and the perf ledgers may move: fix
+each bound from the new count. The concealment now applies with no diagnostic too, so a test
+that prints a runtime error's snippet over a `secret` literal (`whole_hit`'s runtime error case,
+the `secret` conformance cases and `nvs-cli` render tests) may now show the mask; the mask is
+the intended output. A server test where two programs compile at once (`Point::Waits`) may see
+the second wait through the first's code generation; that order is intended.
 
 ### Next
 
-- `main.rs:1562` (`check`'s copy and form warnings, `nvs_lsp`'s `Graph::warning_work`): the
-  copy and form warnings of an unchanged file come from its record, so a warm `nvs check`
-  lowers no unchanged file. The graph's module doc says the copy warnings read the callees'
-  bodies across files and are kept by every file's text and every row; read
-  `crates/nvs-lsp/src/graph.rs`'s § *an entry's warnings over the whole program* first, and
-  decide whether the kept warnings go into the store beside the records (a per-program
-  entry keyed as the graph keys them) or per file. Record the call in `## Standing
-  decisions`.
-- Then the last `edit-cost` test, `a_warm_check_lowers_no_unchanged_file`, beside
-  `an_unchanged_file_decodes_no_expression_table` in `warm_start.rs`, run once by name; then
-  stage 3's last item ticks and its status goes to done.
-- Check each item with `cargo build` and clippy.
+Stage 4, the measuring session (its `**Split:**` line): the fixes go to subagents afterwards.
+
+- `tools/nv/cmd/start-cost.ts:28`: `--large` times only `nvs run`. Extend it to every command
+  of § *The sweep*, warm and after a one-file body edit, interleaved, each with its debug
+  counts beside its time.
+- `crates/nvs-cli/tests/start_cost.rs:50`: add
+  `every_command_on_a_large_program_stays_within_its_counted_work` and
+  `an_edit_to_a_large_program_stays_within_its_counted_work` on `large::write` (K = 20, as
+  `warm_start.rs`'s `large_tree` does), one bound per command from what it must read.
+- Write one fix item per command past its bound into stage 4's list before fixing any.
+- Check with `cargo build` and clippy, and run the two new tests once by name.
 
 ### Backlog
 
@@ -628,3 +643,6 @@ through the first's code generation; that order is intended.
 - `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note. Windows
   release, K = 100 (2,101 files), 5 runs each: a cold start has a median of 3,644 ms, a whole
   hit 207 ms.
+- `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` still says `nvs check`'s copy and
+  form warnings lower the whole program: stage 5 says the store keeps them per program, and
+  `nvs check --count`'s new `lowered=` goes into its help and `changes.json` entry.
