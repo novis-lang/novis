@@ -1889,7 +1889,7 @@
   "docs/examples/tools/server/nvs-reload/02-an-edit-is-live-at-once.nvs": "68dca5a940aac0a8",
   "docs/examples/tools/server/nvs-reload/about.md": "14c6ff33969042ac",
   "docs/examples/tools/server/nvs-reload/details.md": "1fe778e7e6bcd1f7",
-  "docs/examples/tools/server/nvs-serve/about.md": "b31a9bfeccfb4cba",
+  "docs/examples/tools/server/nvs-serve/about.md": "b560f2047a7c05fe",
   "docs/examples/tools/server/nvs-serve/details.md": "cc3fe93aa4a41d39",
   "docs/examples/tools/server/nvs-service/01-the-settings-a-service-reads.nvs": "d75d3b0cb95fc8ff",
   "docs/examples/tools/server/the-server-block/01-the-settings-of-this-server.nvs": "1f81d64e4fd6a0ac",
@@ -3145,5 +3145,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "de0982d35e0475c9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "ab3fe0383bb03663"
+  "website/src/data/changes.json": "d40562d569512051"
 }

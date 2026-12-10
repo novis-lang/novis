@@ -17,7 +17,7 @@ stages:
     status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: off-core
@@ -187,42 +187,27 @@ shares no file with it.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done, in commits `0661b43ce0` and `53e8929c9d`. On a core,
-`Compiler::cold_on_core` (`crates/nvs-cli/src/script.rs:2193`) runs `look` as one job, the claim
-and the gate on the core (`claim_or_answer`, `:2496`), and `compile_claimed` (`:2570`) as a second
-job, charged to the process. `Flight` and `Gate` keep `RemoteWake` lists, and a waiter on a core
-parks through `own_wake` and `park_on_core` (`:762`). Off a core nothing changed.
+Every stage is done. Stages 1 and 2 landed in `0661b43ce0` and `53e8929c9d`, stage 3 in
+`b122aff0bc` and the commits before it. Stage 4 closed the goal: the newcomer review of
+`nvs-serve/about.md` and `changes.json` is done and stamped. Its findings were fixed, and the
+about.md was cut to 195 words to fit the proofs bound. The help card and the page questions of
+`/reference/cli/nvs-serve/` are restamped. The build is green, the five `off-core` and `parked`
+tests pass by name, and `bun nv close --goal compile-off-the-core` is green.
 
-Both `parked` tests (`:6113`, `:6181`) and the three `off-core` tests are green, run once by name,
-with `park_sites` and `at_most_two_request_started_compiles_run_at_once`.
+The six failures of nightly run 48341303290 ran on `8e91f6267e`. Their fixes, `ca329969a1`,
+`7431720c80` and `6758b29e63`, are ancestors of HEAD and not of that commit.
 
-Stage 3 is done. The config rule has a paragraph on the cold compile's two jobs, the claim on the
-core, `run_for_process` and the parked waiters, and the two Declined items. The http-server rule
-names a cold compile as pool work. Both are rendered. Four of the five tests carry
-`// covers: tools:server/nvs-serve`, and `changes.json`'s first entry is the `fixed` one.
-`nvs-serve/about.md` gained two sentences on a freed program's recompile. It and the help card,
-which did not change, are stamped. `proofs --gate` and `site --check stale changes` are green.
-`site --check review` names `nvs-serve/about.md` and `changes.json`, which owe stage 4's newcomer
-review.
-
-The six failures of nightly run 48341303290 (commit `8e91f6267e`) are fixed by ancestors of HEAD:
-`ca329969a1`, `7431720c80`, `6758b29e63` and the `Expand-Archive` commit.
-
-No existing test is expected to go red. A test that blocks a core thread on a std channel while a
-cold compile on that core is in flight now holds back the claim, as the `off-core` test did.
+No existing test is expected to go red.
 
 ### Next
 
-- Stage 4, a close and not a full gate: the newcomer review of
-  `docs/examples/tools/server/nvs-serve/about.md` and `website/src/data/changes.json`
-  (`bun nv site --review --brief <key>`, prose.md § *A newcomer reads it*), then a build, the five
-  `off-core` and `parked` tests by name, and `bun nv close --goal compile-off-the-core`.
+- Nothing. The goal is reached, and the driver runs its checks.
 
 ### Backlog
