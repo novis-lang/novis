@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "A first compile does not stop a worker",
-      "text": "The first request to a program that is not compiled yet waits for its own compile. The other requests of that worker keep running.",
-      "goals": [
-        "compile-off-the-core"
-      ]
-    },
-    {
       "title": "Keyed jobs that are pushed at the same time",
       "text": "Two pushes of a job with the same key at the same time return the same pending job. A job that a test pushes stays in the queue, so the test can check it.",
       "goals": [
