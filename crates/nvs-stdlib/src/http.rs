@@ -410,6 +410,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_http_part_file" => (nvs_core_http_part_file as *const ()).cast(),
         "nvs_core_http_part_bytes" => (nvs_core_http_part_bytes as *const ()).cast(),
         "nvs_core_http_response_status" => (nvs_core_http_response_status as *const ()).cast(),
+        "nvs_core_http_response_retry_after" => {
+            (nvs_core_http_response_retry_after as *const ()).cast()
+        }
         "nvs_core_http_response_text" => (nvs_core_http_response_text as *const ()).cast(),
         "nvs_core_http_response_bytes" => (nvs_core_http_response_bytes as *const ()).cast(),
         "nvs_core_http_response_json_as" => (nvs_core_http_response_json_as as *const ()).cast(),

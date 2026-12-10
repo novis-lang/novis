@@ -7907,6 +7907,9 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_queue_id_to_string" => (nvs_core_queue_id_to_string as *const ()).cast(),
         "nvs_core_queue_id_format" => (nvs_core_queue_id_format as *const ()).cast(),
         "nvs_core_queue_status" => (nvs_core_queue_status as *const ()).cast(),
+        "nvs_core_queue_jobs" => (nvs_core_queue_jobs as *const ()).cast(),
+        "nvs_core_queue_retry" => (nvs_core_queue_retry as *const ()).cast(),
+        "nvs_core_queue_job_status_id" => (nvs_core_queue_job_status_id as *const ()).cast(),
         "nvs_core_queue_job_status_state" => (nvs_core_queue_job_status_state as *const ()).cast(),
         "nvs_core_queue_job_status_attempts" => {
             (nvs_core_queue_job_status_attempts as *const ()).cast()
