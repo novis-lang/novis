@@ -235,6 +235,15 @@ every core. What changes:
 - A production compile (`[opcache] incremental` off) also reads lowered parts. It already reads code
   from the store, and the stub's key is the same.
 
+**A run after an edit links stored parts, and a surface edit still lowers every file (decided in
+stage 3, `cache::record::Parts`).** The emit needs a stub's instructions only where its code
+record fails. On that failure `run_run` lowers the whole program once more, which is the safe
+default. A lowering key still hashes every row of the program, so a surface edit lowers every
+file, and the emit reuses every function whose IR did not move. Declined for now: a lowering key
+over only the rows a file's lowering reads, which needs the lowering's own reads recorded per
+file. Cost: on disk, the part of each file a run lowered; in memory, one path per file until the
+parts are written.
+
 **The large fixture.** One template folder, `crates/nvs-cli/tests/fixtures/large/`, written in neutral
 names (`Shop`) and in the shape a framework has: an autoload prefix, about twenty classes with
 inheritance, interfaces, generics, closures, a route and a command. A test copies it K times under
@@ -392,11 +401,17 @@ first.
 
 **Does:** makes the miss path proportional to the edit, as § *After an edit* says.
 
-- [ ] Measure first: on the K = 20 fixture, the debug `--count` line of a run after a one-line body edit
+- [x] Measure first: on the K = 20 fixture, the debug `--count` line of a run after a one-line body edit
   and after a change to a method signature of a class many files extend. Write both lines to `### State`.
   If the reported 3 s case appears, it is an item of this stage.
-- [ ] `crates/nvs-cli/src/cache/per_file.rs:1332`: find why the emit needs every stub's instructions, and
+  - [x] `a_body_edit_checks_and_lowers_only_its_file` and `a_surface_edit_checks_only_the_files_that_read_it`
+    in `warm_start.rs`, run once by name, green.
+  - [x] Both lines in `### State`.
+- [x] `crates/nvs-cli/src/cache/per_file.rs:1332`: find why the emit needs every stub's instructions, and
   lower only the files whose lowering key moved, on the safe default of § *After an edit*.
+  - [x] `cache::record::Parts` and `lowering_keys`, shared by `run_run` and the server's compile.
+  - [x] `run_run` links stored parts, falls back to a whole lowering when a stub's record fails,
+    and writes the parts it lowered.
 - [ ] `crates/nvs-types/src/record.rs:80`: the record in three parts, decoded on demand, `FORMAT` moved.
   `crates/nvs-lsp/src/graph.rs:263` seeds a lean session from the first parts only.
 - [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
@@ -451,36 +466,44 @@ first.
 
 ### State
 
-Stage 2 is done. `nvs run`, `nvs test`, `nvs build --compile` and a server start each read their
-own manifest, and `whole_hit` is six of six green, run once by name.
+Stage 3's first two items are done (`add3d8bf6e`). `nvs run` on a miss links each file whose
+lowered part the store has under its lowering key from its stubs, and lowers the rest
+(`cache::record::Parts`, `main.rs` `run_run`). The emit does not need every stub's
+instructions: it emits a stub again only where its code record fails, and then `run_run` lowers
+the whole program once more and compiles again. The debug counts on the K = 20 fixture, 421 files:
 
-- `bun nv start-cost --large` (`tools/nv/cmd/start-cost.ts`, `large`) copies the large template
-  K = 100 times (2,101 files) and times a release `nvs run` on a fresh and a warmed data folder.
-- Note, Windows release, 5 runs each: a cold start (a miss) has a median of 3,644 ms (2,523 to
-  5,302), and a warm start (a whole hit) 207 ms (183 to 368).
-- Nightly CI ran on `8e91f6267e`. Each of its six failures has an unpushed fix in HEAD:
-  `7616981df1` (supply chain), `6758b29e63` (Miri), `7431720c80` (three proofs jobs) and
-  `805a2260a5` (ext templates). The next push carries them.
+- A one-line body edit in `Shop3/Book.nvs`: `whole=miss ... records=420 checked=1 lowered=1`.
+- A new method in `Shop3/Product.nvs`, which other files extend: `whole=miss tokens=34721
+  nodes=11411 names=441 exprs=2600 ir=26686 ... records=420 checked=3 lowered=421 functions=1
+  reused=1269 emitted=1`. Each lowering key hashes every row, so every file is lowered.
+
+Nightly CI's six failures on `8e91f6267e` each have an unpushed fix in HEAD (`7616981df1`,
+`6758b29e63`, `7431720c80`, `805a2260a5`). The next push carries them.
 
 May go red at the next full gate: a cold `nvs run --count` and `nvs build --compile --count` now
 write a manifest, and their `compile:` line starts with `whole=miss`. A warm one is a whole hit
 with zero counts. A warm server start is now a hit with `checked` 0, and its `program loaded`
 record has a `whole` field. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server
 cases, `serve_reload` and the perf ledgers may move. Fix the bound from the new count, never by
-dropping the store.
+dropping the store. Also new: a warm `nvs run --count` after an edit prints `lowered=` as the
+files it lowered, no longer every file, so a bound read from that field moves down. The
+equivalence case `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` is the
+safety net for the stored parts and was not run this session.
 
 ### Next
 
-- Stage 3, by its items. The first measures: on the K = 20 fixture, the debug `--count` line of
-  a run after a one-line body edit and after a signature change of a class many files extend.
-  The entry must be named so the manifest misses (`warm_start`'s cases use `./app.nvs`), or the
-  edit itself makes the miss. Write both lines to `### State`.
-- Then `per_file.rs:1332` (why the emit needs every stub's instructions), `record.rs:80` (the
-  record in three parts) and `main.rs:1562` (copy and form warnings from the record).
+- `crates/nvs-types/src/record.rs:80`: the record in three parts (reads and row hashes, then
+  diagnostics, then the expression table), decoded on demand, `FORMAT` moved.
+  `crates/nvs-lsp/src/graph.rs:263` seeds a lean session from the first parts only.
+- Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
+  `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
+  `an_unchanged_file_decodes_no_expression_table`, next to the two at `warm_start.rs:385`.
 - Check each item with `cargo build` and clippy.
 
 ### Backlog
 
 - `nvs build --compile --count` is new help text and a changed command: stage 5's `changes.json`
   entry and the `nvs build` page name it.
-- `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note.
+- `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note. Windows
+  release, K = 100 (2,101 files), 5 runs each: a cold start has a median of 3,644 ms, a whole
+  hit 207 ms.
