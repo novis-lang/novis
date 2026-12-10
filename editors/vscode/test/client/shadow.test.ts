@@ -366,7 +366,10 @@ describe("when a source counts as changed", () => {
   });
 });
 
-describe("a watch on the source", () => {
+describe("a watch on the source", function () {
+  // Each case writes a build of a megabyte or two and waits for a second equal reading of it.
+  // On a loaded macOS runner that took longer than mocha's two-second default.
+  this.timeout(DISK);
   let root: string;
   let source: string;
 
