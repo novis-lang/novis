@@ -1,0 +1,5 @@
+{
+  "module": "crates/nvs-cli/src/dap/mod.rs",
+  "title": "On Windows, a debug launch of a program that does not compile can wait forever for its `terminated` event.",
+  "text": "A nightly run hung `a_program_that_does_not_compile_reports_on_stderr_and_exits_1` (`crates/nvs-cli/tests/dap.rs`) on `windows-x86_64` for 55 minutes, until the job was cancelled; the push run on the same commit passed it. The client waits for `terminated` with no bound, so a lost `exited` or `terminated` event, or a child whose standard error is never read to its end, holds the test. Not reproduced. The test's waits are also unbounded, so a hang shows as a cancelled leg with no `HANG:` report."
+}

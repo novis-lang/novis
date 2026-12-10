@@ -1,0 +1,5 @@
+{
+  "module": "crates/nvs-server/src/share.rs",
+  "title": "On Windows, a burst of sixteen connections can leave one of four cores with none and give another six.",
+  "text": "A nightly run failed `a_burst_of_concurrent_connections_spreads_over_every_core` (`crates/nvs-cli/tests/accept_share.rs`) on `windows-x86_64` with `[6, 5, 0, 5]`; the push run on the same commit passed it. Six is over a core's share and one more, so the fair share let a core accept past its bound before its count rose, or a core's accept was not armed while the burst arrived. Not reproduced. The next step is to run the test in a loop on Windows and log each core's count at each accept."
+}
