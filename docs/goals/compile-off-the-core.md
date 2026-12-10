@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-host/src/blocking.rs, crates/nvs-runtime/src/budget.rs, crates/nvs-stdlib/src/session/sqlite.rs]
   - id: 2
     title: "a caller behind a compile's flight or the request-compile gate parks on its core and holds no pool thread"
-    status: open
+    status: done
     context: [crates/nvs-host/src/reactor.rs, crates/nvs-host/src/blocking.rs]
   - id: 3
     title: "the rule, the module doc, the feature proofs and the website say where a cold compile runs"
@@ -85,10 +85,14 @@ Off a core (`nvs run`, `nvs test`, the background check, the tests that call `co
   and the rerun check. `into_shared` replaces `Arc::new_cyclic`, because `counting` and `debugging`
   build a compiler by value before it is shared. Tests that build `Arc::new(Compiler::…)` keep the
   cold path on their own thread, as before.
-- **What runs in the job.** The whole cold path, `Compiler::cold`: the `Detached` bracket, `look`, the
-  claim, the compile and the publish (`take`), and the `program loaded` record. `look` moved into the
-  job too. It is a `stat` and a read of the entry file, which the rule keeps off a core, and it costs
-  no second handoff. A path whose pointer is current never reaches the job.
+- **What runs in the jobs.** On a core, `Compiler::cold_on_core` makes two jobs. The first is `look`,
+  a `stat` and a read of the entry file, which the rule keeps off a core. The claim then runs on the
+  core (`claim_or_answer`), so a waiter parks there before any job. The caller that claims the key
+  takes a gate place on the core and hands `compile_claimed` to the pool with its `Landing` and its
+  place, both owned, so a job dropped unrun still lands the flight and frees the place. Both jobs
+  open the `Detached` bracket. On the core the bracket covers only the table work and never a park,
+  because it is the thread's and another task runs while this one parks. The `program loaded`
+  record is written on the core. A path whose pointer is current never reaches a job.
 - **The compile is the process's, not the request's.** `script.rs:2003` already opens a
   `budget::Detached` bracket so the unit's memory is not charged to the request that named it. The job
   opens that bracket on the pool thread, and `nvs_host::blocking::run_for_process` adds neither the
@@ -105,11 +109,14 @@ Off a core (`nvs run`, `nvs test`, the background check, the tests that call `co
   now `notify_all` or `notify_one`. On a core, a waiter registers its wake and parks. Off a core it
   waits on the condition variable as now. A storm of requests to one cold program on one core then
   holds one pool thread, not one per request, and file reads of other requests on that core are not
-  queued behind it. Safe default if a wake list cannot land in stage 2: the waiters go through
-  `blocking::run` too, and the pool's bound of twice the core count caps the threads they hold.
+  queued behind it. A parked waiter uses `PastWallTime::BlockingJob`, as the claimer's own wait in
+  `blocking::run` does, so `crates/nvs-host/tests/park_sites.rs` lists `script.rs` for that reason.
+  A flight's wake is taken only by the landing, so a waiter woken early registers no second wake.
+  A gate waiter carries a ticket, joins the queue again when a freed place it was woken for is taken,
+  and leaves the queue when it takes a place.
 - **Memory.** One pool thread stack per compile in flight, and the gate holds that at 2 per process.
   One `RemoteWake` per parked caller, freed when it wakes. Nothing per request served.
-- **Latency.** One handoff and one wake per cold compile, against 8 to 10 s of a stopped core.
+- **Latency.** Two handoffs and their wakes per cold compile, against 8 to 10 s of a stopped core.
 - **Declined: compile every entry and job program at the start and on `nvs reload`.** It covers only
   those two moments. The idle unload and a program first named later still stop a core, and it holds
   units for programs that may never run. The user chose the off-core compile alone.
@@ -154,17 +161,22 @@ shares no file with it.
 
 ### 2. a caller behind a compile's flight or the request-compile gate parks on its core and holds no pool thread
 
-- [ ] `crates/nvs-cli/src/script.rs:4537`: the two tests of the `parked` check, on one core with a
+- [x] `crates/nvs-cli/src/script.rs:4537`: the two tests of the `parked` check, on one core with a
   pool bound of 2 set by `nvs_host::blocking::bound_this_core` (`blocking.rs:556`).
-- [ ] `crates/nvs-cli/src/script.rs:760` and `:869`: `Flight`'s wake list, a waiter on a core parks,
+  - [x] `stop_point::passed_within`, which waits on a condition variable for a count of passes.
+  - [x] the flight test with a bound of 2, and the gate test with a bound of 3.
+  - [x] run against the one-job form: both red at the 60 s bound; run with the fix: green.
+- [x] `crates/nvs-cli/src/script.rs:760` and `:869`: `Flight`'s wake list, a waiter on a core parks,
   and the landing wakes every one.
-- [ ] `crates/nvs-cli/src/script.rs:650`: `Gate`'s wake list, and the place freed wakes one waiter.
-- [ ] `crates/nvs-cli/src/script.rs:2269`: `take`'s claim loop waits through the parked form on a
+- [x] `crates/nvs-cli/src/script.rs:650`: `Gate`'s wake list, and the place freed wakes one waiter.
+- [x] `crates/nvs-cli/src/script.rs:2269`: `take`'s claim loop waits through the parked form on a
   core, so the waiter never enters the pool.
+  - [x] `take` split into `claim_or_answer` and `compile_claimed`.
+  - [x] `cold_on_core`: `look` as one job, the claim and the gate on the core, the compile as a job.
 
 ### 3. the rule, the module doc, the feature proofs and the website say where a cold compile runs
 
-- [ ] `crates/nvs-cli/src/script.rs:131`: the module doc's paragraph on a waiter rewritten as a whole
+- [x] `crates/nvs-cli/src/script.rs:131`: the module doc's paragraph on a waiter rewritten as a whole
   for what is now true.
 - [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:16` and
   `docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md:7`, as § *The rules* says, then
@@ -182,32 +194,35 @@ shares no file with it.
 
 ### State
 
-Stage 1 is done. `Compiler::unit` hands a cold path to `nvs_host::blocking::run_for_process` as
-one job, `Compiler::cold`. That job runs `look`, `take` and `report_loaded` under the `Detached`
-bracket on the pool thread, and charges neither CPU time nor memory to the request. The
-`off-core` tests at `crates/nvs-cli/src/script.rs:5669` are green, run once by name. Before the
-fix, with the hand-off turned off, `a_cold_compile_leaves_its_core_free_for_other_tasks` failed:
-the other task ran only after the compile ended, at the 60 s failure bound.
-`a_cold_compile_is_charged_to_the_process_not_the_request` also failed, because the compile ran on
-the core. `off_a_core_a_cold_compile_runs_on_the_calling_thread` passed before and after.
-`watchdog::tests::cpu_a_process_job_spends_on_the_pool_is_charged_to_no_request` is green.
+Stages 1 and 2 are done, in commits `0661b43ce0` and `53e8929c9d`. On a core,
+`Compiler::cold_on_core` (`crates/nvs-cli/src/script.rs:2193`) runs `look` as one job, the claim
+and the gate on the core (`claim_or_answer`, `:2496`), and `compile_claimed` (`:2570`) as a second
+job, charged to the process. `Flight` and `Gate` keep `RemoteWake` lists, and a waiter on a core
+parks through `own_wake` and `park_on_core` (`:762`). Off a core nothing changed.
+
+Both `parked` tests (`:6113`, `:6181`) and the three `off-core` tests are green, run once by name,
+with `park_sites` and `at_most_two_request_started_compiles_run_at_once`. Against stage 1's
+one-job form, both `parked` tests failed at their 60 s bound. The `off-core` test
+`a_cold_compile_leaves_its_core_free_for_other_tasks` (`:5964`) passed only at its 60 s bound,
+because its other task blocked the core on a std `recv` and the claim now runs on the core. That
+task now parks on a `RemoteWake`, and the test runs in 0.25 s. Stage 3's module-doc item is done
+(`script.rs:131`).
 
 All six failures of the nightly CI run 48341303290 were already fixed at HEAD by commits after the
-run's commit, `8e91f6267e`: serde 1.0.230, `Expand-Archive` for the Windows `wit-bindgen` zip, the
-U+FFFD queue example (`7431720c80`) and the 500-round Miri cut (`6758b29e63`).
+run's commit, `8e91f6267e`: serde 1.0.230 (`ca329969a1`), `Expand-Archive` for the Windows
+`wit-bindgen` zip, the U+FFFD queue example (`7431720c80`) and the 500-round Miri cut
+(`6758b29e63`). Each is an ancestor of HEAD, checked with `git merge-base --is-ancestor`.
 
-No existing test is expected to go red. A test that names a cold path on a core through a
-compiler built by `into_shared` now compiles on a pool thread. A test that reads thread-local
-state set at a compile's stop point on the core would see it on the pool thread instead.
+No existing test is expected to go red. A test that blocks a core thread on a std channel while a
+cold compile on that core is in flight now holds back the claim, as the `off-core` test did.
 
 ### Next
 
-- Stage 2's first item: the two `parked` tests beside the `off-core` ones at
-  `crates/nvs-cli/src/script.rs:5669`, with `bound_this_core(2)`. Today a waiter runs inside the
-  pool job, so a waiter behind a flight holds a pool thread. The tests read
-  `nvs_host::blocking::pool_size` and `stop_point::passed_on`.
-- Then `Flight` at `script.rs:760`, `Gate` at `script.rs:638`, and `take`'s wait behind a flight at
-  `script.rs:2309`. A waiter must park on its core *before* the job, so the claim moves out of
-  `Compiler::cold`. Only the caller that claims the key hands the compile to the pool.
+- Stage 3: `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:16` and
+  `docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md:7`, as § *The rules* says, then
+  `bun nv rules --render`. Name the two jobs and the parked waiters, and add the two Declined items.
+- Then `bun nv proofs --owed --goal compile-off-the-core`, every proof it names, and the
+  `website/src/data/changes.json` entries of § *Website*. Mark the new tests with `// covers:`
+  first if `site --check changes` says a feature has not moved (playbook).
 
 ### Backlog
