@@ -544,11 +544,24 @@ pub fn this_core_is_wedged() -> bool {
 #[derive(Clone, Debug, Default)]
 pub struct Shed(Arc<Counts>);
 
-/// [`Shed`]'s two numbers.
+/// [`Shed`]'s two numbers, and who is told when the wedged one moves.
 #[derive(Debug, Default)]
 struct Counts {
     cores: AtomicUsize,
     wedged: AtomicUsize,
+    moved: Moved,
+}
+
+/// What [`Shed::on_change`] set: one callback for the process.
+#[derive(Default)]
+struct Moved(OnceLock<Box<dyn Fn() + Send + Sync>>);
+
+impl std::fmt::Debug for Moved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Moved")
+            .field(&self.0.get().is_some())
+            .finish()
+    }
 }
 
 impl Shed {
@@ -562,6 +575,16 @@ impl Shed {
     #[must_use]
     pub fn wedged(&self) -> usize {
         self.0.wedged.load(Ordering::Relaxed)
+    }
+
+    /// Calls `moved` each time the wedged count changes, on the watchdog's
+    /// thread and under its lock, so `moved` must not register a core. The
+    /// accept loops' fair share wakes its parked loops with it, because a
+    /// core reported wedged raises every other core's share. The first call
+    /// sets it, and a later call changes nothing. What it spends: one boxed
+    /// callback for the process, and nothing per request.
+    pub fn on_change(&self, moved: impl Fn() + Send + Sync + 'static) {
+        let _ = self.0.moved.0.set(Box::new(moved));
     }
 }
 
@@ -580,7 +603,12 @@ impl State {
             }
         }
         shed.0.cores.store(cores, Ordering::Relaxed);
-        shed.0.wedged.store(wedged, Ordering::Relaxed);
+        let before = shed.0.wedged.swap(wedged, Ordering::Relaxed);
+        if before != wedged
+            && let Some(moved) = shed.0.moved.0.get()
+        {
+            moved();
+        }
     }
 }
 

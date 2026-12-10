@@ -1252,7 +1252,9 @@ impl Serving {
     /// no share or a core past its count.
     #[must_use]
     pub fn seat(&self) -> Option<crate::share::Seat> {
-        crate::share::Seat::take(&self.share)
+        let seat = crate::share::Seat::take(&self.share)?;
+        self.share.follow(&self.admission);
+        Some(seat)
     }
 
     /// The drains of the trees this server has accepted under, for whoever

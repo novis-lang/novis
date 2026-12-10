@@ -39,6 +39,12 @@
 //! [`RemoteWake`] in its core's slot, and that list is taken only on this slow
 //! path: a core under its share takes no lock.
 //!
+//! **A wedged core wakes the parked loops.** A core the watchdog reports
+//! wedged leaves the live count, so every other core's share grows. A loop
+//! parked over its share may then be under it, and with every other core
+//! wedged or parked no connection would wake it. So the share follows the
+//! watchdog's wedged count, and each change wakes every parked loop once.
+//!
 //! **Not every core can be over the share at once.** The loads sum to the
 //! process's load, and the share is at least that sum over the live cores, so
 //! at least one live core is at most its share and accepts. A loop parks only
@@ -47,14 +53,15 @@
 //!
 //! # What it spends
 //!
-//! Per process: one slot of two cache lines per core, and a list of wakes per
-//! core that holds one entry per accept loop parked over its share. Per
+//! Per process: one slot of two cache lines per core, a list of wakes per
+//! core that holds one entry per accept loop parked over its share, and one
+//! callback the watchdog calls when its wedged count changes. Per
 //! accepted connection: one sum over the cores and one compare. No memory per
 //! request, so the cost is O(cores) and never O(requests served).
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use nvs_host::RemoteWake;
 
@@ -70,6 +77,8 @@ pub struct Share {
     slots: Box<[Slot]>,
     /// How many slots a core has taken. Only the first `claimed` are summed.
     claimed: AtomicUsize,
+    /// Whether the share follows the watchdog's wedged count yet.
+    followed: OnceLock<()>,
 }
 
 /// One core's counter and the wakes of its accept loops parked over the share.
@@ -110,7 +119,24 @@ impl Share {
         Self {
             slots: (0..cores).map(|_| Slot::default()).collect(),
             claimed: AtomicUsize::new(0),
+            followed: OnceLock::new(),
         }
+    }
+
+    /// Wakes every parked loop each time the watchdog's wedged count changes,
+    /// from the first core's seat on. The callback holds the share weakly,
+    /// so a server that ends frees it.
+    pub(crate) fn follow(self: &Arc<Self>, admission: &Admission) {
+        self.followed.get_or_init(|| {
+            let share = Arc::downgrade(self);
+            admission.on_wedged_change(move || {
+                if let Some(share) = share.upgrade() {
+                    for slot in share.claimed() {
+                        slot.wake_parked();
+                    }
+                }
+            });
+        });
     }
 
     /// The slots the cores have taken.

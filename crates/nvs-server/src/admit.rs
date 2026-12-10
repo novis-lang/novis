@@ -269,6 +269,14 @@ impl Admission {
         let _ = self.shed.set(shed);
     }
 
+    /// Calls `moved` each time the watchdog's wedged count changes. Nothing
+    /// is called with no subscription, because then no core is ever wedged.
+    pub(crate) fn on_wedged_change(&self, moved: impl Fn() + Send + Sync + 'static) {
+        if let Some(shed) = self.shed.get() {
+            shed.on_change(moved);
+        }
+    }
+
     /// How many cores the watchdog reports wedged, the calling core never
     /// among them. `0` with no subscription. The accept loop's fair share
     /// (`crate::share`) divides by the cores less these.
