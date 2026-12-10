@@ -382,6 +382,52 @@ fn a_body_edit_between_two_runs_checks_one_file() {
     }
 }
 
+/// After an edit inside one method's body, a run of the large program checks and lowers that
+/// one file. The edit moves a read of the program's manifest, so the run takes the per-file
+/// path, and every other file's record and lowered part come from the store.
+#[test]
+fn a_body_edit_checks_and_lowers_only_its_file() {
+    let (dir, files) = large_tree("body-edit");
+    let data = nvs_repo::scratch_private("warm-body-edit");
+    passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let book = large::copied("Book.nvs", 3).replace("'book'", "'novel'");
+    write(&dir.join("Shop3"), "Book.nvs", &book);
+    let warm = passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&warm.stderr);
+    assert_eq!(compiled(&warm, "checked"), 1, "the edited file: {line}");
+    assert_eq!(compiled(&warm, "lowered"), 1, "the edited file: {line}");
+    assert_eq!(compiled(&warm, "records"), files - 1, "the others: {line}");
+    assert_eq!(warm.stdout, b"ready\n", "the same output");
+    drop(fs::remove_dir_all(&dir));
+}
+
+/// After a new method in a class that other files of its copy extend, a run of the large
+/// program checks the files that read the class's row, and no file of another copy.
+#[test]
+fn a_surface_edit_checks_only_the_files_that_read_it() {
+    let (dir, files) = large_tree("surface-edit");
+    let data = nvs_repo::scratch_private("warm-surface-edit");
+    passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let product = large::copied("Product.nvs", 3).replace(
+        "    abstract public function kind(): string;",
+        "    public function weight(): int\n    {\n        return 1;\n    }\n\n    abstract public function kind(): string;",
+    );
+    write(&dir.join("Shop3"), "Product.nvs", &product);
+    let warm = passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&warm.stderr);
+    let checked = compiled(&warm, "checked");
+    let copy = large::files().len();
+    assert!(
+        (2..=copy).contains(&checked),
+        "the edited file and its readers in its copy: {line}"
+    );
+    // Every file but the edited one has a record, and a reader's record is decoded before its
+    // reads are compared.
+    assert_eq!(compiled(&warm, "records"), files - 1, "{line}");
+    assert_eq!(warm.stdout, b"ready\n", "the same output");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// One kind of edit: a name, and the files it writes, each a name and its text.
 type Edit = (&'static str, Vec<(String, String)>);
 

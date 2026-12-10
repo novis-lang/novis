@@ -949,7 +949,7 @@ impl Checked {
     /// every function, and is present only for a command that lowers. The
     /// file-system counts follow it (`nvs_diagnostics::work`). A debug build
     /// prints [`phases::line`] on the line after it.
-    fn count_line(&self, program: Option<&nvs_ir::Program>) -> String {
+    fn count_line(&self, program: Option<(&nvs_ir::Program, usize)>) -> String {
         fn nodes(node: &nvs_syntax::walk::Node) -> usize {
             1 + node.children.iter().map(nodes).sum::<usize>()
         }
@@ -967,26 +967,20 @@ impl Checked {
             self.names,
             self.exprs.len()
         );
-        if let Some(program) = program {
-            let ir: usize = program
-                .functions
-                .iter()
-                .flat_map(|function| &function.blocks)
-                .map(|block| block.insts.len() + 1)
-                .sum();
-            line.push_str(&format!(" ir={ir}"));
+        if let Some((program, _)) = program {
+            line.push_str(&format!(" ir={}", ir_count(program)));
         }
         // The file-system work this thread did since the process started: the
         // compile and the configuration it read run here, and nothing before them.
         line.push_str(&format!(" {}", nvs_diagnostics::work::so_far()));
-        // The records the store gave, the files checked, and for a command that lowers, the files lowered: the
-        // whole program, since the lowering runs over every file.
+        // The records the store gave, the files checked, and for a command that lowers, the files
+        // lowered: each file whose lowered part the store did not give.
         line.push_str(&format!(
             " records={} checked={}",
             self.records, self.checked
         ));
-        if program.is_some() {
-            line.push_str(&format!(" lowered={}", self.files.len()));
+        if let Some((_, lowered)) = program {
+            line.push_str(&format!(" lowered={lowered}"));
         }
         // A debug build adds the `phases:` line, each start phase's own share ([`phases`]).
         if let Some(phases) = phases::line() {
@@ -2015,8 +2009,32 @@ enum Front {
     Cold {
         checked: Box<Checked>,
         program: Box<nvs_ir::Program>,
+        /// The stored lowered parts the program was linked from, and the ones it owes.
+        parts: Box<cache::record::Parts>,
         line: Option<String>,
     },
+}
+
+/// The instructions and terminators of every function of `program`. A stub has none.
+fn ir_count(program: &nvs_ir::Program) -> usize {
+    program
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .map(|block| block.insts.len() + 1)
+        .sum()
+}
+
+/// Every file of `checked`'s program lowered, as a cold start lowers it.
+fn lower_checked(checked: &Checked) -> nvs_ir::Program {
+    nvs_ir::lower::lower_program(
+        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+        &checked.program_files(),
+        &checked.exprs,
+        &checked.interner,
+        &checked.enums,
+        &checked.layouts,
+    )
 }
 
 /// What `nvs run` reads once its unit is built, from the check on a cold start and from the
@@ -2390,26 +2408,53 @@ fn run_run(
         };
         let src = checked.map.file(checked.id);
 
-        let lower = || {
-            nvs_ir::lower::lower_program(
-                nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                &checked.program_files(),
-                &checked.exprs,
-                &checked.interner,
-                &checked.enums,
-                &checked.layouts,
-            )
+        let lower = || lower_checked(&checked);
+        let whole = || {
+            if debug.is_some() {
+                nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
+            } else {
+                crate::in_place::lower(lower)
+            }
         };
-        let program = if debug.is_some() {
-            nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
-        } else {
-            crate::in_place::lower(lower)
-        };
+        // A start that reads the manifest lowers only the files whose part the store does not
+        // have under their lowering key now ([`cache::record::Parts`]). A dump, the debugger,
+        // coverage and the type checks lower the whole program, as `reads_whole` says.
+        let files = checked.program_files();
+        let canonical: Vec<Option<std::path::PathBuf>> = files
+            .iter()
+            .map(|file| file.src.canonical().map(std::borrow::Cow::into_owned))
+            .collect();
+        let rows = looked
+            .as_ref()
+            .and_then(|looked| looked.rows)
+            .filter(|_| reads_whole && !nvs_codegen::is_checking_types());
+        let (program, parts) = cache::record::Parts::lower(
+            &files,
+            &canonical,
+            rows,
+            store.as_ref(),
+            |keys, reusable| {
+                crate::in_place::lower(|| {
+                    nvs_ir::lower::lower_program_reusing(
+                        nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                        &files,
+                        &checked.exprs,
+                        &checked.interner,
+                        &checked.enums,
+                        &checked.layouts,
+                        keys,
+                        reusable,
+                    )
+                })
+            },
+            whole,
+        );
+        drop(files);
         // The compile's own line, read here so that its file-system counts stop at
         // the lowering. It is printed once the code is generated, with what code
         // generation did, and before the program runs, whatever the program then does.
         let count_line = count.then(|| {
-            let line = checked.count_line(Some(&program));
+            let line = checked.count_line(Some((&program, parts.lowered)));
             if reads_whole {
                 line.replacen("compile: ", "compile: whole=miss ", 1)
             } else {
@@ -2448,6 +2493,7 @@ fn run_run(
         Front::Cold {
             checked: Box::new(checked),
             program: Box::new(program),
+            parts: Box::new(parts),
             line: count_line,
         }
     };
@@ -2534,22 +2580,45 @@ fn run_run(
         }
         Front::Cold {
             checked,
-            program,
-            line,
+            mut program,
+            mut parts,
+            mut line,
         } => {
-            let (unit, work) = match cache::unit_for_counted(
-                &program,
-                cache::program_source(&checked.program_files()),
-                store.as_ref(),
-            )
-            .map(|(unit, _, work)| (unit, work))
-            {
+            let source = cache::program_source(&checked.program_files());
+            let mut built = cache::unit_for_counted(&program, source, store.as_ref());
+            // A stub whose code record does not hold must be emitted, and a stub has no
+            // instructions: the whole program is lowered and compiled once more.
+            if built.is_err() && program.functions.iter().any(nvs_ir::Function::is_stub) {
+                let before = [
+                    format!(" ir={}", ir_count(&program)),
+                    format!(" lowered={}", parts.lowered),
+                ];
+                program = Box::new(crate::in_place::lower(|| lower_checked(&checked)));
+                parts.whole(checked.program_files().len());
+                let after = [
+                    format!(" ir={}", ir_count(&program)),
+                    format!(" lowered={}", parts.lowered),
+                ];
+                line = line.map(|line| {
+                    before
+                        .iter()
+                        .zip(&after)
+                        .fold(line, |line, (before, after)| {
+                            line.replacen(before, after, 1)
+                        })
+                });
+                built = cache::unit_for_counted(&program, source, store.as_ref());
+            }
+            let (unit, work) = match built.map(|(unit, _, work)| (unit, work)) {
                 Ok(unit) => unit,
                 Err(error) => {
                     report_internal(error.to_string());
                     return ExitCode::FAILURE;
                 }
             };
+            if let Some(store) = &store {
+                parts.store(&program, store, cache::listed_key(&program, source, store));
+            }
             if let Some(line) = line {
                 eprintln!("{}", with_codegen(line, work));
             }

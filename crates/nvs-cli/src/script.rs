@@ -3075,7 +3075,15 @@ impl Compiler {
                         && !self.counts
                         && !nvs_codegen::is_checking_types()
                 })
-                .map(|rows| lowering_keys(rows, self.env(), &files, &texts, &canonical));
+                .map(|rows| {
+                    crate::cache::record::lowering_keys(
+                        rows,
+                        self.env(),
+                        &files,
+                        &texts,
+                        &canonical,
+                    )
+                });
             let cache = shared(&self.cache).clone();
             let part_files: Option<Vec<crate::cache::record::PartFile<'_>>> = files
                 .iter()
@@ -3322,52 +3330,6 @@ struct Looks {
     reads: Vec<Read>,
     listed: Vec<Listed>,
     probes: ProbeHash,
-}
-
-/// The key of each file's lowered part, one per file of `files` in order: BLAKE3 over `rows`,
-/// the hash of every row of the program, the environment, the file's canonical path from
-/// `canonical`, its text digest from `texts` and whether it is the entry file. A file's lowering
-/// reads its own text and those rows alone, so a file under the same key lowers to the same IR
-/// (`nvs_ir::lower::reuse`), and the key holds in another process. A file with no path is named
-/// by its id, which holds in this process alone.
-fn lowering_keys(
-    rows: [u8; 32],
-    env: EnvHash,
-    files: &[nvs_types::ProgramFile<'_>],
-    texts: &[Digest],
-    canonical: &[Option<PathBuf>],
-) -> Vec<[u8; 32]> {
-    files
-        .iter()
-        .zip(texts)
-        .zip(canonical)
-        .enumerate()
-        .map(|(at, ((file, text), path))| {
-            let mut hasher = blake3::Hasher::new();
-            hasher.update(b"nvs lowered part\0");
-            hasher.update(&rows);
-            hasher.update(env.digest().as_bytes());
-            match path {
-                Some(path) => {
-                    let path = path.as_os_str().as_encoded_bytes();
-                    hasher.update(&[1]);
-                    hasher.update(&u64::try_from(path.len()).unwrap_or(u64::MAX).to_le_bytes());
-                    hasher.update(path);
-                }
-                None => {
-                    hasher.update(&[0]);
-                    hasher.update(
-                        &u64::try_from(file.src.id().index())
-                            .unwrap_or(u64::MAX)
-                            .to_le_bytes(),
-                    );
-                }
-            }
-            hasher.update(text.as_bytes());
-            hasher.update(&[u8::from(at == 0)]);
-            *hasher.finalize().as_bytes()
-        })
-        .collect()
 }
 
 /// `looked` as a [`Trace`]'s parts. A file read at `skip` is left out, and a
