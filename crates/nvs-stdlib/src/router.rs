@@ -442,21 +442,21 @@ const PARAMS_DOC: ParamDoc = ParamDoc {
     desc: "The path's captures by name, plus any query parameters. A key written directly in \
            the code must be a capture or a declared `#[Query]` parameter. Any other key is a \
            compile error. A value written directly in the code must have a type that its \
-           parameter can take, or the program does not compile. A `Core\\Time\\Date` for a \
-           `uint` capture is an example. A `string` value is always allowed. `url` and \
-           `urlAbsolute` use `[]` when you leave it out.",
+           capture or parameter accepts. For example, a `Core\\Time\\Date` value for a `uint` \
+           capture does not compile. A `string` value is always allowed. If you leave out \
+           `$params`, it is `[]`.",
     shape: &[],
 };
 
 /// `Core\Router::url`'s reference card — `rule:core-api/reference-card`.
 const URL_DOC: MethodDoc = MethodDoc {
     short: "Builds the link to the route of the method `$route`. Each value in `$params` fills the \
-            capture with the same name, and the other values become the query string. Every \
-            value is percent-encoded, so it stays inside its own part of the link. `$route` may \
-            be a route of another module on the same server. Its class must then be in a \
-            folder whose `autoload` line has `links: true`. A mount is a path at which the \
-            server runs a module. The \
-            link then starts with the mount that the server picks for that module.",
+            capture (a `{name}` part of the route's path) with the same name. The other values \
+            become the query string. Every value is percent-encoded, so it stays inside its own \
+            part of the link. `$route` may be a route of another module on the same server. \
+            Its class must then be in a folder whose `autoload` line has `links: true`. The \
+            link then starts with the mount of that module: the path at which the server runs \
+            it.",
     params: &[ROUTE_DOC, PARAMS_DOC],
     ret: "The path, for example `/users/42?page=2`. An optional `{name?}` capture is left out \
           when `$params` has no value for it. The `/` characters in a `{name...}` capture stay \
@@ -470,8 +470,8 @@ const URL_DOC: MethodDoc = MethodDoc {
         desc: "When `$route` is a variable, and its value is not a method that has a \
                `#[Route]`. When `$params` has no value for a capture that the path needs. When \
                a value cannot be written as text. When a value is `.` or `..`. When a \
-               `{name...}` value has `.` or `..` between its `/` characters. A browser would \
-               move such a link to another path.",
+               `{name...}` value has `.` or `..` between its `/` characters, because a browser \
+               would change the path of such a link.",
     }],
 };
 

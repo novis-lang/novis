@@ -16,7 +16,7 @@
       "features": [
         "tools:cli/nvs-check"
       ],
-      "text": "The `W1040` warning now says that a `!=` comparison is always true. Before, it said \"never true\" for `!=` too. `nvs check --fix` no longer offers the `I1001` fix where it would delete a comment."
+      "text": "The `W1040` warning now says that a `!=` comparison is always true, and that a `==` comparison is never true. `nvs check --fix` no longer offers the `I1001` fix where it would delete a comment."
     },
     {
       "kind": "fixed",
@@ -24,8 +24,8 @@
       "features": [
         "lang:programs/autoload-find-a-class-by-its-namespace"
       ],
-      "text": "An `autoload` line in a package may now add only `code` and `links`. A line in a package that adds `routes`, `commands`, `tests` or `discoverable` is the error `E0668`. A `prefix` that starts with `Core` is now the error `E0327` at the line.",
-      "instead": "Delete the key from the package's line. The program that uses the package adds these features on its own `autoload` line."
+      "text": "An `autoload` line in a package's own files may now add only `code` and `links`. If it adds `routes`, `commands`, `tests` or `discoverable`, the result is the error `E0668`. A `prefix` that starts with `Core` is now the error `E0327`.",
+      "instead": "Delete `routes`, `commands`, `tests` and `discoverable` from the package's `autoload` line. The program that uses the package adds them on its own `autoload` line."
     },
     {
       "kind": "fixed",
@@ -33,7 +33,7 @@
       "features": [
         "directive:limits"
       ],
-      "text": "A request whose live data is close to its `[limits] memory` value now collects garbage less often. Before, such a request collected at almost every allocation check, and it ran much slower."
+      "text": "A request that uses almost all of its `[limits] memory` value now collects garbage less often. Before, such a request collected garbage almost every time it allocated memory, and it ran much slower."
     },
     {
       "kind": "fixed",

@@ -2,7 +2,7 @@
 // Shows a reason kept in a `const`, so several calls can use the same text.
 
 class PageCache {
-    // The reason is written once, here, and a search for its name finds every call.
+    // The reason is written once, here. A search for `WHY` finds every call that uses it.
     public const string WHY = 'the cache stores the page as text';
 }
 

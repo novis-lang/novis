@@ -14478,7 +14478,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Returns the source text of a <code>Core\\Html\\Markup</code>. There is no <code>Markup as string</code> cast, so this is the only way to get the text. Each call needs a written reason, so it is easy to find in code.",
+            "shortHtml": "Returns the source text of a <code>Core\\Html\\Markup</code>. There is no <code>Markup as string</code> cast, so this is the only way to get the text. Each call needs a reason, written in the code as text in quotes or as a <code>const</code>.",
             "params": [
               {
                 "name": "markup",
@@ -14489,7 +14489,7 @@
                 "descHtml": "Why this code needs the text and not the markup, written for the next person who reads it. Nothing else reads it. It must contain at least one letter or digit."
               }
             ],
-            "returnHtml": "The source text of the markup, as a plain <code>string</code>. Typical uses are caching a rendered fragment, storing it in a database column, or writing it to a file. Another use is passing it to an output that is not HTML.",
+            "returnHtml": "The source text of the markup, as a plain <code>string</code>. Typical uses are caching a rendered fragment, storing it in a database column, writing it to a file, or putting it into a JSON response.",
             "errors": [
               {
                 "error": "LogicError",
@@ -14533,14 +14533,14 @@
             "params": [
               {
                 "name": "source",
-                "descHtml": "The HTML text. A <code>tainted</code> string is not allowed. For HTML read back from a database, a cache or a session, call <code>Core\\Taint::assertTrusted</code> first."
+                "descHtml": "The HTML text. A <code>tainted</code> string (text that comes from outside the program) is not allowed. HTML read back from a database, a cache or a session is <code>tainted</code>. Pass it to <code>Core\\Taint::assertTrusted</code> first."
               },
               {
                 "name": "reason",
                 "descHtml": "Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. It must contain at least one letter or digit."
               }
             ],
-            "returnHtml": "A <code>Core\\Html\\Markup</code> with exactly the bytes of <code>$source</code>. The text is not parsed, checked or changed. <code>echo</code> writes it into a page as it is, with no escaping. If you call <code>toSource</code> and then <code>fromSource</code>, you get the same text.",
+            "returnHtml": "A <code>Core\\Html\\Markup</code> with exactly the bytes of <code>$source</code>. The text is not parsed, checked or changed. <code>echo</code> writes it into a page as it is, with no escaping. <code>Core\\Html::toSource</code> on the result returns exactly <code>$source</code>.",
             "errors": [
               {
                 "error": "LogicError",
@@ -45322,7 +45322,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Builds the link to the route of the method <code>$route</code>. Each value in <code>$params</code> fills the capture with the same name, and the other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. <code>$route</code> may be a route of another module on the same server. Its class must then be in a folder whose <code>autoload</code> line has <code>links: true</code>. A mount is a path at which the server runs a module. The link then starts with the mount that the server picks for that module.",
+            "shortHtml": "Builds the link to the route of the method <code>$route</code>. Each value in <code>$params</code> fills the capture (a <code>{name}</code> part of the route's path) with the same name. The other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. <code>$route</code> may be a route of another module on the same server. Its class must then be in a folder whose <code>autoload</code> line has <code>links: true</code>. The link then starts with the mount of that module: the path at which the server runs it.",
             "params": [
               {
                 "name": "route",
@@ -45330,14 +45330,14 @@
               },
               {
                 "name": "params",
-                "descHtml": "The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared <code>#[Query]</code> parameter. Any other key is a compile error. A value written directly in the code must have a type that its parameter can take, or the program does not compile. A <code>Core\\Time\\Date</code> for a <code>uint</code> capture is an example. A <code>string</code> value is always allowed. <code>url</code> and <code>urlAbsolute</code> use <code>[]</code> when you leave it out."
+                "descHtml": "The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared <code>#[Query]</code> parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a <code>Core\\Time\\Date</code> value for a <code>uint</code> capture does not compile. A <code>string</code> value is always allowed. If you leave out <code>$params</code>, it is <code>[]</code>."
               }
             ],
             "returnHtml": "The path, for example <code>/users/42?page=2</code>. An optional <code>{name?}</code> capture is left out when <code>$params</code> has no value for it. The <code>/</code> characters in a <code>{name...}</code> capture stay as they are. A query value that is <code>null</code> is left out of the link. A <code>bool</code> is written <code>1</code> or <code>0</code>. A <code>Core\\Time\\Date</code>, <code>TimeOfDay</code>, <code>Instant</code> or <code>DateTime</code> value is written as its <code>toIso</code> text. In the path that text is not encoded, so <code>08:30</code> stays <code>08:30</code>. An object of a class that implements <code>Parses</code> is written as the text its <code>format</code> method returns.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "When <code>$route</code> is a variable, and its value is not a method that has a <code>#[Route]</code>. When <code>$params</code> has no value for a capture that the path needs. When a value cannot be written as text. When a value is <code>.</code> or <code>..</code>. When a <code>{name...}</code> value has <code>.</code> or <code>..</code> between its <code>/</code> characters. A browser would move such a link to another path."
+                "descHtml": "When <code>$route</code> is a variable, and its value is not a method that has a <code>#[Route]</code>. When <code>$params</code> has no value for a capture that the path needs. When a value cannot be written as text. When a value is <code>.</code> or <code>..</code>. When a <code>{name...}</code> value has <code>.</code> or <code>..</code> between its <code>/</code> characters, because a browser would change the path of such a link."
               }
             ]
           },
@@ -45381,7 +45381,7 @@
               },
               {
                 "name": "params",
-                "descHtml": "The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared <code>#[Query]</code> parameter. Any other key is a compile error. A value written directly in the code must have a type that its parameter can take, or the program does not compile. A <code>Core\\Time\\Date</code> for a <code>uint</code> capture is an example. A <code>string</code> value is always allowed. <code>url</code> and <code>urlAbsolute</code> use <code>[]</code> when you leave it out."
+                "descHtml": "The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared <code>#[Query]</code> parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a <code>Core\\Time\\Date</code> value for a <code>uint</code> capture does not compile. A <code>string</code> value is always allowed. If you leave out <code>$params</code>, it is <code>[]</code>."
               }
             ],
             "returnHtml": "The full URL, for example <code>https://example.test/users/42?page=2</code>. There is exactly one <code>/</code> between the origin and the path.",
@@ -45440,7 +45440,7 @@
               },
               {
                 "name": "params",
-                "descHtml": "The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared <code>#[Query]</code> parameter. Any other key is a compile error. A value written directly in the code must have a type that its parameter can take, or the program does not compile. A <code>Core\\Time\\Date</code> for a <code>uint</code> capture is an example. A <code>string</code> value is always allowed. <code>url</code> and <code>urlAbsolute</code> use <code>[]</code> when you leave it out."
+                "descHtml": "The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared <code>#[Query]</code> parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a <code>Core\\Time\\Date</code> value for a <code>uint</code> capture does not compile. A <code>string</code> value is always allowed. If you leave out <code>$params</code>, it is <code>[]</code>."
               },
               {
                 "name": "settings",

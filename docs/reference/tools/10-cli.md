@@ -200,8 +200,8 @@ the project folder in path order and uses the first program it finds. Then it ch
 program's `autoload` lines, and the result is the same as for the whole program. The project folder is
 the folder that `--root <folder>` names. Without `--root`, it is the folder of the `--config` file,
 or else the folder you run the command in. A folder inside the project folder can have its own
-`nvs.toml` or `package.toml`. If the file is in such a folder, the search uses the closest folder above the file that
-has one of these files. The search skips `vendor`, `target` and folders whose
+`nvs.toml` or `package.toml`. Then the search starts in the closest folder above the file that has
+one of these files. The search skips `vendor`, `target` and folders whose
 names start with a dot. If no program loads the file, the errors are reported as usual. The first
 error about an unknown class then has a note. The note names the folder that was searched.
 
@@ -210,8 +210,8 @@ A test file in a `tests` folder is checked the same way. It uses the `autoload` 
 with its own `require` is a program of its own.
 
 `--autoload-map` prints each `autoload` prefix and the folders it loads from, instead of
-`no errors`. It also prints the folders that a path with `*` skipped. It lists every folder that
-does not exist. So you can check your `autoload` lines
+`no errors`. It also prints each folder that a path with `*` matched but did not load, such as
+`.git`, because its name is not a namespace name. It lists every folder that does not exist. So you can check your `autoload` lines
 without running anything. A `{..}` part of a prefix is shown as the folder name it matched.
 
 ```nvs error

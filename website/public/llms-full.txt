@@ -44363,16 +44363,16 @@ https://example.test/users/7
 Core\Router::url(callable $route, array<mixed> $params = []): string
 ```
 
-Builds the link to the route of the method `$route`. Each value in `$params` fills the capture with the same name, and the other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. `$route` may be a route of another module on the same server. Its class must then be in a folder whose `autoload` line has `links: true`. A mount is a path at which the server runs a module. The link then starts with the mount that the server picks for that module.
+Builds the link to the route of the method `$route`. Each value in `$params` fills the capture (a `{name}` part of the route's path) with the same name. The other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. `$route` may be a route of another module on the same server. Its class must then be in a folder whose `autoload` line has `links: true`. The link then starts with the mount of that module: the path at which the server runs it.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$route` | `callable` | The method that has the `#[Route]`, written as a method reference such as `Shop::show`. The link does not call the method. So the method may be an instance method or a private method. A method reference written directly in the call is checked when the program compiles. A method without a `#[Route]` is a compile error. |
-| `$params` | `array<mixed>` (default `[]`) | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its parameter can take, or the program does not compile. A `Core\Time\Date` for a `uint` capture is an example. A `string` value is always allowed. `url` and `urlAbsolute` use `[]` when you leave it out. |
+| `$params` | `array<mixed>` (default `[]`) | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a `Core\Time\Date` value for a `uint` capture does not compile. A `string` value is always allowed. If you leave out `$params`, it is `[]`. |
 
 **Returns** `string` — The path, for example `/users/42?page=2`. An optional `{name?}` capture is left out when `$params` has no value for it. The `/` characters in a `{name...}` capture stay as they are. A query value that is `null` is left out of the link. A `bool` is written `1` or `0`. A `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime` value is written as its `toIso` text. In the path that text is not encoded, so `08:30` stays `08:30`. An object of a class that implements `Parses` is written as the text its `format` method returns.
 
-**Throws** `RuntimeError` — When `$route` is a variable, and its value is not a method that has a `#[Route]`. When `$params` has no value for a capture that the path needs. When a value cannot be written as text. When a value is `.` or `..`. When a `{name...}` value has `.` or `..` between its `/` characters. A browser would move such a link to another path.
+**Throws** `RuntimeError` — When `$route` is a variable, and its value is not a method that has a `#[Route]`. When `$params` has no value for a capture that the path needs. When a value cannot be written as text. When a value is `.` or `..`. When a `{name...}` value has `.` or `..` between its `/` characters, because a browser would change the path of such a link.
 
 <a id="core-core-router-urlabsolute"></a>
 #### `Core\Router::urlAbsolute`
@@ -44386,7 +44386,7 @@ Builds the same link as `url`, with the origin of your site in front. The origin
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$route` | `callable` | The method that has the `#[Route]`, written as a method reference such as `Shop::show`. The link does not call the method. So the method may be an instance method or a private method. A method reference written directly in the call is checked when the program compiles. A method without a `#[Route]` is a compile error. |
-| `$params` | `array<mixed>` (default `[]`) | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its parameter can take, or the program does not compile. A `Core\Time\Date` for a `uint` capture is an example. A `string` value is always allowed. `url` and `urlAbsolute` use `[]` when you leave it out. |
+| `$params` | `array<mixed>` (default `[]`) | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a `Core\Time\Date` value for a `uint` capture does not compile. A `string` value is always allowed. If you leave out `$params`, it is `[]`. |
 
 **Returns** `string` — The full URL, for example `https://example.test/users/42?page=2`. There is exactly one `/` between the origin and the path.
 
@@ -44404,7 +44404,7 @@ Builds the same link as `url`, with a signature in the `_sig` query parameter at
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$route` | `callable` | The method that has the `#[Route]`, written as a method reference such as `Shop::show`. The link does not call the method. So the method may be an instance method or a private method. A method reference written directly in the call is checked when the program compiles. A method without a `#[Route]` is a compile error. |
-| `$params` | `array<mixed>` | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its parameter can take, or the program does not compile. A `Core\Time\Date` for a `uint` capture is an example. A `string` value is always allowed. `url` and `urlAbsolute` use `[]` when you leave it out. |
+| `$params` | `array<mixed>` | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a `Core\Time\Date` value for a `uint` capture does not compile. A `string` value is always allowed. If you leave out `$params`, it is `[]`. |
 | `$settings` | `{ keys: array<secret bytes>, until: ?Core\Time\Instant }` | The keys and the time when the link stops working. Both are required. Keys: `keys` (array<secret bytes>) The keys, newest first. `$keys[0]` signs the link. The older keys are there so that `signedRoute` still accepts links made before you changed the key. A signature made by `Core\Signature` or `$uri->sign` is not accepted here, even with the same keys.; `until` (?Core\Time\Instant) When the link stops working. It is part of the signature, so nobody can change it. `null` means the link never stops working. You must write `null` yourself, because anybody who has such a link can use it forever. |
 
 **Returns** `string` — The link from `url` with `_sig=…` at the end, for example `/users/42?page=2&_sig=…`. The same route, values, keys and end time always give the same link. The signature adds about `4/3 × (path + params + 40)` characters.
@@ -53183,14 +53183,14 @@ Runs `$fn` as a separate task and returns a placeholder. Write the placeholder w
 Core\Html::toSource(Core\Html\Markup $markup, string $reason): string
 ```
 
-Returns the source text of a `Core\Html\Markup`. There is no `Markup as string` cast, so this is the only way to get the text. Each call needs a written reason, so it is easy to find in code.
+Returns the source text of a `Core\Html\Markup`. There is no `Markup as string` cast, so this is the only way to get the text. Each call needs a reason, written in the code as text in quotes or as a `const`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$markup` | `Core\Html\Markup` | The markup whose text you need. |
 | `$reason` | `string` (neutral) | Why this code needs the text and not the markup, written for the next person who reads it. Nothing else reads it. It must contain at least one letter or digit. |
 
-**Returns** `string` — The source text of the markup, as a plain `string`. Typical uses are caching a rendered fragment, storing it in a database column, or writing it to a file. Another use is passing it to an output that is not HTML.
+**Returns** `string` — The source text of the markup, as a plain `string`. Typical uses are caching a rendered fragment, storing it in a database column, writing it to a file, or putting it into a JSON response.
 
 **Throws** `LogicError` — `$reason` has no letter or digit. Each call must say why it needs the text.
 
@@ -53205,10 +53205,10 @@ Returns a `Core\Html\Markup` with the HTML in `$source`. Use it for HTML that yo
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$source` | `string` (sink) | The HTML text. A `tainted` string is not allowed. For HTML read back from a database, a cache or a session, call `Core\Taint::assertTrusted` first. |
+| `$source` | `string` (sink) | The HTML text. A `tainted` string (text that comes from outside the program) is not allowed. HTML read back from a database, a cache or a session is `tainted`. Pass it to `Core\Taint::assertTrusted` first. |
 | `$reason` | `string` (neutral) | Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. It must contain at least one letter or digit. |
 
-**Returns** `Core\Html\Markup` — A `Core\Html\Markup` with exactly the bytes of `$source`. The text is not parsed, checked or changed. `echo` writes it into a page as it is, with no escaping. If you call `toSource` and then `fromSource`, you get the same text.
+**Returns** `Core\Html\Markup` — A `Core\Html\Markup` with exactly the bytes of `$source`. The text is not parsed, checked or changed. `echo` writes it into a page as it is, with no escaping. `Core\Html::toSource` on the result returns exactly `$source`.
 
 **Throws** `LogicError` — `$reason` has no letter or digit. Each call must say why the HTML is safe.
 
@@ -65970,8 +65970,8 @@ the project folder in path order and uses the first program it finds. Then it ch
 program's `autoload` lines, and the result is the same as for the whole program. The project folder is
 the folder that `--root <folder>` names. Without `--root`, it is the folder of the `--config` file,
 or else the folder you run the command in. A folder inside the project folder can have its own
-`nvs.toml` or `package.toml`. If the file is in such a folder, the search uses the closest folder above the file that
-has one of these files. The search skips `vendor`, `target` and folders whose
+`nvs.toml` or `package.toml`. Then the search starts in the closest folder above the file that has
+one of these files. The search skips `vendor`, `target` and folders whose
 names start with a dot. If no program loads the file, the errors are reported as usual. The first
 error about an unknown class then has a note. The note names the folder that was searched.
 
@@ -65980,8 +65980,8 @@ A test file in a `tests` folder is checked the same way. It uses the `autoload` 
 with its own `require` is a program of its own.
 
 `--autoload-map` prints each `autoload` prefix and the folders it loads from, instead of
-`no errors`. It also prints the folders that a path with `*` skipped. It lists every folder that
-does not exist. So you can check your `autoload` lines
+`no errors`. It also prints each folder that a path with `*` matched but did not load, such as
+`.git`, because its name is not a namespace name. It lists every folder that does not exist. So you can check your `autoload` lines
 without running anything. A `{..}` part of a prefix is shown as the folder name it matched.
 
 ```nvs error
@@ -70659,8 +70659,8 @@ reads the records and changes nothing in them.
 
 #### What it does not answer
 
-The server has no formatter. `nvs fmt` formats a file. It also has no go to declaration. A Novis
-name is declared in the same place where it is defined, so go to definition goes there.
+The server has no formatter. `nvs fmt` formats a file. It also has no go to declaration. Novis has
+no separate declarations, so go to definition finds the one place where a name is written.
 
 ### nvs lsp-test
 

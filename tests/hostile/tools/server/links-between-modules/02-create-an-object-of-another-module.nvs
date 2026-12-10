@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a program adds another module's folder with `links: true` alone, then creates an
-// object of its class. Such a class can only be the route of a link, so the program should not compile.
+// Attack: a program adds another module's folder with only `links: true`, then creates an
+// object of its class. Such a class may only be the target of a link, so the program should not compile.
 // hostile: expect-refusal
 
 autoload('./Shop/src', { prefix: 'Framework\Shop', links: true });

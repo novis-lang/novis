@@ -1323,7 +1323,7 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "066ac377f5a3fe94",
+    "hash": "c507d8b5af7b3a2e",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
@@ -1459,7 +1459,7 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "739e9e0302936cb9",
+    "hash": "b07e29ffdb225c8f",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
@@ -5897,13 +5897,14 @@
   },
   "/reference/core/html/fromsource/": {
     "feature": "Core\\Html::fromSource",
-    "hash": "ed720fdcf8bfb451",
+    "hash": "7684795b60e7d4cf",
     "questions": [
       "Send a mail with an HTML template from a file",
       "Turn trusted HTML text into a Markup value",
       "How do I show HTML I read back from a cache?",
       "Put HTML saved in a database back into a page",
-      "Why is my HTML text escaped when I echo it?"
+      "Why is my HTML text escaped when I echo it?",
+      "Why does an empty reason for trusted HTML not compile?"
     ]
   },
   "/reference/core/html/join/": {
@@ -5964,13 +5965,14 @@
   },
   "/reference/core/html/tosource/": {
     "feature": "Core\\Html::toSource",
-    "hash": "7f39a3aeeabf0d29",
+    "hash": "1cf85623c0cef6fa",
     "questions": [
       "Get safe HTML back as a plain string",
       "How do I store rendered HTML in a database?",
       "Put an HTML fragment into a JSON response",
       "Cache a rendered piece of a page",
-      "Convert a Markup value to a string"
+      "Convert a Markup value to a string",
+      "Why can't I pass toSource as a callable to another function?"
     ]
   },
   "/reference/core/html-markup/": {
@@ -14748,7 +14750,7 @@
   },
   "/reference/core/router/url/": {
     "feature": "Core\\Router::url",
-    "hash": "a3d73b5aa9b3b03d",
+    "hash": "6fa0cfdd181e411d",
     "questions": [
       "How do I build a link to the method of a route?",
       "Generate a URL with path values and optional query values",
@@ -21038,7 +21040,7 @@
   },
   "/syntax/programs/namespaces/": {
     "feature": "syntax/programs/namespaces.mdx",
-    "hash": "5db56111851722ba",
+    "hash": "6b0b99749512837e",
     "questions": [
       "How do I put a class in a namespace?",
       "How do I import a class from another file?",

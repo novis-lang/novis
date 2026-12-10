@@ -258,8 +258,8 @@ reads the records and changes nothing in them.
 
 ## What it does not answer
 
-The server has no formatter. `nvs fmt` formats a file. It also has no go to declaration. A Novis
-name is declared in the same place where it is defined, so go to definition goes there.
+The server has no formatter. `nvs fmt` formats a file. It also has no go to declaration. Novis has
+no separate declarations, so go to definition finds the one place where a name is written.
 
 # nvs lsp-test
 

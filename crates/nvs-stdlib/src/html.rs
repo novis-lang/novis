@@ -601,8 +601,8 @@ const LATER_DOC: MethodDoc = MethodDoc {
 /// `Core\Html::toSource`'s reference card — `rule:core-api/reference-card`.
 const TO_SOURCE_DOC: MethodDoc = MethodDoc {
     short: "Returns the source text of a `Core\\Html\\Markup`. There is no `Markup as string` \
-            cast, so this is the only way to get the text. Each call needs a written reason, so \
-            it is easy to find in code.",
+            cast, so this is the only way to get the text. Each call needs a reason, written in \
+            the code as text in quotes or as a `const`.",
     params: &[
         ParamDoc {
             name: "markup",
@@ -618,8 +618,8 @@ const TO_SOURCE_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "The source text of the markup, as a plain `string`. Typical uses are caching a \
-          rendered fragment, storing it in a database column, or writing it to a file. Another \
-          use is passing it to an output that is not HTML.",
+          rendered fragment, storing it in a database column, writing it to a file, or putting \
+          it into a JSON response.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$reason` has no letter or digit. Each call must say why it needs the text.",
@@ -634,8 +634,9 @@ const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "source",
-            desc: "The HTML text. A `tainted` string is not allowed. For HTML read back from a \
-                   database, a cache or a session, call `Core\\Taint::assertTrusted` first.",
+            desc: "The HTML text. A `tainted` string (text that comes from outside the program) \
+                   is not allowed. HTML read back from a database, a cache or a session is \
+                   `tainted`. Pass it to `Core\\Taint::assertTrusted` first.",
             shape: &[],
         },
         ParamDoc {
@@ -647,8 +648,8 @@ const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "A `Core\\Html\\Markup` with exactly the bytes of `$source`. The text is not parsed, \
-          checked or changed. `echo` writes it into a page as it is, with no escaping. If you call \
-          `toSource` and then `fromSource`, you get the same text.",
+          checked or changed. `echo` writes it into a page as it is, with no escaping. \
+          `Core\\Html::toSource` on the result returns exactly `$source`.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$reason` has no letter or digit. Each call must say why the HTML is safe.",
