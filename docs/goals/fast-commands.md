@@ -272,6 +272,35 @@ every caller that lowers whole, or that is the editor, asks for every file's fac
 `run_run`, a server's compile and `nvs build --compile` ask for the files whose lowering key
 moved. `runner::mutation` iterates `method_labels` (a fact) but always starts cold.
 
+**The facts are decoded before the fold, on a list the caller gives (decided in stage 3).**
+`Checked`'s interner is an `Arc` shared with the kept session (`main.rs:881`), so a decode
+after the check would clone the whole interner, and the session's kept output would stay
+without facts: a later lowering in a kept session would then miss them silently. So the graph
+decodes facts only inside a request, before `check_program_partial` clones each kept output
+into the program table (`check.rs:409`):
+
+- `Graph::check` takes which files need facts: every file by default, which is what the
+  editor, `nvs check`, `nvs test` and every whole lowering pass. `run_run`, a server's compile
+  and `nvs build --compile` pass the files whose lowered part the store does not have under
+  the file's lowering key. The key needs the program's rows digest, which the request has
+  once its `Surfaces` are built (`graph.rs:413`), so the caller gives a predicate over the file
+  and that digest, and `cache::record::lowering_keys` computes the key inside it.
+- A decoded output whose facts are not wanted keeps them encoded beside it (`Stored`'s
+  `facts`, moved onto the kept output), and its kept output has rows only. A later request
+  that wants them decodes them into the kept output first, with `absorb_facts`, so the program
+  table it builds has them.
+- The fallback, where a stub's code record fails and `run_run` lowers the whole program, runs
+  the front end once more with every file wanted. That request checks nothing, decodes the
+  remaining facts, and the whole lowering reads a complete table. It is rare and costs one
+  more walk over kept outputs.
+- A kept output with pending facts is never encoded into a record: its facts part would be
+  empty. The record writer skips such an output (its stored record is still current).
+- `records=` stays the records decoded; a new `facts=` field counts the files whose facts were
+  decoded, which `an_unchanged_file_decodes_no_expression_table` reads.
+
+Cost: per seeded file whose facts are not wanted, its encoded facts until a request wants
+them. Declined: a decode after the check into `Checked`'s interner, for the reasons above.
+
 **The large fixture.** One template folder, `crates/nvs-cli/tests/fixtures/large/`, written in neutral
 names (`Shop`) and in the shape a framework has: an autoload prefix, about twenty classes with
 inheritance, interfaces, generics, closures, a route and a command. A test copies it K times under
@@ -447,8 +476,10 @@ first.
     (`graph::Stored`); `records=` counts the records decoded.
   - [x] `crates/nvs-types/src/expr_table.rs:61`: the table's codec split into program rows and
     per-span facts, each field named by an exhaustive destructuring; the record's third part.
-  - [ ] The facts decoded only for the files a run lowers, as § *Where the facts are read*
-    says: the tested types a row, the facts folded on request, and a count of facts decoded.
+  - [x] The tested types a row (`ExprTypeTable::tested_types` reads `tested`), and `absorb`
+    split into `absorb_rows` and `absorb_facts`; `FORMAT` 5.
+  - [ ] The facts decoded only for the files a run lowers, as § *The facts are decoded before
+    the fold* says, and a count of facts decoded.
 - [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
   record, and the whole-program lowering runs only over files whose reads moved.
 - [ ] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
@@ -501,15 +532,14 @@ first.
 
 ### State
 
-Stage 3's first two items and the third's first three checkpoints are done. A record is the
+Stage 3's first two items and the third's first four checkpoints are done. A record is the
 reads and `uses`, then the output with the expression table's program rows, then the table's
-per-span facts (`FileOutput::encode_parts` returns `record::Parts`, `FORMAT` 4,
-`ExprTypeTable::put_rows`/`put_facts`). All three still decode together (`decode_rest`).
-`partial_check`'s round-trip case also folds outputs read from the three parts, and
-`warm_start`'s body and surface cases stay green on the new record (each run by name). On the
-K = 20 fixture a body edit gives `records=420 checked=1 lowered=1`, a new method
-`checked=3 lowered=421`. Nightly CI's six failures on `8e91f6267e` each have an unpushed fix in
-HEAD (`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`).
+per-span facts (`FORMAT` 5), still decoded together (`decode_rest`). The tested types are a
+row, so `callables::resolve` reads no fact, and `absorb` is `absorb_rows` then `absorb_facts`.
+`partial_check`'s round-trip case is green on it (run by name). On the K = 20 fixture a body
+edit gives `records=420 checked=1 lowered=1`, a new method `checked=3 lowered=421`. The six
+nightly failures are on `8e91f6267e`; each has an unpushed fix in HEAD (`7616981df1`,
+`6758b29e63`, `7431720c80`, `805a2260a5`).
 
 May go red at the next full gate: a cold `nvs run --count` and `nvs build --compile --count` now
 write a manifest, and their `compile:` line starts with `whole=miss`. A warm one is a whole hit
@@ -524,15 +554,21 @@ safety net for the stored parts and was not run this session.
 
 ### Next
 
-- The deferral, as § *Where the facts are read* says. First a `tested` row: the walk records
-  each `TypeTest` and `ShapeConversion` type as a row (`expr_table.rs`, `tested_types`), and
-  `callables::resolve` (`crates/nvs-types/src/callables.rs:78`) reads it, so `after_walk`
-  (`check.rs:703`) reads no fact. Then `ExprTypeTable::absorb` (`expr_table.rs`, `fn absorb`)
-  splits into the rows' fold and the facts' fold, `graph::Stored` keeps `facts` encoded on the
-  kept output, and the session decodes a file's facts on request. `run_run`
-  (`main.rs`, its `lower_program_reusing` call near `:2441`) and `script.rs:3113` request the
-  files whose lowering key moved, and every file before a whole lowering. A count of facts
-  decoded feeds `an_unchanged_file_decodes_no_expression_table`.
+- The deferral, as § *The facts are decoded before the fold* says. In order:
+  `FileOutput::decode_rest` (`record.rs:335`) gains a form that decodes the output alone and
+  returns the facts bytes; `Graph::check` (`crates/nvs-lsp/src/graph.rs:420-446`) takes the
+  wanted-files predicate, keeps unwanted facts encoded per file, and decodes wanted pending
+  facts into the kept output with `absorb_facts` before the fold; the session's check API
+  passes it through, with "every file" for every caller but three. Confirm where records are
+  written (`crates/nvs-lsp/src/records.rs`) and skip a kept output with pending facts. Then
+  `run_run` (`main.rs:2408` front end, `:2434` `Parts::lower`) and the server's compile
+  (`script.rs:3079`) give the predicate from `cache::record::lowering_keys`, and the fallback
+  `whole` runs the front end again with every file. Add `facts=` to the `compile:` line.
+- Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
+  `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
+  `an_unchanged_file_decodes_no_expression_table`, next to the two at `warm_start.rs:385`. Run
+  `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` once by name after the
+  deferral, since it is the safety net for a missing fact.
 - Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
   `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
   `an_unchanged_file_decodes_no_expression_table`, next to the two at `warm_start.rs:385`.
