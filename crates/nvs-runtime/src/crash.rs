@@ -379,13 +379,12 @@ mod platform {
                 action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
                 libc::sigemptyset(&raw mut action.sa_mask);
                 let mut previous: libc::sigaction = core::mem::zeroed();
-                if libc::sigaction(signal, &raw const action, &raw mut previous) == 0 {
-                    if let (Some(handler), Some(flags)) =
+                if libc::sigaction(signal, &raw const action, &raw mut previous) == 0
+                    && let (Some(handler), Some(flags)) =
                         (PREVIOUS.get(index), PREVIOUS_FLAGS.get(index))
-                    {
-                        handler.store(previous.sa_sigaction, Ordering::Release);
-                        flags.store(previous.sa_flags, Ordering::Release);
-                    }
+                {
+                    handler.store(previous.sa_sigaction, Ordering::Release);
+                    flags.store(previous.sa_flags, Ordering::Release);
                 }
             }
         }
