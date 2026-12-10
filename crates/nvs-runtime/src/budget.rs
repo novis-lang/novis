@@ -180,14 +180,22 @@
 //! below its limit pays exactly what it paid before.
 //!
 //! **It asks again only after a collect.** The ask moves the threshold up to
-//! the ceiling, and [`rearm_collect`], after the walk, moves it back to a
-//! sixteenth of the limit above the balance the walk left, never under the
-//! eighth and never over the ceiling. So two collects the threshold asks for
-//! are always at least a sixteenth of the limit of growth apart. A request
-//! that never holds more than seven eighths of its limit makes no extra
-//! collect at all. Above that it makes at most one per sixteenth of its limit
-//! that its balance grows. A balance that settles within a sixteenth of the
-//! ceiling is asked for a collect only at a crossing, as before.
+//! the ceiling, and [`rearm_collect`], after the walk, moves it back above the
+//! balance the walk left by half of the room left under the ceiling, and by
+//! at least a sixteenth of the limit. It is never under the eighth and never
+//! over the ceiling. So two collects the threshold asks for are always at
+//! least a sixteenth of the limit of growth apart, and a request whose live
+//! data sits near its ceiling makes at most one per sixteenth of its limit
+//! that it allocates. A request that never holds more than seven eighths of
+//! its limit makes no extra collect at all. A balance that settles within a
+//! sixteenth of the ceiling is asked for a collect only at a crossing, as
+//! before.
+//!
+//! Half of the room, because a step of a sixteenth alone put the threshold
+//! under the peak of a request that keeps most of its limit live and makes one
+//! large temporary per round. Each round then crossed it, and each collect
+//! found nothing to free. Half of the room moves the threshold past that peak
+//! wherever the temporary is smaller than half of what is left.
 //!
 //! An eighth, because the threshold must sit further below the ceiling than
 //! what a request grows between two polls, and that growth is a value or an
@@ -197,9 +205,10 @@
 //! a twenty-fifth of it.
 //!
 //! **What it spends.** Latency: the extra collects above, only for a request
-//! within an eighth of its limit. Memory: nothing, since the collector
-//! frees bytes earlier and holds none longer, and the threshold is one hot
-//! cell of [`Counters`] and one cold one. Security: unchanged. The ceiling,
+//! within an eighth of its limit. Memory: per request, up to half of the room
+//! left under its ceiling may be cycles not yet collected, always inside the
+//! ceiling the request already has, and the threshold is one hot cell of
+//! [`Counters`] and one cold one. Security: unchanged. The ceiling,
 //! the refusal in [`affords`] and the overshoot bound are the same numbers,
 //! and the threshold only asks for a collect, which a request inside its
 //! ceiling was always allowed to have.
@@ -1236,15 +1245,21 @@ fn crossed(counters: &Counters, live: isize) {
     raise(crate::SafepointFlags::COLLECT);
 }
 
-/// Moves the collect threshold to its place after a collect: `step` above the
-/// balance the collect left, and never under the eighth of the limit it was
-/// armed at, nor over the ceiling.
+/// Moves the collect threshold to its place after a collect: half of the room
+/// left under the ceiling above the balance the collect left, and at least
+/// `step` above it. It is never under the eighth of the limit it was armed at,
+/// nor over the ceiling.
 ///
 /// `Ctx::collect_if_asked` calls it after every walk, whatever raised the ask.
 /// The next collect the threshold asks for therefore comes only after the
-/// balance has grown `step` bytes, a sixteenth of the limit, past what this
-/// one left. A balance that stays within `step` of the ceiling arms the
-/// threshold at the ceiling, which asks for a collect at a crossing alone.
+/// balance has grown at least `step` bytes, a sixteenth of the limit, past
+/// what this one left. A balance that stays within `step` of the ceiling arms
+/// the threshold at the ceiling, which asks for a collect at a crossing alone.
+///
+/// **What it spends:** per request, the cycles a request makes between two
+/// collects stay allocated until the second one. That is at most half of the
+/// room left under its ceiling, and always inside the ceiling. The module
+/// doc's *collecting before the ceiling* says why half.
 pub(crate) fn rearm_collect() {
     with_counters(|c| {
         let ceiling = c.ceiling.get();
@@ -1253,7 +1268,12 @@ pub(crate) fn rearm_collect() {
         }
         let step = c.collect_step.get();
         let floor = ceiling.saturating_sub(step.saturating_mul(2));
-        let next = c.live.get().saturating_add(step).max(floor).min(ceiling);
+        let live = c.live.get();
+        let half_room = ceiling.saturating_sub(live) / 2;
+        let next = live
+            .saturating_add(half_room.max(step))
+            .max(floor)
+            .min(ceiling);
         c.collect_at.set(if next == 0 { ceiling } else { next });
     });
 }
@@ -2663,6 +2683,49 @@ mod tests {
         );
 
         drop((past, more, under_a_step, past_a_step, crossed));
+        drop(ArmedStack::take());
+        outside.restore();
+    }
+
+    /// The module doc's *collecting before the ceiling*, counted. A request
+    /// keeps 82 % of its limit live and makes one temporary of 7 % per round,
+    /// so each round's peak is past seven eighths and under the ceiling. Each
+    /// time the word asks, the test does what the poll does: it lowers the
+    /// flag and rearms. With a step of a sixteenth alone, every round asked.
+    #[test]
+    fn a_request_near_its_ceiling_collects_as_its_live_data_grows() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let word = std::sync::atomic::AtomicU64::new(0);
+        let limit: usize = 1 << 20;
+        let rounds = 300;
+        let outside = ArmedStack::take();
+        let wide = isize::try_from(limit).expect("a mebibyte fits");
+        arm(Armed::new(live_bytes() + wide, wide, &raw const word));
+
+        let live = vec![0_u8; limit / 100 * 82];
+        let mut collects = 0;
+        let mut poll = || {
+            if word.swap(0, Relaxed) != 0 {
+                collects += 1;
+                rearm_collect();
+            }
+        };
+        poll();
+        for _ in 0..rounds {
+            let temporary = std::hint::black_box(vec![0_u8; limit / 100 * 7]);
+            drop(temporary);
+            poll();
+        }
+        assert!(
+            collects < rounds / 2,
+            "{collects} collects in {rounds} rounds, where fewer than half were expected"
+        );
+        assert!(
+            collects > 0,
+            "no round passed seven eighths, so this counts nothing"
+        );
+
+        drop(live);
         drop(ArmedStack::take());
         outside.restore();
     }
