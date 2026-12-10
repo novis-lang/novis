@@ -30,6 +30,10 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   `BLAKE3(BLAKE3("nvs lowered program" ‖ each lowering key) ‖ env_hash)`. A lowering key covers
   the file's text, its canonical path and every row of the program, so these too are never
   replaced.
+- **A program's manifest** of every read its start made, and **a program's copy and form
+  warnings**, are the other two payloads
+  (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` gives their keys and contents). A
+  manifest's key is not its content, so a miss replaces it by the same rename, as the hint is.
 
 **A function's key is BLAKE3 over the code it would compile to:** the target and its flags, its
 lowered Cranelift IR with each target renumbered by first use, and each target's name free of its

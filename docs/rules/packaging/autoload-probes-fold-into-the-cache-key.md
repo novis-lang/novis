@@ -5,7 +5,9 @@ one exception. A file nobody references changes nothing, and when a reference is
 `vendor/compat/Thing.nvs` changes the answer with no existing file touched. So a unit records the
 **ordered list of paths it probed, including the misses**; a probed miss is checked on the same terms
 as a file the unit compiled, by the same background check and under the same rate cap, and the trace
-folds into the unit's cache key exactly as the target triple does.
+folds into the unit's cache key exactly as the target triple does. A program's manifest
+(`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`) reads the same probe trace, each
+probed miss an `absent` read, so a shadowing file misses the manifest as it misses the unit.
 
 A **discovery query** (`rule:programs/implementing`) makes a unit depend on directory *contents*:
 adding a module that nothing references must change the generated list. A scan lists only the folders with

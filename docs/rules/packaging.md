@@ -41,6 +41,10 @@ path scheme, the header, the verify and the eviction, and each payload opens wit
   `BLAKE3(BLAKE3("nvs lowered program" ‖ each lowering key) ‖ env_hash)`. A lowering key covers
   the file's text, its canonical path and every row of the program, so these too are never
   replaced.
+- **A program's manifest** of every read its start made, and **a program's copy and form
+  warnings**, are the other two payloads
+  ([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end) gives their keys and contents). A
+  manifest's key is not its content, so a miss replaces it by the same rename, as the hint is.
 
 **A function's key is BLAKE3 over the code it would compile to:** the target and its flags, its
 lowered Cranelift IR with each target renumbered by first use, and each target's name free of its
@@ -228,85 +232,166 @@ program loads, never with requests served.
 
 <a id="packaging-a-warm-hit-skips-codegen-not-the-front-end"></a>
 
-## A warm start checks, lowers and emits only the files whose recorded reads moved, and its stored code must beat the compile it replaces
+## An unchanged program starts from its manifest, an edit checks, lowers and emits only what moved, and stored code must beat the compile it replaces
 
 `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`
 
-A warm hit parses every file, and checks, lowers and emits only the files whose recorded reads
-moved since the last process that compiled them. Every other file's diagnostics come from its
-record in the store, and its code from its entry there. `nvs check`, `nvs test`, `nvs run` and a
-server start read the same records, so a new process starts from what the last one proved.
+A start reuses what the last process proved, at three depths. **An unchanged program** starts from
+its manifest: it hashes every file it read, parses, checks and lowers none, and places its stored
+code. **After an edit**, it parses every file, checks only the files whose recorded reads moved,
+lowers only the files whose lowering key moved, and emits only the functions whose code moved.
+Every other file's diagnostics come from its record in the store, its lowering from its lowered
+part there, and its code from its entry. `nvs run`, `nvs test`, `nvs build --compile` and a
+server start read the manifest. Those four, `nvs check`, `nvs check <folder>`, `nvs build
+--openapi`, `nvs meta --json <entry>`, `nvs doc` and `nvs config check --program` read the
+records, so a new process starts from what the last one proved.
+
+**A program's manifest is every read its start made, in order**
+(`crates/nvs-cli/src/cache/per_file/manifest.rs`, `crates/nvs-cli/src/whole.rs`). It is one store
+entry beside the compiled unit, written by the same atomic rename
+([`packaging/a-writer-publishes-by-one-atomic-rename-and-never-a-lock`](packaging.md#packaging-a-writer-publishes-by-one-atomic-rename-and-never-a-lock)) and behind the same
+header and checksum ([`packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header`](packaging.md#packaging-an-artifact-is-a-relocatable-object-behind-a-self-describing-header)).
+Its payload opens with the magic `NVSM`.
+
+- **Its key** is the entry's canonical path, the command kind (`run`, `test`, `build`, `serve`) and
+  the store's environment, which covers the configuration's extension set and this build of `nvs`.
+  The key is not the content, so a miss replaces the manifest by the same rename, as the hint is
+  replaced, and one manifest exists per entry, kind and configuration.
+- **Its reads** are one list: each path is `absent`, `source` (its text goes into the source map,
+  in map order) or `file` (another file, such as a `package.toml` or an `nvs.toml` a configuration
+  key came from), with its BLAKE3 digest. So a probed miss
+  ([`packaging/autoload-probes-fold-into-the-cache-key`](packaging.md#packaging-autoload-probes-fold-into-the-cache-key)), a missing `require` target, a grants
+  file and a configuration file share one check. A scanned folder is listed with the digest of its
+  sorted names, and only where the program scans: it calls `implementing<T>()` or links a route
+  table. A new file in a folder nothing scans keeps the hit.
+- **Its tables** are what a start reads after the unit, in `nvs_types::record`'s format: the route
+  and command tables, the module links, the request and directory facts, the query and copy sites,
+  the warnings as `Diagnostic` values, the concealed spans of every `secret` literal, the working
+  directory and the entry as typed, and for `nvs test` the test classes.
+- **Its load view** is the linked program with every function as a stub, written by
+  `nvs_ir::stored`'s codecs. The unit's loader reads the program's functions in order, its classes,
+  shape codecs, enums, statics and constant arrays, so a hit decodes this in place of a lowering.
+
+**A hit hashes every file it names, and never trusts a size or a modification time.** A Windows
+clock is coarse, and a same-size edit within one tick would otherwise run old code. The bytes read
+for the hash become the run's source map, so a runtime error renders as after a cold start. A hit
+prints the stored warnings as a cold start renders them, hides each `secret` literal by the stored
+spans, and runs. A start from another working directory or with the entry typed another way
+misses, so a hit never prints file names a cold start from there would not. **Any difference is a
+miss**, takes the per-file path below and writes a new manifest, and a case this rule does not
+cover is a miss too. A manifest that fails its
+checksum, is truncated, names another environment or does not decode is a miss
+([`packaging/a-bad-cache-entry-is-a-miss-never-an-error`](packaging.md#packaging-a-bad-cache-entry-is-a-miss-never-an-error)). **No manifest is written for a
+program with an error**, so a hit never skips one.
+
+**These starts never read a manifest:** `--dump-ir`, `--dump-asm`, a run under `nvs dap`, a
+fault-injection run, a run whose `[debug] mode` lets coverage start, and `nvs check`, which is the
+authoritative report. `nvs test` skips it under coverage, `--mutate`, `--since`, a `<file>:<line>`
+selection, `--update`, the debugger, `--watch` and a folder of programs, whose generated entry has
+no file a later start could hash. A `--count` run reads it like any other start, because the count
+is the proof: a hit's `compile:` line starts `whole=hit` and counts `tokens=0`, `checked=0`,
+`lowered=0` and `emitted=0`, and a miss starts `whole=miss`.
+
+**A compiled build's manifest names no unit**, since a build compiles none, and lists each file the
+bundle carries in its order. A carried file that is not a source file is a `file` read, and a hit
+reads it again as a cold build does. **A server's manifest** also keeps the cold compile's trace,
+so a hit recomputes the probe hash its compile table keys a unit by. A server reads manifests only
+where `nvs serve` turned them on, which a `spawn script` child inherits. A hit places its code under
+the key a cold first compile under `[opcache] incremental` places it, and keeps what it placed, so a
+reload reuses the code in memory. The manifest is written after the swap, so a swap waits on no
+disk write.
+
+**Cost.** In a running process nothing extra: the hashed texts are the source map a cold start
+holds anyway. On disk, per entry, kind and configuration: one path and digest per read, the tables,
+and about the size of the program's lowered stubs. A hit costs the bare start, one read and hash of
+each file, and the unit's load. On a program of 2,101 files, a Windows release build started cold
+in a median 3,644 ms and from its manifest in 207 ms (`bun nv start-cost --large`, a note and never
+a bound).
 
 **A process still parses every file.** A file's parse and its rows depend on its text alone, and
 the rows are what the other files' records read. Parsing runs on every core and costs a fraction of
-the check, so a warm start on an unchanged tree reads and parses each file and checks none.
+the check.
 
 **Each source file has a record** ([`packaging/an-artifact-is-one-immutable-content-addressed-file`](packaging.md#packaging-an-artifact-is-one-immutable-content-addressed-file)
-gives its payload). It is keyed by the file's text digest and the configuration and extension
-digest the check read ([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)), and it holds:
+gives its key). It is keyed by the file's text digest and the configuration and extension digest
+the check read ([`config/the-extension-set-is-in-every-unit-key`](config.md#config-the-extension-set-is-in-every-unit-key)). It has three parts, in the
+order a caller reads them, so it decodes only what it needs:
 
-- the file's recorded reads ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)): each input its check
-  and its lowering read, as a canonical path or a row name and the digest it had;
-- the hash of each of its own rows;
-- its whole check output (`nvs_types::FileOutput`): its part of the expression table, its
-  diagnostics, its rows of the route and command tables, its link and codec sites and what its
-  names looked up. Every pass after the check reads the expression table: `nvs check`'s copy and
-  form warnings lower the whole program from it, and a run, a test and a server lower every file
-  and build the route table from it. So diagnostics alone cannot stand in for a check;
-- the key of each function whose first statement is in the file.
+1. **What the compare reads:** the file's recorded reads
+   ([`ide/one-change-graph-answers-every-caller`](ide.md#ide-one-change-graph-answers-every-caller)), each as a canonical path or a row name and
+   the digest it had, the names it looked up, and the hash of each of its own rows.
+2. **The check output** (`nvs_types::FileOutput`): its diagnostics, its rows of the route, command
+   and test tables, its link sites with their calls, its codec sites, the concealed spans of its
+   `secret` literals, and the key of each function whose first statement is in the file.
+3. **The expression facts:** each fact the lowering looks up by a span. A missing fact gives
+   silently wrong code, so a file's facts are skipped only where the start does not lower it.
 
-**Each source file also has a lowered part**, under its lowering key: the file's text, its canonical
-path and the hash of every row of the program. It holds each function's stub, which is what the
-link of the program reads from a function it does not lower again
+The graph keeps a seeded record encoded and decodes it only where no read moved. A start that
+lowers from the store's parts asks for the facts of only the files it lowers; every caller that
+lowers the whole program, `nvs check`, `nvs test` and the editor ask for every file's. A fact asked
+for later is decoded into the session's interner before the fold, never into a `Checked` that
+shares it. `--count` reports the records decoded as `records=` and the files whose facts were
+decoded as `facts=`.
+
+**Each source file also has a lowered part**, under its lowering key: the file's text, its
+canonical path and the hash of every row of the program. It holds each function's stub, which is
+what the link reads from a function it does not lower again
 ([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)), and the classes the file's
-lowering made. The program's own part holds each file's lowering key in order and the lent bodies,
-under a key over every file's lowering key. A compile under `[opcache] incremental` with nothing
-kept in memory, which is a server's first compile, links every file whose part it finds from its
-stubs. A stub holds no instructions, so its code must come from the store whole: after an edit, the
-emit needs a stub's instructions, and the whole program is lowered once. So a start on an unchanged
-tree lowers no file, and a start after an edit lowers every file, as before.
+lowering made. The program's own part holds each file's lowering key in order and the lent bodies.
+`nvs run` and a server's first compile under `[opcache] incremental` link every file whose part
+they find and lower the rest. So a body edit lowers its file alone, and a surface edit, which moves
+a row and so every lowering key, lowers every file. The emit then needs a stub's instructions only
+where its code record fails, and there the start lowers the whole program once.
 
-**Three callers read no record yet, and each checks every file.** `nvs check <folder>` keeps no
-session, because its map carries the folder's generated entry as an overlay that a session's
-pinned map would replace; `Program::front_end` shows the way, the session's map with the overlay
-on top. `nvs test --watch` keeps its session between passes but opens no store, so only its first
-pass checks every file. A production compile (`[opcache] incremental` off) computes no lowering
-keys and keeps no code-generator records, so it writes no stubs and lowers every file, though its
-code still comes from the store; closing it needs `compile_and_store` to return the records
-without keeping the code.
+**`nvs check`'s copy and form warnings are one store entry per program**
+(`crates/nvs-cli/src/cache/per_file/warnings.rs`). The ownership pass reads callees' bodies across
+files, so no file's part of them is its own. The key covers every file's canonical path and text
+in order, every row's hash and the check's configuration digest. A warm `nvs check` takes them from
+the store and lowers no file; any edit moves the key, and the check lowers the whole program once.
+`nvs check --count` reports it as `lowered=`.
+
+**A program whose files load in another order keeps records of its own.** A kept output is reused
+only where its file starts at the same anonymous-function count. `nvs test`'s scan and a folder's
+generated entry load files in their own order, so the front-end key adds the scan and, for
+`nvs check <folder>`, the generated entry's path. Cost: on disk, a second record per file that a
+run, a test and a folder check all read.
+
+**Two callers still check or lower every file.** `nvs test --watch` keeps its session between
+passes but opens no store, so only its first pass checks every file. A production compile
+(`[opcache] incremental` off) computes no lowering keys, so it writes no parts and lowers every
+file, though its code still comes from the store.
 
 **A record names no process's ids.** No `SourceId`, `TypeId` or interner index is written. A type
 is written as its structure and interned into the reading process's interner, and a position is a
 byte offset into a file named by its path. So a record does not depend on the order in which a
-process loaded its files or interned its types. The codec (`nvs_types::record`) writes every field
-of the check output by an exhaustive destructuring, so a field added to the output does not compile
-until the codec writes it. Its format number moves with every change to a type it writes, and the
-store's header carries the build's hash, so no build reads another's records.
+process interned its types. The codec (`nvs_types::record`) writes every field by an exhaustive
+destructuring, so a field added to the output does not compile until the codec writes it. Its
+format number moves with every change to a type it writes, and the store's header carries the
+build's hash, so no build reads another's records or manifests.
 
 **The store is trusted where the editor's index file is not.** The store lives in the private data
-folder, and a server already runs machine code from it. The language server's index file lives in
-the project and is untrusted input ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)), so no check
-output is taken from it, and `nvs check` and `nvs serve` never read it. A record that fails its
-checksum, names another environment or does not decode is a miss
-([`packaging/a-bad-cache-entry-is-a-miss-never-an-error`](packaging.md#packaging-a-bad-cache-entry-is-a-miss-never-an-error)): that file is checked as if no record
-existed.
+folder behind its owner check, and a server already runs machine code from it, so a person who can
+write a manifest or a record can already write a unit. The language server's index file lives in
+the project and is untrusted input ([`ide/the-index-is-incremental-and-persistent`](ide.md#ide-the-index-is-incremental-and-persistent)), so no
+check output is taken from it, and `nvs check` and `nvs serve` never read it. A record that fails
+its checksum, names another environment or does not decode is a miss: that file is checked as if
+no record existed.
 
-**A file whose reads moved is checked as now**, and a new record is written for it beside its
-entry. A record is read, used and dropped, so a warm start keeps nothing in memory a cold one does
-not. On disk a record is about the size of the file's check output in memory, about 10 KB for a
-file of 220 bytes, inside `opcache.file_cache_max_size`, and the store's eviction removes it like any
-entry.
+**A file whose reads moved is checked as now**, and a new record is written for it. A record is
+read, used and dropped, so a warm start keeps nothing in memory a cold one does not. On disk a
+record is about the size of the file's check output in memory, about 10 KB for a file of 220
+bytes, inside `opcache.file_cache_max_size`, and the store's eviction removes records, parts and
+manifests like any entry. They grow with programs, never with runs.
 
-**A cached result equals a fresh one.** `a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit`
-compares the diagnostics and the emitted code of a warm and a cold process after each kind of edit.
-A difference is a read the record is missing, and the fix records that read. It never skips less by
-hand.
+**A cached result equals a fresh one.** `warm_start.rs` compares the diagnostics, the output and
+the emitted code of a warm and a cold process after each kind of edit, and `whole_hit.rs` makes
+every kind of change miss the manifest. A difference is a read the record or the manifest is
+missing, and the fix records that read. It never skips less by hand.
 
 **A server that keeps its edit state skips the same work in memory.** Under `[opcache] incremental`
-a recompile reuses each source file's checked result whose reads did not move
-([`config/an-edit-reaches-the-next-request-without-a-restart`](config.md#config-an-edit-reaches-the-next-request-without-a-restart)), without reading a record. A
-cold compile generates each function once: it compiles the functions the store misses, and places
-every function from the same pieces it stores.
+a recompile reuses each source file's checked result whose reads did not move, without reading a
+record. A cold compile generates each function once: it compiles the functions the store misses,
+and places every function from the same pieces it stores.
 
 The cost of the code half is judged by one number: the margin by which placing stored code beats
 the code generation it replaces. **A cache that does not beat compiling is a cache to delete.** The
@@ -314,20 +399,28 @@ guard states the margin it holds the loader to, and a change that brought placin
 within that factor of codegen is the one thing that reopens the file format — with an IR class list
 versioned alongside the file, never a serialised runtime type.
 
-A cold run pays its compile once per distinct function and environment, ever; every later run, in
-any process, is a parse, a read of each record, a verify, a placement, the relocations and an
-`mprotect`.
-
 **Declined:**
 - **Check outputs written with their ids.** A `TypeId` belongs to one interner and a `SourceId` to
   one load order, so such a record is valid in one process only.
-- **A record of diagnostics alone, with a whole-program fallback.** Every pass after the check reads
-  each file's part of the expression table, so it skips a walk only where every file hits, and never
-  after a body edit or on a run, a test or a server start.
-- **A daemon that keeps the change graph between two `nvs check` calls.** It is a resident process
-  the user did not start, and a local socket that answers questions about the source.
+- **A record of diagnostics alone, in place of the per-file records.** Every lowering reads each
+  lowered file's expression facts, so it skips a walk only where every file hits. The manifest
+  does not reverse this: it sits on top of the per-file records, and holds the tables and the load
+  view a start reads after the check, not only the warnings.
+- **A manifest trusted by size and modification time.** It runs stale code after a fast same-size
+  edit.
+- **A manifest in the project folder.** The project is untrusted input, as the editor's index file
+  is.
+- **A daemon or resident process that keeps the check between two runs.** It is a process the user
+  did not start, and a local socket that answers questions about the source.
 - **Skipping the parse of an unchanged file.** Its rows are what the other files' reads compare
   against, and a parse costs a fraction of the check it lets a process skip.
+- **Per-file copy and form warnings.** They would need each function's reads of other files'
+  bodies recorded.
+- **A lowering key over only the rows a file's lowering reads, for now.** It needs the lowering's
+  own reads recorded per file; until then a surface edit lowers every file.
+- **A reuse that ignores the anonymous-function count, for now.** It needs the type checker to
+  number closures per file, so two programs that share a file at different positions replace each
+  other's records.
 - **A second walk through the JIT on a cold compile.** With function reuse the placer runs on every
   compile anyway, and one walk halves a cold compile's code generation.
 
@@ -543,7 +636,9 @@ one exception. A file nobody references changes nothing, and when a reference is
 `vendor/compat/Thing.nvs` changes the answer with no existing file touched. So a unit records the
 **ordered list of paths it probed, including the misses**; a probed miss is checked on the same terms
 as a file the unit compiled, by the same background check and under the same rate cap, and the trace
-folds into the unit's cache key exactly as the target triple does.
+folds into the unit's cache key exactly as the target triple does. A program's manifest
+([`packaging/a-warm-hit-skips-codegen-not-the-front-end`](packaging.md#packaging-a-warm-hit-skips-codegen-not-the-front-end)) reads the same probe trace, each
+probed miss an `absent` read, so a shadowing file misses the manifest as it misses the unit.
 
 A **discovery query** ([`programs/implementing`](programs.md#programs-implementing)) makes a unit depend on directory *contents*:
 adding a module that nothing references must change the generated list. A scan lists only the folders with

@@ -1,5 +1,5 @@
 {
-  "title": "A warm start checks, lowers and emits only the files whose recorded reads moved, and its stored code must beat the compile it replaces",
+  "title": "An unchanged program starts from its manifest, an edit checks, lowers and emits only what moved, and stored code must beat the compile it replaces",
   "status": "shipped",
   "seeAlso": [
     "packaging/an-artifact-is-a-relocatable-object-behind-a-self-describing-header",

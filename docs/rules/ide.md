@@ -2247,6 +2247,20 @@ because a torn file fails its checksum. A failed rename deletes the temporary fi
 generation, so the next idle period tries again. Two servers on one root, or a server and an `nvs code`
 call, each write a whole file, and the last rename wins. The compiled-code cache sweeps only `.nvsc` files, so it never deletes an index file.
 
+**The index file keeps the autoload survey's lenders** (`crates/nvs-lsp/src/disk_index.rs`,
+`index.rs`'s `lenders_hold`). Each lender is stored as its entry, the files its walk read and
+declared, the read files that are not plain (`Lender::requiring`), its folder and its sites; its
+autoload map is built again from the sites. A load keeps them where no file is gone, new or left out
+of the walk, and every changed file is plain now, was not a lender's entry, declaring or requiring
+file, and is claimed by the map of each lender that read it. Any other change surveys again. So
+`nvs code outline`, `show` and `refs` after a body edit walk no program: on 2,101 files they read 6
+where they read 427. Only `nvs code` writes the lenders. The editor surveys through its open buffers
+and stores none, so a `code` call after the editor wrote the file surveys once and stores them.
+Cost: on disk, the lenders' paths and sites per index file; in memory, nothing a survey does not
+hold. Declined: keeping them under every read file's stamp, which a body edit to any autoloaded
+class would move. Known bound: the survey and the stamps are taken a moment apart, so a file edited
+in between keeps a stale lender until its next change.
+
 **A start shows its progress.** The survey, the index load and the queue's settling are seconds on a large
 tree in which the editor would otherwise show nothing. When the client declared `window.workDoneProgress`, a
 start at the `Workspace` scope with a root sends `window/workDoneProgress/create` with a token of its own,
