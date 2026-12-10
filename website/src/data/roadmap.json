@@ -6,6 +6,13 @@
   ],
   "themes": [
     {
+      "title": "Work spreads over every worker",
+      "text": "New connections spread over all `[server] workers`. A worker that is busy takes no more than its share. The `[queue]` workers run on every worker, not only the first.",
+      "goals": [
+        "accept-fair-share"
+      ]
+    },
+    {
       "title": "Keyed jobs that are pushed at the same time",
       "text": "Two pushes of a job with the same key at the same time return the same pending job. A job that a test pushes stays in the queue, so the test can check it.",
       "goals": [
