@@ -435,6 +435,12 @@ jobs:
     # minutes and the margins about 12 more. A job that hits this bound saves no cache, so a bound
     # below the cold job's time fails every run after it: 90 is the cold job plus half again.
     timeout-minutes: 90
+    # The commit is given, so `nvs-cli`'s build script runs no `git` and watches no `.git/index`.
+    # Once a step had written the index (its own `git status` refreshes a fresh checkout's), the next
+    # cargo call ran the script again and compiled `nvs-cli` again: 5 to 12 minutes inside the soak
+    # step's 15-minute bound.
+    env:
+      NVS_BUILD_COMMIT: ${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
