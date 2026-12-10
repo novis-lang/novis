@@ -1,0 +1,51 @@
+<?nvs
+// Measures `Core\Queue::jobs` on a queue with a growing number of waiting jobs.
+// It shows how the cost of `jobs` grows with the number of jobs it returns.
+// bench: start 4
+// bench: max 512
+use Core\Queue;
+use Core\Queue\State;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(int $size): int
+    {
+        // `$size` is the number of waiting jobs, and it grows from one run of the bench to the next.
+        int $n = 0;
+        while ($n < $size) {
+            Queue::push('jobs/export.nvs', { queue: 'exports' });
+            $n = $n + 1;
+        }
+
+        // Each call lists every job. The limit depends on the previous total,
+        // so the program cannot skip a call.
+        int $total = 0;
+        int $i = 0;
+        while ($i < 64) {
+            $total = $total + (Core\Arr::count(Queue::jobs('exports', State::Pending, $size + $total % 2)) as int);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(4), "\n";

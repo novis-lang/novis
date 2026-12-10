@@ -1,0 +1,54 @@
+<?nvs
+// Reads the id of a job. A page that cancels a listed job calls this.
+// bench: iterations 1024
+// bench: allocations 0
+// bench: calls 1
+// bench: complexity constant
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Queue\JobStatus;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Bench
+{
+    public static function run(array<JobStatus> $all, Id $first, uint $rounds): uint
+    {
+        uint $one = 1;
+        uint $three = 3;
+        uint $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // Each step adds 1 or 3 to a total. The total decides which of the two jobs
+            // the next step reads, so the program cannot skip a read.
+            $total = $total + ($all[($total % 2) as int]->id() == $first ? $one : $three);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+var $mail = Queue::push('jobs/send-mail.nvs', { queue: 'mail' });
+var $export = Queue::push('jobs/export.nvs', { queue: 'exports' });
+
+// 1 and 3 are odd, so the steps read the two jobs in turn.
+// The program prints `2048`.
+array<JobStatus> $all = [Queue::status($mail), Queue::status($export)];
+echo Bench::run($all, $all[0]->id(), 1024), "\n";

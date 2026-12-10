@@ -1,0 +1,114 @@
+--TEST--
+`Core\Queue\JobStatus::id` is the `Core\Queue\Id` that `push` returned, from `status` and from `jobs`, while the job waits and after it is dead, so it writes the same string and reads the same job — `rule:concurrency/queue-members`
+--FILE--
+<?nvs
+// covers: Core\Queue\JobStatus::id
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Queue\State;
+
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+class Same
+{
+    // `id()` is typed `Core\Queue\Id`, so it passes where a receipt is expected.
+    public static function as(Id $a, Id $b): string
+    {
+        return $a->toString() == $b->toString() ? "same" : "different";
+    }
+}
+
+var $job = Queue::push("jobs/send.nvs", {queue: "mail"});
+var $other = Queue::push("jobs/send.nvs", {queue: "mail"});
+
+// From `status`, the id is the receipt it was asked with.
+echo "status: ", Same::as(Queue::status($job)->id(), $job), "\n";
+echo "other: ", Same::as(Queue::status($other)->id(), $job), "\n";
+
+// From `jobs`, each listed id is one of the two receipts, newest first.
+var $listed = Queue::jobs("mail", State::Pending, 10);
+echo "listed: ", Same::as($listed[0]->id(), $other), " ", Same::as($listed[1]->id(), $job), "\n";
+
+// The string it writes is read back as the same job.
+var $parsed = Id::parse($listed[1]->id()->toString());
+echo "parsed: ", Queue::status($parsed)->state() == State::Pending ? "Pending" : "other", "\n";
+
+// After the job is dead, the id is still the receipt.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, created_at,
+    1767225600000, '[{"at":1767225000000,"class":"RuntimeError","message":"busy"}]', token
+from nvs_jobs where id = 1
+SQL, []);
+$db->execute("delete from nvs_jobs where id = 1", []);
+echo "dead status: ", Same::as(Queue::status($job)->id(), $job), "\n";
+echo "dead listed: ", Same::as(Queue::jobs("mail", State::Dead, 10)[0]->id(), $job), "\n";
+
+// The id is read once, so it stays the same after the row is deleted.
+var $kept = Queue::status($other);
+Queue::delete($other);
+echo "kept: ", Same::as($kept->id(), $other), "\n";
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+status: same
+other: different
+listed: same same
+parsed: Pending
+dead status: same
+dead listed: same
+kept: same

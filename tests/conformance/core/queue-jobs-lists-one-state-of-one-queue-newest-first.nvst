@@ -1,0 +1,138 @@
+--TEST--
+`Core\Queue::jobs` lists at most `$limit` jobs of one queue in one state, newest first, reads `Dead` from the dead-letter table, and throws a `LogicError` for a limit outside 1 to 1000 — `rule:concurrency/queue-members`
+--FILE--
+<?nvs
+// covers: Core\Queue::jobs, Core\Queue\JobStatus::id
+use Core\Queue;
+use Core\Queue\State;
+
+// The two tables, as `nvs queue migrate --dry-run` prints them for SQLite.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+// Four jobs on `mail`, told apart by their maximum attempts, and one on `other`.
+var $first = Queue::push("jobs/send.nvs", {queue: "mail", maximumAttempts: 2});
+var $second = Queue::push("jobs/send.nvs", {queue: "mail", maximumAttempts: 3});
+var $third = Queue::push("jobs/send.nvs", {queue: "mail", maximumAttempts: 4});
+var $fourth = Queue::push("jobs/send.nvs", {queue: "mail", maximumAttempts: 5});
+Queue::push("jobs/send.nvs", {queue: "other", maximumAttempts: 9});
+
+// The newest job is first, and the other queue's job is not listed.
+foreach (Queue::jobs("mail", State::Pending, 1000) as var $job) {
+    echo "pending ", $job->maximumAttempts(),
+        $job->state() == State::Pending ? " Pending" : " other", "\n";
+}
+
+// The limit keeps the newest jobs.
+foreach (Queue::jobs("mail", State::Pending, 2) as var $job) {
+    echo "limit 2: ", $job->maximumAttempts(), "\n";
+}
+echo "limit 1: ", Queue::jobs("mail", State::Pending, 1)[0]->id()->toString() == $fourth->toString()
+    ? "the fourth" : "another", "\n";
+
+// A cancelled job moves to `Cancelled`, and a claimed one to `Claimed`.
+Queue::cancel($second);
+$db->execute("update nvs_jobs set state = 1, attempts = 1 where id = 1", []);
+echo "cancelled ", Core\Arr::count(Queue::jobs("mail", State::Cancelled, 10)),
+    " claimed ", Core\Arr::count(Queue::jobs("mail", State::Claimed, 10)),
+    " pending ", Core\Arr::count(Queue::jobs("mail", State::Pending, 10)),
+    " succeeded ", Core\Arr::count(Queue::jobs("mail", State::Succeeded, 10)), "\n";
+
+// A dead job is read from the dead-letter table, with its error.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, created_at,
+    1767225600000, '[{"at":1767225000000,"class":"RuntimeError","message":"busy"}]', token
+from nvs_jobs where id = 3
+SQL, []);
+$db->execute("delete from nvs_jobs where id = 3", []);
+var $dead = Queue::jobs("mail", State::Dead, 10);
+echo "dead ", Core\Arr::count($dead), " ", $dead[0]->state() == State::Dead ? "Dead" : "other",
+    " ", $dead[0]->attempts(), "/", $dead[0]->maximumAttempts(),
+    " ", $dead[0]->failedAt()?->toIso() ?? "none",
+    " ", $dead[0]->lastError()?->message() ?? "none",
+    " ", $dead[0]->id()->toString() == $third->toString() ? "the third" : "another", "\n";
+echo "pending now ", Core\Arr::count(Queue::jobs("mail", State::Pending, 10)), "\n";
+
+// A queue with no jobs gives an empty array.
+echo "empty ", Core\Arr::count(Queue::jobs("mail", State::Succeeded, 10)), "\n";
+
+// A limit outside 1 to 1000 throws, and nothing is read.
+foreach ([0, -1, 1001] as var $limit) {
+    try {
+        Queue::jobs("mail", State::Pending, $limit);
+        echo "limit ", $limit, ": listed\n";
+    } catch (LogicError $e) {
+        echo $e->message, "\n";
+    }
+}
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+pending 5 Pending
+pending 4 Pending
+pending 3 Pending
+pending 2 Pending
+limit 2: 5
+limit 2: 4
+limit 1: the fourth
+cancelled 1 claimed 1 pending 2 succeeded 0
+dead 1 Dead 4/4 2026-01-01T00:00:00Z busy the third
+pending now 1
+empty 0
+Core\Queue::jobs: `limit` must be from 1 to 1000, and this one is 0
+Core\Queue::jobs: `limit` must be from 1 to 1000, and this one is -1
+Core\Queue::jobs: `limit` must be from 1 to 1000, and this one is 1001

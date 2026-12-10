@@ -1,0 +1,82 @@
+<?nvs
+// Attack: the program tries to list jobs of a queue it may not list, with limits out of range
+// and broken rows. Each call should return a list or throw an error, and the program must not crash.
+use Core\Queue;
+use Core\Queue\State;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Try
+{
+    // Lists the jobs and returns how many there are, or `error`. The error is caught,
+    // so the next step still runs.
+    public static function list(string $queue, State $state, int $limit): string
+    {
+        try {
+            return Core\Arr::count(Queue::jobs($queue, $state, $limit)) as string;
+        } catch (Throwable $e) {
+            return 'error';
+        }
+    }
+}
+
+Queue::push('jobs/send.nvs', { queue: 'mail' });
+Queue::push('jobs/bill.nvs', { queue: 'billing' });
+
+// 1. The queue `billing` is not granted.
+echo '1: ', Try::list('billing', State::Pending, 10), "\n";
+
+// 2. The queue name is SQL that would match every queue.
+echo '2: ', Try::list("mail' or '1'='1", State::Pending, 10), "\n";
+
+// 3. The limits are 0, -1, 1001 and the smallest and largest 64-bit numbers.
+array<int> $limits = [0, -1, 1001, -9223372036854775807 - 1, 9223372036854775807];
+foreach ($limits as int $limit) {
+    echo '3: ', $limit, ' ', Try::list('mail', State::Pending, $limit), "\n";
+}
+
+// 4. The id of a job is text, and the id of another job is negative.
+$db->execute("insert into nvs_jobs (queue, script, state, attempts, max_attempts, backoff_ms, run_at, created_at) values ('mail', 'a.nvs', 0, 0, 1, 0, 0, 0)", []);
+$db->execute("update nvs_jobs set id = -5 where id = 3", []);
+echo '4: ', Try::list('mail', State::Pending, 10), "\n";
+$db->execute("insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors) values ('seven', 'mail', 'a.nvs', 1, 1, 0, 0, 0, 0, '[]')", []);
+echo '4: ', Try::list('mail', State::Dead, 10), "\n";
+
+// 5. The rows have values that are not counts, times or lists of errors.
+$db->execute("delete from nvs_dead_jobs", []);
+$db->execute("insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors, token) values (9, 'mail', 'a.nvs', 'many', -1, 0, 0, 0, 99999999999999999, '{not json', 'x')", []);
+echo '5: ', Try::list('mail', State::Dead, 10), "\n";
+$db->execute("update nvs_jobs set attempts = 'many', errors = '[1,2', state = 0", []);
+echo '5: ', Try::list('mail', State::Pending, 10), "\n";
+
+// 6. The queue has 5000 jobs. The program lists the largest number, 1000, 200 times.
+$db->execute('delete from nvs_jobs', []);
+$db->execute(<<<'SQL'
+with recursive n(i) as (select 1 union all select i + 1 from n where i < 5000)
+insert into nvs_jobs (queue, script, state, attempts, max_attempts, backoff_ms, run_at, created_at, token)
+select 'mail', 'a.nvs', 0, 0, 1, 0, 0, 0, 'token' || i from n
+SQL, []);
+uint $listed = 0;
+int $i = 0;
+while ($i < 200) {
+    $listed = $listed + Core\Arr::count(Queue::jobs('mail', State::Pending, 1000));
+    $i = $i + 1;
+}
+echo '6: ', $listed, "\n";

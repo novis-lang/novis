@@ -1,0 +1,109 @@
+<?nvs
+// Attack: the program changes the rows of listed jobs and uses each `id()` to cancel, retry
+// or delete a job. Each id should act on its own job or on none, and the program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Queue\State;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Use
+{
+    // Tries the three calls with one id, and returns what each one did.
+    // Each error is caught, so the next step still runs.
+    public static function id(Id $job): string
+    {
+        string $seen = '';
+        try {
+            $seen = $seen . (Queue::cancel($job) ? 'cancelled ' : 'not cancelled ');
+        } catch (Throwable $e) {
+            $seen = $seen . 'cancel error ';
+        }
+        try {
+            $seen = $seen . (Queue::retry($job) ? 'retried ' : 'not retried ');
+        } catch (Throwable $e) {
+            $seen = $seen . 'retry error ';
+        }
+        try {
+            $seen = $seen . (Queue::delete($job) ? 'deleted' : 'not deleted');
+        } catch (Throwable $e) {
+            $seen = $seen . 'delete error';
+        }
+        return $seen;
+    }
+
+    // Lists the jobs and returns the id of the first one, or `null`.
+    public static function first(State $state): ?Id
+    {
+        try {
+            var $all = Queue::jobs('mail', $state, 10);
+            return Core\Arr::count($all) > 0 ? $all[0]->id() : null;
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+}
+
+Queue::push('jobs/a.nvs', { queue: 'mail' });
+Queue::push('jobs/b.nvs', { queue: 'mail' });
+
+// 1. The token of the newest job is removed. Its id matches no row.
+$db->execute('update nvs_jobs set token = null where id = 2', []);
+var $first = Use::first(State::Pending);
+echo '1: ', $first == null ? 'none' : Use::id($first), "\n";
+
+// 2. The token is changed after the job is listed.
+$db->execute('delete from nvs_jobs where id = 2', []);
+$first = Use::first(State::Pending);
+$db->execute("update nvs_jobs set token = 'changed' where id = 1", []);
+echo '2: ', $first == null ? 'none' : Use::id($first), "\n";
+
+// 3. The token has 100000 characters, and the queue name in the dead row is different.
+$db->execute('update nvs_jobs set token = ? where id = 1', [Core\Str::repeat('t', 100000)]);
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, 'mail', script, 1, 1, 0, 0, 0, 0, '[]', token from nvs_jobs where id = 1
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+$first = Use::first(State::Dead);
+$db->execute("update nvs_dead_jobs set queue = 'billing'", []);
+echo '3: ', $first == null ? 'none' : Use::id($first), "\n";
+
+// 4. The dead row has the same id as a waiting job of the queue.
+$db->execute("update nvs_dead_jobs set queue = 'mail'", []);
+$first = Use::first(State::Dead);
+Queue::push('jobs/c.nvs', { queue: 'mail' });
+$db->execute('update nvs_jobs set id = 1', []);
+echo '4: ', $first == null ? 'none' : Use::id($first), "\n";
+
+// 5. `id()` is called 10000 times on one listed job. Each id is turned into a string
+// and read back.
+Queue::push('jobs/d.nvs', { queue: 'mail' });
+var $listed = Queue::jobs('mail', State::Pending, 1)[0];
+int $same = 0;
+int $i = 0;
+while ($i < 10000) {
+    if (Id::parse($listed->id()->toString())->toString() == $listed->id()->toString()) {
+        $same = $same + 1;
+    }
+    $i = $i + 1;
+}
+echo '5: ', $same, "\n";

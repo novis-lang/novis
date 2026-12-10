@@ -1,0 +1,53 @@
+<?nvs
+// Shows how to run every failed job of a queue again, after the cause is fixed.
+use Core\Queue;
+use Core\Queue\State;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// Three mails are added. No worker (the part of the server that runs queued jobs) runs here.
+// So SQL moves them to the table of failed jobs, as a worker does.
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ana@example.com'] });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ben@example.com'] });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'eva@example.com'] });
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, created_at,
+    1767225600000, '[{"at":1767225000000,"class":"RuntimeError","message":"no connection"}]',
+    token
+from nvs_jobs
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+
+// `Queue::retry` takes the `id()` of each failed job and moves the job back to the queue.
+int $moved = 0;
+foreach (Queue::jobs('mail', State::Dead, 100) as var $job) {
+    if (Queue::retry($job->id())) {
+        $moved = $moved + 1;
+    }
+}
+
+// This prints `moved back: 3`, then `waiting: 3` and `failed: 0`.
+echo 'moved back: ', $moved, "\n";
+echo 'waiting: ', Core\Arr::count(Queue::jobs('mail', State::Pending, 100)), "\n";
+echo 'failed: ', Core\Arr::count(Queue::jobs('mail', State::Dead, 100)), "\n";

@@ -1,0 +1,39 @@
+<?nvs
+// Shows how to list the jobs of a queue that wait for a worker.
+use Core\Queue;
+use Core\Queue\State;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// Three mails are added. Each one may use a different number of attempts.
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 3 });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 4 });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
+
+// `Queue::jobs` returns at most 10 jobs of `mail` that are `Pending`.
+// The newest job is first, so this prints `5`, `4` and `3`.
+foreach (Queue::jobs('mail', State::Pending, 10) as var $job) {
+    echo 'waiting, up to ', $job->maximumAttempts(), " attempts\n";
+}
+
+// No job of `mail` has failed, so this list is empty and prints `0`.
+echo 'dead: ', Core\Arr::count(Queue::jobs('mail', State::Dead, 10)), "\n";

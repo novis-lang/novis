@@ -2179,7 +2179,7 @@ fn text(cell: &SqliteValue) -> &str {
 
 /// Two jobs dead-lettered with different errors are listed newest first, the limit
 /// bounds the rows, and each row has its own last error, id and token.
-// covers: Core\Queue::jobs
+// covers: Core\Queue::jobs, Core\Queue\JobStatus::id
 #[test]
 fn a_dead_job_is_listed_with_its_last_error() {
     let (worker, reader) = two_connections("nvs-stdlib-queue-jobs-dead");

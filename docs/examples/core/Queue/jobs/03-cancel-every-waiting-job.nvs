@@ -1,0 +1,51 @@
+<?nvs
+// Shows how to cancel every waiting job of a queue, a few jobs at a time.
+use Core\Queue;
+use Core\Queue\State;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// Seven newsletters are added to the `mail` queue.
+int $i = 0;
+while ($i < 7) {
+    Queue::push('jobs/send-newsletter.nvs', { queue: 'mail', arguments: ['part' => $i] });
+    $i = $i + 1;
+}
+
+// Each call lists at most 3 waiting jobs, and the loop cancels them.
+// The loop stops when the list is empty.
+int $rounds = 0;
+int $cancelled = 0;
+var $batch = Queue::jobs('mail', State::Pending, 3);
+while (Core\Arr::count($batch) > 0) {
+    foreach ($batch as var $job) {
+        if (Queue::cancel($job->id())) {
+            $cancelled = $cancelled + 1;
+        }
+    }
+    $rounds = $rounds + 1;
+    $batch = Queue::jobs('mail', State::Pending, 3);
+}
+
+// This prints `cancelled 7 jobs in 3 rounds`.
+echo 'cancelled ', $cancelled, ' jobs in ', $rounds, " rounds\n";
+echo 'still waiting: ', Queue::stats('mail')->pending(), "\n";

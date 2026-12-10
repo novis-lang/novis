@@ -1,0 +1,96 @@
+--TEST--
+`Core\Queue::jobs` needs `queue.purge` for the queue it lists, because each listed job's `id()` can cancel or delete that job, and a grant for one queue lists no other — `rule:concurrency/queue-deletion-is-explicit-and-bounded`
+--FILE--
+<?nvs
+// covers: Core\Queue::jobs
+use Core\Queue;
+use Core\Queue\State;
+
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+Queue::push("jobs/send.nvs", {queue: "mail"});
+Queue::push("jobs/bill.nvs", {queue: "billing"});
+
+// The grant names `mail`, so `mail` is listed.
+echo "mail ", Core\Arr::count(Queue::jobs("mail", State::Pending, 10)), "\n";
+
+// `billing` is not granted. The grant is checked before the limit, so a bad
+// limit on a queue that is not granted throws about the grant.
+foreach ([10, 0] as var $limit) {
+    try {
+        Queue::jobs("billing", State::Pending, $limit);
+        echo "billing: listed\n";
+    } catch (RuntimeError $refused) {
+        echo "billing: RuntimeError\n";
+    } catch (LogicError $out) {
+        echo "billing: LogicError\n";
+    }
+}
+
+// A name that only looks like `mail` is another queue.
+try {
+    Queue::jobs("Mail", State::Pending, 10);
+    echo "Mail: listed\n";
+} catch (RuntimeError $e) {
+    echo "Mail: RuntimeError\n";
+}
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+mail 1
+billing: RuntimeError
+billing: RuntimeError
+Mail: RuntimeError

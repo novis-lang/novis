@@ -1,0 +1,105 @@
+--TEST--
+The `id()` of a job that `Core\Queue::jobs` listed acts on that job and on no other: `cancel` cancels it, `retry` moves a dead one back, and `delete` deletes it — `rule:concurrency/queue-members`
+--FILE--
+<?nvs
+// covers: Core\Queue\JobStatus::id, Core\Queue::jobs
+use Core\Queue;
+use Core\Queue\State;
+
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+var $a = Queue::push("jobs/send.nvs", {queue: "mail"});
+var $b = Queue::push("jobs/send.nvs", {queue: "mail"});
+var $c = Queue::push("jobs/send.nvs", {queue: "mail"});
+
+// The newest waiting job is `$c`. Cancelling its listed id cancels `$c` alone.
+echo "cancel: ", Queue::cancel(Queue::jobs("mail", State::Pending, 1)[0]->id()) ? "yes" : "no", "\n";
+echo "a ", Queue::status($a)->state() == State::Pending ? "Pending" : "other",
+    " b ", Queue::status($b)->state() == State::Pending ? "Pending" : "other",
+    " c ", Queue::status($c)->state() == State::Cancelled ? "Cancelled" : "other", "\n";
+
+// `$a` dies. Its listed id moves it back to the queue.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, created_at,
+    1767225600000, '[{"at":1767225000000,"class":"RuntimeError","message":"busy"}]', token
+from nvs_jobs where id = 1
+SQL, []);
+$db->execute("delete from nvs_jobs where id = 1", []);
+var $dead = Queue::jobs("mail", State::Dead, 10)[0];
+echo "retry: ", Queue::retry($dead->id()) ? "yes" : "no", "\n";
+echo "retry again: ", Queue::retry($dead->id()) ? "yes" : "no", "\n";
+echo "a ", Queue::status($a)->state() == State::Pending ? "Pending" : "other",
+    " dead ", Core\Arr::count(Queue::jobs("mail", State::Dead, 10)), "\n";
+
+// Deleting every listed id leaves the cancelled job alone.
+foreach (Queue::jobs("mail", State::Pending, 10) as var $job) {
+    echo "delete: ", Queue::delete($job->id()) ? "yes" : "no", "\n";
+}
+echo "pending ", Core\Arr::count(Queue::jobs("mail", State::Pending, 10)),
+    " cancelled ", Core\Arr::count(Queue::jobs("mail", State::Cancelled, 10)), "\n";
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+cancel: yes
+a Pending b Pending c Cancelled
+retry: yes
+retry again: no
+a Pending dead 0
+delete: yes
+delete: yes
+pending 0 cancelled 1
