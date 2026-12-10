@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Work spreads over every worker",
-      "text": "New connections spread over all `[server] workers`. A worker that is busy takes no more than its share. The `[queue]` workers run on every worker, not only the first.",
-      "goals": [
-        "accept-fair-share"
-      ]
-    },
-    {
       "title": "A first compile does not stop a worker",
       "text": "The first request to a program that is not compiled yet waits for its own compile. The other requests of that worker keep running.",
       "goals": [
