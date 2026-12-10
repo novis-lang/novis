@@ -257,6 +257,12 @@ impl Found {
             .map(|(file, _)| file.src.id())
             .collect()
     }
+
+    /// The parts these hold, where a lowering under `keys` may read them: only under the keys
+    /// they were found with, since a file they hold may lack its facts.
+    pub(crate) fn reusable_under(self, keys: &[[u8; 32]]) -> Option<nvs_ir::lower::Reusable> {
+        (self.keys == keys).then_some(self.reusable)
+    }
 }
 
 /// A program of one start lowered from the store's parts where it can be: `nvs run`'s, which
@@ -316,8 +322,7 @@ impl Parts {
             // lack its facts, and the whole lowering completes them first.
             Some(found) => keys
                 .as_ref()
-                .filter(|(keys, _)| *keys == found.keys)
-                .map(|_| found.reusable),
+                .and_then(|(keys, _)| found.reusable_under(keys)),
             None => keys
                 .as_ref()
                 .zip(cache)

@@ -401,6 +401,25 @@ fn a_body_edit_checks_and_lowers_only_its_file() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// After an edit inside one method's body, a run of the large program decodes no file's
+/// expression facts. The edited file is checked again, so its facts are new. Every other file
+/// is linked from its lowered part in the store, so its facts stay encoded.
+#[test]
+fn an_unchanged_file_decodes_no_expression_table() {
+    let (dir, files) = large_tree("facts");
+    let data = nvs_repo::scratch_private("warm-facts");
+    passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let book = large::copied("Book.nvs", 2).replace("'book'", "'novel'");
+    write(&dir.join("Shop2"), "Book.nvs", &book);
+    let warm = passes(&dir, &data, &["run", "--count", "app.nvs"]);
+    let line = String::from_utf8_lossy(&warm.stderr);
+    assert_eq!(compiled(&warm, "records"), files - 1, "the others: {line}");
+    assert_eq!(compiled(&warm, "lowered"), 1, "the edited file: {line}");
+    assert_eq!(compiled(&warm, "facts"), 0, "no unchanged file: {line}");
+    assert_eq!(warm.stdout, b"ready\n", "the same output");
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// After a new method in a class that other files of its copy extend, a run of the large
 /// program checks the files that read the class's row, and no file of another copy.
 #[test]

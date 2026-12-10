@@ -820,6 +820,36 @@ impl Lending<'_> {
     }
 }
 
+/// A lent graph a compile keeps after its check until its lowering ends, because the check
+/// left expression facts encoded in the session, and only the session decodes them for a
+/// whole lowering (`crate::complete_session_facts`). It is given back on every path, and at
+/// the latest when it is dropped.
+///
+/// **Cost:** on a compile whose check found lowered parts in the store, which is the first
+/// compile of a program in a process, another compile waits for this one's lowering and code
+/// generation as well as its check.
+struct Held<'a> {
+    lending: Option<Lending<'a>>,
+    session: Option<nvs_lsp::Session>,
+    read: HashSet<PathBuf>,
+}
+
+impl Held<'_> {
+    /// Gives the session back for the next compile, once.
+    fn give_back(&mut self) {
+        if let Some(lending) = self.lending.take() {
+            let read = std::mem::take(&mut self.read);
+            lending.give_back(self.session.take(), (!read.is_empty()).then_some(read));
+        }
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        self.give_back();
+    }
+}
+
 impl Drop for Lending<'_> {
     fn drop(&mut self) {
         if !self.back {
@@ -2968,6 +2998,16 @@ impl Compiler {
         // records of the files it checks are written after the swap.
         looked.store = shared(&self.cache).clone();
         looked.defer_records = true;
+        // Where no lowering is kept in memory, each file's lowered part comes from the store,
+        // so the check decodes the expression facts only of the files the store has no part
+        // for. A debugged, counted or checked build lowers the whole program, so it wants all.
+        looked.lowers_parts = self.revalidation().incremental
+            && self.debug.is_none()
+            && !self.counts
+            && !nvs_codegen::is_checking_types()
+            && !self
+                .kept_for(written)
+                .is_some_and(|kept| kept.holds_lowering());
         // Typed against the live extension set. A reload installs a new set
         // before it moves [`Self::env`], so a unit compiled from then on reads
         // the set its key will name.
@@ -2987,6 +3027,7 @@ impl Compiler {
         }));
         let session = looked.session.take();
         let read = std::mem::take(&mut looked.program);
+        let found = looked.parts.take();
         let checked_files = looked.checked;
         let rows = looked.rows;
         let records = looked.records.take();
@@ -2996,8 +3037,15 @@ impl Compiler {
             listed,
             probes,
         } = looks(&looked, Some(&real), started);
-        if let Some(lending) = lending {
-            lending.give_back(session, (!read.is_empty()).then_some(read));
+        // A check that found parts may have left facts encoded in the session, and only the
+        // session can decode them, so it is held until the lowering ends.
+        let mut held = Held {
+            lending,
+            session,
+            read,
+        };
+        if found.is_none() {
+            held.give_back();
         }
         let checked = match checked {
             Ok(Ok(checked)) => Ok(checked),
@@ -3032,11 +3080,25 @@ impl Compiler {
         // `rule:packaging/an-artifact-is-one-immutable-content-addressed-file` is over
         // every file the `require`/`autoload` graph reached, which is the same
         // list that was lowered and not the entry file alone.
-        let files = checked.program_files();
-        let source = crate::cache::program_source(&files);
+        let source = crate::cache::program_source(&checked.program_files());
         let program = source.digest;
+        let mut checked = checked;
         let backend = || {
-            let whole = || {
+            // Every file's facts, decoded into the held session before a lowering reads a
+            // file whose facts the check left encoded.
+            let mut complete = |checked: &mut crate::Checked| {
+                let decoded = held
+                    .session
+                    .as_mut()
+                    .is_none_or(|session| crate::complete_session_facts(checked, session));
+                if decoded {
+                    return Ok(());
+                }
+                crate::report_internal(format!("`{path}`: a stored check record did not decode"));
+                Err(format!("`{path}` could not be compiled; see the errors above"))
+            };
+            let whole = |checked: &crate::Checked| {
+                let files = checked.program_files();
                 let lower = || {
                     nvs_ir::lower::lower_program(
                         nvs_ir::lower::ENTRY_SCRIPT_LABEL,
@@ -3053,6 +3115,8 @@ impl Compiler {
                     crate::in_place::lower(lower)
                 }
             };
+            let files = checked.program_files();
+            let file_count = files.len();
             let texts = crate::cache::unit_digests(&files);
             let incremental = self.revalidation().incremental;
             let kept = if incremental {
@@ -3084,30 +3148,43 @@ impl Compiler {
                         &canonical,
                     )
                 });
+            let ids: Vec<nvs_diagnostics::SourceId> = files.iter().map(|file| file.src.id()).collect();
+            drop(files);
             let cache = shared(&self.cache).clone();
-            let part_files: Option<Vec<crate::cache::record::PartFile<'_>>> = files
+            let part_files: Option<Vec<crate::cache::record::PartFile<'_>>> = ids
                 .iter()
                 .zip(&canonical)
-                .map(|(file, path)| Some((file.src.id(), path.as_deref()?)))
+                .map(|(id, path)| Some((*id, path.as_deref()?)))
                 .collect();
             // With no lowering kept in memory, as in a new process or after a start from
-            // the manifest, each file's lowered part comes from the store.
+            // the manifest, each file's lowered part comes from the store. Where the check
+            // found the parts, it decoded the facts only of the files they lack, so the
+            // lowering reads exactly those parts, or every file's facts are decoded first.
             let holds_lowering = kept
                 .as_deref()
                 .is_some_and(crate::cache::Kept::holds_lowering);
-            let stored = keys
-                .as_deref()
-                .zip(cache.as_ref())
-                .zip(part_files.as_deref())
+            let found = found
+                .zip(keys.as_deref())
                 .filter(|_| !holds_lowering)
-                .and_then(|((keys, cache), part_files)| {
-                    crate::cache::record::reusable(cache, keys, part_files)
-                });
+                .and_then(|(found, keys)| found.reusable_under(keys));
+            if found.is_none() {
+                complete(&mut checked)?;
+            }
+            let stored = found.or_else(|| {
+                keys.as_deref()
+                    .zip(cache.as_ref())
+                    .zip(part_files.as_deref())
+                    .filter(|_| !holds_lowering)
+                    .and_then(|((keys, cache), part_files)| {
+                        crate::cache::record::reusable(cache, keys, part_files)
+                    })
+            });
             let reusable = kept
                 .as_deref()
                 .filter(|_| holds_lowering)
                 .map(crate::cache::Kept::reusable)
                 .or(stored.as_ref());
+            let files = checked.program_files();
             let reused = keys.as_deref().zip(reusable).and_then(|(keys, reusable)| {
                 crate::in_place::lower(|| {
                     nvs_ir::lower::lower_program_reusing(
@@ -3122,9 +3199,13 @@ impl Compiler {
                     )
                 })
             });
+            drop(files);
             let (lowered, count, stubs) = match reused {
                 Some((program, count)) => (program, count, true),
-                None => (whole(), files.len(), false),
+                None => {
+                    complete(&mut checked)?;
+                    (whole(&checked), file_count, false)
+                }
             };
             // A stop point after the lowering. The caller reads the stop from
             // `wanted` again, so this error is never reported.
@@ -3148,9 +3229,10 @@ impl Compiler {
             let built = compile(&lowered);
             let (lowered, count, built) = match built {
                 Err(_) if stubs => {
-                    let lowered = whole();
+                    complete(&mut checked)?;
+                    let lowered = whole(&checked);
                     let built = compile(&lowered);
-                    (lowered, files.len(), built)
+                    (lowered, file_count, built)
                 }
                 built => (lowered, count, built),
             };
@@ -3172,7 +3254,7 @@ impl Compiler {
                             && let (Some(cache), Some(part_files)) =
                                 (cache.as_ref(), part_files.as_deref())
                         {
-                            let whole = count == files.len();
+                            let whole = count == file_count;
                             crate::cache::record::prepare_parts(
                                 records.get_or_insert_with(|| {
                                     crate::cache::record::Records::new(cache)
@@ -3252,6 +3334,7 @@ impl Compiler {
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(backend))
             .unwrap_or_else(|panic| Err(stopped(path, &*panic)));
+        held.give_back();
         if self.outdated(under) {
             return Err(Stopped);
         }

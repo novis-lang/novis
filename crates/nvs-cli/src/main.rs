@@ -2452,6 +2452,12 @@ fn run_run(
         render_diagnostics(&mut diags, &hit.map);
         Front::Whole(Box::new(hit))
     } else {
+        // The check decodes the expression facts only of the files whose lowered part the
+        // store lacks, since the lowering below reads only those. Every whole lowering after
+        // it completes the facts first (`complete_facts`).
+        if let Some(looked) = looked.as_mut() {
+            looked.lowers_parts = reads_whole && !nvs_codegen::is_checking_types();
+        }
         let checked = match front_end_extended(path, extensions, backtracking, looked.as_mut()) {
             Ok(checked) => checked,
             Err(code) => return code,
@@ -4605,9 +4611,15 @@ pub(crate) fn take_first_error() -> Option<Located> {
 /// so the decode interns into it without a copy, and is taken again after. `false` where a
 /// stored record's facts do not decode.
 fn complete_facts(checked: &mut Checked, looked: Option<&mut Looked>) -> bool {
-    let Some(session) = looked.and_then(|looked| looked.session.as_mut()) else {
-        return true;
-    };
+    match looked.and_then(|looked| looked.session.as_mut()) {
+        Some(session) => complete_session_facts(checked, session),
+        None => true,
+    }
+}
+
+/// [`complete_facts`] from the session the check ran in, which a server holds apart from its
+/// [`Looked`] until its lowering ends.
+pub(crate) fn complete_session_facts(checked: &mut Checked, session: &mut nvs_lsp::Session) -> bool {
     let files: Vec<&nvs_diagnostics::SourceFile> = checked
         .files
         .iter()

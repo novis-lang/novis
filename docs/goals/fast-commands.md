@@ -318,6 +318,27 @@ into the program table (`check.rs:409`):
   empty. The record writer skips such an output (its stored record is still current).
 - `records=` stays the records decoded; a new `facts=` field counts the files whose facts were
   decoded, which `an_unchanged_file_decodes_no_expression_table` reads.
+- **No pass after the walk reads a per-span fact (audited in stage 3).** `test_inherit::merge`
+  reads the test rows, `record_pipeline_slots` the constructor accesses, the five `derive`
+  passes the codec rows, and `callables::resolve` the tested types, the property types and
+  the callable values: all rows. `record_property_types`, `record_secret_returns` and the
+  route, command and revocable records read the signatures and write rows. The
+  conformance (`callable_conformance`) and the property default types are facts the program
+  table gets after the walk, and a file's own part of them is empty, so a late fold adds
+  nothing. Before the lowering, `run_run` and a server read only rows (`routes`,
+  `commands`, `runtime_routes`). The editor, `nvs test` (`runner::reach` reads
+  `method_label`) and `nvs check` ask for every file's facts.
+- **A server holds its lent graph until the lowering ends, where its check found parts
+  (decided in stage 3, `script::Held`).** A server gives its session back after the check,
+  but only the session decodes pending facts, and the code generator's fallback to a whole
+  lowering is known only after the emit. So a compile whose check found lowered parts in the
+  store keeps the session through its lowering and its code generation, and gives it back on
+  every path. Such a check runs only where no lowering is kept in memory: the first compile
+  of a program in a process. A lowering that does not read exactly the found parts decodes
+  every file's facts first. Cost: on that compile, another program's compile waits for this
+  one's code generation as well as its check. Declined: lending the session again for the
+  fallback, since another compile may have decoded the facts into its kept outputs or moved
+  the interner in between, and the lowering would then miss them silently.
 
 Cost: per seeded file whose facts are not wanted, its encoded facts until a request wants
 them. Declined: a decode after the check into `Checked`'s interner, for the reasons above.
@@ -499,7 +520,7 @@ first.
     per-span facts, each field named by an exhaustive destructuring; the record's third part.
   - [x] The tested types a row (`ExprTypeTable::tested_types` reads `tested`), and `absorb`
     split into `absorb_rows` and `absorb_facts`; `FORMAT` 5.
-  - [ ] The facts decoded only for the files a run lowers, as § *The facts are decoded before
+  - [x] The facts decoded only for the files a run lowers, as § *The facts are decoded before
     the fold* says, and a count of facts decoded.
     - [x] `Graph::check_wanting` keeps unwanted facts encoded (`Pending`) and folds them at
       the first request that wants them; `take_pending_facts`; no record from a pending output.
@@ -509,9 +530,9 @@ first.
       says, `FORMAT` 6.
     - [x] A link site carries its call (`links::take_calls`), and a late fold keeps an entry
       recorded after the walk; `FORMAT` 7.
-    - [ ] Every other reader of a per-span fact after the walk or outside a lowering found,
+    - [x] Every other reader of a per-span fact after the walk or outside a lowering found,
       and each made a row or a site copy, before the switch below.
-    - [ ] `run_run` sets `Looked::lowers_parts`; the server's compile (`script.rs:3079`) too.
+    - [x] `run_run` sets `Looked::lowers_parts`; the server's compile (`script.rs:3079`) too.
 - [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
   record, and the whole-program lowering runs only over files whose reads moved.
 - [ ] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
@@ -564,15 +585,15 @@ first.
 
 ### State
 
-Stage 3's first two items are done. The facts deferral's mechanism is in (`5723a54b22`), and
-two whole-program readers of per-span facts are gone. The concealed `secret` spans are a
-row (`5c44bbe75c`, `ExprTypeTable::concealed`, `redaction::secret_literals_of_file`), and
-the front end now conceals them on every path, also with no diagnostic. A link site carries
-its call (`7be9066449`, `links::take_calls`), and `fold_facts` keeps an entry recorded over
-a span after the walk. `FORMAT` is 7. **`lowers_parts` is still never set**, so nothing is
-skipped yet, and every run behaves as before. The six nightly failures of run
-`48341303290` ran on `8e91f626`; their fixes are unpushed in HEAD (`7616981df1`,
-`6758b29e63`, `7431720c80`, `805a2260a5`), and the next full gate pushes them.
+Stage 3's first three items are done. The audit found no other fact reader after the walk
+(§ *No pass after the walk reads a per-span fact*). `run_run` sets `Looked::lowers_parts`,
+and a server's compile sets it where no lowering is kept, holding its lent graph through the
+lowering (`script::Held`, § *A server holds its lent graph*). `Found::reusable_under` is the
+one test that a lowering reads exactly the found parts. After a body edit a warm run prints
+`facts=0` (`an_unchanged_file_decodes_no_expression_table`, green once by name, as are the
+body-edit and the warm-run equivalence cases). The server's change ran no test. The six nightly failures of run `48341303290` ran
+on `8e91f626`; their fixes are unpushed in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`,
+`805a2260a5`), and the next full gate pushes them.
 
 May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
 start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
@@ -582,33 +603,22 @@ start their line with `whole=miss`, warm ones are whole hits with zero counts, a
 concealment now applies with no diagnostic too, so a test that prints a runtime error's
 snippet over a `secret` literal (`whole_hit`'s runtime error case, the `secret` conformance
 cases and `nvs-cli` render tests) may now show the mask; the mask is the intended output.
-`nvs-types`' links tests (`links.rs:1994`) read `checked.exprs.lookup`, which is unchanged.
+A server test where two programs compile at once (`Point::Waits`) may see the second wait
+through the first's code generation; that order is intended.
 
 ### Next
 
-- First, the audit the new checkpoint names. A missed reader gives silently wrong code or
-  a lost error, so it goes before the switch. Read every pass `check.rs`'s `after_walk`
-  (`check.rs:718`) calls with `exprs`: `test_inherit::merge`, `record_pipeline_slots`
-  (`take_ctor_accesses`, a row), the five `derive` passes, `callables::resolve`, and
-  whatever reads `checked.exprs` in `run_run` and the server's compile before the lowering.
-  A reader of `entries`, `by_span`, `lookup` or any field `put_facts` writes is a fact
-  reader: make it a row, as `tested` and `concealed` are, or copy it into the file's sites,
-  as `take_calls` does. Readers found clean so far: `crossing::runtime_routes` (its
-  `links_absolutely` and `module_links` iterate `RouteLink` entries the check records into
-  the program table after the walk, never a file's facts), and `whole::write`. A `reader`
-  subagent can do the listing; the session judges each result.
-- Then set `looked.lowers_parts = reads_whole && !nvs_codegen::is_checking_types()` in
-  `run_run` before `front_end_extended` (`main.rs`, `let checked = match
-  front_end_extended`), and give the server's compile (`script.rs:2966-2970` and `:3087-3110`)
-  the same: `Found` from `looked.parts` where no lowering is kept, and the whole lowering
-  there (`:3127`) after `complete_facts`. Run
-  `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` and
-  `a_body_edit_checks_and_lowers_only_its_file` once by name: the first is the safety net
-  for a missing fact.
-- Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
-  `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
-  `an_unchanged_file_decodes_no_expression_table` (reads `facts=`), next to the two at
-  `warm_start.rs:385`.
+- `main.rs:1562` (`check`'s copy and form warnings, `nvs_lsp`'s `Graph::warning_work`): the
+  copy and form warnings of an unchanged file come from its record, so a warm `nvs check`
+  lowers no unchanged file. The graph's module doc says the copy warnings read the callees'
+  bodies across files and are kept by every file's text and every row; read
+  `crates/nvs-lsp/src/graph.rs`'s § *an entry's warnings over the whole program* first, and
+  decide whether the kept warnings go into the store beside the records (a per-program
+  entry keyed as the graph keys them) or per file. Record the call in `## Standing
+  decisions`.
+- Then the last `edit-cost` test, `a_warm_check_lowers_no_unchanged_file`, beside
+  `an_unchanged_file_decodes_no_expression_table` in `warm_start.rs`, run once by name; then
+  stage 3's last item ticks and its status goes to done.
 - Check each item with `cargo build` and clippy.
 
 ### Backlog
