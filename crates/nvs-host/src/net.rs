@@ -1420,7 +1420,7 @@ fn block_any_writable(inflight: &mut [(usize, NvsTcp)], at: Instant) -> io::Resu
     // A descriptor in two pollers at once is refused on some platforms, so a
     // socket armed on a core gives that registration up before this one.
     for (_, stream) in &mut *inflight {
-        stream.unregister();
+        stream.unregister(false);
     }
     let mut poll = MioPoll::new()?;
     let mut events = Events::with_capacity(inflight.len().max(1));
@@ -1829,7 +1829,15 @@ impl<S: Source> NvsStream<S> {
     }
 
     /// Drops the reactor-side registration, if this stream holds one.
-    fn unregister(&mut self) {
+    ///
+    /// `dropping` is true from [`Drop`] alone. A drop can run inside the reactor's own
+    /// [`Reactor::turn`]: the core's idle sweep closes a pooled connection there, with the
+    /// reactor borrowed ([`reactor::with_current_from_drop`]). The deregister is then left
+    /// out, and nothing is lost by it. The descriptor closes as the drop ends, which ends its
+    /// kernel registration on every platform mio supports. The task that parked on it has
+    /// ended, so [`Reactor::retire`] already took its row. A task that pooled the stream and
+    /// still runs keeps a row one too high until it ends, which costs no wake.
+    fn unregister(&mut self, dropping: bool) {
         // Whatever this stream filed with the timers is no longer its to lift:
         // the registration the filing belonged to is going away with it.
         self.timed = None;
@@ -1837,10 +1845,15 @@ impl<S: Source> NvsStream<S> {
         let Some((task, _)) = self.registered.take() else {
             return;
         };
+        let deregister = |reactor: &mut Reactor| reactor.deregister(&mut self.inner, task);
         // A refusal here is the platform saying it does not hold the descriptor,
         // which is the state this call wanted; there is nothing a caller could
         // do with it, and `Drop` has nowhere to report it anyway.
-        let _ = reactor::with_current(|reactor| reactor.deregister(&mut self.inner, task));
+        let _ = if dropping {
+            reactor::with_current_from_drop(deregister)
+        } else {
+            reactor::with_current(deregister)
+        };
     }
 
     /// Blocks this thread on the descriptor, for the case where there is no core
@@ -1857,7 +1870,7 @@ impl<S: Source> NvsStream<S> {
         // A descriptor in two pollers at once is refused on some platforms, so
         // a stream that was registered on a core and is now being used off one
         // gives that registration up first.
-        self.unregister();
+        self.unregister(false);
 
         let mut poll = MioPoll::new()?;
         poll.registry()
@@ -1915,7 +1928,7 @@ impl<S: Source> Drop for NvsStream<S> {
     /// its task runs on, whose kernel registration would otherwise sit under a
     /// descriptor that is about to close.
     fn drop(&mut self) {
-        self.unregister();
+        self.unregister(true);
     }
 }
 
@@ -2111,6 +2124,33 @@ mod tests {
             "a repeat park made a second registration instead of keeping one"
         );
         // Rule 3: the task ended, so the loop retired what it held.
+        assert_eq!(with_current(|reactor| reactor.registrations()), Some(0));
+    }
+
+    /// A pooled connection is still registered under the task that last parked on it, and the
+    /// core's idle sweep drops it inside the reactor's own turn, with the reactor borrowed. The
+    /// drop leaves the registration to the close, and does not panic.
+    #[test]
+    fn a_registered_stream_dropped_inside_the_reactors_turn_does_not_panic() {
+        let (server, _client) = connected_pair();
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+        let pooled = Rc::new(RefCell::new(None));
+        let pool = Rc::clone(&pooled);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+            let mut server = server;
+            let me = current_task().expect("the task runs");
+            with_current(|reactor| server.arm(reactor, me, Interest::READABLE))
+                .expect("no reactor")
+                .expect("the registration failed");
+            *pool.borrow_mut() = Some(server);
+        });
+        run_until_idle(&mut sched).expect("the loop failed");
+        assert!(
+            pooled.borrow().as_ref().is_some_and(NvsTcp::is_parked_on),
+            "the stream left the task without its registration"
+        );
+        with_current(|_reactor| drop(pooled.borrow_mut().take())).expect("no reactor");
         assert_eq!(with_current(|reactor| reactor.registrations()), Some(0));
     }
 

@@ -980,6 +980,24 @@ pub fn with_current<T>(f: impl FnOnce(&mut Reactor) -> T) -> Option<T> {
     INSTALLED.with_borrow_mut(|slot| slot.as_mut().map(f))
 }
 
+/// [`with_current`] for a drop, which answers `None` instead of panicking when this thread's
+/// reactor is already borrowed.
+///
+/// The one place that holds the borrow while foreign code runs is [`Reactor::turn`]: it calls
+/// [`crate::Scheduler::idle_wait`], and that closes every pooled connection whose idle time
+/// ended. A pooled stream is still registered under the task that last parked on it, so its
+/// drop arrives here with the borrow taken. A caller that is not a drop uses [`with_current`],
+/// because `None` here cannot tell a busy reactor from no reactor.
+pub(crate) fn with_current_from_drop<T>(f: impl FnOnce(&mut Reactor) -> T) -> Option<T> {
+    INSTALLED
+        .try_with(|slot| {
+            let mut reactor = slot.try_borrow_mut().ok()?;
+            reactor.as_mut().map(f)
+        })
+        .ok()
+        .flatten()
+}
+
 /// Whether this thread has a reactor installed.
 #[must_use]
 pub fn is_installed() -> bool {
