@@ -10,6 +10,7 @@
   "guardedBy": [
     "crates/nvs-stdlib/src/session/sqlite.rs",
     "crates/nvs-stdlib/src/queue.rs",
-    "crates/nvs-stdlib/tests/queue_sqlite.rs"
+    "crates/nvs-stdlib/tests/queue_sqlite.rs",
+    "crates/nvs-stdlib/src/db/transaction.rs"
   ]
 }

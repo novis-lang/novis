@@ -23,9 +23,21 @@ the steps rolls back before it is carried to the caller.
 **A nested level is not a job.** A queue push inside the request's own transaction opens a savepoint
 on the connection, because its lock is already held by the transaction around it.
 
+**A transaction a program opens keeps one pinned pool thread.** `Core\Db::runTransaction` runs
+program code between its statements, so it cannot be one closure. Its outermost `BEGIN` takes a
+thread with `nvs_host::blocking::pin` first, and runs on it. Every statement, savepoint, `COMMIT` and
+`ROLLBACK` of the transaction then runs on that thread, and the thread goes back to the pool when the
+outermost level ends. A `db:` test's transaction takes it the same way. The thread takes the
+connection's lock inside each statement and holds nothing between them, so a reset and a busy
+timeout filed on the core never wait for it. A thread is taken before the `BEGIN` runs, so a wait for
+a free thread never holds a lock. A refused `BEGIN` gives the thread back at once. A request that
+ends with its transaction open gives it back at the pool's reset, or when the connection is dropped.
+A `queryEach` inside the transaction still takes a second thread for its walk.
+
 **Memory:** nothing beyond the job itself: one boxed closure and its owned parameters per transaction
 in flight, O(in-flight). It does less work than one handoff per statement
-(`rule:programs/less-work-is-taken`).
+(`rule:programs/less-work-is-taken`). A pinned transaction holds one pool thread of the core's bound
+for as long as it is open, which ends with its request: O(in-flight) too.
 
 **Declined:**
 - **A larger pool bound.** It moves the point where writers fill the pool. It does not remove it.

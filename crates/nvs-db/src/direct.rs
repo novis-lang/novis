@@ -348,6 +348,7 @@ mod tests {
             depth: Cell::new(0),
             time_zone: 0,
             reading: None,
+            holding: std::cell::RefCell::default(),
         })
     }
 

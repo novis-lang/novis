@@ -98,6 +98,7 @@
 //! than denying it. No sentinel is out of reach of a row either, since every
 //! `i64` is a legal rowid.
 
+use std::any::Any;
 use std::cell::Cell;
 use std::io;
 use std::path::Path;
@@ -790,6 +791,7 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
         depth: Cell::new(0),
         time_zone: target.time_zone,
         reading: None,
+        holding: std::cell::RefCell::default(),
     })
 }
 
@@ -1207,9 +1209,7 @@ impl SqliteConn {
         // Read on this thread, because the pool thread that steps the statement
         // is armed with no ceiling of its own.
         let headroom = nvs_runtime::budget::headroom();
-        let read = nvs_host::blocking::run(move || {
-            step(&lock(&handle), &inserted, &owned, &params, headroom)
-        });
+        let read = self.on_thread(move || step(&lock(&handle), &inserted, &owned, &params, headroom));
 
         match read {
             Ok(read) => {
@@ -1422,8 +1422,7 @@ impl SqliteConn {
         let handle = Arc::clone(&self.handle);
         let owned = sql.to_owned();
         let headroom = nvs_runtime::budget::headroom();
-        let applied =
-            nvs_host::blocking::run(move || apply_many(&lock(&handle), &owned, &sets, headroom));
+        let applied = self.on_thread(move || apply_many(&lock(&handle), &owned, &sets, headroom));
 
         self.state.set(State::Idle);
         applied.inspect_err(charge_overrun)
@@ -1458,6 +1457,10 @@ impl SqliteConn {
     /// the option and opening an ordinary writable transaction is the one
     /// failure mode a `readOnly` exists to prevent.
     ///
+    /// **The outermost `BEGIN` takes a pool thread the transaction keeps** until its outermost
+    /// level ends, and every statement of the transaction runs on it
+    /// (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`, [`Holder`]).
+    ///
     /// # Errors
     ///
     /// `InvalidInput` for a `read_only` at any depth and for a nested call
@@ -1476,7 +1479,9 @@ impl SqliteConn {
 
         let open = self.depth.get();
         let command = if open == 0 {
-            String::from("BEGIN")
+            let span = self.open_outermost("BEGIN")?;
+            self.depth.set(1);
+            return Ok(span);
         } else if isolation.is_some() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -1545,7 +1550,7 @@ impl SqliteConn {
             ));
         }
 
-        let span = simple_command(self, "BEGIN IMMEDIATE")?;
+        let span = self.open_outermost("BEGIN IMMEDIATE")?;
         // One counter rule for every level this driver opens: it moves after the
         // command and only for a command SQLite accepted. `open` is 0 past the
         // guard above, so this is `begin`'s `open + 1` with the addition done.
@@ -1625,6 +1630,59 @@ impl SqliteConn {
         self.depth.get()
     }
 
+    /// Opens the outermost transaction level with `command`, on a pool thread this connection
+    /// then keeps until the level ends
+    /// (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`).
+    ///
+    /// The thread is taken before `command` runs, so a wait for a free thread holds no lock on
+    /// the file. A refused `command` gives the thread back at once.
+    fn open_outermost(&self, command: &str) -> io::Result<QuerySpan> {
+        self.holding.replace(Some(Holder {
+            thread: nvs_host::blocking::pin(hold),
+        }));
+        let opened = simple_command(self, command);
+        if opened.is_err() {
+            self.holding.replace(None);
+        }
+        opened
+    }
+
+    /// Gives the transaction's pool thread back once no level is open.
+    fn release_if_ended(&self) {
+        if self.depth.get() == 0 {
+            self.holding.replace(None);
+        }
+    }
+
+    /// Runs `work` off the core: on the open transaction's thread where there is one, and as one
+    /// [`nvs_host::blocking::run`] job otherwise.
+    ///
+    /// A panic in `work` is resumed on the caller's stack in both cases.
+    ///
+    /// # Errors
+    ///
+    /// What `work` returned, or [`lost_transaction`] for a thread that ended without answering.
+    fn on_thread<T, F>(&self, work: F) -> io::Result<T>
+    where
+        F: FnOnce() -> io::Result<T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let holding = self.holding.borrow();
+        let Some(holder) = holding.as_ref() else {
+            return nvs_host::blocking::run(work);
+        };
+        let boxed: Box<dyn FnOnce() -> Box<dyn Any + Send> + Send> =
+            Box::new(move || Box::new(work()));
+        match holder.thread.ask(std::cell::Cell::new(Some(boxed))) {
+            Some(Ok(answer)) => match answer.downcast::<io::Result<T>>() {
+                Ok(answer) => *answer,
+                Err(_) => Err(lost_transaction()),
+            },
+            Some(Err(panic)) => std::panic::resume_unwind(panic),
+            None => Err(lost_transaction()),
+        }
+    }
+
     /// The `COMMIT`, or the `RELEASE SAVEPOINT` closing a nested one.
     ///
     /// **A refused outermost commit leaves the depth where it was**, which is
@@ -1650,6 +1708,7 @@ impl SqliteConn {
 
         let span = simple_command(self, &command)?;
         self.depth.set(open - 1);
+        self.release_if_ended();
         Ok(span)
     }
 
@@ -1677,6 +1736,7 @@ impl SqliteConn {
 
         let span = simple_command(self, &command)?;
         self.depth.set(open - 1);
+        self.release_if_ended();
         Ok(span)
     }
 
@@ -1751,6 +1811,9 @@ impl SqliteConn {
         // leavings stop being the next request's. A walk still open cannot reach
         // here — `is_poolable` refused it above — so this is the finished one.
         self.end_stream();
+        // A transaction the request left open gives its thread back here. The thread holds no
+        // lock between its jobs, so the rollback below runs as a job of its own.
+        self.holding.replace(None);
 
         let handle = Arc::clone(&self.handle);
         nvs_host::blocking::run(move || clean(&lock(&handle))).map_err(server_error)?;
@@ -1849,6 +1912,44 @@ fn clean(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
 ///
 /// [`busy`] when the connection is not at rest, [`server_error`] for anything
 /// SQLite refused.
+/// One piece of work [`SqliteConn::on_thread`] sends to a transaction's thread. The thread takes
+/// it out of the cell to run it.
+type Work = std::cell::Cell<Option<Box<dyn FnOnce() -> Box<dyn Any + Send> + Send>>>;
+
+/// What a transaction's thread answers: the work's result, or the panic it raised.
+type Done = std::thread::Result<Box<dyn Any + Send>>;
+
+/// The pool thread an open transaction keeps, as [`SqliteConn`]'s `holding` field.
+///
+/// Dropping it ends the thread's loop in [`hold`] and gives the thread back to the pool.
+#[derive(Debug)]
+pub(crate) struct Holder {
+    /// The pinned thread, answering one [`Work`] at a time.
+    thread: nvs_host::blocking::Pinned<Work, Done>,
+}
+
+/// A transaction's thread: runs each piece of work it is sent, in order, until the
+/// [`Holder`] is dropped.
+///
+/// It takes the connection's lock inside each piece of work and holds nothing between them, so a
+/// walk, a reset or a busy timeout filed on the core never waits for this thread.
+fn hold(mut asked: nvs_host::blocking::Asked<Work, Done>) {
+    while let Some(request) = asked.next_question() {
+        let done = match request.question().take() {
+            Some(work) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)),
+            None => Err(Box::new("a transaction's thread was sent work it had already run")
+                as Box<dyn Any + Send>),
+        };
+        request.answer(done);
+    }
+}
+
+/// The error for a transaction whose thread ended without answering: a pool shutting down under
+/// a request. It is not a server error and carries no normalised kind.
+fn lost_transaction() -> io::Error {
+    io::Error::other("the thread that held this SQLite transaction ended before it answered")
+}
+
 fn simple_command(conn: &SqliteConn, sql: &str) -> io::Result<QuerySpan> {
     if !conn.state.get().may_start_statement() {
         return Err(busy(conn.state.get()));
@@ -1859,10 +1960,10 @@ fn simple_command(conn: &SqliteConn, sql: &str) -> io::Result<QuerySpan> {
 
     let handle = Arc::clone(&conn.handle);
     let owned = sql.to_owned();
-    let ran = nvs_host::blocking::run(move || lock(&handle).execute_batch(&owned));
+    let ran = conn.on_thread(move || lock(&handle).execute_batch(&owned).map_err(server_error));
 
     conn.state.set(State::Idle);
-    ran.map_err(server_error)?;
+    ran?;
     span.finished(None);
     Ok(span)
 }

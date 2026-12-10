@@ -33,6 +33,9 @@
 //! per question and identical: a [`RemoteWake`](reactor::RemoteWake) out with
 //! the question, the answer read off a channel, the wake only ending the wait.
 //!
+//! A SQLite transaction a program opens is the other user: its thread runs each statement the
+//! core sends it, so the writer that holds the file's lock never waits for a free thread.
+//!
 //! A pinned thread is one of [`bound`]'s, so it is the one way a caller can
 //! spend this pool's threads for longer than a call. [`pin`]'s own docs say what
 //! an exhausted pool does with the next walk, and the property that keeps it
@@ -980,6 +983,8 @@ where
     A: Send + 'static,
     F: FnOnce(Asked<Q, A>) + Send + 'static,
 {
+    #[cfg(debug_assertions)]
+    crate::counts::pinned_thread();
     let (asking, asked) = mpsc::channel();
     with_pool(|pool| pool.submit(move || serve(Asked { asked })));
     Pinned { asking }

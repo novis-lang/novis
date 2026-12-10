@@ -1176,6 +1176,15 @@ pub struct SqliteConn {
     /// O(requests served), and it is what replaces [`SqliteRows`](crate::SqliteRows)'
     /// whole result set.
     pub(crate) reading: Option<crate::sqlite::SqliteCursor>,
+    /// The pool thread an open transaction keeps from its outermost `BEGIN` to its `COMMIT` or
+    /// `ROLLBACK`, or `None` outside a transaction
+    /// (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`).
+    ///
+    /// Every statement and the end of the transaction run on it, so the writer that holds the
+    /// file's lock never waits for a pool thread. **What it spends**: one pool thread of
+    /// [`nvs_host::blocking::bound`] per transaction open on a core, for as long as it is open.
+    /// That is O(in-flight): the transaction ends with its request at the latest.
+    pub(crate) holding: std::cell::RefCell<Option<crate::sqlite::Holder>>,
 }
 
 /// One open connection to one database, whichever backend it is.
@@ -1501,6 +1510,7 @@ mod tests {
             depth: Cell::new(0),
             time_zone: 0,
             reading: None,
+            holding: std::cell::RefCell::default(),
         }))
     }
 

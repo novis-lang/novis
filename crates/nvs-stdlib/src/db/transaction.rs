@@ -1539,4 +1539,198 @@ mod tests {
         let high = (0..256).map(|_| retry_backoff(3)).max().expect("256 draws");
         assert!(high > low, "rung 3's range did not reach past rung 0's");
     }
+
+    /// How many `runTransaction` calls [`many_run_transactions_on_one_core_with_a_small_pool_all_commit`]
+    /// runs at once: several times the pool bound, so writers waiting for the lock can fill the pool.
+    const WRITERS: usize = 16;
+
+    /// How many rows the callable of [`Inserts`] writes in its transaction.
+    const ROWS_PER_CALL: usize = 3;
+
+    thread_local! {
+        /// Each insert the callable of [`Inserts`] ran that SQLite refused, as its message.
+        static REFUSED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// A `runTransaction` callable that inserts [`ROWS_PER_CALL`] rows on the request's `notes`
+    /// connection, one statement each, as a program's callable does.
+    struct Inserts;
+
+    impl nvs_runtime::NativeBody for Inserts {
+        fn run(ctx: &mut Ctx) {
+            let key = ctx
+                .memoized_connection("notes")
+                .expect("the case opened `notes` before the call");
+            for _ in 0..ROWS_PER_CALL {
+                let inserted = match crate::db::pool::filed_connection(ctx, key, "Inserts") {
+                    Ok(nvs_db::Connection::Sqlite(conn)) => conn
+                        .query("insert into notes (body) values ('one')", Vec::new())
+                        .map(drop),
+                    Ok(_) => Err(std::io::Error::other("`notes` is not SQLite")),
+                    Err(fault) => Err(std::io::Error::other(format!("{fault:?}"))),
+                };
+                if let Err(refused) = inserted {
+                    REFUSED.with_borrow_mut(|refused_all| refused_all.push(refused.to_string()));
+                }
+            }
+        }
+    }
+
+    /// A SQLite file with an empty `notes` table, and the configuration of a `[db.notes]` block
+    /// that opens it.
+    fn notes_file(name: &str) -> (nvs_repo::Scratch, std::path::PathBuf, String) {
+        let dir = nvs_repo::scratch(name);
+        let path = dir.join("notes.sqlite");
+        let held = nvs_db::sqlite::open(&notes_target(&path)).expect("the file opens");
+        drop(
+            held.query("create table notes (body text)", Vec::new())
+                .expect("the table is created"),
+        );
+        drop(held);
+        let written = format!(
+            "[db.notes]\ndriver = \"sqlite\"\npath = '{}'\n",
+            path.display()
+        );
+        (dir, path, written)
+    }
+
+    /// The `[db.notes]` block over `path`, resolved.
+    fn notes_target(path: &std::path::Path) -> nvs_db::SqliteTarget<'static> {
+        let block = Box::leak(Box::new(nvs_config::tree::Database {
+            driver: Some(String::from("sqlite")),
+            path: Some(path.display().to_string()),
+            ..nvs_config::tree::Database::default()
+        }));
+        nvs_db::SqliteTarget::resolve(block).expect("the block resolves")
+    }
+
+    /// How many rows `notes` has, read on a connection of its own.
+    fn notes_rows(path: &std::path::Path) -> Option<nvs_db::SqliteValue> {
+        let held = nvs_db::sqlite::open(&notes_target(path)).expect("the file opens");
+        let mut counted = held
+            .query("select count(*) from notes", Vec::new())
+            .expect("the count runs");
+        counted.next_row()?.into_iter().next()
+    }
+
+    /// One `runTransaction` on the request's `notes` connection, with [`Inserts`] as its callable.
+    /// It returns the call's failure as its message.
+    fn run_inserts(ctx: &mut Ctx) -> Result<(), String> {
+        let key = crate::db::open::open_named(ctx, "notes", true, None, "run_inserts")
+            .map_err(|fault| format!("{fault:?}"))?;
+        let connection = crate::instance::build(&CONNECTION, [Value::uint(key), Value::text("notes")]);
+        let callable = nvs_runtime::native_callable::<Inserts>();
+        let args = [
+            connection,
+            callable,
+            Value::null(),
+            Value::bool(false),
+            Value::uint(0),
+        ];
+        let ran = call(
+            nvs_core_db_connection_run_transaction::HELPER,
+            ctx,
+            &args,
+        );
+        discard(connection);
+        discard(callable);
+        match ran {
+            Ok(answered) => {
+                discard(answered);
+                Ok(())
+            }
+            Err(_) => Err(ctx
+                .take_pending()
+                .map_or_else(|| String::from("a failure with no message"), |m| m.into_owned())),
+        }
+    }
+
+    /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: many requests on one core
+    /// run a `runTransaction` on one SQLite file at once, with a pool of two threads. Every
+    /// transaction commits, and no statement fails because another writer held the lock.
+    ///
+    /// A transaction whose statements are each a pool job gives its thread back between them.
+    /// With the write lock held, its next statement waits for a thread while two other writers
+    /// fill the pool, each waiting for the lock it holds.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn many_run_transactions_on_one_core_with_a_small_pool_all_commit() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let (_dir, path, written) = notes_file("tx-small-pool");
+        let config = crate::tests::granting(&written);
+        REFUSED.with_borrow_mut(Vec::clear);
+
+        nvs_host::blocking::bound_this_core(2);
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        let results = Rc::new(RefCell::new(Vec::new()));
+        for _ in 0..WRITERS {
+            let results = Rc::clone(&results);
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(std::sync::Arc::clone(&config));
+            sched.spawn(ctx, nvs_runtime::TaskRoot::Request, move |ctx| {
+                // The call parks, so the result is pushed after it, with no borrow held.
+                let result = run_inserts(ctx);
+                results.borrow_mut().push(result);
+            });
+        }
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+
+        let results = results.take();
+        assert_eq!(results.len(), WRITERS, "every task ran to its end");
+        let failed: Vec<&String> = results.iter().filter_map(|r| r.as_ref().err()).collect();
+        assert!(failed.is_empty(), "transactions failed: {failed:?}");
+        let refused = REFUSED.with_borrow_mut(std::mem::take);
+        assert!(refused.is_empty(), "inserts were refused: {refused:?}");
+        assert_eq!(
+            notes_rows(&path),
+            Some(nvs_db::SqliteValue::Int(
+                i64::try_from(WRITERS * ROWS_PER_CALL).expect("a small count")
+            )),
+            "every row of every transaction is in the file"
+        );
+    }
+
+    /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: a `runTransaction` on
+    /// SQLite takes one pool thread at its `BEGIN` and runs every statement, and its `COMMIT`,
+    /// on it. The call hands the pool no other job.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_run_transaction_on_sqlite_keeps_one_pool_thread() {
+        let (_dir, path, written) = notes_file("tx-one-thread");
+        REFUSED.with_borrow_mut(Vec::clear);
+
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        let counted = std::rc::Rc::new(std::cell::Cell::new(None));
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(crate::tests::granting(&written));
+        let into = std::rc::Rc::clone(&counted);
+        sched.spawn(ctx, nvs_runtime::TaskRoot::Request, move |ctx| {
+            // Opened first, so the open's own jobs are not counted.
+            crate::db::open::open_named(ctx, "notes", true, None, "the case")
+                .expect("`notes` opens");
+            let before = nvs_host::counts::Counts::now();
+            let ran = run_inserts(ctx);
+            let spent = nvs_host::counts::Counts::now().since(before);
+            into.set(Some((ran, spent.blocking_jobs, spent.pinned_threads)));
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+
+        let (ran, jobs, pinned) = counted.take().expect("the task ran to its end");
+        assert_eq!(ran, Ok(()));
+        assert!(REFUSED.with_borrow(Vec::is_empty), "no insert was refused");
+        assert_eq!(pinned, 1, "the transaction pins one thread");
+        assert_eq!(jobs, 0, "no statement of the transaction is a job of its own");
+        assert_eq!(
+            notes_rows(&path),
+            Some(nvs_db::SqliteValue::Int(
+                i64::try_from(ROWS_PER_CALL).expect("a small count")
+            ))
+        );
+    }
 }

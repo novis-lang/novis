@@ -1,13 +1,13 @@
 //! Per-thread counts of the system calls a request's I/O makes, for tests in any crate.
 //!
-//! Four counts, each bumped where the work is done: a socket read that answered `WouldBlock`
+//! Five counts, each bumped where the work is done: a socket read that answered `WouldBlock`
 //! ([`crate::NvsStream`]'s `read` and `poll_read`), a poke at a core's wake descriptor, the
 //! `eventfd` write or its kqueue and completion-port counterparts ([`crate::RemoteWake`]'s
 //! delivery), a streak check of a stream whose reads did not park ([`crate::NvsStream`]'s
-//! `read` and `write`), and a job handed to [`crate::blocking`], counted on the thread that asked
-//! for it, on a core or off one. `nvs-server`'s keep-alive count test reads the first two per
-//! request and its static file tests read the last, and the bounds they assert are what a change
-//! to those paths has to keep or lower.
+//! `read` and `write`), a job handed to [`crate::blocking`], counted on the thread that asked
+//! for it, on a core or off one, and a pool thread taken by [`crate::blocking::pin`].
+//! `nvs-server`'s keep-alive count test reads the first two per request and its static file tests
+//! read the jobs, and the bounds they assert are what a change to those paths has to keep or lower.
 //!
 //! **Debug builds only.** The module exists under `debug_assertions` and nowhere else, so the release
 //! binary has no counter on its request path. A `cfg(test)` counter would be the usual shape, but a
@@ -25,7 +25,7 @@
 //! thread's tasks run on, which `nvs-cli`'s waiting-request test divides per request. Its list of
 //! live stacks is `crate::stack`'s, kept under the same `debug_assertions`.
 //!
-//! Memory: four `u64` per thread, and two words per live task stack, in debug builds.
+//! Memory: five `u64` per thread, and two words per live task stack, in debug builds.
 
 use std::cell::Cell;
 
@@ -34,6 +34,7 @@ thread_local! {
     static WAKE_POKES: Cell<u64> = const { Cell::new(0) };
     static STREAK_CHECKS: Cell<u64> = const { Cell::new(0) };
     static BLOCKING_JOBS: Cell<u64> = const { Cell::new(0) };
+    static PINNED_THREADS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// What this thread has counted since it started.
@@ -47,6 +48,8 @@ pub struct Counts {
     pub streak_checks: u64,
     /// Jobs this thread handed to [`crate::blocking`], or ran inline off a core.
     pub blocking_jobs: u64,
+    /// Pool threads this thread took with [`crate::blocking::pin`].
+    pub pinned_threads: u64,
 }
 
 impl Counts {
@@ -58,6 +61,7 @@ impl Counts {
             wake_pokes: WAKE_POKES.with(Cell::get),
             streak_checks: STREAK_CHECKS.with(Cell::get),
             blocking_jobs: BLOCKING_JOBS.with(Cell::get),
+            pinned_threads: PINNED_THREADS.with(Cell::get),
         }
     }
 
@@ -69,6 +73,7 @@ impl Counts {
             wake_pokes: self.wake_pokes - earlier.wake_pokes,
             streak_checks: self.streak_checks - earlier.streak_checks,
             blocking_jobs: self.blocking_jobs - earlier.blocking_jobs,
+            pinned_threads: self.pinned_threads - earlier.pinned_threads,
         }
     }
 }
@@ -106,4 +111,8 @@ pub(crate) fn streak_check() {
 
 pub(crate) fn blocking_job() {
     BLOCKING_JOBS.with(|count| count.set(count.get() + 1));
+}
+
+pub(crate) fn pinned_thread() {
+    PINNED_THREADS.with(|count| count.set(count.get() + 1));
 }
