@@ -1083,6 +1083,11 @@ pub(crate) struct Compiler {
     /// `nvs serve` ([`Self::reporting`]). Empty for every other host, which
     /// logs nothing for a check.
     reports: OnceLock<crate::reload::Reports>,
+    /// This compiler's own `Arc`, set by [`Self::into_shared`], so a cold
+    /// compile can move to its core's blocking pool as one job that owns the
+    /// compiler ([`Self::unit`]). Empty for a compiler kept outside an `Arc`,
+    /// whose cold compile runs on the calling thread.
+    me: OnceLock<Weak<Self>>,
     /// The `wanted` generation of
     /// `rule:config/an-edit-reaches-the-next-request-without-a-restart`: every
     /// `nvs reload` that arrives raises it ([`Self::want`]), because it asks
@@ -1203,6 +1208,7 @@ impl Compiler {
             debug: None,
             counts: false,
             reports: OnceLock::new(),
+            me: OnceLock::new(),
             wanted: Arc::new(AtomicU64::new(0)),
             requested: Gate::default(),
             events: OnceLock::new(),
@@ -1626,6 +1632,17 @@ impl Compiler {
         Self { counts, ..self }
     }
 
+    /// This compiler in an `Arc` that it knows, so [`Self::unit`] can hand a
+    /// cold compile to the calling core's blocking pool. Every host that shares
+    /// a compiler builds its `Arc` here.
+    ///
+    /// **What it spends:** one `Weak` per compiler.
+    pub(crate) fn into_shared(self) -> Arc<Self> {
+        let shared = Arc::new(self);
+        let _ = shared.me.set(Arc::downgrade(&shared));
+        shared
+    }
+
     /// Whether this compiler builds a coverage table beside each unit ([`Self::counting`]).
     pub(crate) fn counts(&self) -> bool {
         self.counts
@@ -1998,6 +2015,22 @@ impl Compiler {
         {
             return answer;
         }
+        // A cold path takes seconds to compile, so on a core it runs as one job on the core's
+        // blocking pool, and the core runs its other tasks meanwhile. The caller parks until the
+        // job ends. Off a core, and for a compiler outside an `Arc`, it runs on this thread.
+        match self.me.get().and_then(Weak::upgrade) {
+            Some(me) => {
+                let path = path.to_owned();
+                nvs_host::blocking::run_for_process(move || me.cold(&path, known))
+            }
+            None => self.cold(path, known),
+        }
+    }
+
+    /// [`Self::unit`] for a path whose pointer names no unit: [`Self::look`],
+    /// [`Self::take`], and the `program loaded` record for a path that had no
+    /// pointer.
+    fn cold(&self, path: &str, known: Option<PathEntry>) -> Answer {
         // The unit is this cache's, kept across requests, so its compile is counted against the
         // process and not the request that named the path. Without the bracket the first request
         // after the long idle unloaded a large program crossed `[limits] memory` and answered 500.
@@ -3939,7 +3972,7 @@ impl Rerun {
     /// Starts the check under `config`'s `[opcache]` policy, with nothing
     /// armed.
     pub(crate) fn start(config: &Config) -> Self {
-        let compiler = Arc::new(Compiler::new(config));
+        let compiler = Compiler::new(config).into_shared();
         let armed: Arc<Mutex<Option<Watched>>> = Arc::new(Mutex::new(None));
         let (sender, changed) = mpsc::channel();
         let checked = Arc::clone(&armed);
@@ -4538,6 +4571,7 @@ pub(crate) mod stop_point {
     use std::cell::RefCell;
     use std::sync::mpsc::{self, Receiver, Sender};
     use std::sync::{Mutex, PoisonError};
+    use std::thread::ThreadId;
 
     /// Where a compile can be held. A compile that ran to its end passes all three, and
     /// [`Point::Swap`] last.
@@ -4571,7 +4605,7 @@ pub(crate) mod stop_point {
 
     static HOLDS: Mutex<Vec<Hold>> = Mutex::new(Vec::new());
     static COUNTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    static PASSES: Mutex<Vec<(String, Point)>> = Mutex::new(Vec::new());
+    static PASSES: Mutex<Vec<(String, Point, ThreadId)>> = Mutex::new(Vec::new());
 
     thread_local! {
         /// The markers of the compile this thread runs.
@@ -4590,6 +4624,13 @@ pub(crate) mod stop_point {
             self.reached
                 .recv()
                 .expect("the held compile reached its stop point");
+        }
+
+        /// Whether the held compile reached its stop point within `bound`. The bound is for a
+        /// case that fails: a compile that never gets there ends the wait, and the case does not
+        /// hang.
+        pub(crate) fn reached_within(&self, bound: std::time::Duration) -> bool {
+            self.reached.recv_timeout(bound).is_ok()
         }
 
         /// Lets the held compile go on.
@@ -4629,8 +4670,19 @@ pub(crate) mod stop_point {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
-            .filter(|(known, at)| known == marker && *at == point)
+            .filter(|(known, at, _)| known == marker && *at == point)
             .count()
+    }
+
+    /// The threads a compile marked `marker` passed `point` on, in the order it passed.
+    pub(crate) fn passed_on(marker: &str, point: Point) -> Vec<ThreadId> {
+        PASSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(known, at, _)| known == marker && *at == point)
+            .map(|(_, _, thread)| *thread)
+            .collect()
     }
 
     /// The compile of `written` on this thread is at `point`.
@@ -4661,7 +4713,11 @@ pub(crate) mod stop_point {
         PASSES
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .extend(marked.iter().map(|marker| (marker.clone(), point)));
+            .extend(
+                marked
+                    .iter()
+                    .map(|marker| (marker.clone(), point, std::thread::current().id())),
+            );
         let hold = {
             let mut holds = HOLDS.lock().unwrap_or_else(PoisonError::into_inner);
             holds
@@ -5594,6 +5650,158 @@ mod tests {
         drop(unit);
         assert!(!refused, "the compile crossed the request's memory limit");
         assert_eq!(used, before, "the compile was charged to the request");
+    }
+
+    /// A scratch entry file whose text carries `marker`, so a test can hold and count its compile,
+    /// and the folder it is in, which is deleted when the test drops it.
+    fn marked_entry(scratch: &str, marker: &str) -> (nvs_repo::Scratch, String) {
+        let dir = nvs_repo::scratch(scratch);
+        let entry = dir.join("entry.nvs");
+        std::fs::write(&entry, format!("<?nvs\n// {marker}\necho 1;\n")).expect("the entry point");
+        let written = entry.to_string_lossy().into_owned();
+        (dir, written)
+    }
+
+    /// A request on a core names a program with no unit. Its compile runs as one job on the core's
+    /// blocking pool, and the core runs another task to its end while the compile is held before
+    /// its check. That task finds no compile finished. The request then gets the unit.
+    #[test]
+    fn a_cold_compile_leaves_its_core_free_for_other_tasks() {
+        use super::stop_point::{self, Point};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use std::sync::mpsc;
+        const MARKER: &str = "off-core-free-1";
+        let (_dir, written) = marked_entry("off-core-free", MARKER);
+        let compiler = Compiler::default().into_shared();
+        let held = stop_point::hold(MARKER, Point::Check);
+        let (checking_to, checking) = mpsc::channel::<()>();
+        let (other_ended_to, other_ended) = mpsc::channel::<()>();
+        // Lets the held compile go on once the other task has ended. Where the compile holds the
+        // core, the other task cannot run, so the bound lets the compile go and the case fails.
+        // A compile that never reaches its check drops `checking_to`, which ends the other
+        // task's wait too.
+        let bound = std::time::Duration::from_secs(60);
+        let releaser = std::thread::spawn(move || {
+            if held.reached_within(bound) {
+                let _ = checking_to.send(());
+                let _ = other_ended.recv_timeout(bound);
+            }
+            drop(checking_to);
+            held.release();
+        });
+
+        let core = std::thread::current().id();
+        let compiled = Rc::new(RefCell::new(None));
+        let swaps_seen = Rc::new(RefCell::new(None));
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        let before = nvs_host::counts::Counts::now();
+        {
+            let (compiler, written, compiled) =
+                (Arc::clone(&compiler), written.clone(), Rc::clone(&compiled));
+            sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
+                let answer = compiler.compiled(&written).map(|_| ());
+                *compiled.borrow_mut() = Some(answer);
+            });
+        }
+        {
+            let swaps_seen = Rc::clone(&swaps_seen);
+            sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
+                let _ = checking.recv();
+                *swaps_seen.borrow_mut() = Some(stop_point::passed(MARKER, Point::Swap));
+                let _ = other_ended_to.send(());
+            });
+        }
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        let jobs = nvs_host::counts::Counts::now().since(before).blocking_jobs;
+        releaser.join().expect("the releaser does not panic");
+
+        assert_eq!(
+            swaps_seen.take(),
+            Some(0),
+            "the other task ran only after the compile ended"
+        );
+        let compiled = compiled.take().expect("the request ran to its end");
+        assert_eq!(compiled, Ok(()), "the request gets its unit");
+        let (program, _routes) = compiler.compiled(&written).expect("the unit is published");
+        assert_eq!(said(program), "1");
+        assert_eq!(
+            stop_point::passed(MARKER, Point::Check),
+            1,
+            "the unit was compiled again"
+        );
+        let threads = stop_point::passed_on(MARKER, Point::Check);
+        assert!(
+            !threads.is_empty() && !threads.contains(&core),
+            "the compile ran on the core"
+        );
+        assert!(jobs >= 1, "the compile was not a blocking job");
+    }
+
+    /// The compile a request on a core starts is the process's: a 64 KB memory limit on the
+    /// request is neither crossed nor reached by the unit the compile keeps.
+    #[test]
+    fn a_cold_compile_is_charged_to_the_process_not_the_request() {
+        use super::stop_point::{self, Point};
+        use std::cell::Cell;
+        use std::rc::Rc;
+        const MARKER: &str = "off-core-charge-1";
+        const LIMIT: usize = 64 * 1024;
+        stop_point::count(MARKER);
+        let (_dir, written) = marked_entry("off-core-charge", MARKER);
+        let compiler = Compiler::default().into_shared();
+        let core = std::thread::current().id();
+        let read = Rc::new(Cell::new(None));
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_memory_limit(LIMIT);
+        {
+            let (compiler, into) = (Arc::clone(&compiler), Rc::clone(&read));
+            sched.spawn(ctx, nvs_runtime::TaskRoot::Request, move |ctx| {
+                let before = ctx.memory_used();
+                let unit = compiler.unit(&written);
+                let refused = nvs_runtime::budget::refused();
+                let used = ctx.memory_used();
+                into.set(Some((unit.is_ok(), refused, before, used)));
+            });
+        }
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+
+        let (compiled, refused, before, used) = read.get().expect("the request ran to its end");
+        assert!(compiled, "the program compiles");
+        assert!(!refused, "the compile crossed the request's memory limit");
+        // The request keeps the few bytes it handed to the job, such as the path.
+        assert!(
+            used.saturating_sub(before) < 4 * 1024,
+            "the compile was charged to the request: {before} bytes before, {used} after"
+        );
+        let threads = stop_point::passed_on(MARKER, Point::Check);
+        assert!(
+            !threads.is_empty() && !threads.contains(&core),
+            "the compile ran on the core"
+        );
+    }
+
+    /// Off a core, as under `nvs run` and the background check, a cold compile runs on the thread
+    /// that names the program, and its unit is the same.
+    #[test]
+    fn off_a_core_a_cold_compile_runs_on_the_calling_thread() {
+        use super::stop_point::{self, Point};
+        const MARKER: &str = "off-core-inline-1";
+        stop_point::count(MARKER);
+        let (_dir, written) = marked_entry("off-core-inline", MARKER);
+        let compiler = Compiler::default().into_shared();
+        let (program, _routes) = compiler.compiled(&written).expect("the entry compiles");
+        assert_eq!(said(program), "1");
+        assert_eq!(
+            stop_point::passed_on(MARKER, Point::Check),
+            vec![std::thread::current().id()],
+            "the compile left the calling thread"
+        );
     }
 
     /// A program whose `autoload` resolution really probes: `Framework\Core` is

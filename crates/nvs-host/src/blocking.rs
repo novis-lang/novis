@@ -605,11 +605,53 @@ where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    match handed_off(None, f) {
+    match handed_off(None, Charge::Caller, f) {
         Some(value) => value,
         // `handed_off` gives `None` only at a deadline, and this call has none.
         None => unreachable!("a wait with no deadline ended without an answer"),
     }
+}
+
+/// [`run`] for work the process owns, not the request that waits for it: the
+/// job's CPU time and what it leaves allocated are charged to no request.
+///
+/// A cold compile is the one user (`nvs-cli`'s `script` module). The unit it
+/// publishes is a cache the process keeps across requests, and a compile can
+/// take seconds. Charged to the first request that named the program, those
+/// seconds would count against that request's `[limits] cpu_time`, and the
+/// unit against its `[limits] memory`. Otherwise the job runs as [`run`] runs
+/// it: the task parks, the core runs its other tasks, and a panic is resumed on
+/// the task's own stack.
+///
+/// What the caller moved into `f` and the job freed stays charged to the
+/// caller, which is the safe direction. What `f` allocates stays on the pool
+/// thread's balance, which no request reads. What it spends: one comparison
+/// per job, and nothing per request.
+///
+/// Off a core `f` runs on this thread, as [`run`] does.
+///
+/// # Panics
+///
+/// As [`run`].
+pub fn run_for_process<T, F>(f: F) -> T
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    match handed_off(None, Charge::Process, f) {
+        Some(value) => value,
+        // `handed_off` gives `None` only at a deadline, and this call has none.
+        None => unreachable!("a wait with no deadline ended without an answer"),
+    }
+}
+
+/// Who a job's CPU time and leftover allocation are charged to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Charge {
+    /// The request of the task that waits for the job: [`run`] and [`run_until`].
+    Caller,
+    /// No request: [`run_for_process`].
+    Process,
 }
 
 /// [`run`], waiting no later than `deadline`: `Some` with what `f` returned,
@@ -640,7 +682,7 @@ where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    handed_off(Some(deadline), f)
+    handed_off(Some(deadline), Charge::Caller, f)
 }
 
 /// The answer a pool thread hands back: what `f` returned or the panic it
@@ -657,8 +699,9 @@ enum Slot<T> {
     Done(Answer<T>),
 }
 
-/// [`run`] and [`run_until`]'s one body. `None` only once `deadline` passed.
-fn handed_off<T, F>(deadline: Option<Instant>, f: F) -> Option<T>
+/// [`run`], [`run_until`] and [`run_for_process`]'s one body. `None` only once
+/// `deadline` passed.
+fn handed_off<T, F>(deadline: Option<Instant>, charge: Charge, f: F) -> Option<T>
 where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
@@ -710,8 +753,16 @@ where
                 let left = nvs_runtime::budget::live_bytes().wrapping_sub(before);
                 nvs_runtime::budget::carry(left.wrapping_neg());
             } else {
-                let kept = nvs_runtime::budget::live_bytes().wrapping_sub(before);
-                nvs_runtime::budget::carry(kept.wrapping_neg());
+                // A job the process owns moves nothing: its bytes stay on this
+                // thread, and its CPU time reaches no request.
+                let (kept, spent) = match charge {
+                    Charge::Caller => {
+                        let kept = nvs_runtime::budget::live_bytes().wrapping_sub(before);
+                        nvs_runtime::budget::carry(kept.wrapping_neg());
+                        (kept, spent)
+                    }
+                    Charge::Process => (0, Duration::ZERO),
+                };
                 // Free before the answer is published: the task can submit its
                 // next call as soon as it sees the answer, and that call must
                 // find this thread free ([`Queue::busy`]). The slot's lock is

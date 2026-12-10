@@ -3307,6 +3307,50 @@ mod tests {
         );
     }
 
+    /// The other half: a job the process owns, as a cold compile is, charges
+    /// its CPU time to no request. The request waits for the job and is
+    /// charged less than the job spent.
+    #[test]
+    fn cpu_a_process_job_spends_on_the_pool_is_charged_to_no_request() {
+        use crate::scheduler::Scheduler;
+        use std::cell::Cell;
+
+        let (tx, _rx) = mpsc::channel();
+        let dog = watchdog_of(Duration::from_secs(3600), tx);
+        if ThreadClock::current().is_none() {
+            return;
+        }
+        let spin = Duration::from_millis(60);
+        let shared = Arc::clone(&dog.shared);
+        let watchdog = &dog;
+        let charge = std::thread::scope(|scope| {
+            scope
+                .spawn(move || {
+                    let _installed = install(Reactor::new().expect("the OS refused a poll"));
+                    let _core = watchdog.register_requests();
+                    let mut sched = Scheduler::new();
+                    let read = Rc::new(Cell::new(None));
+                    let into = Rc::clone(&read);
+                    sched.spawn(capped(a_minute()), TaskRoot::Request, move |ctx| {
+                        let _published = publish_here(ctx.safepoint_view());
+                        crate::blocking::run_for_process(move || {
+                            crate::cpuclock::burn_at_least(spin);
+                        });
+                        into.set(charged_on(&shared, &ctx.safepoint_view()));
+                    });
+                    run_until_idle(&mut sched).expect("the loop failed");
+                    read.get()
+                })
+                .join()
+                .expect("the core panicked")
+        });
+        let charge = charge.expect("the request's tree was not published");
+        assert!(
+            charge < spin,
+            "a request whose process job spent {spin:?} on the pool was charged {charge:?}"
+        );
+    }
+
     /// CPU time rather than wall time: a sleep accumulates none of what the
     /// ceiling measures, so a case that needs a charge spins until its own
     /// clock shows one. `crate::cpuclock::burn_at_least` owns why the clock,

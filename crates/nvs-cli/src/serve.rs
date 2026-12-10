@@ -580,14 +580,13 @@ pub(crate) fn run(
     // paid for here is the only one any core makes, and a per-core cache would
     // have made the count above one per core. Built once, before anything is
     // bound, and handed to every accept loop by clone.
-    let compiler = Arc::new(
-        debugger
-            .map_or_else(
-                || Compiler::new(&snapshot.config),
-                |debugger| Compiler::debugging(&snapshot.config, debugger.clone()),
-            )
-            .counting(nvs_config::debug::counts_served(&snapshot.config)),
-    );
+    let compiler = debugger
+        .map_or_else(
+            || Compiler::new(&snapshot.config),
+            |debugger| Compiler::debugging(&snapshot.config, debugger.clone()),
+        )
+        .counting(nvs_config::debug::counts_served(&snapshot.config))
+        .into_shared();
     // A program whose manifest's reads are unchanged starts with no file parsed, checked or
     // lowered (`crate::whole`). Its manifest names each configuration file this boot read.
     compiler.reading_manifests(

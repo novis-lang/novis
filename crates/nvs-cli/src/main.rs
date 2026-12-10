@@ -3390,7 +3390,7 @@ fn run_run(
     // one's to borrow from — `nvs_runtime::script`'s *Reaching a core that
     // starts later*. One handle for the process, withdrawn below when the run
     // ends, so a source still compiles once however many cores read it.
-    let compiler = std::sync::Arc::new(script::Compiler::new(&for_compiler.config));
+    let compiler = script::Compiler::new(&for_compiler.config).into_shared();
     let shared = nvs_runtime::script::publish(nvs_runtime::script::SharedResolver::new(
         std::sync::Arc::clone(&compiler),
     ));

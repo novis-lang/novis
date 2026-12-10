@@ -1709,7 +1709,7 @@ fn run_suite_in_a_task(
     // writes: a default one would file a unit under an environment this run is
     // not in. Nothing edits a file mid-suite, so the revalidation policy in it
     // chooses nothing.
-    let compiler = Arc::new(crate::script::Compiler::new(config));
+    let compiler = crate::script::Compiler::new(config).into_shared();
     // The cores the tests run on, started at the first test posted and joined
     // when the last owner below drops them. Each runs inside the same two
     // seams as this thread, so a test reads this run's unit and compiler on
