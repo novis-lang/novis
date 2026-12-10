@@ -325,7 +325,7 @@ pub(crate) fn doc_declared(
 }
 
 /// The route of another module that the cursor at `offset` is on: the route
-/// argument of a `Core\Router` link to a class under an `autoload links` root
+/// argument of a `Core\Router` link to a class in a folder with `links` and no `code`
 /// (`rule:routing/a-link-reaches-another-module`). It returns the class as the
 /// links root read it, the route, the argument's span and the handler.
 ///
@@ -2158,7 +2158,7 @@ mod tests {
                           array<Status>;\n  Open,\n}\nStatus::Pair $p = [Status::Open];\n";
 
     /// A cursor on the route argument of a link to another module jumps to the
-    /// method in the file the `autoload links` root names, and hover shows the
+    /// method in the file its `links` folder holds, and hover shows the
     /// handler and the route's path. The class is never compiled, so this is
     /// the one way an editor reaches it.
     #[test]

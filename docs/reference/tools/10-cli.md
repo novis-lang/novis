@@ -210,8 +210,8 @@ A test file in a `tests` folder is checked the same way. It uses the `autoload` 
 with its own `require` is a program of its own.
 
 `--autoload-map` prints each `autoload` prefix and the folders it loads from, instead of
-`no errors`. It also prints what a `discover` glob skipped, and what a prefix that you wrote
-yourself replaced. It lists every folder that does not exist. So you can check your `autoload` lines
+`no errors`. It also prints the folders that a path with `*` skipped. It lists every folder that
+does not exist. So you can check your `autoload` lines
 without running anything. A `{..}` part of a prefix is shown as the folder name it matched.
 
 ```nvs error

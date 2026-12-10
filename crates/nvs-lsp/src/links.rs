@@ -73,7 +73,7 @@ pub struct PathLink {
     /// What it names, as the analysis resolved it: absolute and canonical.
     pub target: PathBuf,
     /// Whether [`target`](Self::target) is a directory: an `autoload` root or
-    /// a `discover` glob's base, where a `require` names a file, and a path
+    /// an `autoload` glob's base, where a `require` names a file, and a path
     /// argument either.
     pub directory: bool,
     /// The 0-based line the link opens at: the heading a `@see` file

@@ -3,7 +3,7 @@
 //!
 //! A workspace of two modules, `Shop` and `Blog`, each with an entry whose
 //! `autoload` map names a shared `Framework` folder and its own `src`. `Shop`
-//! also maps a package and reads `Blog` through an `autoload links` line,
+//! also maps a package and reads `Blog` through an `autoload` line with `links` alone,
 //! which loads nothing. One class file lies under no program at all.
 //!
 //! What these cases hold: a type list in one module leaves out the other

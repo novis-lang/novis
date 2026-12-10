@@ -84,8 +84,8 @@
 //! **The visibility check stays.** A link calls nothing, so it may name a
 //! `private` method. A `Target` method can call what it receives, so
 //! [`crate::expr::calls`] does not mark the argument, and a `private` route
-//! method is passed only from inside its own class. A class under an
-//! `autoload links` root records nothing here: it is never compiled, so no
+//! method is passed only from inside its own class. A class in a folder
+//! with `links` and no `code` records nothing here: it is never compiled, so no
 //! callable value of it can exist, and name resolution reports it (`E0897`).
 
 use nvs_diagnostics::{Diagnostic, Diagnostics, Span, code};
@@ -186,7 +186,7 @@ pub(crate) struct LinkSite {
     /// The class and method argument 0 names where the reference resolved to
     /// nothing the program declares, as written and resolved against the
     /// file's namespace and imports. [`resolve`] checks it against a class
-    /// under an `autoload links` root, and drops it for any other class, which
+    /// in a folder with `links` and no `code`, and drops it for any other class, which
     /// name resolution has already reported.
     foreign: Option<(QName, String)>,
     /// Argument 1's literal string keys, in written order, or `None` where it
@@ -943,7 +943,7 @@ fn is_scalar(ty: crate::TypeId, interner: &crate::TypeInterner) -> bool {
     }
 }
 
-/// A route row for `method` of a class under an `autoload links` root, built
+/// A route row for `method` of a class in a folder with `links` and no `code`, built
 /// from what [`nvs_hir::link_targets`] read of its file, or `None` where the
 /// method has no `#[Route]` whose path is a plain string.
 ///
@@ -1704,13 +1704,13 @@ mod tests {
         path.ends_with(Path::new("View").join("Index.nvs"))
     }
 
-    /// Writes an entry with `body` after its `autoload links` line, and the
+    /// Writes an entry with `body` after its `autoload` line with `links`, and the
     /// target module beside it, then resolves and checks the program from disk.
     fn check(body: &str) -> Checked {
         check_with(body, "", &[])
     }
 
-    /// [`check`], with `roots` written after the `autoload links` line and
+    /// [`check`], with `roots` written after the `autoload` line with `links` and
     /// each of `files` written at its path under the scratch folder.
     fn check_with(body: &str, roots: &str, files: &[(&str, &str)]) -> Checked {
         let dir = nvs_repo::scratch("links-target");

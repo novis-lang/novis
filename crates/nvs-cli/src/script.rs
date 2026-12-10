@@ -503,7 +503,7 @@ struct Trace {
     files: Vec<Read>,
     /// Every directory a discovery scan listed
     /// (`rule:packaging/autoload-probes-fold-into-the-cache-key`): a
-    /// `discover` glob's base, and every directory `implementing` walked.
+    /// glob's base, and every directory `implementing` walked.
     listed: Vec<Listed>,
     /// The entry file's path through every symlink and junction ([`real_path`]),
     /// which is the path the compile read the program through. Where the entry

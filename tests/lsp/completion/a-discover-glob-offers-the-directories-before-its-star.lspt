@@ -1,5 +1,5 @@
 --TEST--
-inside an `autoload discover` glob the list is the directories the text before the cursor reaches, resolved against the declaring file's directory, and no file — `rule:programs/autoload`
+inside an `autoload` glob the list is the directories the text before the cursor reaches, resolved against the declaring file's directory, and no file — `rule:programs/autoload`
 --FILE--
 <?nvs
 autoload('mod<|>/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});

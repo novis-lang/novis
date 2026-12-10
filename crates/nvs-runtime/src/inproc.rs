@@ -160,8 +160,8 @@ pub trait Answering: std::fmt::Debug {
         None
     }
 
-    /// The handlers the unit under test links to under an `autoload links`
-    /// root, as a served row's unit records them.
+    /// The handlers the unit under test links to in a folder with `links` and
+    /// no `code`, as a served row's unit records them.
     fn module_links(&self) -> &[String] {
         &[]
     }

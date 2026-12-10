@@ -521,7 +521,7 @@ fn sources() -> Vec<Source> {
 ///
 /// The path arm reads one directory, the one a `require` or `autoload` path
 /// literal's text reaches, through `nvs_hir::autoload::entries_of`: the
-/// listing the compiler resolves a `discover` glob with. It walks no tree and
+/// listing the compiler resolves an `autoload` glob with. It walks no tree and
 /// looks for no convention, so what it offers is what resolution would find.
 ///
 /// The heading arm of a `@see` file target reads the Markdown file through

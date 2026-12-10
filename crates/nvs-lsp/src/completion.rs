@@ -323,7 +323,7 @@
 //! the checker resolved. A literal at any other parameter is ordinary text.
 //! The directory is listed through
 //! `nvs_hir::autoload::entries_of` rather than by a filesystem call here, for
-//! two reasons. It is the listing the compiler resolves a `discover` glob and
+//! two reasons. It is the listing the compiler resolves an `autoload` glob and
 //! the `implementing` scan with, so a name offered is a name resolution would
 //! find, spelled as the disk spells it. And it keeps this module free of every
 //! direct filesystem read, which is what
@@ -980,7 +980,7 @@ pub(crate) fn extension_parts(method: &nvs_ext::manifest::Method) -> (String, St
 /// A string literal the cursor is inside whose text the compiler reads as a
 /// name or a path, and so one this module answers inside.
 enum Literal {
-    /// A `require` path, an `autoload` root or `discover` glob, or an argument
+    /// A `require` path, an `autoload` root or glob, or an argument
     /// at a path parameter.
     Path(WrittenPath),
     /// An `autoload` prefix, starting at this byte after its opening quote.
@@ -2402,7 +2402,7 @@ fn scheme_names(cursor: &Cursor<'_>, text_start: BytePos) -> Vec<CompletionItem>
 /// exactly that segment. A directory is offered with a `/` after it and opens
 /// the list again. Inside a `require` a `.nvs` file is offered too, at a path
 /// parameter every file is, and in an `autoload` declaration no file is.
-/// Nothing is offered once a `*` has been written, since a `discover` glob
+/// Nothing is offered once a `*` has been written, since an `autoload` glob
 /// matches from there on.
 ///
 /// The names come from `nvs_hir::autoload::entries_of`, the listing the

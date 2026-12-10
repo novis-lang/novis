@@ -1,5 +1,5 @@
 --TEST--
-an `autoload discover` glob links to the directory it lists, the part before its `*` segment — `rule:programs/autoload`
+an `autoload` glob links to the directory it lists, the part before its `*` segment — `rule:programs/autoload`
 --FILE--
 <?nvs
 autoload('modules/*/src', {code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});

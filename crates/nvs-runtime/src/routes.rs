@@ -881,7 +881,7 @@ pub struct Routes {
     /// — [`Self::dispatches`], a fact about the calls for the reason
     /// `absolute_links` is one.
     dispatches: bool,
-    /// Every handler under an `autoload links` root the unit links to —
+    /// Every handler in a folder with `links` and no `code` the unit links to —
     /// [`Self::module_links`], a fact about the calls for the reason
     /// `absolute_links` is one. Empty for most units.
     module_links: Vec<String>,
@@ -988,8 +988,8 @@ impl Routes {
         self.absolute_links
     }
 
-    /// The same table, declared by a unit that links to `handlers` under an
-    /// `autoload links` root (`nvs_types::ExprTypeTable::module_links`).
+    /// The same table, declared by a unit that links to `handlers` in a folder
+    /// with `links` and no `code` (`nvs_types::ExprTypeTable::module_links`).
     #[must_use]
     pub fn linking_to_modules(mut self, handlers: Vec<String>) -> Self {
         self.module_links = handlers;

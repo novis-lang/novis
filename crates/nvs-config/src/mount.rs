@@ -541,7 +541,7 @@ pub fn link(
 }
 
 /// The links of row `from`: [`link`] asked for each handler in `handlers`, the handlers its unit
-/// links to under an `autoload links` root. The table holds each handler that found a row, and
+/// links to in a folder with `links` and no `code`. The table holds each handler that found a row, and
 /// each one that found none comes back beside it with the reason.
 ///
 /// Cost: one [`link`] per handler, off the request path. The table is O(handlers).

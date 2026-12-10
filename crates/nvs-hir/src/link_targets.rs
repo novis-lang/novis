@@ -1,4 +1,4 @@
-//! The classes a program links to under an `autoload links` root
+//! The classes a program links to in a folder with `links` and no `code`
 //! (`rule:programs/autoload`), and what a link needs to know about each.
 //!
 //! A folder with `links` and no `code` is read for routes and never compiled.
@@ -176,14 +176,14 @@ fn links_only(name: &QName) -> Diagnostic {
     Diagnostic::error(
         code::E_LINKS_ONLY_CLASS,
         format!(
-            "`{name}` is under an `autoload links` root, and a class there can only be the \
-             route of a link"
+            "`{name}` is in a folder with `links: true` and no `code: true`, so it can only be \
+             the route of a link"
         ),
     )
     .with_help(
         "write the class only as the first argument of `Core\\Router::url` or \
-         `Core\\Router::urlAbsolute`. To use it in another way, declare its root with \
-         `autoload` and no `links`",
+         `Core\\Router::urlAbsolute`. To use it in another way, add `code: true` to the \
+         `autoload` line of its folder",
     )
 }
 

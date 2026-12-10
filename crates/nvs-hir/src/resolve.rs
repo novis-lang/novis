@@ -51,7 +51,7 @@ pub struct Module {
     /// Every `type` alias's fully-substituted expansion (see
     /// [`crate::aliases`]).
     pub aliases: crate::aliases::AliasTable,
-    /// Every class a link names under an `autoload links` root, read for its
+    /// Every class a link names in a folder with `links` and no `code`, read for its
     /// routes and never compiled (see [`crate::link_targets`]).
     pub link_targets: crate::link_targets::LinkTargets,
     /// What each file's links, member references and doc tags found and
@@ -308,7 +308,7 @@ impl Resolver {
     }
 
     /// [`Self::resolve_imports`], where an import may also name a class in
-    /// `links`, a class the program links to under an `autoload links` root.
+    /// `links`, a class the program links to in a folder with `links` and no `code`.
     /// Such an import is resolved, so `Core\Router::url` may name the class by
     /// its short name. Every other use of that name is still the `E0303` that
     /// [`crate::link_targets::LinkTargets::mark_links_only`] explains.

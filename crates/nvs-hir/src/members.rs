@@ -226,7 +226,7 @@ pub struct MemberResolver<'a> {
     /// import — [`crate::hierarchy::undeclared_name`]'s `core`. A resolver
     /// built with [`Self::new`] holds [`CoreRoster::Trusted`] and offers none.
     core: CoreRoster<'a>,
-    /// The classes a link names under an `autoload links` root
+    /// The classes a link names in a folder with `links` and no `code`
     /// ([`crate::link_targets`]). Empty until [`Self::link_to`].
     links: crate::link_targets::LinkTargets,
 }
@@ -282,8 +282,8 @@ impl<'a> MemberResolver<'a> {
         entry.consts.extend(class.consts.iter().cloned());
     }
 
-    /// Gives [`Self::check`] the classes a link may name under an `autoload
-    /// links` root. Their route arguments are checked against `targets`, and
+    /// Gives [`Self::check`] the classes a link may name in a folder with
+    /// `links` and no `code`. Their route arguments are checked against `targets`, and
     /// left to `nvs_types::links` for the route itself.
     pub fn link_to(&mut self, targets: &crate::link_targets::LinkTargets) {
         self.links = targets.clone();
@@ -1951,7 +1951,7 @@ fn walk_args_admitting_method_ref(
 }
 
 /// `Core\Router`'s three link builders, whose route argument may name a class
-/// under an `autoload links` root.
+/// in a folder with `links` and no `code`.
 const LINK_BUILDERS: &[&str] = &["url", "urlAbsolute", "urlSigned"];
 
 /// The written position of a `Core\Router` link's route argument, and which
@@ -1985,8 +1985,8 @@ fn link_route_index<'s>(
     Some((named.or(first)?, member))
 }
 
-/// Checks a link's route argument when it names a class under an `autoload
-/// links` root, and whether it did. Such a class is not declared, so the
+/// Checks a link's route argument when it names a class in a folder with
+/// `links` and no `code`, and whether it did. Such a class is not declared, so the
 /// ordinary walk would call it missing.
 ///
 /// `url` and `urlAbsolute` may name it. The method must exist on the class,
@@ -2025,8 +2025,8 @@ fn links_root_target(
             Diagnostic::error(
                 code::E_SIGNED_LINK_TO_ANOTHER_MODULE,
                 format!(
-                    "`Core\\Router::urlSigned` cannot link to `{qname}::{name}`, which is under \
-                     an `autoload links` root"
+                    "`Core\\Router::urlSigned` cannot link to `{qname}::{name}`, which is in a \
+                     folder with `links: true` and no `code: true`"
                 ),
             )
             .with_primary(value.span, "a route of another module")

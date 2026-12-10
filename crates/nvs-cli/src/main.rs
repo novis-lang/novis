@@ -1248,7 +1248,7 @@ pub(crate) struct Looked {
     /// the run stopped before the graph walk.
     probed: Vec<std::path::PathBuf>,
     /// Every directory a discovery scan listed, with the names it held — a
-    /// `discover` glob's base and every directory `implementing` walked.
+    /// glob's base and every directory `implementing` walked.
     listed: Vec<nvs_hir::autoload::Listing>,
     /// Under `[opcache] incremental`, the parses and checked outputs of this
     /// program's last compile, which the run reuses where a file's text and
@@ -1951,8 +1951,8 @@ fn searched_note(root: &std::path::Path) -> String {
 }
 
 /// `nvs check`, and with `--autoload-map` also `rule:programs/autoload`'s last sentence:
-/// the resolved prefix → roots map, what a `discover` glob passed over and
-/// what an explicit prefix shadowed.
+/// the resolved prefix → folders map, what a glob passed over and which
+/// folders are missing.
 ///
 /// The map is printed only when the check succeeded, because a program that
 /// does not resolve has not necessarily finished building one — the walk

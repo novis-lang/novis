@@ -2086,8 +2086,8 @@ pub enum ExprInfo {
         /// The written position of the argument that fills `urlSigned`'s
         /// signing settings, and `None` for the two members that sign nothing.
         settings_at: Option<usize>,
-        /// The route's handler, `Class::method`, for a link to a class under an
-        /// `autoload links` root, and `None` for a route of this program. The
+        /// The route's handler, `Class::method`, for a link to a class in a folder
+        /// with `links` and no `code`, and `None` for a route of this program. The
         /// server finds the mount that serves this handler; the compiler never
         /// reads a mount.
         handler: Option<String>,
@@ -4015,7 +4015,7 @@ impl ExprTypeTable {
             .any(|info| matches!(info, ExprInfo::RouteLink { absolute: true, .. }))
     }
 
-    /// Every handler this program links to under an `autoload links` root, sorted and once
+    /// Every handler this program links to in a folder with `links` and no `code`, sorted and once
     /// each: the `handler` of every [`ExprInfo::RouteLink`] that has one. The server finds the
     /// mount that serves each one at boot (`rule:routing/a-link-reaches-another-module`).
     #[must_use]

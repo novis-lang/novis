@@ -453,8 +453,9 @@ const URL_DOC: MethodDoc = MethodDoc {
     short: "Builds the link to the route of the method `$route`. Each value in `$params` fills the \
             capture with the same name, and the other values become the query string. Every \
             value is percent-encoded, so it stays inside its own part of the link. `$route` may \
-            be a route of another module on the same server, when its class is under an \
-            `autoload links` folder. A mount is a path at which the server runs a module. The \
+            be a route of another module on the same server. Its class must then be in a \
+            folder whose `autoload` line has `links: true`. A mount is a path at which the \
+            server runs a module. The \
             link then starts with the mount that the server picks for that module.",
     params: &[ROUTE_DOC, PARAMS_DOC],
     ret: "The path, for example `/users/42?page=2`. An optional `{name?}` capture is left out \
@@ -1273,7 +1274,7 @@ pub mod link {
     /// carry. Here beside the link symbols because the same pass folds it.
     pub const IS_SYMBOL: &str = "nvs_core_router_match_is_route";
     /// `nvs_core_router_link_module` — `Core\Router::url` to a route of
-    /// another module, a class under an `autoload links` root. Argument 0 is
+    /// another module, a class in a folder with `links` and no `code`. Argument 0 is
     /// the prepared mount-relative path, as for [`SYMBOL`], and argument 1 is
     /// the route's handler, `Class::method`, which the server maps to the
     /// mount that serves it.

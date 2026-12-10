@@ -1,6 +1,6 @@
 // What a ctrl-click on a link to a directory does.
 //
-// The server links an `autoload` root and a `discover` glob to the directory each one names, and it
+// The server links an `autoload` root and an `autoload` glob to the directory each one names, and it
 // sends a directory as a `file:` URI ending in `/`, which is how a URI names a directory
 // (`crates/nvs-lsp/src/links.rs`). An editor tab cannot show a directory, so this client sends such a
 // link to the Explorer: the target becomes the editor's own `revealInExplorer` command, as a

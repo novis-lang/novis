@@ -71,8 +71,8 @@ pub(crate) struct Args {
     #[arg(long, conflicts_with = "autoload_map")]
     json: bool,
     /// Print the resolved `autoload` map instead of `no errors`.
-    /// The `links` section lists the roots an `autoload links` declaration
-    /// adds. The map also lists what a `discover` glob skipped and what was shadowed.
+    /// Each folder is listed under its prefix, with the features it has.
+    /// The map also lists the folders a path with `*` skipped, and the folders that do not exist.
     #[arg(long)]
     autoload_map: bool,
     /// Also report every public member with no `///` doc comment above it.
