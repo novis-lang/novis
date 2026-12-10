@@ -402,6 +402,13 @@ fn check_files(
     if let Some((_, _, cache)) = partial.as_mut() {
         cache.left_out = 0;
     }
+    // Each file's property initializers with their declared types, which a walked file's
+    // concealed spans read (`crate::redaction::secret_literals_of_file`).
+    let mut defaults: FxHashMap<nvs_diagnostics::SourceId, FxHashMap<Span, crate::ty::TypeId>> =
+        FxHashMap::default();
+    for (span, ty) in signatures.property_default_types() {
+        defaults.entry(span.file).or_default().insert(*span, *ty);
+    }
     for file in files {
         let id = file.src.id();
         // A file outside the body set takes its cached output where the
@@ -460,6 +467,14 @@ fn check_files(
                 }
                 output.end_seq = end_seq;
                 output.diags = file_diags.take();
+                let concealed = crate::redaction::secret_literals_of_file(
+                    file.src,
+                    file.stmts,
+                    &output.exprs,
+                    defaults.get(&id).unwrap_or(&FxHashMap::default()),
+                    interner,
+                );
+                output.exprs.record_concealed(concealed);
                 // The cache keeps the walked output, and the program takes a clone of it, as
                 // it does from a cached output. A walk leaves spare room in its lists and a
                 // clone has none, so the program's table has the same bytes whichever way

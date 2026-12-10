@@ -1665,7 +1665,10 @@ fn front_end_in(
                 .is_none_or(|file| !file.path().is_some_and(check::vendored))
         }));
     }
-    conceal_secret_literals(&mut map, &diags, &loaded, &exprs, &interner);
+    // Each file's spans are a row its check computed from its own output, so a file whose
+    // per-span facts are not decoded still conceals its secrets. Every snippet the map renders
+    // hides them: a warning's, and a runtime error's after the program runs.
+    map.conceal(exprs.concealed().iter().copied());
     let Some(layouts) = layouts else {
         autoload.note_searched_roots(
             &mut diags,
@@ -4624,25 +4627,6 @@ fn complete_facts(checked: &mut Checked, looked: Option<&mut Looked>) -> bool {
         checked.exprs.fold_facts(table);
     }
     true
-}
-
-fn conceal_secret_literals(
-    map: &mut SourceMap,
-    diags: &Diagnostics,
-    loaded: &[nvs_hir::requires::Loaded],
-    exprs: &nvs_types::ExprTypeTable,
-    interner: &nvs_types::TypeInterner,
-) {
-    if diags.is_empty() {
-        return;
-    }
-    let spans: Vec<_> = loaded
-        .iter()
-        .flat_map(|file| {
-            nvs_types::redaction::secret_literals(map.file(file.id), &file.stmts, exprs, interner)
-        })
-        .collect();
-    map.conceal(spans);
 }
 
 fn render_diagnostics(diags: &mut Diagnostics, map: &SourceMap) {

@@ -147,6 +147,7 @@ impl ExprTypeTable {
             bare_arguments: _,
             revocable,
             tested,
+            concealed,
             provenance: _,
         } = self;
         crate::record::Codec::put(run_time_classes, w);
@@ -180,6 +181,7 @@ impl ExprTypeTable {
         crate::record::Codec::put(shape_field_docs, w);
         crate::record::Codec::put(revocable, w);
         crate::record::Codec::put(tested, w);
+        crate::record::Codec::put(concealed, w);
     }
 
     /// Writes the table's per-span facts: each field the lowering of the file the span is in
@@ -255,6 +257,7 @@ impl ExprTypeTable {
             bare_arguments,
             revocable: _,
             tested: _,
+            concealed: _,
             provenance,
         } = self;
         crate::record::Codec::put(entries, w);
@@ -369,6 +372,7 @@ impl ExprTypeTable {
             bare_arguments: _,
             revocable,
             tested,
+            concealed,
             provenance: _,
         } = &mut table;
         *run_time_classes = crate::record::Codec::take(r)?;
@@ -402,6 +406,7 @@ impl ExprTypeTable {
         *shape_field_docs = crate::record::Codec::take(r)?;
         *revocable = crate::record::Codec::take(r)?;
         *tested = crate::record::Codec::take(r)?;
+        *concealed = crate::record::Codec::take(r)?;
         Some(table)
     }
 
@@ -476,6 +481,7 @@ impl ExprTypeTable {
             bare_arguments,
             revocable: _,
             tested: _,
+            concealed: _,
             provenance,
         } = self;
         *entries = crate::record::Codec::take(r)?;
@@ -2468,6 +2474,11 @@ pub struct ExprTypeTable {
     /// whole-program pass that reads it runs where a file's facts are not decoded yet.
     /// Cost: one `TypeId` per type test, per check.
     tested: Vec<TypeId>,
+    /// Every range of the checked files that is a `secret` value written into the program
+    /// (`crate::redaction`), each file's computed from its own output when it is walked. A
+    /// row, so a start that decodes no per-span fact of a file still conceals its secrets.
+    /// Cost: one `Span` per concealed literal, per check and per file's record.
+    concealed: Vec<Span>,
     /// Set only by [`Self::record_provenance`], which `nvs-lsp` alone calls
     /// (`rule:ide/a-hover-shows-where-a-tainted-or-secret-value-came-from`).
     /// `None` for every compile that runs or checks a program.
@@ -2679,6 +2690,7 @@ impl ExprTypeTable {
             bare_arguments: _,
             revocable: _,
             tested,
+            concealed,
             provenance: _,
         } = part;
         self.run_time_classes |= run_time_classes;
@@ -2713,6 +2725,7 @@ impl ExprTypeTable {
             self.shape_field_docs.entry(key).or_insert(doc);
         }
         self.tested.extend(tested);
+        self.concealed.extend(concealed);
     }
 
     /// Folds the per-span facts of `part` into this table, as [`Self::absorb`] does. An entry's
@@ -2787,6 +2800,7 @@ impl ExprTypeTable {
             bare_arguments,
             revocable: _,
             tested: _,
+            concealed: _,
             provenance,
         } = part;
 
@@ -2910,6 +2924,7 @@ impl ExprTypeTable {
             bare_arguments,
             revocable: _,
             tested: _,
+            concealed: _,
             provenance,
         } = self;
         facts.entries = std::mem::take(entries);
@@ -3425,6 +3440,23 @@ impl ExprTypeTable {
     /// than about one site, so there is no span to look up.
     pub(crate) fn tested_types(&self) -> impl Iterator<Item = TypeId> + '_ {
         self.tested.iter().copied()
+    }
+
+    /// Every range of the program's files that is a `secret` value written into it, in the
+    /// order the files were checked. A snippet prints none of them.
+    #[must_use]
+    pub fn concealed(&self) -> &[Span] {
+        &self.concealed
+    }
+
+    /// Records the ranges [`crate::redaction`] concealed in one checked file.
+    pub(crate) fn record_concealed(&mut self, spans: Vec<Span>) {
+        self.concealed.extend(spans);
+    }
+
+    /// Every entry the checker recorded, in id order.
+    pub(crate) fn infos(&self) -> &[ExprInfo] {
+        &self.entries
     }
 
     /// Records [`crate::callables`]' answer for one written signature: the

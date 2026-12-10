@@ -318,9 +318,12 @@ impl Parts {
                 .as_ref()
                 .filter(|(keys, _)| *keys == found.keys)
                 .map(|_| found.reusable),
-            None => keys.as_ref().zip(cache).and_then(|((keys, part_files), cache)| {
-                reusable(cache, keys, &borrowed(part_files))
-            }),
+            None => keys
+                .as_ref()
+                .zip(cache)
+                .and_then(|((keys, part_files), cache)| {
+                    reusable(cache, keys, &borrowed(part_files))
+                }),
         };
         let reused = keys
             .as_ref()
@@ -479,8 +482,14 @@ mod tests {
 
     #[test]
     fn a_record_payload_is_the_store_s_record_kind() {
-        let payload = encode(&[[1; 32]], &[Path::new("/srv/app/a.nvs")], b"", b"output", b"")
-            .expect("a small record encodes");
+        let payload = encode(
+            &[[1; 32]],
+            &[Path::new("/srv/app/a.nvs")],
+            b"",
+            b"output",
+            b"",
+        )
+        .expect("a small record encodes");
         assert_eq!(
             super::super::Kind::of(&payload),
             Some(super::super::Kind::Record)

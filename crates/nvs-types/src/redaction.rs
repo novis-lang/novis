@@ -69,12 +69,16 @@
 //!
 //! One [`Node`] tree over the file per call, and one [`Span`] per concealed
 //! range, both O(nodes in the file). The tree is dropped with the call. The
-//! compile path calls it once per loaded file and only when there is a
-//! diagnostic to render, so a program that compiles pays nothing.
+//! check calls it once per file it walks ([`secret_literals_of_file`]), and
+//! walks only a file whose output has a type that carries `secret`, so a
+//! file with none pays one pass over its entries and locals. The spans are a
+//! program row of the expression table, one [`Span`] per concealed range per
+//! file's record, so a start that reuses a file's record walks nothing.
 
 use nvs_diagnostics::{SourceFile, Span};
 use nvs_syntax::ast::Stmt;
 use nvs_syntax::walk::{self, Field, Node};
+use rustc_hash::FxHashMap;
 
 use crate::expr::quals;
 use crate::{ExprInfo, ExprTypeTable, TypeId, TypeInterner};
@@ -92,9 +96,71 @@ pub fn secret_literals(
     exprs: &ExprTypeTable,
     interner: &TypeInterner,
 ) -> Vec<Span> {
+    walk_file(
+        file,
+        stmts,
+        exprs,
+        &|span| exprs.property_default_ty(span),
+        interner,
+    )
+}
+
+/// [`secret_literals`] over one file's own check output, `defaults` being the
+/// declared type of each property initializer in the file, which the
+/// signature pass records and the file's output does not.
+///
+/// The check calls it once per file it walks, and the spans are a program row
+/// of the table (`ExprTypeTable::concealed`), so a start that decodes no
+/// per-span fact of an unchanged file still conceals its secrets. A file's
+/// answer reads only its own output: a binding is declared in the body that
+/// has it, and an access's entry is recorded by the file the access is in.
+///
+/// A file whose output has no type that carries `secret` (a local, a property
+/// access or an initializer) conceals nothing, and is not walked.
+#[must_use]
+pub(crate) fn secret_literals_of_file(
+    file: &SourceFile,
+    stmts: &[Stmt],
+    exprs: &ExprTypeTable,
+    defaults: &FxHashMap<Span, TypeId>,
+    interner: &TypeInterner,
+) -> Vec<Span> {
+    let secret = |ty: TypeId| quals::carries_secret(ty, interner);
+    let may_conceal = !secret_bindings(exprs, interner).is_empty()
+        || defaults.values().any(|ty| secret(*ty))
+        || exprs.infos().iter().any(|info| {
+            matches!(
+                info,
+                ExprInfo::Property { ty, .. }
+                    | ExprInfo::StaticProperty { ty, .. }
+                    | ExprInfo::HookedProperty { ty, .. }
+                    | ExprInfo::ShapeProperty { ty, .. } if secret(*ty)
+            )
+        });
+    if !may_conceal {
+        return Vec::new();
+    }
+    walk_file(
+        file,
+        stmts,
+        exprs,
+        &|span| defaults.get(&span).copied(),
+        interner,
+    )
+}
+
+/// The one walk both entry points share.
+fn walk_file(
+    file: &SourceFile,
+    stmts: &[Stmt],
+    exprs: &ExprTypeTable,
+    default_ty: &dyn Fn(Span) -> Option<TypeId>,
+    interner: &TypeInterner,
+) -> Vec<Span> {
     let mut concealing = Concealing {
         file,
         exprs,
+        default_ty,
         interner,
         declared: secret_bindings(exprs, interner),
         spans: Vec::new(),
@@ -125,6 +191,8 @@ struct Concealing<'a> {
     file: &'a SourceFile,
     /// What the checker resolved about the program.
     exprs: &'a ExprTypeTable,
+    /// The declared type of the property whose initializer starts at a span.
+    default_ty: &'a dyn Fn(Span) -> Option<TypeId>,
     /// The types `exprs` names.
     interner: &'a TypeInterner,
     /// Where each `secret` binding was declared, from [`secret_bindings`].
@@ -202,9 +270,7 @@ impl Concealing<'_> {
                 "Attribute" | "ShapeType" => {}
                 "PropertyHook" => self.node(child, false),
                 _ => {
-                    let secret = self
-                        .exprs
-                        .property_default_ty(child.span)
+                    let secret = (self.default_ty)(child.span)
                         .is_some_and(|ty| quals::carries_secret(ty, self.interner));
                     self.node(child, secret);
                 }
