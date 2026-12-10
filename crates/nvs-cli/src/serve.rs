@@ -550,7 +550,10 @@ pub(crate) fn run(
         Arc::new(Cors::of(snapshot.config.http.as_ref())),
         Arc::clone(&current),
     )
-    .bounded_by(bounds);
+    .bounded_by(bounds)
+    // Each core accepts only while it holds at most its share of the load
+    // (`nvs_server::share`), so a burst spreads over every core.
+    .sharing(workers);
     // What the boot's last lines say is being served: the file as it was typed,
     // or the size of the table where none was.
     let answering_with = path.map_or_else(

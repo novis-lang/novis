@@ -269,6 +269,17 @@ impl Admission {
         let _ = self.shed.set(shed);
     }
 
+    /// How many cores the watchdog reports wedged, the calling core never
+    /// among them. `0` with no subscription. The accept loop's fair share
+    /// (`crate::share`) divides by the cores less these.
+    #[must_use]
+    pub(crate) fn wedged_cores(&self) -> usize {
+        self.shed.get().map_or(0, |shed| {
+            shed.wedged()
+                .saturating_sub(usize::from(nvs_host::this_core_is_wedged()))
+        })
+    }
+
     /// `max_in_flight` less the share of the cores the watchdog reports as
     /// wedged, rounded so that a wedged core takes no more than its share.
     /// The calling core is turning, so its own flag is not counted: the module

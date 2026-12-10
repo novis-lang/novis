@@ -156,6 +156,7 @@ pub mod route;
 pub mod schedule;
 pub mod secure;
 pub mod serve;
+pub mod share;
 pub mod slotted;
 pub mod socket;
 pub mod spooled;

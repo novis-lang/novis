@@ -1176,6 +1176,10 @@ pub struct Serving {
     /// The drain of the connections accepted under each tree `current` has
     /// published, which a reload begins for the tree it replaced.
     generations: Arc<Generations>,
+    /// Each core's load, which its accept loops read before every accept
+    /// (`crate::share`). Empty, and so checking nothing, until
+    /// [`sharing`](Self::sharing) sizes it.
+    share: Arc<crate::share::Share>,
 }
 
 impl Serving {
@@ -1230,7 +1234,25 @@ impl Serving {
             booted_at: current.generation(),
             current,
             generations: Arc::new(Generations::default()),
+            share: Arc::default(),
         }
+    }
+
+    /// The same server, with each of `cores` cores accepting only while it
+    /// holds at most its share of the process's load (`crate::share`). The
+    /// boot of a server of several cores calls it once, before any core
+    /// starts. It costs two cache lines per core.
+    #[must_use]
+    pub fn sharing(mut self, cores: usize) -> Self {
+        self.share = Arc::new(crate::share::Share::for_cores(cores));
+        self
+    }
+
+    /// This core's seat in the process's share, or `None` for a server with
+    /// no share or a core past its count.
+    #[must_use]
+    pub fn seat(&self) -> Option<crate::share::Seat> {
+        crate::share::Seat::take(&self.share)
     }
 
     /// The drains of the trees this server has accepted under, for whoever
@@ -3848,6 +3870,9 @@ where
         draining.for_connection(&serving.generations, metered.generation),
     );
     let outstanding = Rc::new(Cell::new(0_usize));
+    // This core's place in the process's fair share (`crate::share`), which
+    // every accept loop of the core counts in. `None` checks nothing.
+    let seat = serving.seat().map(Rc::new);
     let mut backoff = AcceptBackoff::default();
     // One registration for the whole loop rather than one per park: this task
     // outlives every connection it accepts, so a wake taken per accept would be
@@ -3866,6 +3891,25 @@ where
         // thread published while this one was parked in `accept`.
         if draining.is_draining() {
             break;
+        }
+        // A core over its share of the process's load parks on its own
+        // connections and accepts nothing (`crate::share`). A connection that
+        // ends on this core wakes it, and so do the drain and a core that goes
+        // over its share while this one is under it.
+        if let Some(seat) = &seat
+            && seat.over_share(&serving.admission)
+            && let Some(wake) = nvs_host::wake_this_task()
+            && seat.ready_to_park(wake, &serving.admission)
+        {
+            let resumed = suspend_current(Waiting::ParkedPast(PastWallTime::ServerTask));
+            if resumed.cancelled() {
+                break;
+            }
+            // Not suspended is a loop with no core to hand back, which accepts
+            // rather than spin.
+            if resumed.suspended() {
+                continue;
+            }
         }
         let (stream, arrival) = match listener.arrived_or_woken() {
             // The park ended and named nothing — the drain above is what this
@@ -3922,9 +3966,13 @@ where
         // and not a line at the end of the body because a cancelled coroutine
         // is torn down where it parked and never reaches one.
         outstanding.set(outstanding.get() + 1);
+        if let Some(seat) = &seat {
+            seat.enter();
+        }
         let served = Served {
             outstanding: Rc::clone(&outstanding),
             parent: Rc::clone(&parent),
+            seat: seat.clone(),
         };
         let spawned = spawn_child(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |ctx| {
             let _served = served;
@@ -3957,6 +4005,12 @@ where
             ));
         }
         if keep_serving().is_break() {
+            break;
+        }
+        // One accept per turn where the cores share the load: the loop goes to
+        // the back of its core's run queue before the next accept, so the
+        // cores a burst woke split it. One run-queue push per connection.
+        if seat.is_some() && suspend_current(Waiting::Yielded).cancelled() {
             break;
         }
     }
@@ -4229,11 +4283,18 @@ struct Served {
     outstanding: Rc<Cell<usize>>,
     /// The accepting task, which may be parked on that count reaching zero.
     parent: Rc<Wake>,
+    /// The core's place in the fair share, which this connection counts in
+    /// until it ends. Its end wakes every accept loop of the core parked over
+    /// the share, whichever listener it came from.
+    seat: Option<Rc<crate::share::Seat>>,
 }
 
 impl Drop for Served {
     fn drop(&mut self) {
         self.outstanding.set(self.outstanding.get() - 1);
+        if let Some(seat) = &self.seat {
+            seat.leave();
+        }
         // Waking a task that is not parked does nothing, which is the ordinary
         // case: the loop is usually still in `accept`.
         self.parent.wake();
