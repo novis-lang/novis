@@ -1581,7 +1581,7 @@ mod tests {
     fn notes_file(name: &str) -> (nvs_repo::Scratch, std::path::PathBuf, String) {
         let dir = nvs_repo::scratch(name);
         let path = dir.join("notes.sqlite");
-        let held = nvs_db::sqlite::open(&notes_target(&path)).expect("the file opens");
+        let held = notes_open(&path);
         drop(
             held.query("create table notes (body text)", Vec::new())
                 .expect("the table is created"),
@@ -1594,19 +1594,21 @@ mod tests {
         (dir, path, written)
     }
 
-    /// The `[db.notes]` block over `path`, resolved.
-    fn notes_target(path: &std::path::Path) -> nvs_db::SqliteTarget<'static> {
-        let block = Box::leak(Box::new(nvs_config::tree::Database {
+    /// A connection of its own to the SQLite file at `path`, through a `[db.notes]` block that
+    /// lives until the connection is open.
+    fn notes_open(path: &std::path::Path) -> nvs_db::SqliteConn {
+        let block = nvs_config::tree::Database {
             driver: Some(String::from("sqlite")),
             path: Some(path.display().to_string()),
             ..nvs_config::tree::Database::default()
-        }));
-        nvs_db::SqliteTarget::resolve(block).expect("the block resolves")
+        };
+        let target = nvs_db::SqliteTarget::resolve(&block).expect("the block resolves");
+        nvs_db::sqlite::open(&target).expect("the file opens")
     }
 
     /// How many rows `notes` has, read on a connection of its own.
     fn notes_rows(path: &std::path::Path) -> Option<nvs_db::SqliteValue> {
-        let held = nvs_db::sqlite::open(&notes_target(path)).expect("the file opens");
+        let held = notes_open(path);
         let mut counted = held
             .query("select count(*) from notes", Vec::new())
             .expect("the count runs");

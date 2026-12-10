@@ -18,3 +18,10 @@
 # Bound: RESOURCES_MAX (1024) class tables of one slot each, for the process.
 leak:nvs_stdlib::ext_record::resource
 leak:the_resource_classes_stop_at_their_bound_and_the_made_ones_keep_working
+
+# A callable written in Rust has one class table per body type and thread, built at its first
+# call and leaked, because a descriptor's address is its identity and has to outlive every
+# value made from it. A test thread that ends drops the only pointer to its tables. The
+# decision is `native_callable`'s doc comment in crates/nvs-runtime/src/callable.rs.
+# Bound: one table per `NativeBody` type in the binary and thread that calls it.
+leak:nvs_runtime::callable::native_callable
