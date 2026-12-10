@@ -195,21 +195,19 @@ reader. The rule's Declined list records both.
 
 Stages 1, 2 and 3 are done, and the goal is closed.
 
-- **Stage 3.** `cargo build` and `cargo clippy --all-targets -- -D warnings` are green. `cargo test --test
-  check_borrow` passes 21 of 21, and the `autoload` and `code` tests the goal wrote pass by name. The first
-  `bun nv close --goal test-folder-check` had two reds: `docs/rules/ide.md` was not rendered again, and the
-  questions of `/reference/cli/nvs-check/`, `/tools/cli/` and `/tools/editor/` were stale. The chapter is
-  rendered, each page has one new question about a test folder, and the three pages are stamped. The second
-  close is green.
-- The sweep's nightly finding was a GitHub API `503` while it read run `48341303290`. No failure in the
-  tree caused it.
-
-- **Stage 1.** `cargo test --test check_borrow` runs all 21 cases green. The reached-file case did not
-  reproduce (see `### Backlog`), and `a_reached_file_reports_what_its_own_check_reports` stays as the guard.
-- **Stage 2.** `a_plain_test_file_resolves_a_sibling_class` failed first with `E0303` twice and passes
-  now. `a_test_folder_that_passes_nvs_test_has_no_erring_file` passes. `proofs --gate --goal
-  test-folder-check`, `site --check stale changes` and clippy are green. The newcomer review of the four
-  changed texts is done and stamped.
+- **The refused `DONE`.** `editor` was red: two older cases in `cargo test --test autoload` failed,
+  because with no survey, or under the `open` scope, `analyse_through` listed the folder from disk.
+  Now only a file under the walked root gathers a table (`crates/nvs-lsp/src/document.rs`), and the
+  rule says so. `autoload` passes 16 of 16, the `code` test passes, clippy is green, and `bun nv
+  close --goal test-folder-check` is green after `rules --render`.
+- **Stage 3.** Build, clippy, `check_borrow` (21 of 21) and the goal's own tests are green. The pages
+  `/reference/cli/nvs-check/`, `/tools/cli/` and `/tools/editor/` have a test-folder question and are stamped.
+- The sweep's nightly finding was a GitHub API `503` while it read run `48341303290`, not a failure
+  in the tree.
+- **Stage 1.** The reached-file case did not reproduce (see `### Backlog`), and
+  `a_reached_file_reports_what_its_own_check_reports` stays as the guard.
+- **Stage 2.** `proofs --gate --goal test-folder-check`, `site --check stale changes` and the
+  newcomer review are green and stamped.
 - **How the server does it** is `analyse_through`'s doc in `crates/nvs-lsp/src/document.rs`.
 
 ### Next

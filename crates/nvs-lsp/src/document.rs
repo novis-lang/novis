@@ -1664,7 +1664,10 @@ pub(crate) struct Entry<'a> {
 /// through it. The table is kept for the file, so the next analysis uses it at
 /// once, until a file it read changes ([`Documents::resurvey`]). Every file it
 /// read is a dependency of the analysis, so an edit to one re-analyses the
-/// file. **Cost:** nothing for a file that reports no such name. For one that
+/// file. Only a file under the root a survey walked gathers one: the `open`
+/// scope and a session with no workspace read no file beyond the open
+/// documents and their graphs, and keep that promise here too.
+/// **Cost:** nothing for a file that reports no such name. For one that
 /// does, one listing of the folder and one parse of each of its plain files,
 /// and a second analysis, once per change to a file of the folder.
 #[allow(clippy::too_many_arguments)]
@@ -1699,11 +1702,14 @@ pub(crate) fn analyse_through(
     if kept.is_some() || !first.wants_siblings() {
         return Some(first);
     }
+    // Only a file under the root a survey walked gathers a table. Under the
+    // `open` scope, or with no workspace, nothing beyond the open documents and
+    // their graphs is read, and a folder listing would read the tree.
     let root = match reads.walked() {
         Some(root) if entry_at.key.starts_with(root) => {
             nvs_hir::lenders::project_root(root, entry_at.key)
         }
-        _ => nvs_hir::lenders::project_of(entry_at.key.parent().unwrap_or(entry_at.key)),
+        _ => return Some(first),
     };
     let mut map = SourceMap::new();
     reads.overlay(&mut map);

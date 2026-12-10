@@ -117,7 +117,9 @@ folder), for the length of one command. It reads only files of the project the c
 The server and `nvs code` see the same set by the same test. An analysis of a plain file that reports
 such a name gathers the table, with the open buffers in front of the files, and analyses the file again
 through it. The project root is the nearest folder with a manifest at or below the surveyed workspace,
-as for the command. The table is kept for that file, so the next keystroke analyses once and gathers
+as for the command. Only a file under the surveyed workspace gathers one: under `nvs.check.scope =
+"open"`, or with no workspace, the server reads no file beyond the open documents and their graphs, and
+a folder listing would break that. The table is kept for that file, so the next keystroke analyses once and gathers
 nothing. Every file the table read is a dependency of the analysis, so an edit to one re-analyses and
 republishes the file, and a change to a file the table read or to any file under its test folder frees
 the table, and the next analysis gathers it again. An edit's preview gathers its own table and keeps

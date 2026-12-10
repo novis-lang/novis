@@ -761,6 +761,10 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A goal that adds a fallback to an editor test file runs that whole test file once by name, not
+  only the case it wrote.** In `test-folder-check`'s stage 2, only `a_plain_test_file_resolves_a_sibling_class`
+  ran. Its new disk read under a missing workspace broke two older cases in `crates/nvs-lsp/tests/autoload.rs`,
+  and acceptance refused `DONE`. See `crates/nvs-lsp/src/document.rs`, `analyse_through`.
 - **The front end takes `Looked::store` out of the `Looked` it is given, so a check of
   `looked.store` after it reads `None`.** In `fast-commands`' stage 2, `nvs test`'s manifest
   printed no `whole=` field and wrote nothing, though the store was configured and the records
