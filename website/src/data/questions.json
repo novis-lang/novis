@@ -16142,7 +16142,7 @@
   },
   "/reference/core/test/": {
     "feature": "Core\\Test",
-    "hash": "6460a40a3a549bd6",
+    "hash": "9aa643aa387aadcc",
     "questions": [
       "How do I write unit tests in Novis?",
       "Check results inside a test method",
@@ -16378,6 +16378,18 @@
       "Replace a method that an interface default method calls"
     ]
   },
+  "/reference/core/test/pushedjobs/": {
+    "feature": "Core\\Test::pushedJobs",
+    "hash": "9aab47be06ab0784",
+    "questions": [
+      "How do I check which jobs my code pushed to the queue in a test?",
+      "Does a test write jobs to the real queue table?",
+      "Test a background job without a database or a worker",
+      "Check that a request adds a job to the queue",
+      "Does a push with the same key add a second job in a test?",
+      "Run the script of a job my test pushed"
+    ]
+  },
   "/reference/core/test/request/": {
     "feature": "Core\\Test::request",
     "hash": "f5559d733e06cabb",
@@ -16552,6 +16564,86 @@
       "Name a file after the current test",
       "Test name with a row number for TestWith",
       "Write a file that lists every test that ran"
+    ]
+  },
+  "/reference/core/test-pushedjob/": {
+    "feature": "Core\\Test\\PushedJob",
+    "hash": "401dd211e5caf668",
+    "questions": [
+      "What can I read from a job my test pushed?",
+      "Check the script, arguments and key of a queued job in a test",
+      "Read the parameters of a Core\\Queue::push call in a test",
+      "Can I create a PushedJob myself?"
+    ]
+  },
+  "/reference/core/test-pushedjob/arguments/": {
+    "feature": "Core\\Test\\PushedJob::arguments",
+    "hash": "e87793480bc7b9d2",
+    "questions": [
+      "How do I read the arguments of a job in a test?",
+      "Check the data my code passed to a background job",
+      "Why is my object an array in the job arguments?",
+      "What do the job arguments look like after JSON?"
+    ]
+  },
+  "/reference/core/test-pushedjob/id/": {
+    "feature": "Core\\Test\\PushedJob::id",
+    "hash": "b5f823487299f750",
+    "questions": [
+      "How do I get the id of a job my test pushed?",
+      "Check that a request sends the job id to the client",
+      "Compare two queue job ids in a test",
+      "Why does == on two job ids give false?"
+    ]
+  },
+  "/reference/core/test-pushedjob/key/": {
+    "feature": "Core\\Test\\PushedJob::key",
+    "hash": "fce68f4e256a8cd5",
+    "questions": [
+      "How do I check the dedupe key of a job in a test?",
+      "Test that a form sent twice adds one job",
+      "What does key() return for a job without a key?",
+      "Test that each user gets one daily digest job"
+    ]
+  },
+  "/reference/core/test-pushedjob/queue/": {
+    "feature": "Core\\Test\\PushedJob::queue",
+    "hash": "802e88d098c8d9b9",
+    "questions": [
+      "How do I check which queue a job went to in a test?",
+      "Test that slow work goes to its own queue",
+      "What queue name does a job get without the queue option?",
+      "Check that a request picks a fast or a slow queue"
+    ]
+  },
+  "/reference/core/test-pushedjob/runat/": {
+    "feature": "Core\\Test\\PushedJob::runAt",
+    "hash": "9198146c73f7a6ec",
+    "questions": [
+      "How do I check when a queued job is due to run?",
+      "Test a reminder job planned 24 hours ahead",
+      "Check a delayed job on a fixed test clock",
+      "What is runAt for a job pushed without a time?"
+    ]
+  },
+  "/reference/core/test-pushedjob/script/": {
+    "feature": "Core\\Test\\PushedJob::script",
+    "hash": "6fb97e2d92d7ad83",
+    "questions": [
+      "How do I check which script a queued job runs?",
+      "Compare the file name of a job script in a test",
+      "Is a relative job script path absolute in a test?",
+      "Does the job script need to exist in a test?"
+    ]
+  },
+  "/reference/core/test-pushedjob/tag/": {
+    "feature": "Core\\Test\\PushedJob::tag",
+    "hash": "2518f1a31c0f5aa5",
+    "questions": [
+      "How do I check the tag of a queued job in a test?",
+      "Test that every job of an import has the same tag",
+      "What does tag() return for a job without a tag?",
+      "Group the jobs of one import so I can purge them later"
     ]
   },
   "/reference/core/test-response/": {

@@ -40141,6 +40141,10 @@
         {
           "name": "Core\\Queue::push",
           "url": "/reference/core/queue/push/"
+        },
+        {
+          "name": "Core\\Test\\PushedJob::id",
+          "url": "/reference/core/test-pushedjob/id/"
         }
       ]
     },
@@ -51839,6 +51843,24 @@
           "examples": "core/Test/sentMail"
         },
         {
+          "id": "Test.pushedJobs",
+          "name": "pushedJobs",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "pushedJobs(): array<Core\\Test\\PushedJob>",
+          "params": [],
+          "options": [],
+          "returnType": "array<Core\\Test\\PushedJob>",
+          "doc": {
+            "shortHtml": "Returns every job <code>Core\\Queue::push</code> stored since this test started. This includes the jobs of every request and run the test made. Under <code>nvs test</code>, <code>Core\\Queue::push</code> writes nothing to the database, and no worker runs the job.",
+            "returnHtml": "One <code>Core\\Test\\PushedJob</code> for each job, in the order pushed. A push with a <code>key</code> that an earlier job of the test has returns that job, and the list has it once. The list is empty when nothing was pushed."
+          },
+          "slug": "pushedjobs",
+          "url": "/reference/core/test/pushedjobs/",
+          "examples": "core/Test/pushedJobs"
+        },
+        {
           "id": "Test.answerMail",
           "name": "answerMail",
           "static": true,
@@ -52455,7 +52477,7 @@
       "url": "/reference/core/test/",
       "summaryBlocks": [
         {
-          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send.</p>"
+          "html": "<p>The methods you call inside a <code>#[Test]</code> method. They check a result, move the fixed clock and give fake replies to the web requests your code sends. <code>nvs test</code> runs the test and reports each check that fails.</p>\n<p><code>Core\\Test</code> is the assertion surface: every member is <code>static</code>, takes the subject <strong>first</strong> (<code>assertEquals($actual, $expected)</code>), and is generic, so comparing an <code>int</code> with a <code>string</code> is a compile error rather than a failed test. A failed assertion throws <code>Core\\Test\\Failure</code>, an ordinary <code>Throwable</code> a <code>catch</code> may take — but the runner keeps its own ledger of what held and what failed, and a <code>catch</code> does not erase an entry; <code>expectFailure</code> is the one member that discharges one. A test is a <code>public</code>, non-<code>static</code> method returning <code>void</code> and marked <code>#[Core\\Test]</code> (or <code>#[Test]</code> after <code>use Core\\Test;</code>), run by <code>nvs test</code>; a test that asserts nothing fails. Marking, fixtures, data rows and the runner's report belong to testing.</p>\n<p>A test can also run your whole program. <code>request</code> sends one HTTP request to it and returns the response. <code>run</code> runs it as a command and returns the exit code and the output. Both open no network connection and start no process. <code>logs</code> returns the log records the test wrote, and <code>sentMail</code> returns the mail it sent. Under <code>nvs test</code>, <code>Core\\Mail::send</code> keeps each message and sends nothing. <code>answerMail</code> makes the next send fail with a reply from the mail server, such as <code>451 4.7.1 Try again later</code>, so you can test how your code handles a failed send. Under <code>nvs test</code>, <code>Core\\Queue::push</code> also stores nothing, and <code>pushedJobs</code> returns each job the test pushed.</p>"
         },
         {
           "code": "<?nvs\nfinal class Cart\n{\n    private array<int> $prices = [];\n\n    public function add(int $price): void\n    {\n        if ($price < 0) {\n            throw new LogicError('a price is never negative');\n        }\n        $this->prices = Core\\Arr::append($this->prices, $price);\n    }\n\n    public function total(): int\n    {\n        return Core\\Arr::sum($this->prices) as int;\n    }\n\n    public function lines(): array<int>\n    {\n        return $this->prices;\n    }\n}\n\nfinal class CartTest\n{\n    #[Core\\Test]\n    public function sumsWhatWasAdded(): void\n    {\n        var $cart = new Cart();\n        $cart->add(3);\n        $cart->add(4);\n        Core\\Test::assertSame($cart->total(), 7);\n        Core\\Test::assertCount($cart->lines(), 2, { message: 'two lines were added' });\n    }\n\n    #[Core\\Test]\n    public function refusesANegativePrice(): void\n    {\n        var $cart = new Cart();\n        Core\\Test::assertThrows(fn(): void => { $cart->add(-1); }, LogicError::class);\n        Core\\Test::assertTrue($cart->total() == 0);\n    }\n}",
@@ -52646,6 +52668,151 @@
       "summaryBlocks": [
         {
           "html": "<p>How one run of one test ended. A method with <code>#[AfterEachTest]</code> can take one as its parameter. The test runner creates it. You cannot create one yourself.</p>"
+        }
+      ],
+      "returnedBy": []
+    },
+    {
+      "id": "Test.PushedJob",
+      "name": "Core\\Test\\PushedJob",
+      "summary": "One job that a test, or a request or run it made, gave to `Core\\Queue::push`. Each method returns one parameter of that call, or the id it returned. `Core\\Test::pushedJobs` returns them. You cannot create one yourself.",
+      "enums": [],
+      "types": [],
+      "constants": [],
+      "properties": [],
+      "members": [
+        {
+          "id": "Test.PushedJob.id",
+          "name": "id",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "id(): Core\\Queue\\Id",
+          "params": [],
+          "options": [],
+          "returnType": "Core\\Queue\\Id",
+          "doc": {
+            "shortHtml": "Returns the id of the job.",
+            "returnHtml": "The <code>Core\\Queue\\Id</code> that <code>Core\\Queue::push</code> returned for this job."
+          },
+          "slug": "id",
+          "url": "/reference/core/test-pushedjob/id/",
+          "examples": "core/Test-PushedJob/id"
+        },
+        {
+          "id": "Test.PushedJob.queue",
+          "name": "queue",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "queue(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the name of the queue the job was pushed to.",
+            "returnHtml": "The <code>queue</code> option, or <code>default</code> when none was given."
+          },
+          "slug": "queue",
+          "url": "/reference/core/test-pushedjob/queue/",
+          "examples": "core/Test-PushedJob/queue"
+        },
+        {
+          "id": "Test.PushedJob.script",
+          "name": "script",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "script(): string",
+          "params": [],
+          "options": [],
+          "returnType": "string",
+          "doc": {
+            "shortHtml": "Returns the path of the script the job runs.",
+            "returnHtml": "The absolute path of the <code>$script</code> given to <code>Core\\Queue::push</code>."
+          },
+          "slug": "script",
+          "url": "/reference/core/test-pushedjob/script/",
+          "examples": "core/Test-PushedJob/script"
+        },
+        {
+          "id": "Test.PushedJob.arguments",
+          "name": "arguments",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "arguments(): mixed",
+          "params": [],
+          "options": [],
+          "returnType": "mixed",
+          "doc": {
+            "shortHtml": "Returns the arguments of the job, as the job's script reads them.",
+            "returnHtml": "The <code>arguments</code> option after a JSON round trip, or <code>null</code> when none was given."
+          },
+          "slug": "arguments",
+          "url": "/reference/core/test-pushedjob/arguments/",
+          "examples": "core/Test-PushedJob/arguments"
+        },
+        {
+          "id": "Test.PushedJob.key",
+          "name": "key",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "key(): ?string",
+          "params": [],
+          "options": [],
+          "returnType": "?string",
+          "doc": {
+            "shortHtml": "Returns the key of the job.",
+            "returnHtml": "The <code>key</code> option, or <code>null</code> when none was given."
+          },
+          "slug": "key",
+          "url": "/reference/core/test-pushedjob/key/",
+          "examples": "core/Test-PushedJob/key"
+        },
+        {
+          "id": "Test.PushedJob.tag",
+          "name": "tag",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "tag(): ?string",
+          "params": [],
+          "options": [],
+          "returnType": "?string",
+          "doc": {
+            "shortHtml": "Returns the tag of the job.",
+            "returnHtml": "The <code>tag</code> option, or <code>null</code> when none was given."
+          },
+          "slug": "tag",
+          "url": "/reference/core/test-pushedjob/tag/",
+          "examples": "core/Test-PushedJob/tag"
+        },
+        {
+          "id": "Test.PushedJob.runAt",
+          "name": "runAt",
+          "static": false,
+          "receiver": "pushedJob",
+          "generics": null,
+          "signature": "runAt(): Core\\Time\\Instant",
+          "params": [],
+          "options": [],
+          "returnType": "Core\\Time\\Instant",
+          "doc": {
+            "shortHtml": "Returns the time when the job is due to run.",
+            "returnHtml": "The <code>runAt</code> option, or the time of the push when none was given. Under <code>#[Test(at: …)]</code>, that time is on the test clock."
+          },
+          "slug": "runat",
+          "url": "/reference/core/test-pushedjob/runat/",
+          "examples": "core/Test-PushedJob/runAt"
+        }
+      ],
+      "slug": "test-pushedjob",
+      "url": "/reference/core/test-pushedjob/",
+      "summaryBlocks": [
+        {
+          "html": "<p>One job that a test, or a request or run it made, gave to <code>Core\\Queue::push</code>. Each method returns one parameter of that call, or the id it returned. <code>Core\\Test::pushedJobs</code> returns them. You cannot create one yourself.</p>"
         }
       ],
       "returnedBy": []
@@ -56753,6 +56920,10 @@
         {
           "name": "Core\\Router\\Match::parameter",
           "url": "/reference/core/router-match/parameter/"
+        },
+        {
+          "name": "Core\\Test\\PushedJob::runAt",
+          "url": "/reference/core/test-pushedjob/runat/"
         },
         {
           "name": "Core\\Time::now",

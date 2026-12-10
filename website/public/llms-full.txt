@@ -105,6 +105,7 @@ Conventions the whole file uses:
 | [`Core\Test\RunResult`](#core-core-test-runresult) |  |
 | [`Core\Test\LogRecord`](#core-core-test-logrecord) |  |
 | [`Core\Test\SentMail`](#core-core-test-sentmail) |  |
+| [`Core\Test\PushedJob`](#core-core-test-pushedjob) |  |
 | [`Core\Test\SentRequest`](#core-core-test-sentrequest) |  |
 | [`Core\Test\Outcome`](#core-core-test-outcome) |  |
 | [`Core\Test\Summary`](#core-core-test-summary) |  |
@@ -45311,7 +45312,7 @@ Stops timing calls and closes the profile's file.
 <a id="core-core-test"></a>
 ### `Core\Test`
 
-Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, double, partial, assertCalled, assertNeverCalled, assertCompletes
+Keywords: assertion, assertEquals, assertThrows, unit test, #[Test], #[Core\Test], Core\Test\Failure, nvs test, test failure, expected exception, ledger, fixed clock, assertSame, assertEquals, assertEqualsDeep, assertTrue, assertNull, assertCount, assertContains, assertMatchesInline, assertThrows, assertDoesNotThrow, expectFailure, advance, serverUrl, answerCli, request, run, logs, sentMail, pushedJobs, answerMail, answerHttp, tlsSession, sentHttp, answerSocket, sentSocket, double, partial, assertCalled, assertNeverCalled, assertCompletes
 
 `Core\Test` is the assertion surface: every member is `static`, takes the subject **first**
 (`assertEquals($actual, $expected)`), and is generic, so comparing an
@@ -45327,7 +45328,8 @@ response. `run` runs it as a command and returns the exit code and the output. B
 connection and start no process. `logs` returns the log records the test wrote, and `sentMail`
 returns the mail it sent. Under `nvs test`, `Core\Mail::send` keeps each message and sends nothing.
 `answerMail` makes the next send fail with a reply from the mail server, such as
-`451 4.7.1 Try again later`, so you can test how your code handles a failed send.
+`451 4.7.1 Try again later`, so you can test how your code handles a failed send. Under `nvs test`,
+`Core\Queue::push` also stores nothing, and `pushedJobs` returns each job the test pushed.
 
 ```nvs test
 <?nvs
@@ -45402,6 +45404,7 @@ final class CartTest
 | [`Core\Test::run`](#core-core-test-run) | `run(array<string> $arguments, { stdin?: string\|bytes }): Core\Test\RunResult` |
 | [`Core\Test::logs`](#core-core-test-logs) | `logs(): array<Core\Test\LogRecord>` |
 | [`Core\Test::sentMail`](#core-core-test-sentmail) | `sentMail(): array<Core\Test\SentMail>` |
+| [`Core\Test::pushedJobs`](#core-core-test-pushedjobs) | `pushedJobs(): array<Core\Test\PushedJob>` |
 | [`Core\Test::answerMail`](#core-core-test-answermail) | `answerMail(string $reply, { lost?: bool }): void` |
 | [`Core\Test::answerHttp`](#core-core-test-answerhttp) | `answerHttp(string $url, uint $status, { json?: mixed, body?: string\|bytes, headers?: array<string\|array<string>>, tls?: Core\Http\TlsInfo }): void` |
 | [`Core\Test::tlsSession`](#core-core-test-tlssession) | `tlsSession({ version?: string, cipher?: string, verified?: bool, subject?: string, issuer?: string, expiry?: Core\Time\Instant }): Core\Http\TlsInfo` |
@@ -45731,6 +45734,17 @@ Core\Test::sentMail(): array<Core\Test\SentMail>
 Returns every message `Core\Mail::send` was given since this test started. This includes the messages of every request and run the test made. Under `nvs test`, `Core\Mail::send` sends nothing and opens no connection.
 
 **Returns** `array<Core\Test\SentMail>` — One `Core\Test\SentMail` for each message, in the order sent. The list is empty when nothing was sent.
+
+<a id="core-core-test-pushedjobs"></a>
+#### `Core\Test::pushedJobs`
+
+```nvs skip
+Core\Test::pushedJobs(): array<Core\Test\PushedJob>
+```
+
+Returns every job `Core\Queue::push` stored since this test started. This includes the jobs of every request and run the test made. Under `nvs test`, `Core\Queue::push` writes nothing to the database, and no worker runs the job.
+
+**Returns** `array<Core\Test\PushedJob>` — One `Core\Test\PushedJob` for each job, in the order pushed. A push with a `key` that an earlier job of the test has returns that job, and the list has it once. The list is empty when nothing was pushed.
 
 <a id="core-core-test-answermail"></a>
 #### `Core\Test::answerMail`
@@ -46411,6 +46425,98 @@ $sentMail->bounceTag(): ?string
 Returns the bounce tag of the message.
 
 **Returns** `?string` — The `bounceTag` option, or `null` when none was given.
+
+<a id="core-core-test-pushedjob"></a>
+### `Core\Test\PushedJob`
+
+Keywords: id, queue, script, arguments, key, tag, runAt
+
+| Member | Signature |
+|---|---|
+| [`Core\Test\PushedJob->id`](#core-core-test-pushedjob-id) | `id(): Core\Queue\Id` |
+| [`Core\Test\PushedJob->queue`](#core-core-test-pushedjob-queue) | `queue(): string` |
+| [`Core\Test\PushedJob->script`](#core-core-test-pushedjob-script) | `script(): string` |
+| [`Core\Test\PushedJob->arguments`](#core-core-test-pushedjob-arguments) | `arguments(): mixed` |
+| [`Core\Test\PushedJob->key`](#core-core-test-pushedjob-key) | `key(): ?string` |
+| [`Core\Test\PushedJob->tag`](#core-core-test-pushedjob-tag) | `tag(): ?string` |
+| [`Core\Test\PushedJob->runAt`](#core-core-test-pushedjob-runat) | `runAt(): Core\Time\Instant` |
+
+<a id="core-core-test-pushedjob-id"></a>
+#### `Core\Test\PushedJob->id`
+
+```nvs skip
+$pushedJob->id(): Core\Queue\Id
+```
+
+Returns the id of the job.
+
+**Returns** `Core\Queue\Id` — The `Core\Queue\Id` that `Core\Queue::push` returned for this job.
+
+<a id="core-core-test-pushedjob-queue"></a>
+#### `Core\Test\PushedJob->queue`
+
+```nvs skip
+$pushedJob->queue(): string
+```
+
+Returns the name of the queue the job was pushed to.
+
+**Returns** `string` — The `queue` option, or `default` when none was given.
+
+<a id="core-core-test-pushedjob-script"></a>
+#### `Core\Test\PushedJob->script`
+
+```nvs skip
+$pushedJob->script(): string
+```
+
+Returns the path of the script the job runs.
+
+**Returns** `string` — The absolute path of the `$script` given to `Core\Queue::push`.
+
+<a id="core-core-test-pushedjob-arguments"></a>
+#### `Core\Test\PushedJob->arguments`
+
+```nvs skip
+$pushedJob->arguments(): mixed
+```
+
+Returns the arguments of the job, as the job's script reads them.
+
+**Returns** `mixed` — The `arguments` option after a JSON round trip, or `null` when none was given.
+
+<a id="core-core-test-pushedjob-key"></a>
+#### `Core\Test\PushedJob->key`
+
+```nvs skip
+$pushedJob->key(): ?string
+```
+
+Returns the key of the job.
+
+**Returns** `?string` — The `key` option, or `null` when none was given.
+
+<a id="core-core-test-pushedjob-tag"></a>
+#### `Core\Test\PushedJob->tag`
+
+```nvs skip
+$pushedJob->tag(): ?string
+```
+
+Returns the tag of the job.
+
+**Returns** `?string` — The `tag` option, or `null` when none was given.
+
+<a id="core-core-test-pushedjob-runat"></a>
+#### `Core\Test\PushedJob->runAt`
+
+```nvs skip
+$pushedJob->runAt(): Core\Time\Instant
+```
+
+Returns the time when the job is due to run.
+
+**Returns** `Core\Time\Instant` — The `runAt` option, or the time of the push when none was given. Under `#[Test(at: …)]`, that time is on the test clock.
 
 <a id="core-core-test-sentrequest"></a>
 ### `Core\Test\SentRequest`
