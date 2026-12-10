@@ -289,10 +289,25 @@ into the program table (`check.rs:409`):
   `facts`, moved onto the kept output), and its kept output has rows only. A later request
   that wants them decodes them into the kept output first, with `absorb_facts`, so the program
   table it builds has them.
-- The fallback, where a stub's code record fails and `run_run` lowers the whole program, runs
-  the front end once more with every file wanted. That request checks nothing, decodes the
-  remaining facts, and the whole lowering reads a complete table. It is rare and costs one
-  more walk over kept outputs.
+- The fallback, where no part is reused or a stub's code record fails and `run_run` lowers
+  the whole program, completes the facts first (`main.rs`'s `complete_facts`, decided in
+  stage 3 in place of a second front end, which would print the warnings twice). The run
+  drops its `Checked`'s handle on the interner, `Graph::take_pending_facts` decodes every
+  pending fact into the session's interner and kept outputs without a copy, and the run
+  takes the interner again and folds the copies into its table with `fold_facts`. A late
+  fold places those entries after every other file's, and the lowering finds an entry by its
+  span, so the order does not change the code.
+- The lowering reads exactly the parts the check found (`cache::record::Found`, carried in
+  `Looked::parts`). `Parts::lower` reads no other parts, and lowers whole where the keys
+  differ, so no file it lowers lacks its facts.
+- **The concealment of `secret` literals reads every file's facts** (found in stage 3).
+  `redaction::secret_literals` reads each file's local scopes, which are facts, and its
+  spans hide a secret in a warning's or a runtime error's snippet. So no caller skips
+  facts until the concealed spans are a program row: each file's spans computed from its own
+  facts when it is checked, written with its rows, and folded by `absorb_rows`.
+  `conceal_secret_literals` then reads the row. Until then `Looked::lowers_parts` is never
+  set. Security outranks the decode it saves. Cost: one span per `secret` literal per
+  record.
 - A kept output with pending facts is never encoded into a record: its facts part would be
   empty. The record writer skips such an output (its stored record is still current).
 - `records=` stays the records decoded; a new `facts=` field counts the files whose facts were
@@ -480,6 +495,13 @@ first.
     split into `absorb_rows` and `absorb_facts`; `FORMAT` 5.
   - [ ] The facts decoded only for the files a run lowers, as § *The facts are decoded before
     the fold* says, and a count of facts decoded.
+    - [x] `Graph::check_wanting` keeps unwanted facts encoded (`Pending`) and folds them at
+      the first request that wants them; `take_pending_facts`; no record from a pending output.
+    - [x] `cache::record::Found`, `Parts::lower` reads only it, `complete_facts` before every
+      whole lowering in `run_run`, and `facts=` on the `compile:` line.
+    - [ ] The concealed spans a program row, as § *The facts are decoded before the fold*
+      says, `FORMAT` 6.
+    - [ ] `run_run` sets `Looked::lowers_parts`; the server's compile (`script.rs:3079`) too.
 - [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
   record, and the whole-program lowering runs only over files whose reads moved.
 - [ ] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
@@ -532,46 +554,49 @@ first.
 
 ### State
 
-Stage 3's first two items and the third's first four checkpoints are done. A record is the
-reads and `uses`, then the output with the expression table's program rows, then the table's
-per-span facts (`FORMAT` 5), still decoded together (`decode_rest`). The tested types are a
-row, so `callables::resolve` reads no fact, and `absorb` is `absorb_rows` then `absorb_facts`.
-`partial_check`'s round-trip case is green on it (run by name). On the K = 20 fixture a body
-edit gives `records=420 checked=1 lowered=1`, a new method `checked=3 lowered=421`. The six
-nightly failures are on `8e91f6267e`; each has an unpushed fix in HEAD (`7616981df1`,
-`6758b29e63`, `7431720c80`, `805a2260a5`).
+Stage 3's first two items are done, and the third item's last checkpoint has its mechanism
+(`5723a54b22`). A record is the reads and `uses`, then the output with the program rows,
+then the per-span facts (`FORMAT` 5). `Graph::check_wanting` decodes facts only for the
+files the caller's function of the rows hash names (`graph.rs`, `WantedFacts`), keeps the
+others encoded (`Pending`), and folds them at the first request that wants them. The front
+end (`main.rs`, at `check_wanting`) builds that function from `cache::record::Found` where
+`Looked::lowers_parts` is set, and leaves the parts in `Looked::parts` for `Parts::lower`,
+which now returns `None` for "lower whole". Every whole lowering in `run_run` calls
+`complete_facts` first. **`lowers_parts` is never set yet**, because the concealment of
+`secret` literals reads every file's facts (§ *The facts are decoded before the fold*). So
+nothing is skipped today, and every run behaves as before. The `compile:` line has a new
+`facts=` field after `records=` (the whole hit prints `facts=0`). The six nightly failures
+have unpushed fixes in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`).
 
-May go red at the next full gate: a cold `nvs run --count` and `nvs build --compile --count` now
-write a manifest, and their `compile:` line starts with `whole=miss`. A warm one is a whole hit
-with zero counts. A warm server start is now a hit with `checked` 0, and its `program loaded`
-record has a `whole` field. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server
-cases, `serve_reload` and the perf ledgers may move. Fix the bound from the new count, never by
-dropping the store. Also new: a warm `nvs run --count` after an edit prints `lowered=` as the
-files it lowered, no longer every file, so a bound read from that field moves down. So does
-`records=` after an edit, which no longer counts a record whose reads moved. The
-equivalence case `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` is the
-safety net for the stored parts and was not run this session.
+May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
+start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
+`program loaded` record has `whole`. A warm run after an edit prints fewer `lowered=` and
+`records=`. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server cases,
+`serve_reload` and the perf ledgers may move: fix each bound from the new count.
 
 ### Next
 
-- The deferral, as § *The facts are decoded before the fold* says. In order:
-  `FileOutput::decode_rest` (`record.rs:335`) gains a form that decodes the output alone and
-  returns the facts bytes; `Graph::check` (`crates/nvs-lsp/src/graph.rs:420-446`) takes the
-  wanted-files predicate, keeps unwanted facts encoded per file, and decodes wanted pending
-  facts into the kept output with `absorb_facts` before the fold; the session's check API
-  passes it through, with "every file" for every caller but three. Confirm where records are
-  written (`crates/nvs-lsp/src/records.rs`) and skip a kept output with pending facts. Then
-  `run_run` (`main.rs:2408` front end, `:2434` `Parts::lower`) and the server's compile
-  (`script.rs:3079`) give the predicate from `cache::record::lowering_keys`, and the fallback
-  `whole` runs the front end again with every file. Add `facts=` to the `compile:` line.
+- The concealed spans as a program row. `nvs_types::redaction::secret_literals`
+  (`redaction.rs:89`) reads `exprs.local_scopes()` and each node's type, which are facts.
+  Add a row field `concealed: Vec<Span>` to `ExprTypeTable` (`expr_table.rs`: the struct,
+  `put_rows`, `take_rows`, `absorb_rows`, and the `_` arms of `put_facts`, `take_facts`,
+  `absorb_facts` and `take_facts_out`). Fill it per file where `check.rs` makes a freshly
+  checked file's output (around `check.rs:416-480`), from that file's own table. Make
+  `conceal_secret_literals` (`main.rs`, `fn conceal_secret_literals`) read the row, on the
+  path with a session and the one without. `FORMAT` 6 (`record.rs:80`). First confirm a
+  file's concealment reads only its own facts (locals are function-local).
+- Then set `looked.lowers_parts = reads_whole && !nvs_codegen::is_checking_types()` in
+  `run_run` before `front_end_extended` (`main.rs`, `let checked = match
+  front_end_extended`), and give the server's compile (`script.rs:2966-2970` and `:3087-3110`)
+  the same: `Found` from `looked.parts` where no lowering is kept, and the whole lowering
+  there (`:3127`) after `complete_facts`. Run
+  `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` and
+  `a_body_edit_checks_and_lowers_only_its_file` once by name: the first is the safety net
+  for a missing fact.
 - Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
   `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
-  `an_unchanged_file_decodes_no_expression_table`, next to the two at `warm_start.rs:385`. Run
-  `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` once by name after the
-  deferral, since it is the safety net for a missing fact.
-- Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
-  `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
-  `an_unchanged_file_decodes_no_expression_table`, next to the two at `warm_start.rs:385`.
+  `an_unchanged_file_decodes_no_expression_table` (reads `facts=`), next to the two at
+  `warm_start.rs:385`.
 - Check each item with `cargo build` and clippy.
 
 ### Backlog
