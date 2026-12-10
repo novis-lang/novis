@@ -52,6 +52,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   fixes. Mark the tests, never set `highlight` to pass. Also run `docker info` before
   `--record-perf` on `Core\Session`: its benches need Redis, and they are skipped without it.
   See `tools/nv/lib/changes.ts`, `mayNameUnmoved`.
+- **Docker Desktop started from a Bash call dies when that call ends, so start it in the same
+  background call as the run that needs it.** In `session-store-one-job`'s stage 2, a `Start-Process`
+  launch hung in `starting` for 15 minutes, and `docker desktop restart` brought the engine up and
+  lost it again when its call ended. One `run_in_background` call of `docker desktop start`, a
+  `docker info` wait loop and `bun nv proofs --record-perf` recorded all 12 figures. See
+  `tools/nv/proofs/run.ts`, `servicesFor`.
 - **An LSan suppression matches by function name, so a leak CI reports with offsets only is not
   suppressed, and a local `nv deep --only asan` that symbolizes is green.** In
   `lsp-analysis-child`'s stage 1, CI's `asan` was red on 56 bytes at three runs while `deep` was

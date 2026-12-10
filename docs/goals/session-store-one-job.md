@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/session/sqlite.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-cli/src/worker.rs, docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md]
   - id: 2
     title: "Core\\Db's runTransaction on SQLite holds one pool thread for its life, a failed session write-back answers 500, and the website says what was fixed"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/db/transaction.rs, crates/nvs-stdlib/src/db/execute.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-host/src/isolate.rs, docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -270,7 +270,7 @@ program code runs between the statements.
   write-back paragraph and its Declined entry, then `bun nv rules --render`.
 - [x] `website/src/data/changes.json:1`: the three entries of § *Website*, and the session write-back's
   entry. `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal session-store-one-job`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal session-store-one-job`, and every proof it names is written.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -295,16 +295,12 @@ Stage 2's first seven items are done, and clippy is clean:
 - `64098fc910`: four `fixed` entries in `changes.json` (`site --check changes` is green), the
   `covers:` markers they need, and 26 fresh `Core\Queue` perf figures.
 
-**What is left of stage 2:** 12 `Core\Session` members still owe `perf`. Their benches say
-`requires: redis`, and this host's Docker did not start, so `--record-perf` skipped them.
+Stage 2 is done. Its last item recorded the 12 `Core\Session` perf figures with Redis up, and
+`bun nv proofs --owed --goal session-store-one-job` lists nothing.
 
 ### Next
 
-1. **The 12 `Core\Session` perf figures.** Check `docker info` answers, then run
-   `MSYS2_ARG_CONV_EXCL='*' bun nv proofs --record-perf --group 'Core\Session'`, with no `rustc`
-   running. Then `bun nv proofs --owed --goal session-store-one-job` must list nothing. Commit
-   `data/perf/members.ndjson`, tick stage 2's last item and set stage 2 `done`.
-2. **Stage 3 closes the goal.** It is not a full gate: build, clippy, this goal's tests by name
+1. **Stage 3 closes the goal.** It is not a full gate: build, clippy, this goal's tests by name
    (the checks in the front matter), and `bun nv close --goal session-store-one-job`, every red
    fixed.
 
