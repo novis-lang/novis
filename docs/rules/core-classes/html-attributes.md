@@ -100,3 +100,6 @@ traffic.
 - **A leading space on the answer, so it goes straight after the tag name.** `<a<?= … ?>>` reads as
   a missing space, and an editor's HTML grammar reads `a<?=` as the tag's name and colours the rest
   of the tag as errors. The only output it saves is the space in `<a >` for an empty map.
+- **`allowAnyUrl` as a list of allowed schemes.** A list moves the choice of which schemes are safe
+  into every call, and a scheme a call allows carries the risk of all of them. One boolean keeps the
+  choice to a single literal a reader sees at the call.
