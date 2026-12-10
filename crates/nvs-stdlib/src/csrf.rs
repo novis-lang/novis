@@ -482,7 +482,7 @@ mod tests {
     /// The session the first use opens for a visitor who sent no cookie:
     /// no identifier and an empty record.
     fn fresh_session(ctx: &mut nvs_runtime::Ctx) {
-        ctx.open_session(nvs_runtime::Session::empty(|_| {}));
+        ctx.open_session(nvs_runtime::Session::empty(|_| Ok(())));
     }
 
     /// `Core\Csrf::token` called the way a program calls it, with the token as

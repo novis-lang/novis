@@ -2821,33 +2821,31 @@ const SENDER: &str = "Core\\Session's write-back at the end of the request";
 /// when the record changed", and that context method is where it is
 /// read.
 ///
-/// **It reports rather than throws.** There is nothing left to throw *to* — the program has ended,
-/// so no `catch` can be reached and the ladder's tiers 1 to 3 are all behind us — and a `Fault`
-/// returned from here would have nowhere to go but the floor by a longer road. So it calls the
-/// floor directly, at [`nvs_render::Level::Error`], and the record says the writes are lost rather
-/// than that a write failed: that is what the request will look like from the next one.
+/// **A failure is returned as the sentence a log line carries, and it is not thrown.** The program
+/// has ended, so no `catch` can be reached. The caller that ended the program decides what the
+/// failure does: the isolate teardown turns a whole HTTP answer into the error answer, status `500`,
+/// and logs; under a streamed answer, whose head is sent, and in `nvs run`, it only logs. The
+/// sentence says the changes are lost, because that is what the next request sees.
 ///
-/// **Losing them is the answer, rather than holding the response until the store comes back.** A
-/// request that cannot reach its store at the end has already produced its output; waiting there
-/// is the wedge `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers`
-/// is named after, and the session's last-write-wins already declines to repair a lost write.
-fn send_at_end(ctx: &mut Ctx) {
+/// **What fails** is every `Err` of [`sent_to`]: the store's failure and the size refusal. A save
+/// that writes nothing because another request destroyed the session, or it expired, is `Ok`.
+///
+/// **Nothing waits for the store to come back.** Waiting at the end of a request is the wedge
+/// `rule:http-server/a-requests-blast-radius-is-bounded-at-four-tiers` is named after, and the
+/// session's last-write-wins already declines to repair a lost write.
+fn send_at_end(ctx: &mut Ctx) -> Result<(), String> {
     // No identifier is a session nobody wrote, which `write_back` never marks changed.
     if ctx.session().is_none_or(|open| open.id.is_empty()) {
-        return;
+        return Ok(());
     }
-    let sent = opened(ctx, SENDER, ", which is where this session's record lives")
-        .and_then(|store| sent_to(ctx, &store));
-    if let Err(why) = sent {
-        let record = nvs_runtime::floor::note(
-            nvs_render::Level::Error,
-            &format!(
+    opened(ctx, SENDER, ", which is where this session's record lives")
+        .and_then(|store| sent_to(ctx, &store))
+        .map_err(|why| {
+            format!(
                 "this request's changes to its session were not sent, so they are lost — {}",
                 reason(&why)
-            ),
-        );
-        nvs_runtime::floor::report(ctx, &record);
-    }
+            )
+        })
 }
 
 /// [`send_at_end`]'s write on `store`.
@@ -3717,8 +3715,9 @@ mod tests {
         thread_local! {
             static SENT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         }
-        fn counting(_ctx: &mut Ctx) {
+        fn counting(_ctx: &mut Ctx) -> Result<(), String> {
             SENT.with(|sent| sent.set(sent.get() + 1));
+            Ok(())
         }
 
         let mut ctx = Ctx::buffered();
@@ -3807,11 +3806,12 @@ mod tests {
 
     /// A write-back that sends to the case's own store, through the same [`sent_to`]
     /// [`super::send_at_end`] uses for the configured one.
-    fn to_the_case_store(ctx: &mut Ctx) {
+    fn to_the_case_store(ctx: &mut Ctx) -> Result<(), String> {
         let store = CASE_STORE
             .with_borrow(Clone::clone)
             .expect("the case set its store");
         sent_to(ctx, &store).expect("the write-back reaches the store");
+        Ok(())
     }
 
     /// What keeps one store of [`BACKENDS`] alive for a case.

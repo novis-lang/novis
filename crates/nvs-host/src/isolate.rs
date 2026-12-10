@@ -1550,9 +1550,26 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
     // **Not on the cancelled path.** The send parks on the store, and a task
     // being torn down may not park (`nvs_runtime::HelperFrame`) — the same rule
     // that makes `Running::abandon` the one call that need not wait.
-    if !cancelled {
-        isolate_ctx.end_session();
-    }
+    //
+    // **A write-back the store did not take fails a whole answer.** Nothing of
+    // it is sent yet, so the request answers what an uncaught error gets: the
+    // `500` and the error page, with tier 3 offered the record first. A streamed
+    // answer's head is sent, and a request that already threw has failed, so
+    // each of those only logs. `lost` is the failure's sentence, kept for the
+    // completion below.
+    let lost = if cancelled {
+        None
+    } else {
+        isolate_ctx.end_session()
+    };
+    let lost = lost.and_then(|lost| {
+        let record = nvs_runtime::floor::note(nvs_render::Level::Error, &lost);
+        let whole = thrown.is_none() && isolate_ctx.body_stream().is_none();
+        if !(whole && crate::ladder::escalate(isolate_ctx, &record)) {
+            nvs_runtime::floor::report(isolate_ctx, &record);
+        }
+        whole.then_some(lost)
+    });
     // The request's memory peak, read here because this is the last line its
     // context is whole and the door that counts the request never holds it
     // (`Ctx::report_memory_peak`). After the exit hooks and the session
@@ -1707,6 +1724,36 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         completion.store = store;
         completion.recorded = recorded;
         return completion;
+    }
+    // The lost write-back above, for a whole answer: a failure with no class of
+    // the program's, as a refused copy-out below is, so the server answers `500`.
+    if let Some(message) = lost {
+        release(answer);
+        return Completion {
+            ok: false,
+            value: Value::null(),
+            output,
+            content_type,
+            file_body,
+            style_nonce,
+            http,
+            status,
+            headers,
+            error: Some(Failure {
+                class: "Error".to_owned(),
+                message,
+                limit: None,
+                location: String::new(),
+                stack: None,
+                retry: None,
+            }),
+            wall: None,
+            trace,
+            coverage,
+            trace_sink,
+            store,
+            recorded,
+        };
     }
     // Out, at the await. A refusal here is the child's, so it is a failure
     // value rather than an `Err` — the module doc owns the asymmetry. The
@@ -3054,6 +3101,76 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A session write-back that the store did not take, for the two tests below.
+    fn lost(_ctx: &mut Ctx) -> Result<(), String> {
+        Err("the session store could not be reached".to_owned())
+    }
+
+    /// A program that changed its session, whose write-back is [`lost`].
+    fn changed_a_lost_session(child: &mut Ctx) {
+        child.open_session(nvs_runtime::Session {
+            id: "s1".to_owned(),
+            dirty: true,
+            ..nvs_runtime::Session::empty(lost)
+        });
+    }
+
+    /// `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`: a whole answer whose
+    /// session write-back failed is a failed request, so the server answers `500` and the error
+    /// page, whatever status the program set.
+    #[test]
+    fn a_failed_write_back_answers_the_error_page() {
+        let mut ctx = parent();
+        let program: Program = Box::new(|child: &mut Ctx, _args| {
+            changed_a_lost_session(child);
+            child.declare_status(200);
+            child.write_output(b"saved").expect("a buffered write");
+            Value::null()
+        });
+
+        let done = run(
+            Isolate::new(program, Value::null(), Output::Capture),
+            &mut ctx,
+        )
+        .expect("a null argument crosses");
+
+        assert!(!done.ok, "a whole answer kept its status after a lost write-back");
+        let error = done.error.expect("a failed request carries its failure");
+        assert!(
+            error.message.contains("the session store could not be reached"),
+            "the failure does not name the store's reason: {}",
+            error.message
+        );
+    }
+
+    /// The same failure under a streamed answer: its head is sent, so the request keeps its
+    /// answer and its body ends cleanly. The failure is only logged.
+    #[test]
+    fn a_failed_write_back_under_a_streamed_answer_is_only_logged() {
+        let mut ctx = parent();
+        let (emit, mut drain) =
+            nvs_runtime::stream::open(std::time::Duration::from_secs(5), 1 << 20);
+        let program: Program = Box::new(move |child: &mut Ctx, _args| {
+            changed_a_lost_session(child);
+            child.set_body_stream(emit);
+            Value::null()
+        });
+
+        let done = run(
+            Isolate::new(program, Value::null(), Output::Capture),
+            &mut ctx,
+        )
+        .expect("a null argument crosses");
+
+        assert!(done.ok, "a streamed answer was failed after its head was sent");
+        assert!(done.error.is_none());
+        let drained = drain.next_chunk(std::task::Waker::noop());
+        assert!(
+            matches!(drained, nvs_runtime::stream::Drained::Ended),
+            "a streamed body was cut off by a lost write-back: {drained:?}"
+        );
     }
 
     /// `rule:concurrency/nothing-is-still-running-when-a-call-returns` and `rule:concurrency/cancellation-runs-no-user-code` from the *parent's* side: the task parked in

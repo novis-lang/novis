@@ -3288,8 +3288,12 @@ fn run_run(
             // code that may still write to the session, and here inside the
             // task for the reason tier 3 above is: the send talks to the store
             // over the reactor this run installed, and the code below the spawn
-            // does not run until that has been taken down.
-            ctx.end_session();
+            // does not run until that has been taken down. A run has no
+            // answer to replace, so a lost write is only logged.
+            if let Some(lost) = ctx.end_session() {
+                let record = nvs_runtime::floor::note(nvs_render::Level::Error, &lost);
+                nvs_runtime::floor::report(ctx, &record);
+            }
             // `rule:concurrency/a-connection-is-a-root-isolate`: the connection a
             // request's `Core\Socket::upgrade` prepared starts once the request
             // has ended, over the `--peer` socket, as `nvs_server::serve_connection`

@@ -180,7 +180,11 @@ pub struct Session {
     /// and it captures nothing — everything it needs is on the [`Ctx`] it is
     /// handed — so a `dyn FnOnce` would be an allocation per request to say
     /// what one word already says.
-    pub write_back: fn(&mut Ctx),
+    ///
+    /// It returns `Err` with the sentence a log line carries when the store did
+    /// not take the changes, so the caller that ends the program decides what
+    /// the failure does to its answer ([`Ctx::end_session`]).
+    pub write_back: fn(&mut Ctx) -> Result<(), String>,
 }
 
 impl Session {
@@ -188,7 +192,7 @@ impl Session {
     /// back by `write_back`: what a first use opens for a visitor with no
     /// record. Every other field is the empty or `false` one.
     #[must_use]
-    pub fn empty(write_back: fn(&mut Ctx)) -> Self {
+    pub fn empty(write_back: fn(&mut Ctx) -> Result<(), String>) -> Self {
         Self {
             id: String::new(),
             entries: std::collections::BTreeMap::new(),
@@ -566,19 +570,22 @@ impl Ctx {
     ///
     /// Sending clears the flag, so a second call sends nothing: the send is
     /// idempotent even where two ends could both reach it.
-    pub fn end_session(&mut self) {
-        let Some(write_back) = self
+    ///
+    /// It returns the sentence that says the changes were lost, where the store
+    /// did not take them, and `None` otherwise. Nothing is logged here: the
+    /// isolate teardown turns a whole answer into its error answer and logs, and
+    /// `nvs run` logs alone
+    /// (`rule:http-server/a-session-is-loaded-once-and-written-back-per-key`).
+    pub fn end_session(&mut self) -> Option<String> {
+        let write_back = self
             .session
             .as_ref()
             .filter(|session| session.dirty)
-            .map(|session| session.write_back)
-        else {
-            return;
-        };
+            .map(|session| session.write_back)?;
         if let Some(session) = self.session.as_mut() {
             session.dirty = false;
         }
-        write_back(self);
+        write_back(self).err()
     }
 
     /// The process status `exit`/`exit(n)` named, `0` if none ran.

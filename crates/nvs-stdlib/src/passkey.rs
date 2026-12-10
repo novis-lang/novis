@@ -1983,7 +1983,7 @@ mod tests {
         ctx.open_session(nvs_runtime::Session {
             id: "sid-test".to_owned(),
             stored: true,
-            ..nvs_runtime::Session::empty(|_| {})
+            ..nvs_runtime::Session::empty(|_| Ok(()))
         });
         ctx
     }
