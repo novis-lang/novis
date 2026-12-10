@@ -1,0 +1,198 @@
+---
+looper: 1
+title: "every core takes a fair share of new connections, and queue workers run on every core"
+summary: "Reached when a core of nvs serve stops accepting while it holds more than its share of the process's in-flight connections and jobs, a burst of concurrent connections spreads over every live core, a wedged core's queue is still drained by the others, and the [queue] workers are armed round-robin over every core."
+context: [docs/rules/http-server/the-accept-fan-out-is-one-worker-per-core.md, docs/rules/http-server/a-wedged-core-is-shed-never-killed.md]
+stages:
+  - id: 1
+    title: "a core accepts only while it holds at most its share of the process's load, and a burst spreads over every live core"
+    status: open
+    context: [crates/nvs-server/src/admit.rs, crates/nvs-host/src/watchdog.rs, docs/rules/concurrency/try-the-syscall-then-park.md]
+  - id: 2
+    title: "the queue workers are armed round-robin over every core, and a running job counts in its core's share"
+    status: open
+    context: [crates/nvs-cli/src/worker.rs, docs/rules/concurrency/one-process-serves-requests-schedules-and-jobs.md, docs/rules/concurrency/who-runs-a-job-is-configuration.md]
+  - id: 3
+    title: "the feature proofs, the configuration comments and the website say what changed"
+    status: open
+  - id: 4
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: share
+    stage: 1
+    name: "a burst of concurrent connections spreads over every live core, a core over its share accepts nothing, a wedged core's queue is drained by the others, and no connection waits while a core is under its share"
+    run: [cargo, test, --test, accept_share]
+    tests: [a_burst_of_concurrent_connections_spreads_over_every_core, a_core_over_its_share_accepts_nothing_until_one_of_its_connections_ends, a_wedged_core_leaves_its_connections_to_the_others, a_connection_waits_for_no_core_while_another_is_under_its_share, one_connection_at_a_time_stays_on_one_core]
+    timeout: 1800
+  - id: jobs
+    stage: 2
+    name: "the queue workers run on every core, a running job counts in its core's share, and a reload re-arms each core's part of the count"
+    run: [cargo, test, --test, accept_share]
+    tests: [queue_workers_are_armed_round_robin_over_every_core, a_running_job_counts_in_its_cores_share, a_reload_rearms_each_cores_part_of_the_queue_workers]
+    timeout: 1800
+  - id: proofs
+    stage: 3
+    name: "every feature the goal's work reached has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, accept-fair-share]
+    timeout: 1800
+  - id: close
+    stage: 4
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, accept-fair-share]
+    timeout: 900
+---
+
+# every core takes a fair share of new connections, and queue workers run on every core
+
+## Why
+
+Under `nvs serve` with several workers and a proxy that opens one connection per request, new
+connections land very unevenly: one core takes about half, the next a large part of the rest, and the
+last takes none. Every queue job runs on core 0. Each core has its own database pool per key
+(`crates/nvs-runtime/src/pool.rs:4`), so a burst of concurrent requests meets one core's `max`, waits
+the pool's `acquire`, and fails with "already holds its `max` of N connections on this core"
+(`crates/nvs-stdlib/src/db/open.rs:367`) while the other cores hold none. The pool's own sizing,
+`cores × max` (`pool.rs:58`), assumes the load spreads.
+
+The cause, read from the code:
+
+- Every core holds a `dup` of each listening socket (`crates/nvs-cli/src/serve.rs:3774`) and registers
+  it in its own mio reactor, with no `EPOLLEXCLUSIVE` and no `SO_REUSEPORT`. Every core is woken by a new
+  connection, and the first one to run wins. That is usually the core that is already awake.
+- The winner accepts again at once (`crates/nvs-server/src/serve.rs:3859`, `crates/nvs-host/src/net.rs:831`),
+  so it drains a whole burst and holds every concurrent request of it.
+- Only the ticking core arms the queue workers (`crates/nvs-cli/src/serve.rs:1033`, `:2223`), so every
+  job runs on core 0, beside the requests that core already wins most of.
+
+## Standing decisions
+
+**A core accepts only while its own load is at most its share.** The load of a core is its open
+connections, over every listener, plus the queue jobs running on it. The share is the process's load
+divided by the live cores, rounded up. Live cores are `[server] workers` less the ones the watchdog
+reports wedged (`crates/nvs-host/src/watchdog.rs:563`). The check runs before every `accept`, so a core
+at its share takes one more and then stops, and one request at a time stays on the one warm core.
+
+- **The counts.** One counter per core, padded to a cache line, written only by its own core and read by
+  every core. A core sums the counters before it accepts, so no core writes a line another core writes.
+  That is O(cores) relaxed loads per accepted connection and no shared read-modify-write. Safe default if
+  the sum shows in a count-based bench: one process-wide `AtomicUsize` beside them, as admission's
+  `in_flight` is (`crates/nvs-server/src/admit.rs:175`).
+- **A core over its share parks on its own connections, not on the listener.** A connection that ends
+  already wakes the accept loop (`crates/nvs-server/src/serve.rs:3860`), and the loop reads the share
+  again before it calls `accept`. The drain still wakes it.
+- **No connection waits while a live core is under its share.** A core over its share that the listener
+  woke wakes the accept task of the core with the lowest load, through the remote wake the reactor
+  already has (`crates/nvs-host/src/reactor.rs:1026`). Each core publishes that wake once, at start.
+  Safe default if a test shows a missed wake: the woken core over its share accepts that one
+  connection, so the bound is broken by one and no connection waits.
+- **One accept per turn.** After it spawns a connection, the accept loop hands its turn back once before
+  the next `accept`, so the cores that woke split a burst. If `nvs_host` has no such call, it gains one:
+  the task goes to the back of its core's run queue. That is one run-queue push per accepted connection.
+- **The queue stays shared.** A wedged core runs nothing and so accepts nothing, and the other cores
+  drain the one queue, as `rule:http-server/a-wedged-core-is-shed-never-killed` says. A wedged core
+  leaves the live count, so the others' share grows to carry its part.
+- **The same on every platform.** Linux, macOS and Windows take the same check. Windows keeps its
+  process-wide accept lock (`crates/nvs-host/src/net.rs:635`).
+- **Memory.** One padded counter per core and one remote wake per core, paid at start. O(cores).
+- **Latency.** One sum and one compare per accept, and one run-queue push per connection. Light
+  sequential traffic stays on a warm core. Concurrent traffic spreads.
+
+**The queue workers are armed round-robin over every core.** Worker `i` of `[queue] workers` runs on core
+`i % [server] workers`. The ticker, the scrape listener and the pushes stay on core 0. The storage check
+(`queue_storage_is_current`, `crates/nvs-cli/src/serve.rs:2058`) is asked once, before any core arms a
+worker or accepts. A reload that changes `workers` or `connection` re-arms each core's part through that
+core's own `Crew` (`crates/nvs-cli/src/worker.rs:496`). A running job counts in its core's load. `nvs run`
+arms every worker on its one core, as now.
+
+- **Memory.** The worker connections are the same count as now, spread over the cores. Each core's
+  part is `ceil(workers / cores)` at most.
+- **Latency.** A CPU-heavy job no longer always lands on the core that runs the ticker.
+
+**Declined:**
+
+- **`SO_REUSEPORT` with one socket per core.** The kernel's hash ignores load. Connections hashed to a
+  wedged core wait in its queue until they time out, which breaks
+  `rule:http-server/a-wedged-core-is-shed-never-killed`. A reload that closes a core's socket resets
+  the connections queued on it. It balances only on Linux, a socket systemd passed cannot be split, and
+  a Unix socket cannot take it.
+- **`EPOLLEXCLUSIVE`.** It wakes one waiter, last in first out, which concentrates the load further.
+- **One database pool shared by every core.** It reverses `rule:security/db-pool-reset-is-a-boundary`'s
+  per-core pool and puts a lock on the acquire path.
+- **A `[server]` key for the share.** The rule has no number an operator could need to tune.
+
+**The rules.** Stage 1 adds the share to `rule:http-server/the-accept-fan-out-is-one-worker-per-core`,
+with the Declined list above, and one sentence to `rule:http-server/a-wedged-core-is-shed-never-killed`.
+Stage 2 changes `rule:concurrency/one-process-serves-requests-schedules-and-jobs`'s *Memory* and
+*Latency* lines. `bun nv rules --render` after each.
+
+**Website.** `website/src/data/changes.json` gets a `changed` entry for `[server] workers` and one for
+`[queue] workers`, with the feature ids `bun nv proofs --owed --goal accept-fair-share` prints. For
+example: "New connections now spread over every worker. A worker that is busy takes no more than its
+share." The comments above `[server] workers` (`crates/nvs-config/src/default.toml:729`) and `[queue]
+workers` (`default.toml:1237`) say where the work runs.
+
+**What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
+attempt is written to `### Backlog` with what blocked it.
+
+**Lanes.** `session-store-one-job` edits `crates/nvs-cli/src/worker.rs`, so this goal runs after it on
+the chain. Stage 1 touches the accept path alone. Stage 2 touches the queue's arming alone. The two
+share only the per-core counter, which stage 1 lands, so they run in order.
+
+## Stages
+
+### 1. a core accepts only while it holds at most its share of the process's load, and a burst spreads over every live core
+
+- [ ] `crates/nvs-cli/tests/accept_share.rs:1`: the five tests of the `share` check, written first with
+  `[server] workers = 4` and a handler that holds its connection until the test releases it. Each reads
+  which core served a request from the debug index's `writer` or a response header, never a clock. Run
+  once by name, and the result before the fix goes in `### State`.
+- [ ] `crates/nvs-server/src/serve.rs:3850`: the per-core load counter beside `outstanding`, counted
+  over every listener of the core, and the share check before `arrived_or_woken` at `:3870`.
+- [ ] `crates/nvs-server/src/serve.rs:3929`: the turn handed back after each spawned connection, and
+  the `nvs_host` call for it if there is none.
+- [ ] `crates/nvs-host/src/reactor.rs:1026`: each core's published accept wake, and the wake of the core
+  with the lowest load from a core over its share.
+- [ ] `crates/nvs-host/src/watchdog.rs:563`: the live-core count the share divides by.
+- [ ] `docs/rules/http-server/the-accept-fan-out-is-one-worker-per-core.md:9` and
+  `docs/rules/http-server/a-wedged-core-is-shed-never-killed.md:1`, then `bun nv rules --render`.
+
+### 2. the queue workers are armed round-robin over every core, and a running job counts in its core's share
+
+- [ ] `crates/nvs-cli/tests/accept_share.rs:1`: the three tests of the `jobs` check, on a SQLite queue.
+- [ ] `crates/nvs-cli/src/serve.rs:2058`: the storage check asked once before any core starts, and
+  `queue_on_this_core` at `:2061` armed on every core with that core's part.
+- [ ] `crates/nvs-cli/src/serve.rs:1770` and `crates/nvs-cli/src/worker.rs:496`: each core's `Crew` arms
+  and re-arms its part on a reload, and the status counts at `serve.rs:5261` and `:5361` sum every core.
+- [ ] `crates/nvs-cli/src/worker.rs:418`: a claimed job counts in its core's load until it ends.
+- [ ] `docs/rules/concurrency/one-process-serves-requests-schedules-and-jobs.md:45`, then
+  `bun nv rules --render`.
+
+### 3. the feature proofs, the configuration comments and the website say what changed
+
+**Split:** an `Explore` subagent lists every website page, `about.md` and help text that says where
+connections or queue jobs run, as `file:line` and one line each.
+
+- [ ] `crates/nvs-config/src/default.toml:729` and `:1237`: the two comments of § *Website*.
+- [ ] Every page the subagent listed, reread and stamped with `bun nv site --stamp`.
+- [ ] `website/src/data/changes.json:1`: the two entries of § *Website*.
+  `rule:testing/every-change-reaches-the-website`
+- [ ] `bun nv proofs --owed --goal accept-fair-share`, and every proof it names is written.
+
+### 4. the goal is verified once, and every failure is fixed
+
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Not started. The cause in § *Why* is read from the code. No test reproduces the spread yet.
+
+### Next
+
+- Stage 1's first item: `crates/nvs-cli/tests/accept_share.rs`, written first.
+
+### Backlog
