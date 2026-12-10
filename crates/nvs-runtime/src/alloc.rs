@@ -174,9 +174,11 @@ pub(crate) fn stop_on_heap_errors() {
 
 /// Gives every page that freed memory left empty back to the system now.
 ///
-/// mimalloc returns a freed page about a second after the free, and only when
-/// the thread that freed it allocates again. A thread that compiled a program
-/// and then waits keeps the compile's memory: a development server held about
+/// mimalloc returns a freed page about a second after the free (v3's
+/// `purge_delay` of 1000 ms times an `arena_purge_mult` of 1). It does so only
+/// inside a later call into the allocator, when a thread of the process frees
+/// or retires a page. So a server that compiled a program and then waits keeps
+/// the compile's memory: a development server held about
 /// 330 MB after its boot compile, and 215 MB once it was returned. So the
 /// server calls this once after each compile. It costs one pass over the heap
 /// and a system call per run of empty pages, and is never on a request's path
