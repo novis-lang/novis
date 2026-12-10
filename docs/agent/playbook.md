@@ -400,6 +400,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `about.md` edit, run `bun nv site --check questions` beside `stale`, and stamp each page with
   `MSYS_NO_PATHCONV=1 bun nv site --questions --stamp <url>` once its questions still fit. See
   `tools/nv/cmd/site.ts`.
+- **A `help:` key's stale stamp also reads its feature's `about.md`, and an `about.md` over 200
+  words fails `close`'s goal proofs, so finish every `about.md` edit before any stamp.** In
+  `session-store-one-job`'s stage 3, a paragraph added to two session pages pushed them past 200
+  words. The cut then made the `help:` stamps stale again, and `close` ran four times. Run `bun nv
+  proofs --gate --goal <slug>` after the edit, then stamp the review, the stale keys, `nv render
+  --website` and the questions, in that order. See `tools/nv/cmd/site.ts`.
 - **Stamp the keys `site --review` printed before the build, not the list it prints after.** In
   `mail-complete` stage 9, the list read again after a `cargo build` had ten debug texts from
   another goal that the first list did not. Passed to `--review --stamp`, they were stamped

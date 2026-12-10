@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/db/transaction.rs, crates/nvs-stdlib/src/db/execute.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-host/src/isolate.rs, docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: one-job
@@ -274,8 +274,8 @@ program code runs between the statements.
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
@@ -298,11 +298,15 @@ Stage 2's first seven items are done, and clippy is clean:
 Stage 2 is done. Its last item recorded the 12 `Core\Session` perf figures with Redis up, and
 `bun nv proofs --owed --goal session-store-one-job` lists nothing.
 
+Stage 3 is done. The build and clippy are clean. The goal's ten tests pass, each run once by name.
+`bun nv close --goal session-store-one-job` is green. Its first run was red on rustfmt, on six
+stale texts and on an unreviewed `changes.json`. All three are fixed: the format, a newcomer
+review of the four new entries and of both session `about.md` pages and help cards, a sentence
+in each about a failed save's `500`, and the stamps and questions that follow.
+
 ### Next
 
-1. **Stage 3 closes the goal.** It is not a full gate: build, clippy, this goal's tests by name
-   (the checks in the front matter), and `bun nv close --goal session-store-one-job`, every red
-   fixed.
+1. **Nothing.** The goal is reached, and its `DONE` runs the checks in the front matter.
 
 No existing test is expected to go red.
 
