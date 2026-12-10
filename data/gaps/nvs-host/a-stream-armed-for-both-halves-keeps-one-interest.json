@@ -2,5 +2,5 @@
   "module": "crates/nvs-host/src/net.rs",
   "title": "`NvsStream::arm` registers one interest at a time, so a stream whose read and write are both `Pending` in one poll is woken only by the last one's readiness.",
   "text": "`arm` reregisters the stream with the interest of the wait that called it, replacing the one already registered. The `timed` field's doc names the shape where both halves are in flight: a connection future polls the readable half, gets `Pending`, then polls the writable half in the same pass. After that pass only writable readiness is registered, so bytes that arrive while the write waits wake nothing until the write's readiness or a timer does. It did not cause the keep-alive stall `heap-corruption-guards` fixed in `block_on.rs`, and no test shows it yet. Write the test first: a stream whose write waits on a full socket buffer while its peer sends, and count the wakes the read gets. The fix is to register the union of the interests in flight, `Interest::READABLE | Interest::WRITABLE`, while both are.",
-  "goal": "review-0-0-7-fixes"
+  "goal": "request-query-and-mount-name"
 }
