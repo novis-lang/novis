@@ -5,6 +5,10 @@ file and every file that the program loads with `require`. The program is compil
 executable starts, as with `nvs run`. `-o <path>` sets the output path. The default is the name of
 the entry file without its extension, in the current directory.
 
+Before it writes the file, the command checks the program the same way as `nvs check`. When no file
+changed since the last build, the command does not check the program again. `--count` prints one line on standard error
+with how much work the compiler did.
+
 All arguments of the executable go to your program. The executable does not read `run`, `check` or
 `--help` as `nvs` commands.
 

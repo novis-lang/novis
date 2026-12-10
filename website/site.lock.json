@@ -4899,7 +4899,7 @@
     "tools:cli/one-binary": "c36a3fc2387d24f4"
   },
   "docs/examples/tools/cli/profiling/about.md": {
-    "tools:cli/profiling": "4e4b27fea75d04d5"
+    "tools:cli/profiling": "d23d75ada2ab8a34"
   },
   "docs/examples/tools/cli/the-compile-cache/about.md": {
     "tools:cli/the-compile-cache": "620cf694491e19ba"
@@ -10223,7 +10223,7 @@
     "tools:cli/nvs-ast": "55759ba1dd5acf61"
   },
   "help:tools:cli/nvs-build-compile": {
-    "tools:cli/nvs-build-compile": "176e1d3bca3025d6"
+    "tools:cli/nvs-build-compile": "464deea7051d80cb"
   },
   "help:tools:cli/nvs-build-openapi": {
     "tools:cli/nvs-build-openapi": "df118b2be2a03504"
@@ -10268,7 +10268,7 @@
     "tools:cli/nvs-meta-json": "6853639782f1a5a8"
   },
   "help:tools:cli/nvs-run": {
-    "tools:cli/nvs-run": "5a8f3516af77b75c"
+    "tools:cli/nvs-run": "7de1488f57b1c1bb"
   },
   "help:tools:cli/nvs-test": {
     "tools:cli/nvs-test": "b394ca30f46890c7"
@@ -10283,10 +10283,10 @@
     "tools:cli/one-binary": "73faefd325541f1d"
   },
   "help:tools:cli/profiling": {
-    "tools:cli/profiling": "95b11b7ccb69a25f"
+    "tools:cli/profiling": "aad68f5d427f2991"
   },
   "help:tools:cli/the-compile-cache": {
-    "tools:cli/the-compile-cache": "675009597714e206"
+    "tools:cli/the-compile-cache": "0eb5c7e191eec869"
   },
   "help:tools:cli/the-debug-viewer": {
     "tools:cli/the-debug-viewer": "8f2b6f205ba6770b"
@@ -10848,7 +10848,7 @@
     "tools:cli/nvs-code": "94eb05773d1fa994",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "36c9467ff252fcd9",
-    "tools:cli/the-compile-cache": "1d5c33fc97012f74"
+    "tools:cli/the-compile-cache": "6596006c076a024a"
   },
   "tools/debug-viewer/index.mdx": {
     "tools:cli/nvs-debug": "0b227cc4be35f5cc",
@@ -10867,7 +10867,7 @@
     "tools:cli/nvs-fmt": "f7b8d5fff9019377"
   },
   "tools/profiler/index.mdx": {
-    "tools:cli/profiling": "6cb0d638a7a022bb"
+    "tools:cli/profiling": "1a7d13b12c99a6e4"
   },
   "tools/test-runner/coverage.mdx": {
     "tools:cli/nvs-test": "0c99c46c92236ffb"

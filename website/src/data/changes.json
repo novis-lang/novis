@@ -1,6 +1,73 @@
 {
   "entries": [
     {
+      "kind": "faster",
+      "breaking": false,
+      "highlight": true,
+      "features": [
+        "tools:cli/nvs-run"
+      ],
+      "text": "`nvs run` starts an unchanged program without checking or compiling its files again. After you change the body of one method, `nvs run` checks and compiles only the file with that method."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-test"
+      ],
+      "text": "`nvs test` starts an unchanged program without checking or compiling its files again. After an edit, it checks the file you changed and the files that use a class or function from it."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "`nvs serve` starts an unchanged program without checking or compiling its files again. After an edit, it checks the file you changed and the files that use a class or function from it."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-build-compile"
+      ],
+      "text": "`nvs build --compile` builds an unchanged program without checking its files again. The new `--count` option prints one line with how much work the compiler did."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-check"
+      ],
+      "text": "`nvs check` checks only the files that changed or that use what changed, also when you check a folder. `nvs check --count` now also prints `lowered=`. It is the number of files that `nvs check` compiled to find more warnings."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-meta-json",
+        "tools:cli/nvs-build-openapi",
+        "tools:cli/nvs-config-check-and-nvs-config-dump"
+      ],
+      "text": "`nvs meta --json`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` use the results that earlier commands saved in the compile cache. They check only the files that changed."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-fmt"
+      ],
+      "text": "`nvs fmt` formats files on every CPU core. It still prints the files in path order."
+    },
+    {
+      "kind": "faster",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-code"
+      ],
+      "text": "`nvs code outline`, `nvs code show` and `nvs code refs` read only the file you ask about when no file changed. After you change the body of a method, they read only a few files."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [
@@ -257,6 +324,10 @@
     "Core\\Queue\\AttemptError::startedAt": {
       "hash": "103f0835caa5e6bc",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "tools:cli/profiling": {
+      "hash": "b0deb177d6d13726",
+      "why": "the profile test passes the suite through a new type; a profile prints what it did"
     },
     "tools:server/nvs-reload": {
       "hash": "9a948c8b96677c70",

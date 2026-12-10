@@ -142,8 +142,12 @@ it. A changed function
 gives a new name, so an entry is never out of date. After an edit inside one function, only that function is
 compiled again.
 
-The cache also has what the compiler found for each file. `nvs check`, `nvs test` and `nvs serve`
-use it to skip checking the files that did not change.
+The cache also has what the compiler found for each file. `nvs check`, `nvs test`, `nvs run`,
+`nvs build` and `nvs serve` use it to skip checking the files that did not change.
+
+When no file of a program changed, `nvs run`, `nvs test`, `nvs build --compile` and `nvs serve`
+check and compile nothing. They read each file once to see that it did not change. Then they print
+the same warnings as the first start and run the stored code.
 
 The cache is the `cache` folder in the data folder. The default data folder is `.nvsdata`, next to
 the `nvs` program. You can set another folder in the `[opcache]` section of `nvs.toml`. That
