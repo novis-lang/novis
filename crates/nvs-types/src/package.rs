@@ -7,7 +7,7 @@
 //! wins, and a manifest with no name ends nothing. So a manifest inside a package's directory,
 //! named or not, makes no second package: every file under the package's directory stays under
 //! its namespace check, and a manifest below the package's is never read. The walk is over the
-//! file's canonical path, so an autoloaded file, a file a `discover` glob found and a file a
+//! file's canonical path, so an autoloaded file, a file an `autoload` glob found and a file a
 //! `require` loaded are placed by one rule, and nothing has to remember how a file was reached.
 //! The walk stops at the entry's directory: a `package.toml` there or above is the application's
 //! own, which `nvs_config::grants` reads for `[grants]`. A file with no named manifest between it
@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 
 use nvs_config::package::{self, Package};
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, Span, code};
-use nvs_hir::autoload::SiteKind;
+use nvs_hir::autoload::{Feature, Site, SiteKind};
 use nvs_hir::{AutoloadMap, Loaded, QName};
 use nvs_syntax::ast::{NamespaceDecl, Stmt, StmtKind};
 use rustc_hash::FxHashMap;
@@ -138,6 +138,9 @@ pub fn check(
         else {
             continue;
         };
+        for refused in program_features(site, package.name()) {
+            diags.report(refused);
+        }
         let reached: Vec<(Span, PathBuf)> = match &site.kind {
             SiteKind::Prefix { .. } => site
                 .roots()
@@ -155,6 +158,36 @@ pub fn check(
         }
     }
     packages
+}
+
+/// [`code::E_PACKAGE_AUTOLOAD_FEATURE`] for each key of `site`, a line written in the package
+/// `package`, that adds a feature only the program's own lines may add (`rule:programs/autoload`).
+/// A package offers its classes with `code` and its routes to links with `links`, and the program
+/// decides what it serves, runs and lists. A key set to `false` or unknown is reported by
+/// `nvs_hir::autoload` already, and is skipped here.
+fn program_features(site: &Site, package: &str) -> Vec<Diagnostic> {
+    site.keys
+        .iter()
+        .filter(|key| key.value)
+        .filter_map(|key| Feature::from_key(&key.name).map(|feature| (key, feature)))
+        .filter(|(_, feature)| !feature.a_package_may_add())
+        .map(|(key, feature)| {
+            Diagnostic::error(
+                code::E_PACKAGE_AUTOLOAD_FEATURE,
+                format!(
+                    "an `autoload` line in the package `{package}` cannot add `{}`",
+                    feature.key()
+                ),
+            )
+            .with_primary(key.span, "only the program's own `autoload` line may add this")
+            .with_help(format!(
+                "delete `{}: true`. A package's line adds `code` and `links`. To use the feature, \
+                 write it on an `autoload` line of your program for the package's folder",
+                feature.key()
+            ))
+            .with_fix(key.removal, "", format!("delete `{}: true`", feature.key()))
+        })
+        .collect()
 }
 
 /// Whether `target` is in `dir` once `canonicalize` has resolved every `..` and symlink in it.
@@ -308,4 +341,67 @@ fn escapes(at: Span, target: &Path, package: &Package, what: &str) -> Diagnostic
         package.dir().display()
     ))
     .with_help("change the path, or move the file into the package".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nvs_hir::autoload::Key;
+
+    /// A line written in a package: each key it names set to `true`, one after another.
+    fn line(keys: &[&str]) -> Site {
+        let file = SourceId::from_raw(0);
+        let keys = keys
+            .iter()
+            .zip(0u32..)
+            .map(|(name, at)| Key {
+                name: (*name).to_owned(),
+                span: Span::new(file, at * 10, at * 10 + 4),
+                removal: Span::new(file, at * 10, at * 10 + 6),
+                value: true,
+            })
+            .collect();
+        Site {
+            base_dir: PathBuf::from("vendor/acme/http"),
+            kind: SiteKind::NoPrefix {
+                literal: Span::new(file, 0, 1),
+            },
+            span: Span::new(file, 0, 100),
+            keys,
+            listed: false,
+        }
+    }
+
+    /// `rule:programs/autoload`: a package's line adds `code` and `links`, and each of the four
+    /// features that decide what the program serves, runs and lists is `E0668` at its key.
+    #[test]
+    fn a_package_autoload_line_adds_code_and_links_alone() {
+        assert!(program_features(&line(&["code", "links"]), r"Acme\Http").is_empty());
+
+        let refused = program_features(
+            &line(&["code", "routes", "commands", "tests", "discoverable", "links"]),
+            r"Acme\Http",
+        );
+        assert_eq!(refused.len(), 4, "{refused:?}");
+        assert!(
+            refused
+                .iter()
+                .all(|d| d.code == Some(code::E_PACKAGE_AUTOLOAD_FEATURE))
+        );
+        let named: Vec<&str> = ["routes", "commands", "tests", "discoverable"]
+            .into_iter()
+            .filter(|key| {
+                refused.iter().any(|d| {
+                    d.message
+                        == format!("an `autoload` line in the package `Acme\\Http` cannot add `{key}`")
+                })
+            })
+            .collect();
+        assert_eq!(named.len(), 4, "{refused:?}");
+        let starts: Vec<u32> = refused
+            .iter()
+            .map(|d| d.labels[0].span.start)
+            .collect();
+        assert_eq!(starts, [10, 20, 30, 40]);
+    }
 }

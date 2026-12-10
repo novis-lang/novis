@@ -170,6 +170,15 @@ impl Feature {
         )
     }
 
+    /// Whether an `autoload` line written in a package may add the feature:
+    /// `code` and `links` only. The other four decide what the program
+    /// serves, runs and lists, which is the program's own call
+    /// (`rule:programs/autoload`, checked in `nvs_types::package`).
+    #[must_use]
+    pub const fn a_package_may_add(self) -> bool {
+        matches!(self, Self::Code | Self::Links)
+    }
+
     const fn bit(self) -> u8 {
         1 << self as u8
     }
@@ -1039,6 +1048,13 @@ impl AutoloadMap {
     /// added up, since a line reaches its folders and everything below them.
     /// `path` is compared as given, so a caller passes it made canonical the
     /// way the roots are, as every path the graph walk loads is.
+    ///
+    /// It is called once per autoloaded file and compares the file with every
+    /// folder, so a compile does files × folders path compares. The folders
+    /// are few everywhere: the largest program in this repository,
+    /// `apps/registry`, has five lines over one folder and 80 files, so 80
+    /// calls and 80 compares. A search by longest prefix would replace the
+    /// loop if the folders ever grew with the files.
     #[must_use]
     pub fn features_at(&self, path: &Path) -> Features {
         self.entries
@@ -1925,8 +1941,9 @@ fn discover(base_dir: &Path, glob: &str, span: Span, diags: &mut Diagnostics) ->
 /// such segment is allowed: two would name the same module twice, or two
 /// levels of one tree, and nothing needs that.
 ///
-/// Every segment, written or read off the disk, has to be a namespace segment.
-/// A prefix holding anything else can never match a name, so it is
+/// Every segment, written or read off the disk, has to be a namespace segment,
+/// and the first one is not `Core`. A prefix holding anything else can never
+/// match a name, so it is
 /// [`code::E_AUTOLOAD_PREFIX_SHAPE`] here rather than an `E0303` on the first
 /// name it was meant to find.
 fn prefix_segments(base_dir: &Path, prefix: &str, span: Span) -> Result<Vec<String>, Diagnostic> {
@@ -1985,6 +2002,14 @@ fn prefix_segments(base_dir: &Path, prefix: &str, span: Span) -> Result<Vec<Stri
                 return Err(refuse(format!("`{{{steps}}}` reaches no named directory")));
             }
         }
+    }
+    // `Core` and every namespace under it are Novis's own, so no file of a
+    // program can declare a name there and the prefix would only fail later,
+    // at the first name it was meant to find.
+    if segments.first().is_some_and(|first| first == "Core") {
+        return Err(refuse(
+            "the `Core` namespace belongs to Novis, so a prefix cannot start with it".to_owned(),
+        ));
     }
     Ok(segments)
 }

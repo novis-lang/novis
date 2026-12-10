@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/case_options.rs, crates/nvs-ir/src/forms.rs, crates/nvs-stdlib/src/html.rs]
   - id: 2
     title: "no text names the removed autoload form, and a package's autoload line adds code and links alone"
-    status: open
+    status: done
     context: [crates/nvs-diagnostics/src/code/names.rs, crates/nvs-types/src/package.rs, docs/rules/programs/autoload.md]
   - id: 3
     title: "a request near its ceiling collects as its live data grows, and the allocator's doc, the regex checks and the key files say and do what is true"
@@ -149,17 +149,23 @@ form with its option, as `names.rs:381` already does ("`links: true` on the `aut
 `Explore` subagent lists every hit of the keyword form in `crates/`, `docs/examples/`, `tests/hostile/`
 and `website/` first, so the list above is a floor.
 
-**A package's line adds `code` and `links`.** `check_line` knows whether the file it reads belongs to
-a fetched package. There, a line that names `routes`, `commands`, `tests` or `discoverable` is an
-error that names the feature and says only the program's own file may add it. A package offers its
+**A package's line adds `code` and `links`.** The check is `program_features` in
+`nvs_types::package`, beside the package's path check, because that pass is the one that knows which
+package a line's file is in. `check_line` in `nvs-hir` knows no packages. A line written in a package
+that names `routes`, `commands`, `tests` or `discoverable` is `E0668` (`E_PACKAGE_AUTOLOAD_FEATURE`)
+at that key, with a fix that deletes the key. A package offers its
 classes, and the program decides what they serve. This is the stricter reading of
 `rule:programs/autoload`, and it is taken because the alternative lets a dependency add an endpoint.
 
-**A prefix under `Core` is an error at the line.** `prefix_segments` refuses a first segment `Core`.
+**A prefix under `Core` is an error at the line.** `prefix_segments` refuses a first segment `Core`,
+written or read off a `{..}` folder, as `E0327`. A folder named `Core` matched by a glob with no
+`prefix` is not checked yet (`### Backlog`).
 
 **`features_at` is counted first.** The item counts its calls and comparisons in a check of the
 largest fixture project. If the count grows with files times roots, a search by longest prefix
 replaces the loop. If the roots are few everywhere, a comment gives the count and nothing changes.
+Counted: `apps/registry`, the largest program, has one folder and 80 files, so 80 calls and 80
+compares. The loop stays, with the count in its doc.
 
 **The next collection follows the live data.** After a collection, `collect_at` is the live size plus
 half of the room left under the ceiling, and never less than the live size plus one sixteenth of the
@@ -227,14 +233,14 @@ after it.
 
 **Split:** an `Explore` subagent lists every hit of the keyword form first, as `file:line`.
 
-- [ ] Every hit of the list: rewritten to the call form. The two hostile files' comments follow
+- [x] Every hit of the list: rewritten to the call form. The two hostile files' comments follow
   AGENTS.md § *Text an end user reads*.
-- [ ] `crates/nvs-hir/src/autoload.rs:1620`: a package's line, with its test and the error's card.
+- [x] `crates/nvs-hir/src/autoload.rs:1620`: a package's line, with its test and the error's card.
   `rule:programs/autoload`.
-- [ ] `crates/nvs-hir/src/autoload.rs:1922`: the `Core` prefix, with its test.
-- [ ] `crates/nvs-hir/src/autoload.rs:1043`: the count of § *`features_at` is counted first*, and what
+- [x] `crates/nvs-hir/src/autoload.rs:1922`: the `Core` prefix, with its test.
+- [x] `crates/nvs-hir/src/autoload.rs:1043`: the count of § *`features_at` is counted first*, and what
   follows from it.
-- [ ] `docs/rules/programs/autoload.md:15`: the rule says which features a package's line may name,
+- [x] `docs/rules/programs/autoload.md:15`: the rule says which features a package's line may name,
   and its Declined list says why the others are the program's.
 
 ### 3. a request near its ceiling collects as its live data grows, and the allocator's doc, the regex checks and the key files say and do what is true
@@ -273,36 +279,39 @@ after it.
 
 ### State
 
-Stage 1 is done, and its checks `reasons` and `case-forms` ran green by name. The nightly CI failures
-of run 48341303290 (supply chain, miri, proofs, ext templates) were each already fixed by a later
-commit on `main`, and nothing was changed for them.
+Stages 1 and 2 are done. The checks `reasons`, `case-forms` and `autoload-lines` ran green by name.
+The nightly CI failures of run 48341303290 (supply chain, miri, proofs, ext templates) were each
+already fixed by a later commit on `main`, and nothing was changed for them.
 
-- `reasons.rs` has `refuse_method_ref`, called first in `reject_unforwardable_method_ref`
-  (`calls.rs`), and `check_call` refuses a written reason with no letter or digit, empty included.
-  `html.rs`'s `has_a_word` is the run-time twin. E0805's card, the rule fragment, both `about.md`
-  files and the help text say so. `toSource`'s example 02 is now `02-a-reason-kept-in-a-const.nvs`.
-- W1040 says "always true" for `!=` (`check_mapped_literal` takes `not_equal`). `Recorded` has
-  `fixable`, which `stored.rs` encodes, and `CaseForm::fixable` tests the text between the kept
-  operands for `//`, `/*` or `#`.
-- `website/src/data/changes.json` has two of stage 4's five entries: `Core\Html::fromSource` and
-  `toSource` (breaking, with `instead`) and `tools:cli/nvs-check`. `site --check changes` is green.
+- The removed keyword form is gone from every text but the parser's refusal and its tests, the
+  rule's sentence on it and `CHANGELOG.md`. `website/src/data/core.json` and `llms-full.txt` keep the
+  old text until the site is regenerated.
+- `nvs_types::package::program_features` reports the new `E0668` for `routes`, `commands`, `tests`
+  or `discoverable` on a package's line. `prefix_segments` refuses a first segment `Core` as `E0327`.
+  `features_at`'s doc gives its count, and the loop stays.
+- `changes.json` has two of stage 4's five entries: `Core\Html::fromSource`/`toSource` and
+  `tools:cli/nvs-check`.
 
-Tests expected to go red at the gate: none known. The conformance cases
-`core/html-from-source-returns-the-bytes-as-markup.nvst` and the renamed
-`core/to-source-takes-any-reason-with-a-letter-or-digit.nvst` were rerun green. `close` may name the
-pages and questions of `Core\Html::toSource`/`fromSource` stale, since both `about.md` files and help
-cards changed: reread and stamp them in stage 4.
+Tests expected to go red: none known. A test that compares the text of E0897's or E0898's message,
+or the `--autoload-map` help, may need its text updated. `close` may name stale the cards of
+`Core\Router::url`, E0327, E0668 and E0897, and the pages of `Core\Html::toSource`/`fromSource`:
+reread and stamp them in stage 4. `proofs --comments` is green on the two hostile files.
 
 ### Next
 
-Stage 2 from its first item: its **Split:** line sends an `Explore` subagent for every hit of the
-removed keyword form first. Anchors: `crates/nvs-hir/src/autoload.rs:1620` (`check_line`), `:1922`
-(`prefix_segments`), `:1043` (`features_at`), `docs/rules/programs/autoload.md:15`. Stage 3 waits on
-`serve-endpoint-hardening` for `budget.rs`; the other stage 3 items do not.
+Stage 3 from its first item. `serve-endpoint-hardening` is reached, so `budget.rs` is free. Anchors:
+`crates/nvs-runtime/src/budget.rs:1248` (`rearm_collect`, `collect_at`), `alloc.rs:166` (the purge
+sentence), `data/gaps/` (SQLite), `docs/rules/core-classes/regex-two-tiers.md:19`,
+`crates/nvs-fuzz-checks/src/regex.rs:6`, `tools/nv/cmd/deep.ts:71`, `crates/nvs-cli/src/registry.rs:250`.
+Stage 4's `changes.json` entry for `lang:programs/autoload-find-a-class-by-its-namespace` names the
+package line (E0668) and the `Core` prefix.
 
 ### Backlog
 
 - W1040 for a constant whose value has the wrong case, as it warns for a written text.
+- A glob with no `prefix` that matches a folder named `Core` gives that folder the prefix `Core`.
+  `prefix_segments` does not see it, because `discover` (`autoload.rs`) names each matched folder
+  itself. It fails later, at the first name, as before.
 - The interoperability tests for the hybrid key exchange run on one CI leg.
 - `crabgrind` and `bindgen` are in `Cargo.lock` for one optional tool.
 - `features_at` unions the features of every root that contains a path. An inner folder cannot take a

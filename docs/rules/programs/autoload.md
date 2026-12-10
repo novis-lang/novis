@@ -23,6 +23,13 @@ autoload('../../*/src', { prefix: 'Framework', links: true });  // the same, beh
 | `discoverable` | Its classes are listed by `implementing<T>()`, `implementingWith` and `constructors` | `code` |
 | `links` | `Core\Router` may link to its routes. `urlSigned` links only to a route this program serves | nothing |
 
+**A package's line adds `code` and `links` alone.** A line written in a file of a package
+(`nvs_types::package`'s placement) that names `routes`, `commands`, `tests` or `discoverable` is
+`E_PACKAGE_AUTOLOAD_FEATURE` at that key, and the fix deletes the key. Those four decide what the
+program serves, runs and lists, so they are the program's own call: a package offers its classes, and
+the program writes the line that serves them, over the package's folder. The check is one compare per
+key of a package's line, while compiling.
+
 **Lines add up, and nothing removes.** A folder has the features of every line that reaches it, and
 a line reaches its folders and everything below them, so a file has the features of every folder it
 lies in. Line order never matters. The map is the **union** of the lines in the bootstrap chain, so it
@@ -69,7 +76,8 @@ Because the map is source, it travels with the code: it resolves identically und
 deployment configuration, and there is no configuration file under a document root to reach.
 
 Every prefix segment is a `PascalCase` namespace segment, or the line is `E_AUTOLOAD_PREFIX_SHAPE`: a
-prefix that no name can match, such as the PSR-4 `'App\*'`, is reported where it is written. One segment
+prefix that no name can match, such as the PSR-4 `'App\*'`, is reported where it is written. So is a
+prefix whose first segment is `Core`, since no file of a program can declare a name there. One segment
 may instead be `{` + a path of `.` and `..` steps + `}`, which is replaced while compiling by the name of
 the directory those steps reach from the declaring file, as the disk spells it. `{ prefix: 'App\{..}' }`
 in `Blog/public/index.nvs` is `{ prefix: 'App\Blog' }`. That name is held to the same shape, and a prefix
@@ -184,3 +192,6 @@ interfaces the framework owns, rather than on each other's concrete classes, are
 - **A separate `link` declaration.** It would be a second keyword with the same path rules as
   `autoload`. `links` is one feature of the same line.
 - **A missing root as an error.** A deployment leaves a module out by leaving its directory out.
+- **Every feature on a package's line.** A package the program requires would add endpoints,
+  commands and tests to it, and list its classes to `implementing<T>()`, with no line of the program
+  saying so. The program writes those features for the package's folder itself.

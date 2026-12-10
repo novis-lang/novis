@@ -231,13 +231,15 @@ codes! {
     );
     /// An `autoload` prefix that no name can ever match: a segment that is
     /// not a `PascalCase` namespace segment, or a `{..}` directory segment
-    /// whose directory name is not one — `rule:programs/autoload`. A PSR-4
+    /// whose directory name is not one, or a first segment `Core`, which no
+    /// program's file can declare — `rule:programs/autoload`. A PSR-4
     /// wildcard such as `'App\*'` is the usual way to reach it, and without
     /// this code it failed only later, as an `E0303` far from the declaration.
     pub const E_AUTOLOAD_PREFIX_SHAPE: Code = Code::new("E0327").card(
         "Each part of an `autoload` prefix must be a `PascalCase` namespace name, or one `{..}` \
-         that names a directory. A wildcard such as `App\\*` is not allowed. To load many \
-         directories, use `autoload discover`.",
+         that names a directory. A wildcard such as `App\\*` is not allowed. A prefix cannot \
+         start with `Core`, because the `Core` namespace belongs to Novis. To load many \
+         directories, write one `*` in the path, such as `autoload('../*/src', { code: true })`.",
     );
     /// An `extends`/`implements` clause naming a `Core` interface that only
     /// `Core` classes implement, such as `Core\Db\Queryable`

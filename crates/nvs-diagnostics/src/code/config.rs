@@ -966,4 +966,17 @@ codes! {
          lists the settings a program may change. Code in a package (a library your program \
          installs) may only lower the `[limits]` settings. To change this setting, change it in `nvs.toml`.",
     );
+
+    /// An `autoload` line written in a package that adds `routes`, `commands`, `tests` or
+    /// `discoverable` (`rule:programs/autoload`). Those features decide what the program serves
+    /// and runs, so only the program's own lines add them. A package's line adds `code` and
+    /// `links`.
+    pub const E_PACKAGE_AUTOLOAD_FEATURE: Code = Code::new("E0668").card(
+        "An `autoload` line in a package (a library your program installs) can add only `code` \
+         and `links`. The features `routes`, `commands`, `tests` and `discoverable` decide what \
+         your program serves and runs, so only your program's own `autoload` lines can add them. \
+         Delete the feature from the package's line. To serve the package's routes, write an \
+         `autoload` line for the package's folder in your program, such as \
+         `autoload('./vendor/acme/http/src', { prefix: 'Acme\\Http', code: true, routes: true })`.",
+    );
 }

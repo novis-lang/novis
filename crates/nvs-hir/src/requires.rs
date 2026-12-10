@@ -471,7 +471,7 @@ fn walk(
     let mut scan: Option<Span> = asked.scan.then(|| Span::at(entry_id, 0));
     let mut probed: FxHashSet<QName> = FxHashSet::default();
     let mut autoload_map: Option<AutoloadMap> = None;
-    // The classes a link names under an `autoload links` root, each read for
+    // The classes a link names in a folder with `links` and no `code`, each read for
     // its routes and never queued (`crate::link_targets`).
     let mut link_targets = crate::link_targets::LinkTargets::default();
     let mut carried = carried_source(extensions);
@@ -3808,7 +3808,7 @@ class Unreached {}
         assert_eq!(missing.directories(), Vec::new());
     }
 
-    /// A `discover` glob has to be one `*` occupying a whole segment, and one
+    /// An `autoload` glob has to be one `*` occupying a whole segment, and one
     /// that silently discovers nothing is the outcome worth diagnosing.
     #[test]
     fn a_malformed_discovery_glob_is_diagnosed() {
@@ -4471,6 +4471,35 @@ class Unreached {}
                     "  Gone  gone\n",
                 )
             );
+        }
+
+        /// A prefix that starts with `Core` is `E0327` at the prefix. A prefix
+        /// with `Core` further in is allowed.
+        #[test]
+        fn a_prefix_under_core_is_an_error_at_the_line() {
+            let dir = TempDir::new("prefix-under-core");
+            fs::create_dir_all(dir.path.join("src")).expect("create root");
+            let (_, built, map, diags) = walk_lines(
+                &dir,
+                "autoload('./src', {prefix: 'Core', code: true});\n\
+                 autoload('./src', {prefix: 'Core\\Extra', links: true});\n\
+                 autoload('./src', {prefix: 'App\\Core', code: true});",
+            );
+            assert!(only(&diags, code::E_AUTOLOAD_PREFIX_SHAPE), "{diags:?}");
+            assert_eq!(
+                reported(&map, &diags, code::E_AUTOLOAD_PREFIX_SHAPE),
+                [
+                    ["autoload('./src', {prefix: 'Core', code: true});"],
+                    ["autoload('./src', {prefix: 'Core\\Extra', links: true});"]
+                ]
+            );
+            let labels: String = diags
+                .iter()
+                .flat_map(|d| d.labels.clone())
+                .map(|label| label.message)
+                .collect();
+            assert!(labels.contains("belongs to Novis"), "{labels}");
+            assert_eq!(built.prefixes().len(), 1);
         }
     }
 
