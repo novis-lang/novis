@@ -244,6 +244,20 @@ over only the rows a file's lowering reads, which needs the lowering's own reads
 file. Cost: on disk, the part of each file a run lowered; in memory, one path per file until the
 parts are written.
 
+**A record's parts are what the compare reads, then the output, then the expression facts
+(decided in stage 3, `FileOutput::encode_parts`, `graph::Stored`).** The compare of a file's
+reads reads its `uses` as well as the read hashes, so the first part is the reads and the `uses`,
+not the diagnostics: no caller reads diagnostics without the rest. The graph keeps a seeded output
+encoded and decodes it only where no read moved, so a file checked again costs no decode, and
+`records=` counts the records decoded. The expression table's per-span facts are the third part,
+and still decode with the output: 70 fields share one table, the program-level ones (routes,
+commands, codecs, tests, property types by class) are read by other files' lowering and by the
+runtime, and a file's lowering also reads the facts of each file that lends it a body. A fact
+missing at a lookup gives silently wrong code, so the facts of a file are skipped only once the
+table is split into program rows and per-span facts by an exhaustive destructuring, and the facts
+are decoded for every file a run lowers and every file that lends it a body. Cost: per seeded file,
+its encoded output until a request decodes or drops it.
+
 **The large fixture.** One template folder, `crates/nvs-cli/tests/fixtures/large/`, written in neutral
 names (`Shop`) and in the shape a framework has: an autoload prefix, about twenty classes with
 inheritance, interfaces, generics, closures, a route and a command. A test copies it K times under
@@ -414,6 +428,12 @@ first.
     and writes the parts it lowered.
 - [ ] `crates/nvs-types/src/record.rs:80`: the record in three parts, decoded on demand, `FORMAT` moved.
   `crates/nvs-lsp/src/graph.rs:263` seeds a lean session from the first parts only.
+  - [x] The reads and `uses` first, the output second (`FileOutput::encode_parts`), `FORMAT` 3.
+  - [x] The graph keeps a seeded output encoded and decodes it only where no read moved
+    (`graph::Stored`); `records=` counts the records decoded.
+  - [ ] `crates/nvs-types/src/expr_table.rs:61`: the table's codec split into program rows and
+    per-span facts, each field named by an exhaustive destructuring.
+  - [ ] The facts decoded only for the files a run lowers and each file that lends one a body.
 - [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
   record, and the whole-program lowering runs only over files whose reads moved.
 - [ ] `crates/nvs-cli/tests/warm_start.rs:352`: the four tests of the `edit-cost` check. Run once by name.
@@ -466,19 +486,16 @@ first.
 
 ### State
 
-Stage 3's first two items are done (`add3d8bf6e`). `nvs run` on a miss links each file whose
-lowered part the store has under its lowering key from its stubs, and lowers the rest
-(`cache::record::Parts`, `main.rs` `run_run`). The emit does not need every stub's
-instructions: it emits a stub again only where its code record fails, and then `run_run` lowers
-the whole program once more and compiles again. The debug counts on the K = 20 fixture, 421 files:
+Stage 3's first two items and the third's first two checkpoints are done. A record is the reads
+and `uses`, then the output (`FileOutput::encode_parts`, `FORMAT` 3). The graph decodes a seeded
+output only where no read moved (`graph::Stored`), and `records=` counts those
+(`Session::decoded`). On the K = 20 fixture, a body edit in `Shop3/Book.nvs` gives `records=420
+checked=1 lowered=1`. A new method in `Shop3/Product.nvs` gives `checked=3 lowered=421`, since
+each lowering key hashes every row, and `records=` is now the files minus `checked`, which
+`warm_start`'s surface case asserts (run by name, green, with the body case).
 
-- A one-line body edit in `Shop3/Book.nvs`: `whole=miss ... records=420 checked=1 lowered=1`.
-- A new method in `Shop3/Product.nvs`, which other files extend: `whole=miss tokens=34721
-  nodes=11411 names=441 exprs=2600 ir=26686 ... records=420 checked=3 lowered=421 functions=1
-  reused=1269 emitted=1`. Each lowering key hashes every row, so every file is lowered.
-
-Nightly CI's six failures on `8e91f6267e` each have an unpushed fix in HEAD (`7616981df1`,
-`6758b29e63`, `7431720c80`, `805a2260a5`). The next push carries them.
+Nightly CI's six failures on `8e91f6267e` (run 48341303290) each have an unpushed fix in HEAD
+(`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`). The next push carries them.
 
 May go red at the next full gate: a cold `nvs run --count` and `nvs build --compile --count` now
 write a manifest, and their `compile:` line starts with `whole=miss`. A warm one is a whole hit
@@ -486,15 +503,19 @@ with zero counts. A warm server start is now a hit with `checked` 0, and its `pr
 record has a `whole` field. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server
 cases, `serve_reload` and the perf ledgers may move. Fix the bound from the new count, never by
 dropping the store. Also new: a warm `nvs run --count` after an edit prints `lowered=` as the
-files it lowered, no longer every file, so a bound read from that field moves down. The
+files it lowered, no longer every file, so a bound read from that field moves down. So does
+`records=` after an edit, which no longer counts a record whose reads moved. The
 equivalence case `a_warm_run_reports_what_a_cold_one_does_after_every_kind_of_edit` is the
 safety net for the stored parts and was not run this session.
 
 ### Next
 
-- `crates/nvs-types/src/record.rs:80`: the record in three parts (reads and row hashes, then
-  diagnostics, then the expression table), decoded on demand, `FORMAT` moved.
-  `crates/nvs-lsp/src/graph.rs:263` seeds a lean session from the first parts only.
+- `crates/nvs-types/src/expr_table.rs:61`: split the table's codec into program rows and
+  per-span facts, as § *A record's parts* says. Send an `Explore` subagent first for which
+  fields each lowering of another file reads (`crates/nvs-ir/src/lower/`), and where a lent body
+  is lowered. The facts become the record's third part, decoded for the files a run lowers and
+  each file that lends one a body; a count of facts decoded feeds
+  `an_unchanged_file_decodes_no_expression_table`.
 - Then `main.rs:1562` (copy and form warnings of an unchanged file from its record), and the two
   `edit-cost` tests still missing: `a_warm_check_lowers_no_unchanged_file` and
   `an_unchanged_file_decodes_no_expression_table`, next to the two at `warm_start.rs:385`.
