@@ -698,6 +698,9 @@ jobs:
       # the `browser` job: the text a page shows is the same on every host. A profile shot opens
       # speedscope from the extension's packages, so those are installed, and `NV_BROWSER` turns a
       # missing browser into a failure.
+      - name: Ubuntu's archive in apt's sources
+        if: runner.os == 'Linux'
+        run: bash tools/ubuntu-archive.sh
       - name: Install Chromium
         if: runner.os == 'Linux'
         env:
@@ -846,6 +849,8 @@ jobs:
           bun-version-file: package.json
       - name: Install tool dependencies
         run: bun install --frozen-lockfile
+      - name: Ubuntu's archive in apt's sources
+        run: bash tools/ubuntu-archive.sh
       - name: Install Chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: "0"
