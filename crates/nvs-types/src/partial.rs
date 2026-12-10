@@ -222,6 +222,12 @@ pub(crate) struct TableStamps {
 impl FileOutput {
     /// An empty output for a file walked after `start_seq` anonymous
     /// functions, writing into `exprs`.
+    /// Folds the expression facts `facts` into this output's table, for an output decoded
+    /// with its program rows alone ([`FileOutput::decode_output`]).
+    pub fn fold_facts(&mut self, facts: ExprTypeTable) {
+        self.exprs.fold_facts(facts);
+    }
+
     pub(crate) fn empty(start_seq: u32, exprs: ExprTypeTable) -> Self {
         Self {
             start_seq,
@@ -334,6 +340,12 @@ impl CheckCache {
     #[must_use]
     pub fn get(&self, id: SourceId) -> Option<&FileOutput> {
         self.outputs.get(&id)
+    }
+
+    /// The output of the file `id` to change in place, if it has one. Its table stamps stay,
+    /// so a caller changes only what no table pass reads, such as the expression facts.
+    pub fn get_mut(&mut self, id: SourceId) -> Option<&mut FileOutput> {
+        self.outputs.get_mut(&id)
     }
 
     /// Keeps `output` as the output of the file `id`, in place of any it had.

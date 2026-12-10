@@ -101,7 +101,7 @@ use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, 
 use nvs_hir::ClassGraph;
 use nvs_syntax::ast::Stmt;
 use nvs_types::partial::FileOutput;
-use nvs_types::{CheckCache, TypeInterner};
+use nvs_types::{CheckCache, ExprTypeTable, TypeInterner};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 pub use crate::file_key::Read;
@@ -166,7 +166,44 @@ pub struct Graph {
     stored: FxHashMap<SourceId, Stored>,
     /// How many stored outputs a request decoded since the graph was made.
     decoded: usize,
+    /// The expression facts of each output in [`checks`](Self::checks) that a request
+    /// decoded without them, still encoded. The output has the program rows alone until a
+    /// request that wants its facts folds them in ([`check_wanting`](Self::check_wanting)).
+    pending: FxHashMap<SourceId, Pending>,
+    /// How many files' expression facts were decoded since the graph was made.
+    facts_decoded: usize,
 }
+
+/// The expression facts of a kept output, as its record wrote them, with this process's id of
+/// each file they name.
+#[derive(Debug)]
+struct Pending {
+    facts: Vec<u8>,
+    named: Vec<SourceId>,
+}
+
+/// Decodes the pending facts of the file `id` into its kept output in `checks`. With `give`,
+/// it also returns a copy of them. `None` where it has none pending, no kept output, or they do
+/// not decode.
+fn fold_pending(
+    pending: &mut FxHashMap<SourceId, Pending>,
+    checks: &mut CheckCache,
+    interner: &mut TypeInterner,
+    id: SourceId,
+    give: bool,
+) -> Option<Option<ExprTypeTable>> {
+    let Pending { facts, named } = pending.remove(&id)?;
+    let output = checks.get_mut(id)?;
+    let table = ExprTypeTable::decode_facts(&facts, interner, &named)?;
+    let copy = give.then(|| table.clone());
+    output.fold_facts(table);
+    Some(copy)
+}
+
+/// Which files' expression facts a request decodes, given the hash of every row of its
+/// program: `None` for every file, which is what any caller that lowers the whole program,
+/// reports every warning or answers the editor needs.
+pub type WantedFacts<'a> = &'a mut dyn FnMut(&[u8; 32]) -> Option<FxHashSet<SourceId>>;
 
 /// An output a record gave, still encoded: what its check looked up, which
 /// the compare of its reads needs, and every other field and the expression
@@ -243,6 +280,7 @@ struct Next {
     interner: Arc<TypeInterner>,
     checks: CheckCache,
     stamps: FxHashMap<SourceId, blake3::Hash>,
+    pending: FxHashMap<SourceId, Pending>,
 }
 
 impl Next {
@@ -251,6 +289,7 @@ impl Next {
         std::mem::swap(&mut self.interner, &mut graph.interner);
         std::mem::swap(&mut self.checks, &mut graph.checks);
         std::mem::swap(&mut self.stamps, &mut graph.stamps);
+        std::mem::swap(&mut self.pending, &mut graph.pending);
     }
 }
 
@@ -368,6 +407,41 @@ impl Graph {
         left_out: &FxHashSet<SourceId>,
         check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
     ) -> R {
+        self.check_with(files, base, graph, left_out, None, check)
+    }
+
+    /// [`check`](Self::check) with every file the caller owns, where only the files `wanted`
+    /// names get their expression facts. Each other output a record gives is decoded without
+    /// them, and keeps them encoded until a request wants them. So the table the check folds
+    /// has every file's program rows and only those files' facts, which is all a caller that
+    /// lowers only those files reads.
+    pub fn check_wanting<R>(
+        &mut self,
+        files: &[&SourceFile],
+        base: &blake3::Hash,
+        graph: &ClassGraph,
+        wanted: WantedFacts<'_>,
+        check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
+    ) -> R {
+        self.check_with(
+            files,
+            base,
+            graph,
+            &FxHashSet::default(),
+            Some(wanted),
+            check,
+        )
+    }
+
+    fn check_with<R>(
+        &mut self,
+        files: &[&SourceFile],
+        base: &blake3::Hash,
+        graph: &ClassGraph,
+        left_out: &FxHashSet<SourceId>,
+        wanted: Option<WantedFacts<'_>>,
+        check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
+    ) -> R {
         // The request that finds the interner doubled starts a rebuild and
         // still checks against the current tables, so it waits for nothing.
         // More parts and outputs than at the last take are files collected or
@@ -396,6 +470,7 @@ impl Graph {
             if stale {
                 self.checks.remove(id);
                 self.stamps.remove(&id);
+                self.pending.remove(&id);
             }
             if self.stored.get(&id).is_some_and(|stored| {
                 self.reads
@@ -411,6 +486,8 @@ impl Graph {
             }
         }
         let surfaces = Surfaces::new(&self.parses, files.iter().copied(), base, graph);
+        let wanted = wanted.and_then(|wanted| wanted(surfaces.whole().as_bytes()));
+        let wants = |id: SourceId| wanted.as_ref().is_none_or(|wanted| wanted.contains(&id));
         let mut why: FxHashMap<SourceId, Option<Read>> = FxHashMap::default();
         for src in files {
             let id = src.id();
@@ -426,15 +503,32 @@ impl Graph {
                     continue;
                 }
                 let interner = Arc::make_mut(&mut self.interner);
-                match FileOutput::decode_rest(
-                    &stored.output,
-                    &stored.facts,
-                    stored.uses,
-                    interner,
-                    &stored.named,
-                ) {
+                let want = wants(id);
+                let decoded = if want {
+                    FileOutput::decode_rest(
+                        &stored.output,
+                        &stored.facts,
+                        stored.uses,
+                        interner,
+                        &stored.named,
+                    )
+                } else {
+                    FileOutput::decode_output(&stored.output, stored.uses, interner, &stored.named)
+                };
+                match decoded {
                     Some(output) => {
                         self.decoded += 1;
+                        if want {
+                            self.facts_decoded += 1;
+                        } else {
+                            self.pending.insert(
+                                id,
+                                Pending {
+                                    facts: stored.facts,
+                                    named: stored.named,
+                                },
+                            );
+                        }
                         self.checks.insert(id, output);
                         self.stamps.insert(id, stored.stamp);
                     }
@@ -453,6 +547,28 @@ impl Graph {
                 _ => {
                     why.insert(id, None);
                 }
+            }
+        }
+        // A file checked again gets a whole new output. A kept output whose facts are
+        // wanted now takes them before the check folds it, and one whose facts do not
+        // decode is checked again.
+        for src in files {
+            let id = src.id();
+            let checked_again = why.contains_key(&id);
+            if checked_again {
+                self.pending.remove(&id);
+                continue;
+            }
+            if !wants(id) || !self.pending.contains_key(&id) {
+                continue;
+            }
+            let interner = Arc::make_mut(&mut self.interner);
+            if fold_pending(&mut self.pending, &mut self.checks, interner, id, false).is_some() {
+                self.facts_decoded += 1;
+            } else {
+                self.checks.remove(id);
+                self.stamps.remove(&id);
+                why.insert(id, None);
             }
         }
         let bodies: FxHashSet<SourceId> = why.keys().copied().collect();
@@ -673,10 +789,12 @@ impl Graph {
             interner,
             checks,
             stamps,
+            pending,
         } = next;
         self.interner = interner;
         self.checks = checks;
         self.stamps = stamps;
+        self.pending = pending;
         self.settled_len = 0;
         self.rebuilds += 1;
     }
@@ -734,6 +852,7 @@ impl Graph {
         let stamp = reads.digest();
         self.checks.remove(id);
         self.stamps.remove(&id);
+        self.pending.remove(&id);
         self.stored.insert(
             id,
             Stored {
@@ -756,6 +875,48 @@ impl Graph {
         self.decoded
     }
 
+    /// How many files' expression facts were decoded since the graph was made, from a record
+    /// or from facts a request kept encoded. `--count`'s `facts=` prints it.
+    #[must_use]
+    pub const fn facts_decoded(&self) -> usize {
+        self.facts_decoded
+    }
+
+    /// Whether any file of `files` has a kept output whose facts are still encoded.
+    #[must_use]
+    pub fn facts_pending(&self, files: &[&SourceFile]) -> bool {
+        files.iter().any(|src| self.pending.contains_key(&src.id()))
+    }
+
+    /// Decodes the encoded facts of every file of `files` into its kept output, and returns
+    /// a copy of each in the files' order, for a caller that lowers the whole program after
+    /// a request that wanted only some files' facts. The caller drops every other handle on
+    /// [`shared_interner`](Self::shared_interner) first, or the interner is copied once.
+    /// `None` where one does not decode: its output is dropped, and the next request checks
+    /// that file.
+    pub fn take_pending_facts(&mut self, files: &[&SourceFile]) -> Option<Vec<ExprTypeTable>> {
+        let mut tables = Vec::new();
+        for src in files {
+            let id = src.id();
+            if !self.pending.contains_key(&id) {
+                continue;
+            }
+            let interner = Arc::make_mut(&mut self.interner);
+            match fold_pending(&mut self.pending, &mut self.checks, interner, id, true) {
+                Some(table) => {
+                    self.facts_decoded += 1;
+                    tables.extend(table);
+                }
+                None => {
+                    self.checks.remove(id);
+                    self.stamps.remove(&id);
+                    return None;
+                }
+            }
+        }
+        Some(tables)
+    }
+
     /// The files whose output the last request checked again and kept, in
     /// the program's order.
     #[must_use]
@@ -770,7 +931,9 @@ impl Graph {
     pub fn recorded(&self, id: SourceId) -> Option<(&[[u8; 32]], &FileOutput, &TypeInterner)> {
         let reads = self.reads.get(&id)?;
         let output = self.checks.get(id)?;
-        (self.stamps.get(&id) == Some(&reads.digest()))
+        // An output without its facts would write a record with an empty third part, and
+        // its record in the store is still current.
+        (self.stamps.get(&id) == Some(&reads.digest()) && !self.pending.contains_key(&id))
             .then(|| (reads.hashes(), output, &*self.interner))
     }
 
@@ -849,6 +1012,7 @@ impl Graph {
         for id in self.parses.retain(keep) {
             self.checks.forget(id);
             self.stored.remove(&id);
+            self.pending.remove(&id);
             self.part_keys.remove(&id);
             self.reads.remove(&id);
             self.stamps.remove(&id);

@@ -212,6 +212,53 @@ pub(crate) fn lowering_keys(
         .collect()
 }
 
+/// The lowered parts a check found in the store before the lowering, with each file's key. The
+/// check decodes the expression facts only of the files these do not hold
+/// ([`wanted`](Self::wanted)), and the lowering reads exactly these parts, so no file it
+/// lowers lacks its facts. **Cost:** what the store gave, held from the check to the lowering,
+/// which reads it anyway.
+#[derive(Debug)]
+pub(crate) struct Found {
+    keys: Vec<[u8; 32]>,
+    reusable: nvs_ir::lower::Reusable,
+}
+
+impl Found {
+    /// The parts `cache` has for `files` under the rows hash `rows`, as
+    /// [`Parts::lower`] would load them. `None` where a file has no path or the program's own
+    /// part is missing, and then every file is lowered.
+    pub(crate) fn load(
+        rows: [u8; 32],
+        cache: &Cache,
+        files: &[nvs_types::ProgramFile<'_>],
+        canonical: &[Option<PathBuf>],
+    ) -> Option<Self> {
+        let part_files: Vec<(SourceId, PathBuf)> = files
+            .iter()
+            .zip(canonical)
+            .map(|(file, path)| Some((file.src.id(), path.clone()?)))
+            .collect::<Option<_>>()?;
+        let texts = crate::cache::unit_digests(files);
+        let keys = lowering_keys(rows, cache.env(), files, &texts, canonical);
+        let reusable = reusable(cache, &keys, &borrowed(&part_files))?;
+        Some(Self { keys, reusable })
+    }
+
+    /// The id of each of `files` whose part these do not hold: the files a lowering from them
+    /// lowers.
+    pub(crate) fn wanted(
+        &self,
+        files: &[nvs_types::ProgramFile<'_>],
+    ) -> rustc_hash::FxHashSet<SourceId> {
+        files
+            .iter()
+            .zip(&self.keys)
+            .filter(|(_, key)| !self.reusable.holds(key))
+            .map(|(file, _)| file.src.id())
+            .collect()
+    }
+}
+
 /// A program of one start lowered from the store's parts where it can be: `nvs run`'s, which
 /// keeps no code in memory. Each file whose part the store has under its lowering key now is
 /// linked from its stubs, and every other file is lowered.
@@ -237,18 +284,20 @@ pub(crate) struct Parts {
 }
 
 impl Parts {
-    /// `files` lowered from `cache`'s parts by `lower`, or by `whole` where no part is reused,
-    /// and how many files were lowered. `rows` is the hash of every row of the program, and
-    /// `canonical` each file's canonical path. With no rows, no cache or a file with no path,
-    /// `whole` lowers every file and no part is written.
+    /// `files` lowered from `cache`'s parts by `lower`, and how many files were lowered. `rows`
+    /// is the hash of every row of the program, and `canonical` each file's canonical path.
+    /// `found` is what the check found in the store, and where given it is the only source of
+    /// parts, because the check decoded facts only for the files it does not hold. The program
+    /// is `None` where no part is reused: the caller lowers every file then. With no rows, no
+    /// cache or a file with no path, no part is written.
     pub(crate) fn lower(
         files: &[nvs_types::ProgramFile<'_>],
         canonical: &[Option<PathBuf>],
         rows: Option<[u8; 32]>,
         cache: Option<&Cache>,
+        found: Option<Found>,
         lower: impl FnOnce(&[[u8; 32]], &nvs_ir::lower::Reusable) -> Option<(nvs_ir::Program, usize)>,
-        whole: impl FnOnce() -> nvs_ir::Program,
-    ) -> (nvs_ir::Program, Self) {
+    ) -> (Option<nvs_ir::Program>, Self) {
         let part_files: Option<Vec<(SourceId, PathBuf)>> = files
             .iter()
             .zip(canonical)
@@ -262,17 +311,24 @@ impl Parts {
                 let keys = lowering_keys(rows, cache.env(), files, &texts, canonical);
                 (keys, part_files)
             });
-        let stored = keys
-            .as_ref()
-            .zip(cache)
-            .and_then(|((keys, part_files), cache)| reusable(cache, keys, &borrowed(part_files)));
+        let stored = match found {
+            // Parts under other keys than the lowering's are not read: a file they hold may
+            // lack its facts, and the whole lowering completes them first.
+            Some(found) => keys
+                .as_ref()
+                .filter(|(keys, _)| *keys == found.keys)
+                .map(|_| found.reusable),
+            None => keys.as_ref().zip(cache).and_then(|((keys, part_files), cache)| {
+                reusable(cache, keys, &borrowed(part_files))
+            }),
+        };
         let reused = keys
             .as_ref()
             .zip(stored.as_ref())
             .and_then(|((keys, _), stored)| lower(keys, stored));
         match reused {
             Some((program, lowered)) => (
-                program,
+                Some(program),
                 Self {
                     lowered,
                     keys,
@@ -280,7 +336,7 @@ impl Parts {
                 },
             ),
             None => (
-                whole(),
+                None,
                 Self {
                     lowered: files.len(),
                     keys,

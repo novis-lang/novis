@@ -2953,6 +2953,27 @@ impl ExprTypeTable {
         facts
     }
 
+    /// The per-span facts the third part of [`crate::FileOutput::encode_parts`] wrote, as a
+    /// table with no program rows. `None` where the part does not decode whole.
+    pub fn decode_facts(
+        facts: &[u8],
+        interner: &mut crate::TypeInterner,
+        files: &[nvs_diagnostics::SourceId],
+    ) -> Option<Self> {
+        if interner.is_empty() {
+            interner.layer_over(&crate::core_lib::base().interner);
+        }
+        let mut table = Self::new();
+        crate::record::decode_with(facts, interner, files, |r| table.take_facts(r))?;
+        table.ids_in_range().then_some(table)
+    }
+
+    /// Folds the per-span facts of `part` into this table, after every entry it has. A
+    /// table whose rows were folded without their facts takes them here.
+    pub fn fold_facts(&mut self, part: Self) {
+        self.absorb_facts(part);
+    }
+
     /// Whether every expression id the table holds names one of its entries,
     /// and each entry has its span. A decoded table that fails it is a miss
     /// (`crate::record`).

@@ -467,7 +467,7 @@ pub(crate) fn unchanged(cache: &Cache, kind: &str, entry: &Path, count: bool) ->
     // Read here, so the file-system counts stop where a cold start's stop: before the code.
     let line = count.then(|| {
         let mut line = format!(
-            "compile: whole=hit tokens=0 nodes=0 names=0 exprs=0 ir=0 {} records=0 checked=0 lowered=0",
+            "compile: whole=hit tokens=0 nodes=0 names=0 exprs=0 ir=0 {} records=0 facts=0 checked=0 lowered=0",
             nvs_diagnostics::work::so_far()
         );
         if let Some(phases) = crate::phases::line() {

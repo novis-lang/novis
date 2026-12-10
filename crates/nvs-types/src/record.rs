@@ -347,6 +347,24 @@ impl FileOutput {
         decoded.exprs.ids_in_range().then_some(decoded)
     }
 
+    /// The output whose second part [`encode_parts`](Self::encode_parts) wrote, with `uses`
+    /// decoded from its first part and no expression facts. Its table has the program rows
+    /// alone, so only a caller that lowers none of the file's code may read it, until
+    /// [`ExprTypeTable::decode_facts`] gives the facts and [`ExprTypeTable::fold_facts`] adds
+    /// them.
+    pub fn decode_output(
+        output: &[u8],
+        uses: nvs_hir::Uses,
+        interner: &mut TypeInterner,
+        files: &[SourceId],
+    ) -> Option<Self> {
+        if interner.is_empty() {
+            interner.layer_over(&crate::core_lib::base().interner);
+        }
+        decode_with(output, interner, files, |r| Self::take_rest(r, uses))
+            .filter(|decoded| decoded.exprs.ids_in_range())
+    }
+
     /// Writes every field but `uses`. The pattern has no `..`, so a new field does not compile
     /// until it is written here.
     fn put_rest(&self, w: &mut Writer<'_>) {

@@ -903,6 +903,10 @@ struct Checked {
     /// How many files' records this front end decoded from the store: `0` without a session or
     /// a store, and on a warm start one per file whose record was found. `--count`'s `records`.
     records: usize,
+    /// How many files' expression facts this front end decoded from the store. A run that
+    /// lowers only the files whose lowered part the store lacks decodes only theirs.
+    /// `--count`'s `facts`.
+    facts: usize,
     /// The `[grants]` table the program was checked against, which every
     /// unit's key folds in (`nvs_config::cache::env_hash`).
     grants: nvs_config::grants::Grants,
@@ -976,8 +980,8 @@ impl Checked {
         // The records the store gave, the files checked, and for a command that lowers, the files
         // lowered: each file whose lowered part the store did not give.
         line.push_str(&format!(
-            " records={} checked={}",
-            self.records, self.checked
+            " records={} facts={} checked={}",
+            self.records, self.facts, self.checked
         ));
         if let Some((_, lowered)) = program {
             line.push_str(&format!(" lowered={lowered}"));
@@ -1214,6 +1218,13 @@ pub(crate) struct Looked {
     pub(crate) defer_records: bool,
     /// The records a run with [`Self::defer_records`] set owes the store.
     pub(crate) records: Option<cache::record::Records>,
+    /// Where set, the caller lowers only the files whose lowered part the store does not
+    /// have under the file's lowering key, so the check decodes the expression facts of
+    /// those files alone. The parts the store gave are left in [`Self::parts`].
+    pub(crate) lowers_parts: bool,
+    /// The lowered parts the check found in the store, with the key of each file. A file
+    /// these hold had its facts skipped, so the lowering reads these and no other parts.
+    pub(crate) parts: Option<cache::record::Found>,
 }
 
 impl Looked {
@@ -1394,6 +1405,9 @@ fn front_end_in(
     let mut checked;
     // The records the check decoded, summed over both checks of a lent run.
     let mut records = 0;
+    // The files whose expression facts the check decoded, summed the same way.
+    let mut facts = 0;
+    let lowers_parts = looked.as_deref().is_some_and(|looked| looked.lowers_parts);
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
@@ -1471,9 +1485,33 @@ fn front_end_in(
             }
             // A record is decoded only where the check keeps its output, and the count says so.
             let decoded = session.decoded();
+            let facts_before = session.facts_decoded();
             let walked = session.walked();
-            let enums =
-                session.check_all(&sources, &base, &module.graph, |bodies, kept, interner| {
+            // A caller that lowers only the files whose lowered part the store lacks needs
+            // only those files' expression facts. The parts are found once the rows hash is
+            // known, inside the check, and the lowering reads the same parts.
+            let mut found = None;
+            let canonical: Vec<Option<std::path::PathBuf>> = if lowers_parts {
+                files
+                    .iter()
+                    .map(|file| file.src.canonical().map(std::borrow::Cow::into_owned))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let mut wanted = |rows: &[u8; 32]| {
+                let store = store.as_ref().filter(|_| lowers_parts)?;
+                let parts = cache::record::Found::load(*rows, store, &files, &canonical)?;
+                let wanted = parts.wanted(&files);
+                found = Some(parts);
+                Some(wanted)
+            };
+            let enums = session.check_wanting(
+                &sources,
+                &base,
+                &module.graph,
+                &mut wanted,
+                |bodies, kept, interner| {
                     nvs_types::check::check_program_partial(
                         &files,
                         &module,
@@ -1489,14 +1527,19 @@ fn front_end_in(
                         &mut exprs,
                         &mut diags,
                     )
-                });
+                },
+            );
             checked = session.walked() - walked;
             records += session.decoded() - decoded;
+            facts += session.facts_decoded() - facts_before;
             let records = store.as_ref().and_then(|store| {
                 cache::record::prepare(session, store, &sources, base.as_bytes())
             });
             rows = session.rows();
             let interner = session.shared_interner();
+            if let Some(looked) = looked.as_deref_mut() {
+                looked.parts = found;
+            }
             match looked.as_deref_mut() {
                 Some(looked) if looked.defer_records => looked.records = records,
                 _ => records.into_iter().for_each(cache::record::Records::write),
@@ -1649,6 +1692,7 @@ fn front_end_in(
         names: module.symbols.len() + module.imports.len(),
         checked,
         records,
+        facts,
         grants: namespace_grants,
         request: None,
         directory: false,
@@ -2409,16 +2453,7 @@ fn run_run(
             Ok(checked) => checked,
             Err(code) => return code,
         };
-        let src = checked.map.file(checked.id);
-
-        let lower = || lower_checked(&checked);
-        let whole = || {
-            if debug.is_some() {
-                nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
-            } else {
-                crate::in_place::lower(lower)
-            }
-        };
+        let mut checked = checked;
         // A start that reads the manifest lowers only the files whose part the store does not
         // have under their lowering key now ([`cache::record::Parts`]). A dump, the debugger,
         // coverage and the type checks lower the whole program, as `reads_whole` says.
@@ -2431,11 +2466,13 @@ fn run_run(
             .as_ref()
             .and_then(|looked| looked.rows)
             .filter(|_| reads_whole && !nvs_codegen::is_checking_types());
+        let found = looked.as_mut().and_then(|looked| looked.parts.take());
         let (program, parts) = cache::record::Parts::lower(
             &files,
             &canonical,
             rows,
             store.as_ref(),
+            found,
             |keys, reusable| {
                 crate::in_place::lower(|| {
                     nvs_ir::lower::lower_program_reusing(
@@ -2450,9 +2487,25 @@ fn run_run(
                     )
                 })
             },
-            whole,
         );
         drop(files);
+        // No part was reused, so every file is lowered, and each needs its facts.
+        let program = match program {
+            Some(program) => program,
+            None => {
+                if !complete_facts(&mut checked, looked.as_mut()) {
+                    report_internal("a stored check record did not decode".to_owned());
+                    return ExitCode::FAILURE;
+                }
+                let lower = || lower_checked(&checked);
+                if debug.is_some() {
+                    nvs_ir::lower::with_debug_slots(|| crate::in_place::lower(lower))
+                } else {
+                    crate::in_place::lower(lower)
+                }
+            }
+        };
+        let src = checked.map.file(checked.id);
         // The compile's own line, read here so that its file-system counts stop at
         // the lowering. It is printed once the code is generated, with what code
         // generation did, and before the program runs, whatever the program then does.
@@ -2582,7 +2635,7 @@ fn run_run(
             }
         }
         Front::Cold {
-            checked,
+            mut checked,
             mut program,
             mut parts,
             mut line,
@@ -2596,6 +2649,10 @@ fn run_run(
                     format!(" ir={}", ir_count(&program)),
                     format!(" lowered={}", parts.lowered),
                 ];
+                if !complete_facts(&mut checked, looked.as_mut()) {
+                    report_internal("a stored check record did not decode".to_owned());
+                    return ExitCode::FAILURE;
+                }
                 program = Box::new(crate::in_place::lower(|| lower_checked(&checked)));
                 parts.whole(checked.program_files().len());
                 let after = [
@@ -4540,6 +4597,35 @@ pub(crate) fn take_first_error() -> Option<Located> {
 ///
 /// Only when there is a diagnostic to render: the walk is one tree per loaded
 /// file, and a program that compiles clean prints no snippet to protect.
+/// Gives `checked` the expression facts of every file its check kept encoded, before a lowering
+/// of the whole program reads them. The run's handle on the session's interner is dropped first,
+/// so the decode interns into it without a copy, and is taken again after. `false` where a
+/// stored record's facts do not decode.
+fn complete_facts(checked: &mut Checked, looked: Option<&mut Looked>) -> bool {
+    let Some(session) = looked.and_then(|looked| looked.session.as_mut()) else {
+        return true;
+    };
+    let files: Vec<&nvs_diagnostics::SourceFile> = checked
+        .files
+        .iter()
+        .map(|file| checked.map.file(file.id))
+        .collect();
+    if !session.facts_pending(&files) {
+        return true;
+    }
+    checked.interner = std::sync::Arc::default();
+    let tables = session.take_pending_facts(&files);
+    checked.interner = session.shared_interner();
+    let Some(tables) = tables else {
+        return false;
+    };
+    for table in tables {
+        checked.facts += 1;
+        checked.exprs.fold_facts(table);
+    }
+    true
+}
+
 fn conceal_secret_literals(
     map: &mut SourceMap,
     diags: &Diagnostics,
