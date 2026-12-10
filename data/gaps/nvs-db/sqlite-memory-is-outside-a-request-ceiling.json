@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-db/src/sqlite.rs",
+  "title": "SQLite allocates with the platform's allocator, so its memory is outside every request's `[limits] memory` ceiling.",
+  "text": "The bundled SQLite calls the C library's `malloc`, which the Rust global allocator never sees, so `nvs_runtime::budget` charges none of it to the request whose statement made it. What bounds it today: `cap_length` sets `SQLITE_LIMIT_LENGTH` on every statement to what the request may still hold, so one string or blob the engine builds stays under the request's room; each connection keeps SQLite's default page cache of about 2 MB, and `cache_size` and the process-wide heap pragmas have no row in `PRAGMAS`, so no statement can raise them; and the pool's connection count bounds the caches together. Not bounded: a sort, a `GROUP BY` or a temporary b-tree a statement builds in memory, which grows with the rows it reads. The fix to weigh is `sqlite3_config(SQLITE_CONFIG_MALLOC)` with methods that call the Rust global allocator, so the blocking-pool thread running the statement counts its bytes and `budget::carry` moves them to the request, or `sqlite3_hard_heap_limit64` set once at boot from the server's memory, which bounds the process and not the request. Count the bytes a large `ORDER BY` holds first.",
+  "goal": "db-time-and-schema"
+}
