@@ -1066,6 +1066,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A debug spool line's `writer` ends in the order its thread first wrote, not in the core's
+  index, so a test that needs a core compares writers.** In `accept-fair-share`'s stage 2, the
+  `jobs` tests expected writers ending in `0..4` for four cores and got `1..5`, because
+  `writer_id` counts threads as they open a writer. Two lines with one writer ran on one core, and
+  that is all a writer tells a test. See `crates/nvs-runtime/src/spool.rs`, `writer_id`.
 - **A keep-alive test client that retries after a close hides a server that never answered, so
   time every request and print the slowest one per round.** In `heap-corruption-guards`' stage 3,
   the release soak was green while one request in four rounds waited 75 s, the keep-alive timeout,

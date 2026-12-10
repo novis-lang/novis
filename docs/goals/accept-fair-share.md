@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-server/src/admit.rs, crates/nvs-host/src/watchdog.rs, docs/rules/concurrency/try-the-syscall-then-park.md]
   - id: 2
     title: "the queue workers are armed round-robin over every core, and a running job counts in its core's share"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/worker.rs, docs/rules/concurrency/one-process-serves-requests-schedules-and-jobs.md, docs/rules/concurrency/who-runs-a-job-is-configuration.md]
   - id: 3
     title: "the feature proofs, the configuration comments and the website say what changed"
@@ -165,9 +165,13 @@ Stage 2 changes `rule:concurrency/one-process-serves-requests-schedules-and-jobs
 - **A claimed job holds a `Running` guard on its core's seat from its claim to its write-back,** in
   `worker::round`. The seat is `Serving::seat()`, taken by `serve_on_worker` before the accept loops,
   which find the same slot through the thread-local.
-- **The `jobs` tests read the core from the debug index, not from a new field.** Each core writes
-  its own spool, so the `runs` and `requests` tables' `writer` column names the core that ran a job
-  or served a request (`crates/nvs-cli/src/debug/index.rs:230`).
+- **The `jobs` tests compare the spool's `writer`, not a new field.** Each core's thread writes its
+  own spool, so two lines with one `writer` were written on one core. The writer's last number is
+  the order in which threads first wrote (`writer_id`, `crates/nvs-runtime/src/spool.rs`), not the
+  core's index, so a test compares writers and never reads an index out of one. The tests read the
+  sealed `.spool` files under the data folder directly, so no `nvs debug` ingest runs.
+- **Each test job holds its worker until the test releases it.** A job writes `started-<n>.txt`
+  and waits for `release.txt`, so four started jobs are four workers, and no wait is on time.
 
 **Website.** `website/src/data/changes.json` gets a `changed` entry for `[server] workers` and one for
 `[queue] workers`, with the feature ids `bun nv proofs --owed --goal accept-fair-share` prints. For
@@ -208,10 +212,10 @@ share only the per-core counter, which stage 1 lands, so they run in order.
 
 ### 2. the queue workers are armed round-robin over every core, and a running job counts in its core's share
 
-- [ ] `crates/nvs-cli/tests/accept_share.rs:1`: the three tests of the `jobs` check, on a SQLite queue.
-  - [ ] `queue_workers_are_armed_round_robin_over_every_core`
-  - [ ] `a_running_job_counts_in_its_cores_share`
-  - [ ] `a_reload_rearms_each_cores_part_of_the_queue_workers`
+- [x] `crates/nvs-cli/tests/accept_share.rs:1`: the three tests of the `jobs` check, on a SQLite queue.
+  - [x] `queue_workers_are_armed_round_robin_over_every_core`
+  - [x] `a_running_job_counts_in_its_cores_share`
+  - [x] `a_reload_rearms_each_cores_part_of_the_queue_workers`
 - [x] `crates/nvs-cli/src/serve.rs:2058`: the storage check asked once before any core starts, and
   `queue_on_this_core` at `:2061` armed on every core with that core's part.
   - [x] `queue_at_boot` in `run_serve`, before the fan-out
@@ -244,12 +248,16 @@ connections or queue jobs run, as `file:line` and one line each.
 
 ### State
 
-Stage 1 is done. Stage 2's code and rules are in, committed as `9e0e17487e` `feat(serve): the queue
-workers run round-robin over every core, and a running job counts in its core's share`. The build
-and `cargo clippy --all-targets -- -D warnings` are green, and the new unit test
-`serve::tests::workers_is_split_round_robin_and_never_multiplied_by_the_cores` passes. § *How stage
-2 built it* in the Standing decisions records what it settled. Only stage 2's first item is open:
-the three `jobs` tests.
+Stages 1 and 2 are done. The three `jobs` tests are in `crates/nvs-cli/tests/accept_share.rs`
+(`Queued`, at the end of the file), committed as `49126f7146`, and all three pass when run by name.
+The five rewritten unit tests in `serve.rs` (`serve_arms_queue_workers_...`,
+`a_queue_behind_its_schema_...`, `a_tree_with_no_queue_block_...`, `workers_zero_...`,
+`workers_is_split_...`) pass too. `cargo clippy --all-targets -- -D warnings` is green, and rustfmt
+ran on `serve.rs`, where one test's asserts were too long.
+
+`a_running_job_counts_in_its_cores_share` checks a bound: the core that ran the job took at most
+one of two held connections. Without the job in the load it fails only when the kernel wakes the
+job's core for both connections, so a green run does not prove the counting alone.
 
 The nightly CI reds of run 48341303290 (head `8e91f6267e`) are all fixed by commits in HEAD after
 that head, not yet pushed: serde 1.0.230 (`7616981df1`), the Miri round cut (`6758b29e63`), the
@@ -258,23 +266,14 @@ example's cut at U+FFFD (`7431720c80`), and `Expand-Archive` for wit-bindgen on 
 
 ### Next
 
-- The three `jobs` tests in `crates/nvs-cli/tests/accept_share.rs`, through the `nvs` binary
-  (`env!("CARGO_BIN_EXE_nvs")`) on a SQLite queue migrated with `nvs queue migrate`, as
-  `crates/nvs-cli/tests/live_config.rs:1113` (`crew`) and its `Server::start_after` do. Each reads
-  the core from the debug index's `writer` column: `runs` for a job, `requests` for a connection
-  (`crates/nvs-cli/src/debug/index.rs:230`, `:191`). Wait on records, never on time.
-  - `queue_workers_are_armed_round_robin_over_every_core`: `[server] workers = 4`, `[queue]
-    workers = 4`, four pushed jobs that each park (`Core\Time::sleep`), so each worker holds one at
-    once. Four distinct writers ran them.
-  - `a_running_job_counts_in_its_cores_share`: `[server] workers = 2`, `[queue] workers = 1`, so the
-    job runs on core 0. While the job sleeps, open connections held open. Core 0 serves at most one
-    of two, which only holds when the job is in core 0's load.
-  - `a_reload_rearms_each_cores_part_of_the_queue_workers`: start at `workers = 1`, reload to 4,
-    then four parked jobs run under four distinct writers.
-- Then stage 2 is done: set its status in the front matter, and stage 3 follows.
+- Stage 3, by its `**Split:**` line: an `Explore` subagent lists every website page, `about.md`
+  and help text that says where connections or queue jobs run.
+  - The two comments of § *Website*, above `[server] workers` (`crates/nvs-config/src/default.toml:729`)
+    and `[queue] workers` (`:1237`), held to AGENTS.md § *Text an end user reads*.
+  - The two `changed` entries in `website/src/data/changes.json`, with the feature ids
+    `bun nv proofs --owed --goal accept-fair-share` prints.
+  - Every proof `proofs --owed` names, then `bun nv site --stamp` on each reread page.
 - Tests that may go red: a help snapshot of `nvs serve` (its first help line changed to "the
-  `[queue]` workers spread over every core"), and `site --check stale` for that help. The rewritten
-  unit tests in `serve.rs` (`serve_arms_queue_workers_...`, `a_queue_behind_its_schema_...`,
-  `a_tree_with_no_queue_block_...`, `workers_zero_...`) compile but were not run.
+  `[queue]` workers spread over every core"), and `site --check stale` for that help.
 
 ### Backlog
