@@ -253,7 +253,11 @@ pub const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "contains",
             names: &["haystack", "needle"],
-            params: &[CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(CASE_OPTIONS),
+            ],
             defaults: &[],
             return_ty: CoreTy::Bool,
             text: TextOrigin::Unmarked,
@@ -263,7 +267,11 @@ pub const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "startsWith",
             names: &["s", "prefix"],
-            params: &[CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(CASE_OPTIONS),
+            ],
             defaults: &[],
             return_ty: CoreTy::Bool,
             text: TextOrigin::Unmarked,
@@ -273,7 +281,11 @@ pub const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "endsWith",
             names: &["s", "suffix"],
-            params: &[CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(CASE_OPTIONS),
+            ],
             defaults: &[],
             return_ty: CoreTy::Bool,
             text: TextOrigin::Unmarked,
@@ -325,7 +337,11 @@ pub const CLASS: CoreClass = CoreClass {
         CoreMethod {
             name: "countOf",
             names: &["haystack", "needle"],
-            params: &[CoreTy::Text(Qual::Neutral), CoreTy::Text(Qual::Neutral)],
+            params: &[
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Options(CASE_OPTIONS),
+            ],
             defaults: &[],
             return_ty: CoreTy::Uint,
             text: TextOrigin::Unmarked,
@@ -394,6 +410,7 @@ pub const CLASS: CoreClass = CoreClass {
             params: &[
                 CoreTy::Text(Qual::Contagious),
                 CoreTy::Text(Qual::Contagious),
+                CoreTy::Options(CASE_OPTIONS),
             ],
             defaults: &[],
             return_ty: CoreTy::Nullable(&CoreTy::Str),
@@ -407,6 +424,7 @@ pub const CLASS: CoreClass = CoreClass {
             params: &[
                 CoreTy::Text(Qual::Contagious),
                 CoreTy::Text(Qual::Contagious),
+                CoreTy::Options(CASE_OPTIONS),
             ],
             defaults: &[],
             return_ty: CoreTy::Nullable(&CoreTy::Str),
@@ -784,13 +802,15 @@ const CONTAINS_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "needle",
-            desc: "The text to search for. The search is case-sensitive.",
+            desc: "The text to search for. Without a case option, the search is case-sensitive.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "`true` when `$needle` is in `$haystack`, otherwise `false`. An empty `$needle` is in \
           every string, so the result is `true`.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::startsWith`'s reference card — `rule:core-api/reference-card`.
@@ -804,15 +824,17 @@ const STARTS_WITH_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "prefix",
-            desc: "The text `$s` must start with. The check is case-sensitive. `$prefix` must \
-                   end after a whole character: `\"e\"` does not match the start of \
-                   `\"e\\u{301}\"`.",
+            desc: "The text `$s` must start with. Without a case option, the check is \
+                   case-sensitive. `$prefix` must end after a whole character: `\"e\"` does not \
+                   match the start of `\"e\\u{301}\"`.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "`true` when `$s` starts with `$prefix`, otherwise `false`. An empty `$prefix` is at \
           the start of every string, so the result is `true`.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::endsWith`'s reference card — `rule:core-api/reference-card`.
@@ -826,14 +848,17 @@ const ENDS_WITH_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "suffix",
-            desc: "The text `$s` must end with. The check is case-sensitive. `$suffix` must \
-                   start at a whole character: `\"\\n\"` does not match the end of `\"a\\r\\n\"`.",
+            desc: "The text `$s` must end with. Without a case option, the check is \
+                   case-sensitive. `$suffix` must start at a whole character: `\"\\n\"` does not \
+                   match the end of `\"a\\r\\n\"`.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "`true` when `$s` ends with `$suffix`, otherwise `false`. An empty `$suffix` is at the \
           end of every string, so the result is `true`.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::slice`'s reference card — `rule:core-api/reference-card`.
@@ -935,16 +960,22 @@ const COUNT_OF_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "needle",
-            desc: "The text to count. The search is case-sensitive. It must not be empty.",
+            desc: "The text to count. Without a case option, the search is case-sensitive. It \
+                   must not be empty.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The number of times `$needle` appears, or `0` when it does not appear. Matches do \
           not overlap, so `countOf(\"aaa\", \"aa\")` is `1`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "`$needle` is empty.",
-    }],
+    errors: &[
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "`$needle` is empty.",
+        },
+        BOTH_CASE_OPTIONS_ERROR,
+    ],
 };
 
 /// `Core\Str::compare`'s reference card — `rule:core-api/reference-card`.
@@ -1033,8 +1064,8 @@ const BEFORE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "needle",
-            desc: "The separator to cut at. The search is case-sensitive. The needle is not part \
-                   of the result.",
+            desc: "The separator to cut at. Without a case option, the search is \
+                   case-sensitive. The needle is not part of the result.",
             shape: &[],
         },
         ParamDoc {
@@ -1043,10 +1074,12 @@ const BEFORE_DOC: MethodDoc = MethodDoc {
                    the first one.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The text before the needle. If the needle is not in `$s`, the result is `null`. If \
           the needle is at the start, the result is an empty string.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::after`'s reference card — `rule:core-api/reference-card`.
@@ -1061,8 +1094,8 @@ const AFTER_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "needle",
-            desc: "The separator to cut at. The search is case-sensitive. The needle is not part \
-                   of the result.",
+            desc: "The separator to cut at. Without a case option, the search is \
+                   case-sensitive. The needle is not part of the result.",
             shape: &[],
         },
         ParamDoc {
@@ -1071,10 +1104,12 @@ const AFTER_DOC: MethodDoc = MethodDoc {
                    the first one.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The text after the needle. If the needle is not in `$s`, the result is `null`. If \
           the needle is at the end, the result is an empty string.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::afterPrefix`'s reference card — `rule:core-api/reference-card`.
@@ -1089,16 +1124,18 @@ const AFTER_PREFIX_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "prefix",
-            desc: "The text to remove from the start of `$s`. The check is case-sensitive. \
-                   `$prefix` must end after a whole character: `\"e\"` does not match the start \
-                   of `\"e\\u{301}\"`.",
+            desc: "The text to remove from the start of `$s`. Without a case option, the \
+                   check is case-sensitive. `$prefix` must end after a whole character: `\"e\"` \
+                   does not match the start of `\"e\\u{301}\"`.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The rest of `$s` after `$prefix`. If `$s` does not start with `$prefix`, the result \
           is `null`. An empty `$prefix` gives `$s`, and a `$prefix` equal to `$s` gives an \
           empty string.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::beforeSuffix`'s reference card — `rule:core-api/reference-card`.
@@ -1113,16 +1150,18 @@ const BEFORE_SUFFIX_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "suffix",
-            desc: "The text to remove from the end of `$s`. The check is case-sensitive. \
-                   `$suffix` must start at a whole character: `\"\\u{301}\"` does not match the \
-                   end of `\"e\\u{301}\"`.",
+            desc: "The text to remove from the end of `$s`. Without a case option, the check \
+                   is case-sensitive. `$suffix` must start at a whole character: \
+                   `\"\\u{301}\"` does not match the end of `\"e\\u{301}\"`.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The part of `$s` before `$suffix`. If `$s` does not end with `$suffix`, the result \
           is `null`. An empty `$suffix` gives `$s`, and a `$suffix` equal to `$s` gives an \
           empty string.",
-    errors: &[],
+    errors: &[BOTH_CASE_OPTIONS_ERROR],
 };
 
 /// `Core\Str::join`'s reference card — `rule:core-api/reference-card`.
@@ -1157,8 +1196,8 @@ const SPLIT_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "separator",
-            desc: "The text to split at. Upper and lower case are different. It must not be \
-                   empty.",
+            desc: "The text to split at. Without a case option, upper-case and lower-case \
+                   letters are different. It must not be empty.",
             shape: &[],
         },
         ParamDoc {
@@ -1168,13 +1207,18 @@ const SPLIT_DOC: MethodDoc = MethodDoc {
                    `0` gives the whole string as one part. The default is no limit.",
             shape: &[],
         },
+        IGNORE_CASE_DOC,
+        IGNORE_CASE_BY_LETTER_DOC,
     ],
-    ret: "The parts in order, without the separator. The empty string gives `[\"\"]`. A \
-          negative limit that deletes every part gives `[]`.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "`$separator` is empty.",
-    }],
+    ret: "The parts in order, without the separator. Each part keeps its own case. The empty \
+          string gives `[\"\"]`. A negative limit that deletes every part gives `[]`.",
+    errors: &[
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "`$separator` is empty.",
+        },
+        BOTH_CASE_OPTIONS_ERROR,
+    ],
 };
 
 /// `Core\Str::parts`' reference card — `rule:core-api/reference-card`.
@@ -1719,13 +1763,18 @@ const FORMAT_DOC: MethodDoc = MethodDoc {
     ],
 };
 
-/// `Core\Str::split`'s `{ limit?: int }` — [`nvs_core_str_split`]'s own docs own
-/// what each sign of it means and why the default is `int`'s maximum.
-const SPLIT_OPTIONS: &[CoreOption] = &[CoreOption {
-    name: "limit",
-    ty: CoreTy::Int,
-    default: Const::Int(i64::MAX),
-}];
+/// `Core\Str::split`'s `{ limit?: int, ignoreCase?: bool, ignoreCaseByLetter?: bool }` —
+/// [`nvs_core_str_split`]'s own docs own what each sign of `limit` means and
+/// why its default is `int`'s maximum.
+const SPLIT_OPTIONS: &[CoreOption] = &[
+    CoreOption {
+        name: "limit",
+        ty: CoreTy::Int,
+        default: Const::Int(i64::MAX),
+    },
+    IGNORE_CASE,
+    IGNORE_CASE_BY_LETTER,
+];
 
 /// `Core\Str::trim`/`trimStart`/`trimEnd`'s `{ characters?: string }`, shared by
 /// all three — one bag, so the three members cannot drift apart on either the
@@ -1756,6 +1805,11 @@ const IGNORE_CASE_BY_LETTER: CoreOption = CoreOption {
     ty: CoreTy::Bool,
     default: Const::Bool(false),
 };
+
+/// `{ ignoreCase?: bool, ignoreCaseByLetter?: bool }` alone: the options of
+/// `contains`, `startsWith`, `endsWith`, `countOf`, `afterPrefix` and
+/// `beforeSuffix`, whose only options are the two case options.
+const CASE_OPTIONS: &[CoreOption] = &[IGNORE_CASE, IGNORE_CASE_BY_LETTER];
 
 /// `Core\Str::equals`'s `{ ignoreCase?: bool, ignoreCaseByLetter?: bool }`.
 const EQUALS_OPTIONS: &[CoreOption] = &[IGNORE_CASE, IGNORE_CASE_BY_LETTER];
@@ -1834,13 +1888,18 @@ const COMPARE_OPTIONS: &[CoreOption] = &[
     },
 ];
 
-/// `Core\Str::before`/`after`'s `{ last?: bool }`, shared by both — one bag, so
-/// the two members cannot drift apart on which occurrence they cut at.
-const AROUND_OPTIONS: &[CoreOption] = &[CoreOption {
-    name: "last",
-    ty: CoreTy::Bool,
-    default: Const::Bool(false),
-}];
+/// `Core\Str::before`/`after`'s `{ last?: bool, ignoreCase?: bool, ignoreCaseByLetter?: bool }`,
+/// shared by both — one bag, so the two members cannot drift apart on which
+/// occurrence they cut at.
+const AROUND_OPTIONS: &[CoreOption] = &[
+    CoreOption {
+        name: "last",
+        ty: CoreTy::Bool,
+        default: Const::Bool(false),
+    },
+    IGNORE_CASE,
+    IGNORE_CASE_BY_LETTER,
+];
 
 /// `Core\Str::wrap`'s `{ breakWith?: string, cutLongWords?: bool }` — PHP's
 /// `wordwrap` third and fourth arguments, named rather than positional, with
@@ -2228,11 +2287,12 @@ nvs_runtime::nvs_helper! {
     ///
     /// An empty needle is contained in every string, including the empty one,
     /// which is both Rust's and PHP 8's answer.
-    fn nvs_core_str_contains(ctx, args: [2]) {
+    fn nvs_core_str_contains(ctx, args: [4]) {
+        let case = case_option(&args[2], &args[3], "contains")?;
         let haystack = text(&args[0], "contains", "the subject")?;
         let needle = text(&args[1], "contains", "the needle")?;
         let walk = &mut Walk::new(ctx, r"Core\Str::contains");
-        Ok(Value::bool(find_from(haystack, needle, Case::Exact, walk)?.is_some()))
+        Ok(Value::bool(find_from(haystack, needle, case, walk)?.is_some()))
     }
 }
 
@@ -2246,12 +2306,13 @@ nvs_runtime::nvs_helper! {
     /// This is the same match [`find_from`] makes, so `startsWith` is `true`
     /// exactly where `after` would cut at offset 0. An empty prefix is found in
     /// every string. ASCII around the cut costs two byte compares and no call.
-    fn nvs_core_str_starts_with(_ctx, args: [2]) {
+    /// [`prefix_end`] is the match, with a case option too.
+    fn nvs_core_str_starts_with(ctx, args: [4]) {
+        let case = case_option(&args[2], &args[3], "startsWith")?;
         let subject = text(&args[0], "startsWith", "the subject")?;
         let prefix = text(&args[1], "startsWith", "the prefix")?;
-        Ok(Value::bool(
-            subject.starts_with(prefix) && on_boundary(subject, prefix.len()),
-        ))
+        let walk = &mut Walk::new(ctx, r"Core\Str::startsWith");
+        Ok(Value::bool(prefix_end(subject, prefix, case, walk)?.is_some()))
     }
 }
 
@@ -2262,13 +2323,13 @@ nvs_runtime::nvs_helper! {
     /// `true` when `$s` ends with the bytes of `$suffix` **and** the suffix
     /// starts on a grapheme boundary of `$s` ([`on_boundary`]), so a combining
     /// mark alone or the second half of a flag is not a suffix. An empty suffix
-    /// is found in every string.
-    fn nvs_core_str_ends_with(_ctx, args: [2]) {
+    /// is found in every string. [`suffix_start`] is the match.
+    fn nvs_core_str_ends_with(ctx, args: [4]) {
+        let case = case_option(&args[2], &args[3], "endsWith")?;
         let subject = text(&args[0], "endsWith", "the subject")?;
         let suffix = text(&args[1], "endsWith", "the suffix")?;
-        Ok(Value::bool(
-            subject.ends_with(suffix) && on_boundary(subject, subject.len() - suffix.len()),
-        ))
+        let walk = &mut Walk::new(ctx, r"Core\Str::endsWith");
+        Ok(Value::bool(suffix_start(subject, suffix, case, walk)?.is_some()))
     }
 }
 
@@ -2358,7 +2419,8 @@ nvs_runtime::nvs_helper! {
     /// ([`NvsStr::keep`]), so a sole subject gives its allocation to the last
     /// piece and only the earlier pieces are copied. That makes `split` own
     /// its subject, though its result is an array.
-    fn nvs_core_str_split(ctx, args: [3]) -> (NvsArray, Option<usize>), owns NvsStr {
+    fn nvs_core_str_split(ctx, args: [5]) -> (NvsArray, Option<usize>), owns NvsStr {
+        let case = case_option(&args[3], &args[4], "split")?;
         let subject = text(&args[0], "split", "the subject")?;
         let separator = text(&args[1], "split", "the separator")?;
         let limit = integer(&args[2], "split", "the `limit` option")?;
@@ -2368,7 +2430,7 @@ nvs_runtime::nvs_helper! {
             ));
         }
         let walk = &mut Walk::new(ctx, r"Core\Str::split");
-        let (out, rest) = split_pieces(subject, separator, limit, walk)?;
+        let (out, rest) = split_pieces(subject, separator, case, limit, walk)?;
         Ok((out, rest))
     } apply(plan, subject) {
         let (mut out, rest) = plan;
@@ -2395,13 +2457,14 @@ nvs_runtime::nvs_helper! {
 fn split_pieces(
     subject: &str,
     separator: &str,
+    case: Case,
     limit: i64,
     walk: &mut Walk<'_>,
 ) -> Result<(NvsArray, Option<usize>), Fault> {
     let count = if limit >= 0 {
         let most = usize::try_from(limit).unwrap_or(usize::MAX).max(1);
         let mut found = 0usize;
-        for piece in separated(subject, separator, walk) {
+        for piece in separated(subject, separator, case, walk) {
             piece?;
             found += 1;
             if found == most {
@@ -2411,7 +2474,7 @@ fn split_pieces(
         found
     } else {
         let mut found = 0usize;
-        for piece in separated(subject, separator, walk) {
+        for piece in separated(subject, separator, case, walk) {
             piece?;
             found += 1;
         }
@@ -2429,16 +2492,15 @@ fn split_pieces(
         // `count` is at least one, and the last piece is the remainder.
         let mut rest = 0usize;
         for _ in 1..count {
-            let Some((at, matched)) = find_from(&subject[rest..], separator, Case::Exact, walk)?
-            else {
+            let Some((at, matched)) = find_at(subject, separator, case, rest, walk)? else {
                 break;
             };
-            out.append(Value::text(&subject[rest..rest + at]));
-            rest += at + matched;
+            out.append(Value::text(&subject[rest..at]));
+            rest = at + matched;
         }
         return Ok((out, Some(rest)));
     }
-    for piece in separated(subject, separator, walk).take(count) {
+    for piece in separated(subject, separator, case, walk).take(count) {
         out.append(Value::text(piece?));
     }
     Ok((out, None))
@@ -2508,8 +2570,12 @@ nvs_runtime::nvs_helper! {
 }
 
 /// The pieces a non-empty `separator` cuts `subject` into, left to right, with
-/// every occurrence found by [`find_from`] so that none cuts a grapheme.
-/// One piece more than there are occurrences.
+/// every occurrence found by [`find_from`] under `case` so that none cuts a
+/// grapheme. One piece more than there are occurrences. Each piece is the
+/// subject's own text, in its own case.
+///
+/// Every search runs over the whole subject from an offset, so under
+/// [`Case::Letter`] a `Σ` reads the same neighbours `indexOf` reads.
 ///
 /// The search polls the request's deadline through `walk`. When a poll finds
 /// that the deadline has passed, the next item is that error and the
@@ -2517,19 +2583,20 @@ nvs_runtime::nvs_helper! {
 fn separated<'a>(
     subject: &'a str,
     separator: &'a str,
+    case: Case,
     walk: &mut Walk<'_>,
 ) -> impl Iterator<Item = Result<&'a str, Fault>> {
-    let mut rest = Some(subject);
+    let mut rest = Some(0usize);
     std::iter::from_fn(move || {
-        let text = rest?;
-        match find_from(text, separator, Case::Exact, walk) {
+        let start = rest?;
+        match find_at(subject, separator, case, start, walk) {
             Ok(Some((at, matched))) => {
-                rest = Some(&text[at + matched..]);
-                Some(Ok(&text[..at]))
+                rest = Some(at + matched);
+                Some(Ok(&subject[start..at]))
             }
             Ok(None) => {
                 rest = None;
-                Some(Ok(text))
+                Some(Ok(&subject[start..]))
             }
             Err(fault) => {
                 rest = None;
@@ -3345,7 +3412,8 @@ fn find_counted(
 }
 
 /// Where the **last** occurrence of `needle` that lies wholly inside
-/// `haystack` begins — [`rfind_in`] over the whole of it.
+/// `haystack` begins, and how many bytes it matched — [`rfind_in`] over the
+/// whole of it.
 ///
 /// # Errors
 ///
@@ -3355,12 +3423,12 @@ fn rfind_from(
     needle: &str,
     case: Case,
     walk: &mut Walk<'_>,
-) -> Result<Option<usize>, Fault> {
+) -> Result<Option<(usize, usize)>, Fault> {
     rfind_in(haystack, haystack.len(), needle, case, walk)
 }
 
-/// Where the **last** occurrence of `needle` inside `subject[..to]` begins —
-/// [`find_counted`] run from the end, with the same matching modes and the
+/// Where the **last** occurrence of `needle` inside `subject[..to]` begins,
+/// and how many bytes it matched — [`find_counted`] run from the end, with the same matching modes and the
 /// same grapheme-boundary test. `to` is a grapheme boundary, and the whole of
 /// `subject` is the context [`Case::Letter`] reads.
 ///
@@ -3385,14 +3453,14 @@ fn rfind_in(
     needle: &str,
     case: Case,
     walk: &mut Walk<'_>,
-) -> Result<Option<usize>, Fault> {
+) -> Result<Option<(usize, usize)>, Fault> {
     let haystack = &subject[..to];
     if case == Case::Exact {
         let Some(at) = plain_rfind(haystack, needle, walk)? else {
             return Ok(None);
         };
         if whole_clusters(subject, at, at + needle.len()) {
-            return Ok(Some(at));
+            return Ok(Some((at, needle.len())));
         }
     }
     // Where the table's scan ends. A plain-ASCII scan from the end that
@@ -3402,14 +3470,14 @@ fn rfind_in(
     let mut scan = to;
     if case != Case::Exact && plain_needle(needle) {
         match ascii_rfind(haystack, needle.as_bytes(), walk)? {
-            Ascii::Found(at) => return Ok(at),
+            Ascii::Found(at) => return Ok(at.map(|at| (at, needle.len()))),
             Ascii::Outside(at) => scan = to.min(at + needle.len()),
         }
     }
     let mut wanted: Vec<char> = mapped_text(needle, case).collect();
     wanted.reverse();
     if wanted.is_empty() {
-        return Ok(Some(to));
+        return Ok(Some((to, 0)));
     }
     let n = wanted.len();
     let fallback = fallback_counted(&wanted, walk, &mut || {})?;
@@ -3437,11 +3505,126 @@ fn rfind_in(
             if q == n {
                 let end = ends[(j + 1 - n) % n];
                 if i + 1 == mapped.len && end != INSIDE && whole_clusters(subject, at, end) {
-                    return Ok(Some(at));
+                    return Ok(Some((at, end - at)));
                 }
                 q = fallback[q - 1];
             }
             j += 1;
+        }
+    }
+    Ok(None)
+}
+
+/// Where `prefix` ends in `subject` when `subject` starts with it under
+/// `case`, or `None`. This is `startsWith`'s match and `afterPrefix`'s cut.
+///
+/// The match is [`find_from`]'s, held to offset 0: both sides are mapped by
+/// [`map_char`], the match ends after a whole original character, and it ends
+/// on a grapheme boundary. So `"s"` is not a prefix of `"ß"` under
+/// [`Case::Fold`], and `"ss"` is. Under a case option the end is where the
+/// match ends in `subject`, which can be a different byte length from
+/// `prefix`.
+///
+/// Cost: without a case option, one byte compare and one boundary test. With
+/// one, where `prefix` and the bytes of `subject` it covers are ASCII, one
+/// ASCII compare without case. Otherwise one step of `walk` per character of
+/// `subject` read, and no allocation.
+///
+/// # Errors
+///
+/// The deadline's [`Fault::Fatal`], naming `walk`'s member.
+fn prefix_end(
+    subject: &str,
+    prefix: &str,
+    case: Case,
+    walk: &mut Walk<'_>,
+) -> Result<Option<usize>, Fault> {
+    let n = prefix.len();
+    let ascii = || prefix.is_ascii() && subject.as_bytes().get(..n).is_some_and(<[u8]>::is_ascii);
+    if case == Case::Exact || ascii() {
+        let matches = if case == Case::Exact {
+            subject.starts_with(prefix)
+        } else {
+            subject.as_bytes()[..n].eq_ignore_ascii_case(prefix.as_bytes())
+        };
+        return Ok((matches && on_boundary(subject, n)).then_some(n));
+    }
+    let mut wanted = mapped_text(prefix, case).peekable();
+    if wanted.peek().is_none() {
+        return Ok(Some(0));
+    }
+    for (at, found) in subject.char_indices() {
+        walk.walked(1)?;
+        for c in map_char(subject, at, found, case) {
+            if wanted.next() != Some(c) {
+                return Ok(None);
+            }
+        }
+        if wanted.peek().is_none() {
+            let end = at + found.len_utf8();
+            return Ok(on_boundary(subject, end).then_some(end));
+        }
+    }
+    Ok(None)
+}
+
+/// Where `suffix` starts in `subject` when `subject` ends with it under
+/// `case`, or `None`. This is `endsWith`'s match and `beforeSuffix`'s cut,
+/// and the mirror of [`prefix_end`]: the same mapping, read from the end, and
+/// the same cost.
+///
+/// # Errors
+///
+/// The deadline's [`Fault::Fatal`], naming `walk`'s member.
+fn suffix_start(
+    subject: &str,
+    suffix: &str,
+    case: Case,
+    walk: &mut Walk<'_>,
+) -> Result<Option<usize>, Fault> {
+    let Some(start) = subject.len().checked_sub(suffix.len()) else {
+        if case == Case::Exact {
+            return Ok(None);
+        }
+        return suffix_start_mapped(subject, suffix, case, walk);
+    };
+    let tail = &subject.as_bytes()[start..];
+    if case == Case::Exact || (suffix.is_ascii() && tail.is_ascii()) {
+        let matches = if case == Case::Exact {
+            tail == suffix.as_bytes()
+        } else {
+            tail.eq_ignore_ascii_case(suffix.as_bytes())
+        };
+        return Ok((matches && on_boundary(subject, start)).then_some(start));
+    }
+    suffix_start_mapped(subject, suffix, case, walk)
+}
+
+/// [`suffix_start`] under a case option, where the bytes it compares are not
+/// all ASCII: both sides mapped by [`map_char`] and compared from the end.
+fn suffix_start_mapped(
+    subject: &str,
+    suffix: &str,
+    case: Case,
+    walk: &mut Walk<'_>,
+) -> Result<Option<usize>, Fault> {
+    let mut wanted = suffix
+        .char_indices()
+        .rev()
+        .flat_map(|(at, c)| map_char(suffix, at, c, case).into_iter().rev())
+        .peekable();
+    if wanted.peek().is_none() {
+        return Ok(Some(subject.len()));
+    }
+    for (at, found) in subject.char_indices().rev() {
+        walk.walked(1)?;
+        for c in map_char(subject, at, found, case).into_iter().rev() {
+            if wanted.next() != Some(c) {
+                return Ok(None);
+            }
+        }
+        if wanted.peek().is_none() {
+            return Ok(on_boundary(subject, at).then_some(at));
         }
     }
     Ok(None)
@@ -4081,7 +4264,7 @@ nvs_runtime::nvs_helper! {
         let walk = &mut Walk::new(ctx, r"Core\Str::lastIndexOf");
         match rfind_in(subject, bound, needle, case, walk)? {
             None => Ok(Value::null()),
-            Some(at) => position(&args[0], subject, at),
+            Some((at, _)) => position(&args[0], subject, at),
         }
     }
 }
@@ -4095,7 +4278,8 @@ nvs_runtime::nvs_helper! {
     /// answer too, because a count partitions the subject where a position
     /// search does not. An empty needle throws rather than answering the
     /// character count, as PHP's own `ValueError` does.
-    fn nvs_core_str_count_of(ctx, args: [2]) {
+    fn nvs_core_str_count_of(ctx, args: [4]) {
+        let case = case_option(&args[2], &args[3], "countOf")?;
         let subject = text(&args[0], "countOf", "the subject")?;
         let needle = text(&args[1], "countOf", "the needle")?;
         if needle.is_empty() {
@@ -4106,7 +4290,7 @@ nvs_runtime::nvs_helper! {
         let walk = &mut Walk::new(ctx, r"Core\Str::countOf");
         let mut found = 0u64;
         let mut cursor = 0usize;
-        while let Some((at, matched)) = find_at(subject, needle, Case::Exact, cursor, walk)? {
+        while let Some((at, matched)) = find_at(subject, needle, case, cursor, walk)? {
             found += 1;
             cursor = after_match(subject, at, matched);
         }
@@ -4500,20 +4684,18 @@ nvs_runtime::nvs_helper! {
 }
 
 /// Where the occurrence `before`/`after` cut at begins, and how many bytes it
-/// matched — the first one, or the last when `last` is set.
-///
-/// Case-sensitive: neither member declares a case option, because
-/// their one option is `last`, and this function reads it.
+/// matched — the first one, or the last when `last` is set, under `case`.
 fn cut_at(
     subject: &str,
     needle: &str,
     last: bool,
+    case: Case,
     walk: &mut Walk<'_>,
 ) -> Result<Option<(usize, usize)>, Fault> {
     if !last {
-        return find_from(subject, needle, Case::Exact, walk);
+        return find_from(subject, needle, case, walk);
     }
-    Ok(rfind_from(subject, needle, Case::Exact, walk)?.map(|at| (at, needle.len())))
+    rfind_from(subject, needle, case, walk)
 }
 
 nvs_runtime::nvs_helper! {
@@ -4524,12 +4706,13 @@ nvs_runtime::nvs_helper! {
     /// The needle itself is not included, and a needle that does not occur is
     /// `null` rather than PHP's `false` (`rule:core-api/shape-rules` R5). `{ last: true }` cuts at
     /// the last occurrence instead of the first.
-    fn nvs_core_str_before(ctx, args: [3]) -> Option<Cut>, owns NvsStr {
+    fn nvs_core_str_before(ctx, args: [5]) -> Option<Cut>, owns NvsStr {
+        let case = case_option(&args[3], &args[4], "before")?;
         let subject = text(&args[0], "before", "the subject")?;
         let needle = text(&args[1], "before", "the needle")?;
         let last = boolean(&args[2], "before", "the `last` option")?;
         let walk = &mut Walk::new(ctx, r"Core\Str::before");
-        Ok(cut_at(subject, needle, last, walk)?.map(|(at, _)| Cut::window(subject, 0, at)))
+        Ok(cut_at(subject, needle, last, case, walk)?.map(|(at, _)| Cut::window(subject, 0, at)))
     } apply(cut, subject) {
         cut.map_or_else(Value::null, |cut| kept(cut, subject))
     }
@@ -4542,12 +4725,13 @@ nvs_runtime::nvs_helper! {
     ///
     /// The needle is not included, which is the one place this diverges from
     /// `strstr`, whose answer starts with the needle. Absence is `null`, not `false`.
-    fn nvs_core_str_after(ctx, args: [3]) -> Option<Cut>, owns NvsStr {
+    fn nvs_core_str_after(ctx, args: [5]) -> Option<Cut>, owns NvsStr {
+        let case = case_option(&args[3], &args[4], "after")?;
         let subject = text(&args[0], "after", "the subject")?;
         let needle = text(&args[1], "after", "the needle")?;
         let last = boolean(&args[2], "after", "the `last` option")?;
         let walk = &mut Walk::new(ctx, r"Core\Str::after");
-        Ok(cut_at(subject, needle, last, walk)?
+        Ok(cut_at(subject, needle, last, case, walk)?
             .map(|(at, matched)| Cut::window(subject, at + matched, subject.len())))
     } apply(cut, subject) {
         cut.map_or_else(Value::null, |cut| kept(cut, subject))
@@ -4560,13 +4744,17 @@ nvs_runtime::nvs_helper! {
     ///
     /// The match is `startsWith`'s own: the prefix's bytes, then a grapheme
     /// boundary at the cut, so a prefix that ends inside a grapheme is no
-    /// match. One byte compare and one `on_boundary`, then the cut `after`
-    /// makes; there is no search and no walk.
-    fn nvs_core_str_after_prefix(_ctx, args: [2]) -> Option<Cut>, owns NvsStr {
+    /// match. Without a case option, one byte compare and one `on_boundary`,
+    /// then the cut `after` makes; there is no search. [`prefix_end`] owns
+    /// the match under a case option, where the cut is where the match ends
+    /// in `$s`.
+    fn nvs_core_str_after_prefix(ctx, args: [4]) -> Option<Cut>, owns NvsStr {
+        let case = case_option(&args[2], &args[3], "afterPrefix")?;
         let subject = text(&args[0], "afterPrefix", "the subject")?;
         let prefix = text(&args[1], "afterPrefix", "the prefix")?;
-        Ok((subject.starts_with(prefix) && on_boundary(subject, prefix.len()))
-            .then(|| Cut::window(subject, prefix.len(), subject.len())))
+        let walk = &mut Walk::new(ctx, r"Core\Str::afterPrefix");
+        Ok(prefix_end(subject, prefix, case, walk)?
+            .map(|end| Cut::window(subject, end, subject.len())))
     } apply(cut, subject) {
         cut.map_or_else(Value::null, |cut| kept(cut, subject))
     }
@@ -4579,12 +4767,12 @@ nvs_runtime::nvs_helper! {
     ///
     /// The match is `endsWith`'s own, so a suffix that starts inside a
     /// grapheme (a mark alone, the second half of a flag) is no match.
-    fn nvs_core_str_before_suffix(_ctx, args: [2]) -> Option<Cut>, owns NvsStr {
+    fn nvs_core_str_before_suffix(ctx, args: [4]) -> Option<Cut>, owns NvsStr {
+        let case = case_option(&args[2], &args[3], "beforeSuffix")?;
         let subject = text(&args[0], "beforeSuffix", "the subject")?;
         let suffix = text(&args[1], "beforeSuffix", "the suffix")?;
-        let at = subject.len().wrapping_sub(suffix.len());
-        Ok((subject.ends_with(suffix) && on_boundary(subject, at))
-            .then(|| Cut::window(subject, 0, at)))
+        let walk = &mut Walk::new(ctx, r"Core\Str::beforeSuffix");
+        Ok(suffix_start(subject, suffix, case, walk)?.map(|at| Cut::window(subject, 0, at)))
     } apply(cut, subject) {
         cut.map_or_else(Value::null, |cut| kept(cut, subject))
     }
@@ -5823,10 +6011,18 @@ mod tests {
             ("abcdef", "zz", false, false, false),
         ] {
             let call_it = |f: nvs_runtime::Helper| {
-                run(f, &[s(haystack), s(needle)])
-                    .expect("a predicate never fails")
-                    .as_bool()
-                    .expect("a predicate returns a bool")
+                run(
+                    f,
+                    &[
+                        s(haystack),
+                        s(needle),
+                        Value::bool(false),
+                        Value::bool(false),
+                    ],
+                )
+                .expect("a predicate never fails")
+                .as_bool()
+                .expect("a predicate returns a bool")
             };
             assert_eq!(
                 call_it(super::nvs_core_str_contains::HELPER),
@@ -5902,7 +6098,13 @@ mod tests {
     fn split_at(subject: &str, separator: &str, limit: i64) -> Vec<String> {
         let result = run(
             super::nvs_core_str_split::HELPER,
-            &[s(subject), s(separator), Value::int(limit)],
+            &[
+                s(subject),
+                s(separator),
+                Value::int(limit),
+                Value::bool(false),
+                Value::bool(false),
+            ],
         )
         .expect("a non-empty separator never fails");
         #[expect(
@@ -5952,7 +6154,13 @@ mod tests {
     fn an_empty_split_separator_throws() {
         let status = run(
             super::nvs_core_str_split::HELPER,
-            &[s("a b"), s(""), Value::int(9)],
+            &[
+                s("a b"),
+                s(""),
+                Value::int(9),
+                Value::bool(false),
+                Value::bool(false),
+            ],
         )
         .expect_err("an empty separator is refused");
         assert_eq!(status, nvs_runtime::THROWN);
@@ -6382,7 +6590,13 @@ mod tests {
         let split = |subject: &str, separator: &str, limit: i64| -> Vec<String> {
             let result = run(
                 super::nvs_core_str_split::HELPER,
-                &[s(subject), s(separator), Value::int(limit)],
+                &[
+                    s(subject),
+                    s(separator),
+                    Value::int(limit),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
             )
             .expect("split answers an array");
             #[expect(
@@ -6437,7 +6651,13 @@ mod tests {
         assert!(
             run(
                 super::nvs_core_str_split::HELPER,
-                &[s("abc"), s(""), Value::int(all)]
+                &[
+                    s("abc"),
+                    s(""),
+                    Value::int(all),
+                    Value::bool(false),
+                    Value::bool(false)
+                ]
             )
             .is_err()
         );
@@ -6454,7 +6674,13 @@ mod tests {
         let separators = limit / std::mem::size_of::<Value>() + 1;
         let mut ctx = Ctx::new(OutputSink::Sink);
         ctx.set_memory_limit(limit);
-        let args = [s(&",".repeat(separators)), s(","), Value::int(i64::MAX)];
+        let args = [
+            s(&",".repeat(separators)),
+            s(","),
+            Value::int(i64::MAX),
+            Value::bool(false),
+            Value::bool(false),
+        ];
         let result = call(super::nvs_core_str_split::HELPER, &mut ctx, &args);
         assert!(
             result.is_err(),
@@ -6534,7 +6760,13 @@ mod tests {
         let after = |subject: &str, needle: &str, last: bool| -> Option<String> {
             let result = run(
                 super::nvs_core_str_after::HELPER,
-                &[s(subject), s(needle), Value::bool(last)],
+                &[
+                    s(subject),
+                    s(needle),
+                    Value::bool(last),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
             )
             .expect("after never fails");
             match result.tag() {
@@ -6547,7 +6779,7 @@ mod tests {
         assert_eq!(after("key=", "=", false).as_deref(), Some(""));
         assert_eq!(after("key", "=", false), None);
         assert_eq!(after("key", "=", true), None);
-        // Case-sensitive: the option set is `last` alone.
+        // Case-sensitive without a case option.
         assert_eq!(after("Name: x", "name", false), None);
         // A needle longer than the subject is absent, not an error.
         assert_eq!(after("ab", "abc", true), None);
@@ -6566,7 +6798,16 @@ mod tests {
     fn after_prefix_and_before_suffix_cut_one_end_or_return_null() {
         type Member = nvs_runtime::Helper;
         let cut = |helper: Member, subject: &str, needle: &str| -> Option<String> {
-            let result = run(helper, &[s(subject), s(needle)]).expect("the cut never fails");
+            let result = run(
+                helper,
+                &[
+                    s(subject),
+                    s(needle),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
+            )
+            .expect("the cut never fails");
             match result.tag() {
                 Some(nvs_runtime::Tag::Null) => None,
                 _ => Some(taken(result)),
@@ -6644,10 +6885,18 @@ mod tests {
     #[test]
     fn contains_starts_with_and_ends_with_are_case_sensitive_and_find_the_empty_needle() {
         let ask = |member: nvs_runtime::Helper, subject: &str, needle: &str| {
-            run(member, &[s(subject), s(needle)])
-                .expect("contains, startsWith and endsWith never fail")
-                .as_bool()
-                .expect("the member returned a bool")
+            run(
+                member,
+                &[
+                    s(subject),
+                    s(needle),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
+            )
+            .expect("contains, startsWith and endsWith never fail")
+            .as_bool()
+            .expect("the member returned a bool")
         };
         let contains = super::nvs_core_str_contains::HELPER;
         let starts_with = super::nvs_core_str_starts_with::HELPER;
@@ -6675,6 +6924,113 @@ mod tests {
         assert!(!ask(ends_with, "c", "abc"));
     }
 
+    /// `rule:core-classes/ignore-case-folds-and-by-letter-lowercases` over the
+    /// nine members that search text: `ignoreCase` matches `ß` with `SS` and
+    /// `ignoreCaseByLetter` does not, a match never takes half of `ß`, a cut
+    /// is where the match ends in the subject, and both options at once throw.
+    // covers: Core\Str::contains, Core\Str::startsWith, Core\Str::endsWith, Core\Str::countOf, Core\Str::before, Core\Str::after, Core\Str::afterPrefix, Core\Str::beforeSuffix, Core\Str::split
+    #[test]
+    fn every_search_member_takes_both_case_options() {
+        let fold = [Value::bool(true), Value::bool(false)];
+        let letter = [Value::bool(false), Value::bool(true)];
+        let both = [Value::bool(true), Value::bool(true)];
+        let with = |subject: &str, needle: &str, case: &[Value; 2]| {
+            vec![s(subject), s(needle), case[0], case[1]]
+        };
+        let ask = |member: nvs_runtime::Helper, args: Vec<Value>| {
+            run(member, &args)
+                .expect("a valid case option never fails")
+                .as_bool()
+                .expect("the member returned a bool")
+        };
+        let contains = super::nvs_core_str_contains::HELPER;
+        let starts_with = super::nvs_core_str_starts_with::HELPER;
+        let ends_with = super::nvs_core_str_ends_with::HELPER;
+        assert!(ask(contains, with("Die STRASSE", "straße", &fold)));
+        assert!(!ask(contains, with("Die STRASSE", "straße", &letter)));
+        assert!(ask(contains, with("Die STRAẞE", "straße", &letter)));
+        assert!(!ask(contains, with("Maß", "s", &fold)));
+        assert!(ask(starts_with, with("Straße 1", "STRASSE", &fold)));
+        assert!(!ask(starts_with, with("Straße 1", "STRAS", &fold)));
+        assert!(ask(starts_with, with("HTTPS://x", "https://", &letter)));
+        assert!(!ask(starts_with, with("e\u{301}x", "E", &fold)));
+        assert!(ask(ends_with, with("die Straße", "STRASSE", &fold)));
+        assert!(!ask(ends_with, with("die Straße", "SSE", &letter)));
+        assert!(ask(ends_with, with("report.PDF", ".pdf", &letter)));
+        assert!(ask(ends_with, with("ab", "", &fold)));
+        assert!(run(contains, &with("a", "a", &both)).is_err());
+        assert!(run(starts_with, &with("a", "a", &both)).is_err());
+
+        let count = run(
+            super::nvs_core_str_count_of::HELPER,
+            &with("ß, SS, ss, s", "ss", &fold),
+        )
+        .expect("a non-empty needle never fails");
+        assert_eq!(count.as_uint(), Some(3));
+
+        let cut = |member: nvs_runtime::Helper, args: &[Value]| -> Option<String> {
+            let result = run(member, args).expect("the cut never fails");
+            match result.tag() {
+                Some(nvs_runtime::Tag::Null) => None,
+                _ => Some(taken(result)),
+            }
+        };
+        let around = |subject: &str, needle: &str, last: bool| {
+            [s(subject), s(needle), Value::bool(last), fold[0], fold[1]]
+        };
+        let after = super::nvs_core_str_after::HELPER;
+        let before = super::nvs_core_str_before::HELPER;
+        assert_eq!(
+            cut(after, &around("aßbSSc", "SS", true)).as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            cut(after, &around("aßbSSc", "SS", false)).as_deref(),
+            Some("bSSc")
+        );
+        assert_eq!(
+            cut(before, &around("aßbSSc", "ss", true)).as_deref(),
+            Some("aßb")
+        );
+        assert_eq!(
+            cut(
+                super::nvs_core_str_after_prefix::HELPER,
+                &with("STRASSE-1", "straße", &fold)
+            )
+            .as_deref(),
+            Some("-1")
+        );
+        assert_eq!(
+            cut(
+                super::nvs_core_str_before_suffix::HELPER,
+                &with("1-Straße", "STRASSE", &fold)
+            )
+            .as_deref(),
+            Some("1-")
+        );
+        assert_eq!(
+            cut(
+                super::nvs_core_str_after_prefix::HELPER,
+                &with("Straße", "STRASSE", &letter)
+            ),
+            None
+        );
+
+        let split = run(
+            super::nvs_core_str_split::HELPER,
+            &[s("aXbxc"), s("x"), Value::int(i64::MAX), fold[0], fold[1]],
+        )
+        .expect("a non-empty separator never fails");
+        #[expect(
+            unsafe_code,
+            reason = "the helper returned one fresh reference, which the \
+                      handle takes over and releases on drop"
+        )]
+        let split =
+            unsafe { NvsArray::from_raw(split.array_ptr().expect("split returns an array")) };
+        assert_eq!(split.count(), 3);
+    }
+
     /// `countOf` counts non-overlapping, case-sensitive byte matches, answers
     /// `0` for absence and for a needle longer than the subject, and throws
     /// for an empty needle.
@@ -6684,7 +7040,12 @@ mod tests {
         let count = |subject: &str, needle: &str| {
             run(
                 super::nvs_core_str_count_of::HELPER,
-                &[s(subject), s(needle)],
+                &[
+                    s(subject),
+                    s(needle),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
             )
             .expect("a non-empty needle never fails")
             .as_uint()
@@ -6698,8 +7059,20 @@ mod tests {
         assert_eq!(count("", "a"), 0);
         assert_eq!(count("ab", "abc"), 0);
         assert_eq!(count("Größe größer", "öß"), 2);
-        assert!(run(super::nvs_core_str_count_of::HELPER, &[s("abc"), s("")]).is_err());
-        assert!(run(super::nvs_core_str_count_of::HELPER, &[s(""), s("")]).is_err());
+        assert!(
+            run(
+                super::nvs_core_str_count_of::HELPER,
+                &[s("abc"), s(""), Value::bool(false), Value::bool(false)]
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                super::nvs_core_str_count_of::HELPER,
+                &[s(""), s(""), Value::bool(false), Value::bool(false)]
+            )
+            .is_err()
+        );
     }
 
     /// `before` is `after`'s mirror over the same `cut_at`: the slice up to the
@@ -6711,7 +7084,13 @@ mod tests {
         let before = |subject: &str, needle: &str, last: bool| -> Option<String> {
             let result = run(
                 super::nvs_core_str_before::HELPER,
-                &[s(subject), s(needle), Value::bool(last)],
+                &[
+                    s(subject),
+                    s(needle),
+                    Value::bool(last),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
             )
             .expect("before never fails");
             match result.tag() {
@@ -7198,8 +7577,11 @@ mod tests {
         assert_eq!(last.as_uint(), Some(4));
         // `countOf` has no answer for it at all, so it throws rather than
         // reporting the character count.
-        let status = run(super::nvs_core_str_count_of::HELPER, &[s("abc"), s("")])
-            .expect_err("an empty needle is refused");
+        let status = run(
+            super::nvs_core_str_count_of::HELPER,
+            &[s("abc"), s(""), Value::bool(false), Value::bool(false)],
+        )
+        .expect_err("an empty needle is refused");
         assert_eq!(status, nvs_runtime::THROWN);
     }
 
@@ -7264,20 +7646,39 @@ mod tests {
 
         let contains = run(
             super::nvs_core_str_contains::HELPER,
-            &[s("cafe\u{301}"), s("fe")],
+            &[
+                s("cafe\u{301}"),
+                s("fe"),
+                Value::bool(false),
+                Value::bool(false),
+            ],
         )
         .expect("contains never fails");
         assert_eq!(contains.as_bool(), Some(false));
         let count = run(
             super::nvs_core_str_count_of::HELPER,
-            &[s("e\u{301} e ee\u{301}"), s("e")],
+            &[
+                s("e\u{301} e ee\u{301}"),
+                s("e"),
+                Value::bool(false),
+                Value::bool(false),
+            ],
         )
         .expect("a non-empty needle never fails");
         assert_eq!(count.as_uint(), Some(2));
         let cut = |member: nvs_runtime::Helper, last: bool| {
             taken(
-                run(member, &[s("ae\u{301}be"), s("e"), Value::bool(last)])
-                    .expect("the needle occurs, so the result is a string"),
+                run(
+                    member,
+                    &[
+                        s("ae\u{301}be"),
+                        s("e"),
+                        Value::bool(last),
+                        Value::bool(false),
+                        Value::bool(false),
+                    ],
+                )
+                .expect("the needle occurs, so the result is a string"),
             )
         };
         assert_eq!(cut(super::nvs_core_str_before::HELPER, false), "ae\u{301}b");
@@ -7316,10 +7717,18 @@ mod tests {
         let flag_de = "\u{1f1e9}\u{1f1ea}";
         let coder = "\u{1f469}\u{200d}\u{1f4bb}";
         let ask = |member: nvs_runtime::Helper, subject: &str, needle: &str| {
-            run(member, &[s(subject), s(needle)])
-                .expect("startsWith and endsWith never fail")
-                .as_bool()
-                .expect("the member returned a bool")
+            run(
+                member,
+                &[
+                    s(subject),
+                    s(needle),
+                    Value::bool(false),
+                    Value::bool(false),
+                ],
+            )
+            .expect("startsWith and endsWith never fail")
+            .as_bool()
+            .expect("the member returned a bool")
         };
         let starts_with = super::nvs_core_str_starts_with::HELPER;
         let ends_with = super::nvs_core_str_ends_with::HELPER;
@@ -7956,8 +8365,8 @@ mod tests {
         let ctx = Ctx::new(OutputSink::Sink);
         for (limit, kept) in [(1i64, 0usize), (2, 1), (3, 2)] {
             let walk = &mut super::Walk::new(&ctx, r"Core\Str::split");
-            let (pieces, rest) =
-                super::split_pieces(&line, "=", limit, walk).expect("the deadline has not passed");
+            let (pieces, rest) = super::split_pieces(&line, "=", super::Case::Exact, limit, walk)
+                .expect("the deadline has not passed");
             let read = super::POLL_STEPS - walk.until_poll;
             assert_eq!(pieces.count(), kept, "limit {limit}");
             assert!(rest.is_some(), "a positive limit leaves a remainder");
@@ -7990,6 +8399,7 @@ mod tests {
         let rfind = |hay: &str, needle: &str, walk: &mut super::Walk<'_>| {
             super::rfind_from(hay, needle, super::Case::Fold, walk)
                 .expect("the deadline has not passed")
+                .map(|(at, _)| at)
         };
         assert_eq!(
             find("Content-Type: text", "content-TYPE", walk),
@@ -8038,31 +8448,26 @@ mod tests {
         let mut add = |member, function: nvs_runtime::Helper, args: Vec<Value>| {
             calls.push((member, function, args));
         };
-        add(
-            "contains",
-            super::nvs_core_str_contains::HELPER,
-            vec![large, needle],
-        );
-        let limit = Value::int(i64::MAX);
-        add(
-            "split",
-            super::nvs_core_str_split::HELPER,
-            vec![large, needle, limit],
-        );
-        let negative = Value::int(-1);
-        add(
-            "split",
-            super::nvs_core_str_split::HELPER,
-            vec![large, needle, negative],
-        );
-        add(
-            "countOf",
-            super::nvs_core_str_count_of::HELPER,
-            vec![large, needle],
-        );
         for (fold, letter) in [(false, false), (true, false), (false, true)] {
             let flagged = Value::bool(fold || letter);
             let (fold, letter) = (Value::bool(fold), Value::bool(letter));
+            add(
+                "contains",
+                super::nvs_core_str_contains::HELPER,
+                vec![large, needle, fold, letter],
+            );
+            for limit in [i64::MAX, -1] {
+                add(
+                    "split",
+                    super::nvs_core_str_split::HELPER,
+                    vec![large, needle, Value::int(limit), fold, letter],
+                );
+            }
+            add(
+                "countOf",
+                super::nvs_core_str_count_of::HELPER,
+                vec![large, needle, fold, letter],
+            );
             let every = Value::uint(u64::MAX);
             let args = vec![large, needle, needle, fold, letter, every];
             add("replace", super::nvs_core_str_replace::HELPER, args);
@@ -8081,12 +8486,12 @@ mod tests {
             add(
                 "before",
                 super::nvs_core_str_before::HELPER,
-                vec![large, needle, flagged],
+                vec![large, needle, flagged, fold, letter],
             );
             add(
                 "after",
                 super::nvs_core_str_after::HELPER,
-                vec![large, needle, flagged],
+                vec![large, needle, flagged, fold, letter],
             );
             for natural in [false, true] {
                 let args = vec![large, large, fold, letter, Value::bool(natural)];

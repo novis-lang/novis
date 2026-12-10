@@ -1,0 +1,107 @@
+--TEST--
+`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` each take `ignoreCase` and `ignoreCaseByLetter`, and each finds what `indexOf` finds under the same option, on ASCII text, on `ß` and `ẞ`, and on the Turkish `ı` and `İ` -- `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`
+--FILE--
+<?nvs
+// Each line runs every search member on one text, with one case option.
+// `agrees` is `true` when each result matches what `indexOf` and
+// `lastIndexOf` find with the same option.
+final class Show {
+    public static function text(?string $s): string {
+        return $s == null ? "null" : "\"" . $s . "\"";
+    }
+
+    public static function flag(bool $b): string {
+        return $b ? "true" : "false";
+    }
+
+    public static function line(string $h, string $n, bool $fold, bool $letter): string {
+        ?uint $first = Core\Str::indexOf($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        bool $contains = Core\Str::contains($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        bool $starts = Core\Str::startsWith($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        bool $ends = Core\Str::endsWith($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        uint $count = Core\Str::countOf($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        ?string $before = Core\Str::before($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        ?string $after = Core\Str::after($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        ?string $afterLast = Core\Str::after($h, $n, { last: true, ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        ?string $rest = Core\Str::afterPrefix($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        ?string $head = Core\Str::beforeSuffix($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+        array<string> $parts = Core\Str::split($h, $n, { ignoreCase: $fold, ignoreCaseByLetter: $letter });
+
+        bool $agrees = $contains == ($first != null)
+            && ($count > 0) == $contains
+            && $starts == ($first == 0)
+            && $ends == ($afterLast == "")
+            && ($rest != null) == $starts
+            && ($head != null) == $ends
+            && Core\Arr::count($parts) == $count + 1
+            && ($first == null ? $before == null : $before == Core\Str::slice($h, 0, $first as int));
+
+        return "indexOf=" . ($first == null ? "null" : $first as string)
+            . " contains=" . Show::flag($contains)
+            . " startsWith=" . Show::flag($starts)
+            . " endsWith=" . Show::flag($ends)
+            . " countOf=" . $count
+            . " before=" . Show::text($before)
+            . " after=" . Show::text($after)
+            . " afterPrefix=" . Show::text($rest)
+            . " beforeSuffix=" . Show::text($head)
+            . " split=" . Core\Str::join($parts, "|")
+            . " agrees=" . Show::flag($agrees);
+    }
+
+    public static function row(string $h, string $n): void {
+        echo Show::text($h), " ", Show::text($n), "\n";
+        echo "  none       ", Show::line($h, $n, false, false), "\n";
+        echo "  ignoreCase ", Show::line($h, $n, true, false), "\n";
+        echo "  byLetter   ", Show::line($h, $n, false, true), "\n";
+    }
+}
+
+Show::row("Content-Type: text/html; CHARSET=utf-8", "charset");
+Show::row("STRASSE und straße", "STRASSE");
+Show::row("straße", "SS");
+Show::row("DIE STRAẞE", "straße");
+// `ı` has no upper-case or lower-case partner in either mapping, so it does
+// not match `I`. `İ` maps to `i` and a combining dot, so `i` alone does not
+// match it.
+Show::row("ılık", "I");
+Show::row("İzmir", "i");
+Show::row("KIZ kız", "kiz");
+
+// The two options together throw an error when either one is computed.
+bool $yes = Core\Str::length("a") == 1;
+try { echo Core\Str::contains("a", "A", { ignoreCase: $yes, ignoreCaseByLetter: true }), "\n"; }
+catch (Throwable $both) { echo $both->message, "\n"; }
+try { echo Core\Arr::count(Core\Str::split("a", "A", { ignoreCase: true, ignoreCaseByLetter: $yes })), "\n"; }
+catch (Throwable $bothSplit) { echo $bothSplit->message, "\n"; }
+--EXPECT--
+"Content-Type: text/html; CHARSET=utf-8" "charset"
+  none       indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=Content-Type: text/html; CHARSET=utf-8 agrees=true
+  ignoreCase indexOf=25 contains=true startsWith=false endsWith=false countOf=1 before="Content-Type: text/html; " after="=utf-8" afterPrefix=null beforeSuffix=null split=Content-Type: text/html; |=utf-8 agrees=true
+  byLetter   indexOf=25 contains=true startsWith=false endsWith=false countOf=1 before="Content-Type: text/html; " after="=utf-8" afterPrefix=null beforeSuffix=null split=Content-Type: text/html; |=utf-8 agrees=true
+"STRASSE und straße" "STRASSE"
+  none       indexOf=0 contains=true startsWith=true endsWith=false countOf=1 before="" after=" und straße" afterPrefix=" und straße" beforeSuffix=null split=| und straße agrees=true
+  ignoreCase indexOf=0 contains=true startsWith=true endsWith=true countOf=2 before="" after=" und straße" afterPrefix=" und straße" beforeSuffix="STRASSE und " split=| und | agrees=true
+  byLetter   indexOf=0 contains=true startsWith=true endsWith=false countOf=1 before="" after=" und straße" afterPrefix=" und straße" beforeSuffix=null split=| und straße agrees=true
+"straße" "SS"
+  none       indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=straße agrees=true
+  ignoreCase indexOf=4 contains=true startsWith=false endsWith=false countOf=1 before="stra" after="e" afterPrefix=null beforeSuffix=null split=stra|e agrees=true
+  byLetter   indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=straße agrees=true
+"DIE STRAẞE" "straße"
+  none       indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=DIE STRAẞE agrees=true
+  ignoreCase indexOf=4 contains=true startsWith=false endsWith=true countOf=1 before="DIE " after="" afterPrefix=null beforeSuffix="DIE " split=DIE | agrees=true
+  byLetter   indexOf=4 contains=true startsWith=false endsWith=true countOf=1 before="DIE " after="" afterPrefix=null beforeSuffix="DIE " split=DIE | agrees=true
+"ılık" "I"
+  none       indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=ılık agrees=true
+  ignoreCase indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=ılık agrees=true
+  byLetter   indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=ılık agrees=true
+"İzmir" "i"
+  none       indexOf=3 contains=true startsWith=false endsWith=false countOf=1 before="İzm" after="r" afterPrefix=null beforeSuffix=null split=İzm|r agrees=true
+  ignoreCase indexOf=3 contains=true startsWith=false endsWith=false countOf=1 before="İzm" after="r" afterPrefix=null beforeSuffix=null split=İzm|r agrees=true
+  byLetter   indexOf=3 contains=true startsWith=false endsWith=false countOf=1 before="İzm" after="r" afterPrefix=null beforeSuffix=null split=İzm|r agrees=true
+"KIZ kız" "kiz"
+  none       indexOf=null contains=false startsWith=false endsWith=false countOf=0 before=null after=null afterPrefix=null beforeSuffix=null split=KIZ kız agrees=true
+  ignoreCase indexOf=0 contains=true startsWith=true endsWith=false countOf=1 before="" after=" kız" afterPrefix=" kız" beforeSuffix=null split=| kız agrees=true
+  byLetter   indexOf=0 contains=true startsWith=true endsWith=false countOf=1 before="" after=" kız" afterPrefix=" kız" beforeSuffix=null split=| kız agrees=true
+Core\Str::contains(): `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`. Choose one of them.
+Core\Str::split(): `ignoreCase` and `ignoreCaseByLetter` cannot both be `true`. Choose one of them.

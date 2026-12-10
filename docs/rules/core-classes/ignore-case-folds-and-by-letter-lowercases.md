@@ -5,10 +5,13 @@ Every `Core\Str` member that compares or searches text without case takes two bo
 `ignoreCaseByLetter` is `false`. The short name gives the correct answer, because Unicode defines
 caseless matching as folding.
 
-**The members that take them** are `equals`, `compare`, `indexOf`, `lastIndexOf`, `replace` and
-`replaceAll`. Each one's reference card (`rule:core-api/reference-card`) says which mapping each option
-uses, with `ß` and `SS` as its example. Both default to `false`, and with neither the member compares
-bytes.
+**The members that take them** are the fifteen that look for text: `equals`, `compare`, `indexOf`,
+`lastIndexOf`, `contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`,
+`beforeSuffix`, `split`, `replace` and `replaceAll`. One rule covers the class: a member that looks for
+text takes both options, and a new one takes them too. Each one's reference card
+(`rule:core-api/reference-card`) says which mapping each option uses, with `ß` and `SS` as its example.
+Both default to `false`, and with neither the member compares bytes and compiles to what it compiled to
+before the options existed, so an unused option costs nothing.
 
 - **`ignoreCase`** maps each character by Unicode's full case folding, so `ß` is `ss` and `ﬁ` is `fi`.
   It is the comparison a program almost always means: a typed label against a list, an address
@@ -18,11 +21,15 @@ bytes.
   rule, such as a database collation that lowercases, and it is the same-result fix of the info on
   `lower(a) == lower(b)` (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
 
-**A search maps both sides and answers in the original.** `indexOf`, `lastIndexOf`, `replace` and
-`replaceAll` search the mapped haystack for the mapped needle, and every offset they return or cut at
-is an offset in the original string. A match starts and ends on a whole original character and on a
-grapheme boundary, so the needle `"s"` never matches half of `ß`. `compare` orders the two mapped
-sequences character by character, and `natural` still applies to the digits within them.
+**A search maps both sides and answers in the original.** Every member but `equals` and `compare`
+searches the mapped haystack for the mapped needle, and every offset it returns or cuts at is an
+offset in the original string. A match starts and ends on a whole original character and on a
+grapheme boundary, so the needle `"s"` never matches half of `ß`. Each finds what `indexOf` finds
+under the same option: `startsWith` is `indexOf` at `0`, `before` cuts where `indexOf` points, and
+`afterPrefix("STRASSE-1", "straße", { ignoreCase: true })` is `"-1"`, cut where the match ends in the
+subject. `split` matches the separator under the option, and its parts keep their own case. `compare`
+orders the two mapped sequences character by character, and `natural` still applies to the digits
+within them.
 
 **Both options `true` is an error.** Where both are literals, the call does not compile, with `E1025`.
 Where either is computed, the member throws the error it throws for any option it
@@ -58,3 +65,7 @@ gains one member and one option name, and loses `caseInsensitive`.
   not tell which from the name. One name per meaning is simpler, and the corpus moves once.
 - **`ignoreCase` on `equals` alone, with lowercasing on the other members.** The same option name
   would give two answers for the same pair of strings in two members.
+- **A case option on `Core\Arr`'s searches** (`contains`, `unique`, `difference` and `intersection`). An
+  array search compares values, not text, and an option that applies to the string elements alone
+  would be a second kind of equality beside the strict one every `Core\Arr` member uses. A program
+  maps the elements first, or compares with `Core\Str::equals` in a callback.
