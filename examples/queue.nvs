@@ -81,7 +81,7 @@ class Poll
 var $queue = Core\Uuid::v4()->toString();
 var $flaky = Core\Uuid::v4()->toString();
 
-// `rule:concurrency/queue-four-members`: subject first, one trailing options
+// `rule:concurrency/queue-members`: subject first, one trailing options
 // shape. `args` is copied, never referenced, and refuses `secret`
 // (`rule:concurrency/a-payload-refuses-secret-and-keeps-its-qualifiers`) — a durable row is an output, and a
 // job needing a credential reads it from configuration at run time, which is

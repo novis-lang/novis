@@ -1,5 +1,5 @@
 --TEST--
-`Core\Queue\AttemptError` is the newest `errors` entry of the job: its class, its message, its start to the millisecond and its `retryAfter` milliseconds as a `Duration`, `null` without one; an entry `status` cannot read gives `lastError()` `null` and no error, and the object is read once — `rule:concurrency/queue-four-members`, `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+`Core\Queue\AttemptError` is the newest `errors` entry of the job: its class, its message, its start to the millisecond and its `retryAfter` milliseconds as a `Duration`, `null` without one; an entry `status` cannot read gives `lastError()` `null` and no error, and the object is read once — `rule:concurrency/queue-members`, `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
 // covers: Core\Queue\AttemptError::errorClass, Core\Queue\AttemptError::message, Core\Queue\AttemptError::startedAt, Core\Queue\AttemptError::retryAfter

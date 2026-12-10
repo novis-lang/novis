@@ -6,4 +6,4 @@ reported. Throwing would make the commonest race an exception.
 Cancelling changes the job's state rather than deleting its row, so a caller that cancels and then
 asks `status` is answered `Cancelled` instead of being refused. The receipt still names something
 `status` can answer about, which is what keeps the two members usable in the order a program actually
-writes them (`rule:concurrency/queue-four-members`).
+writes them (`rule:concurrency/queue-members`).

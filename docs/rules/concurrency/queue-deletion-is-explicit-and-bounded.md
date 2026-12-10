@@ -35,9 +35,9 @@ table that has been growing since it was deployed, and an unbounded `DELETE` the
 connection the application enqueues through for as long as it takes. A default that ran to
 completion would make the correct call and the catastrophic one look identical in source.
 
-**Both members take the deny-by-default `queue.purge` capability, scoped on queue names**, and they
-are the only members of `Core\Queue` that take one. `push` names no block and so has nothing for a
-grant to be about (`rule:concurrency/queue-four-members`); these name a queue the program itself
+**Both members take the deny-by-default `queue.purge` capability, scoped on queue names**, as `jobs`
+and `retry` do (`rule:concurrency/queue-members`). `push` names no block and so has nothing for a
+grant to be about; these name a queue the program itself
 wrote, and they destroy the record that work existed. The grant is what keeps that out of the request
 path — a web entry enqueues with no `queue` block at all, and the retention entry is the one place in
 a deployment that holds the name. `delete` takes the same grant rather than a lesser one: the grant

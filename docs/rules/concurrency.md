@@ -1463,51 +1463,76 @@ gives up this property; so does pushing on a different connection than the queue
 
 <sub>See also [`core-classes/queue-storage-is-a-table`](core-classes.md#core-classes-queue-storage-is-a-table), [`concurrency/foreign-connection-enqueue-is-counted`](concurrency.md#concurrency-foreign-connection-enqueue-is-counted), [`concurrency/no-broker-and-no-driver-interface`](concurrency.md#concurrency-no-broker-and-no-driver-interface).</sub>
 
-<a id="concurrency-queue-four-members"></a>
+<a id="concurrency-queue-members"></a>
 
-## `Core\Queue`'s four request-path members are each asked about a job or about a queue, never about a row number
+## `Core\Queue`'s members are each asked about a job or about a queue, never about a row number
 
-`rule:concurrency/queue-four-members`
+`rule:concurrency/queue-members`
 
-`Core\Queue` is `push`, `status`, `cancel` and `stats` — the four members a request asks, and the four
-that take no capability. `push(string $script, {…})`
-answers a `Queue\Id` — a receipt that carries its queue with it, not the row's primary key — and
-`status` and `cancel` are asked with that receipt rather than with a number a caller would have to
-carry a queue name beside. `stats` is the odd one out on purpose: it is asked about a *queue*, because
-what wants watching is a population rather than a job, and it answers a `Queue\Stats` whose five
-counters are members read out of one statement, so they describe one instant rather than five. Those
-five are what is waiting, what a worker holds and what the jobs still in the queue have attempted,
-then how deep the dead-letter table is and what the jobs in it attempted before they were buried:
-every attempt is in exactly one of the two sums, because a job's attempts move with its row.
+`Core\Queue` is eight members, each asked about a job by its receipt or about a queue by its name:
+`push`, `status`, `cancel` and `stats` are the four a request asks and take no capability, and
+`delete`, `purge`, `jobs` and `retry` are the operator's four and take `queue.purge`.
+`push(string $script, {…})` answers a `Queue\Id` — a receipt that carries its queue with it, not the
+row's primary key — and `status`, `cancel`, `delete` and `retry` are asked with that receipt rather
+than with a number a caller would have to carry a queue name beside. `stats`, `purge` and `jobs` are
+asked about a *queue*, because what they watch or change is a population rather than a job. `stats`
+answers a `Queue\Stats` whose counters are members read out of one statement, so they describe one
+instant rather than several. They are what is waiting, what a worker holds and what the jobs still in
+the queue have attempted, then how deep the dead-letter table is and what the jobs in it attempted
+before they were buried: every attempt is in exactly one of the two sums, because a job's attempts
+move with its row.
 
-**`status` returns a `?Core\Queue\JobStatus`**, the whole situation of one job, read by one statement
+**`status` returns a `Core\Queue\JobStatus`**, the whole situation of one job, read by one statement
 over both tables. Its members are `state(): Core\Queue\State`, `attempts(): int`, `maximumAttempts():
 int`, `nextRunAt(): ?Core\Time\Instant` (set only while `Pending`), `failedAt(): ?Core\Time\Instant`
-(set only while `Dead`) and `lastError(): ?Core\Queue\AttemptError`, the newest `errors` entry
-([`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept)). `Core\Queue\AttemptError` has
-`errorClass(): string`, `message(): tainted string`, `startedAt(): Core\Time\Instant` and
-`retryAfter(): ?Core\Time\Duration`. The message is `tainted` because a mail or HTTP server can have
-written part of it. A deleted job and a forged Id still give `null`. What it spends: one object per
-call, plus the last `errors` entry, which is capped.
+(set only while `Dead`), `lastError(): ?Core\Queue\AttemptError`, the newest `errors` entry
+([`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept)), and `id(): Core\Queue\Id`, the
+receipt of the job. `Core\Queue\AttemptError` has `errorClass(): string`, `message(): tainted string`,
+`startedAt(): Core\Time\Instant` and `retryAfter(): ?Core\Time\Duration`. The message is `tainted`
+because a mail or HTTP server can have written part of it. A deleted job and a forged Id throw the
+same error. What it spends: one object per call, plus the last `errors` entry, which is capped, and
+one Id.
+
+**`jobs(string $queue, Core\Queue\State $state, int $limit)` lists a queue's jobs in one state,
+newest first**, as an `array<Core\Queue\JobStatus>`. `State::Dead` reads the dead-letter table and
+every other state the jobs table. `$limit` is required and is `1` to `1000`; any other value throws a
+`LogicError` at the call, so a listing is always a bounded page. **It takes `queue.purge`**, because
+each record carries the job's receipt and a receipt is what `cancel` and `delete` act on: a request
+that could list another request's jobs could stop them. What it spends: one statement and at most
+`$limit` rows, each one `JobStatus` with its error and its Id.
+
+**`retry(Queue\Id $job): bool` moves one dead job back to the jobs table as pending**, matched by its
+id, queue and token as `delete` matches it, in one statement or one transaction. The job keeps its id,
+so every receipt for it still works, and its script, arguments, tag, token, attempt ceiling, backoff,
+grants, limits and `errors` array. Its attempts are `0`, it is due now and no worker holds it. It
+answers `false` when no dead job matches, which is the answer a second `retry` gets. A job pushed with
+a `key` gets the key back only while no pending job holds it; otherwise it is pending without one, so
+a retry never fails on the dedupe key. It takes `queue.purge` for `delete`'s reason: it changes the
+record of another job. The dead-letter table keeps `grants` and `limits` for this member, because a
+job whose row records no narrowing runs at the worker's ceiling and a retried job must not run wider
+than it was pushed ([`concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue`](concurrency.md#concurrency-a-jobs-budget-and-grants-are-recorded-at-enqueue)).
 
 **A `Queue\Id` is the row number, the queue and a random token.** `push` draws 16 bytes from the
 operating system's secure generator for each job and writes them into the row, and the Id carries
-them. `status`, `cancel` and `delete` match the row on all three in one statement, so a changed or
-guessed Id finds no job, and the answer is the one a deleted job gets. The Id has a string form that
-a later request parses back, so a program can hand it to a client. **Who may use an Id is the app's
-check**: the app stores the string beside its own record of who started the job, and looks it up by
-the string and the signed-in user before it calls `status` or `cancel`. The token makes a guessed Id
-useless; it does not say whose job it is. `Core\Queue\Id::parse` and `tryParse` take a `tainted`
-string, since the string comes back from a client, and the Id has no text a program can read but
-`toString`, a plain `string` built from checked parts. No answer tells a forged Id from a deleted
-job: one statement serves both, so the time taken is the same too. What it spends: 32 bytes of text per row in each table,
-and one more slot per Id.
+them. `status`, `cancel`, `delete` and `retry` match the row on all three in one statement, so a
+changed or guessed Id finds no job, and the answer is the one a deleted job gets. The Id has a string
+form that a later request parses back, so a program can hand it to a client. **Who may use an Id is
+the app's check**: the app stores the string beside its own record of who started the job, and looks
+it up by the string and the signed-in user before it calls `status` or `cancel`. The token makes a
+guessed Id useless; it does not say whose job it is. `Core\Queue\Id::parse` and `tryParse` take a
+`tainted` string, since the string comes back from a client, and the Id has no text a program can read
+but `toString`, a plain `string` built from checked parts. No answer tells a forged Id from a deleted
+job: one statement serves both, so the time taken is the same too. What it spends: 32 bytes of text
+per row in each table, and one more slot per Id.
 
 Declined: row numbers as the whole Id, because they count up and one missed ownership check exposes
 every job; a signature under a configured key, because a leaked key forges every Id and rotating it
 breaks every Id already handed out; a hash of the token in the row, because a deduped `push` must
-return the pending job's Id and so needs the token back; and an `owner` option on `push`, because the
-owner is a fact only the app knows.
+return the pending job's Id and so needs the token back; an `owner` option on `push`, because the
+owner is a fact only the app knows; `jobs` without the grant, because its answer is other jobs'
+receipts; a default `$limit` on `jobs`, because a listing names the page it wants; and a `retry` that
+fails when its key is held, because the operator asked for the job to run and the key only dedupes
+pushes.
 
 The shape is [`core-api/shape-rules`](core-api.md#core-api-shape-rules) throughout: subject first, one trailing options shape,
 nothing mutates, failure throws, absence is `?T`. `push`'s options are the job's own — its queue, its
@@ -1516,11 +1541,10 @@ pending job per key, a `tag` that names a group instead
 ([`concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`](concurrency.md#concurrency-a-tag-groups-jobs-and-a-key-dedupes-them)), and the isolate's limits and grants
 ([`concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue`](concurrency.md#concurrency-a-jobs-budget-and-grants-are-recorded-at-enqueue)).
 
-**Removing a row is not one of these four**, and the two members that do it —
-[`concurrency/queue-deletion-is-explicit-and-bounded`](concurrency.md#concurrency-queue-deletion-is-explicit-and-bounded)'s `delete` and `purge` — sit beside them
-rather than among them. They are the operator's half of the class: the only members that take a
-capability, because they are the only ones that can destroy the record that work existed. `push` takes
-none because it names no block and so has nothing for a grant to be about, and `status`, `cancel` and
+**The operator's four take a capability, and the request's four do not.** `delete` and `purge` can
+destroy the record that work existed ([`concurrency/queue-deletion-is-explicit-and-bounded`](concurrency.md#concurrency-queue-deletion-is-explicit-and-bounded)),
+`jobs` hands out other jobs' receipts, and `retry` changes another job's record. `push` takes none
+because it names no block and so has nothing for a grant to be about, and `status`, `cancel` and
 `stats` read or release what the caller already holds a receipt for.
 
 <sub>See also [`core-api/shape-rules`](core-api.md#core-api-shape-rules), [`concurrency/a-job-between-attempts-is-pending`](concurrency.md#concurrency-a-job-between-attempts-is-pending), [`concurrency/cancel-is-a-race-it-can-lose`](concurrency.md#concurrency-cancel-is-a-race-it-can-lose), [`concurrency/queue-deletion-is-explicit-and-bounded`](concurrency.md#concurrency-queue-deletion-is-explicit-and-bounded).</sub>
@@ -1582,7 +1606,7 @@ rolled back and can be run again. Both kinds are the ones `runTransaction`'s `re
   every backend.
 - **`key` as the group.** It would cap every group at one pending job (above).
 
-<sub>See also [`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members), [`concurrency/queue-deletion-is-explicit-and-bounded`](concurrency.md#concurrency-queue-deletion-is-explicit-and-bounded), [`core-classes/queue-storage-is-a-table`](core-classes.md#core-classes-queue-storage-is-a-table).</sub>
+<sub>See also [`concurrency/queue-members`](concurrency.md#concurrency-queue-members), [`concurrency/queue-deletion-is-explicit-and-bounded`](concurrency.md#concurrency-queue-deletion-is-explicit-and-bounded), [`core-classes/queue-storage-is-a-table`](core-classes.md#core-classes-queue-storage-is-a-table).</sub>
 
 <a id="concurrency-a-job-names-a-file"></a>
 
@@ -1760,7 +1784,7 @@ An attempt ceiling of zero is refused at the call rather than accepted: it asks 
 by the enqueue that created it, and attempts are finite, not optional.
 
 **An error can carry a retry hint, and the queue reads it.** The hint belongs to the error, not to
-mail. Three `Core` classes give one: `Core\Mail\SendError` ([`core-classes/mail-send-error`](core-classes.md#core-classes-mail-send-error)),
+mail. Four `Core` classes give one: `Core\Db\DbError`, below, and `Core\Mail\SendError` ([`core-classes/mail-send-error`](core-classes.md#core-classes-mail-send-error)),
 and the two a job's own failure throws, `Core\Queue\TryLater` and `Core\Queue\GiveUp`, both
 `RuntimeError`s and sealed like every `Core` class:
 `throw new Core\Queue\TryLater('the shop API is busy', {after: Core\Time\Duration::minutes(10)})` and
@@ -1776,6 +1800,12 @@ uncaught message says they change the retry only in a queued job. The hint cross
 data, never as the object ([`security/isolate-shares-nothing`](security.md#security-isolate-shares-nothing)): the child reads the thrown class
 and its `retryAfter` and sends `After(ms)` or `GiveUp`, and a `SendError` of kind `Rejected` or
 `Unknown` crosses as `GiveUp`.
+
+**A deadlock waits at least one second.** A `Core\Db\DbError` whose `kind` is `Deadlock` or
+`SerializationFailure` gives a hint of one second, read from its `kind` slot. The other transaction
+needs a moment to finish, and a retry at once mostly meets it again. The formula below applies, so
+`push`'s `backoff` makes the wait longer and never shorter. Every other kind gives no hint. SQLite's
+busy refusal is a `Deadlock` too, so a job that meets another writer waits the same way.
 
 - **After a hint of `retryAfter`**, with attempt `n` (1 for the first failure), `base = max(retryAfter,
   backoff)` and the wait is `min(base × 2^(n-1), max(1 hour, retryAfter))`. The jitter is added on
@@ -1799,7 +1829,9 @@ are released when the row is deleted or purged, so the cost is O(in-flight work)
   contends over, a second thing `purge` has to delete, and a join to answer a question whose only
   reader is a person looking at one dead job.
 - **A `nvs.toml` setting for the wait after a hint.** `push`'s `backoff` makes it longer, and a job's
-  own `Core\Queue\TryLater` gives any other wait.
+  own `Core\Queue\TryLater` gives any other wait. The same holds for the second a deadlock waits.
+- **An interface any class implements to give a hint.** The queue reads the classes of `Core`
+  alone, for the lookup cost above, and a job that wants another wait throws `Core\Queue\TryLater`.
 - **Keeping only the last error.** It makes the common failure, a job that failed differently on each
   attempt, unreadable from the row.
 
@@ -1838,9 +1870,9 @@ reported. Throwing would make the commonest race an exception.
 Cancelling changes the job's state rather than deleting its row, so a caller that cancels and then
 asks `status` is answered `Cancelled` instead of being refused. The receipt still names something
 `status` can answer about, which is what keeps the two members usable in the order a program actually
-writes them ([`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members)).
+writes them ([`concurrency/queue-members`](concurrency.md#concurrency-queue-members)).
 
-<sub>See also [`concurrency/claiming-is-one-statement`](concurrency.md#concurrency-claiming-is-one-statement), [`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members).</sub>
+<sub>See also [`concurrency/claiming-is-one-statement`](concurrency.md#concurrency-claiming-is-one-statement), [`concurrency/queue-members`](concurrency.md#concurrency-queue-members).</sub>
 
 <a id="concurrency-queue-deletion-is-explicit-and-bounded"></a>
 
@@ -1885,9 +1917,9 @@ table that has been growing since it was deployed, and an unbounded `DELETE` the
 connection the application enqueues through for as long as it takes. A default that ran to
 completion would make the correct call and the catastrophic one look identical in source.
 
-**Both members take the deny-by-default `queue.purge` capability, scoped on queue names**, and they
-are the only members of `Core\Queue` that take one. `push` names no block and so has nothing for a
-grant to be about ([`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members)); these name a queue the program itself
+**Both members take the deny-by-default `queue.purge` capability, scoped on queue names**, as `jobs`
+and `retry` do ([`concurrency/queue-members`](concurrency.md#concurrency-queue-members)). `push` names no block and so has nothing for a
+grant to be about; these name a queue the program itself
 wrote, and they destroy the record that work existed. The grant is what keeps that out of the request
 path — a web entry enqueues with no `queue` block at all, and the retention entry is the one place in
 a deployment that holds the name. `delete` takes the same grant rather than a lesser one: the grant
@@ -1923,7 +1955,7 @@ default nobody chose.
   for a pattern to match at, and a prefix grant would cover queues nobody has named yet. A grant is
   exact names, or `true`.
 
-<sub>See also [`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members), [`concurrency/cancel-is-a-race-it-can-lose`](concurrency.md#concurrency-cancel-is-a-race-it-can-lose), [`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept), [`concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`](concurrency.md#concurrency-a-tag-groups-jobs-and-a-key-dedupes-them), [`security/capability-roster-is-closed`](security.md#security-capability-roster-is-closed).</sub>
+<sub>See also [`concurrency/queue-members`](concurrency.md#concurrency-queue-members), [`concurrency/cancel-is-a-race-it-can-lose`](concurrency.md#concurrency-cancel-is-a-race-it-can-lose), [`concurrency/attempts-are-finite-and-a-dead-letter-is-kept`](concurrency.md#concurrency-attempts-are-finite-and-a-dead-letter-is-kept), [`concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`](concurrency.md#concurrency-a-tag-groups-jobs-and-a-key-dedupes-them), [`security/capability-roster-is-closed`](security.md#security-capability-roster-is-closed).</sub>
 
 <a id="concurrency-a-job-runs-as-a-root-isolate"></a>
 
@@ -2134,7 +2166,7 @@ table does not carry the column, so a buried job leaves the count.
 **What it spends:** one nullable small integer per job row, and at each `push` a walk over the
 connections the request holds. No process memory.
 
-<sub>See also [`concurrency/enqueue-commits-with-your-write`](concurrency.md#concurrency-enqueue-commits-with-your-write), [`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members).</sub>
+<sub>See also [`concurrency/enqueue-commits-with-your-write`](concurrency.md#concurrency-enqueue-commits-with-your-write), [`concurrency/queue-members`](concurrency.md#concurrency-queue-members).</sub>
 
 <a id="concurrency-a-push-wakes-an-idle-worker"></a>
 

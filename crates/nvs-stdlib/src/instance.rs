@@ -820,6 +820,7 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
             CoreTy::Nullable(&CoreTy::Instance(crate::time::INSTANT_NAME)),
             CoreTy::Nullable(&CoreTy::Instance(crate::time::INSTANT_NAME)),
             CoreTy::Nullable(&CoreTy::Instance(crate::queue::ATTEMPT_ERROR_NAME)),
+            CoreTy::Instance(crate::queue::ID_NAME),
         ]),
     ),
     (

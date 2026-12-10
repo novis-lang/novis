@@ -2655,7 +2655,7 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     (crate::db::SCHEMA_NAME, "planAgainst", None),
     (crate::db::SCHEMA_NAME, "fromArray", None),
     (crate::db::SCHEMA_NAME, "toArray", None),
-    // `rule:concurrency/queue-four-members`'s four, beside
+    // `rule:concurrency/queue-members`'s four, beside
     // `rule:concurrency/queue-deletion-is-explicit-and-bounded`'s removal.
     // `push` names a script that a worker later runs as an isolate of its own,
     // so it needs `script.spawn`, as `spawn script` does
@@ -2682,6 +2682,19 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     (
         crate::queue::NAME,
         "purge",
+        Some(nvs_config::Cap::QueuePurge),
+    ),
+    // The operator's two readers and movers of other jobs, under the same grant:
+    // `jobs` returns every listed job's receipt, which `cancel` and `delete`
+    // act on, and `retry` changes a dead job's record.
+    (
+        crate::queue::NAME,
+        "jobs",
+        Some(nvs_config::Cap::QueuePurge),
+    ),
+    (
+        crate::queue::NAME,
+        "retry",
         Some(nvs_config::Cap::QueuePurge),
     ),
     // `Core\Queue\Stats`' counters read slots off a record the statement already

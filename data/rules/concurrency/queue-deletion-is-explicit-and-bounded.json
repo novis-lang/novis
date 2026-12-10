@@ -2,7 +2,7 @@
   "title": "A queue row is removed by `delete` or `purge`, never while claimed, and never dead-lettered or pending unless the call says so",
   "status": "shipped",
   "seeAlso": [
-    "concurrency/queue-four-members",
+    "concurrency/queue-members",
     "concurrency/cancel-is-a-race-it-can-lose",
     "concurrency/attempts-are-finite-and-a-dead-letter-is-kept",
     "concurrency/a-tag-groups-jobs-and-a-key-dedupes-them",

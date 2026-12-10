@@ -1,5 +1,5 @@
 --TEST--
-Each part of a `Core\Queue\Id`'s string has one written form: `parse` throws and `tryParse` gives `null` on any other, and `toString` writes a parsed string back exactly — `rule:concurrency/queue-four-members`, `rule:expressions/try-parse`
+Each part of a `Core\Queue\Id`'s string has one written form: `parse` throws and `tryParse` gives `null` on any other, and `toString` writes a parsed string back exactly — `rule:concurrency/queue-members`, `rule:expressions/try-parse`
 --FILE--
 <?nvs
 // A real token and the queue name `receipts`, both in base64url. Nothing here

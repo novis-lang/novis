@@ -1,5 +1,5 @@
 {
-  "title": "`Core\\Queue`'s four request-path members are each asked about a job or about a queue, never about a row number",
+  "title": "`Core\\Queue`'s members are each asked about a job or about a queue, never about a row number",
   "status": "shipped",
   "seeAlso": [
     "core-api/shape-rules",
@@ -12,6 +12,7 @@
     "tests/conformance/core/queue-cancel-and-status-are-asked-the-same-way.nvst",
     "tests/conformance/core/queue-status-is-asked-with-the-receipt-and-not-the-row.nvst",
     "tests/conformance/core/queue-stats-is-asked-about-a-queue-and-not-a-job.nvst",
-    "tests/conformance/core/queue-stats-answers-a-record-of-counters.nvst"
+    "tests/conformance/core/queue-stats-answers-a-record-of-counters.nvst",
+    "crates/nvs-stdlib/tests/queue_sqlite.rs"
   ]
 }

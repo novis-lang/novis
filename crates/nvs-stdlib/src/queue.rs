@@ -18,7 +18,7 @@
 //! grant is what stops a request choosing its own database. Nothing here takes a connection name at
 //! all: `[queue] connection` is root-owned configuration, resolved and proven to name a real block at
 //! boot ([`nvs_config::queue::queue_for`]), and `$queue` is a column value rather than a block. There
-//! is no name for a capability to be about, so `rule:concurrency/queue-four-members` states none and this module invents one.
+//! is no name for a capability to be about, so `rule:concurrency/queue-members` states none and this module invents one.
 //!
 //! **The schema is this module's, and `nvs queue migrate` reads it.**
 //! `rule:core-classes/queue-storage-is-a-table` makes the runtime own one jobs table and one
@@ -118,6 +118,16 @@ const DELETE_OF: &str = r"Core\Queue::delete";
 
 /// `purge`'s, which names the same denial for the queue the call itself wrote.
 const PURGE_OF: &str = r"Core\Queue::purge";
+
+/// `jobs`'s, which names the same denial for the queue the call wrote.
+const JOBS_OF: &str = r"Core\Queue::jobs";
+
+/// `retry`'s, which names the same denial for the queue the receipt carries.
+const RETRY_OF: &str = r"Core\Queue::retry";
+
+/// The most rows one `jobs` call may ask for. A listing is a page an operator reads, and this
+/// bound is what keeps one call's rows, and the record built for each, a small fixed cost.
+const JOBS_LIMIT_MAX: i64 = 1_000;
 
 /// The jobs table `nvs queue migrate` creates and this module writes into
 /// (`rule:core-classes/queue-storage-is-a-table`).
@@ -237,7 +247,7 @@ pub const TOKEN_BYTES: usize = 16;
 /// A new job's token: [`TOKEN_BYTES`] bytes from [`crate::random::draw`], as [`TOKEN_WIDTH`]
 /// lower-case hex digits.
 ///
-/// **The token is what makes a `Queue\Id` hard to guess** (`rule:concurrency/queue-four-members`).
+/// **The token is what makes a `Queue\Id` hard to guess** (`rule:concurrency/queue-members`).
 /// `status`, `cancel` and `delete` match a row on its id, its queue and this value in one
 /// statement, so an id with a changed or guessed token finds no row. A `#[Test(seed: …)]`
 /// reproduces it with every other draw the test made.
@@ -360,7 +370,7 @@ pub fn token_text(raw: &[u8; TOKEN_BYTES]) -> String {
 ///
 /// **Finished jobs are kept until a program purges them, and that is the retention.**
 /// `rule:concurrency/queue-deletion-is-explicit-and-bounded` makes deletion the program's call, and
-/// `stats`'s `attempts` counts every row still in the queue (`rule:concurrency/queue-four-members`),
+/// `stats`'s `attempts` counts every row still in the queue (`rule:concurrency/queue-members`),
 /// so [`COUNTS_POSTGRES`] reads every row of its queue by definition. Both are linear in what a
 /// program has left unpurged, and a purge on the program's schedule is what keeps that small.
 ///
@@ -464,6 +474,12 @@ pub fn schema() -> nvs_db::Schema {
             named("errors", long()),
             // Moved with the row, so a dead-lettered job's `Queue\Id` still reads `Dead`.
             named("token", token()).null(),
+            // Moved with the row, so `Core\Queue::retry` puts back the narrowing the enqueuing
+            // context recorded: a job whose row records none runs at the worker's ceiling, so a
+            // retried job that lost these would run wider than it was pushed. Nullable for
+            // `token`'s reason, and a row dead-lettered before the columns has `null` in both.
+            named("grants", long()).null(),
+            named("limits", long()).null(),
         ],
     )
     .and_then(|table| table.primary_key(&["id"]))
@@ -558,7 +574,7 @@ pub fn schema_shortfall(live: &nvs_db::Schema) -> Vec<String> {
     missing.into_iter().map(|(_, line)| line).collect()
 }
 
-/// `rule:concurrency/queue-four-members`'s `push`, as one statement.
+/// `rule:concurrency/queue-members`'s `push`, as one statement.
 ///
 /// **One statement rather than a check and an insert**, because two would be two moments and
 /// `rule:concurrency/enqueue-commits-with-your-write` is about there being one. The `existing` arm
@@ -823,12 +839,12 @@ pub const RETRY_POSTGRES: &str = "update nvs_jobs set state = 0, run_at = $3::bi
 pub const DEAD_LETTER_POSTGRES: &str = "with moved as (\
      delete from nvs_jobs where id = $1::bigint and claimed_at = $2::bigint \
      returning id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
-     dedupe_key, created_at, token\
+     dedupe_key, created_at, token, grants, limits\
  ) insert into nvs_dead_jobs \
  (id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, dedupe_key, \
- created_at, failed_at, errors, token) \
+ created_at, failed_at, errors, token, grants, limits) \
  select id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, dedupe_key, \
- created_at, $3::bigint, $4::text, token from moved";
+ created_at, $3::bigint, $4::text, token, grants, limits from moved";
 
 /// A statement one backend spells as two, and the pair a caller runs inside **one transaction**.
 ///
@@ -1127,9 +1143,9 @@ pub const CLAIM_SQLSERVER: &str = "with due as (\
 pub const DEAD_LETTER_MYSQL: Split = Split {
     first: "insert into nvs_dead_jobs \
             (id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
-            dedupe_key, created_at, failed_at, errors, token) \
+            dedupe_key, created_at, failed_at, errors, token, grants, limits) \
             select id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
-            dedupe_key, created_at, ?, ?, token from nvs_jobs \
+            dedupe_key, created_at, ?, ?, token, grants, limits from nvs_jobs \
             where id = ? and claimed_at = ?",
     then: "delete from nvs_jobs where id = ? and claimed_at = ?",
 };
@@ -1163,9 +1179,9 @@ pub const DEAD_LETTER_SQLITE: Split = DEAD_LETTER_MYSQL;
 pub const DEAD_LETTER_SQLSERVER: Split = Split {
     first: "insert into nvs_dead_jobs \
             (id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
-            dedupe_key, created_at, failed_at, errors, token) \
+            dedupe_key, created_at, failed_at, errors, token, grants, limits) \
             select id, queue, script, args, attempts, max_attempts, backoff_ms, run_at, tag, \
-            dedupe_key, created_at, cast(@p1 as bigint), @p2, token from nvs_jobs \
+            dedupe_key, created_at, cast(@p1 as bigint), @p2, token, grants, limits from nvs_jobs \
             where id = cast(@p3 as bigint) and claimed_at = cast(@p4 as bigint)",
     then: "delete from nvs_jobs where id = cast(@p1 as bigint) \
            and claimed_at = cast(@p2 as bigint)",
@@ -1494,7 +1510,7 @@ fn jitter(id: i64, attempts: i64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// `rule:concurrency/queue-four-members`'s `status`, as one statement over both of the queue's
+/// `rule:concurrency/queue-members`'s `status`, as one statement over both of the queue's
 /// tables.
 ///
 /// **Two tables and not one**, because
@@ -1580,7 +1596,7 @@ pub const STATUS_SQLSERVER: &str = "select top 1 state, attempts, max_attempts, 
      where id = cast(@p1 as bigint) and queue = @p2 and token = @p3\
  ) as found";
 
-/// `rule:concurrency/queue-four-members`'s `cancel`, as one conditional update.
+/// `rule:concurrency/queue-members`'s `cancel`, as one conditional update.
 ///
 /// **`and state = 0` is the whole of the member's semantics, and it is in the statement rather than
 /// in a check before it.** A job is cancellable only while it is pending, so reading its state and
@@ -1927,7 +1943,168 @@ pub const PURGE_DEAD_SQLSERVER: &str = "delete from nvs_dead_jobs where id in (\
      order by id\
  )";
 
-/// `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s `stats`, as one aggregate over one queue.
+/// `Core\Queue::jobs` over [`JOBS_TABLE`]: at most `$3` of one queue's jobs in one state, newest
+/// first.
+///
+/// **[`STATUS_POSTGRES`]'s six columns in its order, then the row's `id` and `token`**, so one
+/// reader builds a `Core\Queue\JobStatus` out of either member's row, and the two trailing columns
+/// are the receipt [`ID`] carries. The queue is the call's own and needs no column.
+///
+/// **`order by id desc`**, because `id` is [`schema`]'s identity column and so the enqueue order:
+/// newest first without a sort key of its own. `nvs_jobs_purge` is `(queue, id)`, which is the
+/// index that walks it.
+///
+/// **The bound is the member's, never absent.** The call refuses a `$limit` outside
+/// `1..=`[`JOBS_LIMIT_MAX`] before this runs, so one call holds at most that many rows.
+///
+/// **Public for the reason the statements a worker sends are**: `crates/nvs-stdlib/tests` sends
+/// the texts to real servers.
+pub const JOBS_POSTGRES: &str = "select state, attempts, max_attempts, run_at, \
+    cast(null as bigint) as failed_at, errors, id, token from nvs_jobs \
+    where queue = $1::text and state = $2::smallint \
+    order by id desc limit $3::bigint";
+
+/// [`JOBS_POSTGRES`]'s `State::Dead` selection, which is [`DEAD_TABLE`] and therefore a different
+/// statement. It answers the `Dead` ordinal as a literal for [`STATUS_POSTGRES`]'s reason: a row is
+/// dead by being in that table, which has no `state` column.
+pub const JOBS_DEAD_POSTGRES: &str = "select 3, attempts, max_attempts, run_at, failed_at, \
+    errors, id, token from nvs_dead_jobs \
+    where queue = $1::text \
+    order by id desc limit $2::bigint";
+
+/// [`JOBS_POSTGRES`] in MySQL's dialect, which MariaDB runs unchanged for [`INSERT_MYSQL`]'s
+/// reason. Each value is read once, so the three placeholders bind the same three values in the
+/// same order.
+pub const JOBS_MYSQL: &str = "select state, attempts, max_attempts, run_at, \
+    null as failed_at, errors, id, token from nvs_jobs \
+    where queue = ? and state = ? \
+    order by id desc limit ?";
+
+/// [`JOBS_DEAD_POSTGRES`] in MySQL's dialect.
+pub const JOBS_DEAD_MYSQL: &str = "select 3, attempts, max_attempts, run_at, failed_at, \
+    errors, id, token from nvs_dead_jobs \
+    where queue = ? \
+    order by id desc limit ?";
+
+/// [`JOBS_MYSQL`], which SQLite runs unchanged. [`DEAD_LETTER_SQLITE`] owns why an alias and not
+/// a copy.
+pub const JOBS_SQLITE: &str = JOBS_MYSQL;
+
+/// [`JOBS_DEAD_MYSQL`], which SQLite runs unchanged.
+pub const JOBS_DEAD_SQLITE: &str = JOBS_DEAD_MYSQL;
+
+/// [`JOBS_POSTGRES`] in T-SQL, with `top` where the other dialects write `limit`, as
+/// [`PURGE_SQLSERVER`] does.
+pub const JOBS_SQLSERVER: &str = "select top (cast(@p3 as bigint)) state, attempts, \
+    max_attempts, run_at, cast(null as bigint) as failed_at, errors, id, token from nvs_jobs \
+    where queue = @p1 and state = cast(@p2 as smallint) \
+    order by id desc";
+
+/// [`JOBS_DEAD_POSTGRES`] in T-SQL.
+pub const JOBS_DEAD_SQLSERVER: &str = "select top (cast(@p2 as bigint)) 3 as state, attempts, \
+    max_attempts, run_at, failed_at, errors, id, token from nvs_dead_jobs \
+    where queue = @p1 \
+    order by id desc";
+
+/// How many columns every `jobs` statement answers: [`STATUS_COLUMNS`], then `id` and `token`.
+const JOBS_COLUMNS: usize = STATUS_COLUMNS + 2;
+
+/// The column of every `jobs` statement that holds the row's `id`.
+const JOBS_ID_AT: usize = STATUS_COLUMNS;
+
+/// The column of every `jobs` statement that holds the row's `token`.
+const JOBS_TOKEN_AT: usize = STATUS_COLUMNS + 1;
+
+/// `Core\Queue::retry`'s move: one dead job out of [`DEAD_TABLE`] and back into [`JOBS_TABLE`] as
+/// pending, in one statement. It is [`DEAD_LETTER_POSTGRES`] in the other direction.
+///
+/// **Matched by the receipt, as [`DELETE_POSTGRES`]'s dead-letter arm is**: the id, the queue and
+/// the token, so a changed or guessed receipt moves nothing.
+///
+/// **What the row keeps and what starts again.** The job keeps its `id`, so every receipt for it
+/// still works, and its queue, script, payload, tag, token, `max_attempts`, backoff, `created_at`,
+/// `grants`, `limits` and its `errors` array. `attempts` is `0`, `run_at` is `$4` (the call's now)
+/// and `claimed_at` is `null`, so the next claim takes it as a new job. The `errors` array stays,
+/// so `lastError` still shows why it died until a new attempt fails.
+///
+/// **The dedupe key comes back only when no pending job holds it.** `dedupe_pending` is what
+/// [`DEDUPE_KEY`] covers, and another push may have taken the key while this job was dead. Writing
+/// it then would make the insert fail on the unique key and the job would stay dead, so the row
+/// comes back with `dedupe_pending = null` and is pending without a key. `dedupe_key` itself is
+/// kept, so nothing forgets which key the job was pushed with. A push of the same key that races
+/// this statement can still win the unique key first; the statement then fails as a whole and
+/// moves nothing, which the call reports as an `IOError`.
+///
+/// **One statement, for [`DEAD_LETTER_POSTGRES`]'s reason**: the `delete … returning` feeds the
+/// `insert`, so there is no instant where the job is in both tables or in neither. `returning id`
+/// is what makes the move observable, and [`Counted::touched`] reads it.
+pub const REQUEUE_POSTGRES: &str = "with moved as (\
+     delete from nvs_dead_jobs \
+     where id = $1::bigint and queue = $2::text and token = $3::text \
+     returning id, queue, script, args, max_attempts, backoff_ms, tag, dedupe_key, created_at, \
+     errors, token, grants, limits\
+ ) insert into nvs_jobs \
+ (id, queue, script, args, state, attempts, max_attempts, backoff_ms, run_at, tag, dedupe_key, \
+ dedupe_pending, created_at, errors, grants, limits, token) \
+ select id, queue, script, args, 0, 0, max_attempts, backoff_ms, $4::bigint, tag, dedupe_key, \
+ case when exists (select 1 from nvs_jobs held where held.dedupe_pending = moved.dedupe_key) \
+ then null else moved.dedupe_key end, \
+ created_at, errors, grants, limits, token from moved \
+ returning id";
+
+/// [`REQUEUE_POSTGRES`] in MySQL's dialect, as the pair [`DEAD_LETTER_MYSQL`] is in the other
+/// direction: the copy first, while the row still exists, then the delete, inside one transaction.
+///
+/// **Both halves are matched by the receipt**, so the copy and the delete name the same row or
+/// none. The insert reads [`DEAD_TABLE`] and writes [`JOBS_TABLE`], and the dedupe test reads
+/// [`JOBS_TABLE`] as a subquery, which an `insert … select` may do.
+///
+/// The first half binds the call's now ahead of the receipt, because `run_at`'s `?` comes before
+/// the `where`: `[now, id, queue, token]`, then `[id, queue, token]`.
+pub const REQUEUE_MYSQL: Split = Split {
+    first: "insert into nvs_jobs \
+            (id, queue, script, args, state, attempts, max_attempts, backoff_ms, run_at, tag, \
+            dedupe_key, dedupe_pending, created_at, errors, grants, limits, token) \
+            select d.id, d.queue, d.script, d.args, 0, 0, d.max_attempts, d.backoff_ms, ?, d.tag, \
+            d.dedupe_key, \
+            case when exists (select 1 from nvs_jobs held \
+            where held.dedupe_pending = d.dedupe_key) then null else d.dedupe_key end, \
+            d.created_at, d.errors, d.grants, d.limits, d.token from nvs_dead_jobs d \
+            where d.id = ? and d.queue = ? and d.token = ?",
+    then: "delete from nvs_dead_jobs where id = ? and queue = ? and token = ?",
+};
+
+/// [`REQUEUE_MYSQL`]'s pair, which SQLite runs unchanged. [`DEAD_LETTER_SQLITE`] owns why an alias
+/// and not a copy, and the immediate transaction every [`Split`] on this backend runs inside is
+/// what makes the two one moment ([`CLAIM_SQLITE`]).
+pub const REQUEUE_SQLITE: Split = REQUEUE_MYSQL;
+
+/// [`REQUEUE_POSTGRES`] in T-SQL, as a pair for [`DEAD_LETTER_SQLSERVER`]'s reason.
+///
+/// **`identity_insert` is on for the insert alone.** `id` is an `identity` column on this backend,
+/// and the job keeps its id, so the insert writes one explicitly. The setting is per session and
+/// one table at a time, so the same text turns it off again. It needs the `alter` permission on
+/// [`JOBS_TABLE`], which the user that ran `nvs queue migrate` has as the table's owner.
+///
+/// Both halves bind one array, `[id, queue, token, now]`: a marker carries its own number, so the
+/// delete reads the first three and the insert all four.
+pub const REQUEUE_SQLSERVER: Split = Split {
+    first: "set identity_insert nvs_jobs on; \
+            insert into nvs_jobs \
+            (id, queue, script, args, state, attempts, max_attempts, backoff_ms, run_at, tag, \
+            dedupe_key, dedupe_pending, created_at, errors, grants, limits, token) \
+            select d.id, d.queue, d.script, d.args, 0, 0, d.max_attempts, d.backoff_ms, \
+            cast(@p4 as bigint), d.tag, d.dedupe_key, \
+            case when exists (select 1 from nvs_jobs held \
+            where held.dedupe_pending = d.dedupe_key) then null else d.dedupe_key end, \
+            d.created_at, d.errors, d.grants, d.limits, d.token from nvs_dead_jobs d \
+            where d.id = cast(@p1 as bigint) and d.queue = @p2 and d.token = @p3; \
+            set identity_insert nvs_jobs off",
+    then: "delete from nvs_dead_jobs where id = cast(@p1 as bigint) and queue = @p2 \
+           and token = @p3",
+};
+
+/// `rule:concurrency/queue-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`'s `stats`, as one aggregate over one queue.
 ///
 /// **Named for what it reads rather than for the member**, because [`STATS`] is the class that
 /// member answers with and two constants cannot both be `STATS`.
@@ -2162,6 +2339,9 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("retry", RETRY_POSTGRES),
                 ("purge", PURGE_POSTGRES),
                 ("purge dead", PURGE_DEAD_POSTGRES),
+                ("jobs", JOBS_POSTGRES),
+                ("jobs dead", JOBS_DEAD_POSTGRES),
+                ("requeue", REQUEUE_POSTGRES),
             ],
         ),
         nvs_db::Driver::MySql | nvs_db::Driver::MariaDb => flattened(
@@ -2169,6 +2349,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("push", INSERT_MYSQL),
                 ("claim", CLAIM_MYSQL),
                 ("move", DEAD_LETTER_MYSQL),
+                ("requeue", REQUEUE_MYSQL),
             ],
             &[
                 ("push", REREAD_MYSQL),
@@ -2183,6 +2364,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("retry", RETRY_MYSQL),
                 ("purge", PURGE_MYSQL),
                 ("purge dead", PURGE_DEAD_MYSQL),
+                ("jobs", JOBS_MYSQL),
+                ("jobs dead", JOBS_DEAD_MYSQL),
             ],
         ),
         nvs_db::Driver::Sqlite => flattened(
@@ -2191,6 +2374,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("claim", CLAIM_SQLITE),
                 ("move", DEAD_LETTER_SQLITE),
                 ("delete", DELETE_SQLITE),
+                ("requeue", REQUEUE_SQLITE),
             ],
             &[
                 ("status", STATUS_SQLITE),
@@ -2203,6 +2387,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("retry", RETRY_SQLITE),
                 ("purge", PURGE_SQLITE),
                 ("purge dead", PURGE_DEAD_SQLITE),
+                ("jobs", JOBS_SQLITE),
+                ("jobs dead", JOBS_DEAD_SQLITE),
             ],
         ),
         nvs_db::Driver::SqlServer => flattened(
@@ -2210,6 +2396,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("push", INSERT_SQLSERVER),
                 ("move", DEAD_LETTER_SQLSERVER),
                 ("delete", DELETE_SQLSERVER),
+                ("requeue", REQUEUE_SQLSERVER),
             ],
             &[
                 ("claim", CLAIM_SQLSERVER),
@@ -2223,6 +2410,8 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("retry", RETRY_SQLSERVER),
                 ("purge", PURGE_SQLSERVER),
                 ("purge dead", PURGE_DEAD_SQLSERVER),
+                ("jobs", JOBS_SQLSERVER),
+                ("jobs dead", JOBS_DEAD_SQLSERVER),
             ],
         ),
     }
@@ -2325,7 +2514,7 @@ const LIMITS_ARG: usize = 9;
 /// `nvs_config::Request::set` writes it under.
 ///
 /// One option each rather than one `limits:` shape, because `rule:core-api/shape-parameter` has a
-/// shape only ever a whole parameter and `rule:concurrency/queue-four-members` gives `push` one
+/// shape only ever a whole parameter and `rule:concurrency/queue-members` gives `push` one
 /// trailing bag: a `{…}` here would have to be the bag itself. The directives are
 /// [`RECORDED_LIMITS`]', which is what the row records and what the worker sets back, and the
 /// option names are `rule:core-api/identifier-casing`'s camelCase of them —
@@ -2364,12 +2553,13 @@ const PURGE_LIMIT_ARG: usize = 4;
 /// bound at all, which is `rule:http-server/an-unsafe-or-unbounded-default-is-a-defect`.
 const DEFAULT_PURGE_LIMIT: u64 = 1_000;
 
-/// `rule:concurrency/queue-four-members`'s `Core\Queue` — all four of `push`, `status`, `cancel` and `stats`.
+/// `rule:concurrency/queue-members`'s `Core\Queue` — the request's `push`, `status`, `cancel` and
+/// `stats`, and the operator's `delete`, `purge`, `jobs` and `retry`.
 ///
-/// `rule:concurrency/queue-four-members`'s durable background job, immediately after the database classes
+/// `rule:concurrency/queue-members`'s durable background job, immediately after the database classes
 /// because that is what it is made of: a job is a row in one of these connections,
 /// which is the whole of why an enqueue can commit with the write that caused it
-/// (`rule:concurrency/enqueue-commits-with-your-write`). All four of its members are landed, and
+/// (`rule:concurrency/enqueue-commits-with-your-write`). All eight of its members are landed, and
 /// [`crate::queue`]'s known gaps say what that surface still owes around them.
 // rank: 1730
 pub(crate) const CLASS: CoreClass = CoreClass {
@@ -2624,6 +2814,39 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             symbol: "nvs_core_queue_purge",
             doc: Some(&PURGE_DOC),
         },
+        // The operator's half again, under `delete`'s grant: each `JobStatus` it returns carries
+        // the job's receipt, and a receipt is what `cancel` and `delete` act on. A request that
+        // could list another's jobs without the grant could cancel them.
+        CoreMethod {
+            name: "jobs",
+            names: &["queue", "state", "limit"],
+            params: &[
+                // Neutral for `purge`'s `queue`'s reason: a bound parameter a column compares,
+                // and the grant is what decides which queue a call may list.
+                CoreTy::Text(Qual::Neutral),
+                CoreTy::Enum(STATE_NAME),
+                // Required and checked against `1..=`[`JOBS_LIMIT_MAX`] at the call, so a
+                // listing is always a bounded page.
+                CoreTy::Int,
+            ],
+            defaults: &[],
+            return_ty: CoreTy::Array(&CoreTy::Instance(JOB_STATUS_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_jobs",
+            doc: Some(&JOBS_DOC),
+        },
+        // `delete`'s receipt and `delete`'s grant: what it changes is a dead job's row, and the
+        // grant answers *may this program change the queue's records*.
+        CoreMethod {
+            name: "retry",
+            names: &["job"],
+            params: &[CoreTy::Instance(ID_NAME)],
+            defaults: &[],
+            return_ty: CoreTy::Bool,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_retry",
+            doc: Some(&RETRY_DOC),
+        },
     ],
     instance: &[],
     slots: &[],
@@ -2634,8 +2857,9 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 const QUEUE_CARD: ClassDoc = ClassDoc {
     short: "Runs work in the background. `push` saves a job as a row in the database set by \
             `[queue] connection`, and a worker runs the job later. Inside a transaction on that \
-            connection, the job is saved only when the transaction commits. `status`, `cancel` and \
-            `delete` work on one job. `stats` and `purge` work on a whole queue.",
+            connection, the job is saved only when the transaction commits. `status`, `cancel`, \
+            `delete` and `retry` work on one job. `stats`, `purge` and `jobs` work on a whole \
+            queue.",
 };
 
 /// `Core\Queue::push`'s reference card — `rule:core-api/reference-card`.
@@ -2922,6 +3146,81 @@ const PURGE_DOC: MethodDoc = MethodDoc {
     ],
 };
 
+/// `Core\Queue::jobs`'s reference card — `rule:core-api/reference-card`.
+const JOBS_DOC: MethodDoc = MethodDoc {
+    short: "Lists the jobs of one queue that are in one state, newest first. Each job is a \
+            `Core\\Queue\\JobStatus`, and its `id()` is the receipt of the job. You need the \
+            `queue.purge` capability for the queue.",
+    params: &[
+        ParamDoc {
+            name: "queue",
+            desc: "The name of the queue. It must match the name `push` used exactly. The \
+                   `queue.purge` capability is checked for this name.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "state",
+            desc: "The `Core\\Queue\\State` of the jobs to list. `Dead` lists the jobs in the \
+                   dead-letter table.",
+            shape: &[],
+        },
+        ParamDoc {
+            name: "limit",
+            desc: "The most jobs one call returns, from `1` to `1000`.",
+            shape: &[],
+        },
+    ],
+    ret: "An array of `Core\\Queue\\JobStatus`, newest job first. It is empty when no job \
+          matches. For a `Dead` job, `lastError()` says why it failed.",
+    errors: &[
+        ErrorDoc {
+            error: "LogicError",
+            desc: "`limit` is less than `1` or more than `1000`.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The configuration grants no `queue.purge` for this queue. A server has no such \
+                   grant until the person who runs it adds one. It is also thrown when there is no \
+                   `[queue]` block, or the database driver cannot run statements yet.",
+        },
+        ErrorDoc {
+            error: "IOError",
+            desc: "The connection to the database failed, or the database rejected the query. The \
+                   most common cause is that `nvs queue migrate` has not created the tables yet.",
+        },
+    ],
+};
+
+/// `Core\Queue::retry`'s reference card — `rule:core-api/reference-card`.
+const RETRY_DOC: MethodDoc = MethodDoc {
+    short: "Moves one dead job back to the queue, so a worker runs it again. The job keeps its \
+            id, its arguments and its errors. Its attempts start again at `0`, and it can run \
+            now. You need the `queue.purge` capability for the queue of the job.",
+    params: &[ParamDoc {
+        name: "job",
+        desc: "The `Core\\Queue\\Id` that `push` returned, or the `id()` of a job that `jobs` \
+               listed.",
+        shape: &[],
+    }],
+    ret: "`true` if this call moved the job back. `false` if the job is not dead: it is still in \
+          the queue, an earlier `retry` moved it, or `delete` deleted it. A job pushed with a \
+          `key` gets the key back. If another waiting job has that key now, the job runs without \
+          a key.",
+    errors: &[
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The configuration grants no `queue.purge` for the queue of the job. A server has \
+                   no such grant until the person who runs it adds one. It is also thrown when \
+                   there is no `[queue]` block, or the database driver cannot run statements yet.",
+        },
+        ErrorDoc {
+            error: "IOError",
+            desc: "The connection to the database failed, or the database rejected the move. The \
+                   most common cause is that `nvs queue migrate` has not created the tables yet.",
+        },
+    ],
+};
+
 /// `Core\Queue\Stats`'s class card — `rule:core-api/reference-card`.
 const STATS_CARD: ClassDoc = ClassDoc {
     short: "The numbers that `Core\\Queue::stats` returns for one queue. All five are read at the \
@@ -2989,7 +3288,7 @@ const STATS_NON_TRANSACTIONAL_DOC: MethodDoc = MethodDoc {
     errors: &[],
 };
 
-/// `push`'s receipt (`rule:concurrency/queue-four-members`): the row `push` wrote, the queue it is
+/// `push`'s receipt (`rule:concurrency/queue-members`): the row `push` wrote, the queue it is
 /// in, and the row's random token.
 ///
 /// A class rather than a bare `uint` because the three members that take one — `cancel`, `delete`
@@ -3119,7 +3418,7 @@ const ID_TO_STRING_DOC: MethodDoc = MethodDoc {
     errors: &[],
 };
 
-/// `stats`, as the record it answers with — `rule:concurrency/queue-four-members` and
+/// `stats`, as the record it answers with — `rule:concurrency/queue-members` and
 /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
 ///
 /// **The counters are members rather than a shape's fields**, and they have to be: a
@@ -3128,7 +3427,7 @@ const ID_TO_STRING_DOC: MethodDoc = MethodDoc {
 /// nothing to call. The other answer — a shape returned by value — needs a spelling this registry
 /// has not got, and `rule:core-api/shape-parameter` is why that is not worth waiting for: a shape
 /// is only ever a whole parameter. `Core\Db\Write` is the same shape for the same reason, and
-/// `rule:concurrency/queue-four-members` now carries the annotation so there is one home for it.
+/// `rule:concurrency/queue-members` now carries the annotation so there is one home for it.
 ///
 /// **Six counters, because a queue is watched as two populations and one risk**: what is waiting,
 /// what is held and what the live jobs have attempted, then how deep the dead-letter table is and
@@ -3221,14 +3520,15 @@ pub(crate) const STATS: CoreClass = CoreClass {
     constants: &[],
 };
 
-/// What `Core\Queue::status` returns: one job's state, its attempts, the next run, the time it
-/// died and its last error, all read by one statement over both tables.
+/// What `Core\Queue::status` returns, and what `Core\Queue::jobs` returns per row: one job's
+/// state, its attempts, the next run, the time it died, its last error and its receipt, all read
+/// by one statement.
 ///
 /// **A record of methods, for [`STATS`]' reason.** A `Core` instance's properties are not
 /// reachable, so each fact is a method.
 ///
-/// **What it spends:** one object per `status` call, plus one [`ATTEMPT_ERROR`] built from the
-/// last `errors` entry, whose message [`MESSAGE_CAP`] bounds.
+/// **What it spends:** one object per job read, plus one [`ATTEMPT_ERROR`] built from the last
+/// `errors` entry, whose message [`MESSAGE_CAP`] bounds, and one [`ID`] for the receipt.
 // rank: 1751
 pub(crate) const JOB_STATUS: CoreClass = CoreClass {
     name: JOB_STATUS_NAME,
@@ -3295,6 +3595,16 @@ pub(crate) const JOB_STATUS: CoreClass = CoreClass {
             symbol: "nvs_core_queue_job_status_last_error",
             doc: Some(&JOB_STATUS_LAST_ERROR_DOC),
         },
+        CoreMethod {
+            name: "id",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Instance(ID_NAME),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_queue_job_status_id",
+            doc: Some(&JOB_STATUS_ID_DOC),
+        },
     ],
     slots: &[
         "state",
@@ -3303,6 +3613,7 @@ pub(crate) const JOB_STATUS: CoreClass = CoreClass {
         "nextRunAt",
         "failedAt",
         "lastError",
+        "id",
     ],
     constants: &[],
 };
@@ -3367,8 +3678,17 @@ pub(crate) const ATTEMPT_ERROR: CoreClass = CoreClass {
 
 /// `Core\Queue\JobStatus`'s class card — `rule:core-api/reference-card`.
 const JOB_STATUS_CARD: ClassDoc = ClassDoc {
-    short: "What `Core\\Queue::status` returns for one job. All values are read at the same \
-            moment. Each value is a method, so you write `$status->state()`.",
+    short: "What `Core\\Queue::status` returns for one job, and what `Core\\Queue::jobs` returns \
+            for each job. All values are read at the same moment. Each value is a method, so you \
+            write `$status->state()`.",
+};
+
+/// `Core\Queue\JobStatus::id`'s reference card.
+const JOB_STATUS_ID_DOC: MethodDoc = MethodDoc {
+    short: "The receipt of the job, the same value `push` returned for it.",
+    params: &[],
+    ret: "A `Core\\Queue\\Id`. You can pass it to `status`, `cancel`, `delete` or `retry`.",
+    errors: &[],
 };
 
 /// `Core\Queue\JobStatus::state`'s reference card.
@@ -3594,7 +3914,7 @@ fn run_at_of(args: &[Value]) -> Result<Option<i64>, Fault> {
 ///
 /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` asks for exponential backoff
 /// with jitter and a cap and names no number, and the `[queue]` block has no key for one — the
-/// base is a property of the *job*, which is why `rule:concurrency/queue-four-members` puts it on
+/// base is a property of the *job*, which is why `rule:concurrency/queue-members` puts it on
 /// `push`'s options shape beside
 /// `maximumAttempts` and not in the deployment's block. So the default lives here, and it is not
 /// nothing: [`schema`]'s `backoff_ms` is `not null`, so there is no row that means "retry at
@@ -4115,7 +4435,7 @@ const QUEUE_NAME_BYTES: usize = 4 * KEY_WIDTH as usize;
 /// byte, so a client cannot make a parse read more than this.
 const ID_TEXT_MAX: usize = 20 + 1 + ID_TOKEN_CHARS + 1 + (QUEUE_NAME_BYTES * 4).div_ceil(3);
 
-/// One `Core\Queue\Id` as the string `toString` writes (`rule:concurrency/queue-four-members`).
+/// One `Core\Queue\Id` as the string `toString` writes (`rule:concurrency/queue-members`).
 ///
 /// **The format is `<row number>.<token>.<queue>`, and only [`read_id`] reads it.** The row number
 /// is decimal, the token is its 16 bytes as 22 base64url characters, and the queue name is its UTF-8
@@ -4394,7 +4714,7 @@ enum Queued<'a> {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Queue::push(string $script, {…}): Queue\Id` — `rule:concurrency/queue-four-members` and `rule:concurrency/enqueue-commits-with-your-write`.
+    /// `Core\Queue::push(string $script, {…}): Queue\Id` — `rule:concurrency/queue-members` and `rule:concurrency/enqueue-commits-with-your-write`.
     ///
     /// **The order of the work is the point, not an accident of writing.** Every argument is read
     /// and judged before the connection is reached, so a call that wrote `maximumAttempts: 0` refuses
@@ -5570,17 +5890,27 @@ impl Spans {
 /// the counters, and `status`'s `errors` document — which is what lets [`counted_row`] answer for
 /// every one of them over every dialect. A reader that decoded the whole type map
 /// (`rule:core-classes/db-column-types`) would be `Core\Db`'s, and that class has one.
+///
+/// **Every row the statement answered, and the statement is what bounds them.** Each text but
+/// `jobs`' answers at most one row by its key or its aggregate, and [`JOBS_POSTGRES`] carries the
+/// call's `limit`, so no reader here holds more rows than the member asked for.
 struct Counted {
-    /// The first row's requested columns, or `None` for a statement that answered no row at all.
-    /// The inner `Option` is "that column was an integer", judged after the drain rather than
-    /// inside it, because the connection owes the caller a message boundary either way.
-    row: Option<Vec<Option<i64>>>,
-    /// The first row's text columns, by column index. Empty for every statement but `status`, so
-    /// the readers of integers allocate nothing for it.
-    texts: Vec<(usize, String)>,
+    /// The rows' requested columns, empty for a statement that answered no row at all.
+    rows: Vec<Read>,
     /// `rule:core-classes/db-statement-members`'s affected count, which both drivers define as the rows a write changed or the
     /// rows a read answered with.
     affected: Option<u64>,
+}
+
+/// One row of a [`Counted`].
+struct Read {
+    /// The requested columns. The `Option` is "that column was an integer", judged after the
+    /// drain rather than inside it, because the connection owes the caller a message boundary
+    /// either way.
+    ints: Vec<Option<i64>>,
+    /// The row's text columns, by column index. Empty for every statement but `status` and
+    /// `jobs`, so the readers of integers allocate nothing for it.
+    texts: Vec<(usize, String)>,
 }
 
 impl Counted {
@@ -5590,7 +5920,12 @@ impl Counted {
     /// OK packet; a member asking "did this happen" wants the same answer from both, and neither
     /// driver invents one — an `update` that matched nothing answers no row *and* zero.
     fn touched(&self) -> bool {
-        self.row.is_some() || self.affected.is_some_and(|rows| rows > 0)
+        !self.rows.is_empty() || self.affected.is_some_and(|rows| rows > 0)
+    }
+
+    /// The first row, for the members whose statement answers at most one.
+    fn first(self) -> Option<Read> {
+        self.rows.into_iter().next()
     }
 }
 
@@ -5621,7 +5956,7 @@ impl Counted {
 fn counted_row(
     queued: Queued<'_>,
     postgres: (&str, &[Option<&[u8]>]),
-    framed: (&str, &[Option<&[u8]>]),
+    framed: Framing<'_>,
     sqlserver: (Tds, &[Option<&[u8]>]),
     sqlite: &dyn Fn() -> Sent,
     columns: usize,
@@ -5651,17 +5986,13 @@ fn counted_row(
             // lends its columns and its rows out of one borrow, and the rows are read with it held
             // mutably.
             let described: Vec<nvs_db::PgColumn> = answered.columns().to_vec();
-            let mut row: Option<Vec<Option<i64>>> = None;
-            let mut texts: Vec<(usize, String)> = Vec::new();
+            let mut rows: Vec<Read> = Vec::new();
             // Every row is read before the answer is judged: the connection has to be back at a
             // message boundary before this returns, or the next statement on it — the caller's
-            // own, inside the same transaction — meets a busy one. Each of the three statements
-            // answers at most one row, so the guard is about the shape of the loop rather than
-            // about a second row.
+            // own, inside the same transaction — meets a busy one. The statement bounds how many
+            // there are ([`Counted`]).
             while let Some(reading) = answered.next_row().map_err(|failed| refused(&failed))? {
-                if row.is_some() {
-                    continue;
-                }
+                let mut texts: Vec<(usize, String)> = Vec::new();
                 let mut read = Vec::with_capacity(columns);
                 for (at, column) in described.iter().enumerate().take(columns) {
                     let body = reading.column(at).map_err(|failed| refused(&failed))?;
@@ -5675,69 +6006,142 @@ fn counted_row(
                         _ => None,
                     });
                 }
-                row = Some(read);
+                rows.push(Read { ints: read, texts });
             }
             let affected = answered.affected();
             spans.note(answered.span());
-            Ok(Counted {
-                row,
-                texts,
-                affected,
-            })
+            Ok(Counted { rows, affected })
         }
-        Queued::Framed(mut connection) => {
-            let mut answered = connection
-                .query(framed.0, framed.1)
-                .map_err(|failed| refused(&failed))?;
-            crate::db::name_span(&mut answered, Some(block));
-            // Cloned for the arm above's reason and for one more: this driver reads a value
-            // against the definition it arrived under, so the definitions outlive the borrow the
-            // rows are read through.
-            let described = answered.columns().to_vec();
-            let mut row: Option<Vec<Option<i64>>> = None;
-            let mut texts: Vec<(usize, String)> = Vec::new();
-            while let Some(reading) = answered.next_row().map_err(|failed| refused(&failed))? {
-                if row.is_some() {
-                    continue;
-                }
-                let mut read = Vec::with_capacity(columns);
-                for (at, column) in described.iter().enumerate().take(columns) {
-                    // Unreachable from source: `nvs-db` decodes one value per definition, so a
-                    // row is exactly as wide as the result set said, and the statement is this
-                    // module's own text rather than anything a program wrote. `Core\Db`'s walk
-                    // states the same reading — it is a `fatal` because a narrower row is that
-                    // crate disagreeing with itself and not something a statement can ask for.
-                    let body = reading.value(at).ok_or_else(|| {
-                        Fault::fatal(format!(
-                            "the row has no column {at}, where the result set described {}",
-                            described.len()
-                        ))
-                    })?;
-                    let scalar =
-                        nvs_db::mysql::scalar(column, body).map_err(|failed| refused(&failed))?;
-                    read.push(match scalar {
-                        nvs_db::MySqlScalar::Int(number) => Some(number),
-                        // The type map's `uint` row: MySQL answers `count` as `bigint unsigned`, so
-                        // the two counters that are not cast land here rather than above.
-                        nvs_db::MySqlScalar::UInt(number) => i64::try_from(number).ok(),
-                        nvs_db::MySqlScalar::Text(text) => {
-                            texts.push((at, text.to_owned()));
-                            None
-                        }
-                        _ => None,
-                    });
-                }
-                row = Some(read);
+        Queued::Framed(mut connection) => match framed {
+            Framing::One(sql, bound) => {
+                framed_statement(&mut connection, sql, bound, columns, block, refused, spans)
             }
-            let affected = answered.affected();
-            spans.note(answered.span());
-            Ok(Counted {
-                row,
-                texts,
-                affected,
+            Framing::Pair(split, first, then) => {
+                framed_pair(&mut connection, &split, first, then, block, refused, spans)
+            }
+        },
+    }
+}
+
+/// The queue's statements as MySQL and MariaDB take them: one text and its binding, or a
+/// [`Split`] and the binding of each half.
+///
+/// **Two bindings for a pair, where [`Tds::Pair`] has one**, because a `?` is a position: each half
+/// binds the values it names in the order it names them, which is [`Sent::Pair`]'s reading too.
+enum Framing<'v> {
+    /// One statement, whose rows and count are the member's whole answer.
+    One(&'static str, &'v [Option<&'v [u8]>]),
+    /// A [`Split`]'s two statements inside one transaction, whose counts add up —
+    /// [`REQUEUE_MYSQL`].
+    Pair(Split, &'v [Option<&'v [u8]>], &'v [Option<&'v [u8]>]),
+}
+
+/// [`counted_row`]'s framed arm for a [`Framing::Pair`], as [`tds_counted`] runs its pair.
+///
+/// **One moment because of the transaction**, which is [`Split`]'s meaning. Inside the caller's
+/// own transaction `begin` is a `SAVEPOINT`, so the pair is still undone as one and still commits
+/// with the write around it, for [`push_in_two`]'s reason.
+///
+/// # Errors
+///
+/// Whatever `refused` makes of a refusal, including the transaction commands'.
+fn framed_pair(
+    connection: &mut crate::db::Framed<'_>,
+    split: &Split,
+    first: &[Option<&[u8]>],
+    then: &[Option<&[u8]>],
+    block: &str,
+    refused: &dyn Fn(&dyn std::fmt::Display) -> Fault,
+    spans: &mut Spans,
+) -> Result<Counted, Fault> {
+    let opened = connection.begin(None, false).map_err(|failed| refused(&failed))?;
+    spans.named(block, opened);
+    let both = framed_statement(connection, split.first, first, 0, block, refused, spans).and_then(
+        |head| {
+            framed_statement(connection, split.then, then, 0, block, refused, spans).map(|tail| {
+                Counted {
+                    rows: Vec::new(),
+                    affected: Some(
+                        head.affected
+                            .unwrap_or(0)
+                            .saturating_add(tail.affected.unwrap_or(0)),
+                    ),
+                }
             })
+        },
+    );
+    match both {
+        Ok(counted) => {
+            let closed = connection.commit().map_err(|failed| refused(&failed))?;
+            spans.named(block, closed);
+            Ok(counted)
+        }
+        Err(failed) => {
+            // Best effort, and the member's own refusal is what the caller hears, for
+            // [`push_in_two`]'s reason.
+            let _undone = connection.roll_back();
+            Err(failed)
         }
     }
+}
+
+/// One MySQL or MariaDB statement, drained, and each row's requested columns.
+///
+/// # Errors
+///
+/// Whatever `refused` makes of the server's refusal, and a [`Fault::fatal`] for a row narrower than
+/// the result set described it, which is [`counted_row`]'s reading of that as a `nvs-db` bug.
+fn framed_statement(
+    connection: &mut crate::db::Framed<'_>,
+    sql: &str,
+    bound: &[Option<&[u8]>],
+    columns: usize,
+    block: &str,
+    refused: &dyn Fn(&dyn std::fmt::Display) -> Fault,
+    spans: &mut Spans,
+) -> Result<Counted, Fault> {
+    let mut answered = connection
+        .query(sql, bound)
+        .map_err(|failed| refused(&failed))?;
+    crate::db::name_span(&mut answered, Some(block));
+    // Cloned for the PostgreSQL arm's reason and for one more: this driver reads a value against
+    // the definition it arrived under, so the definitions outlive the borrow the rows are read
+    // through.
+    let described = answered.columns().to_vec();
+    let mut rows: Vec<Read> = Vec::new();
+    while let Some(reading) = answered.next_row().map_err(|failed| refused(&failed))? {
+        let mut texts: Vec<(usize, String)> = Vec::new();
+        let mut read = Vec::with_capacity(columns);
+        for (at, column) in described.iter().enumerate().take(columns) {
+            // Unreachable from source: `nvs-db` decodes one value per definition, so a row is
+            // exactly as wide as the result set said, and the statement is this module's own text
+            // rather than anything a program wrote. `Core\Db`'s walk states the same reading — it
+            // is a `fatal` because a narrower row is that crate disagreeing with itself and not
+            // something a statement can ask for.
+            let body = reading.value(at).ok_or_else(|| {
+                Fault::fatal(format!(
+                    "the row has no column {at}, where the result set described {}",
+                    described.len()
+                ))
+            })?;
+            let scalar = nvs_db::mysql::scalar(column, body).map_err(|failed| refused(&failed))?;
+            read.push(match scalar {
+                nvs_db::MySqlScalar::Int(number) => Some(number),
+                // The type map's `uint` row: MySQL answers `count` as `bigint unsigned`, so the
+                // two counters that are not cast land here rather than above.
+                nvs_db::MySqlScalar::UInt(number) => i64::try_from(number).ok(),
+                nvs_db::MySqlScalar::Text(text) => {
+                    texts.push((at, text.to_owned()));
+                    None
+                }
+                _ => None,
+            });
+        }
+        rows.push(Read { ints: read, texts });
+    }
+    let affected = answered.affected();
+    spans.note(answered.span());
+    Ok(Counted { rows, affected })
 }
 
 /// The queue's statements as SQL Server takes them: one text, or the pair a dialect with no
@@ -5750,7 +6154,8 @@ enum Tds {
     /// One statement, whose row and count are the member's whole answer.
     One(&'static str),
     /// A [`Split`]'s two statements inside one transaction, whose counts add up —
-    /// [`DELETE_SQLSERVER`], the one member with no single-statement shape on this backend.
+    /// [`DELETE_SQLSERVER`] and [`REQUEUE_SQLSERVER`], the members with no single-statement shape
+    /// on this backend.
     Pair(Split),
 }
 
@@ -5784,8 +6189,7 @@ fn tds_counted(
     let both = match tds_statement(tds, split.first, bound, 0, block, refused, spans) {
         Ok(head) => {
             tds_statement(tds, split.then, bound, 0, block, refused, spans).map(|tail| Counted {
-                row: None,
-                texts: Vec::new(),
+                rows: Vec::new(),
                 affected: Some(
                     head.affected
                         .unwrap_or(0)
@@ -5831,15 +6235,12 @@ fn tds_statement(
     // read against the definition it arrived under, and the definitions outlive the borrow the rows
     // are read through.
     let described: Vec<nvs_db::tds::TdsColumn> = answered.columns().to_vec();
-    let mut row: Option<Vec<Option<i64>>> = None;
-    let mut texts: Vec<(usize, String)> = Vec::new();
+    let mut rows: Vec<Read> = Vec::new();
     // Every row is read before the answer is judged, for the PostgreSQL arm's reason: the
     // connection has to be back at a message boundary before this returns, or the next statement on
     // it — the caller's own, or this member's second half — meets a busy one.
     while let Some(reading) = answered.next_row().map_err(|failed| refused(&failed))? {
-        if row.is_some() {
-            continue;
-        }
+        let mut texts: Vec<(usize, String)> = Vec::new();
         let mut read = Vec::with_capacity(columns);
         for (at, column) in described.iter().enumerate().take(columns) {
             // Unreachable from source and fatal for the framed arm's reason: `nvs-db` decodes one
@@ -5860,15 +6261,11 @@ fn tds_statement(
                 _ => None,
             });
         }
-        row = Some(read);
+        rows.push(Read { ints: read, texts });
     }
     let affected = answered.affected();
     spans.note(answered.span());
-    Ok(Counted {
-        row,
-        texts,
-        affected,
-    })
+    Ok(Counted { rows, affected })
 }
 
 /// The queue's statements as SQLite takes them: the text, and the values typed rather than
@@ -5901,7 +6298,8 @@ enum Sent {
     /// One statement, whose row and count are the member's whole answer.
     One(&'static str, Vec<nvs_db::SqliteValue>),
     /// A [`Split`]'s two statements and the values each of them binds, whose counts add up —
-    /// [`DELETE_SQLITE`], the one member with no single-statement shape on this backend.
+    /// [`DELETE_SQLITE`] and [`REQUEUE_SQLITE`], the members with no single-statement shape on
+    /// this backend.
     Pair(Split, Vec<nvs_db::SqliteValue>, Vec<nvs_db::SqliteValue>),
 }
 
@@ -5938,8 +6336,7 @@ fn sqlite_counted(
         let head = sqlite_statement(runs, head, first, 0, ran)?;
         let tail = sqlite_statement(runs, tail, then, 0, ran)?;
         Ok(Counted {
-            row: None,
-            texts: Vec::new(),
+            rows: Vec::new(),
             affected: Some(
                 head.affected
                     .unwrap_or(0)
@@ -5974,43 +6371,35 @@ fn sqlite_statement(
 ) -> std::io::Result<Counted> {
     let mut span = nvs_db::QuerySpan::opened(nvs_db::Driver::Sqlite, sql);
     let mut answered = runs.query(sql, values)?;
-    let mut row: Option<Vec<Option<i64>>> = None;
-    let mut texts: Vec<(usize, String)> = Vec::new();
+    let mut rows: Vec<Read> = Vec::new();
     // Every row is read for [`counted_row`]'s reason, and here the set is in hand before the first
     // one is looked at: this driver steps the whole result on the blocking pool.
     while let Some(reading) = answered.next_row() {
         span.row();
-        if row.is_some() {
-            continue;
-        }
-        row = Some(
-            reading
-                .into_iter()
-                .take(columns)
-                .enumerate()
-                .map(|(at, cell)| match cell {
-                    nvs_db::SqliteValue::Int(number) => Some(number),
-                    nvs_db::SqliteValue::Text(text) => {
-                        texts.push((at, text));
-                        None
-                    }
-                    _ => None,
-                })
-                .collect(),
-        );
+        let mut texts: Vec<(usize, String)> = Vec::new();
+        let ints = reading
+            .into_iter()
+            .take(columns)
+            .enumerate()
+            .map(|(at, cell)| match cell {
+                nvs_db::SqliteValue::Int(number) => Some(number),
+                nvs_db::SqliteValue::Text(text) => {
+                    texts.push((at, text));
+                    None
+                }
+                _ => None,
+            })
+            .collect();
+        rows.push(Read { ints, texts });
     }
     let affected = (columns == 0).then(|| answered.affected());
     span.finished(affected);
     ran.push(span);
-    Ok(Counted {
-        row,
-        texts,
-        affected,
-    })
+    Ok(Counted { rows, affected })
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Queue::status(Queue\Id $job): Queue\State` — `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
+    /// `Core\Queue::status(Queue\Id $job): Queue\State` — `rule:concurrency/queue-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
     ///
     /// **The receipt is the whole argument**, because it carries the queue as well as the row: a
     /// member taking a bare id would have to be told the queue beside it or search every one, and
@@ -6057,7 +6446,7 @@ nvs_runtime::nvs_helper! {
             (STATUS_POSTGRES, &bound),
             // The same two values a second time, which is [`STATUS_MYSQL`]'s whole difference: a
             // `?` cannot be named twice where a `$1` can.
-            (STATUS_MYSQL, &twice),
+            Framing::One(STATUS_MYSQL, &twice),
             // The array the first dialect binds, for the other half of that difference: a `@p1`
             // carries its own number, so the id and the queue go out once each however often
             // [`STATUS_SQLSERVER`]'s two arms read them.
@@ -6085,74 +6474,89 @@ nvs_runtime::nvs_helper! {
         // statement ran either way, and a trace showing it is what
         // `rule:observability/a-query-is-a-trace-event` asks for.
         spans.file(ctx);
-        let Counted { row, texts, .. } = counted;
-        let row = row.ok_or_else(|| {
+        let read = counted.first().ok_or_else(|| {
             Fault::thrown(format!(
                 "{STATUS_OF}: no job {id} is in the `{queue}` queue on `[db.{block}]`. The job \
                  was deleted, or the id is not one that `push` returned on this database"
             ))
         })?;
-        let column = |at: usize| row.get(at).copied().flatten();
-        // Every integer column is thrown about rather than fatal, for the reason the state's
-        // refusal below gives.
-        let whole = |at: usize| {
-            column(at).ok_or_else(|| {
-                Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!(
-                        "{STATUS_OF}: job {id} has a `{}` in `{JOBS_TABLE}` or `{DEAD_TABLE}` \
-                         that is not a whole number — the table was changed by something other \
-                         than `nvs queue migrate` and the workers",
-                        STATUS_COLUMN_NAMES[at]
-                    ),
-                )
-            })
-        };
-        let ordinal = whole(0)?;
-        // Both refusals of what the column holds are thrown rather than fatal, because the column
-        // is written by a worker and read here, and a program holding the connection can write it
-        // too: a value no case names is a table this build does not understand, which is a
-        // deployment's problem the program may catch and not an invariant of this module.
-        let &(name, case) = STATE
-            .cases
-            .iter()
-            .find(|(_, value)| *value == ordinal)
-            .ok_or_else(|| {
-                Fault::thrown_as(
-                    ThrownClass::Io,
-                    format!(
-                        "{STATUS_OF}: job {id} is in state {ordinal}, which no `{STATE_NAME}` case \
-                         names — `nvs queue migrate` and this runtime are at different versions"
-                    ),
-                )
-            })?;
-        let count = |at: usize| whole(at).map(|held| Value::uint(u64::try_from(held).unwrap_or(0)));
-        let next_run_at = if name == "Pending" {
-            instant_of_millis(whole(3)?)
-        } else {
-            Value::null()
-        };
-        let failed_at = match (name, column(4)) {
-            ("Dead", Some(millis)) => instant_of_millis(millis),
-            _ => Value::null(),
-        };
-        let last_error = texts
-            .iter()
-            .find(|(at, _)| *at == STATUS_ERRORS_AT)
-            .and_then(|(_, errors)| last_attempt_error(errors))
-            .unwrap_or_else(Value::null);
-        Ok(crate::instance::build(
-            &JOB_STATUS,
-            [
-                Value::int(case),
-                count(1)?,
-                count(2)?,
-                next_run_at,
-                failed_at,
-                last_error,
-            ],
-        ))
+        job_status(&read, (id, queue, token), STATUS_OF)
     }
+}
+
+/// One `Core\Queue\JobStatus` out of one row of a `status` or a `jobs` statement, whose first
+/// [`STATUS_COLUMNS`] columns are [`STATUS_POSTGRES`]'s, and the receipt the row is for.
+///
+/// # Errors
+///
+/// A thrown `IOError` for an integer column that is not a whole number, or a state no case names.
+fn job_status(
+    read: &Read,
+    (id, queue, token): (u64, String, String),
+    member: &str,
+) -> Result<Value, Fault> {
+    let column = |at: usize| read.ints.get(at).copied().flatten();
+    // Every integer column is thrown about rather than fatal, for the reason the state's
+    // refusal below gives.
+    let whole = |at: usize| {
+        column(at).ok_or_else(|| {
+            Fault::thrown_as(
+                ThrownClass::Io,
+                format!(
+                    "{member}: job {id} has a `{}` in `{JOBS_TABLE}` or `{DEAD_TABLE}` that is \
+                     not a whole number — the table was changed by something other than \
+                     `nvs queue migrate` and the workers",
+                    STATUS_COLUMN_NAMES[at]
+                ),
+            )
+        })
+    };
+    let ordinal = whole(0)?;
+    // Both refusals of what the column holds are thrown rather than fatal, because the column
+    // is written by a worker and read here, and a program holding the connection can write it
+    // too: a value no case names is a table this build does not understand, which is a
+    // deployment's problem the program may catch and not an invariant of this module.
+    let &(name, case) = STATE
+        .cases
+        .iter()
+        .find(|(_, value)| *value == ordinal)
+        .ok_or_else(|| {
+            Fault::thrown_as(
+                ThrownClass::Io,
+                format!(
+                    "{member}: job {id} is in state {ordinal}, which no `{STATE_NAME}` case \
+                     names — `nvs queue migrate` and this runtime are at different versions"
+                ),
+            )
+        })?;
+    let count = |at: usize| whole(at).map(|held| Value::uint(u64::try_from(held).unwrap_or(0)));
+    let next_run_at = if name == "Pending" {
+        instant_of_millis(whole(3)?)
+    } else {
+        Value::null()
+    };
+    let failed_at = match (name, column(4)) {
+        ("Dead", Some(millis)) => instant_of_millis(millis),
+        _ => Value::null(),
+    };
+    let last_error = read
+        .texts
+        .iter()
+        .find(|(at, _)| *at == STATUS_ERRORS_AT)
+        .and_then(|(_, errors)| last_attempt_error(errors))
+        .unwrap_or_else(Value::null);
+    Ok(crate::instance::build(
+        &JOB_STATUS,
+        [
+            Value::int(case),
+            count(1)?,
+            count(2)?,
+            next_run_at,
+            failed_at,
+            last_error,
+            built_id((id, queue, token)),
+        ],
+    ))
 }
 
 /// The column of every `status` statement that holds the `errors` document.
@@ -6286,6 +6690,14 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
+    /// `$status->id(): Core\Queue\Id` — the receipt [`job_status`] built from the row's id, its
+    /// queue and its token.
+    fn nvs_core_queue_job_status_id(_ctx, args: [1]) {
+        crate::instance::read_slot(args, &JOB_STATUS, 6, "id")
+    }
+}
+
+nvs_runtime::nvs_helper! {
     /// `$error->errorClass(): string`.
     fn nvs_core_queue_attempt_error_error_class(_ctx, args: [1]) {
         crate::instance::read_slot(args, &ATTEMPT_ERROR, 0, "errorClass")
@@ -6314,7 +6726,7 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Queue::cancel(Queue\Id $job): bool` — `rule:concurrency/queue-four-members`.
+    /// `Core\Queue::cancel(Queue\Id $job): bool` — `rule:concurrency/queue-members`.
     ///
     /// **It answers a `bool`**, and that is a decision rather than a liberty: the member's own
     /// semantics are a race it can lose (`rule:concurrency/cancel-is-a-race-it-can-lose`) — a
@@ -6322,7 +6734,7 @@ nvs_runtime::nvs_helper! {
     /// late, not an unlucky one — so a caller has no other way to learn whether the work is still
     /// going to happen. A `void` spelling would make "cancelled" and "too late" look identical at
     /// the call site, and throwing for the second would make the commonest race an exception.
-    /// `rule:concurrency/queue-four-members` carries the annotation, so there is one home for it.
+    /// `rule:concurrency/queue-members` carries the annotation, so there is one home for it.
     ///
     /// **The state test is in [`CANCEL_POSTGRES`] and not here**, which is why nothing in this body reads
     /// the job's state first. The whole member is one statement for the reason `push` is: two would
@@ -6363,7 +6775,7 @@ nvs_runtime::nvs_helper! {
         let counted = counted_row(
             queue_connection(ctx, handle, CANCEL_OF)?,
             (CANCEL_POSTGRES, &bound),
-            (CANCEL_MYSQL, &bound),
+            Framing::One(CANCEL_MYSQL, &bound),
             (Tds::One(CANCEL_SQLSERVER), &bound),
             &|| {
                 Sent::One(
@@ -6457,7 +6869,7 @@ nvs_runtime::nvs_helper! {
         let counted = counted_row(
             queue_connection(ctx, handle, DELETE_OF)?,
             (DELETE_POSTGRES, &bound),
-            (DELETE_MYSQL, &bound),
+            Framing::One(DELETE_MYSQL, &bound),
             // A pair here too, and both halves bind the one receipt because the markers are
             // numbered: [`DELETE_SQLSERVER`] owns why neither other dialect's construct exists in
             // T-SQL, and the transaction around the two is what makes their counts one answer.
@@ -6480,6 +6892,241 @@ nvs_runtime::nvs_helper! {
         )?;
         // As `push`: taken while the rows still lend the span out, filed once they have let the
         // context go. A delete that found a claimed job sent a statement like any other.
+        spans.file(ctx);
+        Ok(Value::bool(counted.touched()))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Queue::jobs(string $queue, Queue\State $state, int $limit): array<Queue\JobStatus>`
+    /// — `rule:concurrency/queue-members`.
+    ///
+    /// **`delete`'s grant, asked first.** Each record carries the job's receipt, and a receipt is
+    /// what `cancel` and `delete` act on, so listing another request's jobs is the power to stop
+    /// them. The grant is asked before the `[queue]` block is read, for `delete`'s reason.
+    ///
+    /// **One statement, newest first, and which one is the state's.** A dead job is in
+    /// [`DEAD_TABLE`], so `State::Dead` sends [`JOBS_DEAD_POSTGRES`]; every other case sends
+    /// [`JOBS_POSTGRES`] with its ordinal.
+    ///
+    /// **What it spends:** one statement on the queue's connection, and at most `$limit` rows,
+    /// which the call holds to `1..=`[`JOBS_LIMIT_MAX`]. Each row becomes one `JobStatus` with its
+    /// `AttemptError` and its `Id`, so the answer is O(`$limit`) and nothing is held after it.
+    fn nvs_core_queue_jobs(ctx, args: [3]) {
+        // Unreachable from source: the row types this parameter `string`, so a non-text argument
+        // is refused at `E0401` first — [`nvs_core_queue_stats`]'s guard states the same judgement.
+        let queue = args[0]
+            .as_text()
+            .ok_or_else(|| {
+                Fault::fatal(format!(
+                    "{JOBS_OF}: expected a `string` queue, got tag {}",
+                    args[0].tag_byte()
+                ))
+            })?
+            .to_owned();
+        nvs_runtime::capability::require(
+            ctx,
+            nvs_config::Cap::QueuePurge,
+            nvs_config::capability::Scope::Name(&queue),
+            JOBS_OF,
+        )?;
+        let ordinal = args[1].as_int().ok_or_else(|| {
+            Fault::fatal(format!(
+                "{JOBS_OF}: expected a `{STATE_NAME}` case for `state`, got tag {}",
+                args[1].tag_byte()
+            ))
+        })?;
+        let (case, _) = STATE
+            .cases
+            .iter()
+            .find(|(_, value)| *value == ordinal)
+            .ok_or_else(|| {
+                Fault::fatal(format!(
+                    "{JOBS_OF}: `state` holds {ordinal}, which names no `{STATE_NAME}` case"
+                ))
+            })?;
+        let dead = *case == "Dead";
+        let limit = args[2].as_int().ok_or_else(|| {
+            Fault::fatal(format!(
+                "{JOBS_OF}: expected an `int` for `limit`, got tag {}",
+                args[2].tag_byte()
+            ))
+        })?;
+        if !(1..=JOBS_LIMIT_MAX).contains(&limit) {
+            return Err(Fault::thrown_as(
+                ThrownClass::Logic,
+                format!(
+                    "{JOBS_OF}: `limit` must be from 1 to {JOBS_LIMIT_MAX}, and this one is {limit}"
+                ),
+            ));
+        }
+        let block = configured_queue(ctx, JOBS_OF)?.connection;
+        // Shared, for `status`'s reason: a listing on a second connection would not see the jobs
+        // the request's own open transaction pushed.
+        let handle = crate::db::open_named(ctx, &block, true, None, JOBS_OF)?;
+        let queue_sent = queue.clone().into_bytes();
+        let limit_sent = limit.to_string().into_bytes();
+        let sending: Vec<Option<Vec<u8>>> = if dead {
+            vec![Some(queue_sent), Some(limit_sent)]
+        } else {
+            vec![
+                Some(queue_sent),
+                Some(ordinal.to_string().into_bytes()),
+                Some(limit_sent),
+            ]
+        };
+        let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+        let (postgres, framed_text, sqlserver_text, sqlite_sql, table) = if dead {
+            (
+                JOBS_DEAD_POSTGRES,
+                JOBS_DEAD_MYSQL,
+                JOBS_DEAD_SQLSERVER,
+                JOBS_DEAD_SQLITE,
+                DEAD_TABLE,
+            )
+        } else {
+            (JOBS_POSTGRES, JOBS_MYSQL, JOBS_SQLSERVER, JOBS_SQLITE, JOBS_TABLE)
+        };
+        let refused_by_server = |refused: &dyn std::fmt::Display| {
+            Fault::thrown_as(
+                ThrownClass::Io,
+                format!(
+                    "{JOBS_OF}: listing the `{queue}` queue's jobs in `{table}` on \
+                     `[db.{block}]` was refused: {refused} — `nvs queue migrate` is what creates \
+                     that table"
+                ),
+            )
+        };
+        // `rule:observability/a-query-is-a-trace-event`'s event, as `push` files it and for the reason given there.
+        let mut spans = Spans::of(ctx, &block);
+        // Every value is read once by every text, so each dialect binds the same array in the
+        // same order.
+        let counted = counted_row(
+            queue_connection(ctx, handle, JOBS_OF)?,
+            (postgres, &bound),
+            Framing::One(framed_text, &bound),
+            (Tds::One(sqlserver_text), &bound),
+            &|| {
+                let queued = sqlite_text(Some(&queue));
+                let bounded = nvs_db::SqliteValue::Int(limit);
+                let values = if dead {
+                    vec![queued, bounded]
+                } else {
+                    vec![queued, nvs_db::SqliteValue::Int(ordinal), bounded]
+                };
+                Sent::One(sqlite_sql, values)
+            },
+            JOBS_COLUMNS,
+            &block,
+            &refused_by_server,
+            &mut spans,
+        )?;
+        // As `status`: filed before the rows are judged.
+        spans.file(ctx);
+        let mut listed = nvs_runtime::NvsArray::with_capacity(counted.rows.len());
+        for read in &counted.rows {
+            // A row with no integer id is a hand-edited table, which `status`'s reading throws
+            // about as an `IOError`.
+            let id = read
+                .ints
+                .get(JOBS_ID_AT)
+                .copied()
+                .flatten()
+                .and_then(|id| u64::try_from(id).ok())
+                .ok_or_else(|| {
+                    Fault::thrown_as(
+                        ThrownClass::Io,
+                        format!(
+                            "{JOBS_OF}: a row of the `{queue}` queue in `{table}` has an `id` \
+                             that is not a whole number"
+                        ),
+                    )
+                })?;
+            // A row written before the `token` column has none, and its receipt is the empty
+            // token [`ID_TOKEN_SLOT`] describes, which matches no row.
+            let token = read
+                .texts
+                .iter()
+                .find(|(at, _)| *at == JOBS_TOKEN_AT)
+                .map(|(_, token)| token.clone())
+                .unwrap_or_default();
+            listed.append(job_status(read, (id, queue.clone(), token), JOBS_OF)?);
+        }
+        Ok(Value::array(listed))
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Queue::retry(Queue\Id $job): bool` — `rule:concurrency/queue-members` and
+    /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
+    ///
+    /// **`delete`'s receipt and `delete`'s grant**, asked in `delete`'s order: the grant first,
+    /// on the queue the receipt carries, before anything opens.
+    ///
+    /// **One move, and [`REQUEUE_POSTGRES`] owns what the row keeps.** The member answers whether
+    /// a dead row matched the receipt: `false` for a job that is not dead, which is the ordinary
+    /// answer for a second `retry` of the same job.
+    ///
+    /// **What it spends:** one statement on PostgreSQL, and a transaction of two on the other
+    /// backends, on the connection the request either already held or now holds for the rest of
+    /// it. A retry inside a transaction on that connection is undone with it if it rolls back.
+    fn nvs_core_queue_retry(ctx, args: [1]) {
+        let (id, queue, token) = job_of(args[0], RETRY_OF)?;
+        nvs_runtime::capability::require(
+            ctx,
+            nvs_config::Cap::QueuePurge,
+            nvs_config::capability::Scope::Name(&queue),
+            RETRY_OF,
+        )?;
+        let block = configured_queue(ctx, RETRY_OF)?.connection;
+        // Shared, for `delete`'s reason.
+        let handle = crate::db::open_named(ctx, &block, true, None, RETRY_OF)?;
+        let now = crate::time::wall_clock(ctx).map_or_else(now_millis, |at| at.as_millisecond());
+        // The receipt, then the instant: PostgreSQL and T-SQL read `$4` / `@p4` for `run_at`, and
+        // a numbered marker carries its own position.
+        let sending: [Option<Vec<u8>>; 4] = [
+            Some(id.to_string().into_bytes()),
+            Some(queue.clone().into_bytes()),
+            Some(token.clone().into_bytes()),
+            Some(now.to_string().into_bytes()),
+        ];
+        let bound: Vec<Option<&[u8]>> = sending.iter().map(|one| one.as_deref()).collect();
+        // [`REQUEUE_MYSQL`]'s order: its insert names `run_at`'s `?` before the receipt.
+        let framed_first: Vec<Option<&[u8]>> = vec![bound[3], bound[0], bound[1], bound[2]];
+        let refused_by_server = |refused: &dyn std::fmt::Display| {
+            Fault::thrown_as(
+                ThrownClass::Io,
+                format!(
+                    "{RETRY_OF}: moving job {id} from `{DEAD_TABLE}` back to `{JOBS_TABLE}` on \
+                     `[db.{block}]` was refused: {refused} — `nvs queue migrate` is what creates \
+                     those tables"
+                ),
+            )
+        };
+        // `rule:observability/a-query-is-a-trace-event`'s event, as `push` files it and for the reason given there.
+        let mut spans = Spans::of(ctx, &block);
+        let counted = counted_row(
+            queue_connection(ctx, handle, RETRY_OF)?,
+            (REQUEUE_POSTGRES, &bound),
+            Framing::Pair(REQUEUE_MYSQL, &framed_first, &bound[..3]),
+            (Tds::Pair(REQUEUE_SQLSERVER), &bound),
+            &|| {
+                let receipt = vec![
+                    sqlite_id(id),
+                    sqlite_text(Some(&queue)),
+                    sqlite_text(Some(&token)),
+                ];
+                let mut first = vec![nvs_db::SqliteValue::Int(now)];
+                first.extend(receipt.iter().cloned());
+                Sent::Pair(REQUEUE_SQLITE, first, receipt)
+            },
+            0,
+            &block,
+            &refused_by_server,
+            &mut spans,
+        )?;
+        // As `push`: taken while the rows still lend the span out, filed once they have let the
+        // context go.
         spans.file(ctx);
         Ok(Value::bool(counted.touched()))
     }
@@ -6722,7 +7369,7 @@ nvs_runtime::nvs_helper! {
         let counted = counted_row(
             queue_connection(ctx, handle, PURGE_OF)?,
             (postgres, &bound),
-            (framed_text, &framed),
+            Framing::One(framed_text, &framed),
             // The first dialect's five values over this dialect's text, because an optional filter
             // read twice is one numbered marker here — [`PURGE_SQLSERVER`] owns that arithmetic.
             (Tds::One(sqlserver_text), &bound),
@@ -6760,7 +7407,7 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Queue::stats(string $queue): Queue\Stats` — `rule:concurrency/queue-four-members` and
+    /// `Core\Queue::stats(string $queue): Queue\Stats` — `rule:concurrency/queue-members` and
     /// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
     ///
     /// **Asked about a queue and not about a job**, which is what makes it the odd member of the
@@ -6820,7 +7467,7 @@ nvs_runtime::nvs_helper! {
             (COUNTS_POSTGRES, &bound),
             // The queue three times, for [`STATUS_MYSQL`]'s reason: the two dead-letter subqueries
             // and the aggregate's own `where` each bind their own `?`.
-            (COUNTS_MYSQL, &thrice),
+            Framing::One(COUNTS_MYSQL, &thrice),
             // The queue once, because `@p1` is read by the aggregate's `where` and by both
             // dead-letter subqueries beside it.
             (Tds::One(COUNTS_SQLSERVER), &bound),
@@ -6842,7 +7489,7 @@ nvs_runtime::nvs_helper! {
         )?;
         // As `push`, and before the row is judged for the reason `status` gives.
         spans.file(ctx);
-        let row = read.row.ok_or_else(|| {
+        let row = read.first().map(|first| first.ints).ok_or_else(|| {
             Fault::fatal(format!(
                 "{STATS_OF}: the aggregate over `{JOBS_TABLE}` answered no row at all, and one \
                  with no `group by` answers exactly one however empty the table is"
@@ -7046,7 +7693,8 @@ mod tests {
         COUNTS_SQLITE, COUNTS_SQLSERVER, DEAD_LETTER_MYSQL, DEAD_LETTER_POSTGRES,
         DEAD_LETTER_SQLSERVER, DEAD_TABLE, DEDUPE_KEY, DEFAULT_PURGE_LIMIT, DELETE_MYSQL,
         DELETE_POSTGRES, DELETE_SQLITE, Fault, INSERT_MYSQL, INSERT_POSTGRES, INSERT_SQLITE,
-        INSERT_SQLSERVER, JOBS_TABLE, MESSAGE_CAP, PENDING, PURGE_DEAD_MYSQL, PURGE_DEAD_POSTGRES,
+        INSERT_SQLSERVER, JOBS_DEAD_MYSQL, JOBS_DEAD_POSTGRES, JOBS_MYSQL, JOBS_POSTGRES,
+        JOBS_TABLE, MESSAGE_CAP, REQUEUE_POSTGRES, PENDING, PURGE_DEAD_MYSQL, PURGE_DEAD_POSTGRES,
         PURGE_DEAD_SQLITE, PURGE_MYSQL, PURGE_POSTGRES, PURGE_SQLITE, PURGE_STATE_ARG,
         QUEUES_MYSQL, QUEUES_POSTGRES, QUEUES_SQLITE, QUEUES_SQLSERVER, RETRY_CAP_MS, RETRY_MYSQL,
         RETRY_POSTGRES, RETRY_SQLSERVER, STATE, STATS, STATS_ATTEMPTS_AT, STATS_ATTEMPTS_SLOT,
@@ -7081,6 +7729,9 @@ mod tests {
             ("DELETE_POSTGRES", DELETE_POSTGRES),
             ("PURGE_POSTGRES", PURGE_POSTGRES),
             ("PURGE_DEAD_POSTGRES", PURGE_DEAD_POSTGRES),
+            ("JOBS_POSTGRES", JOBS_POSTGRES),
+            ("JOBS_DEAD_POSTGRES", JOBS_DEAD_POSTGRES),
+            ("REQUEUE_POSTGRES", REQUEUE_POSTGRES),
         ] {
             assert!(
                 !sql.contains('?'),
@@ -7526,6 +8177,8 @@ mod tests {
             ("retry", RETRY_POSTGRES, RETRY_MYSQL),
             ("purge", PURGE_POSTGRES, PURGE_MYSQL),
             ("purge dead", PURGE_DEAD_POSTGRES, PURGE_DEAD_MYSQL),
+            ("jobs", JOBS_POSTGRES, JOBS_MYSQL),
+            ("jobs dead", JOBS_DEAD_POSTGRES, JOBS_DEAD_MYSQL),
         ] {
             assert_eq!(
                 mysql.matches('?').count(),
@@ -7960,23 +8613,24 @@ mod tests {
         }
     }
 
-    /// `rule:concurrency/queue-four-members`' four and
-    /// `rule:concurrency/queue-deletion-is-explicit-and-bounded`'s two, as one roster: what the
-    /// class declares, and which of its members `queue.purge` is asked about.
+    /// `rule:concurrency/queue-members`' roster: what the class declares, and which of its members
+    /// `queue.purge` is asked about.
     ///
-    /// **The six are asserted together, because the claim is about the boundary between them.** A
-    /// `queue.purge` missing from either removal member would leave the record that work existed
-    /// removable by anything that can reach a queue name. `push` needs `script.spawn` alone, which
-    /// asks no operator list on the application's request path. Written as an if-and-only-if over
-    /// every member rather than as two lines, so a seventh member added to the class fails here
-    /// until somebody decides which side of that boundary it is on.
+    /// **The eight are asserted together, because the claim is about the boundary between them.**
+    /// A `queue.purge` missing from a removal member would leave the record that work existed
+    /// removable by anything that can reach a queue name, and one missing from `jobs` or `retry`
+    /// would hand any request every other job's receipt or a dead job's rerun. `push` needs
+    /// `script.spawn` alone, which asks no operator list on the application's request path.
+    /// Written as an if-and-only-if over every member rather than as one line per member, so a
+    /// ninth member added to the class fails here until somebody decides which side of that
+    /// boundary it is on.
     #[test]
-    fn core_queue_declares_delete_and_purge_beside_its_four_and_both_declare_the_capability() {
+    fn core_queue_declares_the_operators_four_and_each_declares_the_capability() {
         let declared: Vec<&str> = CLASS.methods.iter().map(|member| member.name).collect();
         assert_eq!(
             declared,
-            ["push", "status", "cancel", "stats", "delete", "purge"],
-            "the operator's two sit beside the four a request asks, and not among them"
+            ["push", "status", "cancel", "stats", "delete", "purge", "jobs", "retry"],
+            "the operator's four sit beside the four a request asks, and not among them"
         );
         for member in CLASS.methods {
             let (_, _, grant) = CAPABILITIES
@@ -7985,8 +8639,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("`{}` declares what it may reach", member.name));
             assert_eq!(
                 matches!(grant, Some(nvs_config::Cap::QueuePurge)),
-                matches!(member.name, "delete" | "purge"),
-                "`{}` is asked for `queue.purge` exactly when it is a member that removes rows",
+                matches!(member.name, "delete" | "purge" | "jobs" | "retry"),
+                "`{}` is asked for `queue.purge` exactly when it is an operator's member",
                 member.name
             );
         }
@@ -9562,7 +10216,7 @@ mod tests {
         assert_eq!(
             bags.len(),
             1,
-            "`push` carries the one trailing bag `rule:concurrency/queue-four-members` gives it, \
+            "`push` carries the one trailing bag `rule:concurrency/queue-members` gives it, \
              which is where both halves of the narrowing land"
         );
         let declared: Vec<&str> = bags[0].iter().map(|option| option.name).collect();
@@ -9635,7 +10289,7 @@ mod tests {
     /// Both members wanted a `{…}` an option could carry, and `rule:core-api/shape-parameter`
     /// answers them once: a shape is only ever a whole parameter. `open` took that answer — its
     /// settings object *is* the parameter — and `push` cannot, because
-    /// `rule:concurrency/queue-four-members` puts its knobs in the one trailing bag. So the two
+    /// `rule:concurrency/queue-members` puts its knobs in the one trailing bag. So the two
     /// agree by there being no third spelling, which is asserted over every registered row rather
     /// than over these two: an option carrying a shape anywhere would mean one half had settled it
     /// differently, and `Core\Queue` would be the class that read it that way.
@@ -9686,7 +10340,7 @@ mod tests {
         ])
     }
 
-    /// `rule:concurrency/queue-four-members`'s string form, read back: every slot `toString` writes
+    /// `rule:concurrency/queue-members`'s string form, read back: every slot `toString` writes
     /// is the slot `parse` gives, for an ordinary queue, a queue name outside ASCII, the longest
     /// row number and a queue name of the most bytes the column admits.
     // covers: Core\Queue\Id::toString

@@ -1,5 +1,5 @@
 --TEST--
-`delete` and `cancel` are asked the same way and answer the same type, so the "cancel it, or else remove it" idiom is one shape — `rule:concurrency/queue-deletion-is-explicit-and-bounded`, `rule:concurrency/queue-four-members`
+`delete` and `cancel` are asked the same way and answer the same type, so the "cancel it, or else remove it" idiom is one shape — `rule:concurrency/queue-deletion-is-explicit-and-bounded`, `rule:concurrency/queue-members`
 --FILE--
 <?nvs
 // The agreement, not either member's own answer: both take one receipt and

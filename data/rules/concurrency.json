@@ -38,7 +38,7 @@
     "concurrency/a-connection-keeps-its-compiled-unit",
     "concurrency/a-drain-closes-a-connection-cleanly",
     "concurrency/enqueue-commits-with-your-write",
-    "concurrency/queue-four-members",
+    "concurrency/queue-members",
     "concurrency/a-tag-groups-jobs-and-a-key-dedupes-them",
     "concurrency/a-job-names-a-file",
     "concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue",

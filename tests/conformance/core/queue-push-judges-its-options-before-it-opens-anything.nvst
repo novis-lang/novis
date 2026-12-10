@@ -1,5 +1,5 @@
 --TEST--
-`push` refuses a job that can never be attempted, and it does so before it reaches the database — so the refusal does not depend on the server being up — `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+`push` refuses a job that can never be attempted, and it does so before it reaches the database — so the refusal does not depend on the server being up — `rule:concurrency/queue-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
 // covers: Core\Queue::push

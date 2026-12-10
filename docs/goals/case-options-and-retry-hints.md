@@ -231,7 +231,7 @@ it. Stage 1 may run as a side goal.
 - [ ] `crates/nvs-stdlib/src/http.rs:1869`: `retryAfter`, with its reference card and
   `a_retry_after_response_gives_a_job_its_wait`.
 - [ ] `crates/nvs-stdlib/src/queue.rs:2447`: `jobs` and `retry` beside `status`, with their reference
-  cards and the two tests. `rule:concurrency/queue-four-members` is renamed or rewritten for the
+  cards and the two tests. `rule:concurrency/queue-members` is renamed or rewritten for the
   member count it now has.
 - [ ] `crates/nvs-cli/src/queue.rs:84`: `list` and `retry`, with their help text and
   `crates/nvs-cli/tests/queue_cmd.rs`. The help follows AGENTS.md § *Text an end user reads*.

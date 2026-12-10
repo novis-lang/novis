@@ -1,5 +1,5 @@
 --TEST--
-An Id string whose token was changed still parses, and it finds no job: `status` throws the error a deleted job gets and `cancel` returns `false` — `rule:concurrency/queue-four-members`
+An Id string whose token was changed still parses, and it finds no job: `status` throws the error a deleted job gets and `cancel` returns `false` — `rule:concurrency/queue-members`
 --FILE--
 <?nvs
 use Core\Queue;

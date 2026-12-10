@@ -1,5 +1,5 @@
 --TEST--
-`stats` answers a `Core\Queue\Stats` whose counters are members, and not one number a caller would have to ask for five times — `rule:concurrency/queue-four-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
+`stats` answers a `Core\Queue\Stats` whose counters are members, and not one number a caller would have to ask for five times — `rule:concurrency/queue-members` and `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`
 --FILE--
 <?nvs
 // `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` names what

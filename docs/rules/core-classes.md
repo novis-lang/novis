@@ -5197,7 +5197,7 @@ two such pushes both insert, and the unique key admits one:
   plain reads see the snapshot its first read took, and the winner committed after it.
 
 **Both tables carry a nullable `token` column**, the job's 16 random bytes as 32 lower-case hex
-characters ([`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members)). Text and not binary, because every value the
+characters ([`concurrency/queue-members`](concurrency.md#concurrency-queue-members)). Text and not binary, because every value the
 queue binds goes out as text on all four drivers, and hex has one written form per byte string, so a
 case-insensitive collation still compares two tokens exactly. Nullable for `dedupe_pending`'s reason:
 `nvs queue migrate` adds it to a live queue as a `Safe` step. A null never equals a token, so a row

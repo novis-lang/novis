@@ -1,5 +1,5 @@
 --TEST--
-`purge` names a queue and a filter where `delete` names one job, so the two removal members are told apart by their subject — `rule:concurrency/queue-deletion-is-explicit-and-bounded`, `rule:concurrency/queue-four-members`
+`purge` names a queue and a filter where `delete` names one job, so the two removal members are told apart by their subject — `rule:concurrency/queue-deletion-is-explicit-and-bounded`, `rule:concurrency/queue-members`
 --FILE--
 <?nvs
 // The pair is one subject each: a receipt names the row and the queue it is

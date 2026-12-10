@@ -1016,7 +1016,7 @@ fn landed(conn: &mut Conn, queue: &str) -> (String, String) {
 /// lease taken at or before `cutoff` counting as abandoned.
 ///
 /// It belongs to `rule:core-classes/queue-storage-is-a-table` and not to
-/// `rule:concurrency/queue-four-members`, because a roster is not one of the four
+/// `rule:concurrency/queue-members`, because a roster is not one of the four
 /// members — [`queue::QUEUES_POSTGRES`]'s own doc calls it the storage rule's
 /// unanswered question, answered by the table because the config block names no queues.
 ///
@@ -3851,7 +3851,7 @@ fn a_framed_purge_is_bounded_and_reaches_the_dead_letter_table_only_when_asked()
     );
 }
 
-/// `rule:concurrency/queue-four-members`' `stats` on the framed dialect, over a
+/// `rule:concurrency/queue-members`' `stats` on the framed dialect, over a
 /// queue walked from empty to one job pending, one claimed and one dead-lettered.
 ///
 /// **This is the text worth a server most**, and [`queue::COUNTS_MYSQL`]'s doc

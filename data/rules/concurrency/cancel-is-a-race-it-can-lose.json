@@ -3,7 +3,7 @@
   "status": "shipped",
   "seeAlso": [
     "concurrency/claiming-is-one-statement",
-    "concurrency/queue-four-members"
+    "concurrency/queue-members"
   ],
   "guardedBy": [
     "tests/conformance/core/queue-cancel-answers-whether-it-won-the-race.nvst",

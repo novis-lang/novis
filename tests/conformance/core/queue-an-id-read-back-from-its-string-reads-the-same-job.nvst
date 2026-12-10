@@ -1,5 +1,5 @@
 --TEST--
-A `Core\Queue\Id` written as a string and read back with `parse` finds the same job, so a later request can ask about a job an earlier one pushed — `rule:concurrency/queue-four-members`, `rule:expressions/try-parse`, `rule:classes/stringable`
+A `Core\Queue\Id` written as a string and read back with `parse` finds the same job, so a later request can ask about a job an earlier one pushed — `rule:concurrency/queue-members`, `rule:expressions/try-parse`, `rule:classes/stringable`
 --FILE--
 <?nvs
 use Core\Queue;
