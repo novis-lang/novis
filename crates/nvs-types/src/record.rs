@@ -20,11 +20,16 @@
 //! [`TypeInterner::make_union`] and [`TypeInterner::make_intersection`],
 //! because their members are ordered by id, and the ids are new.
 //!
-//! **A stored output is written in two parts** ([`FileOutput::encode_parts`]), each a record
+//! **A stored output is written in three parts** ([`FileOutput::encode_parts`]), each a record
 //! of this format. The first is what the file's check looked up and failed to find
 //! (`nvs_hir::Uses`), which is all a caller reads to compare the file's reads. The second is
-//! every other field. A caller decodes the second only for a file whose reads did not move, so
-//! a file it checks again costs no decode of its expression table.
+//! every other field, with the expression table's program rows: what a pass over the whole
+//! program, another file's lowering or the runtime reads by a class label or by iterating it.
+//! The third is the table's per-span facts, which the lowering of the file the span is in looks
+//! up (`ExprTypeTable::put_facts` names each). A caller decodes the second and third only for a
+//! file whose reads did not move, so a file it checks again costs no decode of its expression
+//! table. Each part is its own record, so a later caller can skip the facts of a file it does
+//! not lower.
 //!
 //! **A file is named by its index in a list the caller gives.** Each
 //! [`Span`] and [`SourceId`] is written as that index and its offsets. The
@@ -83,7 +88,19 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
+
+/// A check output's record in its three parts ([`FileOutput::encode_parts`]), each a record of
+/// this format.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parts {
+    /// What the file's check looked up and failed to find.
+    pub uses: Vec<u8>,
+    /// Every other field, with the expression table's program rows.
+    pub output: Vec<u8>,
+    /// The expression table's per-span facts.
+    pub facts: Vec<u8>,
+}
 
 /// A value the record can hold.
 #[doc(hidden)]
@@ -292,19 +309,18 @@ impl FileOutput {
         decode_with(bytes, interner, files, Self::take).filter(|output| output.exprs.ids_in_range())
     }
 
-    /// This output's record in two parts: first what it looked up and failed to find, which is
-    /// all a caller reads to compare its reads, then every other field. Each part is a record
-    /// of its own, so the first decodes without the second ([`decode_uses`](Self::decode_uses)).
-    /// `None` where [`encode`](Self::encode) would give `None`.
+    /// This output's record in three parts: first what it looked up and failed to find, which
+    /// is all a caller reads to compare its reads, then every other field with the expression
+    /// table's program rows, then the table's per-span facts. Each part is a record of its own,
+    /// so the first decodes without the others ([`decode_uses`](Self::decode_uses)). `None`
+    /// where [`encode`](Self::encode) would give `None`.
     #[must_use]
-    pub fn encode_parts(
-        &self,
-        interner: &TypeInterner,
-        files: &[SourceId],
-    ) -> Option<(Vec<u8>, Vec<u8>)> {
-        let uses = encode_with(interner, files, |w| self.uses.put(w))?;
-        let rest = encode_with(interner, files, |w| self.put_rest(w))?;
-        Some((uses, rest))
+    pub fn encode_parts(&self, interner: &TypeInterner, files: &[SourceId]) -> Option<Parts> {
+        Some(Parts {
+            uses: encode_with(interner, files, |w| self.uses.put(w))?,
+            output: encode_with(interner, files, |w| self.put_rest(w))?,
+            facts: encode_with(interner, files, |w| self.exprs.put_facts(w))?,
+        })
     }
 
     /// The first part [`encode_parts`](Self::encode_parts) wrote. It names no type and no
@@ -314,10 +330,11 @@ impl FileOutput {
         decode_with(bytes, &mut TypeInterner::new(), &[], nvs_hir::Uses::take)
     }
 
-    /// The output whose second part [`encode_parts`](Self::encode_parts) wrote, with `uses`
-    /// decoded from its first part, as [`decode`](Self::decode) reads a whole record.
+    /// The output whose second and third parts [`encode_parts`](Self::encode_parts) wrote, with
+    /// `uses` decoded from its first part, as [`decode`](Self::decode) reads a whole record.
     pub fn decode_rest(
-        bytes: &[u8],
+        output: &[u8],
+        facts: &[u8],
         uses: nvs_hir::Uses,
         interner: &mut TypeInterner,
         files: &[SourceId],
@@ -325,8 +342,9 @@ impl FileOutput {
         if interner.is_empty() {
             interner.layer_over(&crate::core_lib::base().interner);
         }
-        decode_with(bytes, interner, files, |r| Self::take_rest(r, uses))
-            .filter(|output| output.exprs.ids_in_range())
+        let mut decoded = decode_with(output, interner, files, |r| Self::take_rest(r, uses))?;
+        decode_with(facts, interner, files, |r| decoded.exprs.take_facts(r))?;
+        decoded.exprs.ids_in_range().then_some(decoded)
     }
 
     /// Writes every field but `uses`. The pattern has no `..`, so a new field does not compile
@@ -350,7 +368,7 @@ impl FileOutput {
         } = self;
         start_seq.put(w);
         end_seq.put(w);
-        exprs.put(w);
+        exprs.put_rows(w);
         diags.put(w);
         routes.put(w);
         commands.put(w);
@@ -368,7 +386,7 @@ impl FileOutput {
         Some(Self {
             start_seq: Codec::take(r)?,
             end_seq: Codec::take(r)?,
-            exprs: Codec::take(r)?,
+            exprs: crate::expr_table::ExprTypeTable::take_rows(r)?,
             diags: Codec::take(r)?,
             routes: Codec::take(r)?,
             commands: Codec::take(r)?,

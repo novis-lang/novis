@@ -56,78 +56,466 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::defaults::ConstArg;
 use crate::ty::TypeId;
 
-// The record's codec of each type (`crate::record`). A changed field or
-// variant moves `crate::record::FORMAT`.
-crate::record::codec_struct!(ExprTypeTable {
-    entries,
-    spans,
-    by_span,
-    methods,
-    extend_targets,
-    added_stored,
-    unresolved_calls,
-    types,
-    float_widened,
-    proven_callbacks,
-    value_equalities,
-    plain_arrays,
-    run_time_classes,
-    guarded_target_reads,
-    covariant_writes,
-    never_stmts,
-    foreach,
-    codecs,
-    db_codecs,
-    shape_codecs,
-    tests,
-    fixtures,
-    properties,
-    test_hooks,
-    test_code,
-    test_only_types,
-    no_mutate,
-    test_lineages,
-    inline_snapshots,
-    property_defaults,
-    property_default_types,
-    property_types,
-    secret_returns,
-    property_keys,
-    lateinit_properties,
-    pipeline_armed,
-    pipeline_guarded,
-    ctor_accesses,
-    static_properties,
-    to_string,
-    require_targets,
-    written_paths,
-    written_zones,
-    setting_names,
-    prepared,
-    plain_binds,
-    restricted_acts,
-    formats,
-    delegations,
-    locals,
-    routes,
-    commands,
-    callable_values,
-    callable_markers,
-    callable_conformance,
-    attribute_names,
-    attribute_shapes,
-    object_shapes,
-    keyed_literals,
-    shape_field_docs,
-    deprecation_checks,
-    deprecated_entries,
-    capability_guards,
-    promoted_pipelines,
-    literal_types,
-    bare_arguments,
-    revocable,
-    provenance,
-});
+// The record's codec of the table (`crate::record`): its program rows, then its per-span
+// facts, each written by an exhaustive destructuring. A changed field moves
+// `crate::record::FORMAT`.
+impl crate::record::Codec for ExprTypeTable {
+    fn put(&self, w: &mut crate::record::Writer<'_>) {
+        self.put_rows(w);
+        self.put_facts(w);
+    }
+
+    fn take(r: &mut crate::record::Reader<'_>) -> Option<Self> {
+        let mut table = Self::take_rows(r)?;
+        table.take_facts(r)?;
+        Some(table)
+    }
+}
+
+impl ExprTypeTable {
+    /// Writes the table's program rows: each field a pass over the whole program, another
+    /// file's lowering or the runtime reads by a class label or by iterating it. The pattern has
+    /// no `..`, so a new field does not compile until it is placed here or in
+    /// [`put_facts`](Self::put_facts).
+    pub(crate) fn put_rows(&self, w: &mut crate::record::Writer<'_>) {
+        let Self {
+            entries: _,
+            spans: _,
+            by_span: _,
+            methods: _,
+            extend_targets: _,
+            added_stored: _,
+            unresolved_calls: _,
+            types: _,
+            float_widened: _,
+            proven_callbacks: _,
+            value_equalities: _,
+            plain_arrays: _,
+            run_time_classes,
+            guarded_target_reads: _,
+            covariant_writes: _,
+            never_stmts: _,
+            foreach: _,
+            codecs,
+            db_codecs,
+            shape_codecs,
+            tests,
+            fixtures,
+            properties,
+            test_hooks,
+            test_code,
+            test_only_types,
+            no_mutate,
+            test_lineages,
+            inline_snapshots,
+            property_defaults,
+            property_default_types: _,
+            property_types,
+            secret_returns,
+            property_keys,
+            lateinit_properties,
+            pipeline_armed,
+            pipeline_guarded,
+            ctor_accesses,
+            static_properties,
+            to_string: _,
+            require_targets: _,
+            written_paths: _,
+            written_zones: _,
+            setting_names,
+            prepared: _,
+            plain_binds: _,
+            restricted_acts: _,
+            formats: _,
+            delegations,
+            locals: _,
+            routes,
+            commands,
+            callable_values,
+            callable_markers,
+            callable_conformance: _,
+            attribute_names: _,
+            attribute_shapes: _,
+            object_shapes: _,
+            keyed_literals: _,
+            shape_field_docs,
+            deprecation_checks: _,
+            deprecated_entries: _,
+            capability_guards: _,
+            promoted_pipelines: _,
+            literal_types: _,
+            bare_arguments: _,
+            revocable,
+            provenance: _,
+        } = self;
+        crate::record::Codec::put(run_time_classes, w);
+        crate::record::Codec::put(codecs, w);
+        crate::record::Codec::put(db_codecs, w);
+        crate::record::Codec::put(shape_codecs, w);
+        crate::record::Codec::put(tests, w);
+        crate::record::Codec::put(fixtures, w);
+        crate::record::Codec::put(properties, w);
+        crate::record::Codec::put(test_hooks, w);
+        crate::record::Codec::put(test_code, w);
+        crate::record::Codec::put(test_only_types, w);
+        crate::record::Codec::put(no_mutate, w);
+        crate::record::Codec::put(test_lineages, w);
+        crate::record::Codec::put(inline_snapshots, w);
+        crate::record::Codec::put(property_defaults, w);
+        crate::record::Codec::put(property_types, w);
+        crate::record::Codec::put(secret_returns, w);
+        crate::record::Codec::put(property_keys, w);
+        crate::record::Codec::put(lateinit_properties, w);
+        crate::record::Codec::put(pipeline_armed, w);
+        crate::record::Codec::put(pipeline_guarded, w);
+        crate::record::Codec::put(ctor_accesses, w);
+        crate::record::Codec::put(static_properties, w);
+        crate::record::Codec::put(setting_names, w);
+        crate::record::Codec::put(delegations, w);
+        crate::record::Codec::put(routes, w);
+        crate::record::Codec::put(commands, w);
+        crate::record::Codec::put(callable_values, w);
+        crate::record::Codec::put(callable_markers, w);
+        crate::record::Codec::put(shape_field_docs, w);
+        crate::record::Codec::put(revocable, w);
+    }
+
+    /// Writes the table's per-span facts: each field the lowering of the file the span is in
+    /// looks up by that span. `entries` is one of them, though [`Self::tested_types`] reads it
+    /// over the whole program, so a caller that skips a file's facts first keeps what that pass
+    /// reads of them.
+    pub(crate) fn put_facts(&self, w: &mut crate::record::Writer<'_>) {
+        let Self {
+            entries,
+            spans,
+            by_span,
+            methods,
+            extend_targets,
+            added_stored,
+            unresolved_calls,
+            types,
+            float_widened,
+            proven_callbacks,
+            value_equalities,
+            plain_arrays,
+            run_time_classes: _,
+            guarded_target_reads,
+            covariant_writes,
+            never_stmts,
+            foreach,
+            codecs: _,
+            db_codecs: _,
+            shape_codecs: _,
+            tests: _,
+            fixtures: _,
+            properties: _,
+            test_hooks: _,
+            test_code: _,
+            test_only_types: _,
+            no_mutate: _,
+            test_lineages: _,
+            inline_snapshots: _,
+            property_defaults: _,
+            property_default_types,
+            property_types: _,
+            secret_returns: _,
+            property_keys: _,
+            lateinit_properties: _,
+            pipeline_armed: _,
+            pipeline_guarded: _,
+            ctor_accesses: _,
+            static_properties: _,
+            to_string,
+            require_targets,
+            written_paths,
+            written_zones,
+            setting_names: _,
+            prepared,
+            plain_binds,
+            restricted_acts,
+            formats,
+            delegations: _,
+            locals,
+            routes: _,
+            commands: _,
+            callable_values: _,
+            callable_markers: _,
+            callable_conformance,
+            attribute_names,
+            attribute_shapes,
+            object_shapes,
+            keyed_literals,
+            shape_field_docs: _,
+            deprecation_checks,
+            deprecated_entries,
+            capability_guards,
+            promoted_pipelines,
+            literal_types,
+            bare_arguments,
+            revocable: _,
+            provenance,
+        } = self;
+        crate::record::Codec::put(entries, w);
+        crate::record::Codec::put(spans, w);
+        crate::record::Codec::put(by_span, w);
+        crate::record::Codec::put(methods, w);
+        crate::record::Codec::put(extend_targets, w);
+        crate::record::Codec::put(added_stored, w);
+        crate::record::Codec::put(unresolved_calls, w);
+        crate::record::Codec::put(types, w);
+        crate::record::Codec::put(float_widened, w);
+        crate::record::Codec::put(proven_callbacks, w);
+        crate::record::Codec::put(value_equalities, w);
+        crate::record::Codec::put(plain_arrays, w);
+        crate::record::Codec::put(guarded_target_reads, w);
+        crate::record::Codec::put(covariant_writes, w);
+        crate::record::Codec::put(never_stmts, w);
+        crate::record::Codec::put(foreach, w);
+        crate::record::Codec::put(property_default_types, w);
+        crate::record::Codec::put(to_string, w);
+        crate::record::Codec::put(require_targets, w);
+        crate::record::Codec::put(written_paths, w);
+        crate::record::Codec::put(written_zones, w);
+        crate::record::Codec::put(prepared, w);
+        crate::record::Codec::put(plain_binds, w);
+        crate::record::Codec::put(restricted_acts, w);
+        crate::record::Codec::put(formats, w);
+        crate::record::Codec::put(locals, w);
+        crate::record::Codec::put(callable_conformance, w);
+        crate::record::Codec::put(attribute_names, w);
+        crate::record::Codec::put(attribute_shapes, w);
+        crate::record::Codec::put(object_shapes, w);
+        crate::record::Codec::put(keyed_literals, w);
+        crate::record::Codec::put(deprecation_checks, w);
+        crate::record::Codec::put(deprecated_entries, w);
+        crate::record::Codec::put(capability_guards, w);
+        crate::record::Codec::put(promoted_pipelines, w);
+        crate::record::Codec::put(literal_types, w);
+        crate::record::Codec::put(bare_arguments, w);
+        crate::record::Codec::put(provenance, w);
+    }
+
+    /// Reads what [`put_rows`](Self::put_rows) wrote, with every fact empty.
+    pub(crate) fn take_rows(r: &mut crate::record::Reader<'_>) -> Option<Self> {
+        let mut table = Self::default();
+        let Self {
+            entries: _,
+            spans: _,
+            by_span: _,
+            methods: _,
+            extend_targets: _,
+            added_stored: _,
+            unresolved_calls: _,
+            types: _,
+            float_widened: _,
+            proven_callbacks: _,
+            value_equalities: _,
+            plain_arrays: _,
+            run_time_classes,
+            guarded_target_reads: _,
+            covariant_writes: _,
+            never_stmts: _,
+            foreach: _,
+            codecs,
+            db_codecs,
+            shape_codecs,
+            tests,
+            fixtures,
+            properties,
+            test_hooks,
+            test_code,
+            test_only_types,
+            no_mutate,
+            test_lineages,
+            inline_snapshots,
+            property_defaults,
+            property_default_types: _,
+            property_types,
+            secret_returns,
+            property_keys,
+            lateinit_properties,
+            pipeline_armed,
+            pipeline_guarded,
+            ctor_accesses,
+            static_properties,
+            to_string: _,
+            require_targets: _,
+            written_paths: _,
+            written_zones: _,
+            setting_names,
+            prepared: _,
+            plain_binds: _,
+            restricted_acts: _,
+            formats: _,
+            delegations,
+            locals: _,
+            routes,
+            commands,
+            callable_values,
+            callable_markers,
+            callable_conformance: _,
+            attribute_names: _,
+            attribute_shapes: _,
+            object_shapes: _,
+            keyed_literals: _,
+            shape_field_docs,
+            deprecation_checks: _,
+            deprecated_entries: _,
+            capability_guards: _,
+            promoted_pipelines: _,
+            literal_types: _,
+            bare_arguments: _,
+            revocable,
+            provenance: _,
+        } = &mut table;
+        *run_time_classes = crate::record::Codec::take(r)?;
+        *codecs = crate::record::Codec::take(r)?;
+        *db_codecs = crate::record::Codec::take(r)?;
+        *shape_codecs = crate::record::Codec::take(r)?;
+        *tests = crate::record::Codec::take(r)?;
+        *fixtures = crate::record::Codec::take(r)?;
+        *properties = crate::record::Codec::take(r)?;
+        *test_hooks = crate::record::Codec::take(r)?;
+        *test_code = crate::record::Codec::take(r)?;
+        *test_only_types = crate::record::Codec::take(r)?;
+        *no_mutate = crate::record::Codec::take(r)?;
+        *test_lineages = crate::record::Codec::take(r)?;
+        *inline_snapshots = crate::record::Codec::take(r)?;
+        *property_defaults = crate::record::Codec::take(r)?;
+        *property_types = crate::record::Codec::take(r)?;
+        *secret_returns = crate::record::Codec::take(r)?;
+        *property_keys = crate::record::Codec::take(r)?;
+        *lateinit_properties = crate::record::Codec::take(r)?;
+        *pipeline_armed = crate::record::Codec::take(r)?;
+        *pipeline_guarded = crate::record::Codec::take(r)?;
+        *ctor_accesses = crate::record::Codec::take(r)?;
+        *static_properties = crate::record::Codec::take(r)?;
+        *setting_names = crate::record::Codec::take(r)?;
+        *delegations = crate::record::Codec::take(r)?;
+        *routes = crate::record::Codec::take(r)?;
+        *commands = crate::record::Codec::take(r)?;
+        *callable_values = crate::record::Codec::take(r)?;
+        *callable_markers = crate::record::Codec::take(r)?;
+        *shape_field_docs = crate::record::Codec::take(r)?;
+        *revocable = crate::record::Codec::take(r)?;
+        Some(table)
+    }
+
+    /// Reads what [`put_facts`](Self::put_facts) wrote into this table, over its facts.
+    pub(crate) fn take_facts(&mut self, r: &mut crate::record::Reader<'_>) -> Option<()> {
+        let Self {
+            entries,
+            spans,
+            by_span,
+            methods,
+            extend_targets,
+            added_stored,
+            unresolved_calls,
+            types,
+            float_widened,
+            proven_callbacks,
+            value_equalities,
+            plain_arrays,
+            run_time_classes: _,
+            guarded_target_reads,
+            covariant_writes,
+            never_stmts,
+            foreach,
+            codecs: _,
+            db_codecs: _,
+            shape_codecs: _,
+            tests: _,
+            fixtures: _,
+            properties: _,
+            test_hooks: _,
+            test_code: _,
+            test_only_types: _,
+            no_mutate: _,
+            test_lineages: _,
+            inline_snapshots: _,
+            property_defaults: _,
+            property_default_types,
+            property_types: _,
+            secret_returns: _,
+            property_keys: _,
+            lateinit_properties: _,
+            pipeline_armed: _,
+            pipeline_guarded: _,
+            ctor_accesses: _,
+            static_properties: _,
+            to_string,
+            require_targets,
+            written_paths,
+            written_zones,
+            setting_names: _,
+            prepared,
+            plain_binds,
+            restricted_acts,
+            formats,
+            delegations: _,
+            locals,
+            routes: _,
+            commands: _,
+            callable_values: _,
+            callable_markers: _,
+            callable_conformance,
+            attribute_names,
+            attribute_shapes,
+            object_shapes,
+            keyed_literals,
+            shape_field_docs: _,
+            deprecation_checks,
+            deprecated_entries,
+            capability_guards,
+            promoted_pipelines,
+            literal_types,
+            bare_arguments,
+            revocable: _,
+            provenance,
+        } = self;
+        *entries = crate::record::Codec::take(r)?;
+        *spans = crate::record::Codec::take(r)?;
+        *by_span = crate::record::Codec::take(r)?;
+        *methods = crate::record::Codec::take(r)?;
+        *extend_targets = crate::record::Codec::take(r)?;
+        *added_stored = crate::record::Codec::take(r)?;
+        *unresolved_calls = crate::record::Codec::take(r)?;
+        *types = crate::record::Codec::take(r)?;
+        *float_widened = crate::record::Codec::take(r)?;
+        *proven_callbacks = crate::record::Codec::take(r)?;
+        *value_equalities = crate::record::Codec::take(r)?;
+        *plain_arrays = crate::record::Codec::take(r)?;
+        *guarded_target_reads = crate::record::Codec::take(r)?;
+        *covariant_writes = crate::record::Codec::take(r)?;
+        *never_stmts = crate::record::Codec::take(r)?;
+        *foreach = crate::record::Codec::take(r)?;
+        *property_default_types = crate::record::Codec::take(r)?;
+        *to_string = crate::record::Codec::take(r)?;
+        *require_targets = crate::record::Codec::take(r)?;
+        *written_paths = crate::record::Codec::take(r)?;
+        *written_zones = crate::record::Codec::take(r)?;
+        *prepared = crate::record::Codec::take(r)?;
+        *plain_binds = crate::record::Codec::take(r)?;
+        *restricted_acts = crate::record::Codec::take(r)?;
+        *formats = crate::record::Codec::take(r)?;
+        *locals = crate::record::Codec::take(r)?;
+        *callable_conformance = crate::record::Codec::take(r)?;
+        *attribute_names = crate::record::Codec::take(r)?;
+        *attribute_shapes = crate::record::Codec::take(r)?;
+        *object_shapes = crate::record::Codec::take(r)?;
+        *keyed_literals = crate::record::Codec::take(r)?;
+        *deprecation_checks = crate::record::Codec::take(r)?;
+        *deprecated_entries = crate::record::Codec::take(r)?;
+        *capability_guards = crate::record::Codec::take(r)?;
+        *promoted_pipelines = crate::record::Codec::take(r)?;
+        *literal_types = crate::record::Codec::take(r)?;
+        *bare_arguments = crate::record::Codec::take(r)?;
+        *provenance = crate::record::Codec::take(r)?;
+        Some(())
+    }
+}
+// The record's codec of each other type (`crate::record`). A changed field
+// or variant moves `crate::record::FORMAT`.
 crate::record::codec_tuple!(ExprId(index));
 crate::record::codec_enum!(ExprInfo {
     0 => Call(call),

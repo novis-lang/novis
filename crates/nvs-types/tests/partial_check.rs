@@ -320,4 +320,26 @@ fn a_recorded_output_read_into_a_new_interner_folds_to_a_whole_check() {
     assert_eq!(folded.diags, first.diags);
     assert_eq!(folded.diags, whole.diags);
     assert_eq!(folded.table, whole.table);
+
+    // The same outputs written in three parts, the expression table's program
+    // rows apart from its per-span facts, read back to the same fold.
+    let mut parted = TypeInterner::new();
+    let mut read = CheckCache::new();
+    for id in &files {
+        let parts = cache
+            .get(*id)
+            .expect("every file was walked")
+            .encode_parts(&interner, &files)
+            .expect("it encodes");
+        let uses = FileOutput::decode_uses(&parts.uses).expect("its uses decode");
+        let output =
+            FileOutput::decode_rest(&parts.output, &parts.facts, uses, &mut parted, &files)
+                .expect("it decodes");
+        read.insert(*id, output);
+    }
+    let folded = program.check("main.nvs", &mut parted, Some((&[], &mut read)));
+    assert_eq!(read.walked(), 0, "no file is walked");
+    let whole = program.check("main.nvs", &mut parted, None);
+    assert_eq!(folded.diags, first.diags);
+    assert_eq!(folded.table, whole.table);
 }

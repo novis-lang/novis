@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! record = "NVSR" | reads: u32 | read: [u8; 32]* | files: u32 | path: str* | uses: bytes
-//!          | output: bytes
+//!          | output: bytes | facts: bytes
 //! str, bytes = len: u32 | the bytes
 //! ```
 //!
@@ -11,11 +11,13 @@
 //! `crate::file_key`'s order, and the hashes name every file by its canonical path, so they hold
 //! in any process. `path` is the canonical path of each file the output names, in the order
 //! [`FileOutput::encode_parts`] numbered them: the file alone where its output names no other,
-//! else every file of the program. `uses` and `output` are the two parts of the encoded check
-//! output: what the check looked up and failed to find, and every other field.
+//! else every file of the program. `uses`, `output` and `facts` are the three parts of the
+//! encoded check output: what the check looked up and failed to find, every other field with
+//! the expression table's program rows, and the table's per-span facts.
 //!
 //! **The output is decoded on demand.** [`seed`] decodes the reads and `uses`, which are all the
-//! graph compares, and keeps `output` encoded beside them. The graph decodes it only where no
+//! graph compares, and keeps `output` and `facts` encoded beside them. The graph decodes them
+//! only where no
 //! read moved (`Graph::check`), so a file checked again costs no decode of its expression
 //! table, and a file no request loads is never decoded. Cost: the encoded output of each seeded
 //! file, until the next request that loads the file decodes or drops it.
@@ -85,19 +87,22 @@ pub struct Record<'a> {
     pub paths: Vec<PathBuf>,
     /// The output's first part: what its check looked up and failed to find.
     pub uses: &'a [u8],
-    /// The output's second part: every other field.
+    /// The output's second part: every other field, with the expression table's program rows.
     pub output: &'a [u8],
+    /// The output's third part: the expression table's per-span facts.
+    pub facts: &'a [u8],
 }
 
-/// The payload of a record whose output [`FileOutput::encode_parts`] wrote as `uses` and
-/// `output`, or `None` for a path that is not UTF-8 or a length past `u32`. Another payload in
-/// the same shape, such as a file's lowered part, gives an empty `uses`.
+/// The payload of a record whose output [`FileOutput::encode_parts`] wrote as `uses`, `output`
+/// and `facts`, or `None` for a path that is not UTF-8 or a length past `u32`. Another payload
+/// in the same shape, such as a file's lowered part, gives an empty `uses` and `facts`.
 #[must_use]
 pub fn encode(
     reads: &[[u8; 32]],
     paths: &[&Path],
     uses: &[u8],
     output: &[u8],
+    facts: &[u8],
 ) -> Option<Vec<u8>> {
     fn len(out: &mut Vec<u8>, value: usize) -> Option<()> {
         out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
@@ -114,7 +119,7 @@ pub fn encode(
         len(&mut out, path.len())?;
         out.extend_from_slice(path);
     }
-    for part in [uses, output] {
+    for part in [uses, output, facts] {
         len(&mut out, part.len())?;
         out.extend_from_slice(part);
     }
@@ -142,11 +147,14 @@ pub fn decode(payload: &[u8]) -> Option<Record<'_>> {
     let uses = r.take(at)?;
     let at = r.len()?;
     let output = r.take(at)?;
+    let at = r.len()?;
+    let facts = r.take(at)?;
     r.0.is_empty().then_some(Record {
         reads,
         paths,
         uses,
         output,
+        facts,
     })
 }
 
@@ -209,7 +217,13 @@ pub fn seed(
         let Some(uses) = FileOutput::decode_uses(record.uses) else {
             continue;
         };
-        session.seed(*id, record.reads, uses, record.output.to_vec(), named);
+        session.seed(
+            *id,
+            record.reads,
+            uses,
+            [record.output.to_vec(), record.facts.to_vec()],
+            named,
+        );
         kept += 1;
     }
     kept
@@ -248,10 +262,10 @@ pub fn prepare(
         // Most outputs name their own file alone, so their record names one path and stays
         // valid when another file leaves the program.
         let payload = match output.encode_parts(interner, &[*id]) {
-            Some((uses, own)) => encode(reads, &[paths[at]], &uses, &own),
+            Some(own) => encode(reads, &[paths[at]], &own.uses, &own.output, &own.facts),
             None => output
                 .encode_parts(interner, &ids)
-                .and_then(|(uses, all)| encode(reads, &paths, &uses, &all)),
+                .and_then(|all| encode(reads, &paths, &all.uses, &all.output, &all.facts)),
         };
         if let Some(payload) = payload {
             payloads.push((key(path, text, front), payload));
@@ -271,8 +285,9 @@ pub(crate) fn of_file(
     front: &[u8; 32],
 ) -> Option<([u8; 32], Vec<u8>)> {
     let (reads, output, interner) = session.recorded(id)?;
-    let (uses, own) = output.encode_parts(interner, &[id])?;
-    Some((key(path, text, front), encode(reads, &[path], &uses, &own)?))
+    let own = output.encode_parts(interner, &[id])?;
+    let payload = encode(reads, &[path], &own.uses, &own.output, &own.facts)?;
+    Some((key(path, text, front), payload))
 }
 
 #[cfg(test)]
@@ -283,12 +298,14 @@ mod tests {
     fn a_record_payload_reads_back_and_a_cut_one_is_a_miss() {
         let reads = [[1; 32], [2; 32]];
         let paths = [Path::new("/srv/app/a.nvs"), Path::new("/srv/app/b.nvs")];
-        let payload = encode(&reads, &paths, b"uses", b"output").expect("a small record encodes");
+        let payload =
+            encode(&reads, &paths, b"uses", b"output", b"facts").expect("a small record encodes");
         let record = decode(&payload).expect("the record decodes");
         assert_eq!(record.reads, reads);
         assert_eq!(record.paths, paths);
         assert_eq!(record.uses, b"uses");
         assert_eq!(record.output, b"output");
+        assert_eq!(record.facts, b"facts");
         assert!(decode(&payload[..payload.len() - 1]).is_none());
     }
 }

@@ -400,10 +400,10 @@ pub(crate) fn prepare_parts(
         }
         // A part names its own file alone where it can, so it holds when another file moves.
         let payload = match reusable.encode_file(key, &[*id]) {
-            Some(own) => encode(&[], &[*path], &[], &own),
+            Some(own) => encode(&[], &[*path], &[], &own, &[]),
             None => reusable
                 .encode_file(key, &ids)
-                .and_then(|all| encode(&[], &paths, &[], &all)),
+                .and_then(|all| encode(&[], &paths, &[], &all, &[])),
         };
         if let Some(payload) = payload {
             records.payloads.push((part_key(key, env), payload));
@@ -411,7 +411,7 @@ pub(crate) fn prepare_parts(
     }
     if let Some(payload) = reusable
         .encode_program(&ids)
-        .and_then(|program| encode(&[], &paths, &[], &program))
+        .and_then(|program| encode(&[], &paths, &[], &program, &[]))
     {
         records.payloads.push((program_key(files, env), payload));
     }
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn a_record_payload_is_the_store_s_record_kind() {
-        let payload = encode(&[[1; 32]], &[Path::new("/srv/app/a.nvs")], b"", b"output")
+        let payload = encode(&[[1; 32]], &[Path::new("/srv/app/a.nvs")], b"", b"output", b"")
             .expect("a small record encodes");
         assert_eq!(
             super::super::Kind::of(&payload),

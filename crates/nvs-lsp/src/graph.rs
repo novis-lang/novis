@@ -169,12 +169,14 @@ pub struct Graph {
 }
 
 /// An output a record gave, still encoded: what its check looked up, which
-/// the compare of its reads needs, and every other field as the record wrote
-/// it (`nvs_types::FileOutput::encode_parts`).
+/// the compare of its reads needs, and every other field and the expression
+/// table's per-span facts as the record wrote them
+/// (`nvs_types::FileOutput::encode_parts`).
 #[derive(Debug)]
 struct Stored {
     uses: nvs_hir::Uses,
     output: Vec<u8>,
+    facts: Vec<u8>,
     /// This process's id of each file the output names, in the record's order.
     named: Vec<SourceId>,
     /// The digest of the reads the record gave.
@@ -424,8 +426,13 @@ impl Graph {
                     continue;
                 }
                 let interner = Arc::make_mut(&mut self.interner);
-                match FileOutput::decode_rest(&stored.output, stored.uses, interner, &stored.named)
-                {
+                match FileOutput::decode_rest(
+                    &stored.output,
+                    &stored.facts,
+                    stored.uses,
+                    interner,
+                    &stored.named,
+                ) {
                     Some(output) => {
                         self.decoded += 1;
                         self.checks.insert(id, output);
@@ -708,19 +715,21 @@ impl Graph {
 
     /// Keeps a record's output of the file `id`, with the reads `reads`
     /// recorded, as a record in the store kept them. `uses` is what its check
-    /// looked up, and `output` the rest, still encoded, naming the files
-    /// `named`. The next [`check`](Self::check) compares the reads as it
-    /// compares any other output's, and decodes `output` into the graph's
-    /// interner only where none moved. A file whose reads moved is checked
-    /// again, and its output is never decoded.
+    /// looked up, and `rest` the output's other fields and its expression
+    /// facts, still encoded, naming the files `named`. The next
+    /// [`check`](Self::check) compares the reads as it compares any other
+    /// output's, and decodes `rest` into the graph's interner only where none
+    /// moved. A file whose reads moved is checked again, and its output is
+    /// never decoded.
     pub fn seed(
         &mut self,
         id: SourceId,
         reads: Vec<[u8; 32]>,
         uses: nvs_hir::Uses,
-        output: Vec<u8>,
+        rest: [Vec<u8>; 2],
         named: Vec<SourceId>,
     ) {
+        let [output, facts] = rest;
         let reads = Reads::from_hashes(reads);
         let stamp = reads.digest();
         self.checks.remove(id);
@@ -730,6 +739,7 @@ impl Graph {
             Stored {
                 uses,
                 output,
+                facts,
                 named,
                 stamp,
             },
