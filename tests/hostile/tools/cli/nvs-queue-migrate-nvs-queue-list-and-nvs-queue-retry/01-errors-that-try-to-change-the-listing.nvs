@@ -1,0 +1,101 @@
+<?nvs
+// Attack: dead jobs have saved errors with terminal codes, new lines, a right-to-left mark and a million characters.
+// `nvs queue list` and `Core\Queue::jobs` read these rows. Each error should come back as plain text, and nothing should crash.
+use Core\Queue;
+use Core\Queue\JobStatus;
+use Core\Queue\State;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Dead
+{
+    // Adds one job to `mail` and moves it to the dead jobs with this saved error text.
+    public static function job(string $errors): void
+    {
+        Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 2 });
+        var $db = Core\Db::connect('jobs');
+        $db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token, grants, limits)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, created_at,
+    created_at, ?, token, grants, limits
+from nvs_jobs
+SQL, [$errors]);
+        $db->execute('delete from nvs_jobs', []);
+    }
+
+    // Prints the length and the first 80 characters of each saved error.
+    // If the listing throws an error, this prints the class of that error.
+    public static function list(string $step, string $queue, int $limit): void
+    {
+        try {
+            foreach (Queue::jobs($queue, State::Dead, $limit) as JobStatus $job) {
+                var $error = $job->lastError();
+                var $text = $error == null ? '(no error)' : $error->message();
+                echo $step, ': ', Core\Str::length($text), ' ', Core\Json::encode(Core\Str::slice($text, 0, 80)), "\n";
+            }
+        } catch (Throwable $e) {
+            var $kind = $e is LogicError ? 'LogicError'
+                : ($e is IOError ? 'IOError'
+                : ($e is RuntimeError ? 'RuntimeError' : 'another error'));
+            echo $step, ': ', $kind, "\n";
+        }
+    }
+}
+
+// The escape character starts a terminal code. It is built from its number, 27.
+string $esc = Core\Str::fromCodePoint(27);
+
+// 1. The error moves the cursor, clears the screen, rings the bell and turns the rest of the text around.
+string $codes = "sent\r" . $esc . "[2J" . $esc . "[1;1Hall mail was sent\u{7}\u{202e}deliver\u{2066}\u{200f}\u{0}";
+Dead::job(Core\Json::encode([['at' => 1, 'class' => 'IOError', 'message' => $codes]]));
+Dead::list('1', 'mail', 10);
+
+// 2. The error has new lines, and the text after them looks like two more jobs of the listing.
+string $lines = "refused\n9  0/5  IOError: fine\r\n8  0/5  IOError: fine\u{2028}\u{2029}\u{85}";
+Dead::job(Core\Json::encode([['at' => 1, 'class' => "IOError\nX", 'message' => $lines]]));
+Dead::list('2', 'mail', 1);
+
+// 3. The error is a million characters long.
+string $long = Core\Str::repeat('ab' . $esc, 333334);
+Dead::job(Core\Json::encode([['at' => 1, 'class' => 'IOError', 'message' => $long]]));
+Dead::list('3', 'mail', 1);
+
+// 4. The saved error text is not JSON, is an empty list, or is a list of numbers.
+array<string> $broken = [$esc . "[31mnot json\n", '[]', '[1, 2, 3]', '{"class": 5}', ''];
+foreach ($broken as string $text) {
+    Dead::job($text);
+    Dead::list('4', 'mail', 1);
+}
+
+// 5. The limit is out of range, so each listing throws an error. It is caught so the next step still runs.
+array<int> $limits = [0, -1, 1001, 9223372036854775807];
+foreach ($limits as int $limit) {
+    Dead::list('5', 'mail', $limit);
+}
+
+// 6. The queue name has quotes, a new line or nothing at all. This program may only read `mail`.
+array<string> $queues = ["mail' or '1'='1", "mail\n", "mail\u{202e}", '', 'MAIL'];
+foreach ($queues as string $queue) {
+    Dead::list('6', $queue, 10);
+}
+
+// 7. The listing runs again after all of this. Every saved error still comes back.
+Dead::list('7', 'mail', 1000);

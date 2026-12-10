@@ -1,0 +1,4 @@
+2  5/5  IOError: the mail server refused the address
+1  5/5  IOError: connection timed out
+retried: true
+2  0/5  IOError: the mail server refused the address

@@ -1,0 +1,76 @@
+<?nvs
+// Shows how to find the jobs of a queue that failed, and how to run one of them again.
+use Core\Queue;
+use Core\Queue\JobStatus;
+use Core\Queue\State;
+
+// On a server, `nvs queue migrate` creates the queue tables and prints each step it runs.
+// This database is in memory, so the example creates the tables itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    // Prints a job the way `nvs queue list` prints it: id, attempts and the last error.
+    public static function job(JobStatus $job): void
+    {
+        var $error = $job->lastError();
+        echo Core\Str::before($job->id()->toString(), '.') ?? '?', '  ',
+            $job->attempts(), '/', $job->maximumAttempts(), '  ',
+            $error == null ? '' : $error->errorClass() . ': ' . $error->message(), "\n";
+    }
+}
+
+// Two mails are added. No worker runs here, so these SQL statements make both jobs dead.
+// A worker does the same when a job has used all 5 of its attempts.
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token, grants, limits)
+select id, queue, script, args, 5, max_attempts, backoff_ms, run_at, created_at,
+    1767229200000, case id
+        when 1 then '[{"at":1767229199000,"class":"IOError","message":"connection timed out"}]'
+        else '[{"at":1767229199000,"class":"IOError","message":"the mail server refused the address"}]'
+    end,
+    token, grants, limits
+from nvs_jobs
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+
+// `nvs queue list --state dead --queue mail` prints one line for each dead job, newest first:
+//     2  5/5  IOError: the mail server refused the address
+//     1  5/5  IOError: connection timed out
+// `Core\Queue::jobs` returns the same jobs, so this loop prints the same two lines.
+foreach (Queue::jobs('mail', State::Dead, 50) as JobStatus $job) {
+    Show::job($job);
+}
+
+// `nvs queue retry 2 --queue mail` moves job 2 back to the queue. It prints this line:
+//     job 2 is waiting to run again
+// `Core\Queue::retry` does the same for the newest dead job, and this prints `retried: true`.
+var $newest = Queue::jobs('mail', State::Dead, 1)[0];
+echo 'retried: ', Queue::retry($newest->id()) ? 'true' : 'false', "\n";
+
+// The job waits for a worker again, and its attempts start again at 0.
+// `nvs queue list --state pending --queue mail` prints this line, and so does this loop:
+//     2  0/5  IOError: the mail server refused the address
+foreach (Queue::jobs('mail', State::Pending, 50) as JobStatus $job) {
+    Show::job($job);
+}
