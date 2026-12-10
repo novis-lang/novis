@@ -433,6 +433,24 @@ ignores the variable, so it adds no help text and no cost. Cost, in a debug buil
 per counted call. Declined: a `--count` flag on every subcommand, which adds help text a user reads
 for a figure only the tests use.
 
+**A program whose files load in another order keeps records of its own (decided in stage 4,
+`main.rs`'s `front_key`).** A kept output is reused only where its file starts at the same
+anonymous-function count, so a program that loads a shared file at another position checks it
+again, and its records replace the other program's. `nvs test`'s scan and a folder's generated
+entry load files in their own order, so the front key adds `scan` and, for a folder, the generated
+entry's path. Cost: on disk, a second record per file a run, a test and a folder check all read.
+Declined for now: a reuse that does not depend on the anonymous-function count, which needs the
+type checker to number closures per file (`nvs-types`'s `start_seq`); two whole programs that
+share a file in different orders still replace each other's records.
+
+**The commands that read the checked program and run nothing read the store (decided in stage 4,
+`main.rs`'s `front_end_stored`).** `nvs build --openapi`, `nvs meta --json <entry>`, `nvs doc` and
+`nvs config check --program` read the configuration tree as `nvs run` does, type the program
+against its extension set, and check with a session the store seeds. Before, they checked with no
+extension, so a program that calls an extension did not check there; now it checks as it runs.
+`nvs build --compile` lowers nothing, so `Looked::lowers_nothing` wants no file's facts. Cost: one
+read of the configuration tree per command.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -581,31 +599,48 @@ first.
   counts of what each command must read.
   - [x] `sweep` names each command's bounds as a count of the program's files `n`
   - [x] both tests run once by name: red on exactly the fix items below, every other command green
-- [ ] `crates/nvs-cli/src/fmt.rs:159`: `fmt::run` formats files on every core, and reports in path order.
-- [ ] `crates/nvs-cli/src/main.rs:1779`: `nvs check <folder>` keeps a session with the folder's
+- [x] `crates/nvs-cli/src/fmt.rs:159`: `fmt::run` formats files on every core, and reports in path order.
+- [x] `crates/nvs-cli/src/main.rs:1779`: `nvs check <folder>` keeps a session with the folder's
   generated entry on top, as the rule's paragraph on the three callers says
   (`Program::front_end`, `main.rs:3735`).
-- [ ] `crates/nvs-cli/src/meta.rs:224`, `crates/nvs-cli/src/agent.rs:2814` and
+  - [x] the folder's front end keeps a lean session and puts the entry on the session's map
+  - [x] a folder program's records are keyed apart by its entry (`front_key`'s `directory`)
+- [x] `crates/nvs-cli/src/meta.rs:224`, `crates/nvs-cli/src/agent.rs:2814` and
   `crates/nvs-cli/src/config.rs:1716`: each reads records, or its doc says why it checks every file.
-- [ ] `crates/nvs-cli/src/code.rs:1`: `nvs code outline` of one file reads no file but the one it
-  outlines and the index, or its bound names the reads it needs.
+  `agent.rs` already read them through `front_end_granted`; the others go through `front_end_stored`.
+- [x] `crates/nvs-cli/src/code.rs:1`: `nvs code outline` of one file reads no file but the one it
+  outlines and the index, or its bound names the reads it needs. Warm, it does; after an edit, the
+  item below.
 - [x] One item per further command whose counts exceeded its bound, written by the measuring session
   into this list before it is fixed. The figures are K = 20 (`n` = 421 files), from the two tests.
-- [ ] `nvs code outline`, `show` and `refs` (`code.rs`, `nvs_lsp::workspace`): warm, each reads and
+- [x] `nvs code outline`, `show` and `refs` (`code.rs`, `nvs_lsp::workspace`): warm, each reads and
   parses all 421 files (`read=421 parsed=421`, `show` also `walked=5`), where the index load should
   read only a file whose stamp moved. Bound: the one file it is about, and none for `refs`.
-- [ ] `nvs test` (`main.rs`, `runner.rs`): after a body edit, or after a run wrote the records, it
+  Warm: the survey of lending programs ran before the index load (`workspace_answering`).
+- [ ] `nvs code outline`, `show` and `refs` after a body edit (`crates/nvs-lsp/src/server.rs`,
+  `workspace_answering`, and the index file's format): the pending entry runs the survey, which
+  reads every file under the root and parses what each program reaches (`read=427 parsed=426`).
+  Bound: the edited file. The index file keeps the survey's lenders (each program's entry and its
+  `AutoloadMap`) under the stamps of the files they read, so an edit to a file that declares no
+  `autoload` and starts no program surveys nothing.
+  - [ ] the survey's lenders encode into the index file beside the stamps, with a codec test
+  - [ ] the load keeps them where no stamp they read moved, and `workspace_answering` surveys only then
+  - [ ] the edited test's `code` lines are gone
+- [x] `nvs test` (`main.rs`, `runner.rs`): after a body edit, or after a run wrote the records, it
   decodes 421 records and still checks 416 files (`checked=416`). Its check's reads differ from the
   run's records, so find which read moves. Bound after an edit: `checked=1`.
-- [ ] `nvs build --openapi` (`openapi.rs`, `build.rs`): checks every file on every start
+  The scan loads files in another order, and a kept output is reused only at the same
+  anonymous-function count: `front_key`'s `scan` keys a test's records apart.
+- [x] `nvs build --openapi` (`openapi.rs`, `build.rs`): checks every file on every start
   (`walked=421` warm). It reads no record. Bound: `walked=0` warm, `1` after an edit.
-- [ ] `nvs doc` and `nvs meta --json <entry>` (`meta.rs`, `doc.rs`): check every file on every
+- [x] `nvs doc` and `nvs meta --json <entry>` (`meta.rs`, `doc.rs`): check every file on every
   start (`walked=421` warm). Folds into the `meta.rs` item above. Bound: `walked=0` warm.
-- [ ] `nvs build --compile` (`bundle.rs`): after an edit it decodes every file's facts
+- [x] `nvs build --compile` (`bundle.rs`): after an edit it decodes every file's facts
   (`facts=420`) though it lowers nothing, so it passes no file to `wanted`. A whole hit still
   resolves 426 paths (`resolved=426`, a run's hit resolves 3), and a miss 1,309. Bounds: `facts=0`,
   and a hit's `resolved` at most 10.
-- [ ] `nvs check <folder>`: `walked=22` warm, which the `main.rs:1779` item above fixes.
+- [x] `nvs check <folder>`: `walked=22` warm, which the `main.rs:1779` item above fixes.
+- [ ] `bun nv start-cost --large --runs 3` after `bun nv relink --build`, for the timing note.
 
 ### 5. the rules say what a start reuses, and the website says what got faster
 
@@ -631,15 +666,17 @@ first.
 
 ### State
 
-Stage 4's measuring is done. A debug `nvs` prints a `work:` line for any command under
-`NOVIS_COUNT_WORK` (§ *Every command is counted by one `work:` line*). `tests/start_cost.rs`
-bounds every swept command on the large program, warm and after a body edit, and
-`bun nv start-cost --large` times them beside their counts (not yet run at K = 100: it needs
-`bun nv relink --build` first). Both new tests ran once and are **red by design** on exactly
-the six fix items now in stage 4's list. `run`, `check <file>`, `fmt`, `ast` and `config check`
-are within their bounds. The six nightly failures of run `48341303290` ran on `8e91f626`; their
-fixes are unpushed in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`), and the
-next full gate pushes them.
+Stage 4's fixes landed but one (`c7f11ec4d3` fmt on every core, `f819dfd77c` the warm `code`
+commands, `dbcaf5a68d` test, folder check, openapi, meta, doc, config check and the compiled
+build read records). `every_command_on_a_large_program_stays_within_its_counted_work` is
+**green**. `an_edit_to_a_large_program_stays_within_its_counted_work` is **red by design** on
+`code outline`, `code show` and `code refs` alone (`read=427 parsed=426`): the open item on the
+index file keeping the survey's lenders. The six nightly failures of run `48341303290` are fixed
+unpushed in HEAD (`7616981df1` to `805a2260a5`); the next full gate pushes them.
+
+Also may go red at the next full gate: `nvs meta --json`, `nvs doc`, `nvs build --openapi` and
+`nvs config check --program` now check against the configured extensions, and `nvs check
+<folder>` writes records into the store.
 
 May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
 start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
@@ -654,24 +691,29 @@ the second wait through the first's code generation; that order is intended.
 
 ### Next
 
-Stage 4's fixes, by its `**Split:**` line: writing subagents on disjoint files, and the session
-builds once they end. Each fix is done when its lines in the two tests' failure list are gone.
+Stage 4's last two items, then stage 5.
 
-- `code.rs` and `nvs_lsp::workspace`'s index load: a warm `nvs code outline|show|refs` re-reads
-  and re-parses every file. Find why the index load parses a file whose stamp did not move.
-- `main.rs:1779`: `nvs check <folder>` keeps a session (the existing item).
-- `meta.rs:224` and `doc.rs`: `nvs meta --json <entry>` and `nvs doc` read records.
-- `openapi.rs` or `build.rs`: `nvs build --openapi` reads records.
-- `bundle.rs`: `nvs build --compile` wants no file's facts, and a hit resolves no carried path.
-- `main.rs`'s test path and `runner.rs`: why `nvs test` checks 416 files after an edit.
-- `fmt.rs:159`: formats on every core (the existing item; its counts are within bounds).
-- Then rerun `cargo test --test start_cost` once, and run `bun nv start-cost --large --runs 3`
-  after `bun nv relink --build` for the timing note.
+- The `code` commands after an edit: `crates/nvs-lsp/src/server.rs`'s `workspace_answering`
+  surveys the lending programs whenever an index entry is pending, and the survey reads every
+  file under the root (`documents.survey`). Store the survey's lenders in the index file
+  (`nvs_lsp::index_file_of`, its format and codec) under the stamps of the files they read, and
+  survey only where one of those moved or a pending file declares `autoload`. Then rerun
+  `cargo test --test start_cost an_edit_to_a_large_program_stays_within_its_counted_work` once.
+- `bun nv relink --build`, then `bun nv start-cost --large --runs 3` for the timing note, written
+  into § *Backlog* for stage 5.
+- Stage 5's rule rewrite: `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md`'s
+  "Three callers read no record yet" paragraph is now false for `nvs check <folder>`, and the rule
+  says that a test's and a folder's records are keyed apart (§ *A program whose files load in
+  another order keeps records of its own*).
 
 ### Backlog
 
 - `nvs build --compile --count` is new help text and a changed command: stage 5's `changes.json`
   entry and the `nvs build` page name it.
+- Stage 5's `changes.json` entries also name the commands stage 4 made faster: `nvs fmt` on every
+  core, a warm `nvs code`, and `nvs test`, `nvs check <folder>`, `nvs build --openapi`,
+  `nvs meta`, `nvs doc` and `nvs config check --program` reading the store. `nvs meta`, `nvs doc`
+  and `nvs build --openapi` now check a program against its configured extensions.
 - `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note. Windows
   release, K = 100 (2,101 files), 5 runs each: a cold start has a median of 3,644 ms, a whole
   hit 207 ms.
