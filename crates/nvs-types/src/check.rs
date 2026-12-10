@@ -467,6 +467,7 @@ fn check_files(
                 }
                 output.end_seq = end_seq;
                 output.diags = file_diags.take();
+                crate::links::take_calls(&mut output.links, &output.exprs);
                 let concealed = crate::redaction::secret_literals_of_file(
                     file.src,
                     file.stmts,

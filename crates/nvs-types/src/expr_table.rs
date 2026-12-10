@@ -2985,8 +2985,18 @@ impl ExprTypeTable {
 
     /// Folds the per-span facts of `part` into this table, after every entry it has. A
     /// table whose rows were folded without their facts takes them here.
+    ///
+    /// An entry the check recorded over one of the part's spans after the walk, such as a
+    /// route link over its call, keeps that span. It was recorded later than the part's own
+    /// entry there, and the most recent recording wins the lookup ([`Self::record`]).
     pub fn fold_facts(&mut self, part: Self) {
+        let later: Vec<(Span, ExprId)> = part
+            .by_span
+            .keys()
+            .filter_map(|span| self.by_span.get(span).map(|id| (*span, *id)))
+            .collect();
         self.absorb_facts(part);
+        self.by_span.extend(later);
     }
 
     /// Whether every expression id the table holds names one of its entries,

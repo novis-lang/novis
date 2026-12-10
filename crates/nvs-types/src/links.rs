@@ -110,6 +110,7 @@ crate::record::codec_struct!(LinkSite {
     settings_at,
     foreign,
     args,
+    call,
 });
 crate::record::codec_enum!(SiteKind {
     0 => Link,
@@ -193,6 +194,22 @@ pub(crate) struct LinkSite {
     /// coverage against and `rule:routing/link-target-and-params-are-checked`
     /// asks for nothing.
     args: Option<Vec<LinkArg>>,
+    /// The call the walk recorded at [`Self::span`], copied there by [`take_calls`] once the
+    /// file's walk ends. [`resolve`] reads it after the walk, where the file's per-span facts
+    /// may not be decoded. `None` where the span has no resolved call.
+    /// Cost: one copy of the call per link site, per file's output.
+    call: Option<crate::expr_table::ResolvedCall>,
+}
+
+/// Copies the call each of one file's `sites` was recorded over out of that file's own table,
+/// so the check after the walk reads no per-span fact.
+pub(crate) fn take_calls(sites: &mut [LinkSite], exprs: &ExprTypeTable) {
+    for site in sites {
+        site.call = match exprs.lookup(site.span) {
+            Some(ExprInfo::Call(call)) => Some(call.clone()),
+            _ => None,
+        };
+    }
 }
 
 /// Which call recorded a [`LinkSite`].
@@ -448,6 +465,7 @@ fn record(
             settings_at: None,
             foreign: None,
             args: None,
+            call: None,
         });
         return;
     }
@@ -480,6 +498,7 @@ fn record(
         settings_at,
         foreign,
         args,
+        call: None,
     });
 }
 
@@ -652,7 +671,6 @@ fn resolve(
     left_out: &dyn Fn(&str) -> bool,
     reach: &dyn Fn(&str) -> Reach,
     types: &mut Types<'_>,
-    exprs: &ExprTypeTable,
     records: &mut Vec<(Span, ExprInfo)>,
     diags: &mut Diagnostics,
 ) {
@@ -717,7 +735,7 @@ fn resolve(
             }
             continue;
         }
-        let Some(ExprInfo::Call(call)) = exprs.lookup(site.span) else {
+        let Some(call) = &site.call else {
             // Unreachable: a site is recorded only for a call that resolved,
             // and that call recorded its `Call` at the same span.
             continue;
@@ -802,7 +820,6 @@ pub(crate) fn resolve_files(
             left_out,
             reach,
             types,
-            exprs,
             &mut records,
             diags,
         );
@@ -821,11 +838,9 @@ pub(crate) fn resolve_files(
             .unwrap_or(rest.len());
         let (own, after) = rest.split_at(run);
         rest = after;
-        let key = read_key(routes, targets, own, left_out, reach, types, exprs, graph);
+        let key = read_key(routes, targets, own, left_out, reach, types, graph);
         let part = kept.part(file, key, |records, diags| {
-            resolve(
-                routes, targets, own, left_out, reach, types, exprs, records, diags,
-            );
+            resolve(routes, targets, own, left_out, reach, types, records, diags);
         });
         records.extend(part.records.iter().cloned());
         diags.extend(part.diags.iter().cloned());
@@ -838,17 +853,13 @@ pub(crate) fn resolve_files(
 /// A hash of everything [`resolve`] reads for one file's `sites`, or `None`
 /// where it reads something the hash does not cover.
 ///
-/// Per site it hashes the site itself, the call recorded at its span, the
+/// Per site it hashes the site itself, with the call recorded at its span, the
 /// route row its handler names or the foreign target, whether the handler's
 /// class is left out, and the handler's signature. Once per check it hashes
 /// the class graph, because a value's type is held to a parameter's type
 /// through it. A value of a class, shape or other type whose assignability
 /// reads the signatures beyond the handler's is not covered, so its file is
 /// resolved on every check.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "every input resolve reads, and the class graph's hash"
-)]
 fn read_key(
     routes: &RouteTable,
     targets: &nvs_hir::LinkTargets,
@@ -856,7 +867,6 @@ fn read_key(
     left_out: &dyn Fn(&str) -> bool,
     reach: &dyn Fn(&str) -> Reach,
     types: &Types<'_>,
-    exprs: &ExprTypeTable,
     graph: [u64; 2],
 ) -> Option<[u64; 2]> {
     let covered = sites.iter().all(|site| {
@@ -872,7 +882,6 @@ fn read_key(
     key.write(format_args!("{graph:?}"));
     for site in sites {
         key.write(format_args!("{site:?}"));
-        key.write(format_args!("{:?}", exprs.lookup(site.span)));
         key.write(format_args!("{}", left_out(&site.handler)));
         let reached = reach_of(site, reach);
         if let Reach::Elsewhere(class, _) = &reached {
