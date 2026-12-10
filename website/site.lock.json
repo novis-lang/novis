@@ -4209,7 +4209,7 @@
     "lang:programs/comments": "3de243587c58b114"
   },
   "docs/examples/lang/programs/doc-comments/about.md": {
-    "lang:programs/doc-comments": "04438a7135d5489a"
+    "lang:programs/doc-comments": "2eaccedaf0f813a4"
   },
   "docs/examples/lang/programs/ending-a-program/about.md": {
     "lang:programs/ending-a-program": "da557f190da41531"
@@ -4842,7 +4842,7 @@
     "tools:cli/nvs-build-compile": "8ba49f5f521e24c9"
   },
   "docs/examples/tools/cli/nvs-build-openapi/about.md": {
-    "tools:cli/nvs-build-openapi": "aaf30e235ec78607"
+    "tools:cli/nvs-build-openapi": "c15a7ab20f6fd34a"
   },
   "docs/examples/tools/cli/nvs-cache/about.md": {
     "tools:cli/nvs-cache": "4522ca8d11bebccc"
@@ -4854,7 +4854,7 @@
     "tools:cli/nvs-code": "61521b9d679dc77b"
   },
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/about.md": {
-    "tools:cli/nvs-config-check-and-nvs-config-dump": "8647a3f55ddc7c19"
+    "tools:cli/nvs-config-check-and-nvs-config-dump": "f7bd9653f13ddf1b"
   },
   "docs/examples/tools/cli/nvs-debug/about.md": {
     "tools:cli/nvs-debug": "17653103fb809ea0"
@@ -4881,7 +4881,7 @@
     "tools:cli/nvs-info": "9a26f3d521379af1"
   },
   "docs/examples/tools/cli/nvs-meta-json/about.md": {
-    "tools:cli/nvs-meta-json": "ac250dee1f54b474"
+    "tools:cli/nvs-meta-json": "2f1223fd64441397"
   },
   "docs/examples/tools/cli/nvs-run/about.md": {
     "tools:cli/nvs-run": "a6a4de813e919512"
@@ -10226,7 +10226,7 @@
     "tools:cli/nvs-build-compile": "464deea7051d80cb"
   },
   "help:tools:cli/nvs-build-openapi": {
-    "tools:cli/nvs-build-openapi": "df118b2be2a03504"
+    "tools:cli/nvs-build-openapi": "2499e0f423c33f94"
   },
   "help:tools:cli/nvs-cache": {
     "tools:cli/nvs-cache": "f4a9a6698cc60282"
@@ -10238,7 +10238,7 @@
     "tools:cli/nvs-code": "bb4a183d236473e5"
   },
   "help:tools:cli/nvs-config-check-and-nvs-config-dump": {
-    "tools:cli/nvs-config-check-and-nvs-config-dump": "7ce1cdebb2da6e80"
+    "tools:cli/nvs-config-check-and-nvs-config-dump": "22faed874f4a87f9"
   },
   "help:tools:cli/nvs-debug": {
     "tools:cli/nvs-debug": "9cf01bf8bc81d7a9"
@@ -10265,7 +10265,7 @@
     "tools:cli/nvs-info": "e836ca7c16350246"
   },
   "help:tools:cli/nvs-meta-json": {
-    "tools:cli/nvs-meta-json": "6853639782f1a5a8"
+    "tools:cli/nvs-meta-json": "6cbdb292df901afd"
   },
   "help:tools:cli/nvs-run": {
     "tools:cli/nvs-run": "7de1488f57b1c1bb"
@@ -10480,7 +10480,7 @@
   },
   "syntax/basics/comments.mdx": {
     "lang:programs/comments": "09bf404ca5c6d9e7",
-    "lang:programs/doc-comments": "d810ac87976d26d1"
+    "lang:programs/doc-comments": "ac60298ca40c2754"
   },
   "syntax/basics/constants.mdx": {
     "lang:classes/constants-and-class": "7cf26e42f3d2928d"
@@ -10840,7 +10840,7 @@
   },
   "tools/api-document/index.mdx": {
     "tools:cli/nvs-api-diff": "29c7d122ab6a7502",
-    "tools:cli/nvs-build-openapi": "dbac43af636127ef"
+    "tools:cli/nvs-build-openapi": "59525188c3f0e91a"
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",

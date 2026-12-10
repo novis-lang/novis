@@ -1287,7 +1287,7 @@
   },
   "/reference/cli/nvs-build-compile/": {
     "feature": "tools:cli/nvs-build-compile",
-    "hash": "4be3dd0df63c992b",
+    "hash": "241ca4c27ee1d8d3",
     "questions": [
       "Build a single executable from my program",
       "How do I ship my script as one file without installing Novis?",
@@ -1299,7 +1299,7 @@
   },
   "/reference/cli/nvs-build-openapi/": {
     "feature": "tools:cli/nvs-build-openapi",
-    "hash": "23005b01a5dbbfb1",
+    "hash": "80d578712f591d2f",
     "questions": [
       "Generate API documentation from my route methods",
       "How do I create an OpenAPI spec for my web server?",
@@ -1483,7 +1483,7 @@
   },
   "/reference/cli/nvs-meta-json/": {
     "feature": "tools:cli/nvs-meta-json",
-    "hash": "da5ab2f4acc5a060",
+    "hash": "e63520a90ae96e12",
     "questions": [
       "Export the standard library documentation as JSON",
       "Get the parameter and return types of each method as JSON",
@@ -1507,7 +1507,7 @@
   },
   "/reference/cli/nvs-run/": {
     "feature": "tools:cli/nvs-run",
-    "hash": "4b967e9f4aa6519b",
+    "hash": "51d090c054c71ad3",
     "questions": [
       "How do I run a Novis script from the command line?",
       "Execute my program with a different configuration file",
@@ -1603,7 +1603,7 @@
   },
   "/reference/cli/the-compile-cache/": {
     "feature": "tools:cli/the-compile-cache",
-    "hash": "61fa9753dca0b4e3",
+    "hash": "fb7aec7ebec0cc83",
     "questions": [
       "Why does my program start faster the second time?",
       "Does an edit to one function compile the whole program again?",
@@ -21140,7 +21140,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "1df4c1723a5ac481",
+    "hash": "6161ce882faaf7e5",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",

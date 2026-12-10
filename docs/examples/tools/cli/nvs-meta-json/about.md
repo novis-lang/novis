@@ -11,6 +11,7 @@ With a file, as in `nvs meta --json cart.nvs`, the command also reads that progr
 declaration is the `///` comment above it. A property can have the modifier `readonly` or `lateinit`
 (set after the constructor). In the signature of a property, the modifier comes before the type, as
 in `lateinit ?Customer $buyer`. The key `type` of that property is `?Customer`. Each parameter of a
-method has a `type` too.
+method has a `type` too. The command loads each `.nvsx` extension listed in `nvs.toml`, as
+`nvs run` does.
 
 `--json` is required. A method that is not in `capabilities` needs no capability.

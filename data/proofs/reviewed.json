@@ -1839,6 +1839,7 @@
   "docs/examples/package/Novis-Rest-Session/03-current-refreshes-an-expired-token.nvs": "9ee83bd5825a0fd5",
   "docs/examples/tools/agents/nvs-agent-primer/about.md": "a989d54f7b5f00a9",
   "docs/examples/tools/cli/nvs-build-compile/about.md": "6b2d3092d104d44d",
+  "docs/examples/tools/cli/nvs-build-openapi/about.md": "e9275056625d9106",
   "docs/examples/tools/cli/nvs-cache/about.md": "e37481669c655474",
   "docs/examples/tools/cli/nvs-check/about.md": "ef3c7b777feed61c",
   "docs/examples/tools/cli/nvs-code/01-who-calls-a-method.nvs": "0d24b131e274651f",
@@ -1852,7 +1853,7 @@
   "docs/examples/tools/cli/nvs-code/parts/Priced.nvs": "7f00317956184c42",
   "docs/examples/tools/cli/nvs-debug-link/about.md": "77630b006dc8abb4",
   "docs/examples/tools/cli/nvs-debug/about.md": "68db02146a6b126a",
-  "docs/examples/tools/cli/nvs-meta-json/about.md": "fe6834efc95e398b",
+  "docs/examples/tools/cli/nvs-meta-json/about.md": "c3e41d0e6178cfe6",
   "docs/examples/tools/cli/nvs-run/about.md": "9c4de7d33ffc75eb",
   "docs/examples/tools/cli/nvs-test-mutate/04-no-mutate-on-a-view.nvs": "f385116d03b6f7f4",
   "docs/examples/tools/cli/nvs-test-mutate/about.md": "df9e257139bab60d",
@@ -3142,5 +3143,5 @@
   "website/src/content/docs/tools/editor/index.mdx": "de0982d35e0475c9",
   "website/src/content/docs/tools/profiler/index.mdx": "38959b30880db87b",
   "website/src/content/docs/tools/test-runner/index.mdx": "6f32f32c27da2ec7",
-  "website/src/data/changes.json": "a216c8ee502f2c1b"
+  "website/src/data/changes.json": "365b0f657784bc44"
 }

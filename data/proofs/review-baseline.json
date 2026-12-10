@@ -6852,7 +6852,6 @@
   "docs/examples/tools/cli/nvs-ast/about.md": "1641eb0f94e43961",
   "docs/examples/tools/cli/nvs-build-compile/01-a-tool-you-copy-to-another-machine.nvs": "e7c88b3184bef771",
   "docs/examples/tools/cli/nvs-build-openapi/01-a-document-for-the-frontend-team.nvs": "afb40d33fa878086",
-  "docs/examples/tools/cli/nvs-build-openapi/about.md": "7d485d72af9db388",
   "docs/examples/tools/cli/nvs-check/01-check-before-you-commit.nvs": "207641a1a9c14b1d",
   "docs/examples/tools/cli/nvs-code/02-order-class-members.nvs": "48ad8d5735ef6c7a",
   "docs/examples/tools/cli/nvs-config-check-and-nvs-config-dump/01-check-a-configuration-split-across-two-files.nvs": "217e7a2bdf2c2e37",
