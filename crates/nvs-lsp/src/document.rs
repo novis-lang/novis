@@ -199,7 +199,17 @@ pub struct Documents {
     /// before they free the outputs ([`save_records`](Self::save_records)).
     /// It spends one path and 64 bytes per file checked between two idles.
     unsaved: RefCell<FxHashMap<SourceId, Unsaved>>,
+    /// The declarations of its test folder, for each plain file whose analysis
+    /// needed them (`nvs_hir::lenders::Lent`). Shared with every [`Snapshot`],
+    /// so a worker's analysis keeps what it gathered. It spends one path per
+    /// name and per file of the folder, for each such file, and
+    /// [`resurvey`](Self::resurvey) frees each table the changed file touches.
+    siblings: Siblings,
 }
+
+/// The test-folder tables of [`Documents::siblings`], under each plain file's
+/// `canonical_key`.
+pub(crate) type Siblings = Arc<std::sync::Mutex<HashMap<PathBuf, Arc<nvs_hir::lenders::Lent>>>>;
 
 /// A file whose record is not written yet: its canonical path, its text
 /// digest and the front-end key it was checked under.
@@ -795,6 +805,7 @@ impl Documents {
         self.lenders = Arc::new(lenders);
         self.walked = walked.map(canonical_key);
         self.around.clear();
+        self.forget_siblings(|_| true);
         let open: Vec<PathBuf> = self
             .buffers
             .values()
@@ -820,6 +831,15 @@ impl Documents {
         self.lenders = Arc::new(lenders);
         self.walked = Some(canonical_key(root));
         self.around.clear();
+        self.forget_siblings(|_| true);
+    }
+
+    /// Frees each test-folder table `stale` names.
+    fn forget_siblings(&self, stale: impl Fn(&nvs_hir::lenders::Lent) -> bool) {
+        self.siblings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|_, lent| !stale(lent));
     }
 
     /// The lenders the last survey found, sorted by entry.
@@ -838,10 +858,14 @@ impl Documents {
     /// costs one search of its text. A file that stops holding the keyword
     /// leaves the lender's read set stale until its next walk, which lends a
     /// map to a file no longer required and nothing else.
+    ///
+    /// Each test-folder table the changed file touches is freed too, so the
+    /// next analysis of a file that used it gathers it again.
     pub fn resurvey(&mut self, changed: &Path) {
         self.kept.get_mut().clear();
         self.raise();
         let key = canonical_key(changed);
+        self.forget_siblings(|lent| lent.touches(&key));
         let requires = self.holds(&key, "require");
         let mut entries: Vec<PathBuf> = self
             .lenders
@@ -1043,6 +1067,8 @@ impl Documents {
             buffers,
             lenders: Arc::clone(&self.lenders),
             stubs: self.stubs.clone(),
+            walked: self.walked.clone(),
+            siblings: Arc::clone(&self.siblings),
         }
     }
 
@@ -1110,6 +1136,12 @@ pub(crate) trait Reads {
     fn stubs(&self) -> Option<&Stubs>;
     /// The `canonical_key` of every open buffer that names a file.
     fn open_keys(&self) -> Vec<PathBuf>;
+    /// The root the last survey walked, under `canonical_key`, if it walked one.
+    fn walked(&self) -> Option<&Path>;
+    /// The test-folder tables gathered so far, or `None` where a table is
+    /// gathered for one analysis and kept by none: an edit's preview reads
+    /// text that is not on disk, and a table from it would outlive it.
+    fn siblings(&self) -> Option<&Siblings>;
     /// Gives each of `files` that has no output in `session` the output its
     /// record in the store keeps, checked under the front-end key `front`.
     /// Only the server's own thread has a store.
@@ -1137,6 +1169,14 @@ impl Reads for Documents {
             .values()
             .filter_map(|document| document.key.clone())
             .collect()
+    }
+
+    fn walked(&self) -> Option<&Path> {
+        self.walked.as_deref()
+    }
+
+    fn siblings(&self) -> Option<&Siblings> {
+        Some(&self.siblings)
     }
 
     fn seed(&self, session: &mut Session, files: &[&SourceFile], front: &[u8; 32]) {
@@ -1184,6 +1224,10 @@ pub(crate) struct Snapshot {
     lenders: Arc<Vec<Lender>>,
     /// The stub tree, if one was named.
     stubs: Option<Stubs>,
+    /// The root the store's last survey walked ([`Documents::walked`]).
+    walked: Option<PathBuf>,
+    /// The store's test-folder tables, shared.
+    siblings: Siblings,
 }
 
 /// A snapshot is sent to the thread that analyses it.
@@ -1228,6 +1272,14 @@ impl Reads for Snapshot {
             .iter()
             .map(|buffer| buffer.key.clone())
             .collect()
+    }
+
+    fn walked(&self) -> Option<&Path> {
+        self.walked.as_deref()
+    }
+
+    fn siblings(&self) -> Option<&Siblings> {
+        Some(&self.siblings)
     }
 }
 
@@ -1425,6 +1477,17 @@ impl Analysed {
             .chain(self.manifests.iter().cloned())
     }
 
+    /// Whether the entry is plain and reports a name another plain file of its
+    /// test folder could declare ([`nvs_hir::lenders::a_sibling_could_declare`]),
+    /// which is when [`analyse_through`] gathers that folder's table.
+    fn wants_siblings(&self) -> bool {
+        nvs_hir::lenders::is_plain(self.map.file(self.entry).text())
+            && self
+                .diags
+                .iter()
+                .any(nvs_hir::lenders::a_sibling_could_declare)
+    }
+
     /// Every body whose span covers `offset` in the entry document, innermost
     /// first.
     ///
@@ -1592,6 +1655,18 @@ pub(crate) struct Entry<'a> {
 /// those files, and they are left out like an absent file where it is
 /// `false`. A worker's plan and every part but the first leave them out, so
 /// each is checked once per graph ([`crate::workers`]).
+///
+/// **A plain file sees the declarations of its test folder**, as `nvs check`
+/// of the file does (`rule:ide/an-autoloaded-file-borrows-its-programs-map`).
+/// Where the file's analysis reports a type no file declares, or a `use` that
+/// does not resolve, the table of its test folder
+/// ([`nvs_hir::lenders::Lent`]) is gathered and the file is analysed again
+/// through it. The table is kept for the file, so the next analysis uses it at
+/// once, until a file it read changes ([`Documents::resurvey`]). Every file it
+/// read is a dependency of the analysis, so an edit to one re-analyses the
+/// file. **Cost:** nothing for a file that reports no such name. For one that
+/// does, one listing of the folder and one parse of each of its plain files,
+/// and a second analysis, once per change to a file of the folder.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn analyse_through(
     reads: &impl Reads,
@@ -1602,6 +1677,79 @@ pub(crate) fn analyse_through(
     entry_text: Option<String>,
     absent: &dyn Fn(&Path) -> bool,
     checks_carried: bool,
+) -> Option<Analysed> {
+    let kept = reads.siblings().and_then(|siblings| {
+        siblings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(entry_at.key)
+            .cloned()
+    });
+    let first = analyse_lent(
+        reads,
+        session,
+        trees,
+        entry_at,
+        version,
+        entry_text.clone(),
+        absent,
+        checks_carried,
+        kept.as_deref(),
+    )?;
+    if kept.is_some() || !first.wants_siblings() {
+        return Some(first);
+    }
+    let root = match reads.walked() {
+        Some(root) if entry_at.key.starts_with(root) => {
+            nvs_hir::lenders::project_root(root, entry_at.key)
+        }
+        _ => nvs_hir::lenders::project_of(entry_at.key.parent().unwrap_or(entry_at.key)),
+    };
+    let mut map = SourceMap::new();
+    reads.overlay(&mut map);
+    let lent = Arc::new(nvs_hir::lenders::Lent::gather_in(
+        &root,
+        entry_at.key,
+        reads.lender_for(entry_at.key),
+        map,
+    ));
+    if let Some(siblings) = reads.siblings() {
+        siblings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(entry_at.key.to_path_buf(), Arc::clone(&lent));
+    }
+    if lent.is_empty() {
+        let mut first = first;
+        first.lent.extend(lent.read().iter().cloned());
+        return Some(first);
+    }
+    analyse_lent(
+        reads,
+        session,
+        trees,
+        entry_at,
+        version,
+        entry_text,
+        absent,
+        checks_carried,
+        Some(&lent),
+    )
+}
+
+/// [`analyse_through`] with `siblings`, the table of the entry's test folder,
+/// lent to the walk when the entry is plain.
+#[allow(clippy::too_many_arguments)]
+fn analyse_lent(
+    reads: &impl Reads,
+    session: &mut Session,
+    trees: &mut crate::tree_cache::TreeCache,
+    entry_at: Entry<'_>,
+    version: i32,
+    entry_text: Option<String>,
+    absent: &dyn Fn(&Path) -> bool,
+    checks_carried: bool,
+    siblings: Option<&nvs_hir::lenders::Lent>,
 ) -> Option<Analysed> {
     let Entry { path, key } = entry_at;
     let before = nvs_diagnostics::work::so_far();
@@ -1644,7 +1792,12 @@ pub(crate) fn analyse_through(
     // has no map of its own to resolve a name through, so it borrows that
     // program's (`rule:ide/an-open-document-is-its-own-entry-point`).
     let lender = reads.lender_for(key);
-    let lent = lender.map_or_else(Vec::new, |lender| lender.declaring().to_vec());
+    let none = nvs_hir::lenders::Lent::default();
+    let siblings = siblings
+        .filter(|_| nvs_hir::lenders::is_plain(map.file(entry).text()))
+        .unwrap_or(&none);
+    let mut lent = lender.map_or_else(Vec::new, |lender| lender.declaring().to_vec());
+    lent.extend(siblings.read().iter().cloned());
     let program = lender.map(|lender| lender.entry().to_path_buf());
     let extensions = extension_set(trees, path);
     let (module, loaded, autoload) = resolve_program_linted(
@@ -1660,7 +1813,7 @@ pub(crate) fn analyse_through(
         &mut diags,
         nvs_hir::Asked::default(),
         lender.map_or(&[], |lender| lender.sites()),
-        &nvs_hir::lenders::Lent::default(),
+        siblings,
         &nvs_types::ext_lib::hir_classes(&extensions.manifests),
         Some(&mut *parses),
     );

@@ -574,11 +574,18 @@ pub fn test_folder(root: &Path, path: &Path, lender: Option<&Lender>) -> Option<
 /// Cost: one listing of the test folder, and one read and parse of each plain
 /// file in it and of each plain file the lender read, done once per check and
 /// only for a plain file whose first check reported an undeclared name. The
-/// table keeps one path per declared name, O(files in the folder), and lives
-/// as long as the check.
+/// table keeps one path per declared name and one per file it read, O(files in
+/// the folder), and lives as long as the check. The editor keeps it for each
+/// file that needed one, until a file it read, or a file under its folder,
+/// changes ([`touches`](Self::touches)).
 #[derive(Clone, Debug, Default)]
 pub struct Lent {
     by_name: FxHashMap<QName, PathBuf>,
+    /// Every file the table was gathered from, plain or not, under
+    /// `canonical_key`, the checked file left out.
+    read: Vec<PathBuf>,
+    /// The test folder, under `canonical_key`, if the file has one.
+    folder: Option<PathBuf>,
 }
 
 impl Lent {
@@ -586,10 +593,24 @@ impl Lent {
     /// `lender` lends its map to it, if one does.
     #[must_use]
     pub fn gather(root: &Path, path: &Path, lender: Option<&Lender>) -> Self {
+        Self::gather_in(root, path, lender, SourceMap::new())
+    }
+
+    /// [`gather`](Self::gather), reading each file through `map`, so a buffer
+    /// overlaid on it replaces the file on disk.
+    #[must_use]
+    pub fn gather_in(
+        root: &Path,
+        path: &Path,
+        lender: Option<&Lender>,
+        mut map: SourceMap,
+    ) -> Self {
         let own = canonical_key(path);
-        let mut files: Vec<PathBuf> = test_folder(root, path, lender)
+        let folder = test_folder(root, path, lender);
+        let mut files: Vec<PathBuf> = folder
+            .as_deref()
             .map(|folder| {
-                sources(&folder)
+                sources(folder)
                     .into_iter()
                     .map(|file| canonical_key(&file))
                     .collect()
@@ -600,13 +621,10 @@ impl Lent {
         }
         files.sort();
         files.dedup();
-        let mut map = SourceMap::new();
+        files.retain(|file| *file != own);
         let mut by_name = FxHashMap::default();
-        for file in files {
-            if file == own {
-                continue;
-            }
-            let Ok(id) = map.load(&file) else {
+        for file in &files {
+            let Ok(id) = map.load(file) else {
                 continue;
             };
             let src = map.file(id);
@@ -618,13 +636,36 @@ impl Lent {
                 by_name.entry(name).or_insert_with(|| file.clone());
             }
         }
-        Self { by_name }
+        Self {
+            by_name,
+            read: files,
+            folder: folder.map(|folder| canonical_key(&folder)),
+        }
     }
 
     /// The file that declares `name`, under `canonical_key`.
     #[must_use]
     pub fn file_of(&self, name: &QName) -> Option<&Path> {
         self.by_name.get(name).map(PathBuf::as_path)
+    }
+
+    /// Every file the table was gathered from, under `canonical_key`. An edit
+    /// to any of them can change what the table declares.
+    #[must_use]
+    pub fn read(&self) -> &[PathBuf] {
+        &self.read
+    }
+
+    /// Whether a change to `changed`, under `canonical_key`, can change the
+    /// table: it is a file the table read, or a file under its test folder,
+    /// where a new file adds names.
+    #[must_use]
+    pub fn touches(&self, changed: &Path) -> bool {
+        self.read.iter().any(|file| file == changed)
+            || self
+                .folder
+                .as_deref()
+                .is_some_and(|folder| changed.starts_with(folder))
     }
 
     /// Whether no file is lent.

@@ -424,6 +424,46 @@ fn a_plain_file_under_a_lenders_directory_borrows_its_map() {
     assert!(alone.lent.is_empty());
 }
 
+/// A plain test file sees a class another plain file of its test folder
+/// declares, as `nvs test` of the folder compiles them together. An edit that
+/// removes the class reaches the file that used it, and a name nothing
+/// declares is still reported.
+#[test]
+fn a_plain_test_file_resolves_a_sibling_class() {
+    let dir = temp("sibling");
+    let test = "<?nvs\nfinal class CartTest {\n    \
+                public function run(): Helper {\n        return new Helper();\n    }\n}\n";
+    let helper = "<?nvs\nfinal class Helper {\n    public function constructor() {}\n}\n";
+    let missing = "<?nvs\nfinal class OtherTest {\n    \
+                   public function run(): Missing {\n        return new Missing();\n    }\n}\n";
+    dir.write("app/nvs.toml", "");
+    dir.write("app/tests/unit/CartTest.nvs", test);
+    dir.write("app/tests/support/Helper.nvs", helper);
+    dir.write("app/tests/OtherTest.nvs", missing);
+    let root = dir.at("app");
+    let mut documents = Documents::new();
+    documents.survey(CheckScope::Workspace, Some(&root));
+    dir.open(&mut documents, "app/tests/unit/CartTest.nvs", test);
+    dir.open(&mut documents, "app/tests/OtherTest.nvs", missing);
+
+    let uri = dir.uri("app/tests/unit/CartTest.nvs");
+    let before = analyse(&documents, &uri).expect("it is open");
+    assert_eq!(codes(&before), Vec::<&str>::new());
+    assert!(tails(&before).contains(&"support/Helper.nvs".to_owned()));
+    documents.record_graph(&uri, before.files());
+
+    let other = analyse(&documents, &dir.uri("app/tests/OtherTest.nvs")).expect("it is open");
+    assert!(codes(&other).contains(&"E0303"), "{:?}", codes(&other));
+
+    // The helper's class goes, in a buffer and not on disk.
+    let path = dir.at("app/tests/support/Helper.nvs");
+    dir.open(&mut documents, "app/tests/support/Helper.nvs", "<?nvs\n");
+    documents.resurvey(&path);
+    assert!(documents.to_republish(&path).contains(&&uri));
+    let after = analyse(&documents, &uri).expect("it is open");
+    assert!(codes(&after).contains(&"E0303"), "{:?}", codes(&after));
+}
+
 /// The survey skips a folder `.gitignore` names, and with it the program in
 /// that folder. Opening a class file there searches the folder it is in, so
 /// the program is found and lends its map.

@@ -584,4 +584,12 @@ impl Reads for Overlaid<'_> {
     fn open_keys(&self) -> Vec<PathBuf> {
         self.base.open_keys()
     }
+
+    fn walked(&self) -> Option<&Path> {
+        self.base.walked()
+    }
+
+    fn siblings(&self) -> Option<&crate::document::Siblings> {
+        None
+    }
 }

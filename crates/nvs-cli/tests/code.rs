@@ -445,6 +445,33 @@ fn a_project_with_errors_still_answers_and_counts_them_on_stderr() {
     assert_eq!(err, "");
 }
 
+/// A test folder whose files use a class another plain file of the folder
+/// declares passes `nvs test`, which compiles the folder as one program. The
+/// editor's index sees the same program, so `nvs code` counts no file of the
+/// folder as having errors.
+// covers: tools:cli/nvs-code
+#[test]
+fn a_test_folder_that_passes_nvs_test_has_no_erring_file() {
+    let helper = "<?nvs\nclass Helper {\n    \
+                  public static function count(): int {\n        return 1;\n    }\n}\n";
+    let test = "<?nvs\nuse Core\\Test;\n\nfinal class HelperTest {\n    #[Test]\n    \
+                public function counts(): void {\n        \
+                Test::assertEquals(1, Helper::count());\n    }\n}\n";
+    let dir = project(
+        "test-folder",
+        &[
+            ("tests/support/Helper.nvs", helper),
+            ("tests/unit/HelperTest.nvs", test),
+        ],
+    );
+    let (out, err, ok) = run(&dir, "test", &["tests"]);
+    assert!(ok, "{out}{err}");
+
+    let (_, err, ok) = code(&dir, &["refs", r"Shop\Cart"]);
+    assert!(ok, "{err}");
+    assert_eq!(err, "");
+}
+
 // covers: tools:cli/nvs-code
 #[test]
 fn the_project_is_the_nearest_nvs_toml_at_or_above_the_working_directory() {
