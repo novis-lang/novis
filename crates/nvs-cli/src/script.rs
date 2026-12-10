@@ -128,17 +128,25 @@
 //! about one core, and why
 //! [`Compiler::compiles`] counts contents rather than workers.
 //!
-//! **A waiter gives up its thread, and that is the cheaper of its two
-//! options.** The wait is a condition variable rather than a suspension, so the
-//! core stops for as long as one compile — but what it replaces is that same
-//! core running the same front end itself, which stops it for at least as long
-//! and burns a whole compile doing it. Neither map's guard is held across
-//! either, so nothing else this cache answers waits behind a flight.
+//! **A cold compile runs off the core, and a waiter on a core parks.** On a
+//! core, [`Compiler::unit`] reads the entry file as one job on the core's
+//! blocking pool, makes the claim on the core, and hands the compile of the
+//! caller that claims it to the pool as a second job, charged to the process
+//! and not to the request. A caller behind that flight, or behind the gate of
+//! request compiles ([`Compiler::requested`]), parks on its core with a
+//! `RemoteWake` the landing or the freed place fires. So the core runs its other
+//! tasks meanwhile, and a storm of requests to one cold program holds one pool
+//! thread, the compile's. Off a core, as under `nvs run` and the background
+//! check, the same steps run on the calling thread, and a waiter sleeps on a
+//! condition variable. Neither map's guard is held across a wait, so nothing
+//! else this cache answers waits behind a flight.
 //!
 //! **What it spends:** one mutex and one condition variable per compile in
 //! flight, dropped with the entry that compile's result replaces —
 //! O(contents being compiled right now), which the cores bound, and never
-//! O(requests waiting behind one).
+//! O(requests waiting behind one). One `RemoteWake` per caller parked on a
+//! core, freed when it is woken, and two hand-offs per cold compile against a
+//! compile of seconds.
 //!
 //! Step 4 races on the same terms: [`Compiler::advance`] publishes only where
 //! the pointer still names what the resolve read on its way in, so the slower
@@ -179,7 +187,7 @@
 //! the next resolve of that path hands the new unit to whoever asks next.
 //!
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{
@@ -194,6 +202,7 @@ use nvs_config::cache::{
 };
 use nvs_config::tree::Config;
 use nvs_host::debug::{DebugFunction, DebugUnit, DebugVariable, Debugger, SiteLine, VariableType};
+use nvs_host::{PastWallTime, RemoteWake, Waiting};
 use nvs_runtime::script::{Prepared, Program, Resolver};
 use nvs_runtime::{Ctx, Value};
 
@@ -634,6 +643,11 @@ const REQUEST_COMPILES: usize = 2;
 
 /// The gate a compile a request starts passes through ([`Compiler::requested`]):
 /// at most [`REQUEST_COMPILES`] run, and every other one waits for a place.
+///
+/// A caller on a core parks for its place, so it holds neither its core nor a
+/// thread of the core's blocking pool. Its wake waits in [`GateState::parked`],
+/// and each place given back wakes the first one. A caller off a core waits on
+/// [`Self::frees`].
 #[derive(Debug, Default)]
 struct Gate {
     state: Mutex<GateState>,
@@ -645,23 +659,73 @@ struct Gate {
 struct GateState {
     running: usize,
     waiting: usize,
+    /// The wake of each caller parked on a core for a place, first come first,
+    /// beside the ticket that caller reads to tell whether it is still queued.
+    /// **What it spends:** one entry per parked caller, freed when a place
+    /// wakes it or the caller takes one.
+    parked: VecDeque<(u64, RemoteWake)>,
+    /// The ticket the next parked caller takes.
+    tickets: u64,
 }
 
 impl Gate {
     /// Waits for a place, and holds it until the returned guard is dropped,
     /// on every way out of the compile, a panic included.
     fn enter(&self) -> InGate<'_> {
+        self.acquire();
+        InGate::Here(self)
+    }
+
+    /// Waits for a place and takes it. [`InGate`] gives it back with
+    /// [`Self::leave`] when it is dropped. On a core the caller parks.
+    fn acquire(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.waiting += 1;
+        let mut ticket: Option<u64> = None;
         while state.running >= REQUEST_COMPILES {
-            state = self
-                .frees
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            // A caller a freed place woke, and that found the place taken, is
+            // out of the queue and joins it again at the end. A caller woken
+            // by anything else is still queued.
+            let queued = ticket.is_some_and(|mine| state.parked.iter().any(|(at, _)| *at == mine));
+            if !queued && let Some(wake) = own_wake() {
+                let mine = state.tickets;
+                state.tickets += 1;
+                state.parked.push_back((mine, wake));
+                ticket = Some(mine);
+            }
+            if ticket.is_some() {
+                drop(state);
+                park_on_core();
+                state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            } else {
+                state = self
+                    .frees
+                    .wait(state)
+                    .unwrap_or_else(PoisonError::into_inner);
+            }
+        }
+        // A caller that found a place while still queued leaves the queue, so
+        // the next place freed wakes a caller that still waits.
+        if let Some(mine) = ticket {
+            state.parked.retain(|(at, _)| *at != mine);
         }
         state.waiting -= 1;
         state.running += 1;
-        InGate(self)
+    }
+
+    /// Gives a place back, and wakes the first caller parked for one and one
+    /// caller waiting off a core. The one that does not get the place waits
+    /// again.
+    fn leave(&self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.running -= 1;
+        let next = state.parked.pop_front();
+        drop(state);
+        self.frees.notify_one();
+        if let Some((_, wake)) = next {
+            // A failed poke loses the wake's promptness, not the wake.
+            let _ = wake.wake();
+        }
     }
 
     /// How many compiles wait for a place now.
@@ -675,14 +739,43 @@ impl Gate {
 }
 
 /// One place in a [`Gate`], given back when it is dropped.
-struct InGate<'a>(&'a Gate);
+enum InGate<'a> {
+    /// A place a compile on the thread that took it holds.
+    Here(&'a Gate),
+    /// A place a caller on a core took and handed to the compile's job on the
+    /// blocking pool, in [`Compiler::requested`] of the compiler it names.
+    Shared(Arc<Compiler>),
+}
 
 impl Drop for InGate<'_> {
     fn drop(&mut self) {
-        let mut state = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.running -= 1;
-        drop(state);
-        self.0.frees.notify_one();
+        match self {
+            Self::Here(gate) => gate.leave(),
+            Self::Shared(compiler) => compiler.requested.leave(),
+        }
+    }
+}
+
+/// The running task's own wake, where this thread is a core running a task,
+/// and `None` off a core. A wait of this compiler parks with it, so the core
+/// runs its other tasks and no thread of its blocking pool is held.
+fn own_wake() -> Option<RemoteWake> {
+    let me = nvs_host::current_task()?;
+    nvs_host::reactor::with_current(|reactor| reactor.remote_wake(me))
+}
+
+/// Parks the running task until a wake [`own_wake`] gave ends the park. A wake
+/// is a hint, so the caller reads its state again.
+///
+/// The wait is for a compile on the blocking pool. It is not bounded by the
+/// request's `wall_time`, as the wait of the caller that runs the compile is
+/// not.
+fn park_on_core() {
+    let resumed = nvs_host::suspend_current(Waiting::ParkedPast(PastWallTime::BlockingJob));
+    if !resumed.suspended() {
+        // Unreachable: `own_wake` found a running task. Yielding keeps a wrong
+        // answer a slow loop and not a stopped core.
+        std::thread::yield_now();
     }
 }
 
@@ -744,11 +837,16 @@ pub(crate) fn idle_passes() -> u64 {
 /// One compile in flight, as the two things a caller waiting on it needs: a
 /// flag it can read and a signal it can sleep on.
 ///
-/// **It is only ever waited on from another thread.** Nothing between the claim
-/// and the landing runs Novis code — the front end and the backend compile a
-/// program, they do not execute one — so the caller holding a flight cannot
-/// re-enter this resolver for the content it is compiling, which is the one
-/// shape that would have it wait on itself.
+/// **It is only ever waited on from another task or thread.** Nothing between
+/// the claim and the landing runs Novis code — the front end and the backend
+/// compile a program, they do not execute one — so the caller holding a flight
+/// cannot re-enter this resolver for the content it is compiling, which is the
+/// one shape that would have it wait on itself.
+///
+/// **A caller on a core parks.** Its wake waits in [`Landed::parked`] and the
+/// landing wakes every one, so a storm of requests to one cold program holds
+/// one pool thread, the compile's, and not one per request. A caller off a core
+/// waits on [`Self::lands`].
 ///
 /// It deliberately carries **no result**. What the compile publishes is the
 /// [`CompileState`] under its own key, which is where every other path through
@@ -758,7 +856,7 @@ pub(crate) fn idle_passes() -> u64 {
 /// and claim the content again.
 #[derive(Debug, Default)]
 struct Flight {
-    landed: Mutex<bool>,
+    landed: Mutex<Landed>,
     lands: Condvar,
     /// Set when the timed check finds a change in this flight's program
     /// ([`Compiler::want_for`]). A background compile stops at its next stop
@@ -769,6 +867,15 @@ struct Flight {
     /// program would be a table that grows and shrinks with the loaded
     /// programs, and a change elsewhere would still have to find it.
     stopped: AtomicBool,
+}
+
+/// Whether a [`Flight`] has landed, and the callers parked on a core for it.
+#[derive(Debug, Default)]
+struct Landed {
+    done: bool,
+    /// The wake of each caller parked on a core, all taken and woken by
+    /// [`Flight::land`]. **What it spends:** one entry per parked caller.
+    parked: Vec<RemoteWake>,
 }
 
 /// The process's front-end graph in [`Compiler::fronts`]: kept between two
@@ -866,27 +973,53 @@ impl Flight {
     /// this mutex is a `bool` that goes one way, so a thread that panicked
     /// elsewhere has not made it untrue — and refusing to read it would wedge
     /// every later resolve of this content on a compile that already ended.
+    ///
+    /// On a core the caller parks. Only [`Self::land`] takes a wake out of the
+    /// list, and it sets the flag first, so a caller woken early by anything
+    /// else is still in the list and does not register again.
     fn wait(&self) {
         let mut landed = self.landed.lock().unwrap_or_else(PoisonError::into_inner);
-        while !*landed {
-            landed = self
-                .lands
-                .wait(landed)
-                .unwrap_or_else(PoisonError::into_inner);
+        let mut parked = false;
+        while !landed.done {
+            if !parked && let Some(wake) = own_wake() {
+                landed.parked.push(wake);
+                parked = true;
+            }
+            if parked {
+                drop(landed);
+                park_on_core();
+                landed = self.landed.lock().unwrap_or_else(PoisonError::into_inner);
+            } else {
+                landed = self
+                    .lands
+                    .wait(landed)
+                    .unwrap_or_else(PoisonError::into_inner);
+            }
         }
     }
 
     /// Whether the compile behind this flight has finished. A placeholder whose
     /// flight has landed holds nothing anyone may wait on.
     fn has_landed(&self) -> bool {
-        *self.landed.lock().unwrap_or_else(PoisonError::into_inner)
+        self.landed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .done
     }
 
     /// Releases everyone waiting. Set under the mutex and signalled after it,
     /// so a caller between its read of the flag and its `wait` cannot miss this.
     fn land(&self) {
-        *self.landed.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        let parked = {
+            let mut landed = self.landed.lock().unwrap_or_else(PoisonError::into_inner);
+            landed.done = true;
+            std::mem::take(&mut landed.parked)
+        };
         self.lands.notify_all();
+        for wake in parked {
+            // A failed poke loses the wake's promptness, not the wake.
+            let _ = wake.wake();
+        }
     }
 }
 
@@ -900,12 +1033,33 @@ impl Flight {
 /// woken by it finds nothing under the key. That caller then claims the key
 /// again, and [`Compiler::claim`] gives it a placeholder whose flight landed,
 /// so it never waits again on a compile that is not happening.
-struct Landing<'a>(&'a Flight);
+///
+/// It owns its flight, so a compile handed to the blocking pool carries it into
+/// the job, and a job dropped before it ran still lands the flight.
+struct Landing(Arc<Flight>);
 
-impl Drop for Landing<'_> {
+impl Drop for Landing {
     fn drop(&mut self) {
         self.0.land();
     }
+}
+
+/// A compile this caller claimed ([`Compiler::claim_or_answer`]): the key it
+/// publishes under, the landing it owes the callers behind it, and the place in
+/// [`Compiler::requested`] a request's compile holds while it runs.
+struct Mine<'a> {
+    key: UnitKey,
+    landing: Landing,
+    place: Option<InGate<'a>>,
+}
+
+/// [`Compiler::claim_or_answer`]'s two outcomes.
+enum Claimed<'a> {
+    /// The table had the answer, or a compile this caller waited behind
+    /// published it.
+    Answered(Answer),
+    /// This caller compiles the content.
+    Mine(Mine<'a>),
 }
 
 /// What a caller that reached step 3 does about the content it is there to
@@ -2015,16 +2169,60 @@ impl Compiler {
         {
             return answer;
         }
-        // A cold path takes seconds to compile, so on a core it runs as one job on the core's
-        // blocking pool, and the core runs its other tasks meanwhile. The caller parks until the
-        // job ends. Off a core, and for a compiler outside an `Arc`, it runs on this thread.
+        // A cold path takes seconds to compile, so on a core it runs on the core's blocking pool,
+        // and the core runs its other tasks meanwhile. Off a core, and for a compiler outside an
+        // `Arc`, it runs on this thread.
         match self.me.get().and_then(Weak::upgrade) {
-            Some(me) => {
-                let path = path.to_owned();
-                nvs_host::blocking::run_for_process(move || me.cold(&path, known))
+            Some(me) if nvs_host::current_task().is_some() && nvs_host::reactor::is_installed() => {
+                me.cold_on_core(path, known)
             }
-            None => self.cold(path, known),
+            _ => self.cold(path, known),
         }
+    }
+
+    /// [`Self::cold`] on a core. What reads the disk or compiles runs on the core's blocking
+    /// pool, and every wait parks the task.
+    ///
+    /// [`Self::look`] is one job. The claim is made on the core, so a caller behind another
+    /// caller's compile, or waiting for a place in [`Self::requested`], parks there and holds no
+    /// pool thread. The caller that claims the compile hands it to the pool as a second job,
+    /// with its place and its landing, and both jobs are charged to the process.
+    ///
+    /// **What it spends:** two hand-offs per cold compile, against a compile of seconds. A
+    /// caller that waits holds one `RemoteWake` and no thread.
+    fn cold_on_core(self: Arc<Self>, path: &str, known: Option<PathEntry>) -> Answer {
+        let looked = {
+            let me = Arc::clone(&self);
+            let path = path.to_owned();
+            nvs_host::blocking::run_for_process(move || {
+                let _process = nvs_runtime::budget::Detached::begin();
+                me.look(&path, Path::new(&path), known)
+            })
+        };
+        let observed = match looked {
+            Ok(observed) => observed,
+            Err(answer) => return answer,
+        };
+        let written = PathBuf::from(path);
+        let answer = match self.claim_or_answer(&written, known, &observed) {
+            Claimed::Answered(answer) => answer,
+            Claimed::Mine(mut mine) => {
+                self.requested.acquire();
+                mine.place = Some(InGate::Shared(Arc::clone(&self)));
+                let me = Arc::clone(&self);
+                let path = path.to_owned();
+                nvs_host::blocking::run_for_process(move || {
+                    let _process = nvs_runtime::budget::Detached::begin();
+                    let written = PathBuf::from(&path);
+                    me.compile_claimed(&path, &written, known, &observed, None, mine)
+                })
+            }
+        };
+        if known.is_none() && answer.is_ok() {
+            let _process = nvs_runtime::budget::Detached::begin();
+            self.report_loaded(&written);
+        }
+        answer
     }
 
     /// [`Self::unit`] for a path whose pointer names no unit: [`Self::look`],
@@ -2264,19 +2462,52 @@ impl Compiler {
         observed: &Observed,
         started: Option<u64>,
     ) -> Answer {
-        let background = started.is_some();
-        // What step 4 below compares against: the pointer as the caller found
-        // it, read once so that everything after it — the `stat`, the hash and
-        // the compile — happens outside the map.
-        let since = known.map(|entry| entry.unit.content);
+        let mut mine = match self.claim_or_answer(written, known, observed) {
+            Claimed::Answered(answer) => return answer,
+            Claimed::Mine(mine) => mine,
+        };
+        // A compile a request starts waits here for a place, after its claim,
+        // so a caller behind it holds no place while it waits.
+        mine.place = started.is_none().then(|| self.requested.enter());
+        self.compile_claimed(path, written, known, observed, started, mine)
+    }
 
+    /// The answer the table holds for what [`Self::look`] observed, settled
+    /// into the pointer, and `None` where it holds none.
+    fn answered(
+        &self,
+        written: &Path,
+        known: Option<PathEntry>,
+        observed: &Observed,
+    ) -> Option<Answer> {
+        let (generation, answer) = self.answer(written, observed.content_hash)?;
+        let since = known.map(|entry| entry.unit.content);
+        self.settle_pointer(written, observed, generation, since, answer.is_ok());
+        Some(answer)
+    }
+
+    /// The first half of [`Self::take`]: the answer the table holds, or the
+    /// claim that makes this caller the one that compiles. A caller behind
+    /// another caller's compile waits for it here, and on a core it parks.
+    ///
+    /// The table's work is inside a `Detached` bracket, because the table is
+    /// the process's. The wait is outside it, because the bracket is the
+    /// thread's and another task runs on the core while this one parks.
+    fn claim_or_answer<'a>(
+        &self,
+        written: &Path,
+        known: Option<PathEntry>,
+        observed: &Observed,
+    ) -> Claimed<'a> {
         // An observation that did not move addresses the unit the pointer
         // names, and one that did may still name a program this process
         // compiled before — a reverted edit, or a broken one being observed
         // again. Either way it is answered without reaching a flight at all.
-        if let Some((generation, answer)) = self.answer(written, observed.content_hash) {
-            self.settle_pointer(written, observed, generation, since, answer.is_ok());
-            return answer;
+        {
+            let _process = nvs_runtime::budget::Detached::begin();
+            if let Some(answer) = self.answered(written, known, observed) {
+                return Claimed::Answered(answer);
+            }
         }
 
         // 3. The compile itself, which is the only step that costs anything —
@@ -2299,35 +2530,67 @@ impl Compiler {
         //    having swept it out in between, compiles on this caller's own
         //    account, which is what every caller did before there was a flight
         //    to wait behind.
-        let (key, flight) = loop {
-            let key = self.key(written, observed.content_hash);
-            let flight = Arc::new(Flight::default());
-            let waited = match self.claim(&key, &flight) {
-                Claim::Mine => break (key, flight),
-                Claim::Behind(ahead) => {
-                    #[cfg(test)]
-                    stop_point::at(written, stop_point::Point::Behind);
-                    ahead.wait();
-                    true
-                }
-                Claim::Landed => false,
-            };
-            if let Some((generation, answer)) = self.answer(written, observed.content_hash) {
-                self.settle_pointer(written, observed, generation, since, answer.is_ok());
-                return answer;
-            }
-            if !waited {
-                break (key, flight);
-            }
+        let mine = |key, flight| {
+            Claimed::Mine(Mine {
+                key,
+                landing: Landing(flight),
+                place: None,
+            })
         };
-        let landing = Landing(&flight);
+        loop {
+            let ahead = {
+                let _process = nvs_runtime::budget::Detached::begin();
+                let key = self.key(written, observed.content_hash);
+                let flight = Arc::new(Flight::default());
+                match self.claim(&key, &flight) {
+                    Claim::Mine => return mine(key, flight),
+                    Claim::Behind(ahead) => ahead,
+                    Claim::Landed => {
+                        return match self.answered(written, known, observed) {
+                            Some(answer) => Claimed::Answered(answer),
+                            None => mine(key, flight),
+                        };
+                    }
+                }
+            };
+            #[cfg(test)]
+            stop_point::at(written, stop_point::Point::Behind);
+            ahead.wait();
+            let _process = nvs_runtime::budget::Detached::begin();
+            drop(ahead);
+            if let Some(answer) = self.answered(written, known, observed) {
+                return Claimed::Answered(answer);
+            }
+        }
+    }
+
+    /// The second half of [`Self::take`]: the compile this caller claimed in
+    /// `mine`, published, and the pointer moved. It holds the place `mine`
+    /// carries until it returns.
+    fn compile_claimed(
+        &self,
+        path: &str,
+        written: &Path,
+        known: Option<PathEntry>,
+        observed: &Observed,
+        started: Option<u64>,
+        mine: Mine<'_>,
+    ) -> Answer {
+        let background = started.is_some();
+        // What step 4 below compares against: the pointer as the caller found
+        // it, read once so that everything after it — the `stat`, the hash and
+        // the compile — happens outside the map.
+        let since = known.map(|entry| entry.unit.content);
+        let Mine {
+            key,
+            landing,
+            place: _place,
+        } = mine;
+        let flight = Arc::clone(&landing.0);
         let under = started.map(|at| Under {
             at,
             flight: &flight,
         });
-        // A compile a request starts waits here for a place, after its claim,
-        // so a caller behind it holds no place while it waits.
-        let _place = (!background).then(|| self.requested.enter());
         // A failure is published under its own trace too, which is the key the
         // next check of this content spells while nothing it read has moved,
         // and is how it is answered rather than recompiled.
@@ -4570,7 +4833,7 @@ mod panic_failpoint {
 pub(crate) mod stop_point {
     use std::cell::RefCell;
     use std::sync::mpsc::{self, Receiver, Sender};
-    use std::sync::{Mutex, PoisonError};
+    use std::sync::{Condvar, Mutex, PoisonError};
     use std::thread::ThreadId;
 
     /// Where a compile can be held. A compile that ran to its end passes all three, and
@@ -4606,6 +4869,8 @@ pub(crate) mod stop_point {
     static HOLDS: Mutex<Vec<Hold>> = Mutex::new(Vec::new());
     static COUNTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
     static PASSES: Mutex<Vec<(String, Point, ThreadId)>> = Mutex::new(Vec::new());
+    /// Signalled each time a pass is counted, for [`passed_within`].
+    static PASSED: Condvar = Condvar::new();
 
     thread_local! {
         /// The markers of the compile this thread runs.
@@ -4685,6 +4950,32 @@ pub(crate) mod stop_point {
             .collect()
     }
 
+    /// Whether compiles marked `marker` passed `point` at least `times` times within `bound`.
+    /// It waits for each pass. The bound is for a case that fails, as in
+    /// [`Held::reached_within`].
+    pub(crate) fn passed_within(
+        marker: &str,
+        point: Point,
+        times: usize,
+        bound: std::time::Duration,
+    ) -> bool {
+        let passes = PASSES.lock().unwrap_or_else(PoisonError::into_inner);
+        let (passes, _) = PASSED
+            .wait_timeout_while(passes, bound, |passes| {
+                passes
+                    .iter()
+                    .filter(|(known, at, _)| known == marker && *at == point)
+                    .count()
+                    < times
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        passes
+            .iter()
+            .filter(|(known, at, _)| known == marker && *at == point)
+            .count()
+            >= times
+    }
+
     /// The compile of `written` on this thread is at `point`.
     pub(crate) fn at(written: &std::path::Path, point: Point) {
         if matches!(point, Point::Check | Point::Behind) {
@@ -4718,6 +5009,7 @@ pub(crate) mod stop_point {
                     .iter()
                     .map(|marker| (marker.clone(), point, std::thread::current().id())),
             );
+        PASSED.notify_all();
         let hold = {
             let mut holds = HOLDS.lock().unwrap_or_else(PoisonError::into_inner);
             holds
@@ -5665,31 +5957,41 @@ mod tests {
     /// A request on a core names a program with no unit. Its compile runs as one job on the core's
     /// blocking pool, and the core runs another task to its end while the compile is held before
     /// its check. That task finds no compile finished. The request then gets the unit.
+    ///
+    /// The other task parks on its core until the compile is held, so it never holds the core
+    /// the request's claim runs on.
     #[test]
     fn a_cold_compile_leaves_its_core_free_for_other_tasks() {
         use super::stop_point::{self, Point};
         use std::cell::RefCell;
         use std::rc::Rc;
+        use std::sync::atomic::AtomicBool;
         use std::sync::mpsc;
         const MARKER: &str = "off-core-free-1";
         let (_dir, written) = marked_entry("off-core-free", MARKER);
         let compiler = Compiler::default().into_shared();
         let held = stop_point::hold(MARKER, Point::Check);
-        let (checking_to, checking) = mpsc::channel::<()>();
+        let (wake_to, wake_from) = mpsc::channel::<nvs_host::RemoteWake>();
+        let checking = Arc::new(AtomicBool::new(false));
         let (other_ended_to, other_ended) = mpsc::channel::<()>();
         // Lets the held compile go on once the other task has ended. Where the compile holds the
         // core, the other task cannot run, so the bound lets the compile go and the case fails.
-        // A compile that never reaches its check drops `checking_to`, which ends the other
-        // task's wait too.
+        // The other task is woken on every way out, so its wait always ends.
         let bound = std::time::Duration::from_secs(60);
-        let releaser = std::thread::spawn(move || {
-            if held.reached_within(bound) {
-                let _ = checking_to.send(());
-                let _ = other_ended.recv_timeout(bound);
-            }
-            drop(checking_to);
-            held.release();
-        });
+        let releaser = {
+            let checking = Arc::clone(&checking);
+            std::thread::spawn(move || {
+                let reached = held.reached_within(bound);
+                checking.store(true, Ordering::SeqCst);
+                if let Ok(wake) = wake_from.recv_timeout(bound) {
+                    let _ = wake.wake();
+                }
+                if reached {
+                    let _ = other_ended.recv_timeout(bound);
+                }
+                held.release();
+            })
+        };
 
         let core = std::thread::current().id();
         let compiled = Rc::new(RefCell::new(None));
@@ -5709,7 +6011,13 @@ mod tests {
         {
             let swaps_seen = Rc::clone(&swaps_seen);
             sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
-                let _ = checking.recv();
+                let me = nvs_host::current_task().expect("a task runs this");
+                let wake = nvs_host::reactor::with_current(|reactor| reactor.remote_wake(me))
+                    .expect("the core has a reactor");
+                let _ = wake_to.send(wake);
+                while !checking.load(Ordering::SeqCst) {
+                    let _ = nvs_host::suspend_current(nvs_host::Waiting::Parked);
+                }
                 *swaps_seen.borrow_mut() = Some(stop_point::passed(MARKER, Point::Swap));
                 let _ = other_ended_to.send(());
             });
@@ -5802,6 +6110,151 @@ mod tests {
             vec![std::thread::current().id()],
             "the compile left the calling thread"
         );
+    }
+
+    /// Three requests on one core name one cold program, and the core's pool has two threads.
+    /// The first request's compile is held before its check, on one of them. The other two
+    /// requests each reach that compile and park on the core behind it. A request that waited on
+    /// a pool thread would hold the second thread, and the third request's read of its file could
+    /// not run until the compile ended.
+    #[test]
+    fn a_caller_behind_a_compile_parks_without_a_pool_thread() {
+        use super::stop_point::{self, Point};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        const MARKER: &str = "parked-flight-1";
+        let (_dir, written) = marked_entry("parked-flight", MARKER);
+        let compiler = Compiler::default().into_shared();
+        let held = stop_point::hold(MARKER, Point::Check);
+        let bound = std::time::Duration::from_secs(60);
+        let releaser = std::thread::spawn(move || {
+            let behind = held.reached_within(bound)
+                && stop_point::passed_within(MARKER, Point::Behind, 2, bound);
+            held.release();
+            behind
+        });
+
+        let core = std::thread::current().id();
+        nvs_host::blocking::bound_this_core(2);
+        let answers = Rc::new(RefCell::new(Vec::new()));
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        for _ in 0..3 {
+            let (compiler, written, answers) =
+                (Arc::clone(&compiler), written.clone(), Rc::clone(&answers));
+            sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
+                let answer = compiler
+                    .compiled(&written)
+                    .map(|(program, _routes)| said(program));
+                answers.borrow_mut().push(answer);
+            });
+        }
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        let behind = releaser.join().expect("the releaser does not panic");
+
+        assert!(
+            behind,
+            "a request behind the compile held a pool thread, so the third could not reach it"
+        );
+        assert_eq!(answers.take(), vec![Ok("1".to_owned()); 3]);
+        assert_eq!(
+            stop_point::passed_on(MARKER, Point::Behind),
+            vec![core, core],
+            "a request waited behind the compile off its core"
+        );
+        assert_eq!(
+            stop_point::passed(MARKER, Point::Check),
+            1,
+            "the program was compiled more than once"
+        );
+        let (threads, most) = nvs_host::blocking::pool_size();
+        assert!(threads <= most && most == 2, "the pool grew past its bound");
+    }
+
+    /// Two requests on one core hold the two places of the request-compile gate, each compile
+    /// held before its check. A third request on that core waits for a place, parked on the core.
+    /// Another task on the core then runs a blocking job to its end, on the third thread of the
+    /// core's pool, while both compiles are still held. A request that waited for its place on a
+    /// pool thread would hold that third thread.
+    #[test]
+    fn a_caller_waiting_for_the_request_gate_parks_without_its_core() {
+        use super::stop_point::{self, Point};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        use std::sync::atomic::AtomicBool;
+        use std::sync::mpsc;
+        let markers = ["parked-gate-1", "parked-gate-2", "parked-gate-3"];
+        let entries: Vec<(nvs_repo::Scratch, String)> = markers
+            .iter()
+            .map(|marker| marked_entry(marker, marker))
+            .collect();
+        let compiler = Compiler::default().into_shared();
+        let first = stop_point::hold(markers[0], Point::Check);
+        let second = stop_point::hold(markers[1], Point::Check);
+        stop_point::count(markers[2]);
+        let (wake_to, wake_from) = mpsc::channel::<nvs_host::RemoteWake>();
+        let (ran_to, ran) = mpsc::channel::<()>();
+        let go = Arc::new(AtomicBool::new(false));
+        let bound = std::time::Duration::from_secs(60);
+        let releaser = {
+            let (compiler, go) = (Arc::clone(&compiler), Arc::clone(&go));
+            std::thread::spawn(move || {
+                let full = first.reached_within(bound) && second.reached_within(bound);
+                // The bound ends the wait in a case where the third request never waits.
+                let since = std::time::Instant::now();
+                while full && compiler.requested.waiting() == 0 && since.elapsed() < bound {
+                    std::thread::yield_now();
+                }
+                let waits = full && compiler.requested.waiting() == 1;
+                go.store(true, Ordering::SeqCst);
+                if let Ok(wake) = wake_from.recv_timeout(bound) {
+                    let _ = wake.wake();
+                }
+                let ran_while_held = waits && ran.recv_timeout(bound).is_ok();
+                first.release();
+                second.release();
+                ran_while_held
+            })
+        };
+
+        nvs_host::blocking::bound_this_core(3);
+        let answers = Rc::new(RefCell::new(Vec::new()));
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        for (_dir, written) in &entries {
+            let (compiler, written, answers) =
+                (Arc::clone(&compiler), written.clone(), Rc::clone(&answers));
+            sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
+                let answer = compiler
+                    .compiled(&written)
+                    .map(|(program, _routes)| said(program));
+                answers.borrow_mut().push(answer);
+            });
+        }
+        sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
+            let me = nvs_host::current_task().expect("a task runs this");
+            let wake = nvs_host::reactor::with_current(|reactor| reactor.remote_wake(me))
+                .expect("the core has a reactor");
+            let _ = wake_to.send(wake);
+            while !go.load(Ordering::SeqCst) {
+                let _ = nvs_host::suspend_current(nvs_host::Waiting::Parked);
+            }
+            nvs_host::blocking::run(|| ());
+            let _ = ran_to.send(());
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        let ran_while_held = releaser.join().expect("the releaser does not panic");
+
+        assert!(
+            ran_while_held,
+            "the request waiting for a place held a thread of the core's pool"
+        );
+        assert_eq!(answers.take(), vec![Ok("1".to_owned()); 3]);
+        assert_eq!(stop_point::passed(markers[2], Point::Check), 1);
+        let (threads, most) = nvs_host::blocking::pool_size();
+        assert!(threads <= most && most == 3, "the pool grew past its bound");
     }
 
     /// A program whose `autoload` resolution really probes: `Framework\Core` is

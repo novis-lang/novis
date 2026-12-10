@@ -38,7 +38,10 @@ const REASONS: &[(&str, &[&str])] = &[
             "nvs-host/src/worker.rs",
         ],
     ),
-    ("BlockingJob", &["nvs-host/src/blocking.rs"]),
+    (
+        "BlockingJob",
+        &["nvs-cli/src/script.rs", "nvs-host/src/blocking.rs"],
+    ),
     ("DebugStop", &["nvs-host/src/debug.rs"]),
     ("RequestEnd", &["nvs-host/src/block_on.rs"]),
 ];
