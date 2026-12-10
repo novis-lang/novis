@@ -152,6 +152,25 @@ says what a user saw and what happens now, as AGENTS.md § *Text an end user rea
 "Many requests that start a session at the same time no longer wait for seconds, and their sessions are
 saved." No page changes, because no setting and no member changes.
 
+**The built shape, where it differs from the plan above.** Decided while building stage 1.
+
+- **The job counter is the one that exists.** `nvs_host::counts::Counts::blocking_jobs` already counts
+  every job a thread hands off. It is debug-only and thread-local, so release builds pay nothing,
+  which is less than the planned relaxed add per job. No counter was added beside `pool_size`.
+- **`in_one_job` returns `InOneJob<T>`:** `answer`, plus the spans `begun` and `ended`. Statements
+  inside the steps make their own spans on the pool thread and return them in `answer`. A caller
+  such as the queue then names them all after the job, because `&mut Spans` cannot cross to the
+  pool thread.
+- **`Statements` has `query` and `execute_many`, and the trait `nvs_db::sqlite::RunsStatements` is
+  implemented by it and by `SqliteConn`.** So a helper such as the session store's `laid_out`, or
+  the queue's `sqlite_statement`, is written once for both forms. `query` is also `execute` on this
+  driver, as on the connection.
+- **A refused `COMMIT` inside the job rolls back**, so the connection is never left in a
+  transaction after the call. No caller of a job retries a commit. A panic in the steps rolls back
+  through a drop guard before it is carried to the caller.
+- **The busy timeout is the one already filed on the connection.** The job reads no deadline of its
+  own. Every caller files one before its statements, as it did before.
+
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
@@ -167,14 +186,14 @@ first on the chain, so neither waits on the other.
 `SqliteConn` outside `crates/nvs-db/src/sqlite.rs`, as `file:line` and one line each, saying whether
 program code runs between the statements.
 
-- [ ] `crates/nvs-host/src/blocking.rs:540`: `bound_this_core` and the job counter.
+- [x] `crates/nvs-host/src/blocking.rs:540`: `bound_this_core` and the job counter.
   `rule:http-server/a-core-is-never-blocked-on-a-syscall`.
-- [ ] `crates/nvs-stdlib/src/session/sqlite.rs:701`: `many_write_backs_on_one_core_with_a_small_pool_all_commit`,
+- [x] `crates/nvs-stdlib/src/session/sqlite.rs:701`: `many_write_backs_on_one_core_with_a_small_pool_all_commit`,
   written first and run once by name with `cargo test --lib -- session::sqlite`. Its result before the
   fix goes in `### State`.
-- [ ] `crates/nvs-db/src/sqlite.rs:1543`: `SqliteConn::in_one_job` and `Statements`, beside
+- [x] `crates/nvs-db/src/sqlite.rs:1543`: `SqliteConn::in_one_job` and `Statements`, beside
   `begin_immediate`, with their docs. `rule:core-classes/db-transactions`.
-- [ ] `crates/nvs-stdlib/src/session/sqlite.rs:336`: `atomically` runs on `in_one_job`, and
+- [x] `crates/nvs-stdlib/src/session/sqlite.rs:336`: `atomically` runs on `in_one_job`, and
   `a_session_write_back_is_one_pool_job`. `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`.
 - [ ] `crates/nvs-stdlib/src/queue.rs:4987` and `:5630`: the outermost push on `in_one_job`, and
   `a_queue_push_on_sqlite_is_one_pool_job`. `rule:concurrency/claiming-is-one-statement`.
@@ -207,12 +226,47 @@ program code runs between the statements.
 
 ### State
 
-Written by an interactive session on 2026-12-09. Nothing of this goal is built, and the cause in § *Why*
-is read from the code, not yet run. Every anchor was read on that day.
+Stage 1's first four items landed in `5d5d31db53`.
+
+- **The cause is confirmed.** Before the fix,
+  `many_write_backs_on_one_core_with_a_small_pool_all_commit` (16 write-backs as tasks on one core,
+  pool bound 2) failed 14 of 16 with `sqlite ERROR: the transaction was stopped to end a deadlock
+  (code 5)` after 38 s. After the fix all commit in 0.06 s, and `a_session_write_back_is_one_pool_job`
+  counts one job per save.
+- **Built:** `nvs_host::blocking::bound_this_core` (`blocking.rs:544`); `SqliteConn::in_one_job`
+  (`crates/nvs-db/src/sqlite.rs:1587`), `Statements` (`:1900`), `RunsStatements` (`:1952`),
+  `InOneJob` (`:1991`) and `one_job` (`:2025`); the session store's `atomically` on it, with each
+  caller's parameters built before the job and moved in. The test helper `on_one_core`
+  (`session/sqlite.rs:904`) runs N writers on one core and returns their results and the job count.
+- Clippy is clean. Only the session store's tests ran, by name, and all six pass.
+- The nightly CI failures the run named are each fixed on `main` already, after that run's commit
+  `8e91f6267e`: serde 1.0.230 (`7616981df1`), the Miri rounds (`6758b29e63`), the example's U+FFFD
+  cut (`7431720c80`), and `Expand-Archive` for wit-bindgen (`805a2260a5`).
 
 ### Next
 
-Stage 1 from its first item: the test hook and the job counter in `crates/nvs-host/src/blocking.rs:540`,
-then the failing test in `crates/nvs-stdlib/src/session/sqlite.rs:701`.
+Stage 1's queue and worker items, in order.
+
+1. **The queue's outermost transactions**: `push_in_sqlite` (`crates/nvs-stdlib/src/queue.rs:4936`)
+   and `sqlite_counted` (`:5597`) both open through `sqlite_opened` (`:4980`). At depth 0 they move to
+   `in_one_job(true, …)`. At depth above 0 they keep `begin` and the savepoint, because that is the
+   program's own transaction (stage 2). The steps cannot capture `&mut Spans` or the `refused`
+   closure, so they return `(answer, Vec<QuerySpan>)` and an `io::Error`. The caller maps the error
+   with `refused` and names each span after the job. `sqlite_deduped`'s `Fault::fatal` for a
+   non-integer id must become an `io::Error` inside the job, or a marker the caller maps back.
+   `sqlite_statement` (`:5659`) and `sqlite_inserted` (`:5059`) take `&impl RunsStatements`. Then the
+   test `a_queue_push_on_sqlite_is_one_pool_job`, in `queue.rs`'s test module.
+2. **The worker**: `sqlite_claim` (`crates/nvs-cli/src/worker.rs:1438`) and
+   `sqlite_dead_letter_in_two` (`:2056`) are all Rust, and move the same way. Then
+   `a_sqlite_claim_is_one_pool_job` in `crates/nvs-stdlib/tests/queue_sqlite.rs:239`.
+3. **No other site.** The subagent found no other all-Rust SQLite transaction. `db/transaction.rs:439`
+   (`runTransaction`) and `:707` (`begin_test_transaction`, the test runner's per-test transaction)
+   run program code between their statements, so both are stage 2's pinned thread. Stage 2 should
+   check that the test runner's transaction takes the pin too.
+4. **The rule pair**, `core-classes/a-sqlite-transaction-holds-one-pool-thread`, then
+   `bun nv rules --render`. The session code's docs already cite the rule id, so `bun nv rules
+   --check` stays red until it exists.
+
+No existing test is expected to go red. `queue_sqlite.rs`'s claim tests read the same rows.
 
 ### Backlog
