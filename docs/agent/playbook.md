@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A yanked crate is updated in every lockfile, not only the root's.** In `accept-fair-share`'s
+  stage 4, `ci --check` named serde 1.0.229 in six more lockfiles after the root's fix:
+  `extensions/{image,intl,pdf,spreadsheet}`, `fuzz` and `website/guides/highlight-extension`. Run
+  `cargo update --manifest-path <dir>/Cargo.toml -p <crate>` in each, then `bun nv
+  gen-attribution`. See `tools/nv/cmd/ci.ts`, the advisories step.
 - **A change to what `nvs meta --json` prints moves the text hash of every `Novis\` package member,
   so their question lists go stale with no text changed.** In `editor-server-hardening`'s stage 4,
   `close` named 119 stale pages after `nvs meta --json` gained `params` and `returns`, and

@@ -17,7 +17,7 @@ stages:
     status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: share
@@ -249,38 +249,37 @@ connections or queue jobs run, as `file:line` and one line each.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 3 rewrote the comments above `[server] workers` and `[queue]
-workers` in `crates/nvs-config/src/default.toml`, added a paragraph to the `about.md` of
-`config/server-workers`, `config/queue-workers` and `tools/server/nvs-serve`, and added two
-`changed` entries at the top of `website/src/data/changes.json`. The eight `accept_share` tests
-carry `// covers:` markers (`tools:server/nvs-serve`, `directive:server.workers`,
-`directive:queue.workers`, `tools:server/nvs-reload`). A `reader` newcomer review found "share" and
-"awake" undefined, so the texts now say "above the average" and "one at a time". `site --check
-stale changes questions review` and `proofs --gate --goal accept-fair-share` are green.
+Every stage is done. Stage 4's full gate covered editor-server-hardening, heap-corruption-guards,
+fast-commands, session-store-one-job and this goal. Its first `looper verify` was red, every failure
+was fixed in one pass (`2baaebc183`, `20f7fa29a9`), and the third run was green after a load-only
+red in the second. `close`, `verify --doc` and `ci --check` are green after `ca329969a1` (serde in
+the six side lockfiles) and `3852c84d2a` (26 extension members as `names` reads rows).
 
-`a_running_job_counts_in_its_cores_share` checks a bound: the core that ran the job took at most
-one of two held connections. Without the job in the load it fails only when the kernel wakes the
-job's core for both connections, so a green run does not prove the counting alone.
+- A real bug: a pooled stream dropped by the idle sweep inside `Reactor::turn` panicked with
+  "RefCell already borrowed" (`crates/nvs-host/src/reactor.rs`, `with_current_from_drop`).
+- `apps/registry`'s `theSameCommitAgainIsARetry` answered 400 once inside `close`, after 5.5 s,
+  and passed alone and in the next `close`. No input the test sends gives a 400, so the cause
+  is open.
 
-The nightly CI reds of run 48341303290 (head `8e91f6267e`) are all fixed by commits in HEAD after
-that head, not yet pushed: serde 1.0.230 (`7616981df1`), the Miri round cut (`6758b29e63`), the
-example's cut at U+FFFD (`7431720c80`), and `Expand-Archive` for wit-bindgen on Windows
-(`805a2260a5`). The acceptance sweep reports them again until a push.
+`a_running_job_counts_in_its_cores_share` checks a bound, so a green run does not prove the
+counting alone.
+
+The nightly reds of run 48341303290 are fixed in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`,
+`805a2260a5`, `ca329969a1`), not yet pushed.
 
 ### Next
 
-- Stage 4, the gate stage: the check the pack names (a full gate's `looper verify`, or a close's
-  build, the `accept_share` tests by name and `bun nv close --goal accept-fair-share`).
-- Tests that may go red: a help snapshot of `nvs serve` (its first help line changed to "the
-  `[queue]` workers spread over every core"), and a snapshot of `nvs config dump` or of the default
-  configuration (`crates/nvs-config/tests/snapshot.rs`), since the two comments in `default.toml`
-  changed.
+- The goal is reached. The driver's acceptance runs `share`, `jobs`, `proofs` and `close`.
+- A push clears the nightly reds of run 48341303290.
 
 ### Backlog
+
+- `apps/registry/src/PublishTest.nvs:257`, `theSameCommitAgainIsARetry`: a first publish answered
+  400 once under `close`'s load. Find which path answers 400 for a valid request.
