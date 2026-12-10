@@ -22,7 +22,7 @@ stages:
     context: [tools/nv/cmd/start-cost.ts, crates/nvs-cli/tests/start_cost.rs, crates/nvs-cli/src/fmt.rs, crates/nvs-cli/src/code.rs, crates/nvs-cli/src/meta.rs]
   - id: 5
     title: "the rules say what a start reuses, and the website says what got faster"
-    status: open
+    status: done
     context: [website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
@@ -464,6 +464,13 @@ survey does not hold. Declined: keeping them under every read file's stamp, whic
 any autoloaded class would move. Known bound: the survey and the stamps are taken a moment apart,
 so a file edited in between keeps a stale lender until its next change.
 
+**The website names this goal's speed-ups as `faster` entries (decided in stage 5).** The stage
+asked for a `changed` entry for `nvs run`. No command's behaviour hash moved, and `site --check
+changes` refuses a `changed` entry for an unmoved feature, while `faster` is the kind for this
+change. So each command has a `faster` entry, and the one for `nvs run` is the highlight. The fix
+that `nvs meta`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` now check
+against the configured extensions has no test, so it has no `fixed` entry yet: stage 6 writes both.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -655,21 +662,26 @@ first.
 
 ### 5. the rules say what a start reuses, and the website says what got faster
 
-- [ ] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:1`: the title and the text say
+- [x] `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md:1`: the title and the text say
   what a start reuses now: the manifest, the per-file records and the lowered parts. The paragraph on
   "three callers read no record yet" goes. The Declined list is restated as § *Standing decisions*
   says, with the Declined items of the manifest added. Then `bun nv rules --render`.
-- [ ] `docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md:1`: one sentence that the
+- [x] `docs/rules/packaging/autoload-probes-fold-into-the-cache-key.md:1`: one sentence that the
   manifest reads the same probe trace.
-- [ ] `website/src/data/changes.json:1`: one `changed` entry for `nvs run`, `breaking: false`, with the
+- [x] `website/src/data/changes.json:1`: one `changed` entry for `nvs run`, `breaking: false`, with the
   feature id `bun nv proofs --owed --goal fast-commands` prints. Its text follows AGENTS.md § *Text an
   end user reads*, for example "`nvs run` starts an unchanged program without checking its files
   again." One more entry for each command stage 4 made faster. `rule:testing/every-change-reaches-the-website`.
-- [ ] Every page that says what `nvs run` does before it runs is reread and stamped (`bun nv site --stamp`).
-- [ ] `bun nv proofs --owed --goal fast-commands`, and every proof it names is written.
+- [x] Every page that says what `nvs run` does before it runs is reread and stamped (`bun nv site --stamp`).
+- [x] `bun nv proofs --owed --goal fast-commands`, and every proof it names is written.
 
 ### 6. the goal is verified once, and every failure is fixed
 
+- [ ] `nvs meta --json <entry>`, `nvs doc`, `nvs build --openapi` and `nvs config check --program`
+  of a program that calls a configured extension check as `nvs run` does (`main.rs`'s
+  `front_end_stored`). A test pins it, and a `fixed` entry in `website/src/data/changes.json`
+  names the features its test moves. Where no extension fixture can run in `nvs-cli`'s tests, the
+  test is written where the `ext templates` tests build one.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
@@ -677,64 +689,43 @@ first.
 
 ### State
 
-Stage 4's fixes have all landed. The last one is `df53df9d4d`: the editor's index file keeps the
-autoload survey, so `nvs code outline`, `show` and `refs` after a body edit read 6 files, where
-they read 427. Both large-program tests in `start_cost.rs` are **green**. The six nightly
-failures of run `48341303290` are fixed unpushed in HEAD (`7616981df1`, `805a2260a5`).
+Stage 5 is done, in `90b6caf7f7` (rules) and `00ba0c2374` (website).
+`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` is rewritten with a new title: the
+manifest, the three-part record, the lowered parts, `nvs check`'s warnings entry, the records keyed
+by load order, the two callers that still check or lower every file, and the Declined list with the
+manifest's items. The probe rule, the artifact rule and `rule:ide/the-index-is-incremental-and-persistent`
+each gained their paragraph. `changes.json` has eight `faster` entries and an `unseen` record for
+`tools:cli/profiling`, whose test changed only by `checked.into()`. The `nvs run`,
+`nvs build --compile` and compile-cache `about.md` files and the CLI page are updated, reviewed by a
+newcomer read and stamped. `site --check stale changes review prose` and `proofs --gate --goal
+fast-commands` are green.
 
+The sweep's six nightly failures (run `48341303290`) are fixed unpushed in `7616981df1`, `805a2260a5`.
 These may go red at the next full gate. `nvs meta --json`, `nvs doc`, `nvs build --openapi` and
 `nvs config check --program` now check against the configured extensions, and `nvs check
-<folder>` writes records into the store. A `nvs code` call (`workspace_from` too) now loads the
-index before it surveys, and takes the stored lenders where they hold. So an `nvs-lsp` or `nvs-cli`
-test that edits a file a lender reads may move: the cause is then a case `lenders_hold`
-(`crates/nvs-lsp/src/index.rs`) misses, never the test.
-
-May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
-start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
-`program loaded` record has `whole`. A warm run after an edit prints fewer `lowered=` and
-`records=`, and `nvs check --count` now ends with `lowered=`. So `zero_growth`, `footprint`,
-`start_cost`, `warm_start`'s server cases, `serve_reload` and the perf ledgers may move: fix
-each bound from the new count. The concealment now applies with no diagnostic too, so a test
-that prints a runtime error's snippet over a `secret` literal (`whole_hit`'s runtime error case,
-the `secret` conformance cases and `nvs-cli` render tests) may now show the mask; the mask is
-the intended output. A server test where two programs compile at once (`Point::Waits`) may see
-the second wait through the first's code generation; that order is intended.
+<folder>` writes records into the store. A `nvs code` call now loads the index before it surveys,
+and takes the stored lenders where they hold: an `nvs-lsp` or `nvs-cli` test that edits a file a
+lender reads may move, and the cause is then a case `lenders_hold` (`crates/nvs-lsp/src/index.rs`)
+misses. Cold `nvs run --count` and `nvs build --compile --count` start with `whole=miss`, and warm
+ones are whole hits with zero counts, so `zero_growth`, `footprint`, `start_cost`, `warm_start`'s
+server cases, `serve_reload` and the perf ledgers may move: fix each bound from the new count. A
+runtime error's snippet over a `secret` literal may now show the mask, which is intended.
 
 ### Next
 
-Stage 4 is done. Stage 5 is next.
+Stage 6, the close (this goal is not the chain's full gate):
 
-- Stage 5's rule rewrite: `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md`'s
-  "Three callers read no record yet" paragraph is now false for `nvs check <folder>`, and the rule
-  says that a test's and a folder's records are keyed apart (§ *A program whose files load in
-  another order keeps records of its own*).
-- `rule:ide/the-index-is-incremental-and-persistent` (`docs/rules/ide/`) gains one paragraph:
-  the index file keeps the survey's lenders, and when a load keeps them
-  (§ *The editor's index file keeps the autoload survey*).
-- Then stage 5's items in order: `changes.json`, the pages, `bun nv proofs --owed --goal
-  fast-commands`.
+- Its first item: a test that `nvs meta --json <entry>` (and the other three) of a program that
+  calls a configured extension checks (`crates/nvs-cli/src/main.rs`, `front_end_stored`). Find an
+  extension the tests can load first (`grep -rn "\[\[extension\]\]" crates/nvs-cli/tests`), then a
+  `fixed` entry naming the features the test moves, and `site --check changes`.
+- Then the build, clippy, this goal's tests by name (`warm_start`, `whole_hit`, `start_cost`), and
+  `bun nv close --goal fast-commands`, each red fixed.
 
 ### Backlog
 
-- `nvs build --compile --count` is new help text and a changed command: stage 5's `changes.json`
-  entry and the `nvs build` page name it.
-- Stage 5's `changes.json` entries also name the commands stage 4 made faster: `nvs fmt` on every
-  core, a warm `nvs code`, and `nvs test`, `nvs check <folder>`, `nvs build --openapi`,
-  `nvs meta`, `nvs doc` and `nvs config check --program` reading the store. `nvs meta`, `nvs doc`
-  and `nvs build --openapi` now check a program against its configured extensions.
-- `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note. Windows
-  release, K = 100 (2,101 files), 5 runs each: a cold start has a median of 3,644 ms, a whole
-  hit 207 ms.
-- The stage 4 timing note, from `bun nv start-cost --large --runs 3` after `bun nv relink --build`.
-  Windows release, K = 100 (2,101 files), 3 runs each, on a loaded machine. A cold `nvs run` had
-  a median of 8,641 ms and a whole hit 457 ms (an earlier quiet run gave 3,644 and 207 ms). Warm
-  medians: `check <folder>` 26 ms, `fmt --check .` 45 ms, `code outline` 204 ms, `code refs`
-  183 ms, `ast` 12 ms. After a body edit: `code outline` 287 ms, `code show` 209 ms, `code refs`
-  202 ms. The `work:` column is one debug run per row, so the first `code outline` row counts the
-  survey of a fresh index. The bounds are the tests' counts, never this column.
-- `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` still says `nvs check`'s copy and
-  form warnings lower the whole program: stage 5 says the store keeps them per program, and
-  `nvs check --count`'s new `lowered=` goes into its help and `changes.json` entry.
 - A server's start to its first answer and `nvs reload` are bounded by `warm_start.rs` and
   `whole_hit.rs` from the `program loaded` record, and the language server's start by
   `bun nv lsp-start`, as `start_cost.rs`'s module doc says. Stage 6 confirms both still hold.
+- Timing note for the rule (cited there): Windows release, K = 100 (2,101 files), a cold start's
+  median 3,644 ms, a whole hit's 207 ms (`bun nv start-cost --large`).
