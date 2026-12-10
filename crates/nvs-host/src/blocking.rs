@@ -541,6 +541,28 @@ pub fn pool_size() -> (usize, usize) {
     with_pool(|pool| (pool.threads(), pool.bound()))
 }
 
+/// Sets this thread's pool bound to `n` threads, before its first job.
+///
+/// A test hook, as `nvs_runtime::budget::skip_idle_time` is one: a test that
+/// needs a core's pool to be full with few jobs sets a small bound. No
+/// configuration key reaches it. `n` is clamped up to one, as
+/// [`BlockingPool::new`] clamps it.
+///
+/// # Panics
+///
+/// If this thread's pool has already started a thread, because a bound set
+/// then would not hold for the jobs already running.
+#[doc(hidden)]
+pub fn bound_this_core(n: usize) {
+    POOL.with_borrow_mut(|slot| {
+        assert!(
+            slot.as_ref().is_none_or(|pool| pool.threads() == 0),
+            "bound_this_core is called before the pool's first job"
+        );
+        *slot = Some(BlockingPool::new(n));
+    });
+}
+
 /// Runs `f` off this core and returns what it returned, giving the core back
 /// while it runs.
 ///

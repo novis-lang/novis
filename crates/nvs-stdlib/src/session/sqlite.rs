@@ -40,6 +40,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use nvs_db::sqlite::{RunsStatements, Statements};
 use nvs_db::{SqliteConn, SqliteTarget, SqliteValue};
 
 use super::{Changes, Record, Whole};
@@ -203,7 +204,7 @@ fn opened(path: &Path) -> io::Result<Held> {
 /// # Errors
 ///
 /// A probe's failure other than SQLite's "no such" error, which is the open's.
-fn laid_out(conn: &SqliteConn) -> io::Result<bool> {
+fn laid_out(conn: &impl RunsStatements) -> io::Result<bool> {
     for probe in PROBES {
         if let Err(why) = conn.query(probe, Vec::new()) {
             // The error's `Display` leaves out SQLite's own sentence, so it is read off the error.
@@ -322,38 +323,27 @@ fn blob(value: SqliteValue) -> Option<Vec<u8>> {
     }
 }
 
-/// Runs `steps` in one `BEGIN IMMEDIATE` transaction on `conn`. It commits when `steps` answers
-/// `(true, _)`, and rolls back when it answers `(false, _)` or fails.
+/// Runs `steps` in one `BEGIN IMMEDIATE` transaction on `conn`, as one job on the blocking pool
+/// ([`SqliteConn::in_one_job`]). It commits when `steps` answers `(true, _)`, and rolls back when
+/// it answers `(false, _)` or fails.
 ///
 /// `IMMEDIATE` takes the write lock at the start, so two writers never both read and then both
 /// try to upgrade: the second waits `busy_timeout` for the first's few statements. The
 /// transaction lasts only as long as its own statements, so no request holds it between the first
-/// use and the write-back.
+/// use and the write-back. One job keeps the lock holder on its pool thread, so writers that wait
+/// for the lock and fill the pool never keep it from committing
+/// (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`).
+///
+/// `steps` runs on the pool thread, so every value it needs is moved into it.
 ///
 /// # Errors
 ///
 /// As [`load`].
-fn atomically<T>(
+fn atomically<T: Send + 'static>(
     conn: &SqliteConn,
-    steps: impl FnOnce(&SqliteConn) -> io::Result<(bool, T)>,
+    steps: impl FnOnce(&Statements<'_>) -> io::Result<(bool, T)> + Send + 'static,
 ) -> io::Result<T> {
-    conn.begin_immediate()?;
-    match steps(conn) {
-        Ok((true, answer)) => {
-            conn.commit()?;
-            Ok(answer)
-        }
-        Ok((false, answer)) => {
-            conn.roll_back()?;
-            Ok(answer)
-        }
-        Err(why) => {
-            // The connection is dropped after a failure, which ends the transaction too; the roll
-            // back here only makes that explicit, and its own failure says nothing new.
-            drop(conn.roll_back());
-            Err(why)
-        }
-    }
+    conn.in_one_job(true, steps).map(|done| done.answer)
 }
 
 /// Runs a due [`sweep`] on `held`'s connection, after a write.
@@ -433,23 +423,24 @@ const SET_EXPIRY: &str = "UPDATE nvs_session_heads SET expires_at = CASE \
 pub(crate) fn issue(path: &Path, app: &[u8], id: &str, whole: &Whole<'_>) -> io::Result<bool> {
     let clocks = whole.clocks;
     with(path, |held| {
-        let issued = atomically(&held.conn, |conn| {
-            let mut head = named(app, id);
-            head.push(SqliteValue::Int(clocks.expiry(whole.has_long())));
-            head.push(token_of(whole.token));
-            head.push(SqliteValue::Int(clocks.short_until));
-            head.push(SqliteValue::Int(clocks.long_until));
-            head.push(SqliteValue::Int(clocks.now));
+        let mut head = named(app, id);
+        head.push(SqliteValue::Int(clocks.expiry(whole.has_long())));
+        head.push(token_of(whole.token));
+        head.push(SqliteValue::Int(clocks.short_until));
+        head.push(SqliteValue::Int(clocks.long_until));
+        head.push(SqliteValue::Int(clocks.now));
+        let session = named(app, id);
+        let rows: Vec<Vec<SqliteValue>> = whole
+            .entries
+            .iter()
+            .map(|(key, value)| entry_of(app, id, key, value, whole.long.contains(key)))
+            .collect();
+        let issued = atomically(&held.conn, move |conn| {
             if conn.query(NEW_HEAD, head)?.affected() == 0 {
                 return Ok((false, false));
             }
-            drop(conn.query(DROP_ENTRIES, named(app, id))?);
-            if !whole.entries.is_empty() {
-                let rows = whole
-                    .entries
-                    .iter()
-                    .map(|(key, value)| entry_of(app, id, key, value, whole.long.contains(key)))
-                    .collect();
+            drop(conn.query(DROP_ENTRIES, session)?);
+            if !rows.is_empty() {
                 conn.execute_many(UPSERT, rows)?;
             }
             Ok((true, true))
@@ -478,13 +469,29 @@ pub(crate) fn save(path: &Path, app: &[u8], id: &str, changes: &Changes<'_>) -> 
     let clocks = changes.clocks;
     let now = clocks.now;
     with(path, |held| {
-        let saved = atomically(&held.conn, |conn| {
-            let mut head = named(app, id);
-            head.push(token_of(changes.token));
-            head.push(SqliteValue::Int(clocks.short_until));
-            head.push(SqliteValue::Int(clocks.long_until));
-            head.push(SqliteValue::Int(now));
-            head.push(SqliteValue::Int(clocks.long_ceiling));
+        let mut head = named(app, id);
+        head.push(token_of(changes.token));
+        head.push(SqliteValue::Int(clocks.short_until));
+        head.push(SqliteValue::Int(clocks.long_until));
+        head.push(SqliteValue::Int(now));
+        head.push(SqliteValue::Int(clocks.long_ceiling));
+        let session = named(app, id);
+        let (cleared_short, cleared_long) = (changes.cleared_short, changes.cleared_long);
+        let removed: Vec<Vec<SqliteValue>> = changes
+            .removed
+            .iter()
+            .map(|key| {
+                let mut row = named(app, id);
+                row.push(SqliteValue::Blob(key.to_vec()));
+                row
+            })
+            .collect();
+        let changed: Vec<Vec<SqliteValue>> = changes
+            .changed
+            .iter()
+            .map(|(key, value, long)| entry_of(app, id, key, value, *long))
+            .collect();
+        let saved = atomically(&held.conn, move |conn| {
             let live = conn
                 .query(
                     "UPDATE nvs_session_heads SET short_token = coalesce(?3, short_token), \
@@ -498,40 +505,26 @@ pub(crate) fn save(path: &Path, app: &[u8], id: &str, changes: &Changes<'_>) -> 
             if !live {
                 return Ok((false, false));
             }
-            if changes.cleared_short && changes.cleared_long {
-                drop(conn.query(DROP_ENTRIES, named(app, id))?);
-            } else if changes.cleared_short || changes.cleared_long {
-                let mut lifetime = named(app, id);
-                lifetime.push(SqliteValue::Int(i64::from(changes.cleared_long)));
+            if cleared_short && cleared_long {
+                drop(conn.query(DROP_ENTRIES, session.clone())?);
+            } else if cleared_short || cleared_long {
+                let mut lifetime = session.clone();
+                lifetime.push(SqliteValue::Int(i64::from(cleared_long)));
                 drop(conn.query(
                     "DELETE FROM nvs_session_entries WHERE app = ?1 AND id = ?2 AND long = ?3",
                     lifetime,
                 )?);
             }
-            if !changes.removed.is_empty() {
-                let rows = changes
-                    .removed
-                    .iter()
-                    .map(|key| {
-                        let mut row = named(app, id);
-                        row.push(SqliteValue::Blob(key.to_vec()));
-                        row
-                    })
-                    .collect();
+            if !removed.is_empty() {
                 conn.execute_many(
                     "DELETE FROM nvs_session_entries WHERE app = ?1 AND id = ?2 AND key = ?3",
-                    rows,
+                    removed,
                 )?;
             }
-            if !changes.changed.is_empty() {
-                let rows = changes
-                    .changed
-                    .iter()
-                    .map(|(key, value, long)| entry_of(app, id, key, value, *long))
-                    .collect();
-                conn.execute_many(UPSERT, rows)?;
+            if !changed.is_empty() {
+                conn.execute_many(UPSERT, changed)?;
             }
-            drop(conn.query(SET_EXPIRY, named(app, id))?);
+            drop(conn.query(SET_EXPIRY, session)?);
             Ok((true, true))
         })?;
         swept(held, now)?;
@@ -550,10 +543,12 @@ pub(crate) fn save(path: &Path, app: &[u8], id: &str, changes: &Changes<'_>) -> 
 /// As [`load`].
 pub(crate) fn relocate(path: &Path, app: &[u8], old: &str, new: &str) -> io::Result<Renamed> {
     let now = crate::queue::now_millis();
+    let (app, old, new) = (app.to_vec(), old.to_owned(), new.to_owned());
     with(path, |held| {
-        atomically(&held.conn, |conn| {
+        atomically(&held.conn, move |conn| {
             const LIVE: &str = "SELECT 1 FROM nvs_session_heads \
                  WHERE app = ?1 AND id = ?2 AND expires_at > ?3";
+            let (app, old, new) = (app.as_slice(), old.as_str(), new.as_str());
             let mut head = named(app, old);
             head.push(SqliteValue::Int(now));
             if conn.query(LIVE, head)?.next_row().is_none() {
@@ -596,12 +591,13 @@ pub(crate) fn relocate(path: &Path, app: &[u8], old: &str, new: &str) -> io::Res
 ///
 /// As [`load`].
 pub(crate) fn destroy(path: &Path, app: &[u8], id: &str) -> io::Result<bool> {
+    let session = named(app, id);
     with(path, |held| {
-        atomically(&held.conn, |conn| {
-            drop(conn.query(DROP_ENTRIES, named(app, id))?);
+        atomically(&held.conn, move |conn| {
+            drop(conn.query(DROP_ENTRIES, session.clone())?);
             let rows = conn.query(
                 "DELETE FROM nvs_session_heads WHERE app = ?1 AND id = ?2",
-                named(app, id),
+                session,
             )?;
             Ok((true, rows.affected() > 0))
         })
@@ -892,6 +888,113 @@ mod tests {
             "the other core's session"
         );
         assert_eq!(keys_under(&path, SECOND), Some(second));
+        closed();
+    }
+
+    /// How many write-backs [`many_write_backs_on_one_core_with_a_small_pool_all_commit`] runs at
+    /// once: several times the pool bound, so writers waiting for the lock can fill the pool.
+    const WRITERS: usize = 16;
+
+    /// Runs `write` for each of [`WRITERS`] sessions as its own task on one core whose pool bound
+    /// is two, and returns each task's result and the blocking jobs the core handed off.
+    ///
+    /// Each session is issued first, off the core. Each task then takes this core's connection
+    /// slot, finds it empty while another task has it out, and opens its own connection, as
+    /// concurrent requests on one core do.
+    fn on_one_core(
+        path: &std::path::Path,
+        write: fn(&std::path::Path, &str) -> std::io::Result<bool>,
+    ) -> (Vec<std::io::Result<bool>>, u64) {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let ids: Vec<String> = (0..WRITERS).map(|n| format!("writer{n:016}")).collect();
+        for id in &ids {
+            assert!(issued(
+                path,
+                id,
+                &entries(&[(b"n", b"0")]),
+                Duration::from_secs(60)
+            ));
+        }
+        closed();
+
+        nvs_host::blocking::bound_this_core(2);
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        let results = Rc::new(RefCell::new(Vec::new()));
+        let before = nvs_host::counts::Counts::now();
+        for id in ids {
+            let (path, results) = (path.to_path_buf(), Rc::clone(&results));
+            sched.spawn(
+                nvs_runtime::Ctx::buffered(),
+                nvs_runtime::TaskRoot::Request,
+                move |_| {
+                    // The write parks, so the result is pushed after it, with no borrow held.
+                    let result = write(&path, &id);
+                    results.borrow_mut().push(result);
+                },
+            );
+        }
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        let jobs = nvs_host::counts::Counts::now().since(before).blocking_jobs;
+        closed();
+        let results = results.take();
+        (results, jobs)
+    }
+
+    /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: many requests on one core
+    /// write their sessions back at once, with a pool of two threads. Every write-back commits,
+    /// and none fails because another writer held the lock.
+    ///
+    /// A transaction that sends one pool job per statement can wait for a thread while two other
+    /// writers fill the pool, each waiting for the lock it holds.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn many_write_backs_on_one_core_with_a_small_pool_all_commit() {
+        let (_dir, path) = store("session-small-pool");
+        let (results, _) = on_one_core(&path, |path, id| save(path, APP, id, &setting(b"n", b"1")));
+        assert_eq!(results.len(), WRITERS, "every task ran to its end");
+        let failed: Vec<String> = results
+            .iter()
+            .filter_map(|result| result.as_ref().err().map(ToString::to_string))
+            .collect();
+        assert!(failed.is_empty(), "write-backs failed: {failed:?}");
+        assert!(results.iter().all(|result| matches!(result, Ok(true))));
+    }
+
+    /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: a write-back on an open
+    /// connection is one blocking job, its `BEGIN IMMEDIATE`, its four statements and its
+    /// `COMMIT` together. Before, it was one job per statement.
+    ///
+    /// The issue before it opens the connection and runs the sweep that is due, so the save
+    /// counted here does neither.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_session_write_back_is_one_pool_job() {
+        const ID: &str = "e2PmA5tKz1QvR3sYbNqLwX";
+        let (_dir, path) = store("session-one-job");
+        assert!(issued(
+            &path,
+            ID,
+            &entries(&[(b"cart", b"empty")]),
+            Duration::from_secs(60)
+        ));
+
+        let before = nvs_host::counts::Counts::now();
+        let mut changes = setting(b"cart", b"two books");
+        changes.removed = vec![b"old".as_slice()];
+        assert!(save(&path, APP, ID, &changes).expect("the save"));
+        assert_eq!(
+            nvs_host::counts::Counts::now().since(before).blocking_jobs,
+            1,
+            "the whole transaction is one job"
+        );
+        assert_eq!(
+            keys_under(&path, ID),
+            Some(entries(&[(b"cart", b"two books")]))
+        );
         closed();
     }
 

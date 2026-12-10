@@ -1207,8 +1207,9 @@ impl SqliteConn {
         // Read on this thread, because the pool thread that steps the statement
         // is armed with no ceiling of its own.
         let headroom = nvs_runtime::budget::headroom();
-        let read =
-            nvs_host::blocking::run(move || step(&handle, &inserted, &owned, &params, headroom));
+        let read = nvs_host::blocking::run(move || {
+            step(&lock(&handle), &inserted, &owned, &params, headroom)
+        });
 
         match read {
             Ok(read) => {
@@ -1421,18 +1422,8 @@ impl SqliteConn {
         let handle = Arc::clone(&self.handle);
         let owned = sql.to_owned();
         let headroom = nvs_runtime::budget::headroom();
-        let applied = nvs_host::blocking::run(move || {
-            let guard = lock(&handle);
-            let capped = cap_length(&guard, headroom, sets.iter().flatten());
-            let mut statement = guard.prepare_cached(&owned).map_err(server_error)?;
-            let mut affected = 0_u64;
-            for set in &sets {
-                affected += statement
-                    .execute(rusqlite::params_from_iter(set))
-                    .map_err(|e| refused(e, capped))? as u64;
-            }
-            Ok(affected)
-        });
+        let applied =
+            nvs_host::blocking::run(move || apply_many(&lock(&handle), &owned, &sets, headroom));
 
         self.state.set(State::Idle);
         applied.inspect_err(charge_overrun)
@@ -1560,6 +1551,68 @@ impl SqliteConn {
         // guard above, so this is `begin`'s `open + 1` with the addition done.
         self.depth.set(1);
         Ok(span)
+    }
+
+    /// One whole transaction as one job on the blocking pool: the lock taken, `BEGIN IMMEDIATE`
+    /// (or `BEGIN` when `immediate` is false), `steps` run against the locked connection, and the
+    /// transaction ended, all on one pool thread.
+    ///
+    /// It commits when `steps` returns `Ok((true, _))` and rolls back otherwise. A commit SQLite
+    /// refuses rolls back too, so the connection is never left in a transaction after the call.
+    ///
+    /// **Why one job.** A transaction sent as one job per statement gives its thread back between
+    /// them. With the write lock held, its next statement then waits for a pool thread. Other
+    /// writers of the same file may fill every thread of the pool while they wait for that lock,
+    /// and then nothing runs until their busy timeout ends. As one job, the holder keeps its
+    /// thread from `BEGIN` to its end, so a full pool only delays the writers that wait
+    /// (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`). It is also one handoff
+    /// where the separate calls made one per statement.
+    ///
+    /// The connection's busy timeout and statement deadline are the ones filed on it before the
+    /// call. The memory and CPU time the job spends move back to the request as for any job.
+    /// The state is the one [`SqliteConn::begin_immediate`], [`SqliteConn::commit`] and
+    /// [`SqliteConn::roll_back`] leave: no transaction open, and the connection at rest. `steps`
+    /// runs on the pool thread, so it is Rust code alone.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a connection already in a transaction, because a nested level is
+    /// part of a transaction the caller holds. [`busy`] for a connection that is not at rest.
+    /// Otherwise the first of: the `BEGIN`'s refusal, `steps`' error, and the `COMMIT`'s refusal.
+    ///
+    /// # Panics
+    ///
+    /// When `steps` panics, after the transaction is rolled back on the pool thread. The panic
+    /// is resumed on the caller's stack, as [`nvs_host::blocking::run`] resumes every job's.
+    pub fn in_one_job<T, F>(&self, immediate: bool, steps: F) -> io::Result<InOneJob<T>>
+    where
+        F: FnOnce(&Statements<'_>) -> io::Result<(bool, T)> + Send + 'static,
+        T: Send + 'static,
+    {
+        let open = self.depth.get();
+        if open > 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "a transaction in one job was asked for inside one already {open} deep, and \
+                     it is an outermost one"
+                ),
+            ));
+        }
+        if !self.state.get().may_start_statement() {
+            return Err(busy(self.state.get()));
+        }
+        self.state.set(State::Executing);
+
+        let handle = Arc::clone(&self.handle);
+        let inserted = Arc::clone(&self.inserted);
+        let headroom = nvs_runtime::budget::headroom();
+        let ran = nvs_host::blocking::run(move || {
+            one_job(&lock(&handle), &inserted, headroom, immediate, steps)
+        });
+
+        self.state.set(State::Idle);
+        ran.inspect_err(charge_overrun)
     }
 
     /// How many transaction levels are open on this connection — 0 outside one,
@@ -1814,6 +1867,213 @@ fn simple_command(conn: &SqliteConn, sql: &str) -> io::Result<QuerySpan> {
     Ok(span)
 }
 
+/// [`SqliteConn::execute_many`]'s loop on a connection already locked: one prepare, one execution
+/// per set, and the affected counts summed.
+///
+/// # Errors
+///
+/// As [`SqliteConn::query`].
+fn apply_many(
+    guard: &rusqlite::Connection,
+    sql: &str,
+    sets: &[Vec<SqliteValue>],
+    headroom: Option<usize>,
+) -> io::Result<u64> {
+    let capped = cap_length(guard, headroom, sets.iter().flatten());
+    let mut statement = guard.prepare_cached(sql).map_err(server_error)?;
+    let mut affected = 0_u64;
+    for set in sets {
+        affected += statement
+            .execute(rusqlite::params_from_iter(set))
+            .map_err(|e| refused(e, capped))? as u64;
+    }
+    Ok(affected)
+}
+
+/// The statements of one transaction [`SqliteConn::in_one_job`] runs, on the pool thread that
+/// holds the connection's lock.
+///
+/// Each call runs at once on that thread, with no handoff of its own. It has the forms the
+/// connection has, through [`RunsStatements`], so a helper written for one runs on the other.
+/// One result set is open at a time, as on the connection: a second statement while a
+/// [`SqliteRows`] is alive is the same busy refusal.
+pub struct Statements<'a> {
+    guard: &'a rusqlite::Connection,
+    inserted: &'a InsertedRow,
+    headroom: Option<usize>,
+    state: Cell<State>,
+}
+
+impl std::fmt::Debug for Statements<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Statements")
+            .field("state", &self.state.get())
+            .field("headroom", &self.headroom)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Statements<'_> {
+    /// One statement and its rows, as [`SqliteConn::query`] answers them.
+    ///
+    /// # Errors
+    ///
+    /// As [`SqliteConn::query`].
+    pub fn query(&self, sql: &str, params: Vec<SqliteValue>) -> io::Result<SqliteRows<'_>> {
+        if !self.state.get().may_start_statement() {
+            return Err(busy(self.state.get()));
+        }
+        let read = step(self.guard, self.inserted, sql, &params, self.headroom)?;
+        self.state.set(State::Streaming);
+        Ok(SqliteRows {
+            state: &self.state,
+            columns: read.columns,
+            rows: read.rows.into_iter(),
+            affected: read.affected,
+            last_insert_id: read.last_insert_id,
+        })
+    }
+
+    /// One prepare and one execution per set, as [`SqliteConn::execute_many`] runs them.
+    ///
+    /// # Errors
+    ///
+    /// As [`SqliteConn::query`].
+    pub fn execute_many(&self, sql: &str, sets: Vec<Vec<SqliteValue>>) -> io::Result<u64> {
+        if !self.state.get().may_start_statement() {
+            return Err(busy(self.state.get()));
+        }
+        apply_many(self.guard, sql, &sets, self.headroom)
+    }
+}
+
+/// The statement forms a [`SqliteConn`] and a transaction's [`Statements`] both have, so a helper
+/// that runs statements is written once for both.
+pub trait RunsStatements {
+    /// [`SqliteConn::query`].
+    ///
+    /// # Errors
+    ///
+    /// As [`SqliteConn::query`].
+    fn query(&self, sql: &str, params: Vec<SqliteValue>) -> io::Result<SqliteRows<'_>>;
+
+    /// [`SqliteConn::execute_many`].
+    ///
+    /// # Errors
+    ///
+    /// As [`SqliteConn::query`].
+    fn execute_many(&self, sql: &str, sets: Vec<Vec<SqliteValue>>) -> io::Result<u64>;
+}
+
+impl RunsStatements for SqliteConn {
+    fn query(&self, sql: &str, params: Vec<SqliteValue>) -> io::Result<SqliteRows<'_>> {
+        SqliteConn::query(self, sql, params)
+    }
+
+    fn execute_many(&self, sql: &str, sets: Vec<Vec<SqliteValue>>) -> io::Result<u64> {
+        SqliteConn::execute_many(self, sql, sets)
+    }
+}
+
+impl RunsStatements for Statements<'_> {
+    fn query(&self, sql: &str, params: Vec<SqliteValue>) -> io::Result<SqliteRows<'_>> {
+        Statements::query(self, sql, params)
+    }
+
+    fn execute_many(&self, sql: &str, sets: Vec<Vec<SqliteValue>>) -> io::Result<u64> {
+        Statements::execute_many(self, sql, sets)
+    }
+}
+
+/// What [`SqliteConn::in_one_job`] returns: the answer of its steps, and the spans of the command
+/// that opened the transaction and the one that ended it.
+#[derive(Debug)]
+pub struct InOneJob<T> {
+    /// What the steps returned.
+    pub answer: T,
+    /// The `BEGIN` or `BEGIN IMMEDIATE`.
+    pub begun: QuerySpan,
+    /// The `COMMIT`, or the `ROLLBACK` when the steps asked for one.
+    pub ended: QuerySpan,
+}
+
+/// Rolls back the transaction of a job whose steps panicked, so the connection is never left
+/// inside a transaction its depth does not count.
+struct RollBackUnlessEnded<'a> {
+    guard: &'a rusqlite::Connection,
+    ended: bool,
+}
+
+impl Drop for RollBackUnlessEnded<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            drop(self.guard.execute_batch("ROLLBACK"));
+        }
+    }
+}
+
+/// One command of [`SqliteConn::in_one_job`], with its span, on the locked connection.
+fn command_on(guard: &rusqlite::Connection, sql: &str) -> io::Result<QuerySpan> {
+    let mut span = QuerySpan::opened(Driver::Sqlite, sql);
+    guard.execute_batch(sql).map_err(server_error)?;
+    span.finished(None);
+    Ok(span)
+}
+
+/// [`SqliteConn::in_one_job`]'s body, on the pool thread: the lock taken, the transaction opened,
+/// the steps run and the transaction ended.
+fn one_job<T>(
+    guard: &rusqlite::Connection,
+    inserted: &InsertedRow,
+    headroom: Option<usize>,
+    immediate: bool,
+    steps: impl FnOnce(&Statements<'_>) -> io::Result<(bool, T)>,
+) -> io::Result<InOneJob<T>> {
+    let begun = command_on(
+        guard,
+        if immediate {
+            "BEGIN IMMEDIATE"
+        } else {
+            "BEGIN"
+        },
+    )?;
+    let mut open = RollBackUnlessEnded {
+        guard,
+        ended: false,
+    };
+    let statements = Statements {
+        guard,
+        inserted,
+        headroom,
+        state: Cell::new(State::Idle),
+    };
+    let stepped = steps(&statements);
+    let ended = match stepped {
+        Ok((true, _)) => match command_on(guard, "COMMIT") {
+            Ok(span) => Ok(span),
+            // A refused commit leaves the transaction open, and no caller of a job retries it.
+            Err(why) => {
+                drop(guard.execute_batch("ROLLBACK"));
+                Err(why)
+            }
+        },
+        Ok((false, _)) => command_on(guard, "ROLLBACK"),
+        Err(_) => {
+            // The steps' own error is what the caller hears, so this one's failure says nothing
+            // new.
+            drop(guard.execute_batch("ROLLBACK"));
+            Err(io::Error::other("rolled back"))
+        }
+    };
+    open.ended = true;
+    let (_, answer) = stepped?;
+    Ok(InOneJob {
+        answer,
+        begun,
+        ended: ended?,
+    })
+}
+
 /// What one stepped statement produced, owned and off the pool thread.
 struct Read {
     columns: Vec<SqliteColumn>,
@@ -1857,14 +2117,13 @@ impl std::error::Error for Overran {}
 /// thread-local reads per row and one comparison per cell. `None` steps to the
 /// end.
 fn step(
-    handle: &Mutex<rusqlite::Connection>,
+    guard: &rusqlite::Connection,
     inserted: &InsertedRow,
     sql: &str,
     params: &[SqliteValue],
     headroom: Option<usize>,
 ) -> io::Result<Read> {
-    let guard = lock(handle);
-    let capped = cap_length(&guard, headroom, params.iter());
+    let capped = cap_length(guard, headroom, params.iter());
     let mut statement = guard.prepare_cached(sql).map_err(server_error)?;
     // Read before the statement runs, because what `sqlite3_changes` answers
     // afterwards is only this statement's where this statement changed rows.
