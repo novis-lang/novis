@@ -9081,7 +9081,10 @@ mod tests {
             let landed = super::push_in_sqlite(&held, Some("nightly"), values, "jobs", &mut spans)
                 .map_err(|fault| format!("{fault:?}"))
                 .expect("the push lands");
-            (landed, nvs_host::counts::Counts::now().since(before).blocking_jobs)
+            (
+                landed,
+                nvs_host::counts::Counts::now().since(before).blocking_jobs,
+            )
         };
 
         let ((first, _), jobs) = pushed("first");

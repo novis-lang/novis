@@ -1209,7 +1209,8 @@ impl SqliteConn {
         // Read on this thread, because the pool thread that steps the statement
         // is armed with no ceiling of its own.
         let headroom = nvs_runtime::budget::headroom();
-        let read = self.on_thread(move || step(&lock(&handle), &inserted, &owned, &params, headroom));
+        let read =
+            self.on_thread(move || step(&lock(&handle), &inserted, &owned, &params, headroom));
 
         match read {
             Ok(read) => {
@@ -1937,8 +1938,10 @@ fn hold(mut asked: nvs_host::blocking::Asked<Work, Done>) {
     while let Some(request) = asked.next_question() {
         let done = match request.question().take() {
             Some(work) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)),
-            None => Err(Box::new("a transaction's thread was sent work it had already run")
-                as Box<dyn Any + Send>),
+            None => Err(
+                Box::new("a transaction's thread was sent work it had already run")
+                    as Box<dyn Any + Send>,
+            ),
         };
         request.answer(done);
     }

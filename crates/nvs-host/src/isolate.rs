@@ -3137,10 +3137,15 @@ mod tests {
         )
         .expect("a null argument crosses");
 
-        assert!(!done.ok, "a whole answer kept its status after a lost write-back");
+        assert!(
+            !done.ok,
+            "a whole answer kept its status after a lost write-back"
+        );
         let error = done.error.expect("a failed request carries its failure");
         assert!(
-            error.message.contains("the session store could not be reached"),
+            error
+                .message
+                .contains("the session store could not be reached"),
             "the failure does not name the store's reason: {}",
             error.message
         );
@@ -3165,7 +3170,10 @@ mod tests {
         )
         .expect("a null argument crosses");
 
-        assert!(done.ok, "a streamed answer was failed after its head was sent");
+        assert!(
+            done.ok,
+            "a streamed answer was failed after its head was sent"
+        );
         assert!(done.error.is_none());
         let drained = drain.next_chunk(std::task::Waker::noop());
         assert!(

@@ -1618,7 +1618,8 @@ mod tests {
     fn run_inserts(ctx: &mut Ctx) -> Result<(), String> {
         let key = crate::db::open::open_named(ctx, "notes", true, None, "run_inserts")
             .map_err(|fault| format!("{fault:?}"))?;
-        let connection = crate::instance::build(&CONNECTION, [Value::uint(key), Value::text("notes")]);
+        let connection =
+            crate::instance::build(&CONNECTION, [Value::uint(key), Value::text("notes")]);
         let callable = nvs_runtime::native_callable::<Inserts>();
         let args = [
             connection,
@@ -1627,11 +1628,7 @@ mod tests {
             Value::bool(false),
             Value::uint(0),
         ];
-        let ran = call(
-            nvs_core_db_connection_run_transaction::HELPER,
-            ctx,
-            &args,
-        );
+        let ran = call(nvs_core_db_connection_run_transaction::HELPER, ctx, &args);
         discard(connection);
         discard(callable);
         match ran {
@@ -1639,9 +1636,10 @@ mod tests {
                 discard(answered);
                 Ok(())
             }
-            Err(_) => Err(ctx
-                .take_pending()
-                .map_or_else(|| String::from("a failure with no message"), |m| m.into_owned())),
+            Err(_) => Err(ctx.take_pending().map_or_else(
+                || String::from("a failure with no message"),
+                |m| m.into_owned(),
+            )),
         }
     }
 
@@ -1726,7 +1724,10 @@ mod tests {
         assert_eq!(ran, Ok(()));
         assert!(REFUSED.with_borrow(Vec::is_empty), "no insert was refused");
         assert_eq!(pinned, 1, "the transaction pins one thread");
-        assert_eq!(jobs, 0, "no statement of the transaction is a job of its own");
+        assert_eq!(
+            jobs, 0,
+            "no statement of the transaction is a job of its own"
+        );
         assert_eq!(
             notes_rows(&path),
             Some(nvs_db::SqliteValue::Int(
