@@ -1,0 +1,57 @@
+<?nvs
+// Runs every dead job of a queue again, for example after a mail server is back online.
+use Core\Queue;
+use Core\Queue\JobStatus;
+use Core\Queue\State;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+// Three mails are added to the queue.
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ana@example.com'] });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ben@example.com'] });
+Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'eva@example.com'] });
+
+// No worker runs here. These two SQL statements move all three jobs to the dead jobs.
+// A worker does the same when the mail server is down for every attempt.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token, grants, limits)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, created_at,
+    1767229200000, '[{"at":1767229199000,"class":"IOError","message":"mail server down"}]',
+    token, grants, limits
+from nvs_jobs
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+
+// `jobs` lists the dead jobs, and `id()` gives the id that `retry` needs.
+// Each call returns `true`, so this prints `retried: 3`.
+int $retried = 0;
+foreach (Queue::jobs('mail', State::Dead, 100) as JobStatus $job) {
+    if (Queue::retry($job->id())) {
+        $retried = $retried + 1;
+    }
+}
+echo 'retried: ', $retried, "\n";
+
+// The queue has no dead jobs now. All three wait for a worker.
+echo 'dead: ', Core\Arr::count(Queue::jobs('mail', State::Dead, 100)), "\n";
+echo 'waiting: ', Queue::stats('mail')->pending(), "\n";

@@ -1,0 +1,62 @@
+<?nvs
+// Shows how a job that failed three times runs again after `Core\Queue::retry`.
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Queue\State;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Show
+{
+    // Prints the state and the attempts of the job.
+    public static function job(Id $job): void
+    {
+        var $status = Queue::status($job);
+        string $state = $status->state() == State::Dead ? 'Dead' : 'Pending';
+        echo $state, ', attempts: ', $status->attempts(), '/', $status->maximumAttempts(), "\n";
+    }
+}
+
+var $job = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maximumAttempts: 3 });
+
+// No worker runs here. These two SQL statements move the job to the dead jobs.
+// A worker does the same after the third failed attempt.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token, grants, limits)
+select id, queue, script, args, 3, max_attempts, backoff_ms, run_at, created_at,
+    1767229200000, '[{"at":1767229199000,"class":"IOError","message":"mail server down"}]',
+    token, grants, limits
+from nvs_jobs
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+
+// This prints `Dead, attempts: 3/3`.
+Show::job($job);
+
+// `retry` moves the job back to the queue and returns `true`.
+// Its attempts start again at 0, so this prints `Pending, attempts: 0/3`.
+echo 'retried: ', Queue::retry($job) ? 'true' : 'false', "\n";
+Show::job($job);
+
+// The job is not dead any more, so a second `retry` returns `false`.
+echo 'again: ', Queue::retry($job) ? 'true' : 'false', "\n";

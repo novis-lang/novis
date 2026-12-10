@@ -1,0 +1,66 @@
+<?nvs
+// Runs a failed export again when the user clicks "Try again" on a page.
+use Core\Queue;
+use Core\Queue\Id;
+
+// On a real server, `nvs queue migrate` creates the queue tables.
+// This database is in memory, so the example creates them itself.
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Export
+{
+    // Reads the id the page sent back, and runs that job again.
+    // Returns the message the page shows to the user.
+    public static function tryAgain(string $sent): string
+    {
+        ?Id $job = Id::tryParse($sent);
+        if ($job == null) {
+            return 'This export does not exist.';
+        }
+        if (Queue::retry($job)) {
+            return 'Your export starts again.';
+        }
+        return 'This export has not failed.';
+    }
+}
+
+var $job = Queue::push('jobs/export.nvs', { queue: 'exports', arguments: ['user' => 7] });
+
+// No worker runs here. These two SQL statements move the job to the dead jobs.
+// A worker does the same when the job throws `Core\Queue\GiveUp`.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, created_at, failed_at, errors, token, grants, limits)
+select id, queue, script, args, 1, max_attempts, backoff_ms, run_at, created_at,
+    1767229200000, '[{"at":1767229199000,"class":"Core\\Queue\\GiveUp","message":"disk full"}]',
+    token, grants, limits
+from nvs_jobs
+SQL, []);
+$db->execute('delete from nvs_jobs', []);
+
+// The page has the id of the job as a string, for example in a hidden form field.
+string $sent = $job->toString();
+
+// The first click runs the job again. The job is waiting now, so the second click changes nothing.
+echo Export::tryAgain($sent), "\n";
+echo Export::tryAgain($sent), "\n";
+
+// A string that is not an id gives `null`, so this prints the first message.
+echo Export::tryAgain('12345'), "\n";

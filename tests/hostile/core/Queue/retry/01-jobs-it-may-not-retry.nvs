@@ -1,0 +1,129 @@
+<?nvs
+// Attack: the program runs again jobs it may not run, guesses ids and changes the dead rows by hand.
+// Each call should return `false` or throw an error. The program must not crash.
+use Core\Queue;
+use Core\Queue\Id;
+
+var $db = Core\Db::connect('jobs');
+var $jobs = <<<'SQL'
+create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
+    script text not null, args text, state smallint not null, attempts integer not null,
+    max_attempts integer not null, backoff_ms bigint not null, run_at bigint not null,
+    tag varchar(255), dedupe_key varchar(255), dedupe_pending varchar(255),
+    created_at bigint not null, claimed_at bigint, errors text, grants text, limits text,
+    non_transactional smallint, token text, constraint nvs_jobs_dedupe unique (dedupe_pending))
+SQL;
+var $dead = <<<'SQL'
+create table nvs_dead_jobs (id bigint not null, queue varchar(255) not null,
+    script text not null, args text, attempts integer not null, max_attempts integer not null,
+    backoff_ms bigint not null, run_at bigint not null, tag varchar(255),
+    dedupe_key varchar(255), created_at bigint not null, failed_at bigint not null,
+    errors text not null, token text, grants text, limits text, primary key (id))
+SQL;
+$db->execute($jobs, []);
+$db->execute($dead, []);
+
+class Dead
+{
+    // Moves every job that waits in the queue to the dead jobs, as a worker does after the last attempt.
+    public static function all(): void
+    {
+        var $db = Core\Db::connect('jobs');
+        $db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, tag, dedupe_key, created_at, failed_at, errors, token, grants, limits)
+select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, tag,
+    dedupe_key, created_at, created_at, '[]', token, grants, limits
+from nvs_jobs where state = 0
+SQL, []);
+        $db->execute('delete from nvs_jobs where state = 0', []);
+    }
+
+    // Prints `true`, `false` or `error` for one call of `retry`.
+    public static function retry(string $step, Id $job): void
+    {
+        try {
+            string $result = Queue::retry($job) ? 'true' : 'false';
+            echo $step, ': ', $result, "\n";
+        } catch (Throwable $e) {
+            echo $step, ": error\n";
+        }
+    }
+}
+
+// 1. The dead job is in the queue `other`, and the program may only run jobs of `q` again.
+var $other = Queue::push('jobs/a.nvs', { queue: 'other' });
+Dead::all();
+Dead::retry('1', $other);
+
+// 2. An SQL update changes the queue of the dead row to `q`. The id still names `other`.
+$db->execute("update nvs_dead_jobs set queue = 'q'", []);
+Dead::retry('2', $other);
+
+// 3. An SQL update changes the token of a dead row, as a guessed id would have it.
+var $guessed = Queue::push('jobs/a.nvs', { queue: 'q' });
+Dead::all();
+$db->execute("update nvs_dead_jobs set token = 'ffffffffffffffffffffffffffffffff' where queue = 'q'", []);
+Dead::retry('3', $guessed);
+
+// 4. A string that looks like an id, with another job number and a made-up token.
+?Id $made = Id::tryParse('1.AAAAAAAAAAAAAAAAAAAAAA.cQ');
+if ($made != null) {
+    Dead::retry('4', $made);
+} else {
+    echo "4: null\n";
+}
+
+// 5. The dead job has a key, and a new job with the same key waits in the queue.
+// The retry should not break the rule of one waiting job per key.
+var $keyed = Queue::push('jobs/a.nvs', { queue: 'q', key: 'sync' });
+Dead::all();
+Queue::push('jobs/a.nvs', { queue: 'q', key: 'sync' });
+Dead::retry('5', $keyed);
+echo '5: waiting ', Queue::stats('q')->pending(), "\n";
+
+// 6. The dead row has text that is not JSON in its grants, limits and errors.
+var $broken = Queue::push('jobs/a.nvs', { queue: 'q' });
+Dead::all();
+$db->execute("update nvs_dead_jobs set grants = '{', limits = 'none', errors = 'x' where queue = 'q'", []);
+Dead::retry('6', $broken);
+try {
+    var $error = Queue::status($broken)->lastError();
+    echo '6: ', $error == null ? 'no error' : $error->message(), "\n";
+} catch (Throwable $e) {
+    echo "6: error\n";
+}
+
+// 7. 2000 jobs die, and each one is run again twice. Only the first call of each should return `true`.
+int $i = 0;
+array<Id> $saved = [];
+while ($i < 2000) {
+    $saved[] = Queue::push('jobs/a.nvs', { queue: 'q', arguments: ['n' => $i] });
+    $i = $i + 1;
+}
+Dead::all();
+int $retried = 0;
+foreach ($saved as Id $job) {
+    if (Queue::retry($job)) {
+        $retried = $retried + 1;
+    }
+    if (Queue::retry($job)) {
+        $retried = $retried + 1;
+    }
+}
+echo '7: ', $retried, "\n";
+
+// 8. The tables are gone, and the same job is run again 5000 times.
+$db->execute('drop table nvs_jobs', []);
+$db->execute('drop table nvs_dead_jobs', []);
+int $errors = 0;
+$i = 0;
+while ($i < 5000) {
+    try {
+        Queue::retry($broken);
+    } catch (Throwable $e) {
+        $errors = $errors + 1;
+    }
+    $i = $i + 1;
+}
+echo '8: ', $errors, "\n";
