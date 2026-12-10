@@ -5298,8 +5298,16 @@ mod tests {
                 .collect()
         };
         assert_eq!(parts(6, 4), [2, 2, 1, 1], "six workers over four cores");
-        assert_eq!(parts(4, 32).iter().sum::<usize>(), 4, "four workers over 32 cores");
-        assert_eq!(parts(4, 32)[..5], [1, 1, 1, 1, 0], "four workers over 32 cores");
+        assert_eq!(
+            parts(4, 32).iter().sum::<usize>(),
+            4,
+            "four workers over 32 cores"
+        );
+        assert_eq!(
+            parts(4, 32)[..5],
+            [1, 1, 1, 1, 0],
+            "four workers over 32 cores"
+        );
         assert_eq!(parts(3, 1), [3], "three workers on one core");
         assert_eq!(parts(0, 4), [0, 0, 0, 0], "no worker over four cores");
     }

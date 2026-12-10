@@ -14,10 +14,19 @@
 //! `rule:http-server/a-wedged-core-is-detected-by-its-deadline` reports. A
 //! wedged core accepts nothing, so the connections that follow land on the
 //! cores still turning.
+//!
+//! The queue's cases run the built `nvs serve` over a SQLite queue instead,
+//! with `[debug] store` on. Each core's thread writes its own debug spool, so
+//! two spool lines with one `writer` were written on one core.
+//! Each job writes a file once it starts and waits for a file the test writes,
+//! so every wait is on a record or a file, never on time.
 
+use std::collections::BTreeSet;
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -498,5 +507,289 @@ fn a_connection_waits_for_no_core_while_another_is_under_its_share() {
         served.iter().all(|&core| core == under),
         "core {under} was under its share and core {free} over it, \
          and the burst went to {served:?}"
+    );
+}
+
+/// How long a case of the queue waits for a record or a file before it fails.
+/// It is a hang guard and decides nothing else.
+const BOUND: Duration = Duration::from_secs(60);
+
+/// The jobs a `POST` pushes. Each writes `started-<n>.txt` beside itself and
+/// then waits until the test writes `release.txt`, so a worker holds its job
+/// for as long as the test needs.
+const HOLDING: usize = 4;
+
+/// A running `nvs serve app.nvs` with `[debug] store` on, over a SQLite queue
+/// that `nvs queue migrate` created before the server started.
+///
+/// Each core's thread writes its own debug spool under a `writer` of its own.
+/// So two `run` lines with one writer ran on one core, and a `request` line
+/// with a job's writer was served on the core that ran the job.
+struct Queued {
+    served: nvs_test::serve::Served,
+    data: nvs_repo::Scratch,
+}
+
+impl Queued {
+    /// Writes the program and `nvs.toml` for `cores` cores and `workers` queue
+    /// workers into a directory named for `case`, migrates the queue, and
+    /// starts the server on a free loopback port.
+    fn start(case: &str, cores: usize, workers: usize) -> Self {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("accept-share-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("jobs")).expect("the case's directory is created");
+        std::fs::write(dir.join("app.nvs"), PUSHING).expect("the program is written");
+        for n in 0..HOLDING {
+            std::fs::write(dir.join("jobs").join(format!("hold-{n}.nvs")), holding(n))
+                .expect("a job is written");
+        }
+        std::fs::write(dir.join("nvs.toml"), queued(cores, workers))
+            .expect("the configuration is written");
+        // The server binds its reload endpoint under `run/` here, and a short name keeps that
+        // socket's path inside macOS's limit.
+        let data = nvs_repo::scratch_private_for_socket("q", "run/serve-99999-1700000000000.new");
+        nvs_test::serve::succeeds(
+            Command::new(env!("CARGO_BIN_EXE_nvs"))
+                .arg("--data")
+                .arg(&*data)
+                .args(["queue", "migrate"])
+                .current_dir(&dir),
+        );
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+        command
+            .arg("--data")
+            .arg(&*data)
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            .current_dir(&dir);
+        let served = nvs_test::serve::Served::spawn(&mut command, dir);
+        Self { served, data }
+    }
+
+    /// The job files' directory.
+    fn jobs(&self) -> PathBuf {
+        self.served.dir.join("jobs")
+    }
+
+    /// Sends one request that pushes the first `jobs` holding jobs, one or
+    /// all four, and reads the answer to its end.
+    fn push(&self, jobs: usize) {
+        let mut stream = TcpStream::connect(self.served.addr).expect("the server answers");
+        stream
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        write!(
+            stream,
+            "GET /push-{jobs} HTTP/1.0\r\nHost: localhost\r\n\r\n"
+        )
+        .expect("the push is sent");
+        let mut raw = Vec::new();
+        stream
+            .read_to_end(&mut raw)
+            .expect("the answer to the push is read");
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.ends_with("pushed"), "the push failed: {text}");
+    }
+
+    /// Waits until every one of the first `jobs` holding jobs has started.
+    fn await_started(&self, jobs: usize) {
+        self.until("the holding jobs started", || {
+            (0..jobs).all(|n| self.jobs().join(format!("started-{n}.txt")).exists())
+        });
+    }
+
+    /// Lets every holding job end.
+    fn release(&self) {
+        std::fs::write(self.jobs().join("release.txt"), "released")
+            .expect("the release is written");
+    }
+
+    /// Opens a connection, sends one `GET` for `path` and leaves the
+    /// connection open, so it stays in the load of the core that took it.
+    /// Returns the connection once a `request` line for `path` is in the spool.
+    fn hold(&self, path: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(self.served.addr).expect("the server answers");
+        send(&mut stream, path);
+        self.until("the held request's record", || {
+            !self.cores_of("request", "path", path).is_empty()
+        });
+        stream
+    }
+
+    /// The writer of each sealed spool line of `kind` whose `field` is
+    /// `value`. A writer is one core's thread, so two lines with one writer
+    /// were written on one core.
+    fn cores_of(&self, kind: &str, field: &str, value: &str) -> Vec<String> {
+        let mut cores = Vec::new();
+        for file in spool_files(&self.data) {
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            for line in text.lines() {
+                let Ok(line) = serde_json::from_str::<serde_json::Value>(line) else {
+                    continue;
+                };
+                if line["kind"] != kind || line[field] != value {
+                    continue;
+                }
+                let writer = line["writer"].as_str().expect("a line names its writer");
+                cores.push(writer.to_owned());
+            }
+        }
+        cores
+    }
+
+    /// The writer of each queue job that ended, once `count` of them have.
+    fn ran_on(&self, count: usize) -> Vec<String> {
+        self.until("the jobs' run records", || {
+            self.cores_of("run", "of", "queue").len() >= count
+        });
+        self.cores_of("run", "of", "queue")
+    }
+
+    /// Rewrites `nvs.toml` for `cores` cores and `workers` queue workers, and
+    /// waits until the server has logged `text`. The server checks its own
+    /// configuration files, so it reads the file itself.
+    fn reload(&self, cores: usize, workers: usize, text: &str) {
+        std::fs::write(self.served.dir.join("nvs.toml"), queued(cores, workers))
+            .expect("the configuration is written");
+        self.until(&format!("`{text}` in the log"), || {
+            self.served.said().contains(text)
+        });
+    }
+
+    /// Waits until `done` holds.
+    ///
+    /// # Panics
+    ///
+    /// When [`BOUND`] runs out first. The message names `what` and carries what
+    /// the server wrote.
+    fn until(&self, what: &str, mut done: impl FnMut() -> bool) {
+        let started = Instant::now();
+        while !done() {
+            assert!(
+                started.elapsed() <= BOUND,
+                "{what} did not happen within {BOUND:?}; the server wrote: {}",
+                self.served.said()
+            );
+            std::thread::sleep(nvs_test::serve::POLL);
+        }
+    }
+}
+
+/// Every sealed spool file under the data folder `data`.
+fn spool_files(data: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut dirs = vec![data.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "spool") {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+/// `nvs.toml` for `cores` cores and `workers` queue workers on `jobs.db`.
+fn queued(cores: usize, workers: usize) -> String {
+    format!(
+        "[mode]\ndefault = \"production\"\n\n[opcache]\nrevalidate_freq = \"100ms\"\n\n\
+         [server]\nworkers = {cores}\n\n[debug]\nstore = true\n\n\
+         [capabilities.script]\nspawn = [\"jobs/\"]\n\n\
+         [capabilities.fs]\nread = [\"jobs/\"]\nwrite = [\"jobs/\"]\n\n\
+         [db.jobs]\ndriver = \"sqlite\"\npath = \"jobs.db\"\n\n\
+         [queue]\nconnection = \"jobs\"\nworkers = {workers}\nmax_attempts = 1\n"
+    )
+}
+
+/// The entry file. `/push-1` pushes the first holding job and `/push-4` all
+/// four. Every other request is answered with `ok`.
+const PUSHING: &str = "<?nvs\n\
+    if (Core\\Request::path() == '/push-1') {\n\
+    \x20   Core\\Queue::push('jobs/hold-0.nvs');\n\
+    \x20   echo 'pushed';\n\
+    } elseif (Core\\Request::path() == '/push-4') {\n\
+    \x20   Core\\Queue::push('jobs/hold-0.nvs');\n\
+    \x20   Core\\Queue::push('jobs/hold-1.nvs');\n\
+    \x20   Core\\Queue::push('jobs/hold-2.nvs');\n\
+    \x20   Core\\Queue::push('jobs/hold-3.nvs');\n\
+    \x20   echo 'pushed';\n\
+    } else {\n\
+    \x20   echo 'ok';\n\
+    }\n";
+
+/// The holding job `n`: it writes `started-<n>.txt` and then waits for
+/// `release.txt`, both beside itself.
+fn holding(n: usize) -> String {
+    format!(
+        "<?nvs\nCore\\IO::write('started-{n}.txt', 'started');\n\
+         while (!Core\\IO::exists('release.txt')) {{\n    Core\\Time::sleep(20ms);\n}}\n"
+    )
+}
+
+/// `rule:concurrency/one-process-serves-requests-schedules-and-jobs`: with four
+/// cores and four queue workers, four jobs that run at once run on four cores.
+#[test]
+fn queue_workers_are_armed_round_robin_over_every_core() {
+    let server = Queued::start("round-robin", CORES, CORES);
+    server.push(HOLDING);
+    // A worker holds one job at a time, so four jobs started at once are held
+    // by four workers.
+    server.await_started(HOLDING);
+    server.release();
+    let cores = server.ran_on(HOLDING);
+    let distinct: BTreeSet<&String> = cores.iter().collect();
+    assert_eq!(
+        distinct.len(),
+        CORES,
+        "the four workers did not run on four cores: {cores:?}"
+    );
+}
+
+/// `rule:http-server/the-accept-fan-out-is-one-worker-per-core`: a running job
+/// counts in its core's load. While the one worker holds a job, its core is at
+/// its share of two cores, so it takes at most one of two held connections.
+#[test]
+fn a_running_job_counts_in_its_cores_share() {
+    let server = Queued::start("job-share", 2, 1);
+    server.push(1);
+    server.await_started(1);
+    let held = [server.hold("/one"), server.hold("/two")];
+    server.release();
+    let job = server.ran_on(1);
+    let with_the_job: Vec<&str> = ["/one", "/two"]
+        .into_iter()
+        .filter(|path| server.cores_of("request", "path", path) == job)
+        .collect();
+    drop(held);
+    assert!(
+        with_the_job.len() <= 1,
+        "the core that ran the job also took {with_the_job:?}"
+    );
+}
+
+/// `rule:concurrency/one-process-serves-requests-schedules-and-jobs`: a reload
+/// that raises `[queue] workers` starts each core's new part, so four jobs
+/// that run at once after it run on four cores.
+#[test]
+fn a_reload_rearms_each_cores_part_of_the_queue_workers() {
+    let server = Queued::start("reload", CORES, 1);
+    server.reload(CORES, CORES, "3 queue workers started on `[db.jobs]`");
+    server.push(HOLDING);
+    server.await_started(HOLDING);
+    server.release();
+    let cores = server.ran_on(HOLDING);
+    let distinct: BTreeSet<&String> = cores.iter().collect();
+    assert_eq!(
+        distinct.len(),
+        CORES,
+        "the reloaded workers did not run on four cores: {cores:?}"
     );
 }
