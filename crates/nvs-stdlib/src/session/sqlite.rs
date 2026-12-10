@@ -950,6 +950,7 @@ mod tests {
     ///
     /// A transaction that sends one pool job per statement can wait for a thread while two other
     /// writers fill the pool, each waiting for the lock it holds.
+    // covers: Core\Session::setShortLived, Core\Session::setLongLived
     #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
     #[test]
     fn many_write_backs_on_one_core_with_a_small_pool_all_commit() {

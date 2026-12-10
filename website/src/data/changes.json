@@ -4,6 +4,40 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "Core\\Session::setShortLived",
+        "Core\\Session::setLongLived"
+      ],
+      "text": "Many requests that save a session at the same time no longer wait for seconds. Each session is saved, also with the default `db` store on a server with one core."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Session::setShortLived",
+        "Core\\Session::setLongLived"
+      ],
+      "text": "When a session change cannot be saved, the request now answers with status `500` and your error page. A response that is sent as a stream keeps its status, and the error is written to the log."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "Many requests that call `Core\\Queue::push` at the same time on a SQLite queue no longer fail with a `Deadlock` error. A worker that claims jobs beside them no longer waits for seconds."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\Connection::runTransaction"
+      ],
+      "text": "Many `runTransaction` calls at the same time on one SQLite file now all commit. Before, some of them failed with a `Deadlock` error after a long wait."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "tools:server/nvs-serve"
       ],
       "text": "One request can keep a worker busy for longer than `[server] watchdog_margin`. The next requests on that worker no longer get `503`, and the server answers them as usual."

@@ -1652,6 +1652,7 @@ mod tests {
     /// A transaction whose statements are each a pool job gives its thread back between them.
     /// With the write lock held, its next statement waits for a thread while two other writers
     /// fill the pool, each waiting for the lock it holds.
+    // covers: Core\Db\Connection::runTransaction
     #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
     #[test]
     fn many_run_transactions_on_one_core_with_a_small_pool_all_commit() {

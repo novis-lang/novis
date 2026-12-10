@@ -3120,6 +3120,7 @@ mod tests {
     /// `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`: a whole answer whose
     /// session write-back failed is a failed request, so the server answers `500` and the error
     /// page, whatever status the program set.
+    // covers: Core\Session::setShortLived, Core\Session::setLongLived
     #[test]
     fn a_failed_write_back_answers_the_error_page() {
         let mut ctx = parent();
