@@ -6899,10 +6899,14 @@ mod tests {
     // covers: Core\Test::partial
     #[test]
     fn a_partial_delegates_every_real_method_its_shape_leaves_out() {
-        fn row(name: &str, arity: u32) -> nvs_runtime::MethodRow {
+        // One address for every row, as a compiled table copies one function's
+        // address into each table that binds it. Two casts of `answering` need
+        // not give the same address, and under Miri they do not.
+        let code = (answering as *const ()).cast();
+        let row = |name: &str, arity: u32| -> nvs_runtime::MethodRow {
             nvs_runtime::MethodRow {
                 name: name.to_owned(),
-                code: (answering as *const ()).cast(),
+                code,
                 arity,
                 param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
                 param_names: Vec::new(),
@@ -6915,7 +6919,7 @@ mod tests {
                 is_static: false,
                 by_reference: false,
             }
-        }
+        };
 
         let mut table = nvs_runtime::ClassTable::new();
         let interface = table.define("Prices", &[] as &[&str], &[]);
