@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve",
+        "directive:server.workers"
+      ],
+      "text": "New connections now spread over every worker of `nvs serve`. A worker stops accepting while its open connections and running queue jobs are above the average. When requests arrive one at a time, one worker serves them all."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "directive:queue.workers",
+        "tools:server/nvs-reload"
+      ],
+      "text": "`nvs serve` now spreads the `[queue] workers` over every CPU core. Before, every queue worker ran on the first core. When `nvs reload` changes `[queue] workers`, each core starts or stops its own queue workers."
+    },
+    {
       "kind": "fixed",
       "breaking": false,
       "features": [
@@ -381,10 +399,6 @@
     "tools:cli/profiling": {
       "hash": "b0deb177d6d13726",
       "why": "the profile test passes the suite through a new type; a profile prints what it did"
-    },
-    "tools:server/nvs-reload": {
-      "hash": "9a948c8b96677c70",
-      "why": "the tests of a server restart after an edit moved; nvs reload behaves as before"
     }
   }
 }

@@ -352,6 +352,7 @@ fn the_free_core(wedges: &[Wedge]) -> usize {
 
 /// Sixteen connections that arrive together land on every core, and no core
 /// takes more than its share and one more.
+// covers: tools:server/nvs-serve, directive:server.workers
 #[test]
 fn a_burst_of_concurrent_connections_spreads_over_every_core() {
     let Some(fleet) = Fleet::start() else {
@@ -368,6 +369,7 @@ fn a_burst_of_concurrent_connections_spreads_over_every_core() {
 }
 
 /// Requests one after another on one connection stay on the core that took it.
+// covers: tools:server/nvs-serve, directive:server.workers
 #[test]
 fn one_connection_at_a_time_stays_on_one_core() {
     let Some(fleet) = Fleet::start() else {
@@ -385,6 +387,7 @@ fn one_connection_at_a_time_stays_on_one_core() {
 /// A core over its share takes no new connection while the other cores can,
 /// and a core over its share that no other core can help takes the next
 /// connection once one of its own ends.
+// covers: tools:server/nvs-serve, directive:server.workers
 #[test]
 fn a_core_over_its_share_accepts_nothing_until_one_of_its_connections_ends() {
     // With three cores wedged, the free core is the only live one and takes
@@ -446,6 +449,7 @@ fn a_core_over_its_share_accepts_nothing_until_one_of_its_connections_ends() {
 
 /// A wedged core accepts nothing, and the cores still turning share every new
 /// connection between them.
+// covers: tools:server/nvs-serve, directive:server.workers
 #[test]
 fn a_wedged_core_leaves_its_connections_to_the_others() {
     // Fifteen connections on three live cores and one held by the wedged core
@@ -476,6 +480,7 @@ fn a_wedged_core_leaves_its_connections_to_the_others() {
 
 /// While one core is over its share and another is under it, every new
 /// connection is answered, and by the core under its share.
+// covers: tools:server/nvs-serve, directive:server.workers
 #[test]
 fn a_connection_waits_for_no_core_while_another_is_under_its_share() {
     // The free core takes eight connections while it is the only live core.
@@ -736,6 +741,7 @@ fn holding(n: usize) -> String {
 
 /// `rule:concurrency/one-process-serves-requests-schedules-and-jobs`: with four
 /// cores and four queue workers, four jobs that run at once run on four cores.
+// covers: directive:queue.workers
 #[test]
 fn queue_workers_are_armed_round_robin_over_every_core() {
     let server = Queued::start("round-robin", CORES, CORES);
@@ -756,6 +762,7 @@ fn queue_workers_are_armed_round_robin_over_every_core() {
 /// `rule:http-server/the-accept-fan-out-is-one-worker-per-core`: a running job
 /// counts in its core's load. While the one worker holds a job, its core is at
 /// its share of two cores, so it takes at most one of two held connections.
+// covers: directive:queue.workers, directive:server.workers
 #[test]
 fn a_running_job_counts_in_its_cores_share() {
     let server = Queued::start("job-share", 2, 1);
@@ -778,6 +785,7 @@ fn a_running_job_counts_in_its_cores_share() {
 /// `rule:concurrency/one-process-serves-requests-schedules-and-jobs`: a reload
 /// that raises `[queue] workers` starts each core's new part, so four jobs
 /// that run at once after it run on four cores.
+// covers: directive:queue.workers, tools:server/nvs-reload
 #[test]
 fn a_reload_rearms_each_cores_part_of_the_queue_workers() {
     let server = Queued::start("reload", CORES, 1);

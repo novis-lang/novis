@@ -6,6 +6,8 @@ listen` in `nvs.toml`, `--listen` or `--port` sets another address. The server c
 before it accepts a request, so a program with a compile error never answers one. It runs until
 you stop it.
 
+New connections spread over every CPU core, and so do the `[queue]` workers.
+
 Each request starts the program at its first line, with its own memory. A value that one request
 stores in a variable is not there for the next request. Data that must stay goes into a session, a
 cache or a database.

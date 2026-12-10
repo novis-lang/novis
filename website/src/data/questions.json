@@ -1519,7 +1519,7 @@
   },
   "/reference/cli/nvs-serve/": {
     "feature": "tools:server/nvs-serve",
-    "hash": "b6f992bd634e7b1c",
+    "hash": "b35465b31cadbd9b",
     "questions": [
       "Start a local web server for my program",
       "What happens when one of my apps does not compile at start?",
@@ -1868,7 +1868,7 @@
   },
   "/reference/config/queue/": {
     "feature": "directive:queue.connection",
-    "hash": "35e9b7ac0411d30a",
+    "hash": "b26ad35431e0a805",
     "questions": [
       "How do I run background jobs?",
       "Which database stores my queued jobs?",
@@ -1927,7 +1927,7 @@
   },
   "/reference/config/server/": {
     "feature": "tools:server/the-server-block",
-    "hash": "64d9be7adaf52fd2",
+    "hash": "437d850a5be9f8bd",
     "questions": [
       "Change the port the web server listens on",
       "Listen on a Unix socket behind nginx",

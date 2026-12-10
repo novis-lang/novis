@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/worker.rs, docs/rules/concurrency/one-process-serves-requests-schedules-and-jobs.md, docs/rules/concurrency/who-runs-a-job-is-configuration.md]
   - id: 3
     title: "the feature proofs, the configuration comments and the website say what changed"
-    status: open
+    status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -233,11 +233,19 @@ share only the per-core counter, which stage 1 lands, so they run in order.
 **Split:** an `Explore` subagent lists every website page, `about.md` and help text that says where
 connections or queue jobs run, as `file:line` and one line each.
 
-- [ ] `crates/nvs-config/src/default.toml:729` and `:1237`: the two comments of § *Website*.
-- [ ] Every page the subagent listed, reread and stamped with `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: the two entries of § *Website*.
+- [x] `crates/nvs-config/src/default.toml:729` and `:1237`: the two comments of § *Website*.
+  - [x] Both comments say where the work runs, in the words a newcomer review accepted.
+  - [x] The help cards `nvs agent show '[server] workers'` and `'[queue] workers'` print them.
+- [x] Every page the subagent listed, reread and stamped with `bun nv site --stamp`.
+  - [x] `server-workers`, `queue-workers` and `nvs-serve` `about.md` say where the work runs.
+  - [x] `nvs-reload`'s `about.md` and help card reread, unchanged, stamped.
+  - [x] The questions of `/reference/config/queue/`, `/config/server/` and `/cli/nvs-serve/` reread and stamped.
+- [x] `website/src/data/changes.json:1`: the two entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`
-- [ ] `bun nv proofs --owed --goal accept-fair-share`, and every proof it names is written.
+  - [x] The `accept_share` tests carry `// covers:` markers, so the features they prove moved.
+  - [x] `nvs-reload`'s old `unseen` record is gone, since an entry names it now.
+- [x] `bun nv proofs --owed --goal accept-fair-share`, and every proof it names is written.
+  - [x] `proofs --gate --goal accept-fair-share` is green, the reviews included.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -248,12 +256,14 @@ connections or queue jobs run, as `file:line` and one line each.
 
 ### State
 
-Stages 1 and 2 are done. The three `jobs` tests are in `crates/nvs-cli/tests/accept_share.rs`
-(`Queued`, at the end of the file), committed as `49126f7146`, and all three pass when run by name.
-The five rewritten unit tests in `serve.rs` (`serve_arms_queue_workers_...`,
-`a_queue_behind_its_schema_...`, `a_tree_with_no_queue_block_...`, `workers_zero_...`,
-`workers_is_split_...`) pass too. `cargo clippy --all-targets -- -D warnings` is green, and rustfmt
-ran on `serve.rs`, where one test's asserts were too long.
+Stages 1, 2 and 3 are done. Stage 3 rewrote the comments above `[server] workers` and `[queue]
+workers` in `crates/nvs-config/src/default.toml`, added a paragraph to the `about.md` of
+`config/server-workers`, `config/queue-workers` and `tools/server/nvs-serve`, and added two
+`changed` entries at the top of `website/src/data/changes.json`. The eight `accept_share` tests
+carry `// covers:` markers (`tools:server/nvs-serve`, `directive:server.workers`,
+`directive:queue.workers`, `tools:server/nvs-reload`). A `reader` newcomer review found "share" and
+"awake" undefined, so the texts now say "above the average" and "one at a time". `site --check
+stale changes questions review` and `proofs --gate --goal accept-fair-share` are green.
 
 `a_running_job_counts_in_its_cores_share` checks a bound: the core that ran the job took at most
 one of two held connections. Without the job in the load it fails only when the kernel wakes the
@@ -266,14 +276,11 @@ example's cut at U+FFFD (`7431720c80`), and `Expand-Archive` for wit-bindgen on 
 
 ### Next
 
-- Stage 3, by its `**Split:**` line: an `Explore` subagent lists every website page, `about.md`
-  and help text that says where connections or queue jobs run.
-  - The two comments of § *Website*, above `[server] workers` (`crates/nvs-config/src/default.toml:729`)
-    and `[queue] workers` (`:1237`), held to AGENTS.md § *Text an end user reads*.
-  - The two `changed` entries in `website/src/data/changes.json`, with the feature ids
-    `bun nv proofs --owed --goal accept-fair-share` prints.
-  - Every proof `proofs --owed` names, then `bun nv site --stamp` on each reread page.
+- Stage 4, the gate stage: the check the pack names (a full gate's `looper verify`, or a close's
+  build, the `accept_share` tests by name and `bun nv close --goal accept-fair-share`).
 - Tests that may go red: a help snapshot of `nvs serve` (its first help line changed to "the
-  `[queue]` workers spread over every core"), and `site --check stale` for that help.
+  `[queue]` workers spread over every core"), and a snapshot of `nvs config dump` or of the default
+  configuration (`crates/nvs-config/tests/snapshot.rs`), since the two comments in `default.toml`
+  changed.
 
 ### Backlog

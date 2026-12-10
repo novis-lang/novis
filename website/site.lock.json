@@ -180,7 +180,7 @@
     "directive:queue.visibility": "fa6da16be12cc8a9"
   },
   "docs/examples/config/queue-workers/about.md": {
-    "directive:queue.workers": "ff783287cc53b820"
+    "directive:queue.workers": "bca4169e0fa72376"
   },
   "docs/examples/config/regex-backtracking/about.md": {
     "directive:regex.backtracking": "6baef0ab4e57f509"
@@ -201,7 +201,7 @@
     "directive:server.watchdog_margin": "810ea2682745e7b4"
   },
   "docs/examples/config/server-workers/about.md": {
-    "directive:server.workers": "7a4036ac2746edfb"
+    "directive:server.workers": "ac8b3127e29f9727"
   },
   "docs/examples/config/session/about.md": {
     "directive:session": "d7521e8e89ad0b7b"
@@ -5049,10 +5049,10 @@
     "tools:server/mounts-which-file-answers-a-request": "f563ded4a2790915"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "26658a43cc5eef22"
+    "tools:server/nvs-reload": "06324199eea6090b"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "099138b47640bf2e"
+    "tools:server/nvs-serve": "04b9d82303155ea6"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -9560,7 +9560,7 @@
     "directive:queue.visibility": "c5fd1bd7d36893f1"
   },
   "help:directive:queue.workers": {
-    "directive:queue.workers": "785fe0bf20908c5c"
+    "directive:queue.workers": "e973ad4e33f09d37"
   },
   "help:directive:regex.backtracking": {
     "directive:regex.backtracking": "6c0dad1787a07eb4"
@@ -9581,7 +9581,7 @@
     "directive:server.watchdog_margin": "2e0718441ccc1350"
   },
   "help:directive:server.workers": {
-    "directive:server.workers": "1456a36aaff52b47"
+    "directive:server.workers": "e5f806aa3fb12a5c"
   },
   "help:directive:session": {
     "directive:session": "a93870ba58b10a83"
@@ -10433,10 +10433,10 @@
     "tools:server/mounts-which-file-answers-a-request": "473d9396bbcc69cb"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "5912fece8514f681"
+    "tools:server/nvs-reload": "f596bcfdd27793e1"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "6daeb24fec3c0e83"
+    "tools:server/nvs-serve": "14d009a7b5e915bd"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"

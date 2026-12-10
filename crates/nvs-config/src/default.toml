@@ -728,7 +728,8 @@
 #max_in_flight = 10000                # default
 # How many workers accept connections. Each worker runs on its own CPU core
 # (`rule:http-server/the-accept-fan-out-is-one-worker-per-core`). When this is not written, there
-# is one worker for each core of this machine.
+# is one worker for each core of this machine. New connections spread over every worker. A worker
+# stops accepting while its open connections and running queue jobs are above the average.
 #workers = 4                          # default: one per core; restart required
 # The connection waits, each finite with nothing configured. `header_timeout` is the total time a
 # client has to send a whole request head, counted from when the head starts. The other three are
@@ -1235,7 +1236,8 @@
 # transaction as the write that created it.
 #connection = "main"                  # example
 # How many workers this instance runs. With `0`, this instance adds jobs to the queue and runs none.
-# Another instance can run them.
+# Another instance can run them. `nvs serve` spreads these workers over its CPU cores in turn.
+# With 4 queue workers and `[server] workers = 2`, each core runs 2 queue workers.
 #workers = 4                          # default
 # How many times a job is tried before it is moved to the dead-letter table. There is no value that
 # means "no limit". So no job is retried forever, and no failed job is deleted without a record.

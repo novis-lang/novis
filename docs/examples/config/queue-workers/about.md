@@ -7,6 +7,9 @@ slow work to other machines.
 **In plain words:** `0` means "I add the work, somebody else does it". To turn the queue off, leave
 out the `[queue]` block.
 
+`nvs serve` spreads the queue workers over its CPU cores in turn. `nvs run` runs all of them on
+one core.
+
 A worker with no job checks the queue once every second. A job that this instance adds starts at
 once. A job that another instance adds can start up to one second late.
 
