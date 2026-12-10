@@ -5965,7 +5965,7 @@
   },
   "/reference/core/html/tosource/": {
     "feature": "Core\\Html::toSource",
-    "hash": "1cf85623c0cef6fa",
+    "hash": "eb8d70211b2f29db",
     "questions": [
       "Get safe HTML back as a plain string",
       "How do I store rendered HTML in a database?",
@@ -14762,7 +14762,7 @@
   },
   "/reference/core/router/urlabsolute/": {
     "feature": "Core\\Router::urlAbsolute",
-    "hash": "4998a94b3053336c",
+    "hash": "5ab0729fc806acb8",
     "questions": [
       "How do I build a full URL with the domain?",
       "Make an absolute link for an email",
@@ -14774,7 +14774,7 @@
   },
   "/reference/core/router/urlsigned/": {
     "feature": "Core\\Router::urlSigned",
-    "hash": "8885b958e57fa12b",
+    "hash": "3b8587ec6c84826e",
     "questions": [
       "How do I make a link that nobody can change?",
       "Create a download link that expires after one hour",

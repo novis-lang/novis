@@ -45373,7 +45373,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Builds the same link as <code>url</code>, with the origin of your site in front. The origin is the <code>origin</code> setting of the <code>[[app]]</code> block in <code>nvs.toml</code>. It never comes from the <code>Host</code> or <code>X-Forwarded-Host</code> header of a request. For a route of another module, the origin is the one of the mount the link goes through.",
+            "shortHtml": "Builds the same link as <code>url</code>, with the origin of your site in front. The origin is the <code>origin</code> setting of the <code>[[app]]</code> block in <code>nvs.toml</code>. It never comes from the <code>Host</code> or <code>X-Forwarded-Host</code> header of a request. For a route of another module, the link uses the origin of that module's mount. A mount is the path at which the server runs a module.",
             "params": [
               {
                 "name": "route",
@@ -45432,7 +45432,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Builds the same link as <code>url</code>, with a signature in the <code>_sig</code> query parameter at the end. The signature is made from the route's <code>path</code> in its <code>#[Route]</code> and from <code>$params</code>. So the link still works when the program is mounted at another path, or when the method gets a new name. <code>Core\\Router::signedRoute</code> checks the signature. <code>$route</code> cannot be a route of another module. Such a call does not compile.",
+            "shortHtml": "Builds the same link as <code>url</code>, with a signature in the <code>_sig</code> query parameter at the end. The signature is made from the route's <code>path</code> in its <code>#[Route]</code> and from <code>$params</code>. It does not include the method's name or the path where the program runs. So you can rename the method or move the program, and the link still works. <code>Core\\Router::signedRoute</code> checks the signature. <code>$route</code> cannot be a route of another module. Such a call does not compile.",
             "params": [
               {
                 "name": "route",
@@ -45459,7 +45459,7 @@
                 ]
               }
             ],
-            "returnHtml": "The link from <code>url</code> with <code>_sig=…</code> at the end, for example <code>/users/42?page=2&amp;_sig=…</code>. The same route, values, keys and end time always give the same link. The signature adds about <code>4/3 × (path + params + 40)</code> characters.",
+            "returnHtml": "The link from <code>url</code> with <code>_sig=…</code> at the end, for example <code>/users/42?page=2&amp;_sig=…</code>. The same route, values, keys and end time always give the same link. The signature makes the link longer by about 4/3 of the length of the route's path and values, plus about 53 characters.",
             "errors": [
               {
                 "error": "RuntimeError",

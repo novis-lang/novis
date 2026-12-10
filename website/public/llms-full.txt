@@ -44381,7 +44381,7 @@ Builds the link to the route of the method `$route`. Each value in `$params` fil
 Core\Router::urlAbsolute(callable $route, array<mixed> $params = []): string
 ```
 
-Builds the same link as `url`, with the origin of your site in front. The origin is the `origin` setting of the `[[app]]` block in `nvs.toml`. It never comes from the `Host` or `X-Forwarded-Host` header of a request. For a route of another module, the origin is the one of the mount the link goes through.
+Builds the same link as `url`, with the origin of your site in front. The origin is the `origin` setting of the `[[app]]` block in `nvs.toml`. It never comes from the `Host` or `X-Forwarded-Host` header of a request. For a route of another module, the link uses the origin of that module's mount. A mount is the path at which the server runs a module.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -44399,7 +44399,7 @@ Builds the same link as `url`, with the origin of your site in front. The origin
 Core\Router::urlSigned(callable $route, array<mixed> $params, { keys: array<secret bytes>, until: ?Core\Time\Instant } $settings): string
 ```
 
-Builds the same link as `url`, with a signature in the `_sig` query parameter at the end. The signature is made from the route's `path` in its `#[Route]` and from `$params`. So the link still works when the program is mounted at another path, or when the method gets a new name. `Core\Router::signedRoute` checks the signature. `$route` cannot be a route of another module. Such a call does not compile.
+Builds the same link as `url`, with a signature in the `_sig` query parameter at the end. The signature is made from the route's `path` in its `#[Route]` and from `$params`. It does not include the method's name or the path where the program runs. So you can rename the method or move the program, and the link still works. `Core\Router::signedRoute` checks the signature. `$route` cannot be a route of another module. Such a call does not compile.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -44407,7 +44407,7 @@ Builds the same link as `url`, with a signature in the `_sig` query parameter at
 | `$params` | `array<mixed>` | The path's captures by name, plus any query parameters. A key written directly in the code must be a capture or a declared `#[Query]` parameter. Any other key is a compile error. A value written directly in the code must have a type that its capture or parameter accepts. For example, a `Core\Time\Date` value for a `uint` capture does not compile. A `string` value is always allowed. If you leave out `$params`, it is `[]`. |
 | `$settings` | `{ keys: array<secret bytes>, until: ?Core\Time\Instant }` | The keys and the time when the link stops working. Both are required. Keys: `keys` (array<secret bytes>) The keys, newest first. `$keys[0]` signs the link. The older keys are there so that `signedRoute` still accepts links made before you changed the key. A signature made by `Core\Signature` or `$uri->sign` is not accepted here, even with the same keys.; `until` (?Core\Time\Instant) When the link stops working. It is part of the signature, so nobody can change it. `null` means the link never stops working. You must write `null` yourself, because anybody who has such a link can use it forever. |
 
-**Returns** `string` — The link from `url` with `_sig=…` at the end, for example `/users/42?page=2&_sig=…`. The same route, values, keys and end time always give the same link. The signature adds about `4/3 × (path + params + 40)` characters.
+**Returns** `string` — The link from `url` with `_sig=…` at the end, for example `/users/42?page=2&_sig=…`. The same route, values, keys and end time always give the same link. The signature makes the link longer by about 4/3 of the length of the route's path and values, plus about 53 characters.
 
 **Throws** `RuntimeError` — For every case where `url` throws an error. When `$params` has a `_sig` key, because this method writes that key itself.; `LogicError` — When `$settings.keys` is empty. When its first key is not 32 bytes long.
 

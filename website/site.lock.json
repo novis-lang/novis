@@ -1146,7 +1146,7 @@
     "Core\\Html::escape": "dcdb23796016d764"
   },
   "docs/examples/core/Html/fromSource/about.md": {
-    "Core\\Html::fromSource": "fb88353594cee029"
+    "Core\\Html::fromSource": "f37a06fe0f5c3c39"
   },
   "docs/examples/core/Html/join/about.md": {
     "Core\\Html::join": "75e33c2af219ad27"
@@ -1164,7 +1164,7 @@
     "Core\\Html::sanitize": "ec4cdd7bd125b19a"
   },
   "docs/examples/core/Html/toSource/about.md": {
-    "Core\\Html::toSource": "c765f0d08e1849f1"
+    "Core\\Html::toSource": "45672043e46c7fd9"
   },
   "docs/examples/core/Http/allowUrl/about.md": {
     "Core\\Http::allowUrl": "85e1fc0131804421"
@@ -2826,13 +2826,13 @@
     "Core\\Router::signedRoute": "0d6e9f6debf0b4c5"
   },
   "docs/examples/core/Router/url/about.md": {
-    "Core\\Router::url": "2dd5391f7eaa4567"
+    "Core\\Router::url": "120187f4dacaf519"
   },
   "docs/examples/core/Router/urlAbsolute/about.md": {
-    "Core\\Router::urlAbsolute": "8863ccae539b5683"
+    "Core\\Router::urlAbsolute": "b5dcc0ba90f52b16"
   },
   "docs/examples/core/Router/urlSigned/about.md": {
-    "Core\\Router::urlSigned": "285c647a2464fd59"
+    "Core\\Router::urlSigned": "97fad8c8e165f023"
   },
   "docs/examples/core/Router-Match/access/about.md": {
     "Core\\Router\\Match::access": "c603aacccbb6e7ba"
@@ -4872,7 +4872,7 @@
     "tools:cli/nvs-cache": "4522ca8d11bebccc"
   },
   "docs/examples/tools/cli/nvs-check/about.md": {
-    "tools:cli/nvs-check": "0d56727fd1e8e381"
+    "tools:cli/nvs-check": "5d41cdcbba2b7607"
   },
   "docs/examples/tools/cli/nvs-code/about.md": {
     "tools:cli/nvs-code": "8c578f9bcf30af73"
@@ -4977,7 +4977,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "a2fda984298288dd"
+    "tools:editor/nvs-lsp": "b7de0baa61c8b468"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -5052,7 +5052,7 @@
     "tools:packages/the-registry-website": "3df1f62336539529"
   },
   "docs/examples/tools/packages/the-transparency-log/about.md": {
-    "tools:packages/the-transparency-log": "8482753608bcb484"
+    "tools:packages/the-transparency-log": "5251553b4521da80"
   },
   "docs/examples/tools/php-differences/porting-a-program/about.md": {
     "tools:php-differences/porting-a-program": "4c1ecb69942b45b1"
@@ -6542,7 +6542,7 @@
     "Core\\Html::sanitize": "ac50d664d90c0fbb"
   },
   "help:Core\\Html::toSource": {
-    "Core\\Html::toSource": "9f3bf094892a7fa5"
+    "Core\\Html::toSource": "cb239a5de3212653"
   },
   "help:Core\\Http::allowUrl": {
     "Core\\Http::allowUrl": "77b6195faab0e269"
@@ -10460,7 +10460,7 @@
     "tools:packages/the-registry-website": "07ca57578544d60d"
   },
   "help:tools:packages/the-transparency-log": {
-    "tools:packages/the-transparency-log": "f8ee55c793df72b8"
+    "tools:packages/the-transparency-log": "6485913f3ba28ec7"
   },
   "help:tools:php-differences/porting-a-program": {
     "tools:php-differences/porting-a-program": "4f048316f63f868b"
@@ -10892,7 +10892,7 @@
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
-    "tools:cli/nvs-check": "5955d48063f153fc",
+    "tools:cli/nvs-check": "71eab658a67f1deb",
     "tools:cli/nvs-code": "e8138383f6b1630f",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
     "tools:cli/one-binary": "36c9467ff252fcd9",
@@ -10908,7 +10908,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "13aa05e7c97d1ec3",
+    "tools:editor/nvs-lsp": "175643057f202002",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

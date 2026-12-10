@@ -480,7 +480,8 @@ const URL_ABSOLUTE_DOC: MethodDoc = MethodDoc {
     short: "Builds the same link as `url`, with the origin of your site in front. The origin \
             is the `origin` setting of the `[[app]]` block in `nvs.toml`. It never comes from \
             the `Host` or `X-Forwarded-Host` header of a request. For a route of another \
-            module, the origin is the one of the mount the link goes through.",
+            module, the link uses the origin of that module's mount. A mount is the path at \
+            which the server runs a module.",
     params: &[ROUTE_DOC, PARAMS_DOC],
     ret: "The full URL, for example `https://example.test/users/42?page=2`. There is exactly \
           one `/` between the origin and the path.",
@@ -495,8 +496,9 @@ const URL_ABSOLUTE_DOC: MethodDoc = MethodDoc {
 const URL_SIGNED_DOC: MethodDoc = MethodDoc {
     short: "Builds the same link as `url`, with a signature in the `_sig` query parameter at \
             the end. The signature is made from the route's `path` in its `#[Route]` and from \
-            `$params`. So the link still works when the program is mounted at another path, or \
-            when the method gets a new name. `Core\\Router::signedRoute` checks the signature. \
+            `$params`. It does not include the method's name or the path where the program \
+            runs. So you can rename the method or move the program, and the link still works. \
+            `Core\\Router::signedRoute` checks the signature. \
             `$route` cannot be a route of another module. Such a call does not compile.",
     params: &[
         ROUTE_DOC,
@@ -526,7 +528,8 @@ const URL_SIGNED_DOC: MethodDoc = MethodDoc {
     ],
     ret: "The link from `url` with `_sig=…` at the end, for example `/users/42?page=2&_sig=…`. \
           The same route, values, keys and end time always give the same link. The signature \
-          adds about `4/3 × (path + params + 40)` characters.",
+          makes the link longer by about 4/3 of the length of the route's path and values, \
+          plus about 53 characters.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
