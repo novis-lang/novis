@@ -6,8 +6,9 @@ The text is not checked or changed. If you call `Core\Html::toSource` and then `
 the same text.
 
 The second argument is the reason: a short text that says why this HTML is safe. You write it in
-quotes, or as a `const`. A reason in a variable does not compile. An empty reason throws a
-`LogicError`.
+quotes, or as a `const`. It must contain at least one letter or digit. A reason in a variable does
+not compile, and an empty reason does not compile either. You cannot use `Core\Html::fromSource` as a
+method reference, because a call through it has no written reason.
 
 Text from outside the program has the type `tainted string`. This is true for text from a visitor, a
 database, a cache or a queued job. A `tainted` text does not compile here. For HTML from a visitor,

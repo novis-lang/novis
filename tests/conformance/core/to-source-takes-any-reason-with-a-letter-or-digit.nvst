@@ -1,0 +1,29 @@
+--TEST--
+`Core\Html::toSource` takes any written reason that contains a letter or digit — `rule:core-classes/html-to-source`
+--FILE--
+<?nvs
+// A reason needs one letter or digit, and nothing more. Whether it is a *good*
+// reason is the reader's job, not the compiler's. A reason with none does not
+// compile, which `reject/a-written-reason-cannot-be-passed-through-a-method-reference.nvst`
+// pins.
+Core\Html\Markup $m = "<hr>" as Core\Html\Markup;
+
+// One letter, one digit, and one letter of another script are each enough.
+echo Core\Html::toSource($m, "a"), "\n";
+echo Core\Html::toSource($m, " 1 "), "\n";
+echo Core\Html::toSource($m, "— ж —"), "\n";
+
+// A `const` that contains the text is written in the code too.
+class Cache {
+    public const string WHY = "writing the fragment to a cache that stores text";
+}
+echo Core\Html::toSource($m, Cache::WHY), "\n";
+
+// And the ordinary case, which is what every real call site looks like.
+echo Core\Html::fromSource(Core\Html::toSource($m, "stored as text"), "read back from our own cache"), "\n";
+--EXPECT--
+<hr>
+<hr>
+<hr>
+<hr>
+<hr>

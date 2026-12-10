@@ -1,5 +1,5 @@
 --TEST--
-`Core\Html::fromSource` returns a `Markup` with the source's bytes unchanged, round-trips with `toSource`, and throws on an empty reason — `rule:core-classes/html-to-source`
+`Core\Html::fromSource` returns a `Markup` with the source's bytes unchanged, and round-trips with `toSource` —`rule:core-classes/html-to-source`
 --FILE--
 <?nvs
 // A string built while the program runs becomes a `Markup` with a written
@@ -27,18 +27,9 @@ class Templates {
     public const string WHY = "a template this program ships";
 }
 echo Core\Html::fromSource("<hr>", Templates::WHY), "\n";
-
-// An empty reason throws.
-try {
-    echo Core\Html::fromSource("<hr>", ""), "\n";
-    echo "opened\n";
-} catch (LogicError $e) {
-    echo $e->message, "\n";
-}
 --EXPECT--
 <b>Tom & Jerry
 Tom &amp; Jerry
 same
 <i>saved</i>
 <hr>
-Core\Html::fromSource(): the reason is written for the next reader, so an empty one is refused

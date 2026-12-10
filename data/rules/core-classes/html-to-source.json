@@ -10,7 +10,8 @@
   ],
   "guardedBy": [
     "tests/conformance/core/to-source-hands-back-the-bytes-of-every-way-a-markup-is-obtained.nvst",
-    "tests/conformance/core/to-source-refuses-an-empty-reason-and-takes-any-written-one.nvst",
+    "tests/conformance/core/to-source-takes-any-reason-with-a-letter-or-digit.nvst",
+    "tests/conformance/reject/a-written-reason-cannot-be-passed-through-a-method-reference.nvst",
     "tests/conformance/core/html-from-source-returns-the-bytes-as-markup.nvst",
     "tests/conformance/core/html-from-source-refuses-a-tainted-source-and-a-computed-reason.nvst",
     "tests/conformance/core/html-from-source-markup-composes-like-any-other-fragment.nvst"

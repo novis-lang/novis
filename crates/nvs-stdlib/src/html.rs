@@ -62,13 +62,14 @@
 //!
 //! # Where each half of the reason rule is enforced
 //!
-//! `rule:core-classes/html-to-source` asks two things of [`nvs_core_html_to_source()`]'s `$reason` and
-//! each is enforced in the one place that can answer it. **A computed reason is
-//! refused where it is written**, by `nvs_types::reasons` under `E0805` — that
-//! is a judgement about the *source*, and there is nothing the body could read
-//! to make it. **An empty one is the body's**, below, because emptiness is a
-//! property of the text and the checker gains nothing by racing it there; that
-//! pass's own module doc is the home of the split. A `const REASON` holding
+//! `rule:core-classes/html-to-source` asks two things of [`nvs_core_html_to_source()`]'s `$reason`.
+//! **A computed reason is refused where it is written**, by `nvs_types::reasons`
+//! under `E0805`, and so is a method reference to either member. That is a
+//! judgement about the *source*, and there is nothing the body could read to
+//! make it. **A reason with no letter or digit** is refused by the same pass
+//! for a written text, and the bodies below throw on the same test
+//! ([`has_a_word`]) for any call the checker cannot see. That pass's own
+//! module doc is the home of the split. A `const REASON` holding
 //! the text still compiles, because `rule:core-classes/html-to-source`'s
 //! argument is that the hatch be
 //! *greppable and justified* rather than inline, which is
@@ -611,7 +612,8 @@ const TO_SOURCE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "reason",
             desc: "Why this code needs the text and not the markup, written for the next person \
-                   who reads it. Nothing else reads it. An empty reason is not allowed.",
+                   who reads it. Nothing else reads it. It must contain at least one letter or \
+                   digit.",
             shape: &[],
         },
     ],
@@ -620,7 +622,7 @@ const TO_SOURCE_DOC: MethodDoc = MethodDoc {
           use is passing it to an output that is not HTML.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "`$reason` is empty. Each call must say why it needs the text.",
+        desc: "`$reason` has no letter or digit. Each call must say why it needs the text.",
     }],
 };
 
@@ -639,7 +641,8 @@ const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "reason",
             desc: "Why this HTML is safe to put into a page, written for the next person who reads \
-                   it. The program does not use the reason. An empty reason is not allowed.",
+                   it. The program does not use the reason. It must contain at least one letter \
+                   or digit.",
             shape: &[],
         },
     ],
@@ -648,7 +651,7 @@ const FROM_SOURCE_DOC: MethodDoc = MethodDoc {
           `toSource` and then `fromSource`, you get the same text.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "`$reason` is empty. Each call must say why the HTML is safe.",
+        desc: "`$reason` has no letter or digit. Each call must say why the HTML is safe.",
     }],
 };
 
@@ -956,6 +959,13 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// Whether a written reason contains at least one letter or digit, in any
+/// script (`rule:core-classes/html-to-source`). `nvs_types::reasons` makes the
+/// same test where the reason is written.
+fn has_a_word(reason: &str) -> bool {
+    reason.chars().any(char::is_alphanumeric)
+}
+
 /// One `Core\Html\Markup` operand's trusted bytes — slot
 /// [`nvs_runtime::CARRIER_TEXT_SLOT`], **borrowed**, exactly as
 /// [`crate::instance::slot`] hands it over.
@@ -1140,21 +1150,22 @@ nvs_runtime::nvs_helper! {
     /// is the home of that argument, and this member takes the same
     /// [`Qual::Neutral`] text for the same reasons — no byte of it reaches the
     /// answer, and a `secret` justification is refused by the ordinary rule.
-    /// **An empty one is refused here**, and a computed one never reaches this
-    /// body because `E0805` refuses it where it is written; the module doc's
-    /// *Where each half of the reason rule is enforced* is the home of that
-    /// split.
+    /// **A reason with no letter or digit throws here.** The checker refuses
+    /// the same reason where it is written, and a computed one under `E0805`,
+    /// so this test is the second line; the module doc's *Where each half of
+    /// the reason rule is enforced* is the home of that split.
     ///
-    /// **What it spends:** one comparison. The answer is the slot's own
+    /// **What it spends:** one scan of the reason, which stops at its first
+    /// letter or digit. The answer is the slot's own
     /// [`NvsStr`] with one more reference on it, so the bytes are never copied
     /// and the carrier the caller passed is left exactly where it was.
     fn nvs_core_html_to_source(_ctx, args: [2]) {
         let reason = crate::string_arg(&args[1], r"`Core\Html::toSource`'s `$reason`")?;
-        if reason.is_empty() {
+        if !has_a_word(reason) {
             return Err(nvs_runtime::Fault::thrown_as(
                 nvs_runtime::ThrownClass::Logic,
                 "Core\\Html::toSource(): the reason is written for the next \
-                 reader, so an empty one is refused"
+                 reader, so it must contain at least one letter or digit"
                     .to_owned(),
             ));
         }
@@ -1187,18 +1198,20 @@ nvs_runtime::nvs_helper! {
     /// because an HTML parse cannot fail (`rule:core-classes/html-parsing`).
     /// What keeps a visitor's text out is the row's [`Qual::Sink`] source,
     /// refused where it is written when it is `tainted`, and the reason,
-    /// checked here for emptiness and by `E0805` for being written at all.
+    /// checked by `E0805` for being written with a letter or digit, and here
+    /// again for the letter or digit.
     ///
-    /// **What it spends:** one comparison and the carrier object. The slot holds
+    /// **What it spends:** one scan of the reason, which stops at its first
+    /// letter or digit, and the carrier object. The slot holds
     /// one more reference to the caller's [`NvsStr`], so the bytes are never
     /// copied, and nothing outlives the request.
     fn nvs_core_html_from_source(_ctx, args: [2]) {
         let reason = crate::string_arg(&args[1], r"`Core\Html::fromSource`'s `$reason`")?;
-        if reason.is_empty() {
+        if !has_a_word(reason) {
             return Err(nvs_runtime::Fault::thrown_as(
                 nvs_runtime::ThrownClass::Logic,
                 "Core\\Html::fromSource(): the reason is written for the next \
-                 reader, so an empty one is refused"
+                 reader, so it must contain at least one letter or digit"
                     .to_owned(),
             ));
         }
@@ -3106,11 +3119,12 @@ mod tests {
     /// `Core\Html::toSource` end to end through the boundary compiled code
     /// reaches it at: the answer is a plain string holding the carrier's bytes
     /// unchanged — no reference is decoded — and the carrier still holds the
-    /// same bytes afterwards. An empty reason is refused before the carrier is
-    /// read, so a call with nothing written at the site never gets the bytes.
+    /// same bytes afterwards. A reason with no letter or digit is refused before
+    /// the carrier is read, so a call with nothing written at the site never
+    /// gets the bytes.
     // covers: Core\Html::toSource
     #[test]
-    fn html_to_source_answers_the_carried_bytes_and_refuses_an_empty_reason() {
+    fn html_to_source_answers_the_carried_bytes_and_refuses_a_reason_with_no_letter() {
         let mut ctx = Ctx::new(OutputSink::Sink);
         let fragment = markup("<b>Tom &amp; Jerry</b>");
         let reason = Value::text("storing the rendered card");
@@ -3126,7 +3140,8 @@ mod tests {
         );
         assert_eq!(carried(fragment), "<b>Tom &amp; Jerry</b>");
 
-        let empty = Value::text("");
+        // Spaces and punctuation, which is no more a reason than an empty text.
+        let empty = Value::text(" .-");
         assert!(
             call(
                 super::nvs_core_html_to_source::HELPER,
@@ -3135,8 +3150,13 @@ mod tests {
             )
             .is_err()
         );
-        let refused = ctx.take_pending().expect("an empty reason throws");
-        assert!(refused.contains("an empty one is refused"), "{refused}");
+        let refused = ctx
+            .take_pending()
+            .expect("a reason with no letter or digit throws");
+        assert!(
+            refused.contains("at least one letter or digit"),
+            "{refused}"
+        );
 
         #[expect(
             unsafe_code,
@@ -3523,8 +3543,8 @@ mod tests {
 
     /// `Core\Html::fromSource` end to end through the boundary compiled code
     /// reaches it at: the answer is a `Markup` holding the source's bytes
-    /// unchanged, `fromSource(toSource($m))` carries `$m`'s bytes, and an empty
-    /// reason throws.
+    /// unchanged, `fromSource(toSource($m))` carries `$m`'s bytes, and a reason
+    /// with no letter or digit throws.
     // covers: Core\Html::fromSource
     #[test]
     fn html_from_source_carries_the_bytes_and_round_trips_through_to_source() {
@@ -3547,7 +3567,8 @@ mod tests {
         assert_eq!(carried(back), "<b>Tom &amp; Jerry</b>");
         assert_eq!(carried(back), carried(fragment));
 
-        let empty = Value::text("");
+        // Spaces and punctuation, which is no more a reason than an empty text.
+        let empty = Value::text(" .-");
         assert!(
             call(
                 super::nvs_core_html_from_source::HELPER,
@@ -3556,8 +3577,13 @@ mod tests {
             )
             .is_err()
         );
-        let refused = ctx.take_pending().expect("an empty reason throws");
-        assert!(refused.contains("an empty one is refused"), "{refused}");
+        let refused = ctx
+            .take_pending()
+            .expect("a reason with no letter or digit throws");
+        assert!(
+            refused.contains("at least one letter or digit"),
+            "{refused}"
+        );
 
         #[expect(
             unsafe_code,

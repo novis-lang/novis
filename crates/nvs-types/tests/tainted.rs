@@ -394,15 +394,23 @@ fn a_computed_to_source_reason_is_refused_at_the_call() {
         "{joined:?}"
     );
 
-    // The other half of that second sentence is *not* this pass's, asserted
-    // here so that widening it fails a test rather than a conformance case: an empty
-    // literal is written text, and `to-source-refuses-an-empty-reason-….nvst`
-    // pins the body's throw over it.
+    // A written text needs a letter or digit to be a reason. Spaces alone are
+    // refused under the same code, and one letter in any script is enough.
     let empty = check_in_method(
         "Core\\Html\\Markup $m = \"<b>\" as Core\\Html\\Markup;\n\
          string $s = Core\\Html::toSource($m, \"   \");\n",
     );
-    assert!(!empty.has_errors(), "{empty:?}");
+    assert!(
+        empty
+            .iter()
+            .any(|d| d.code == Some(code::E_REASON_NOT_WRITTEN_DIRECTLY)),
+        "{empty:?}"
+    );
+    let one_letter = check_in_method(
+        "Core\\Html\\Markup $m = \"<b>\" as Core\\Html\\Markup;\n\
+         string $s = Core\\Html::toSource($m, \" é \");\n",
+    );
+    assert!(!one_letter.has_errors(), "{one_letter:?}");
 
     // A `name:` argument is read at the parameter it fills, wherever it was
     // written — `rule:core-api/parameters-are-callable-by-name`, through the

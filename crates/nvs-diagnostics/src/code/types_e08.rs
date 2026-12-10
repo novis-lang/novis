@@ -93,7 +93,9 @@ codes! {
     /// rather than the one it refuses.
     pub const E_REASON_NOT_WRITTEN_DIRECTLY: Code = Code::new("E0805").card(
         "The reason passed to this method must be a string in quotes or a `const`. A computed \
-         value is not allowed, because a reader must be able to see the reason in the code.",
+         value is not allowed, because a reader must be able to see the reason in the code. \
+         The reason must contain at least one letter or digit. A method reference to this \
+         method is not allowed, because a call through it writes no reason.",
     );
 
     /// A `Core\Db\…::queryAs<T>` whose `T` no row can be hydrated into —

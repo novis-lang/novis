@@ -1705,7 +1705,9 @@ pub fn method_ref_arity(params: &[TypeId], interner: &crate::ty::TypeInterner) -
 /// reach `lower_call_args` with a sentinel where an argument list belongs —
 /// this is the one shape that got a resolved `new` there at all.
 /// `rule:types/callable-values`'s `(...)` over a member a `callable` cannot forward to —
-/// `E_METHOD_REF_UNFORWARDABLE`, whose own docs own the rule.
+/// `E_METHOD_REF_UNFORWARDABLE`, whose own docs own the rule — and over a
+/// member whose reason must be written at the call (`E_REASON_NOT_WRITTEN_DIRECTLY`,
+/// [`crate::reasons::refuse_method_ref`]).
 /// Answers `true` when it refused, which is when nothing is recorded: the
 /// pipeline stops at the first error, so `nvs-ir` never looks for the entry.
 ///
@@ -1722,6 +1724,11 @@ fn reject_unforwardable_method_ref(
     span: Span,
     env: &mut Env<'_>,
 ) -> bool {
+    // A member whose reason must be written at the call cannot be reached
+    // through a `callable`, which writes none (`crate::reasons`).
+    if crate::reasons::refuse_method_ref(owner, name, span, env) {
+        return true;
+    }
     let offending = if sig.inout.iter().any(|&by_ref| by_ref) {
         "an `inout` parameter"
     } else if sig.variadic {

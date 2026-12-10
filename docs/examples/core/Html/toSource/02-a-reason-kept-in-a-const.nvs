@@ -1,0 +1,16 @@
+<?nvs
+// Shows a reason kept in a `const`, so several calls can use the same text.
+
+class PageCache {
+    // The reason is written once, here, and a search for its name finds every call.
+    public const string WHY = 'the cache stores the page as text';
+}
+
+Core\Html\Markup $bold = '<b>Sale</b>' as Core\Html\Markup;
+
+// `Core\Html::toSource` reads the reason from the `const`. This prints `<b>Sale</b>`.
+echo Core\Html::toSource($bold, PageCache::WHY), "\n";
+
+// A reason must contain at least one letter or digit.
+// A reason such as `' '` or `'...'` does not compile.
+echo Core\Html::toSource($bold, 'showing the HTML in this example'), "\n";

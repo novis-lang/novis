@@ -1,0 +1,30 @@
+--TEST--
+A member that needs a written reason cannot be used as a method reference, and a reason with no letter or digit does not compile — `rule:core-classes/html-to-source`
+--FILE--
+<?nvs
+// A call through a `callable` writes no reason, so a method reference to
+// either member is not allowed. A check that knows only one of them fails here.
+var $from = Core\Html::fromSource;
+var $to = Core\Html::toSource;
+
+// An anonymous function that calls the member writes the reason, so it compiles.
+var $wrapped = fn (string $s): Core\Html\Markup => Core\Html::fromSource($s, "a template we ship");
+
+// A reason of spaces and punctuation alone, and an empty one, are not written words.
+Core\Html\Markup $m = "<hr>" as Core\Html\Markup;
+echo Core\Html::toSource($m, " .-! "), "\n";
+echo Core\Html::toSource($m, ""), "\n";
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0805]: `Core\Html::fromSource` cannot be used as a method reference
+%A
+error[E0805]: `Core\Html::toSource` cannot be used as a method reference
+%A
+error[E0805]: `Core\Html::toSource`'s reason must contain at least one letter or digit
+%A
+error[E0805]: `Core\Html::toSource`'s reason must contain at least one letter or digit
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

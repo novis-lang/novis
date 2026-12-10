@@ -27,13 +27,16 @@
 //!   pulled out to a named constant is still greppable and still at the site
 //!   in every way a reader cares about, which is `Core\Secret::reveal`'s own
 //!   position on the same question.
-//! * **An empty reason is deliberately not this pass's.** `rule:core-classes/html-to-source` refuses
-//!   one and the body already throws on it at run time (`nvs_stdlib::html`),
-//!   which `tests/conformance/core/to-source-refuses-an-empty-reason-and-takes-any-written-one.nvst`
-//!   pins *as a throw*. Refusing it here would make that throw unreachable for
-//!   every reason this pass can read — a corpus case traded for an earlier
-//!   answer to a question nobody is waiting on. This pass is about where a
-//!   reason **is**, not about what it says.
+//! * **A reason holds at least one letter or digit.** An empty text, spaces
+//!   or punctuation alone are refused here under the same code, because a
+//!   reason nobody wrote words in is a reason nobody wrote. The bodies in
+//!   `nvs_stdlib::html` throw on the same test, so a call that reaches them by
+//!   a door this pass cannot see is refused too. "Letter or digit" is
+//!   [`char::is_alphanumeric`], so a reason in any script passes.
+//! * **A method reference to a row does not compile** ([`refuse_method_ref`]).
+//!   A call through a `callable` writes no argument at the site, so the
+//!   reason would be computed by whoever calls it. The cost is one compare of
+//!   the member name per method reference, and nothing at run time.
 //! * **The roster is closed and each row owes a rule.** Its rows are
 //!   `Core\Html::toSource` and `Core\Html::fromSource`, the two written doors
 //!   of one rule. `Core\Taint::assertTrusted` and `Core\Secret::reveal` are the
@@ -50,7 +53,7 @@
 //!   pass can see — and needs no answer here, because a `...` into a member
 //!   that declares no variadic tail is refused where it is mapped.
 
-use nvs_diagnostics::{Diagnostic, code};
+use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::QName;
 use nvs_syntax::ast::{CallArgs, Expr};
 
@@ -122,7 +125,22 @@ pub(crate) fn check_call(
         return;
     };
     let span = written.span;
-    if matches!(folded_str(written, ctx, env), Some(ConstArg::Str(_))) {
+    if let Some(ConstArg::Str(text)) = folded_str(written, ctx, env) {
+        if !has_a_word(&text) {
+            env.diags.report(
+                Diagnostic::error(
+                    code::E_REASON_NOT_WRITTEN_DIRECTLY,
+                    format!(
+                        "`{owner}::{member}`'s reason must contain at least one letter or digit"
+                    ),
+                )
+                .with_primary(span, "this reason has no letter or digit")
+                .with_help(
+                    "write a few words that explain to a reader why this call is safe, \
+                     such as \"a template file that ships with the program\"",
+                ),
+            );
+        }
         return;
     }
     env.diags.report(
@@ -137,6 +155,47 @@ pub(crate) fn check_call(
              written in the code, so it compiles",
         ),
     );
+}
+
+/// Whether a reason holds at least one letter or digit, in any script. The
+/// bodies in `nvs_stdlib::html` make the same test at run time.
+fn has_a_word(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
+/// Refuses a method reference to a member of [`REASONS`], and returns `true`
+/// when it did. A call through the `callable` writes no reason at its site,
+/// so the reason the member receives is computed by the caller. Reached from
+/// [`crate::expr::calls`]' check of every method reference, with the
+/// *declaring* class, before the member's parameters are read.
+pub(crate) fn refuse_method_ref(
+    owner: &QName,
+    member: &str,
+    span: Span,
+    env: &mut Env<'_>,
+) -> bool {
+    if !REASONS.iter().any(|row| row.member == member) {
+        return false;
+    }
+    let owner = owner.to_string();
+    if !REASONS
+        .iter()
+        .any(|row| row.owner == owner && row.member == member)
+    {
+        return false;
+    }
+    env.diags.report(
+        Diagnostic::error(
+            code::E_REASON_NOT_WRITTEN_DIRECTLY,
+            format!("`{owner}::{member}` cannot be used as a method reference"),
+        )
+        .with_primary(span, "the reason would not be written at the call")
+        .with_help(format!(
+            "`{owner}::{member}` needs a reason written in the code at each call. Call it \
+             directly, inside an anonymous function if you need a `callable`"
+        )),
+    );
+    true
 }
 
 /// One expression folded as a `string`: the literal decoder
