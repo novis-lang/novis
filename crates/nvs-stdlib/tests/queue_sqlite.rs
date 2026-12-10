@@ -96,7 +96,11 @@ fn two_connections(name: &str) -> (SqliteConn, SqliteConn) {
 /// A `SqliteRows` borrows the connection until it is dropped and leaves it
 /// unable to start a second statement, and every case here runs a second one:
 /// the claim is a pair.
-fn rows(conn: &SqliteConn, sql: &str, params: Vec<SqliteValue>) -> Vec<Vec<SqliteValue>> {
+fn rows(
+    conn: &dyn nvs_db::sqlite::RunsStatements,
+    sql: &str,
+    params: Vec<SqliteValue>,
+) -> Vec<Vec<SqliteValue>> {
     let mut answered = conn
         .query(sql, params)
         .unwrap_or_else(|refused| panic!("`{sql}` runs: {refused}"));
@@ -198,31 +202,32 @@ fn push_on(
 /// `rule:concurrency/claiming-is-one-statement`'s claim, taken whole: the pair
 /// inside one immediate transaction, answering the row it claimed or nothing.
 ///
-/// This is `crates/nvs-cli/src/worker.rs`'s `claimed_in_two` in the shape a test
+/// This is `crates/nvs-cli/src/worker.rs`'s `sqlite_claim` in the shape a test
 /// can hold — the same two statements in the same order, keyed on what the first
-/// one named.
+/// one named, in one job on the blocking pool.
 fn claim(conn: &SqliteConn, now: i64, cutoff: i64) -> Option<Vec<SqliteValue>> {
-    conn.begin_immediate().expect("the write lock, up front");
-    let due = rows(
-        conn,
-        queue::CLAIM_SQLITE.first,
-        vec![
-            SqliteValue::Text(String::from(QUEUE)),
-            SqliteValue::Int(now),
-            SqliteValue::Int(cutoff),
-        ],
-    );
-
-    let taken = due.into_iter().next();
-    if let Some(job) = taken.as_ref() {
-        rows(
-            conn,
-            queue::CLAIM_SQLITE.then,
-            vec![SqliteValue::Int(now), SqliteValue::Int(int(&job[0]))],
+    conn.in_one_job(true, move |statements| {
+        let due = rows(
+            statements,
+            queue::CLAIM_SQLITE.first,
+            vec![
+                SqliteValue::Text(String::from(QUEUE)),
+                SqliteValue::Int(now),
+                SqliteValue::Int(cutoff),
+            ],
         );
-    }
-    conn.commit().expect("the claim's transaction closes");
-    taken
+        let taken = due.into_iter().next();
+        if let Some(job) = taken.as_ref() {
+            rows(
+                statements,
+                queue::CLAIM_SQLITE.then,
+                vec![SqliteValue::Int(now), SqliteValue::Int(int(&job[0]))],
+            );
+        }
+        Ok((true, taken))
+    })
+    .expect("the claim's transaction closes")
+    .answer
 }
 
 /// **The case that decides the mechanism.** One job, two connections, and the
@@ -279,6 +284,33 @@ fn two_connections_claiming_one_sqlite_file_never_come_back_with_the_same_job() 
         second_claim.is_none(),
         "the job the first worker claimed is not due again until its window passes"
     );
+}
+
+/// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: a claim and a
+/// dead-letter move are each one blocking job, with their `BEGIN IMMEDIATE`, both
+/// statements and their `COMMIT`. Before, each was one job per statement.
+#[test]
+fn a_sqlite_claim_is_one_pool_job() {
+    let (first, second) = two_connections("nvs-stdlib-queue-claim-is-one-job");
+    let pushed = push(&first, NOW, 0, 0, None);
+
+    let before = nvs_host::counts::Counts::now();
+    let claimed = claim(&second, NOW, NOW - WINDOW).expect("the job is due");
+    assert_eq!(
+        nvs_host::counts::Counts::now().since(before).blocking_jobs,
+        1,
+        "the whole claim is one job"
+    );
+    assert_eq!(int(&claimed[0]), pushed);
+
+    let before = nvs_host::counts::Counts::now();
+    dead_letter(&second, pushed, NOW);
+    assert_eq!(
+        nvs_host::counts::Counts::now().since(before).blocking_jobs,
+        1,
+        "the whole move is one job"
+    );
+    assert_eq!(status(&first, pushed), Some(3), "the move took the row");
 }
 
 /// `attempts` is answered as the value the row is *about to* have, which is
@@ -544,28 +576,26 @@ fn affected(conn: &SqliteConn, sql: &str, params: Vec<SqliteValue>) -> u64 {
 /// them as one moment here is the immediate transaction rather than anything in
 /// the text.
 fn dead_letter(conn: &SqliteConn, id: i64, lease: i64) {
-    conn.begin_immediate().expect("the write lock, up front");
-    rows(
-        conn,
-        queue::DEAD_LETTER_SQLITE.first,
-        vec![
-            SqliteValue::Int(lease),
-            SqliteValue::Text(queue::dead_errors(
-                None,
-                lease,
-                "LogicError",
-                "the last attempt threw",
-            )),
-            SqliteValue::Int(id),
-            SqliteValue::Int(lease),
-        ],
-    );
-    rows(
-        conn,
-        queue::DEAD_LETTER_SQLITE.then,
-        vec![SqliteValue::Int(id), SqliteValue::Int(lease)],
-    );
-    conn.commit().expect("the move's transaction closes");
+    let errors = queue::dead_errors(None, lease, "LogicError", "the last attempt threw");
+    conn.in_one_job(true, move |statements| {
+        rows(
+            statements,
+            queue::DEAD_LETTER_SQLITE.first,
+            vec![
+                SqliteValue::Int(lease),
+                SqliteValue::Text(errors),
+                SqliteValue::Int(id),
+                SqliteValue::Int(lease),
+            ],
+        );
+        rows(
+            statements,
+            queue::DEAD_LETTER_SQLITE.then,
+            vec![SqliteValue::Int(id), SqliteValue::Int(lease)],
+        );
+        Ok((true, ()))
+    })
+    .expect("the move's transaction closes");
 }
 
 /// `STATUS_SQLITE`'s answer for one receipt, or `None` when no row in either

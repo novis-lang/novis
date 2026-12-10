@@ -1424,7 +1424,7 @@ fn integer(read: &nvs_db::MySqlScalar<'_>) -> Option<i64> {
 ///
 /// **The transaction is the mutual exclusion here and there is no locking clause to add**, which is
 /// `rule:concurrency/claiming-is-one-statement`'s: this backend has one writer, so inside
-/// `begin_immediate` no second connection is writing at all and two workers cannot come back with
+/// an immediate transaction no second connection is writing at all and two workers cannot come back with
 /// one row. The one that arrives second waits for the write lock, and by the time it proceeds the
 /// row the first took is no longer due.
 ///
@@ -1434,6 +1434,10 @@ fn integer(read: &nvs_db::MySqlScalar<'_>) -> Option<i64> {
 /// honouring the busy timeout, so a deferred claim fails under exactly the concurrency it exists to
 /// survive.
 ///
+/// **The whole transaction is one job on the blocking pool** (`nvs_db::SqliteConn::in_one_job`),
+/// so a worker that holds the write lock never waits for a pool thread behind writers that wait
+/// for its lock (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`).
+///
 /// A refusal rolls back before it propagates, for [`framed_claim`]'s reason.
 fn sqlite_claim(
     sqlite: &nvs_db::SqliteConn,
@@ -1441,17 +1445,11 @@ fn sqlite_claim(
     now: i64,
     cutoff: i64,
 ) -> io::Result<Option<Job>> {
-    sqlite.begin_immediate()?;
-    match sqlite_claimed_in_two(sqlite, queue, now, cutoff) {
-        Ok(took) => {
-            sqlite.commit()?;
-            Ok(took)
-        }
-        Err(refused) => {
-            let _undone = sqlite.roll_back();
-            Err(refused)
-        }
-    }
+    let queue = queue.to_owned();
+    let claimed = sqlite.in_one_job(true, move |statements| {
+        sqlite_claimed_in_two(statements, &queue, now, cutoff).map(|took| (true, took))
+    })?;
+    Ok(claimed.answer)
 }
 
 /// [`nvs_stdlib::queue::CLAIM_SQLITE`]'s row, then its `then` against the id that row named —
@@ -1461,7 +1459,7 @@ fn sqlite_claim(
 /// `all_three_dialects_answer_a_claim_with_the_same_columns` in `nvs-stdlib` is what holds every
 /// `select` list to one set of positions, so nothing here is a second reading of the claim's list.
 fn sqlite_claimed_in_two(
-    sqlite: &nvs_db::SqliteConn,
+    sqlite: &dyn nvs_db::sqlite::RunsStatements,
     queue: &str,
     now: i64,
     cutoff: i64,
@@ -2029,7 +2027,7 @@ fn tds_apply(tds: &mut nvs_db::TdsConn, sql: &str, bound: &[Option<&[u8]>]) -> i
 /// on this driver the count a statement with no result set reports is what [`report`] would have to
 /// read it out of anyway, and `report`'s doc owns why it does not judge it.
 fn sqlite_apply(
-    sqlite: &nvs_db::SqliteConn,
+    sqlite: &dyn nvs_db::sqlite::RunsStatements,
     sql: &str,
     bound: Vec<nvs_db::SqliteValue>,
 ) -> io::Result<()> {
@@ -2051,8 +2049,8 @@ fn sqlite_lease(id: i64, held_at: i64) -> Vec<nvs_db::SqliteValue> {
 ///
 /// The copy runs first and both halves are keyed on the lease, for [`dead_letter_in_two`]'s
 /// reasons: the columns have to be read while they still exist, and a worker that overran the
-/// visibility window must match no row in either half. The rollback is [`sqlite_claim`]'s, for its
-/// reason.
+/// visibility window must match no row in either half. The rollback, and the one pool job the
+/// whole transaction runs as, are [`sqlite_claim`]'s, for its reasons.
 fn sqlite_dead_letter_in_two(
     sqlite: &nvs_db::SqliteConn,
     id: i64,
@@ -2068,19 +2066,12 @@ fn sqlite_dead_letter_in_two(
         nvs_db::SqliteValue::Text(errors.to_owned()),
     ];
     copying.extend(sqlite_lease(id, held_at));
-    sqlite.begin_immediate()?;
-    let moved = sqlite_apply(sqlite, split.first, copying)
-        .and_then(|()| sqlite_apply(sqlite, split.then, sqlite_lease(id, held_at)));
-    match moved {
-        Ok(()) => {
-            sqlite.commit()?;
-            Ok(())
-        }
-        Err(refused) => {
-            let _undone = sqlite.roll_back();
-            Err(refused)
-        }
-    }
+    sqlite.in_one_job(true, move |statements| {
+        sqlite_apply(statements, split.first, copying)?;
+        sqlite_apply(statements, split.then, sqlite_lease(id, held_at))?;
+        Ok((true, ()))
+    })?;
+    Ok(())
 }
 
 /// An epoch-millisecond instant as the text a placeholder is sent as — a `$n::bigint` on one
