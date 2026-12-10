@@ -89,6 +89,7 @@ const RESERVED: &[&str] = &[
     r"Core\Test\RunResult",
     r"Core\Test\LogRecord",
     r"Core\Test\SentMail",
+    r"Core\Test\PushedJob",
     r"Core\Test\SentRequest",
     r"Core\Test\Outcome",
     r"Core\Test\Summary",
