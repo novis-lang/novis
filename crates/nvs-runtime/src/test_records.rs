@@ -1,5 +1,5 @@
-//! What a test reads back of what it caused: the log records written and the mail sent by the
-//! test, its requests and its runs (`rule:testing/a-test-reads-its-logs-and-mail`).
+//! What a test reads back of what it caused: the log records written, the mail sent and the jobs
+//! pushed by the test, its requests and its runs (`rule:testing/a-test-reads-its-logs-and-mail`).
 //!
 //! One [`TestRecords`] is made per test and shared by its task tree and every request and run it
 //! starts, which all run on the test's own thread ([`crate::Ctx::test_records`]). A request's
@@ -11,8 +11,11 @@
 //! It also keeps the mail server replies `Core\Test::answerMail` gave, oldest first. Each send
 //! takes the oldest one left and throws the error that reply gives, in place of keeping the mail.
 //!
-//! **What it spends:** the records, messages and replies of one test, freed with it. Nothing on a
-//! context no test armed.
+//! A job is kept in place of the row `Core\Queue::push` writes outside a test, and a keyed push
+//! finds an earlier job of its key here as it would in the jobs table ([`TestRecords::push_job`]).
+//!
+//! **What it spends:** the records, messages, jobs and replies of one test, freed with it. Nothing
+//! on a context no test armed.
 
 use std::cell::{Ref, RefCell};
 use std::collections::VecDeque;
@@ -80,6 +83,27 @@ pub struct KeptPart {
     pub content_id: Option<String>,
 }
 
+/// One job `Core\Queue::push` was given, as the test reads it back.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeptJob {
+    /// The job's id, counted from 1 in the test's own list.
+    pub id: u64,
+    /// The token the `Core\Queue\Id` carries.
+    pub token: String,
+    /// The `queue` option.
+    pub queue: String,
+    /// The script's absolute path.
+    pub script: String,
+    /// The `arguments` as the JSON text the row would store, or `None` for none.
+    pub payload: Option<String>,
+    /// The `key` option.
+    pub key: Option<String>,
+    /// The `tag` option.
+    pub tag: Option<String>,
+    /// When the job is due, in epoch milliseconds: `runAt`, else the time of the push.
+    pub run_at: i64,
+}
+
 /// What the next `Core\Mail::send` of a test meets in place of a server that accepts the mail:
 /// one `Core\Test::answerMail` call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,12 +115,13 @@ pub enum MailAnswer {
     Lost,
 }
 
-/// The log records and mail of one test, in the order each was written, and the mail answers
+/// The log records, mail and jobs of one test, in the order each was written, and the mail answers
 /// not yet taken.
 #[derive(Debug, Default)]
 pub struct TestRecords {
     logs: RefCell<Vec<KeptLog>>,
     mail: RefCell<Vec<KeptMail>>,
+    jobs: RefCell<Vec<KeptJob>>,
     mail_answers: RefCell<VecDeque<MailAnswer>>,
     /// Each mail account a throttle answer paused in this test: its key, the end of the pause and
     /// its length.
@@ -118,6 +143,29 @@ impl TestRecords {
     /// Keeps one message.
     pub fn mail(&self, message: KeptMail) {
         self.mail.borrow_mut().push(message);
+    }
+
+    /// Keeps one job and returns its id and token. `job.id` is ignored: the job gets the next id
+    /// of the test's list. A job whose `key` an earlier job of this test has is not kept, and the
+    /// earlier job's id and token are returned. Nothing claims a job under `nvs test`, so every
+    /// kept job is pending, as the unique key over pending jobs reads it.
+    pub fn push_job(&self, mut job: KeptJob) -> (u64, String) {
+        let mut jobs = self.jobs.borrow_mut();
+        if let Some(key) = job.key.as_deref()
+            && let Some(pending) = jobs.iter().find(|kept| kept.key.as_deref() == Some(key))
+        {
+            return (pending.id, pending.token.clone());
+        }
+        job.id = u64::try_from(jobs.len()).map_or(u64::MAX, |count| count.saturating_add(1));
+        let kept = (job.id, job.token.clone());
+        jobs.push(job);
+        kept
+    }
+
+    /// Every job kept so far, in the order pushed.
+    #[must_use]
+    pub fn jobs(&self) -> Ref<'_, Vec<KeptJob>> {
+        self.jobs.borrow()
     }
 
     /// Adds one answer, after every answer not yet taken.

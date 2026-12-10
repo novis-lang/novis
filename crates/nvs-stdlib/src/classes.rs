@@ -66,6 +66,7 @@ pub const CLASSES: &[CoreClass] = &[
     crate::test::run::RUN_RESULT,
     crate::test::records::LOG_RECORD,
     crate::test::records::SENT_MAIL,
+    crate::test::records::PUSHED_JOB,
     crate::test::SENT_REQUEST,
     crate::test::hooks::OUTCOME,
     crate::test::hooks::SUMMARY,

@@ -891,6 +891,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&records::SENT_MAIL_DOC),
         },
         CoreMethod {
+            name: "pushedJobs",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Array(&CoreTy::Instance(records::PUSHED_JOB_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_test_pushed_jobs",
+            doc: Some(&records::PUSHED_JOBS_DOC),
+        },
+        CoreMethod {
             name: "answerMail",
             names: &["reply"],
             // `Qual::Sink` for `answerHttp`'s reason: the reply decides what the program's sends

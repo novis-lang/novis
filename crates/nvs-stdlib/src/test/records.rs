@@ -1,6 +1,7 @@
-//! `Core\Test::logs` and `Core\Test::sentMail`, with `Core\Test\LogRecord` and
-//! `Core\Test\SentMail`: a test reads the log records written and the mail sent by
-//! the test, its requests and its runs (`rule:testing/a-test-reads-its-logs-and-mail`).
+//! `Core\Test::logs`, `Core\Test::sentMail` and `Core\Test::pushedJobs`, with
+//! `Core\Test\LogRecord`, `Core\Test\SentMail` and `Core\Test\PushedJob`: a test reads the log
+//! records written, the mail sent and the jobs pushed by the test, its requests and its runs
+//! (`rule:testing/a-test-reads-its-logs-and-mail`).
 //!
 //! The records are kept in `nvs_runtime::test_records`, as owned text, because a
 //! request's values may not cross into the test's isolate. This module builds the
@@ -215,6 +216,143 @@ pub(crate) const SENT_MAIL: CoreClass = CoreClass {
     ],
     slots: SENT_MAIL_SLOTS,
     constants: &[],
+};
+
+/// `Core\Test\PushedJob`'s fully-qualified name.
+pub(crate) const PUSHED_JOB_NAME: &str = r"Core\Test\PushedJob";
+
+/// [`PUSHED_JOB`]'s slots, in the order of its readers.
+const PUSHED_JOB_SLOTS: &[&str] = &["id", "queue", "script", "arguments", "key", "tag", "runAt"];
+
+/// One job `Core\Queue::push` was given in a test. Its readers are the parameters of the push,
+/// read back, and the id it returned.
+// rank: 478
+pub(crate) const PUSHED_JOB: CoreClass = CoreClass {
+    name: PUSHED_JOB_NAME,
+    doc: Some(&PUSHED_JOB_CARD),
+    methods: &[],
+    instance: &[
+        reader(
+            "id",
+            CoreTy::Instance(crate::queue::ID_NAME),
+            "nvs_core_test_pushed_job_id",
+            &JOB_ID_DOC,
+        ),
+        reader(
+            "queue",
+            CoreTy::Str,
+            "nvs_core_test_pushed_job_queue",
+            &JOB_QUEUE_DOC,
+        ),
+        reader(
+            "script",
+            CoreTy::Str,
+            "nvs_core_test_pushed_job_script",
+            &JOB_SCRIPT_DOC,
+        ),
+        reader(
+            "arguments",
+            CoreTy::Mixed,
+            "nvs_core_test_pushed_job_arguments",
+            &JOB_ARGUMENTS_DOC,
+        ),
+        reader(
+            "key",
+            CoreTy::Nullable(&CoreTy::Str),
+            "nvs_core_test_pushed_job_key",
+            &JOB_KEY_DOC,
+        ),
+        reader(
+            "tag",
+            CoreTy::Nullable(&CoreTy::Str),
+            "nvs_core_test_pushed_job_tag",
+            &JOB_TAG_DOC,
+        ),
+        reader(
+            "runAt",
+            CoreTy::Instance(crate::time::INSTANT_NAME),
+            "nvs_core_test_pushed_job_run_at",
+            &JOB_RUN_AT_DOC,
+        ),
+    ],
+    slots: PUSHED_JOB_SLOTS,
+    constants: &[],
+};
+
+/// `Core\Test::pushedJobs`' reference card — `rule:core-api/reference-card`.
+pub(crate) const PUSHED_JOBS_DOC: MethodDoc = MethodDoc {
+    short: "Returns every job `Core\\Queue::push` stored since this test started. This includes \
+            the jobs of every request and run the test made. Under `nvs test`, `Core\\Queue::push` \
+            writes nothing to the database, and no worker runs the job.",
+    params: &[],
+    ret: "One `Core\\Test\\PushedJob` for each job, in the order pushed. A push with a `key` that \
+          an earlier job of the test has returns that job, and the list has it once. The list is \
+          empty when nothing was pushed.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob`'s class card — `rule:core-api/reference-card`.
+const PUSHED_JOB_CARD: ClassDoc = ClassDoc {
+    short: "One job that a test, or a request or run it made, gave to `Core\\Queue::push`. Each \
+            method returns one parameter of that call, or the id it returned. \
+            `Core\\Test::pushedJobs` returns them. You cannot create one yourself.",
+};
+
+/// `Core\Test\PushedJob::id`'s reference card.
+const JOB_ID_DOC: MethodDoc = MethodDoc {
+    short: "Returns the id of the job.",
+    params: &[],
+    ret: "The `Core\\Queue\\Id` that `Core\\Queue::push` returned for this job.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob::queue`'s reference card.
+const JOB_QUEUE_DOC: MethodDoc = MethodDoc {
+    short: "Returns the name of the queue the job was pushed to.",
+    params: &[],
+    ret: "The `queue` option, or `default` when none was given.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob::script`'s reference card.
+const JOB_SCRIPT_DOC: MethodDoc = MethodDoc {
+    short: "Returns the path of the script the job runs.",
+    params: &[],
+    ret: "The absolute path of the `$script` given to `Core\\Queue::push`.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob::arguments`' reference card.
+const JOB_ARGUMENTS_DOC: MethodDoc = MethodDoc {
+    short: "Returns the arguments of the job, as the job's script reads them.",
+    params: &[],
+    ret: "The `arguments` option after a JSON round trip, or `null` when none was given.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob::key`'s reference card.
+const JOB_KEY_DOC: MethodDoc = MethodDoc {
+    short: "Returns the key of the job.",
+    params: &[],
+    ret: "The `key` option, or `null` when none was given.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob::tag`'s reference card.
+const JOB_TAG_DOC: MethodDoc = MethodDoc {
+    short: "Returns the tag of the job.",
+    params: &[],
+    ret: "The `tag` option, or `null` when none was given.",
+    errors: &[],
+};
+
+/// `Core\Test\PushedJob::runAt`'s reference card.
+const JOB_RUN_AT_DOC: MethodDoc = MethodDoc {
+    short: "Returns the time when the job is due to run.",
+    params: &[],
+    ret: "The `runAt` option, or the time of the push when none was given. Under \
+          `#[Test(at: …)]`, that time is on the test clock.",
+    errors: &[],
 };
 
 /// `Core\Test::logs`'s reference card — `rule:core-api/reference-card`.
@@ -623,6 +761,110 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+nvs_runtime::nvs_helper! {
+    /// `Core\Test::pushedJobs(): array<Core\Test\PushedJob>` —
+    /// `rule:testing/a-test-reads-its-logs-and-mail`.
+    fn nvs_core_test_pushed_jobs(ctx, args: [0]) {
+        let _ = args;
+        let mut out = NvsArray::new();
+        if let Some(records) = ctx.test_records().cloned() {
+            for job in records.jobs().iter() {
+                // Unreachable from source: the text is the JSON `Core\Queue::push` encoded.
+                let arguments = match job.payload.as_deref() {
+                    None => Value::null(),
+                    Some(text) => crate::json::read(text, crate::json::DEFAULT_MAX_DEPTH_U32)
+                        .map_err(|why| {
+                            Fault::fatal(format!(
+                                "{PUSHED_JOB_NAME}::arguments could not read the job's arguments: {why}"
+                            ))
+                        })?,
+                };
+                let run_at = jiff::Timestamp::from_millisecond(job.run_at).map_err(|why| {
+                    Fault::fatal(format!("{PUSHED_JOB_NAME}::runAt is out of range: {why}"))
+                })?;
+                out.append(crate::instance::build(
+                    &PUSHED_JOB,
+                    [
+                        crate::instance::build(
+                            &crate::queue::ID,
+                            [
+                                Value::uint(job.id),
+                                Value::text(&job.queue),
+                                Value::text(&job.token),
+                            ],
+                        ),
+                        Value::text(&job.queue),
+                        Value::text(&job.script),
+                        arguments,
+                        optional(job.key.as_deref()),
+                        optional(job.tag.as_deref()),
+                        crate::time::instant_built(run_at),
+                    ],
+                ));
+            }
+        }
+        Ok(Value::array(out))
+    }
+}
+
+/// One [`PUSHED_JOB`] reader: the slot named `name`.
+fn pushed_job_slot(args: &[Value], name: &str) -> Result<Value, Fault> {
+    let index = PUSHED_JOB_SLOTS
+        .iter()
+        .position(|slot| *slot == name)
+        .ok_or_else(|| Fault::fatal(format!("{PUSHED_JOB_NAME} has no slot `{name}`")))?;
+    crate::instance::read_slot(args, &PUSHED_JOB, index, name)
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::id(): Core\Queue\Id`.
+    fn nvs_core_test_pushed_job_id(_ctx, args: [1]) {
+        pushed_job_slot(args, "id")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::queue(): string`.
+    fn nvs_core_test_pushed_job_queue(_ctx, args: [1]) {
+        pushed_job_slot(args, "queue")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::script(): string`.
+    fn nvs_core_test_pushed_job_script(_ctx, args: [1]) {
+        pushed_job_slot(args, "script")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::arguments(): mixed`.
+    fn nvs_core_test_pushed_job_arguments(_ctx, args: [1]) {
+        pushed_job_slot(args, "arguments")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::key(): ?string`.
+    fn nvs_core_test_pushed_job_key(_ctx, args: [1]) {
+        pushed_job_slot(args, "key")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::tag(): ?string`.
+    fn nvs_core_test_pushed_job_tag(_ctx, args: [1]) {
+        pushed_job_slot(args, "tag")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Test\PushedJob::runAt(): Core\Time\Instant`.
+    fn nvs_core_test_pushed_job_run_at(_ctx, args: [1]) {
+        pushed_job_slot(args, "runAt")
+    }
+}
+
 /// One [`SENT_MAIL`] reader: the slot named `name`.
 fn sent_mail_slot(args: &[Value], name: &str) -> Result<Value, Fault> {
     let index = SENT_MAIL_SLOTS
@@ -791,6 +1033,16 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
             (nvs_core_test_sent_mail_reply_to as *const ()).cast()
         }
         "nvs_core_test_sent_mail_html" => (nvs_core_test_sent_mail_html as *const ()).cast(),
+        "nvs_core_test_pushed_jobs" => (nvs_core_test_pushed_jobs as *const ()).cast(),
+        "nvs_core_test_pushed_job_id" => (nvs_core_test_pushed_job_id as *const ()).cast(),
+        "nvs_core_test_pushed_job_queue" => (nvs_core_test_pushed_job_queue as *const ()).cast(),
+        "nvs_core_test_pushed_job_script" => (nvs_core_test_pushed_job_script as *const ()).cast(),
+        "nvs_core_test_pushed_job_arguments" => {
+            (nvs_core_test_pushed_job_arguments as *const ()).cast()
+        }
+        "nvs_core_test_pushed_job_key" => (nvs_core_test_pushed_job_key as *const ()).cast(),
+        "nvs_core_test_pushed_job_tag" => (nvs_core_test_pushed_job_tag as *const ()).cast(),
+        "nvs_core_test_pushed_job_run_at" => (nvs_core_test_pushed_job_run_at as *const ()).cast(),
         _ => return None,
     }))
 }
@@ -799,7 +1051,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 mod tests {
     use super::*;
     use nvs_runtime::Ctx;
-    use nvs_runtime::test_records::{KeptLog, KeptMail, TestRecords};
+    use nvs_runtime::test_records::{KeptJob, KeptLog, KeptMail, TestRecords};
 
     /// Releases the reference a member's answer carries.
     fn dropped(value: Value) {
@@ -1296,5 +1548,150 @@ mod tests {
         );
         let _ = ctx.take_pending();
         dropped(sent);
+    }
+
+    /// Each `PushedJob` reader returns the parameter of `Core\Queue::push` it is named after, or
+    /// the id the push returned. Absent arguments, `key` and `tag` are `null`, and a context with
+    /// no records returns an empty list.
+    // covers: Core\Test::pushedJobs, Core\Test\PushedJob::id, Core\Test\PushedJob::queue
+    // covers: Core\Test\PushedJob::script, Core\Test\PushedJob::arguments, Core\Test\PushedJob::key
+    // covers: Core\Test\PushedJob::tag, Core\Test\PushedJob::runAt
+    #[test]
+    fn pushed_job_members_read_each_parameter_and_an_absent_one_is_null() {
+        let mut ctx = Ctx::buffered();
+        let none = nvs_runtime::call(nvs_core_test_pushed_jobs::HELPER, &mut ctx, &[])
+            .expect("pushedJobs cannot fail");
+        assert_eq!(count(none), 0, "outside a test, nothing is kept");
+        dropped(none);
+
+        let records = TestRecords::new();
+        records.push_job(KeptJob {
+            token: "0123456789abcdef0123456789abcdef".to_owned(),
+            queue: "mail".to_owned(),
+            script: "/app/jobs/receipt.nvs".to_owned(),
+            payload: Some(r#"{"order":7}"#.to_owned()),
+            key: Some("order-7".to_owned()),
+            tag: Some("shop".to_owned()),
+            run_at: 1_500,
+            ..KeptJob::default()
+        });
+        records.push_job(KeptJob {
+            token: "fedcba9876543210fedcba9876543210".to_owned(),
+            queue: "default".to_owned(),
+            script: "/app/jobs/report.nvs".to_owned(),
+            ..KeptJob::default()
+        });
+        ctx.set_test_records(records);
+
+        let jobs = nvs_runtime::call(nvs_core_test_pushed_jobs::HELPER, &mut ctx, &[])
+            .expect("pushedJobs cannot fail");
+        assert_eq!(count(jobs), 2, "one job for each push, in order");
+        let receipt = at(jobs, 0);
+        let report = at(jobs, 1);
+        let text = |value: Value| value.as_text().map(str::to_owned);
+        let is_null = |value: Value| value.tag() == Some(nvs_runtime::Tag::Null);
+
+        let id = |value: Value| {
+            let receiver =
+                crate::instance::receiver(value, &crate::queue::ID, "id").expect("an id");
+            (
+                crate::instance::slot(receiver, 0).as_uint(),
+                crate::instance::slot(receiver, 2)
+                    .as_text()
+                    .map(str::to_owned),
+            )
+        };
+        assert_eq!(
+            read(&mut ctx, nvs_core_test_pushed_job_id::HELPER, receipt, id),
+            (Some(1), Some("0123456789abcdef0123456789abcdef".to_owned()))
+        );
+        assert_eq!(
+            read(&mut ctx, nvs_core_test_pushed_job_id::HELPER, report, id).0,
+            Some(2)
+        );
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_pushed_job_queue::HELPER,
+                receipt,
+                text
+            )
+            .as_deref(),
+            Some("mail")
+        );
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_pushed_job_script::HELPER,
+                report,
+                text
+            )
+            .as_deref(),
+            Some("/app/jobs/report.nvs")
+        );
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_pushed_job_arguments::HELPER,
+                receipt,
+                |args| {
+                    args.as_array()
+                        .and_then(|array| array.get(b"order"))
+                        .and_then(Value::as_int)
+                }
+            ),
+            Some(7),
+            "the arguments are read back from their JSON"
+        );
+        assert!(read(
+            &mut ctx,
+            nvs_core_test_pushed_job_arguments::HELPER,
+            report,
+            is_null
+        ));
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_pushed_job_key::HELPER,
+                receipt,
+                text
+            )
+            .as_deref(),
+            Some("order-7")
+        );
+        assert!(read(
+            &mut ctx,
+            nvs_core_test_pushed_job_key::HELPER,
+            report,
+            is_null
+        ));
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_pushed_job_tag::HELPER,
+                receipt,
+                text
+            )
+            .as_deref(),
+            Some("shop")
+        );
+        assert!(read(
+            &mut ctx,
+            nvs_core_test_pushed_job_tag::HELPER,
+            report,
+            is_null
+        ));
+        assert_eq!(
+            read(
+                &mut ctx,
+                nvs_core_test_pushed_job_run_at::HELPER,
+                receipt,
+                |at| { crate::time::instant_iso(at) }
+            )
+            .as_deref(),
+            Some("1970-01-01T00:00:01.5Z")
+        );
+        let _ = ctx.take_pending();
+        dropped(jobs);
     }
 }

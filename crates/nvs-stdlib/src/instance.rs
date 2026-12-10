@@ -445,6 +445,18 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
         ]),
     ),
     (
+        &crate::test::records::PUSHED_JOB,
+        Slots::Typed(&[
+            CoreTy::Instance(crate::queue::ID_NAME),
+            CoreTy::Str,
+            CoreTy::Str,
+            CoreTy::Mixed,
+            CoreTy::Nullable(&CoreTy::Str),
+            CoreTy::Nullable(&CoreTy::Str),
+            CoreTy::Instance(crate::time::INSTANT_NAME),
+        ]),
+    ),
+    (
         &crate::test::SENT_REQUEST,
         Slots::Typed(&[
             CoreTy::Enum(crate::router::METHOD_NAME),

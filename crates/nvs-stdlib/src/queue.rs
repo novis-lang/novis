@@ -4494,6 +4494,27 @@ fn push(
     // pending job under its `key` returns that job's token instead, and this one is dropped.
     let token = fresh_token(ctx);
 
+    // Under `nvs test` the job is kept in the test's list and no row is written, so a test never
+    // reaches the real queue (`rule:testing/a-test-reads-its-logs-and-mail`). Every argument,
+    // the `[queue]` block and the grants were checked above, as they are in production.
+    if let Some(records) = ctx.test_records().cloned() {
+        let now = crate::time::wall_clock(ctx).map_or_else(now_millis, |at| at.as_millisecond());
+        let (id, token) = records.push_job(nvs_runtime::test_records::KeptJob {
+            id: 0,
+            token,
+            queue: queue.clone(),
+            script,
+            payload,
+            key,
+            tag,
+            run_at: run_at.unwrap_or(now),
+        });
+        return Ok(crate::instance::build(
+            &ID,
+            [Value::uint(id), Value::text(&queue), Value::text(&token)],
+        ));
+    }
+
     // Shared, and that is `rule:concurrency/enqueue-commits-with-your-write` rather than an
     // economy: `{ shared: false }` would open a second connection, outside whatever
     // transaction the request has open on the first, and the enqueue would commit on its
@@ -9329,6 +9350,145 @@ mod tests {
         assert_eq!(jobs, 1, "a deduped push is one job too");
         assert_eq!(again, first, "the key returns the pending job's id");
         assert_eq!(token.as_deref(), Some("first"));
+    }
+
+    /// A `push` of `script` under `key` on `ctx`, and the id's number and token, the id released.
+    fn kept_push(ctx: &mut nvs_runtime::Ctx, script: &str, key: Option<&str>) -> (u64, String) {
+        let mut args = [Value::null(); 13];
+        args[super::SCRIPT_ARG] = Value::text(script);
+        args[super::QUEUE_ARG] = Value::text("default");
+        if let Some(key) = key {
+            args[super::KEY_ARG] = Value::text(key);
+        }
+        let answered = nvs_runtime::call(super::nvs_core_queue_push::HELPER, ctx, &args);
+        let id = answered.unwrap_or_else(|_| panic!("the push is kept: {:?}", ctx.take_pending()));
+        let receiver = crate::instance::receiver(id, &super::ID, "test").expect("an id");
+        let number = crate::instance::slot(receiver, 0)
+            .as_uint()
+            .expect("the id's number");
+        let token = crate::instance::slot(receiver, 2)
+            .as_text()
+            .expect("the id's token")
+            .to_owned();
+        #[expect(
+            unsafe_code,
+            reason = "the case owns the strings it made for the arguments and the id the push \
+                      returned"
+        )]
+        // SAFETY: nothing else points at the strings or the id.
+        unsafe {
+            for slot in [super::SCRIPT_ARG, super::QUEUE_ARG, super::KEY_ARG] {
+                args[slot].release();
+            }
+            id.release();
+        }
+        (number, token)
+    }
+
+    /// A context under `nvs test` whose `[queue]` names the shared in-memory SQLite database `uri`,
+    /// migrated, and the connection that keeps it open.
+    fn under_test(uri: &str) -> (nvs_runtime::Ctx, nvs_db::SqliteConn) {
+        let block = nvs_config::tree::Database {
+            driver: Some(String::from("sqlite")),
+            path: Some(String::from(uri)),
+            ..nvs_config::tree::Database::default()
+        };
+        let target = nvs_db::SqliteTarget::resolve(&block).expect("the block resolves");
+        let held = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
+        for step in migration(nvs_db::Driver::Sqlite) {
+            let mut ran = held
+                .query(&step.sql, Vec::new())
+                .expect("the migration runs");
+            while ran.next_row().is_some() {}
+        }
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.set_config(crate::tests::granting(&format!(
+            "[db.jobs]\ndriver = \"sqlite\"\npath = \"{uri}\"\n\n[queue]\nconnection = \"jobs\"\n"
+        )));
+        ctx.set_test_records(nvs_runtime::test_records::TestRecords::new());
+        (ctx, held)
+    }
+
+    /// The number of rows in the jobs table.
+    fn rows(held: &nvs_db::SqliteConn) -> usize {
+        let mut stored = held
+            .query("select id from nvs_jobs", Vec::new())
+            .expect("the table can be read");
+        let mut count = 0;
+        while stored.next_row().is_some() {
+            count += 1;
+        }
+        count
+    }
+
+    /// `rule:testing/a-test-reads-its-logs-and-mail`: under `nvs test` a push writes no row and
+    /// keeps the job in the test's list, in the order pushed, with the id it returned.
+    // covers: Core\Queue::push
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_push_under_nvs_test_is_kept_for_the_test() {
+        let (mut ctx, held) =
+            under_test("file:queue-push-kept-for-the-test?mode=memory&cache=shared");
+        let dir = nvs_repo::scratch("kept-jobs");
+        let report = dir.join("report.nvs");
+        let report = report.to_str().expect("a scratch path is UTF-8");
+        let receipt = dir.join("receipt.nvs");
+        let receipt = receipt.to_str().expect("a scratch path is UTF-8");
+
+        let (first, first_token) = kept_push(&mut ctx, report, None);
+        let (second, second_token) = kept_push(&mut ctx, receipt, None);
+        assert_eq!(
+            (first, second),
+            (1, 2),
+            "each job gets the next id of the list"
+        );
+        assert_ne!(first_token, second_token, "each job has its own token");
+        assert_eq!(rows(&held), 0, "no row is written under `nvs test`");
+
+        let records = ctx
+            .test_records()
+            .cloned()
+            .expect("the context is a test's");
+        let jobs = records.jobs();
+        let scripts: Vec<&str> = jobs.iter().map(|job| job.script.as_str()).collect();
+        assert_eq!(
+            scripts,
+            [report, receipt],
+            "the jobs are kept in the order pushed"
+        );
+        assert_eq!(
+            jobs[0].token, first_token,
+            "the kept job has the id the push returned"
+        );
+        assert_eq!(jobs[0].queue, "default");
+    }
+
+    /// `rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them` under `nvs test`: a second push
+    /// of a key returns the first job's id and token, and the list has the job once.
+    // covers: Core\Queue::push
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_keyed_push_under_nvs_test_dedupes_within_the_test() {
+        let (mut ctx, held) =
+            under_test("file:queue-push-dedupes-in-the-test?mode=memory&cache=shared");
+        let dir = nvs_repo::scratch("kept-keyed-jobs");
+        let report = dir.join("report.nvs");
+        let report = report.to_str().expect("a scratch path is UTF-8");
+
+        let first = kept_push(&mut ctx, report, Some("nightly"));
+        let again = kept_push(&mut ctx, report, Some("nightly"));
+        let other = kept_push(&mut ctx, report, Some("weekly"));
+        assert_eq!(
+            again, first,
+            "a second push of the key returns the first job"
+        );
+        assert_eq!(other.0, 2, "another key is another job");
+        assert_eq!(rows(&held), 0, "no row is written under `nvs test`");
+        let records = ctx
+            .test_records()
+            .cloned()
+            .expect("the context is a test's");
+        assert_eq!(records.jobs().len(), 2, "the deduped push keeps nothing");
     }
 
     /// `rule:programs/relative-paths-resolve-from-their-file`: a relative script built while the
