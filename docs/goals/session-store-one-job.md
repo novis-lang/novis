@@ -241,14 +241,14 @@ program code runs between the statements.
 
 ### 2. Core\Db's runTransaction on SQLite holds one pool thread for its life, a failed session write-back answers 500, and the website says what was fixed
 
-- [ ] `crates/nvs-stdlib/src/db/transaction.rs:439`: `many_run_transactions_on_one_core_with_a_small_pool_all_commit`,
+- [x] `crates/nvs-stdlib/src/db/transaction.rs:439`: `many_run_transactions_on_one_core_with_a_small_pool_all_commit`,
   written first, run once by name, its result before the fix in `### State`.
-- [ ] `crates/nvs-db/src/sqlite.rs:1476` and `crates/nvs-stdlib/src/db/execute.rs:245`: a SQLite
+- [x] `crates/nvs-db/src/sqlite.rs:1476` and `crates/nvs-stdlib/src/db/execute.rs:245`: a SQLite
   transaction a program opens pins one pool thread through `nvs_host::blocking::pin`
   (`crates/nvs-host/src/blocking.rs:955`), and its statements, commit and rollback run on it. The test
   `a_run_transaction_on_sqlite_keeps_one_pool_thread`.
-- [ ] `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md:1`: the pinned half.
-- [ ] `crates/nvs-stdlib/src/session/sqlite.rs:904`: `write_backs_to_many_sessions_and_a_load_all_finish_on_one_core`,
+- [x] `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md:1`: the pinned half.
+- [x] `crates/nvs-stdlib/src/session/sqlite.rs:904`: `write_backs_to_many_sessions_and_a_load_all_finish_on_one_core`,
   run once by name. § *Many sessions at once is a test too*.
 - [ ] `crates/nvs-stdlib/src/session.rs:2834` and `crates/nvs-host/src/isolate.rs:1554`: a failed
   write-back of a whole answer gives the `500` error answer, and one under a streamed answer only logs.
@@ -270,41 +270,55 @@ program code runs between the statements.
 
 ### State
 
-Stage 1 is done: `5d5d31db53` (session store), `366a531078` (queue), `92f9e19856` (worker),
-and the rule commit after them.
+Stage 1 is done (`5d5d31db53`, `366a531078`, `92f9e19856`): 16 session write-backs that failed
+14 of 16 after 38 s all commit in 0.06 s.
 
-- **Before the fix**, 16 write-backs on one core with pool bound 2 failed 14 of 16 with a deadlock
-  error after 38 s. After it, all commit in 0.06 s.
-- **The queue** (`queue.rs`): `sqlite_transaction` runs a `Split` through `in_one_job` at depth 0, and
-  as a savepoint above it. Steps take `&dyn RunsStatements` and return `SqliteFailed` (`Refused` or
-  `Malformed`, the old `Fault::fatal`), and `Spans::all_named` names their spans after the job.
-- **The worker** (`worker.rs`): `sqlite_claim` and `sqlite_dead_letter_in_two` run on `in_one_job`.
-  `queue_sqlite.rs`'s `claim` and `dead_letter` helpers mirror them; the suite passes, 36 of 36.
-- **The rule** `core-classes/a-sqlite-transaction-holds-one-pool-thread` has the runtime half only.
-- Clippy is clean. The sweep's CI failures are all from run 48341303290 on `8e91f6267e`, each fixed
-  on `main` since: `7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`.
+- **The rule** `core-classes/a-sqlite-transaction-holds-one-pool-thread` has both halves, and
+  `transaction.rs` is in its `guardedBy`.
+- The sweep's CI failures are all from run 48341303290 on `8e91f6267e`, each fixed on `main` since:
+  `7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`. A sweep that names that run again needs
+  no work.
+
+Stage 2's first four items are done: `7453b0dc39` (the pin, its two tests, the rule) and
+`a5e3dca28e` (the many-sessions test). Clippy is clean.
+
+- **Before the pin**, 16 `runTransaction` calls of 3 inserts each, on one core with pool bound 2,
+  had 42 of 48 inserts fail with `Deadlock` after 116 s. After it, all commit in 0.07 s.
+- **The pin** (`crates/nvs-db/src/sqlite.rs`): `SqliteConn` has a `holding:
+  RefCell<Option<Holder>>` field (`conn.rs`). `open_outermost` pins a thread running `hold` before
+  the outermost `BEGIN` or `BEGIN IMMEDIATE`, and drops it if the command is refused.
+  `on_thread` sends `query`, `execute_many` and `simple_command` work to the held thread, or to
+  `blocking::run` when none is held. `commit` and `roll_back` release it at depth 0, and `reset`
+  drops it before its clean. The thread takes the lock per job and holds nothing between jobs.
+  `in_one_job` is at depth 0 only, so it never meets a holder.
+- **The counter**: `nvs_host::counts::Counts::pinned_threads`, bumped in `blocking::pin`, debug only.
 
 ### Next
 
-Stage 2, in the order its items give.
+Stage 2's last four items, in order. The files differ from what is done, so the next session loads
+them fresh.
 
-1. **`runTransaction`'s test first**: `many_run_transactions_on_one_core_with_a_small_pool_all_commit`
-   in `crates/nvs-stdlib/src/db/transaction.rs`'s test module (`:742`). The session store's
-   `on_one_core` (`session/sqlite.rs:904`) is the shape to copy: `bound_this_core(2)`, one
-   `Scheduler`, N tasks, `run_until_idle`, results through an `Rc<RefCell<…>>`. Record its result
-   before the fix in `### State`.
-2. **The pin**: a SQLite transaction a program opens (`transaction.rs:439` calls `.begin`; the
-   connection's `begin` is `crates/nvs-db/src/sqlite.rs:1467`, `commit` `:1643`, `roll_back` `:1669`)
-   pins one thread with `nvs_host::blocking::pin` (`blocking.rs:977`), and its statements, commit and
-   rollback are asked through the handle. `begin_test_transaction` (`transaction.rs:702`) must take
-   the pin too. The SQLite walk (`SqliteCursor`) already uses `pin`, so it is the model. Then
-   `a_run_transaction_on_sqlite_keeps_one_pool_thread`.
-3. **The rule's pinned half** in `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md`,
-   and add `crates/nvs-stdlib/src/db/transaction.rs` to its `guardedBy`. Then `bun nv rules --render`.
-4. The session items (`:904` many-sessions test, the failed write-back's `500`), the rule paragraph,
-   `changes.json` and `proofs --owed`, as stage 2's list says.
+1. **The failed write-back answers 500.** Tests first, run once by name:
+   `a_failed_write_back_answers_the_error_page` and
+   `a_failed_write_back_under_a_streamed_answer_is_only_logged`. `send_at_end` is
+   `crates/nvs-stdlib/src/session.rs:2834` and `sent_to` `:2869`; the write-back runs at
+   `crates/nvs-host/src/isolate.rs:1554`, before the status and body are taken (`:1595`). A whole
+   answer takes the uncaught-error path (`crate::ladder::escalate`); a streamed one keeps the log
+   line. A save that writes nothing because the session was destroyed or moved is not a failure.
+   Rewrite `send_at_end`'s doc comment whole. § *A session write-back that fails answers the error*.
+2. **The rule paragraph** and its Declined entry in
+   `docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md`, then
+   `bun nv rules --render`.
+3. **`website/src/data/changes.json`**: four `fixed` entries (session store, queue,
+   `runTransaction` on SQLite, the session write-back's `500`), each with the feature id
+   `bun nv proofs --owed --goal session-store-one-job` prints. § *Website*.
+4. **`bun nv proofs --owed --goal session-store-one-job`**, and every proof it names.
 
 No existing test is expected to go red.
 
-
 ### Backlog
+
+- **A `queryEach` inside a SQLite transaction takes a second pool thread.** Its walk pins its own
+  thread while the transaction's is idle, so with the pool full it can still wait behind writers
+  waiting for the lock it holds. Running the walk on the transaction's thread needs a walk that
+  takes its steps through `Holder`'s work cells. The rule states the limit.
