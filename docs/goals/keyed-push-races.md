@@ -238,20 +238,8 @@ keyed-push-races`. `bun nv db-matrix --driver mysql` passed both legs, over TCP 
   yanked serde, the U+FFFD example (7431720c80), the Windows `unzip` (805a2260a5) and the Miri
   timeout of `a_write_between_two_searches_stops_building_the_index` (6758b29e63) were each fixed
   after it.
-- **The proofs.** Examples and an attack for `pushedJobs` and each `PushedJob` member, and
-  `tests/conformance/core/test-pushed-jobs-keeps-every-part-of-a-job-and-stores-nothing.nvst`.
-- **No benches.** A bench runs under `nvs run`, where no test keeps jobs, so each of the eight has a
-  perf skip file under `data/proofs/skip/core/`, as `sentMail` and the `SentMail` members do.
-- **A fix the attacks found:** a stored job's arguments were read back at depth 512, and `push`
-  encodes up to 1024. A job script got `null` for arguments 513 to 1024 levels deep, and
-  `pushedJobs()` ended the test. `json::STORED_MAX_DEPTH_U32` is the encoder's ceiling, and
-  `queue::payload` and the test reader use it. `a_payload_as_deep_as_the_encoder_writes_is_read_back`
-  (`queue.rs`) proves it, the `arguments` attack pushes 1000 levels, and `changes.json` has a
-  `fixed` entry.
-- **Three roster tests stage 2 left red**, found only by the `kept` check's whole `cargo test
-  --lib`: `added_slot.rs`'s `RESERVED` lacked `Core\Test\PushedJob`, and `test.rs`'s
-  `asserting_members` and its count lacked `pushedJobs`. Fixed.
-- **Perf recorded** for every stale group. The `SentMail` members are `unseen` again.
+- **The eight `pushedJobs` features have perf skip files, not benches**, because a bench runs under
+  `nvs run`, where no test keeps jobs.
 - `a-channel-send-waits-only-once-its-bound-is-reached.nvst` was red once under load, outside this
   goal's code. The full gate should confirm it.
 
