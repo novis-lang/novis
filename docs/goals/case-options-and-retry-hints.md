@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/case_options.rs, crates/nvs-ir/src/forms.rs]
   - id: 2
     title: "a deadlock and an HTTP 429 give a job its wait, and a dead-lettered job can be listed and retried"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/worker.rs, crates/nvs-cli/src/queue.rs, crates/nvs-stdlib/src/http.rs, crates/nvs-db/src/conn.rs]
   - id: 3
     title: "the option is maximumOutput, a test reads the commands a program ran, and the declined line is written down"
@@ -248,8 +248,11 @@ it. Stage 1 may run as a side goal.
   - [x] the statements in four dialects (`JOBS_*`, `JOBS_DEAD_*`, `REQUEUE_*`) and the roster rows.
   - [x] the members, `JobStatus::id`, the cards, and the `queue.purge` grant.
   - [x] the tests in `queue_sqlite.rs`, and the rule renamed to `queue-members`.
-- [ ] `crates/nvs-cli/src/queue.rs:84`: `list` and `retry`, with their help text and
+- [x] `crates/nvs-cli/src/queue.rs:84`: `list` and `retry`, with their help text and
   `crates/nvs-cli/tests/queue_cmd.rs`. The help follows AGENTS.md § *Text an end user reads*.
+  - [x] `nvs_stdlib::queue::listed` and `requeued` share the members' statement code.
+  - [x] the two subcommands, their help, and the block resolution `migrate` shares.
+  - [x] the two tests in `queue_cmd.rs`, green on SQLite, and the rule states both commands.
 
 ### 3. the option is maximumOutput, a test reads the commands a program ran, and the declined line is written down
 
@@ -286,31 +289,39 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stage 1 is done, and its acceptance check passes. The nightly-run fixes (e17d1c282c to 06fb5b8151)
-are not pushed; the sweep keeps listing that run, and it has nothing new.
+Stages 1 and 2 are done, and both acceptance checks of stage 2 pass (`cargo test --test
+queue_sqlite`, 41 green, and `cargo test --test queue_cmd`, 2 green). The nightly-run fixes
+(e17d1c282c to 06fb5b8151) are not pushed. The sweep keeps listing that run (48605834825), and it
+has nothing new.
 
-Stage 2's first three items are done. 7297dd17c3 gives a deadlock a one-second hint
-(`Thrown::retry`, `crates/nvs-runtime/src/throwable.rs:905`). a2d2c0a23f adds
-`Core\Http\Response::retryAfter`, read through `retry_after_wait` in
-`crates/nvs-stdlib/src/http/transport.rs`, which the client's retry shares. f99e288dce adds `Core\Queue::jobs` and `Core\Queue::retry` and `JobStatus::id`, with the
-statements `JOBS_*`, `JOBS_DEAD_*` and `REQUEUE_*` in four dialects. `Counted` now holds many rows,
-and the MySQL path of `counted_row` runs a `Split` (`Framing::Pair`). The dead-letter table gained
-`grants` and `limits`, as `## Standing decisions` records. The rule is now
-`rule:concurrency/queue-members`, and every citation was moved. `cargo test --test queue_sqlite`
-(41 tests, all four of the `retry-hints` check's tests among them) and `cargo test --lib queue::`
-are green. Clippy, `names --check` and `rules --check` are green. `REQUEUE_SQLSERVER` uses
-`set identity_insert` and has not run against a server.
+c5caf761d9 adds `nvs queue list` and `nvs queue retry` (`crates/nvs-cli/src/queue.rs:208`, `:265`).
+They open the connection through `queue_block` (`:391`), which `migrate` now shares, and call
+`nvs_stdlib::queue::listed` and `requeued` (`crates/nvs-stdlib/src/queue.rs:7277`, `:7339`). Those
+two run `jobs_counted` and `requeue_counted`, which the members `jobs` and `retry` now call too, over
+`queued_of`, a context-free `queue_connection`. The operator's retry reads the token first with
+`DEAD_TOKEN_*` (`queue.rs:2120`, four dialects, in the `texts` roster), then sends the member's
+move. Lines print the error through `crate::reload_cmd::shown`. The tests carry `// covers:
+tools:cli/nvs-queue-list` and `tools:cli/nvs-queue-retry`. `proofs --id` does not know those ids
+yet, because it reads the stale release binary. `rule:concurrency/queue-members` has a paragraph
+on the two commands. Clippy, `names --check` and `rules --check` are green.
+
+Earlier in stage 2: 7297dd17c3 (the deadlock hint), a2d2c0a23f (`retryAfter`) and f99e288dce
+(`jobs`, `retry`, `JobStatus::id`, and the dead-letter table's `grants` and `limits`).
+`REQUEUE_SQLSERVER` has not run against a server.
 
 ### Next
 
-Stage 2's last item: `nvs queue list --state <state> [--queue <name>] [--limit N]` and
-`nvs queue retry <id> [--queue <name>]` beside `migrate` in `crates/nvs-cli/src/queue.rs:84`. They
-run as the operator on the connection `migrate` opens, and run the `JOBS_*`, `JOBS_DEAD_*` and
-`REQUEUE_*` texts through `nvs_stdlib::queue` (make the needed ones `pub`). The operator's retry
-matches by id and queue alone, with no token. A job's error text is printed through the shared
-function that escapes control characters. Tests `queue_list_prints_one_line_per_job_in_the_state`
-and `queue_retry_moves_a_dead_job_back` in `crates/nvs-cli/tests/queue_cmd.rs`, on SQLite. Then
-stage 3.
+Stage 3, all of it in one session. Its items are small, and their anchors are in the stage. Begin
+with the `Explore` subagent that lists every `maxOutput` in `docs/examples/`, `tests/` and
+`benches/`. Then make the rename in `crates/nvs-stdlib/src/queue.rs`. Grep for `maxOutput`, because
+the stage's line numbers are older than c5caf761d9. Then `names.ts:64`, `Core\Test::sentCli`
+(`crates/nvs-stdlib/src/test.rs:939`), the declined line in `html-attributes.md:89` and the two
+`default.toml` comments.
+
+Tests that may go red at the gate, on top of the list below: a snapshot of `nvs --help` or of
+`nvs queue --help`, which now list `list` and `retry`; the website's CLI pages, which stage 4
+writes for the two commands; and the `tests/queue.rs` dialect cases for `DEAD_TOKEN_*` on the
+servers `bun nv db-matrix` runs.
 
 Tests that may go red at the gate: a snapshot of `nvs meta --json` or of the LSP's signatures that
 lists the nine members' parameters or `Core\Queue`'s members; the website's question stamps for the
