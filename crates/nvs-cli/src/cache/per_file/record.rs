@@ -70,15 +70,15 @@ impl nvs_lsp::Store for Cache {
 }
 
 /// Seeds `session` with the record of each of `files` that has no output yet, checked under
-/// the front-end key `front`. Every miss is silent, and its file is checked. Returns how many
-/// records it decoded.
+/// the front-end key `front`. Every miss is silent, and its file is checked. The check decodes a
+/// record's output only where none of its reads moved (`nvs_lsp::Session::decoded`).
 pub(crate) fn seed(
     session: &mut nvs_lsp::Session,
     cache: &Cache,
     files: &[&SourceFile],
     front: &[u8; 32],
-) -> usize {
-    nvs_lsp::records::seed(session, cache, files, front)
+) {
+    nvs_lsp::records::seed(session, cache, files, front);
 }
 
 /// The records one check owes the store, encoded and not yet written.
@@ -400,10 +400,10 @@ pub(crate) fn prepare_parts(
         }
         // A part names its own file alone where it can, so it holds when another file moves.
         let payload = match reusable.encode_file(key, &[*id]) {
-            Some(own) => encode(&[], &[*path], &own),
+            Some(own) => encode(&[], &[*path], &[], &own),
             None => reusable
                 .encode_file(key, &ids)
-                .and_then(|all| encode(&[], &paths, &all)),
+                .and_then(|all| encode(&[], &paths, &[], &all)),
         };
         if let Some(payload) = payload {
             records.payloads.push((part_key(key, env), payload));
@@ -411,7 +411,7 @@ pub(crate) fn prepare_parts(
     }
     if let Some(payload) = reusable
         .encode_program(&ids)
-        .and_then(|program| encode(&[], &paths, &program))
+        .and_then(|program| encode(&[], &paths, &[], &program))
     {
         records.payloads.push((program_key(files, env), payload));
     }
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn a_record_payload_is_the_store_s_record_kind() {
-        let payload = encode(&[[1; 32]], &[Path::new("/srv/app/a.nvs")], b"output")
+        let payload = encode(&[[1; 32]], &[Path::new("/srv/app/a.nvs")], b"", b"output")
             .expect("a small record encodes");
         assert_eq!(
             super::super::Kind::of(&payload),

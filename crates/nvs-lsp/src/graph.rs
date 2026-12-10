@@ -83,7 +83,9 @@
 //! its program, until the analysis takes them. Per file whose output is
 //! kept: its recorded reads, 32 bytes a read, which
 //! is about one read per name its check used or failed to find, and a 32-byte
-//! stamp. Per file with a part of the signatures (`nvs_types`'s `partial`
+//! stamp. Per file a record in the store gave and no request decoded yet:
+//! the record's encoded output, until a request that loads the file decodes
+//! it or finds a read moved and drops it. Per file with a part of the signatures (`nvs_types`'s `partial`
 //! module gives its size): the 32-byte digest of the part's reads. A part is
 //! compared with its reads only where its file's output had a read that
 //! moved, because the part read a subset of what the output read. Per marked file: its canonical path, until a request loads it. A
@@ -159,6 +161,24 @@ pub struct Graph {
     /// The warnings of each entry that are computed over the whole program
     /// after its check, with the key they were computed under.
     warnings: Warnings,
+    /// Each output a record in the store gave ([`seed`](Self::seed)) that no
+    /// request has decoded yet. It names no type, so a rebuild keeps it.
+    stored: FxHashMap<SourceId, Stored>,
+    /// How many stored outputs a request decoded since the graph was made.
+    decoded: usize,
+}
+
+/// An output a record gave, still encoded: what its check looked up, which
+/// the compare of its reads needs, and every other field as the record wrote
+/// it (`nvs_types::FileOutput::encode_parts`).
+#[derive(Debug)]
+struct Stored {
+    uses: nvs_hir::Uses,
+    output: Vec<u8>,
+    /// This process's id of each file the output names, in the record's order.
+    named: Vec<SourceId>,
+    /// The digest of the reads the record gave.
+    stamp: blake3::Hash,
 }
 
 /// What one request's program read: the hash of every row with what every
@@ -375,6 +395,13 @@ impl Graph {
                 self.checks.remove(id);
                 self.stamps.remove(&id);
             }
+            if self.stored.get(&id).is_some_and(|stored| {
+                self.reads
+                    .get(&id)
+                    .is_none_or(|recorded| recorded.digest() != stored.stamp)
+            }) {
+                self.stored.remove(&id);
+            }
         }
         if !self.marks.is_empty() {
             for path in files.iter().filter_map(|src| src.path()) {
@@ -385,6 +412,31 @@ impl Graph {
         let mut why: FxHashMap<SourceId, Option<Read>> = FxHashMap::default();
         for src in files {
             let id = src.id();
+            // A stored output is compared by what it looked up, and decoded
+            // only where no read moved, so a file checked again costs no
+            // decode.
+            if self.checks.get(id).is_none()
+                && let Some(stored) = self.stored.remove(&id)
+                && let Some(recorded) = self.reads.get(&id)
+            {
+                if let Some(read) = surfaces.moved(id, &stored.uses, recorded) {
+                    why.insert(id, Some(read));
+                    continue;
+                }
+                let interner = Arc::make_mut(&mut self.interner);
+                match FileOutput::decode_rest(&stored.output, stored.uses, interner, &stored.named)
+                {
+                    Some(output) => {
+                        self.decoded += 1;
+                        self.checks.insert(id, output);
+                        self.stamps.insert(id, stored.stamp);
+                    }
+                    None => {
+                        why.insert(id, None);
+                    }
+                }
+                continue;
+            }
             match (self.reads.get(&id), self.checks.get(id)) {
                 (Some(recorded), Some(output)) => {
                     if let Some(read) = surfaces.moved(id, output.uses(), recorded) {
@@ -648,33 +700,50 @@ impl Graph {
         Some((self.parses.key_of(src).into_owned(), *text.as_bytes()))
     }
 
-    /// Whether the file `id` has a checked output.
+    /// Whether the file `id` has a checked output, decoded or still encoded.
     #[must_use]
     pub fn has_output(&self, id: SourceId) -> bool {
-        self.checks.get(id).is_some()
+        self.checks.get(id).is_some() || self.stored.contains_key(&id)
     }
 
-    /// Keeps the output `decode` gives as the file `id`'s, with the reads
-    /// `reads` recorded and its stamp, as a record in the store kept them.
-    /// The next [`check`](Self::check) compares them as it compares any
-    /// other output's, so an output whose reads moved is checked again.
-    /// `decode` interns the output's types into the graph's interner, which
-    /// every check runs against. Returns `false`, and keeps nothing, where
-    /// `decode` gives `None`.
+    /// Keeps a record's output of the file `id`, with the reads `reads`
+    /// recorded, as a record in the store kept them. `uses` is what its check
+    /// looked up, and `output` the rest, still encoded, naming the files
+    /// `named`. The next [`check`](Self::check) compares the reads as it
+    /// compares any other output's, and decodes `output` into the graph's
+    /// interner only where none moved. A file whose reads moved is checked
+    /// again, and its output is never decoded.
     pub fn seed(
         &mut self,
         id: SourceId,
         reads: Vec<[u8; 32]>,
-        decode: impl FnOnce(&mut TypeInterner) -> Option<FileOutput>,
-    ) -> bool {
-        let Some(output) = decode(Arc::make_mut(&mut self.interner)) else {
-            return false;
-        };
+        uses: nvs_hir::Uses,
+        output: Vec<u8>,
+        named: Vec<SourceId>,
+    ) {
         let reads = Reads::from_hashes(reads);
-        self.checks.insert(id, output);
-        self.stamps.insert(id, reads.digest());
+        let stamp = reads.digest();
+        self.checks.remove(id);
+        self.stamps.remove(&id);
+        self.stored.insert(
+            id,
+            Stored {
+                uses,
+                output,
+                named,
+                stamp,
+            },
+        );
         self.reads.insert(id, reads);
-        true
+    }
+
+    /// How many outputs a record gave were decoded since the graph was made.
+    /// A record whose reads moved is not decoded, so after an edit this is
+    /// the files the check kept from the store. `--count`'s `records=`
+    /// prints it.
+    #[must_use]
+    pub const fn decoded(&self) -> usize {
+        self.decoded
     }
 
     /// The files whose output the last request checked again and kept, in
@@ -769,6 +838,7 @@ impl Graph {
         self.fresh = Vec::new();
         for id in self.parses.retain(keep) {
             self.checks.forget(id);
+            self.stored.remove(&id);
             self.part_keys.remove(&id);
             self.reads.remove(&id);
             self.stamps.remove(&id);

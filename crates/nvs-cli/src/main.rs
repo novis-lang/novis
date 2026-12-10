@@ -1392,7 +1392,7 @@ fn front_end_in(
     let plain = nvs_hir::lenders::is_plain(map.file(id).text());
     let mut lent: Option<nvs_hir::lenders::Lender> = None;
     let mut checked;
-    // The records the store gave, summed over both checks of a lent run.
+    // The records the check decoded, summed over both checks of a lent run.
     let mut records = 0;
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
@@ -1467,8 +1467,10 @@ fn front_end_in(
                 backtracking,
             );
             if let Some(store) = &store {
-                records += cache::record::seed(session, store, &sources, base.as_bytes());
+                cache::record::seed(session, store, &sources, base.as_bytes());
             }
+            // A record is decoded only where the check keeps its output, and the count says so.
+            let decoded = session.decoded();
             let walked = session.walked();
             let enums =
                 session.check_all(&sources, &base, &module.graph, |bodies, kept, interner| {
@@ -1489,6 +1491,7 @@ fn front_end_in(
                     )
                 });
             checked = session.walked() - walked;
+            records += session.decoded() - decoded;
             let records = store.as_ref().and_then(|store| {
                 cache::record::prepare(session, store, &sources, base.as_bytes())
             });

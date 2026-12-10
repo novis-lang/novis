@@ -421,9 +421,9 @@ fn a_surface_edit_checks_only_the_files_that_read_it() {
         (2..=copy).contains(&checked),
         "the edited file and its readers in its copy: {line}"
     );
-    // Every file but the edited one has a record, and a reader's record is decoded before its
-    // reads are compared.
-    assert_eq!(compiled(&warm, "records"), files - 1, "{line}");
+    // Every file but the edited one has a record. A reader's reads moved, so its record is not
+    // decoded: only the files kept from the store are.
+    assert_eq!(compiled(&warm, "records"), files - checked, "{line}");
     assert_eq!(warm.stdout, b"ready\n", "the same output");
     drop(fs::remove_dir_all(&dir));
 }

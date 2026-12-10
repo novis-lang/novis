@@ -20,6 +20,12 @@
 //! [`TypeInterner::make_union`] and [`TypeInterner::make_intersection`],
 //! because their members are ordered by id, and the ids are new.
 //!
+//! **A stored output is written in two parts** ([`FileOutput::encode_parts`]), each a record
+//! of this format. The first is what the file's check looked up and failed to find
+//! (`nvs_hir::Uses`), which is all a caller reads to compare the file's reads. The second is
+//! every other field. A caller decodes the second only for a file whose reads did not move, so
+//! a file it checks again costs no decode of its expression table.
+//!
 //! **A file is named by its index in a list the caller gives.** Each
 //! [`Span`] and [`SourceId`] is written as that index and its offsets. The
 //! caller writes the files' paths beside the record, and gives the reading
@@ -77,7 +83,7 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 
 /// A value the record can hold.
 #[doc(hidden)]
@@ -284,6 +290,97 @@ impl FileOutput {
             interner.layer_over(&crate::core_lib::base().interner);
         }
         decode_with(bytes, interner, files, Self::take).filter(|output| output.exprs.ids_in_range())
+    }
+
+    /// This output's record in two parts: first what it looked up and failed to find, which is
+    /// all a caller reads to compare its reads, then every other field. Each part is a record
+    /// of its own, so the first decodes without the second ([`decode_uses`](Self::decode_uses)).
+    /// `None` where [`encode`](Self::encode) would give `None`.
+    #[must_use]
+    pub fn encode_parts(
+        &self,
+        interner: &TypeInterner,
+        files: &[SourceId],
+    ) -> Option<(Vec<u8>, Vec<u8>)> {
+        let uses = encode_with(interner, files, |w| self.uses.put(w))?;
+        let rest = encode_with(interner, files, |w| self.put_rest(w))?;
+        Some((uses, rest))
+    }
+
+    /// The first part [`encode_parts`](Self::encode_parts) wrote. It names no type and no
+    /// file, so it needs no interner. `None` where it does not decode whole.
+    #[must_use]
+    pub fn decode_uses(bytes: &[u8]) -> Option<nvs_hir::Uses> {
+        decode_with(bytes, &mut TypeInterner::new(), &[], nvs_hir::Uses::take)
+    }
+
+    /// The output whose second part [`encode_parts`](Self::encode_parts) wrote, with `uses`
+    /// decoded from its first part, as [`decode`](Self::decode) reads a whole record.
+    pub fn decode_rest(
+        bytes: &[u8],
+        uses: nvs_hir::Uses,
+        interner: &mut TypeInterner,
+        files: &[SourceId],
+    ) -> Option<Self> {
+        if interner.is_empty() {
+            interner.layer_over(&crate::core_lib::base().interner);
+        }
+        decode_with(bytes, interner, files, |r| Self::take_rest(r, uses))
+            .filter(|output| output.exprs.ids_in_range())
+    }
+
+    /// Writes every field but `uses`. The pattern has no `..`, so a new field does not compile
+    /// until it is written here.
+    fn put_rest(&self, w: &mut Writer<'_>) {
+        let Self {
+            start_seq,
+            end_seq,
+            exprs,
+            diags,
+            routes,
+            commands,
+            links,
+            codec_sites,
+            row_sites,
+            json_sites,
+            decode_sites,
+            encode_sites,
+            uses: _,
+            stamps,
+        } = self;
+        start_seq.put(w);
+        end_seq.put(w);
+        exprs.put(w);
+        diags.put(w);
+        routes.put(w);
+        commands.put(w);
+        links.put(w);
+        codec_sites.put(w);
+        row_sites.put(w);
+        json_sites.put(w);
+        decode_sites.put(w);
+        encode_sites.put(w);
+        stamps.put(w);
+    }
+
+    /// Reads what [`put_rest`](Self::put_rest) wrote, with `uses` as the output's.
+    fn take_rest(r: &mut Reader<'_>, uses: nvs_hir::Uses) -> Option<Self> {
+        Some(Self {
+            start_seq: Codec::take(r)?,
+            end_seq: Codec::take(r)?,
+            exprs: Codec::take(r)?,
+            diags: Codec::take(r)?,
+            routes: Codec::take(r)?,
+            commands: Codec::take(r)?,
+            links: Codec::take(r)?,
+            codec_sites: Codec::take(r)?,
+            row_sites: Codec::take(r)?,
+            json_sites: Codec::take(r)?,
+            decode_sites: Codec::take(r)?,
+            encode_sites: Codec::take(r)?,
+            uses,
+            stamps: Codec::take(r)?,
+        })
     }
 }
 
