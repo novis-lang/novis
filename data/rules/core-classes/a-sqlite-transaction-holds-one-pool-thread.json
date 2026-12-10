@@ -1,0 +1,15 @@
+{
+  "title": "A SQLite transaction holds one pool thread from its `BEGIN` to its end",
+  "status": "shipped",
+  "seeAlso": [
+    "core-classes/db-transactions",
+    "http-server/a-core-is-never-blocked-on-a-syscall",
+    "http-server/a-session-is-loaded-once-and-written-back-per-key",
+    "concurrency/claiming-is-one-statement"
+  ],
+  "guardedBy": [
+    "crates/nvs-stdlib/src/session/sqlite.rs",
+    "crates/nvs-stdlib/src/queue.rs",
+    "crates/nvs-stdlib/tests/queue_sqlite.rs"
+  ]
+}

@@ -57,6 +57,7 @@
     "core-classes/db-streaming",
     "core-classes/a-stream-parks-its-read-on-the-connection",
     "core-classes/db-transactions",
+    "core-classes/a-sqlite-transaction-holds-one-pool-thread",
     "core-classes/db-error",
     "core-classes/db-crate-boundary",
     "core-classes/schema-is-a-value",
