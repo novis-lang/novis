@@ -300,14 +300,20 @@ into the program table (`check.rs:409`):
 - The lowering reads exactly the parts the check found (`cache::record::Found`, carried in
   `Looked::parts`). `Parts::lower` reads no other parts, and lowers whole where the keys
   differ, so no file it lowers lacks its facts.
-- **The concealment of `secret` literals reads every file's facts** (found in stage 3).
-  `redaction::secret_literals` reads each file's local scopes, which are facts, and its
-  spans hide a secret in a warning's or a runtime error's snippet. So no caller skips
-  facts until the concealed spans are a program row: each file's spans computed from its own
-  facts when it is checked, written with its rows, and folded by `absorb_rows`.
-  `conceal_secret_literals` then reads the row. Until then `Looked::lowers_parts` is never
-  set. Security outranks the decode it saves. Cost: one span per `secret` literal per
-  record.
+- **The concealed spans are a program row (decided in stage 3, `ExprTypeTable::concealed`).**
+  The concealment of `secret` literals read every file's local scopes, which are facts. Now
+  each walked file computes its spans from its own output and the signature pass's property
+  initializer types (`redaction::secret_literals_of_file`), and the front end conceals from
+  the row on every path, whether or not the check reported anything. A file's answer reads
+  only its own output: a binding is declared in the body that has it. A file whose output
+  has no type that carries `secret` is not walked. Cost: one span per `secret` literal per
+  record, and on a cold check one pass over each file's entries and locals.
+- **A link site carries its call (decided in stage 3, `links::take_calls`).** The link check
+  after the walk looked up each site's call by span, a fact, so a pending file would lose
+  its link errors and its route links. Each file's walk copies the call into its sites. A
+  late fold (`fold_facts`) keeps an entry the check recorded over one of the file's spans
+  after the walk, as the later recording wins the lookup. Cost: one copy of the call per
+  link site per record.
 - A kept output with pending facts is never encoded into a record: its facts part would be
   empty. The record writer skips such an output (its stored record is still current).
 - `records=` stays the records decoded; a new `facts=` field counts the files whose facts were
@@ -499,8 +505,12 @@ first.
       the first request that wants them; `take_pending_facts`; no record from a pending output.
     - [x] `cache::record::Found`, `Parts::lower` reads only it, `complete_facts` before every
       whole lowering in `run_run`, and `facts=` on the `compile:` line.
-    - [ ] The concealed spans a program row, as § *The facts are decoded before the fold*
+    - [x] The concealed spans a program row, as § *The facts are decoded before the fold*
       says, `FORMAT` 6.
+    - [x] A link site carries its call (`links::take_calls`), and a late fold keeps an entry
+      recorded after the walk; `FORMAT` 7.
+    - [ ] Every other reader of a per-span fact after the walk or outside a lowering found,
+      and each made a row or a site copy, before the switch below.
     - [ ] `run_run` sets `Looked::lowers_parts`; the server's compile (`script.rs:3079`) too.
 - [ ] `crates/nvs-cli/src/main.rs:1562`: copy and form warnings of an unchanged file come from its
   record, and the whole-program lowering runs only over files whose reads moved.
@@ -554,37 +564,39 @@ first.
 
 ### State
 
-Stage 3's first two items are done, and the third item's last checkpoint has its mechanism
-(`5723a54b22`). A record is the reads and `uses`, then the output with the program rows,
-then the per-span facts (`FORMAT` 5). `Graph::check_wanting` decodes facts only for the
-files the caller's function of the rows hash names (`graph.rs`, `WantedFacts`), keeps the
-others encoded (`Pending`), and folds them at the first request that wants them. The front
-end (`main.rs`, at `check_wanting`) builds that function from `cache::record::Found` where
-`Looked::lowers_parts` is set, and leaves the parts in `Looked::parts` for `Parts::lower`,
-which now returns `None` for "lower whole". Every whole lowering in `run_run` calls
-`complete_facts` first. **`lowers_parts` is never set yet**, because the concealment of
-`secret` literals reads every file's facts (§ *The facts are decoded before the fold*). So
-nothing is skipped today, and every run behaves as before. The `compile:` line has a new
-`facts=` field after `records=` (the whole hit prints `facts=0`). The six nightly failures
-have unpushed fixes in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`).
+Stage 3's first two items are done. The facts deferral's mechanism is in (`5723a54b22`), and
+two whole-program readers of per-span facts are gone. The concealed `secret` spans are a
+row (`5c44bbe75c`, `ExprTypeTable::concealed`, `redaction::secret_literals_of_file`), and
+the front end now conceals them on every path, also with no diagnostic. A link site carries
+its call (`7be9066449`, `links::take_calls`), and `fold_facts` keeps an entry recorded over
+a span after the walk. `FORMAT` is 7. **`lowers_parts` is still never set**, so nothing is
+skipped yet, and every run behaves as before. The six nightly failures of run
+`48341303290` ran on `8e91f626`; their fixes are unpushed in HEAD (`7616981df1`,
+`6758b29e63`, `7431720c80`, `805a2260a5`), and the next full gate pushes them.
 
 May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
 start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
 `program loaded` record has `whole`. A warm run after an edit prints fewer `lowered=` and
 `records=`. So `zero_growth`, `footprint`, `start_cost`, `warm_start`'s server cases,
-`serve_reload` and the perf ledgers may move: fix each bound from the new count.
+`serve_reload` and the perf ledgers may move: fix each bound from the new count. The
+concealment now applies with no diagnostic too, so a test that prints a runtime error's
+snippet over a `secret` literal (`whole_hit`'s runtime error case, the `secret` conformance
+cases and `nvs-cli` render tests) may now show the mask; the mask is the intended output.
+`nvs-types`' links tests (`links.rs:1994`) read `checked.exprs.lookup`, which is unchanged.
 
 ### Next
 
-- The concealed spans as a program row. `nvs_types::redaction::secret_literals`
-  (`redaction.rs:89`) reads `exprs.local_scopes()` and each node's type, which are facts.
-  Add a row field `concealed: Vec<Span>` to `ExprTypeTable` (`expr_table.rs`: the struct,
-  `put_rows`, `take_rows`, `absorb_rows`, and the `_` arms of `put_facts`, `take_facts`,
-  `absorb_facts` and `take_facts_out`). Fill it per file where `check.rs` makes a freshly
-  checked file's output (around `check.rs:416-480`), from that file's own table. Make
-  `conceal_secret_literals` (`main.rs`, `fn conceal_secret_literals`) read the row, on the
-  path with a session and the one without. `FORMAT` 6 (`record.rs:80`). First confirm a
-  file's concealment reads only its own facts (locals are function-local).
+- First, the audit the new checkpoint names. A missed reader gives silently wrong code or
+  a lost error, so it goes before the switch. Read every pass `check.rs`'s `after_walk`
+  (`check.rs:718`) calls with `exprs`: `test_inherit::merge`, `record_pipeline_slots`
+  (`take_ctor_accesses`, a row), the five `derive` passes, `callables::resolve`, and
+  whatever reads `checked.exprs` in `run_run` and the server's compile before the lowering.
+  A reader of `entries`, `by_span`, `lookup` or any field `put_facts` writes is a fact
+  reader: make it a row, as `tested` and `concealed` are, or copy it into the file's sites,
+  as `take_calls` does. Readers found clean so far: `crossing::runtime_routes` (its
+  `links_absolutely` and `module_links` iterate `RouteLink` entries the check records into
+  the program table after the walk, never a file's facts), and `whole::write`. A `reader`
+  subagent can do the listing; the session judges each result.
 - Then set `looked.lowers_parts = reads_whole && !nvs_codegen::is_checking_types()` in
   `run_run` before `front_end_extended` (`main.rs`, `let checked = match
   front_end_extended`), and give the server's compile (`script.rs:2966-2970` and `:3087-3110`)
