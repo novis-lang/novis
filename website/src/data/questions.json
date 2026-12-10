@@ -1323,14 +1323,14 @@
   },
   "/reference/cli/nvs-check/": {
     "feature": "tools:cli/nvs-check",
-    "hash": "3c2186c1df5f63e5",
+    "hash": "066ac377f5a3fe94",
     "questions": [
       "How do I check my code for errors without running it?",
       "Type-check every file in a folder from a pre-commit hook or CI",
       "Check a class file loaded by autoload from another folder",
       "See which features each autoload folder has",
       "What do codes like E0401, W1040 or I1001 in compiler output mean?",
-      "Measure how much work the compiler does for a file"
+      "Check one test file that uses a class from another test file"
     ]
   },
   "/reference/cli/nvs-code/": {
@@ -21234,13 +21234,13 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "6161ce882faaf7e5",
+    "hash": "af662b9ae6b272ca",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
       "Rename, move or inline code of my project from the terminal",
       "Where does Novis store compiled code, and how do I clear it?",
-      "Which compiled programs does nvs cache gc delete first?",
+      "Why does nvs check report an unknown class in my test file?",
       "How do I find out if a new Novis version is released?"
     ]
   },
@@ -21270,13 +21270,13 @@
   },
   "/tools/editor/": {
     "feature": "tools/editor/index.mdx",
-    "hash": "dace049bfb8e3516",
+    "hash": "4a12d7c9cffba783",
     "questions": [
       "Install the Novis extension from the Marketplace, Open VSX or a .vsix file",
       "Which quick fixes and code actions does the editor offer?",
       "Move a class to another namespace by renaming it or dragging its file",
       "Grey out and delete the code that nothing uses",
-      "Does the editor recover by itself when checking crashes?",
+      "Does the editor know the classes of the other files in my test folder?",
       "Why does completion not suggest a class from another namespace?"
     ]
   },

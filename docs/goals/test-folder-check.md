@@ -13,7 +13,7 @@ stages:
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, crates/nvs-cli/src/code.rs, crates/nvs-lsp/tests/autoload.rs]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: check-one-file
@@ -186,14 +186,23 @@ reader. The rule's Declined list records both.
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 and 2 are done.
+Stages 1, 2 and 3 are done, and the goal is closed.
+
+- **Stage 3.** `cargo build` and `cargo clippy --all-targets -- -D warnings` are green. `cargo test --test
+  check_borrow` passes 21 of 21, and the `autoload` and `code` tests the goal wrote pass by name. The first
+  `bun nv close --goal test-folder-check` had two reds: `docs/rules/ide.md` was not rendered again, and the
+  questions of `/reference/cli/nvs-check/`, `/tools/cli/` and `/tools/editor/` were stale. The chapter is
+  rendered, each page has one new question about a test folder, and the three pages are stamped. The second
+  close is green.
+- The sweep's nightly finding was a GitHub API `503` while it read run `48341303290`. No failure in the
+  tree caused it.
 
 - **Stage 1.** `cargo test --test check_borrow` runs all 21 cases green. The reached-file case did not
   reproduce (see `### Backlog`), and `a_reached_file_reports_what_its_own_check_reports` stays as the guard.
@@ -201,23 +210,14 @@ Stages 1 and 2 are done.
   now. `a_test_folder_that_passes_nvs_test_has_no_erring_file` passes. `proofs --gate --goal
   test-folder-check`, `site --check stale changes` and clippy are green. The newcomer review of the four
   changed texts is done and stamped.
-- **How the server does it.** `analyse_through` (`crates/nvs-lsp/src/document.rs`, search
-  `fn analyse_through`) runs `analyse_lent` once. When the plain entry reports a name a sibling could
-  declare (`Analysed::wants_siblings`), it gathers `Lent::gather_in` over the open buffers, keeps it in
-  `Documents::siblings` under the file's key, and analyses again. `Lent::read` goes into
-  `Analysed::lent`, so `to_republish` reaches the file on a sibling's edit. `Documents::resurvey` frees
-  each table `Lent::touches` names. The survey frees all of them. An edit preview (`refactor.rs`,
-  `Overlaid`) keeps no table.
-- The nightly CI failures the sweep named came from run `48341303290`, which tested `8e91f6267e`, 175
-  commits behind. Each one is fixed in the tree already: serde 1.0.230 in every lockfile, Expand-Archive
-  in `ci.yml`, Miri at 500 rounds, and the queue example cut at U+FFFD.
+- **How the server does it** is `analyse_through`'s doc in `crates/nvs-lsp/src/document.rs`.
 
 ### Next
 
-- Stage 3: the close. Build, clippy, the goal's tests by name (`cargo test --test check_borrow`,
-  `--test autoload a_plain_test_file_resolves_a_sibling_class`, `--test code
-  a_test_folder_that_passes_nvs_test_has_no_erring_file`), then `bun nv close --goal test-folder-check`.
-- No existing test is expected to go red.
+- Nothing is left. The driver runs the acceptance checks on `DONE` and deletes this file.
+- No test is expected to go red. Every decision is already in `rule:ide/an-autoloaded-file-borrows-its-programs-map`,
+  together with its Declined list. The backlog item below has no case that reproduces it, and its guard is
+  `a_reached_file_reports_what_its_own_check_reports`.
 
 ### Backlog
 

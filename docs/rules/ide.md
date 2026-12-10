@@ -503,6 +503,18 @@ and parse of each plain file in it and each plain file the lender read, once per
 third check of the file at most. The table it keeps is one path per declared name, O(files in the
 folder), for the length of one command. It reads only files of the project the check already reads.
 
+The server and `nvs code` see the same set by the same test. An analysis of a plain file that reports
+such a name gathers the table, with the open buffers in front of the files, and analyses the file again
+through it. The project root is the nearest folder with a manifest at or below the surveyed workspace,
+as for the command. The table is kept for that file, so the next keystroke analyses once and gathers
+nothing. Every file the table read is a dependency of the analysis, so an edit to one re-analyses and
+republishes the file, and a change to a file the table read or to any file under its test folder frees
+the table, and the next analysis gathers it again. An edit's preview gathers its own table and keeps
+none, since it reads text that is not on disk. A file that reports no such name pays nothing. A file
+that does pays one listing of the folder, one parse of each plain file in it and a second analysis,
+once per change to a file of the folder. The kept table is one path per declared name and per file it
+read, for each open or indexed file that needed one, freed with the survey.
+
 `nvs agent hook` checks the edited file as `nvs check` does, in the payload's working directory, but
 its root is the agent's project folder: `CLAUDE_PROJECT_DIR`, which Claude Code gives every hook,
 else Cursor's first `workspace_roots` entry, else the working directory. That is the tree the
@@ -558,6 +570,10 @@ map for the length of one command.
 - **A setting naming the test folders.** A false error stays the default until somebody finds it.
 - **Holding `E0303` back for a plain file.** Hover, completion and go-to-definition would still lack the
   type, and a real misspelt name would be hidden with it.
+- **The server gathering the table on every analysis of a plain file.** Every class file under an
+  `autoload` root is plain, so a cold index would parse each folder once per file in it.
+- **Kept tables shared by every file of one folder.** It saves one gather per file, but the file's own
+  path is left out of its table, so a shared one would need that rule carried by every reader of it.
 - **Plain decided by a text search for the two words.** A test file whose comment says `require` was a
   program of its own, and every class its bootstrap maps was reported as unresolved.
 
