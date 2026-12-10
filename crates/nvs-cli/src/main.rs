@@ -1044,6 +1044,13 @@ impl Checked {
 ///
 /// `Err` is the exit code to return: a read failure, or at least one error
 /// diagnostic. Warnings are rendered and do not stop anything.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the unit tests' front end; every command reads the store through `front_end_stored` or a caller of `front_end_in`"
+    )
+)]
 fn front_end(path: &std::path::Path) -> Result<Checked, ExitCode> {
     front_end_granted(path, None, false, Sink::Text, config::Init::Never, None)
 }
@@ -1091,6 +1098,41 @@ fn run_looked(config: Option<&nvs_config::Config>) -> Option<Looked> {
     );
     looked.store = config.and_then(cache::from_config);
     Some(looked)
+}
+
+/// [`front_end`] for a command that reads the checked program and runs nothing: `nvs build
+/// --openapi`, `nvs meta --json <entry>`, `nvs doc` and `nvs config check --program`. It reads
+/// the configuration tree as `nvs run` does, types the program against the extension set that
+/// tree loads, and checks with a session the tree's store seeds, so a file whose recorded reads
+/// did not move is not checked again (`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end`).
+/// A tree that does not resolve checks against no extension and no store, as [`front_end`] does;
+/// the command that reads the tree reports its refusal.
+///
+/// What it spends: one read of the configuration tree, and one record read per file from the store.
+fn front_end_stored(path: &std::path::Path) -> Result<Checked, ExitCode> {
+    let mut config_sources = SourceMap::new();
+    let booted = config::boot_origins(&[], Some(path), &mut config_sources, config::Init::Never);
+    let extensions = match &booted {
+        Ok((snapshot, origins)) => {
+            match extensions::manifests(&snapshot.config, origins, &config_sources) {
+                Ok(manifests) => manifests,
+                Err(diagnostic) => {
+                    let mut diags = Diagnostics::new();
+                    diags.report(diagnostic);
+                    render_diagnostics(&mut diags, &config_sources);
+                    return Err(ExitCode::FAILURE);
+                }
+            }
+        }
+        Err(_) => Vec::new(),
+    };
+    let backtracking = booted.as_ref().map_or_else(
+        |_| nvs_types::Backtracking::Allow,
+        |(snapshot, _)| nvs_types::Backtracking::of_config(&snapshot.config),
+    );
+    let mut looked = run_looked(booted.as_ref().ok().map(|(snapshot, _)| &snapshot.config));
+    drop(booted);
+    front_end_extended(path, extensions, backtracking, looked.as_mut())
 }
 
 /// [`front_end`] with the deployment's `[capabilities]` block in front of it —
@@ -1239,6 +1281,9 @@ pub(crate) struct Looked {
     /// have under the file's lowering key, so the check decodes the expression facts of
     /// those files alone. The parts the store gave are left in [`Self::parts`].
     pub(crate) lowers_parts: bool,
+    /// Where set, the caller lowers nothing (`nvs build --compile`), so the check decodes no
+    /// file's expression facts.
+    pub(crate) lowers_nothing: bool,
     /// The lowered parts the check found in the store, with the key of each file. A file
     /// these hold had its facts skipped, so the lowering reads these and no other parts.
     pub(crate) parts: Option<cache::record::Found>,
@@ -1352,7 +1397,7 @@ fn front_end_in(
     // is still "could not read", and a broken `nvs.toml` is the configuration
     // error rather than the first thing the parser noticed.
     // An entry that loaded but is not on disk is a directory's program
-    // ([`Program::entry`]), and its tree folds for that directory, as
+    // ([`Program::entry_in`]), and its tree folds for that directory, as
     // [`Program::configured`] folds it for `nvs test`.
     let configured = match path.parent() {
         Some(dir) if !path.exists() => dir,
@@ -1425,6 +1470,7 @@ fn front_end_in(
     // The files whose expression facts the check decoded, summed the same way.
     let mut facts = 0;
     let lowers_parts = looked.as_deref().is_some_and(|looked| looked.lowers_parts);
+    let lowers_nothing = looked.as_deref().is_some_and(|looked| looked.lowers_nothing);
     // The session's hash of every row, read after this run's check: what each
     // file's lowering reads besides its own text.
     let mut rows;
@@ -1503,6 +1549,9 @@ fn front_end_in(
                 &namespace_grants,
                 grants.as_ref(),
                 backtracking,
+                asked.scan,
+                // A directory's generated entry is in the map and not on disk.
+                (!path.exists()).then_some(path),
             );
             if let Some(store) = &store {
                 cache::record::seed(session, store, &sources, base.as_bytes());
@@ -1524,6 +1573,10 @@ fn front_end_in(
                 Vec::new()
             };
             let mut wanted = |rows: &[u8; 32]| {
+                // `nvs build --compile` lowers nothing, so it needs no file's facts.
+                if lowers_nothing {
+                    return Some(rustc_hash::FxHashSet::default());
+                }
                 let store = store.as_ref()?;
                 // `nvs check` lowers the whole program only for its copy and form warnings. Where
                 // the store has them for this program, it lowers nothing and needs no facts.
@@ -1806,16 +1859,36 @@ fn resolve_entry(
 /// files: the extension set, the namespace grants and the configuration's
 /// grants and backtracking policy. A move in any of them checks every body
 /// again.
+///
+/// **`scan` keys `nvs test`'s records apart from every other caller's.** A test asks for the
+/// scan of the folders with `tests` (`nvs_hir::Asked::scan`), which loads those folders' files
+/// from the entry on, so its files come in another order than a run's. A file's kept output is
+/// reused only where it starts at the same anonymous-function count, so a test reading a run's
+/// records decoded every one and still checked every file after the first that moved. Keyed
+/// apart, a test reads the records its last test wrote, and a run those of its last run.
+/// What it spends: on disk, a second record per file of a program both tested and run.
+///
+/// **`directory` keys a folder's program apart, by its generated entry.** `nvs check <folder>`
+/// loads the folder's files in its own order, so for the same reason a check of the folder and
+/// a check of a program that reaches it would replace each other's records on every start.
+/// What it spends: on disk, a second record per file of a folder both checked alone and reached
+/// by a program.
 fn front_key(
     extensions: &[std::sync::Arc<nvs_ext::manifest::Manifest>],
     namespace_grants: &nvs_config::grants::Grants,
     grants: Option<&nvs_config::tree::Capabilities>,
     backtracking: nvs_types::Backtracking,
+    scan: bool,
+    directory: Option<&std::path::Path>,
 ) -> blake3::Hash {
     let mut hasher = blake3::Hasher::new();
     hasher.update(format!("{extensions:?}").as_bytes());
     hasher.update(&namespace_grants.digest());
-    hasher.update(format!("{grants:?}|{backtracking:?}").as_bytes());
+    hasher.update(format!("{grants:?}|{backtracking:?}|{scan}").as_bytes());
+    if let Some(directory) = directory {
+        hasher.update(b"\0directory\0");
+        hasher.update(directory.as_os_str().as_encoded_bytes());
+    }
     hasher.finalize()
 }
 
@@ -1892,7 +1965,7 @@ fn run_check(
     let survey = survey_root(flags.root.as_deref(), config);
     let directory = if path.is_dir() {
         match Program::named_by(path) {
-            Ok(Some(Program::Directory { dir, files })) => Some(Program::entry(&dir, &files)),
+            Ok(Some(Program::Directory { dir, files })) => Some((dir, files)),
             Ok(_) => {
                 eprintln!(
                     "error: {}: this directory has no `.nvs` file",
@@ -1908,20 +1981,26 @@ fn run_check(
     } else {
         None
     };
-    // The first front end starts from the map the directory's entry was found
-    // with. A later one, after `--fix` wrote files, reads them again.
-    let (directory, first_map) = match directory {
-        Some((entry, text, map)) => (Some((entry, text)), Some(map)),
-        None => (None, None),
-    };
-    let first_map = std::cell::Cell::new(first_map);
+    // Each front end keeps a session the store's records seed, as a file's does
+    // ([`front_end_granted`]), and the directory's generated entry is an overlay on
+    // top of the session's map, as [`Program::front_end`] puts it, so a file whose
+    // recorded reads did not move is not checked again. A front end after `--fix`
+    // wrote files finds the entry again and reads them again.
     let front = |sink: Sink| match &directory {
-        Some((entry, text)) => {
-            let mut map = first_map.take().unwrap_or_default();
-            map.overlay(entry, text);
+        Some((dir, files)) => {
+            let mut looked = Looked::with_session(
+                Some(nvs_lsp::Session::lean()),
+                std::collections::HashSet::new(),
+            );
+            let start = looked
+                .session
+                .as_mut()
+                .map_or_else(SourceMap::new, nvs_lsp::Session::map);
+            let (entry, text, mut map) = Program::entry_in(dir, files, start);
+            map.overlay(&entry, &text);
             front_end_in(
                 map,
-                entry,
+                &entry,
                 Some(config),
                 Vec::new(),
                 nvs_types::Backtracking::Allow,
@@ -1931,7 +2010,7 @@ fn run_check(
                 },
                 sink,
                 init,
-                None,
+                Some(&mut looked),
                 Some(&survey),
             )
         }
@@ -2064,7 +2143,7 @@ fn run_build(path: &std::path::Path, openapi: bool) -> ExitCode {
         openapi,
         "the `artifact` group is `required`, so the other artifact's absence means this one"
     );
-    let checked = match front_end(path) {
+    let checked = match front_end_stored(path) {
         Ok(checked) => checked,
         Err(code) => return code,
     };
@@ -4346,15 +4425,9 @@ impl Program {
     /// its text, one `require` per file of `files` that no other one requires.
     /// It never exists on disk, and `nvs test` and `nvs check` both read it.
     ///
-    /// The map is the one the compile starts from: it has every file of
+    /// The map is `start`, which a kept session pinned, with every file of
     /// `files` that loaded, under the path the compile loads it by, so the
     /// compile reads none of them again.
-    fn entry(dir: &std::path::Path, files: &[PathBuf]) -> (PathBuf, String, SourceMap) {
-        Self::entry_in(dir, files, SourceMap::new())
-    }
-
-    /// [`entry`](Self::entry), loading the files into `start`, which a kept
-    /// session pinned.
     fn entry_in(
         dir: &std::path::Path,
         files: &[PathBuf],

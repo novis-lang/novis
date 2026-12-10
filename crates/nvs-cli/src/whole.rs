@@ -179,8 +179,9 @@ pub(crate) struct Compiled<'a> {
     pub(crate) unit: Digest,
 }
 
-/// What `nvs build --compile` carries past the check: each file of the bundle with the text it
-/// carries, in the bundle's order, and each folder its autoload roots listed. Empty for every
+/// What `nvs build --compile` carries past the check: each file of the bundle by its canonical
+/// path with the text it carries, in the bundle's order, and each folder its autoload roots
+/// listed. Empty for every
 /// other kind of start.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Bundled<'a> {
@@ -281,13 +282,13 @@ fn manifest_of(start: Start<'_>) -> Option<manifest::Manifest> {
         });
     }
     // Each file the bundle carries that is not a source file, by the text it carries, so an
-    // edit to one misses.
+    // edit to one misses. The bundle names each file by its canonical path already, so none is
+    // resolved again.
     let mut carried = Vec::with_capacity(bundled.files.len());
     for (path, text) in bundled.files {
-        let key = nvs_diagnostics::canonical_key(path);
-        if sources.insert(key.clone()) {
+        if sources.insert(path.clone()) {
             reads.push(manifest::Read {
-                path: key,
+                path: path.clone(),
                 seen: manifest::Seen::File(content_hash(text.as_bytes())),
             });
         }

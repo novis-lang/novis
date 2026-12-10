@@ -96,8 +96,9 @@
 //! reference stay renderers rather than sources
 //! (`rule:tooling/one-json-several-renderers`).
 //!
-//! The program half is the *program*, not the file: [`crate::front_end`]
-//! parses, resolves and type-checks the whole `require`/`autoload` graph, and
+//! The program half is the *program*, not the file: [`crate::front_end_stored`]
+//! parses, resolves and type-checks the whole `require`/`autoload` graph, checking
+//! again only the files whose records in the store moved, and
 //! every file it reached contributes its declarations in the order it was
 //! loaded. A program that does not check prints nothing and exits non-zero,
 //! for the reason `nvs check` does — a document over declarations the compiler
@@ -221,7 +222,7 @@ pub(crate) fn run(entry: Option<&Path>) -> ExitCode {
 /// renderer shipped here reads the same document a consumer outside it does,
 /// so a page can never say something `nvs meta --json` did not.
 pub(crate) fn program_document(entry: &Path) -> Result<Value, ExitCode> {
-    let checked = crate::front_end(entry)?;
+    let checked = crate::front_end_stored(entry)?;
     let mut document = document();
     document
         .as_object_mut()

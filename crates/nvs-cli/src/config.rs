@@ -1724,7 +1724,7 @@ fn unread_keys(
 
     let mut read = nvs_types::setting_names::SettingNames::default();
     for entry in &entries {
-        let Ok(checked) = crate::front_end(entry) else {
+        let Ok(checked) = crate::front_end_stored(entry) else {
             eprintln!(
                 "note: `{}` does not compile, so no setting or secret is checked",
                 entry.display()

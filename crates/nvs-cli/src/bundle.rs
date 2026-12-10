@@ -462,6 +462,8 @@ fn bundled_sources(
                 super::with_codegen(line, crate::cache::Work::default())
             );
         }
+        // Each carried path is the canonical path the cold build gave it, which is the key the
+        // map holds its text under, so a hit resolves no path again.
         let texts: std::collections::HashMap<PathBuf, &str> = hit
             .map
             .files()
@@ -473,7 +475,7 @@ fn bundled_sources(
             .into_iter()
             .map(|path| {
                 let path = PathBuf::from(path);
-                let text = match texts.get(&nvs_diagnostics::canonical_key(&path)) {
+                let text = match texts.get(&path) {
                     Some(text) => (*text).to_owned(),
                     None => read_listed(&path)?,
                 };
@@ -497,8 +499,12 @@ fn bundled_sources(
                 .map(|file| format!("{}:{}", manifest.class.trim_start_matches('\\'), file.path))
         })
         .collect();
+    // A build lowers nothing, and what it reads after the check is rows: the files, the route
+    // and command tables and the warnings the manifest stores. So the check decodes no file's
+    // expression facts.
     if let Some(looked) = &mut looked {
         looked.store = store;
+        looked.lowers_nothing = true;
     }
     let checked = super::front_end_extended(entry, manifests, backtracking, looked.as_mut())?;
     if count {
@@ -515,9 +521,12 @@ fn bundled_sources(
         if src.path().is_none() && carried.contains(src.name().trim_start_matches('\\')) {
             continue;
         }
+        // The key the map loaded the file under is its canonical path, so it is not resolved
+        // again.
         let Some(path) = src
             .path()
-            .map(|p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
+            .and(src.canonical())
+            .map(std::borrow::Cow::into_owned)
         else {
             eprintln!("error: a file in the require graph has no path on disk to bundle");
             return Err(ExitCode::FAILURE);
