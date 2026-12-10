@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-types/src/record.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-cli/src/check.rs]
   - id: 4
     title: "every nvs subcommand on a large program has a counted bound, and each one past it is fixed"
-    status: open
+    status: done
     context: [tools/nv/cmd/start-cost.ts, crates/nvs-cli/tests/start_cost.rs, crates/nvs-cli/src/fmt.rs, crates/nvs-cli/src/code.rs, crates/nvs-cli/src/meta.rs]
   - id: 5
     title: "the rules say what a start reuses, and the website says what got faster"
@@ -451,6 +451,19 @@ extension, so a program that calls an extension did not check there; now it chec
 `nvs build --compile` lowers nothing, so `Looked::lowers_nothing` wants no file's facts. Cost: one
 read of the configuration tree per command.
 
+**The editor's index file keeps the autoload survey (decided in stage 4, `nvs_lsp::disk_index`,
+`index.rs`'s `lenders_hold`).** Each lender is stored as its entry, the files its walk read and
+declared, the read files that are not plain (`Lender::requiring`), its folder and its sites; its
+map is built again from the sites. A load keeps them where no file is gone, new or left out of
+the walk, and every changed file is plain now, was not a lender's entry, declaring or requiring
+file, and is claimed by the map of each lender that read it. Only `nvs code` writes them; the
+editor surveys through its open buffers and stores none, so a `code` call after the editor wrote
+the file surveys once and stores them. A site's span keeps its source id, which no reader of a
+lent site reads. Cost: on disk, the lenders' paths and sites per index file; in memory, nothing a
+survey does not hold. Declined: keeping them under every read file's stamp, which a body edit to
+any autoloaded class would move. Known bound: the survey and the stamps are taken a moment apart,
+so a file edited in between keeps a stale lender until its next change.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -617,15 +630,13 @@ first.
   parses all 421 files (`read=421 parsed=421`, `show` also `walked=5`), where the index load should
   read only a file whose stamp moved. Bound: the one file it is about, and none for `refs`.
   Warm: the survey of lending programs ran before the index load (`workspace_answering`).
-- [ ] `nvs code outline`, `show` and `refs` after a body edit (`crates/nvs-lsp/src/server.rs`,
+- [x] `nvs code outline`, `show` and `refs` after a body edit (`crates/nvs-lsp/src/server.rs`,
   `workspace_answering`, and the index file's format): the pending entry runs the survey, which
   reads every file under the root and parses what each program reaches (`read=427 parsed=426`).
-  Bound: the edited file. The index file keeps the survey's lenders (each program's entry and its
-  `AutoloadMap`) under the stamps of the files they read, so an edit to a file that declares no
-  `autoload` and starts no program surveys nothing.
-  - [ ] the survey's lenders encode into the index file beside the stamps, with a codec test
-  - [ ] the load keeps them where no stamp they read moved, and `workspace_answering` surveys only then
-  - [ ] the edited test's `code` lines are gone
+  Bound: the edited file and what its check reaches (`read=6 parsed=5`, `Book` and four types).
+  - [x] the survey's lenders encode into the index file beside the stamps, with a codec test
+  - [x] the load keeps them where no changed file could move one, and a call surveys only then
+  - [x] the edited test's `code` lines are gone
 - [x] `nvs test` (`main.rs`, `runner.rs`): after a body edit, or after a run wrote the records, it
   decodes 421 records and still checks 416 files (`checked=416`). Its check's reads differ from the
   run's records, so find which read moves. Bound after an edit: `checked=1`.
@@ -640,7 +651,7 @@ first.
   resolves 426 paths (`resolved=426`, a run's hit resolves 3), and a miss 1,309. Bounds: `facts=0`,
   and a hit's `resolved` at most 10.
 - [x] `nvs check <folder>`: `walked=22` warm, which the `main.rs:1779` item above fixes.
-- [ ] `bun nv start-cost --large --runs 3` after `bun nv relink --build`, for the timing note.
+- [x] `bun nv start-cost --large --runs 3` after `bun nv relink --build`, for the timing note.
 
 ### 5. the rules say what a start reuses, and the website says what got faster
 
@@ -666,17 +677,17 @@ first.
 
 ### State
 
-Stage 4's fixes landed but one (`c7f11ec4d3` fmt on every core, `f819dfd77c` the warm `code`
-commands, `dbcaf5a68d` test, folder check, openapi, meta, doc, config check and the compiled
-build read records). `every_command_on_a_large_program_stays_within_its_counted_work` is
-**green**. `an_edit_to_a_large_program_stays_within_its_counted_work` is **red by design** on
-`code outline`, `code show` and `code refs` alone (`read=427 parsed=426`): the open item on the
-index file keeping the survey's lenders. The six nightly failures of run `48341303290` are fixed
-unpushed in HEAD (`7616981df1` to `805a2260a5`); the next full gate pushes them.
+Stage 4's fixes have all landed. The last one is `df53df9d4d`: the editor's index file keeps the
+autoload survey, so `nvs code outline`, `show` and `refs` after a body edit read 6 files, where
+they read 427. Both large-program tests in `start_cost.rs` are **green**. The six nightly
+failures of run `48341303290` are fixed unpushed in HEAD (`7616981df1`, `805a2260a5`).
 
-Also may go red at the next full gate: `nvs meta --json`, `nvs doc`, `nvs build --openapi` and
+These may go red at the next full gate. `nvs meta --json`, `nvs doc`, `nvs build --openapi` and
 `nvs config check --program` now check against the configured extensions, and `nvs check
-<folder>` writes records into the store.
+<folder>` writes records into the store. A `nvs code` call (`workspace_from` too) now loads the
+index before it surveys, and takes the stored lenders where they hold. So an `nvs-lsp` or `nvs-cli`
+test that edits a file a lender reads may move: the cause is then a case `lenders_hold`
+(`crates/nvs-lsp/src/index.rs`) misses, never the test.
 
 May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
 start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
@@ -691,20 +702,17 @@ the second wait through the first's code generation; that order is intended.
 
 ### Next
 
-Stage 4's last two items, then stage 5.
+Stage 4 is done. Stage 5 is next.
 
-- The `code` commands after an edit: `crates/nvs-lsp/src/server.rs`'s `workspace_answering`
-  surveys the lending programs whenever an index entry is pending, and the survey reads every
-  file under the root (`documents.survey`). Store the survey's lenders in the index file
-  (`nvs_lsp::index_file_of`, its format and codec) under the stamps of the files they read, and
-  survey only where one of those moved or a pending file declares `autoload`. Then rerun
-  `cargo test --test start_cost an_edit_to_a_large_program_stays_within_its_counted_work` once.
-- `bun nv relink --build`, then `bun nv start-cost --large --runs 3` for the timing note, written
-  into § *Backlog* for stage 5.
 - Stage 5's rule rewrite: `docs/rules/packaging/a-warm-hit-skips-codegen-not-the-front-end.md`'s
   "Three callers read no record yet" paragraph is now false for `nvs check <folder>`, and the rule
   says that a test's and a folder's records are keyed apart (§ *A program whose files load in
   another order keeps records of its own*).
+- `rule:ide/the-index-is-incremental-and-persistent` (`docs/rules/ide/`) gains one paragraph:
+  the index file keeps the survey's lenders, and when a load keeps them
+  (§ *The editor's index file keeps the autoload survey*).
+- Then stage 5's items in order: `changes.json`, the pages, `bun nv proofs --owed --goal
+  fast-commands`.
 
 ### Backlog
 
@@ -717,6 +725,13 @@ Stage 4's last two items, then stage 5.
 - `bun nv start-cost --large` is a new flag: stage 5's rule text may cite its note. Windows
   release, K = 100 (2,101 files), 5 runs each: a cold start has a median of 3,644 ms, a whole
   hit 207 ms.
+- The stage 4 timing note, from `bun nv start-cost --large --runs 3` after `bun nv relink --build`.
+  Windows release, K = 100 (2,101 files), 3 runs each, on a loaded machine. A cold `nvs run` had
+  a median of 8,641 ms and a whole hit 457 ms (an earlier quiet run gave 3,644 and 207 ms). Warm
+  medians: `check <folder>` 26 ms, `fmt --check .` 45 ms, `code outline` 204 ms, `code refs`
+  183 ms, `ast` 12 ms. After a body edit: `code outline` 287 ms, `code show` 209 ms, `code refs`
+  202 ms. The `work:` column is one debug run per row, so the first `code outline` row counts the
+  survey of a fresh index. The bounds are the tests' counts, never this column.
 - `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` still says `nvs check`'s copy and
   form warnings lower the whole program: stage 5 says the store keeps them per program, and
   `nvs check --count`'s new `lowered=` goes into its help and `changes.json` entry.
