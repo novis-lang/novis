@@ -739,7 +739,7 @@ pub struct JsonRead {
     pub error: Option<String>,
 }
 
-/// `bytes` read by `Core\Json`'s reader at the deepest `maxDepth`, as one text,
+/// `bytes` read by `Core\Json`'s reader at the deepest `maximumDepth`, as one text,
 /// or in chunks of `chunk` bytes.
 #[must_use]
 pub fn json_read(bytes: &[u8], chunk: Option<usize>) -> JsonRead {

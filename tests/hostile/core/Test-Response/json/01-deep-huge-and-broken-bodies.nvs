@@ -34,23 +34,23 @@ if (Core\Env::context() == Core\Env::Context::Request) {
         echo "open: not JSON\n";
     }
 
-    // 2. A body that nests 2000 levels deep is deeper than any `maxDepth`.
+    // 2. A body that nests 2000 levels deep is deeper than any `maximumDepth`.
     var $deep = Test::request(Method::Get, '/deep');
     array<int> $depths = [1, 512, 1024];
     foreach ($depths as int $depth) {
         try {
-            $deep->json({ maxDepth: $depth as uint });
+            $deep->json({ maximumDepth: $depth as uint });
         } catch (ParseError $tooDeep) {
             echo 'deep: too deep for ', $depth, "\n";
         }
     }
 
-    // 3. A `maxDepth` outside 1 to 1024 throws a `LogicError`.
+    // 3. A `maximumDepth` outside 1 to 1024 throws a `LogicError`.
     var $small = Test::request(Method::Get, '/small');
     array<int> $wrong = [0, 1025, 4294967295];
     foreach ($wrong as int $outside) {
         try {
-            $small->json({ maxDepth: $outside as uint });
+            $small->json({ maximumDepth: $outside as uint });
         } catch (LogicError $wrongDepth) {
             echo 'depth ', $outside, " is not allowed\n";
         }

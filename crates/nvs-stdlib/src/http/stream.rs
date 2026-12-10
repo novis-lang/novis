@@ -329,7 +329,7 @@ const EVENTS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "TimeoutError",
             desc: "No data arrived for longer than `idle`, or the body took longer than its \
-                   `maxDuration`.",
+                   `maximumDuration`.",
         },
         ErrorDoc {
             error: "IOError",
@@ -359,7 +359,7 @@ const LINES_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "TimeoutError",
             desc: "No data arrived for longer than `idle`, or the body took longer than its \
-                   `maxDuration`.",
+                   `maximumDuration`.",
         },
         ErrorDoc {
             error: "IOError",
@@ -389,7 +389,7 @@ const CHUNKS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "TimeoutError",
             desc: "No data arrived for longer than `idle`, or the body took longer than its \
-                   `maxDuration`.",
+                   `maximumDuration`.",
         },
         ErrorDoc {
             error: "IOError",
@@ -1177,7 +1177,7 @@ nvs_runtime::nvs_helper! {
         let site = crate::site::site_id(args[STREAM_ARITY + 1]);
         let bag = &args[1..=STREAM_ARITY];
         judge_bound(bag, IDLE, "idle", STREAM_MEMBER)?;
-        judge_bound(bag, MAX_DURATION, "maxDuration", STREAM_MEMBER)?;
+        judge_bound(bag, MAX_DURATION, "maximumDuration", STREAM_MEMBER)?;
         // The session the reply arrived over is dropped here rather than kept:
         // `rule:http-server/a-reply-reports-its-tls-session` puts the report on
         // `Core\Http\Response` alone, and a second surface for one measurement

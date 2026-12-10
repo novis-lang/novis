@@ -565,7 +565,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
                     // separate reasons. `domain` exists because `rule:errors/cookie-name-bytes`
                     // *forbids* it under a `__Host-` prefix, and a rule the
                     // runtime enforces about a spelling the language does not
-                    // have is not a rule. `maxAge` exists because a cookie
+                    // have is not a rule. `maximumAge` exists because a cookie
                     // with no expiry is a session cookie and there would
                     // otherwise be no way to write any other kind. Neither
                     // takes a configured default — that rule states none, and a
@@ -576,7 +576,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
                         default: Const::Null,
                     },
                     CoreOption {
-                        name: "maxAge",
+                        name: "maximumAge",
                         ty: CoreTy::Instance(crate::time::DURATION_NAME),
                         default: Const::Null,
                     },
@@ -1091,7 +1091,7 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxAge",
+            name: "maximumAge",
             desc: "How long the cookie lives. By default it has no age, so it is a session \
                    cookie. `0s` deletes the cookie. A negative duration throws an error.",
             shape: &[],
@@ -1104,7 +1104,7 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
         desc: "`$name` is not a valid cookie name, or it breaks the rules of its `__Host-` or \
                `__Secure-` prefix. It is also thrown when `$value`, `path` or `domain` contains a \
                character that would end the attribute and start another one. It is also thrown \
-               when `sameSite` is `None` without `secure`, and when `maxAge` is negative.",
+               when `sameSite` is `None` without `secure`, and when `maximumAge` is negative.",
     }],
 };
 
@@ -1623,7 +1623,7 @@ const SAME_SITE_ARG: usize = 4;
 const PATH_ARG: usize = 5;
 /// `domain`'s argument slot.
 const DOMAIN_ARG: usize = 6;
-/// `maxAge`'s argument slot.
+/// `maximumAge`'s argument slot.
 const MAX_AGE_ARG: usize = 7;
 
 /// What [`nvs_core_response_add_cookie`] appends under — never `declare_header`,
@@ -1768,7 +1768,7 @@ fn same_site_of(value: &Value) -> Result<Option<nvs_config::http::SameSite>, Fau
     }
 }
 
-/// `maxAge` in whole seconds, or [`None`] for the session cookie an omitted
+/// `maximumAge` in whole seconds, or [`None`] for the session cookie an omitted
 /// option means.
 ///
 /// A negative duration throws rather than being sent: browsers read `Max-Age`
@@ -1787,7 +1787,7 @@ fn max_age_of(args: &[Value]) -> Result<Option<i64>, Fault> {
         return Err(Fault::thrown_as(
             nvs_runtime::ThrownClass::Logic,
             format!(
-                "{ADD_COOKIE}: `maxAge` cannot be negative, and this one is {nanos}ns — a \
+                "{ADD_COOKIE}: `maximumAge` cannot be negative, and this one is {nanos}ns — a \
                  browser reads a negative `Max-Age` as a deletion, which `0s` already says"
             ),
         ));
@@ -1821,7 +1821,7 @@ fn attributable(value: &str) -> bool {
 nvs_runtime::nvs_helper! {
     /// `Core\Response::addCookie(string $name, string $value, {secure?: bool,
     /// httpOnly?: bool, sameSite?: Core\Response::SameSite, path?: string,
-    /// domain?: string, maxAge?: Core\Time\Duration}): void` — a
+    /// domain?: string, maximumAge?: Core\Time\Duration}): void` — a
     /// cookie, replacing `setcookie` and `setrawcookie` both.
     ///
     /// **One member where PHP has two, because the difference between them was
@@ -2650,7 +2650,7 @@ mod tests {
 
         let name = Value::text("session");
         let value = Value::text("abc123");
-        // Six nulls: `secure`, `httpOnly`, `sameSite`, `path`, `domain` and `maxAge`, every one of
+        // Six nulls: `secure`, `httpOnly`, `sameSite`, `path`, `domain` and `maximumAge`, every one of
         // them left out, which is the call site this case is about.
         let args = [
             name,
@@ -2755,7 +2755,7 @@ mod tests {
                 &refused
             )
             .is_err(),
-            "a negative `maxAge` throws"
+            "a negative `maximumAge` throws"
         );
         assert!(
             ctx.take_pending()

@@ -1707,12 +1707,12 @@ itself more time ([`http-server/redirects-are-off-and-every-hop-is-re-pinned`](h
 
 <a id="http-server-a-streamed-reply-is-bounded-by-idle-and-a-lifetime"></a>
 
-## `deadline` ends at the head of a streamed reply, its body runs under `idle` and `maxDuration`, and the body is read one way, once
+## `deadline` ends at the head of a streamed reply, its body runs under `idle` and `maximumDuration`, and the body is read one way, once
 
 `rule:http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`
 
 `deadline` covers a streamed call's connection and its head and ends there; the body runs under two
-further `Duration`s, `idle` — the longest silence allowed — and `maxDuration` — the longest the body may
+further `Duration`s, `idle` — the longest silence allowed — and `maximumDuration` — the longest the body may
 take at all. Both inherit `[http.client] idle` and `max_duration` when a call omits them, and neither has
 an unbounded spelling, so a stream has no more way to say *forever* than a buffered call does
 ([`http-server/no-spelling-for-an-unbounded-wait`](http-server.md#http-server-no-spelling-for-an-unbounded-wait)). Either key on a buffered member is a compile-time
@@ -1736,7 +1736,7 @@ one answer and re-requesting would hand it the prefix of another.
 
 `idle` ships at `30s`, longer than any server-sent-events heartbeat in common use and short enough that a
 dead server is noticed inside one request's patience. `max_duration` ships at `5m` to bound a stream the
-program did not bound itself; a long-lived consumer names its own `maxDuration`. Both are `Runtime` class
+program did not bound itself; a long-lived consumer names its own `maximumDuration`. Both are `Runtime` class
 for `deadline`'s reason: each bounds one call, and a change made by a request ends with it.
 
 - **Memory:** a streamed reply holds one chunk, plus at most one line or one event's `data` under its
@@ -2325,7 +2325,7 @@ is closed anyway, and that is not an error: the connection is gone either way, a
 ([`http-server/an-outbound-socket-has-no-compression-and-no-reconnect`](http-server.md#http-server-an-outbound-socket-has-no-compression-and-no-reconnect)).
 
 - **Memory:** an open socket holds one connection, a TLS session for `wss`, `tungstenite`'s read and
-  write buffers, and at most `maxMessage` for a message being reassembled, all charged to the task that
+  write buffers, and at most `maximumMessage` for a message being reassembled, all charged to the task that
   opened it and released when it closes. Nothing is held per core or per process.
 
 **Declined:**
@@ -2336,7 +2336,7 @@ is closed anyway, and that is not an error: the connection is gone either way, a
 
 <a id="http-server-an-outbound-socket-is-bounded-by-idle-a-lifetime-and-a-message-cap"></a>
 
-## `idle`, `maxDuration`, `maxMessage` and `sendTimeout` bound every outbound socket, each inherits a finite default, and none has an unbounded spelling
+## `idle`, `maximumDuration`, `maximumMessage` and `sendTimeout` bound every outbound socket, each inherits a finite default, and none has an unbounded spelling
 
 `rule:http-server/an-outbound-socket-is-bounded-by-idle-a-lifetime-and-a-message-cap`
 
@@ -2345,14 +2345,14 @@ Four bounds cover an outbound socket, and none of them has a spelling for "forev
 | Option | Bounds | Inherits when omitted |
 |---|---|---|
 | `idle` | the longest silence | `[http.client] idle` |
-| `maxDuration` | the socket's whole life | `[http.client] max_duration` |
-| `maxMessage` | the largest message after reassembly | `[http.client.socket] max_message` |
+| `maximumDuration` | the socket's whole life | `[http.client] max_duration` |
+| `maximumMessage` | the largest message after reassembly | `[http.client.socket] max_message` |
 | `sendTimeout` | how long a frame may wait to be written | `[http.client.socket] send_timeout` |
 
-`idle` and `maxDuration` are the two bounds and the two directives a streamed reply already reads
+`idle` and `maximumDuration` are the two bounds and the two directives a streamed reply already reads
 ([`http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`](http-server.md#http-server-a-streamed-reply-is-bounded-by-idle-and-a-lifetime)), for the same reason one level
 down: an idle check alone never ends a peer that dribbles, and a lifetime alone lets a dead connection sit
-until it expires. A message past `maxMessage` closes the socket with `1009`, and the pending `receive`
+until it expires. A message past `maximumMessage` closes the socket with `1009`, and the pending `receive`
 throws naming the cap. `ping` is the one knob with an
 off position and it is off by default, because a ping is traffic the peer did not ask for; a program that
 sets it is choosing to have `idle` end a *dead* peer rather than a quiet one. A peer's ping is always

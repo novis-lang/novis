@@ -341,7 +341,7 @@ const OPEN_DOC: MethodDoc = MethodDoc {
                        host. The default is `true`.",
             },
             ShapeKeyDoc {
-                key: "tlsMinVersion",
+                key: "tlsMinimumVersion",
                 ty: "string",
                 desc: "The lowest TLS version to accept: `\"1.2\"` or `\"1.3\"`. It can only \
                        raise `[tls.client] min_version`, so it needs no capability.",
@@ -371,7 +371,7 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             desc: "A TLS setting makes the certificate check less strict, and its grant does not \
                    list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, \
                    `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs \
-                   `tls.insecure`. It is also thrown when `tlsMinVersion` is not `\"1.2\"` or \
+                   `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `\"1.2\"` or \
                    `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
         },
         ErrorDoc {

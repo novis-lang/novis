@@ -1,5 +1,5 @@
 `deadline` covers a streamed call's connection and its head and ends there; the body runs under two
-further `Duration`s, `idle` — the longest silence allowed — and `maxDuration` — the longest the body may
+further `Duration`s, `idle` — the longest silence allowed — and `maximumDuration` — the longest the body may
 take at all. Both inherit `[http.client] idle` and `max_duration` when a call omits them, and neither has
 an unbounded spelling, so a stream has no more way to say *forever* than a buffered call does
 (`rule:http-server/no-spelling-for-an-unbounded-wait`). Either key on a buffered member is a compile-time
@@ -23,7 +23,7 @@ one answer and re-requesting would hand it the prefix of another.
 
 `idle` ships at `30s`, longer than any server-sent-events heartbeat in common use and short enough that a
 dead server is noticed inside one request's patience. `max_duration` ships at `5m` to bound a stream the
-program did not bound itself; a long-lived consumer names its own `maxDuration`. Both are `Runtime` class
+program did not bound itself; a long-lived consumer names its own `maximumDuration`. Both are `Runtime` class
 for `deadline`'s reason: each bounds one call, and a change made by a request ends with it.
 
 - **Memory:** a streamed reply holds one chunk, plus at most one line or one event's `data` under its

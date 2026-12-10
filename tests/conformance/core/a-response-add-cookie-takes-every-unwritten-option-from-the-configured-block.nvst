@@ -77,7 +77,7 @@ foreach ($paths as string $bad) {
 }
 echo "refused ", $refusedPaths, " of 2 paths\n";
 
-// `maxAge` is the one option `[http.cookies]` deliberately does not configure:
+// `maximumAge` is the one option `[http.cookies]` deliberately does not configure:
 // unwritten is a session cookie, and every non-negative duration is a lifetime.
 // A sub-second one truncates to `Max-Age=0`, which is the deletion `0s` spells
 // and the honest reading of a cookie that expires before it arrives.
@@ -85,7 +85,7 @@ array<Core\Time\Duration> $ages = [0s, 20ms, 2s];
 uint $aged = 0;
 foreach ($ages as Core\Time\Duration $age) {
     try {
-        Core\Response::addCookie("sid", "abc", {maxAge: $age});
+        Core\Response::addCookie("sid", "abc", {maximumAge: $age});
         $aged = $aged + 1;
     } catch (LogicError $unlivable) {
     }

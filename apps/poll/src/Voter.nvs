@@ -30,7 +30,7 @@ final class Voter
             return $id;
         }
         string $new = Random::token(16);
-        Response::addCookie('voter', $new, { maxAge: 365d });
+        Response::addCookie('voter', $new, { maximumAge: 365d });
         return $new;
     }
 }

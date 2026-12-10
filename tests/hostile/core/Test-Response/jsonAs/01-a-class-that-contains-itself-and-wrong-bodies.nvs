@@ -35,19 +35,19 @@ if (Core\Env::context() == Core\Env::Context::Request) {
         Core\Response::sendText('[1, 2, 3]');
     }
 } else {
-    // 1. 1000 `Folder` objects inside each other. The body is deeper than `maxDepth: 64`,
+    // 1. 1000 `Folder` objects inside each other. The body is deeper than `maximumDepth: 64`,
     // so this throws a `ParseError`. It is caught, so the next step still runs.
     var $deep = Test::request(Method::Get, '/deep');
     try {
-        $deep->jsonAs<Folder>({ maxDepth: 64 });
+        $deep->jsonAs<Folder>({ maximumDepth: 64 });
     } catch (ParseError $tooDeep) {
         echo "deep: too deep\n";
     }
 
-    // 2. The same body with the largest `maxDepth`. The result is an object,
+    // 2. The same body with the largest `maximumDepth`. The result is an object,
     // so this prints `deep: read f`.
     try {
-        var $root = $deep->jsonAs<Folder>({ maxDepth: 1024 });
+        var $root = $deep->jsonAs<Folder>({ maximumDepth: 1024 });
         echo 'deep: read ', $root->name, "\n";
     } catch (RecursionError $stack) {
         echo "deep: the stack is full\n";

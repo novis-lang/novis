@@ -353,12 +353,12 @@ fn engine_recursion_is_bounded_before_the_stack_is() {
     // only bound — and the stack that bound has to stay under is not this
     // thread's. Every request runs on a coroutine stack, which is where the
     // margin is smallest, so both halves are asked for there: the deepest
-    // document the default `maxDepth` accepts still decodes, and one far
+    // document the default `maximumDepth` accepts still decodes, and one far
     // past it comes back as an ordinary catchable failure rather than as a
     // fault or as an overflow.
     //
     // Counted PHP's way, so a scalar is depth 1 and `[1]` is depth 2: 511
-    // brackets is the last document a `maxDepth` of 512 accepts, and
+    // brackets is the last document a `maximumDepth` of 512 accepts, and
     // `nvs-stdlib`'s `json` tests own that arithmetic.
     let accepted = format!("{}1{}", "[".repeat(511), "]".repeat(511));
     let refused = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
@@ -384,7 +384,7 @@ fn engine_recursion_is_bounded_before_the_stack_is() {
     );
 }
 
-/// Decodes `document` at the default `maxDepth`, keeping only the status.
+/// Decodes `document` at the default `maximumDepth`, keeping only the status.
 ///
 /// The message is not read back: `Ctx::take_pending` renders a throw through
 /// its exception object, and no exception class is installed in a context this
@@ -396,7 +396,7 @@ fn decode_on_this_stack(document: &str) -> Result<(), i32> {
     let answer = nvs_runtime::call(
         nvs_stdlib::json::nvs_core_json_decode::HELPER,
         &mut ctx,
-        // The default `maxDepth`; a compiled call site that names no option
+        // The default `maximumDepth`; a compiled call site that names no option
         // passes the bag's constant, which is this same number.
         &[
             text,

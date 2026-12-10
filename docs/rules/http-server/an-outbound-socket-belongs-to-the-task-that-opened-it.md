@@ -23,7 +23,7 @@ is closed anyway, and that is not an error: the connection is gone either way, a
 (`rule:http-server/an-outbound-socket-has-no-compression-and-no-reconnect`).
 
 - **Memory:** an open socket holds one connection, a TLS session for `wss`, `tungstenite`'s read and
-  write buffers, and at most `maxMessage` for a message being reassembled, all charged to the task that
+  write buffers, and at most `maximumMessage` for a message being reassembled, all charged to the task that
   opened it and released when it closes. Nothing is held per core or per process.
 
 **Declined:**

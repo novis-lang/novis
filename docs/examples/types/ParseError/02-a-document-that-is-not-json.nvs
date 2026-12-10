@@ -10,10 +10,10 @@ try {
     echo $broken->message, "\n";
 }
 
-// `maxDepth` limits how deeply a document may be nested. A deeper document
+// `maximumDepth` limits how deeply a document may be nested. A deeper document
 // throws a `ParseError`, so a hostile document cannot use up the server.
 try {
-    Core\Json::decode('[[[1]]]', { maxDepth: 2 });
+    Core\Json::decode('[[[1]]]', { maximumDepth: 2 });
 } catch (ParseError $deep) {
     echo $deep->message, "\n";
 }

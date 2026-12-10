@@ -18,7 +18,7 @@ The body of a stream can be read only once. After `chunks()`, a call to `chunks(
 continues after the last piece the first loop read.
 
 A server that sends nothing for longer than the call's `idle` time throws a `TimeoutError` in the
-loop. A body that takes longer than `maxDuration` throws one too. A connection that fails before
+loop. A body that takes longer than `maximumDuration` throws one too. A connection that fails before
 the body ends throws an `IOError`.
 
 ```nvs

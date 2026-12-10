@@ -3102,12 +3102,12 @@ fn silent(member: &str, idle: Duration) -> Fault {
     )
 }
 
-/// A streamed body still arriving past its `maxDuration`.
+/// A streamed body still arriving past its `maximumDuration`.
 fn outlived(member: &str) -> Fault {
     Fault::thrown_as(
         ThrownClass::Timeout,
         format!(
-            "{member}: the reply was still arriving when this stream's `maxDuration` ran out, \
+            "{member}: the reply was still arriving when this stream's `maximumDuration` ran out, \
              which bounds the whole body however much of it is left"
         ),
     )
@@ -5553,7 +5553,7 @@ pub(crate) mod tests {
             }
         };
         assert!(
-            format!("{refused:?}").contains("`maxDuration`"),
+            format!("{refused:?}").contains("`maximumDuration`"),
             "{refused:?}"
         );
 

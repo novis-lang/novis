@@ -1,5 +1,5 @@
 {
-  "title": "`idle`, `maxDuration`, `maxMessage` and `sendTimeout` bound every outbound socket, each inherits a finite default, and none has an unbounded spelling",
+  "title": "`idle`, `maximumDuration`, `maximumMessage` and `sendTimeout` bound every outbound socket, each inherits a finite default, and none has an unbounded spelling",
   "status": "shipped",
   "seeAlso": [
     "http-server/no-spelling-for-an-unbounded-wait",

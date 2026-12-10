@@ -27,7 +27,7 @@ An index line opens with the symbol `show` resolves and continues with that memb
 
 ```text
 Core\IO::read(string $path): string  [fs.read]
-Core\Json::decodeAs<T>(string $json, { maxDepth?: uint }): T
+Core\Json::decodeAs<T>(string $json, { maximumDepth?: uint }): T
 Core\Arr::Order  enum {Asc, Desc}
 RuntimeError  exception extends Throwable
 programs  chapter: Programs, files and names

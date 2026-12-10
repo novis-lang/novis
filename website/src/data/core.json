@@ -8427,12 +8427,12 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "open({ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration } $settings, { shared?: bool }): Core\\Db\\Connection",
+          "signature": "open({ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration } $settings, { shared?: bool }): Core\\Db\\Connection",
           "params": [
             {
               "kind": "param",
               "name": "settings",
-              "type": "{ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration }",
+              "type": "{ driver: Core\\Db\\Driver::MySql|Core\\Db\\Driver::MariaDb|Core\\Db\\Driver::Postgres|Core\\Db\\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration, statementCache?: uint }|{ driver: Core\\Db\\Driver::Sqlite, path: string, timeZone?: Core\\Time\\Zone, timeout?: Core\\Time\\Duration }",
               "default": null,
               "optional": false,
               "variadic": false
@@ -8503,7 +8503,7 @@
                     "descHtml": "<code>false</code> checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read every query and row. With SQL Server, it can also read the password. Use a real certificate and <code>tlsCa</code> where you can. It needs the <code>tls.insecure</code> capability for the host. The default is <code>true</code>."
                   },
                   {
-                    "key": "tlsMinVersion",
+                    "key": "tlsMinimumVersion",
                     "type": "string",
                     "descHtml": "The lowest TLS version to accept: <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It can only raise <code>[tls.client] min_version</code>, so it needs no capability."
                   },
@@ -8542,7 +8542,7 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "A TLS setting makes the certificate check less strict, and its grant does not list the host. <code>tlsCa</code> needs <code>tls.anchors</code>, <code>tlsPin</code> needs <code>tls.pin</code>, <code>tlsVerifyHost: false</code> needs <code>tls.any_name</code> and <code>tlsVerify: false</code> needs <code>tls.insecure</code>. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
+                "descHtml": "A TLS setting makes the certificate check less strict, and its grant does not list the host. <code>tlsCa</code> needs <code>tls.anchors</code>, <code>tlsPin</code> needs <code>tls.pin</code>, <code>tlsVerifyHost: false</code> needs <code>tls.any_name</code> and <code>tlsVerify: false</code> needs <code>tls.insecure</code>. It is also thrown when <code>tlsMinimumVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
               },
               {
                 "error": "IOError",
@@ -14815,7 +14815,7 @@
       "url": "/reference/core/http-chunks/",
       "summaryBlocks": [
         {
-          "html": "<p>The pieces of a streamed reply's body, in the order they arrived. A <code>foreach</code> over <code>Core\\Http\\Stream::chunks()</code> gives each piece as <code>tainted bytes</code>.</p>\n<p><code>Core\\Http\\Chunks</code> is the body of a streamed reply, as pieces of raw bytes. <code>Core\\Http\\Stream::chunks</code> returns it. You read it with a <code>foreach</code> loop. Each piece is <code>tainted bytes</code>, because another server sent it.</p>\n<p>The pieces are not split at lines or at any other boundary. The size of each piece depends on the network. Together, the pieces are the whole body, in order. Use <code>chunks()</code> for a body that is not text, such as an image or an archive. For text with one record on each line, use <code>Core\\Http\\Stream::lines</code>. For server-sent events, use <code>Core\\Http\\Stream::events</code>.</p>\n<p>The body of a stream can be read only once. After <code>chunks()</code>, a call to <code>chunks()</code>, <code>lines()</code>, <code>events()</code> or <code>saveTo()</code> on the same stream throws a <code>LogicError</code>. You can stop the loop with <code>break</code>, and the rest of the body is not read. A second <code>foreach</code> over the same <code>Core\\Http\\Chunks</code> continues after the last piece the first loop read.</p>\n<p>A server that sends nothing for longer than the call's <code>idle</code> time throws a <code>TimeoutError</code> in the loop. A body that takes longer than <code>maxDuration</code> throws one too. A connection that fails before the body ends throws an <code>IOError</code>.</p>"
+          "html": "<p>The pieces of a streamed reply's body, in the order they arrived. A <code>foreach</code> over <code>Core\\Http\\Stream::chunks()</code> gives each piece as <code>tainted bytes</code>.</p>\n<p><code>Core\\Http\\Chunks</code> is the body of a streamed reply, as pieces of raw bytes. <code>Core\\Http\\Stream::chunks</code> returns it. You read it with a <code>foreach</code> loop. Each piece is <code>tainted bytes</code>, because another server sent it.</p>\n<p>The pieces are not split at lines or at any other boundary. The size of each piece depends on the network. Together, the pieces are the whole body, in order. Use <code>chunks()</code> for a body that is not text, such as an image or an archive. For text with one record on each line, use <code>Core\\Http\\Stream::lines</code>. For server-sent events, use <code>Core\\Http\\Stream::events</code>.</p>\n<p>The body of a stream can be read only once. After <code>chunks()</code>, a call to <code>chunks()</code>, <code>lines()</code>, <code>events()</code> or <code>saveTo()</code> on the same stream throws a <code>LogicError</code>. You can stop the loop with <code>break</code>, and the rest of the body is not read. A second <code>foreach</code> over the same <code>Core\\Http\\Chunks</code> continues after the last piece the first loop read.</p>\n<p>A server that sends nothing for longer than the call's <code>idle</code> time throws a <code>TimeoutError</code> in the loop. A body that takes longer than <code>maximumDuration</code> throws one too. A connection that fails before the body ends throws an <code>IOError</code>.</p>"
         },
         {
           "code": "<?nvs\n// `Core\\Test::answerHttp` gives a fake reply, so this example does not use the network.\nCore\\Test::answerHttp('https://files.example.com/report.csv', 200, {\n    body: \"date,sales\\n2026-09-01,120\\n2026-09-02,95\\n\",\n});\n\nCore\\Http\\Stream $download = Core\\Http\\Client::openStream(Core\\Http\\Method::Get, 'https://files.example.com/report.csv');\nuint $size = 0;\nforeach ($download->chunks() as tainted bytes $piece) {\n    $size = $size + Core\\Bytes::length($piece);\n    // This loop stops when the download is larger than 1 MB.\n    if ($size > 1000000) {\n        echo \"the download is too large\\n\";\n        break;\n    }\n}\necho 'received ', $size, \" bytes\\n\";\n\n// The body was already read, so a second call throws a `LogicError`.\ntry {\n    $download->lines();\n} catch (LogicError $error) {\n    echo \"the body cannot be read twice\\n\";\n}",
@@ -14848,7 +14848,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "get(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "get(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -14929,7 +14929,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -15018,7 +15018,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -15056,7 +15056,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "post(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "post(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -15137,7 +15137,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -15226,7 +15226,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -15264,7 +15264,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "put(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "put(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -15345,7 +15345,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -15434,7 +15434,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -15472,7 +15472,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "patch(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "patch(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -15553,7 +15553,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -15642,7 +15642,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -15680,7 +15680,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "delete(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "delete(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -15761,7 +15761,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -15850,7 +15850,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -15888,7 +15888,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "head(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "head(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -15969,7 +15969,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -16058,7 +16058,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -16096,7 +16096,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "request(Core\\Http\\Method $method, string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
+          "signature": "request(Core\\Http\\Method $method, string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\\Http\\Response",
           "params": [
             {
               "kind": "param",
@@ -16185,7 +16185,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -16278,7 +16278,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -16316,7 +16316,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "openStream(Core\\Http\\Method $method, string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool, idle?: Core\\Time\\Duration, maxDuration?: Core\\Time\\Duration }): Core\\Http\\Stream",
+          "signature": "openStream(Core\\Http\\Method $method, string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\\Time\\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\\Http\\Part, contentType?: string, multipart?: array<secret tainted string|Core\\Http\\Part>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool, idle?: Core\\Time\\Duration, maximumDuration?: Core\\Time\\Duration }): Core\\Http\\Stream",
           "params": [
             {
               "kind": "param",
@@ -16405,7 +16405,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -16421,7 +16421,7 @@
               "type": "Core\\Time\\Duration"
             },
             {
-              "name": "maxDuration",
+              "name": "maximumDuration",
               "type": "Core\\Time\\Duration"
             }
           ],
@@ -16439,7 +16439,7 @@
               },
               {
                 "name": "deadline",
-                "descHtml": "The time limit until the status and headers arrive. It covers the connection, every redirect, every retry and every wait between retries. It does not cover the body. <code>idle</code> and <code>maxDuration</code> limit the body. If it is not given, the runtime's <code>[http.client] deadline</code> is used. There is no way to write a call with no deadline."
+                "descHtml": "The time limit until the status and headers arrive. It covers the connection, every redirect, every retry and every wait between retries. It does not cover the body. <code>idle</code> and <code>maximumDuration</code> limit the body. If it is not given, the runtime's <code>[http.client] deadline</code> is used. There is no way to write a call with no deadline."
               },
               {
                 "name": "connectTimeout",
@@ -16506,7 +16506,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -16522,7 +16522,7 @@
                 "descHtml": "The longest time the body may be silent after the status and headers arrive. If it is not given, the runtime's <code>[http.client] idle</code> is used. There is no way to turn this limit off."
               },
               {
-                "name": "maxDuration",
+                "name": "maximumDuration",
                 "descHtml": "The longest time the whole body may take. This limit stops a server that sends one byte at a time, just often enough to pass the <code>idle</code> check. If it is not given, the runtime's <code>[http.client] max_duration</code> is used."
               }
             ],
@@ -16530,7 +16530,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request. An <code>idle</code> or <code>maxDuration</code> is not a positive duration. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error."
+                "descHtml": "This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. <code>net.connect</code> does not list the host. <code>net.connect</code> is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and <code>net.internal</code> does not list it. <code>net.internal</code> is the list of private addresses a program may call. A <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. <code>retryAttempts</code> is zero. A header name or value contains a control byte, which would end the line early. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request. An <code>idle</code> or <code>maximumDuration</code> is not a positive duration. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error."
               },
               {
                 "error": "TimeoutError",
@@ -16552,7 +16552,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "openSocket(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, protocols?: array<string>, idle?: Core\\Time\\Duration, maxDuration?: Core\\Time\\Duration, maxMessage?: uint, sendTimeout?: Core\\Time\\Duration, ping?: Core\\Time\\Duration }): Core\\Http\\Socket",
+          "signature": "openSocket(string|Core\\Http\\Target $url, { deadline?: Core\\Time\\Duration, connectTimeout?: Core\\Time\\Duration, headers?: array<secret string>, identity?: Core\\Http\\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, protocols?: array<string>, idle?: Core\\Time\\Duration, maximumDuration?: Core\\Time\\Duration, maximumMessage?: uint, sendTimeout?: Core\\Time\\Duration, ping?: Core\\Time\\Duration }): Core\\Http\\Socket",
           "params": [
             {
               "kind": "param",
@@ -16597,7 +16597,7 @@
               "type": "bool"
             },
             {
-              "name": "tlsMinVersion",
+              "name": "tlsMinimumVersion",
               "type": "string"
             },
             {
@@ -16613,11 +16613,11 @@
               "type": "Core\\Time\\Duration"
             },
             {
-              "name": "maxDuration",
+              "name": "maximumDuration",
               "type": "Core\\Time\\Duration"
             },
             {
-              "name": "maxMessage",
+              "name": "maximumMessage",
               "type": "uint"
             },
             {
@@ -16639,7 +16639,7 @@
               },
               {
                 "name": "deadline",
-                "descHtml": "The time limit for the opening handshake. It covers the connection and every address tried, and it ends when the <code>101</code> reply arrives. After that, <code>idle</code> and <code>maxDuration</code> limit the conversation. If it is not given, the runtime's <code>[http.client] deadline</code> is used. There is no way to write a socket with no deadline."
+                "descHtml": "The time limit for the opening handshake. It covers the connection and every address tried, and it ends when the <code>101</code> reply arrives. After that, <code>idle</code> and <code>maximumDuration</code> limit the conversation. If it is not given, the runtime's <code>[http.client] deadline</code> is used. There is no way to write a socket with no deadline."
               },
               {
                 "name": "connectTimeout",
@@ -16670,7 +16670,7 @@
                 "descHtml": "If it is <code>false</code>, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the <code>insecure</code> grant."
               },
               {
-                "name": "tlsMinVersion",
+                "name": "tlsMinimumVersion",
                 "descHtml": "The lowest TLS version this call allows, <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It needs no grant, because it can only make the call stricter. A value below the runtime's <code>[tls.client] min_version</code> throws an error."
               },
               {
@@ -16686,11 +16686,11 @@
                 "descHtml": "The longest time the socket may be silent in either direction. If it is not given, the runtime's <code>[http.client] idle</code> is used. There is no way to turn this limit off. With <code>ping</code> set, a live but quiet server answers the pings, so only a dead server reaches this limit."
               },
               {
-                "name": "maxDuration",
+                "name": "maximumDuration",
                 "descHtml": "The longest time the socket may stay open in total. This limit stops a server that sends one frame at a time, just often enough to pass the <code>idle</code> check. If it is not given, the runtime's <code>[http.client] max_duration</code> is used."
               },
               {
-                "name": "maxMessage",
+                "name": "maximumMessage",
                 "descHtml": "The largest message, in bytes, that this side builds from the server's fragments. A larger message closes the socket with code <code>1009</code>. The waiting <code>receive</code> then throws an error that names the limit. If it is not given, the runtime's <code>[http.client.socket] max_message</code> is used."
               },
               {
@@ -16706,7 +16706,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. This method does not accept <code>http</code> or <code>https</code>, and the other methods do not accept <code>ws</code> or <code>wss</code>. Or <code>net.connect</code> does not list the host. Or the host resolves to a private or loopback address that <code>net.internal</code> does not list. A <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maxDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. Or the server did not open a socket. It sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
+                "descHtml": "The URL is not allowed. It is not a URL, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. This method does not accept <code>http</code> or <code>https</code>, and the other methods do not accept <code>ws</code> or <code>wss</code>. Or <code>net.connect</code> does not list the host. Or the host resolves to a private or loopback address that <code>net.internal</code> does not list. A <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maximumDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. Or the server did not open a socket. It sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
               },
               {
                 "error": "TimeoutError",
@@ -17145,20 +17145,20 @@
           "static": false,
           "receiver": "response",
           "generics": "<T>",
-          "signature": "jsonAs<T>({ maxDepth?: uint }): T",
+          "signature": "jsonAs<T>({ maximumDepth?: uint }): T",
           "params": [],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
           "returnType": "T",
           "doc": {
-            "shortHtml": "Decodes the reply's body as JSON into an instance of <code>T</code>. It works like <code>Core\\Json::decodeAs</code> on the bytes that <code>bytes</code> returns, with the same <code>{maxDepth?}</code> options. Write <code>array&lt;T&gt;</code> to read a JSON array as one instance per element.",
+            "shortHtml": "Decodes the reply's body as JSON into an instance of <code>T</code>. It works like <code>Core\\Json::decodeAs</code> on the bytes that <code>bytes</code> returns, with the same <code>{maximumDepth?}</code> options. Write <code>array&lt;T&gt;</code> to read a JSON array as one instance per element.",
             "params": [
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "How deep the document may nest. A deeper document throws an error. A scalar document is depth 1."
               }
             ],
@@ -17166,7 +17166,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>T</code> has no <code>#[Json\\Derive]</code> decoder. Or <code>maxDepth</code> is outside 1..=1024."
+                "descHtml": "<code>T</code> has no <code>#[Json\\Derive]</code> decoder. Or <code>maximumDepth</code> is outside 1..=1024."
               },
               {
                 "error": "ParseError",
@@ -17332,7 +17332,7 @@
             "errors": [
               {
                 "error": "TimeoutError",
-                "descHtml": "The peer sent nothing for longer than <code>idle</code>, or the socket's <code>maxDuration</code> ended while this call was waiting. A peer that sends only pings is not silent, so only <code>maxDuration</code> limits it."
+                "descHtml": "The peer sent nothing for longer than <code>idle</code>, or the socket's <code>maximumDuration</code> ended while this call was waiting. A peer that sends only pings is not silent, so only <code>maximumDuration</code> limits it."
               },
               {
                 "error": "IOError",
@@ -17340,7 +17340,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The peer sent a message larger than <code>maxMessage</code>. The socket is closed with code <code>1009</code> before the error is thrown. This stops the peer from filling the task's memory with a message that nobody reads."
+                "descHtml": "The peer sent a message larger than <code>maximumMessage</code>. The socket is closed with code <code>1009</code> before the error is thrown. This stops the peer from filling the task's memory with a message that nobody reads."
               },
               {
                 "error": "LogicError",
@@ -17387,7 +17387,7 @@
               },
               {
                 "error": "TimeoutError",
-                "descHtml": "The frame was not written before <code>sendTimeout</code> ended. This usually means the peer has stopped reading. It is also thrown when the socket's <code>maxDuration</code> ends first."
+                "descHtml": "The frame was not written before <code>sendTimeout</code> ended. This usually means the peer has stopped reading. It is also thrown when the socket's <code>maximumDuration</code> ends first."
               },
               {
                 "error": "IOError",
@@ -17434,7 +17434,7 @@
               },
               {
                 "error": "TimeoutError",
-                "descHtml": "The frame was not written before <code>sendTimeout</code> ended. This usually means the peer has stopped reading. It is also thrown when the socket's <code>maxDuration</code> ends first."
+                "descHtml": "The frame was not written before <code>sendTimeout</code> ended. This usually means the peer has stopped reading. It is also thrown when the socket's <code>maximumDuration</code> ends first."
               },
               {
                 "error": "IOError",
@@ -17647,7 +17647,7 @@
               },
               {
                 "error": "TimeoutError",
-                "descHtml": "No data arrived for longer than <code>idle</code>, or the body took longer than its <code>maxDuration</code>."
+                "descHtml": "No data arrived for longer than <code>idle</code>, or the body took longer than its <code>maximumDuration</code>."
               },
               {
                 "error": "IOError",
@@ -17683,7 +17683,7 @@
               },
               {
                 "error": "TimeoutError",
-                "descHtml": "No data arrived for longer than <code>idle</code>, or the body took longer than its <code>maxDuration</code>."
+                "descHtml": "No data arrived for longer than <code>idle</code>, or the body took longer than its <code>maximumDuration</code>."
               },
               {
                 "error": "IOError",
@@ -17719,7 +17719,7 @@
               },
               {
                 "error": "TimeoutError",
-                "descHtml": "No data arrived for longer than <code>idle</code>, or the body took longer than its <code>maxDuration</code>."
+                "descHtml": "No data arrived for longer than <code>idle</code>, or the body took longer than its <code>maximumDuration</code>."
               },
               {
                 "error": "IOError",
@@ -20740,7 +20740,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "decode(string $json, { maxDepth?: uint }): mixed",
+          "signature": "decode(string $json, { maximumDepth?: uint }): mixed",
           "params": [
             {
               "kind": "param",
@@ -20753,7 +20753,7 @@
           ],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -20766,7 +20766,7 @@
                 "descHtml": "The JSON text to parse."
               },
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "The deepest nesting allowed. A scalar document is depth 1, and <code>[1]</code> is depth 2. The default is <code>512</code>, and the largest value is <code>1024</code>."
               }
             ],
@@ -20774,11 +20774,11 @@
             "errors": [
               {
                 "error": "ParseError",
-                "descHtml": "<code>$json</code> is not a valid JSON document, nests deeper than <code>maxDepth</code>, has an object with the same key twice, or contains a whole number too large for <code>int</code>. The error has one issue, and its path is empty."
+                "descHtml": "<code>$json</code> is not a valid JSON document, nests deeper than <code>maximumDepth</code>, has an object with the same key twice, or contains a whole number too large for <code>int</code>. The error has one issue, and its path is empty."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>maxDepth</code> is <code>0</code> or above <code>1024</code>."
+                "descHtml": "<code>maximumDepth</code> is <code>0</code> or above <code>1024</code>."
               }
             ]
           },
@@ -20792,7 +20792,7 @@
           "static": true,
           "receiver": null,
           "generics": "<T>",
-          "signature": "decodeAs<T>(string $json, { maxDepth?: uint }): T",
+          "signature": "decodeAs<T>(string $json, { maximumDepth?: uint }): T",
           "params": [
             {
               "kind": "param",
@@ -20805,7 +20805,7 @@
           ],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -20818,7 +20818,7 @@
                 "descHtml": "The JSON text to parse. Its top level must be an object. When <code>T</code> is written as <code>array&lt;C&gt;</code>, its top level must be an array."
               },
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "The deepest nesting allowed. A scalar document is depth 1, and <code>[1]</code> is depth 2. The default is <code>512</code>, and the largest value is <code>1024</code>."
               }
             ],
@@ -20826,15 +20826,15 @@
             "errors": [
               {
                 "error": "ParseError",
-                "descHtml": "When <code>$json</code> is not a valid JSON document, or nests deeper than <code>maxDepth</code>. When it has an object with the same key twice, or a whole number too large for <code>int</code>. When the top level is not an object, or not an array for an <code>array&lt;C&gt;</code>. When fields are missing or have the wrong type. The error has a list of issues, one for each wrong field. A list inside the object gets one issue for each wrong element. Each issue has a path, such as <code>items.2.price</code>, and a message. The error message gives the number of issues. When the whole document is read as an <code>array&lt;C&gt;</code>, the decode stops at the first bad element. The issues are then the wrong fields of that element. The list has at most 64 issues. When there are more, the last issue says so, and its path is the empty string."
+                "descHtml": "When <code>$json</code> is not a valid JSON document, or nests deeper than <code>maximumDepth</code>. When it has an object with the same key twice, or a whole number too large for <code>int</code>. When the top level is not an object, or not an array for an <code>array&lt;C&gt;</code>. When fields are missing or have the wrong type. The error has a list of issues, one for each wrong field. A list inside the object gets one issue for each wrong element. Each issue has a path, such as <code>items.2.price</code>, and a message. The error message gives the number of issues. When the whole document is read as an <code>array&lt;C&gt;</code>, the decode stops at the first bad element. The issues are then the wrong fields of that element. The list has at most 64 issues. When there are more, the last issue says so, and its path is the empty string."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>T</code> cannot be read from JSON because it does not have <code>#[Json\\Derive]</code>. It is also thrown when <code>maxDepth</code> is <code>0</code> or above <code>1024</code>."
+                "descHtml": "<code>T</code> cannot be read from JSON because it does not have <code>#[Json\\Derive]</code>. It is also thrown when <code>maximumDepth</code> is <code>0</code> or above <code>1024</code>."
               },
               {
                 "error": "RecursionError",
-                "descHtml": "The call stack has no more room when a constructor is called. This happens when a constructor calls itself many times, or when <code>decodeAs</code> is called from deep recursion. A deeply nested document within <code>maxDepth</code> does not throw this error."
+                "descHtml": "The call stack has no more room when a constructor is called. This happens when a constructor calls itself many times, or when <code>decodeAs</code> is called from deep recursion. A deeply nested document within <code>maximumDepth</code> does not throw this error."
               }
             ]
           },
@@ -20881,7 +20881,7 @@
           "static": true,
           "receiver": null,
           "generics": "<T>",
-          "signature": "decodeEach<T>(Core\\Bytes::Source|Core\\Bytes::Chunks $source, string $at = \"\", { lines?: bool, maxDepth?: uint }): Core\\Json\\Elements<T>",
+          "signature": "decodeEach<T>(Core\\Bytes::Source|Core\\Bytes::Chunks $source, string $at = \"\", { lines?: bool, maximumDepth?: uint }): Core\\Json\\Elements<T>",
           "params": [
             {
               "kind": "param",
@@ -20906,7 +20906,7 @@
               "type": "bool"
             },
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -20927,7 +20927,7 @@
                 "descHtml": "When <code>true</code>, the source is JSON Lines: one JSON value on each line. Then <code>at</code> must be <code>''</code>. The default is <code>false</code>."
               },
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "The deepest nesting allowed in the document. The default is <code>512</code>, and the largest value is <code>1024</code>."
               }
             ],
@@ -20935,11 +20935,11 @@
             "errors": [
               {
                 "error": "ParseError",
-                "descHtml": "The JSON is not valid, nests deeper than <code>maxDepth</code>, or an element does not match <code>T</code>. It is also thrown when <code>at</code> does not name an array. The error is thrown when the loop reaches the problem. Your loop has already received the elements before it. The message gives the byte offset."
+                "descHtml": "The JSON is not valid, nests deeper than <code>maximumDepth</code>, or an element does not match <code>T</code>. It is also thrown when <code>at</code> does not name an array. The error is thrown when the loop reaches the problem. Your loop has already received the elements before it. The message gives the byte offset."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>at</code> is not a valid JSON Pointer, or <code>maxDepth</code> is <code>0</code> or above <code>1024</code>. It is also thrown when <code>lines</code> is <code>true</code> and <code>at</code> is not <code>''</code>."
+                "descHtml": "<code>at</code> is not a valid JSON Pointer, or <code>maximumDepth</code> is <code>0</code> or above <code>1024</code>. It is also thrown when <code>lines</code> is <code>true</code> and <code>at</code> is not <code>''</code>."
               },
               {
                 "error": "RuntimeError",
@@ -21643,7 +21643,7 @@
           "static": true,
           "receiver": null,
           "generics": "<T>",
-          "signature": "verifyIssued<T>(string $token, Core\\Jwt\\KeySet|Core\\Crypto\\PublicKey $keys, string $issuer, string $audience, { leeway?: Core\\Time\\Duration, typ?: string, nonce?: string, maxAge?: Core\\Time\\Duration }): T",
+          "signature": "verifyIssued<T>(string $token, Core\\Jwt\\KeySet|Core\\Crypto\\PublicKey $keys, string $issuer, string $audience, { leeway?: Core\\Time\\Duration, typ?: string, nonce?: string, maximumAge?: Core\\Time\\Duration }): T",
           "params": [
             {
               "kind": "param",
@@ -21692,7 +21692,7 @@
               "type": "string"
             },
             {
-              "name": "maxAge",
+              "name": "maximumAge",
               "type": "Core\\Time\\Duration"
             }
           ],
@@ -21729,7 +21729,7 @@
                 "descHtml": "The value the token's <code>nonce</code> claim must equal. It is compared in constant time. If you give it, a token without a <code>nonce</code> throws an error."
               },
               {
-                "name": "maxAge",
+                "name": "maximumAge",
                 "descHtml": "How old the token's <code>auth_time</code> may be. If you give it, a token without an <code>auth_time</code> throws an error."
               }
             ],
@@ -21902,12 +21902,12 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string } $settings): Core\\Ldap\\Connection",
+          "signature": "open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string } $settings): Core\\Ldap\\Connection",
           "params": [
             {
               "kind": "param",
               "name": "settings",
-              "type": "{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string }",
+              "type": "{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeout?: Core\\Time\\Duration, base?: Core\\Ldap\\Dn|string }",
               "default": null,
               "optional": false,
               "variadic": false
@@ -21963,7 +21963,7 @@
                     "descHtml": "<code>false</code> checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read the password. Use a real certificate and <code>tlsCa</code> where you can. It needs the <code>tls.insecure</code> capability for the host. The default is <code>true</code>."
                   },
                   {
-                    "key": "tlsMinVersion",
+                    "key": "tlsMinimumVersion",
                     "type": "string",
                     "descHtml": "The lowest TLS version to accept: <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>. It can only raise <code>[tls.client] min_version</code>, so it needs no capability."
                   },
@@ -21988,7 +21988,7 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "A TLS setting makes the certificate check less strict, and its grant does not list the host. <code>tlsCa</code> needs <code>tls.anchors</code>, <code>tlsPin</code> needs <code>tls.pin</code>, <code>tlsVerifyHost: false</code> needs <code>tls.any_name</code> and <code>tlsVerify: false</code> needs <code>tls.insecure</code>. It is also thrown when <code>tlsMinVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
+                "descHtml": "A TLS setting makes the certificate check less strict, and its grant does not list the host. <code>tlsCa</code> needs <code>tls.anchors</code>, <code>tlsPin</code> needs <code>tls.pin</code>, <code>tlsVerifyHost: false</code> needs <code>tls.any_name</code> and <code>tlsVerify: false</code> needs <code>tls.insecure</code>. It is also thrown when <code>tlsMinimumVersion</code> is not <code>&quot;1.2&quot;</code> or <code>&quot;1.3&quot;</code>, or is lower than <code>[tls.client] min_version</code>. Nothing is connected."
               },
               {
                 "error": "Core\\Ldap\\LdapError",
@@ -43600,11 +43600,11 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "json({ maxDepth?: uint }): mixed",
+          "signature": "json({ maximumDepth?: uint }): mixed",
           "params": [],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -43613,7 +43613,7 @@
             "shortHtml": "Reads the request body as one JSON document and returns the decoded value.",
             "params": [
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1."
               }
             ],
@@ -43621,11 +43621,11 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The program is not handling a request. Or <code>bodyStream</code> or <code>files</code> already read the body, and those two do not keep it. Or <code>maxDepth</code> is not from 1 to 1024."
+                "descHtml": "The program is not handling a request. Or <code>bodyStream</code> or <code>files</code> already read the body, and those two do not keep it. Or <code>maximumDepth</code> is not from 1 to 1024."
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not one whole JSON document, or it nests deeper than <code>maxDepth</code>. An empty body throws this error too. The <code>Content-Type</code> header is not checked."
+                "descHtml": "The body is not one whole JSON document, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. The <code>Content-Type</code> header is not checked."
               },
               {
                 "error": "RuntimeError",
@@ -43647,11 +43647,11 @@
           "static": true,
           "receiver": null,
           "generics": "<T>",
-          "signature": "jsonAs<T>({ maxDepth?: uint }): T",
+          "signature": "jsonAs<T>({ maximumDepth?: uint }): T",
           "params": [],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -43660,7 +43660,7 @@
             "shortHtml": "Reads the request body as one JSON object and returns a new instance of the class <code>T</code>. The class needs <code>#[Core\\Json\\Derive]</code>. Write <code>array&lt;T&gt;</code> to read a JSON array with one object for each element.",
             "params": [
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1."
               }
             ],
@@ -43668,15 +43668,15 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The program is not handling a request. Or <code>bodyStream</code> or <code>files</code> already read the body, and those two do not keep it. Or <code>T</code> has no <code>#[Core\\Json\\Derive]</code> attribute. Or <code>maxDepth</code> is not from 1 to 1024."
+                "descHtml": "The program is not handling a request. Or <code>bodyStream</code> or <code>files</code> already read the body, and those two do not keep it. Or <code>T</code> has no <code>#[Core\\Json\\Derive]</code> attribute. Or <code>maximumDepth</code> is not from 1 to 1024."
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maxDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The <code>issues</code> list has one entry for each wrong field. The <code>Content-Type</code> header is not checked."
+                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The <code>issues</code> list has one entry for each wrong field. The <code>Content-Type</code> header is not checked."
               },
               {
                 "error": "RecursionError",
-                "descHtml": "The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within <code>maxDepth</code> does not throw this error."
+                "descHtml": "The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within <code>maximumDepth</code> does not throw this error."
               },
               {
                 "error": "RuntimeError",
@@ -45048,7 +45048,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "addCookie(string $name, string $value, { secure?: bool, httpOnly?: bool, sameSite?: Core\\Response::SameSite, path?: string, domain?: string, maxAge?: Core\\Time\\Duration }): void",
+          "signature": "addCookie(string $name, string $value, { secure?: bool, httpOnly?: bool, sameSite?: Core\\Response::SameSite, path?: string, domain?: string, maximumAge?: Core\\Time\\Duration }): void",
           "params": [
             {
               "kind": "param",
@@ -45089,7 +45089,7 @@
               "type": "string"
             },
             {
-              "name": "maxAge",
+              "name": "maximumAge",
               "type": "Core\\Time\\Duration"
             }
           ],
@@ -45126,7 +45126,7 @@
                 "descHtml": "The domain the browser sends the cookie to. By default the cookie has no domain, so the browser sends it only to this host and not to its subdomains. <code>[http.cookies]</code> has no setting for it."
               },
               {
-                "name": "maxAge",
+                "name": "maximumAge",
                 "descHtml": "How long the cookie lives. By default it has no age, so it is a session cookie. <code>0s</code> deletes the cookie. A negative duration throws an error."
               }
             ],
@@ -45134,7 +45134,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>$name</code> is not a valid cookie name, or it breaks the rules of its <code>__Host-</code> or <code>__Secure-</code> prefix. It is also thrown when <code>$value</code>, <code>path</code> or <code>domain</code> contains a character that would end the attribute and start another one. It is also thrown when <code>sameSite</code> is <code>None</code> without <code>secure</code>, and when <code>maxAge</code> is negative."
+                "descHtml": "<code>$name</code> is not a valid cookie name, or it breaks the rules of its <code>__Host-</code> or <code>__Secure-</code> prefix. It is also thrown when <code>$value</code>, <code>path</code> or <code>domain</code> contains a character that would end the attribute and start another one. It is also thrown when <code>sameSite</code> is <code>None</code> without <code>secure</code>, and when <code>maximumAge</code> is negative."
               }
             ]
           },
@@ -52967,11 +52967,11 @@
           "static": false,
           "receiver": "response",
           "generics": null,
-          "signature": "json({ maxDepth?: uint }): mixed",
+          "signature": "json({ maximumDepth?: uint }): mixed",
           "params": [],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -52980,7 +52980,7 @@
             "shortHtml": "Reads the body of the answer as one JSON document and returns the decoded value.",
             "params": [
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1."
               }
             ],
@@ -52988,11 +52988,11 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>maxDepth</code> is not from 1 to 1024."
+                "descHtml": "<code>maximumDepth</code> is not from 1 to 1024."
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not one whole JSON document, or it nests deeper than <code>maxDepth</code>. An empty body throws this error too. The <code>Content-Type</code> header is not checked."
+                "descHtml": "The body is not one whole JSON document, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. The <code>Content-Type</code> header is not checked."
               },
               {
                 "error": "RuntimeError",
@@ -53010,11 +53010,11 @@
           "static": false,
           "receiver": "response",
           "generics": "<T>",
-          "signature": "jsonAs<T>({ maxDepth?: uint }): T",
+          "signature": "jsonAs<T>({ maximumDepth?: uint }): T",
           "params": [],
           "options": [
             {
-              "name": "maxDepth",
+              "name": "maximumDepth",
               "type": "uint"
             }
           ],
@@ -53023,7 +53023,7 @@
             "shortHtml": "Reads the body of the answer as one JSON object and returns a new instance of the class <code>T</code>. The class needs <code>#[Core\\Json\\Derive]</code>. Write <code>array&lt;T&gt;</code> to read a JSON array with one object for each element.",
             "params": [
               {
-                "name": "maxDepth",
+                "name": "maximumDepth",
                 "descHtml": "How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1."
               }
             ],
@@ -53031,11 +53031,11 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>T</code> has no <code>#[Core\\Json\\Derive]</code> attribute. Or <code>maxDepth</code> is not from 1 to 1024."
+                "descHtml": "<code>T</code> has no <code>#[Core\\Json\\Derive]</code> attribute. Or <code>maximumDepth</code> is not from 1 to 1024."
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maxDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The <code>issues</code> list has one entry for each wrong field. The <code>Content-Type</code> header is not checked."
+                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The <code>issues</code> list has one entry for each wrong field. The <code>Content-Type</code> header is not checked."
               },
               {
                 "error": "RuntimeError",
@@ -53043,7 +53043,7 @@
               },
               {
                 "error": "RecursionError",
-                "descHtml": "The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within <code>maxDepth</code> does not throw this error."
+                "descHtml": "The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within <code>maximumDepth</code> does not throw this error."
               }
             ]
           },
@@ -53074,7 +53074,7 @@
       "url": "/reference/core/test-response/",
       "summaryBlocks": [
         {
-          "html": "<p>The answer to one request that <code>Core\\Test::request</code> sent to your own program. <code>status()</code> returns the status code, <code>header()</code> and <code>headers()</code> return the headers, <code>cookies()</code> returns the cookies the program set, and <code>body()</code>, <code>bytes()</code>, <code>json()</code> and <code>jsonAs()</code> return the body. <code>error()</code> returns the error that stopped a failed request. You cannot create one yourself.</p>\n<p><code>Core\\Test\\Response</code> is the value that <code>Core\\Test::request(...)</code> returns. It contains what the program under test sent back for one test request. <code>status()</code> returns the status code. <code>header()</code> and <code>headers()</code> return the headers, and <code>cookies()</code> returns the cookies the program set. <code>body()</code>, <code>json()</code> and <code>jsonAs&lt;T&gt;()</code> return the body. The class has no constructor. You get a response only by making a request.</p>\n<p>The methods work like the ones on <code>Core\\Request</code>, but they read the response. <code>header</code> matches a name in any case. It joins repeated lines with <code>, </code>. <code>headers</code> returns an array that maps each lower-case name to a list of lines. <code>json</code> and <code>jsonAs</code> take the same <code>{maxDepth?}</code> option and throw the same errors.</p>\n<p>The headers are the ones the program sends to a visitor. They include its <code>Content-Type</code>, which is HTML for a page that only used <code>echo</code>. They also include a redirect's <code>Location</code>, the <code>Set-Cookie</code> of each <code>addCookie</code>, and every <code>setHeader</code>. The headers that the server adds itself are not included. <code>header(&quot;Set-Cookie&quot;)</code> throws a <code>LogicError</code>, because two cookies joined together are not a valid cookie. Use <code>cookies()</code> to read them by name.</p>\n<p>The request runs in the same process. There is no socket and no port. The program's own entry point runs in a separate isolate (a separate memory space) with the route already matched. So <code>Core\\Request::route()</code> in the program returns the same route as for a real request. The real handlers answer the request, not a mock.</p>\n<p>The status is the one the program set, or <code>200</code> if it set none. The body is everything the program wrote. If the program throws an error that it does not catch, the status is <code>500</code>. The body is empty, and there are no headers from the program. The server sends the same response for a failed request. <code>error()</code> returns that error as <code>Class: message</code>, so a test can check why the request failed. For a request that did not fail, <code>error()</code> returns <code>null</code>.</p>"
+          "html": "<p>The answer to one request that <code>Core\\Test::request</code> sent to your own program. <code>status()</code> returns the status code, <code>header()</code> and <code>headers()</code> return the headers, <code>cookies()</code> returns the cookies the program set, and <code>body()</code>, <code>bytes()</code>, <code>json()</code> and <code>jsonAs()</code> return the body. <code>error()</code> returns the error that stopped a failed request. You cannot create one yourself.</p>\n<p><code>Core\\Test\\Response</code> is the value that <code>Core\\Test::request(...)</code> returns. It contains what the program under test sent back for one test request. <code>status()</code> returns the status code. <code>header()</code> and <code>headers()</code> return the headers, and <code>cookies()</code> returns the cookies the program set. <code>body()</code>, <code>json()</code> and <code>jsonAs&lt;T&gt;()</code> return the body. The class has no constructor. You get a response only by making a request.</p>\n<p>The methods work like the ones on <code>Core\\Request</code>, but they read the response. <code>header</code> matches a name in any case. It joins repeated lines with <code>, </code>. <code>headers</code> returns an array that maps each lower-case name to a list of lines. <code>json</code> and <code>jsonAs</code> take the same <code>{maximumDepth?}</code> option and throw the same errors.</p>\n<p>The headers are the ones the program sends to a visitor. They include its <code>Content-Type</code>, which is HTML for a page that only used <code>echo</code>. They also include a redirect's <code>Location</code>, the <code>Set-Cookie</code> of each <code>addCookie</code>, and every <code>setHeader</code>. The headers that the server adds itself are not included. <code>header(&quot;Set-Cookie&quot;)</code> throws a <code>LogicError</code>, because two cookies joined together are not a valid cookie. Use <code>cookies()</code> to read them by name.</p>\n<p>The request runs in the same process. There is no socket and no port. The program's own entry point runs in a separate isolate (a separate memory space) with the route already matched. So <code>Core\\Request::route()</code> in the program returns the same route as for a real request. The real handlers answer the request, not a mock.</p>\n<p>The status is the one the program set, or <code>200</code> if it set none. The body is everything the program wrote. If the program throws an error that it does not catch, the status is <code>500</code>. The body is empty, and there are no headers from the program. The server sends the same response for a failed request. <code>error()</code> returns that error as <code>Class: message</code>, so a test can check why the request failed. For a request that did not fail, <code>error()</code> returns <code>null</code>.</p>"
         },
         {
           "code": "#[Test]\npublic function itReturnsTheUser(): void {\n    var $rs = Core\\Test::request(Core\\Http\\Method::Get, \"/users/1\");\n\n    Core\\Test::assertEquals($rs->status(), 200);\n    Core\\Test::assertEquals($rs->body(), \"ada\");\n}",

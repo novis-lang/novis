@@ -72,11 +72,11 @@ try {
 
 // 10. A negative lifetime, and then the longest one a duration can have.
 try {
-    Core\Response::addCookie('sid', 'abc', { maxAge: Core\Time\Duration::nanoseconds(-1000000000) });
+    Core\Response::addCookie('sid', 'abc', { maximumAge: Core\Time\Duration::nanoseconds(-1000000000) });
 } catch (LogicError $error) {
     $refused = $refused + 1;
 }
-Core\Response::addCookie('forever', 'abc', { maxAge: Core\Time\Duration::nanoseconds(9223372036854775807) });
+Core\Response::addCookie('forever', 'abc', { maximumAge: Core\Time\Duration::nanoseconds(9223372036854775807) });
 
 // 11. One value of eight megabytes, which is allowed.
 Core\Response::addCookie('big', Core\Str::repeat('a', 8388608));

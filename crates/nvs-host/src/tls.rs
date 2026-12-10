@@ -1244,7 +1244,7 @@ pub struct CallPolicy {
     /// The widest of the four, so it decides the session when a call asks for
     /// it beside another: what it asked for is a superset of the rest.
     pub insecure: bool,
-    /// `tlsMinVersion` — `"1.3"` to drop 1.2 for this call. It needs no grant
+    /// `tlsMinimumVersion` — `"1.3"` to drop 1.2 for this call. It needs no grant
     /// because it can only tighten, and a value below `[tls.client]
     /// min_version` is refused before it reaches here.
     pub min_version: Option<String>,
@@ -3002,7 +3002,7 @@ mod tests {
     }
 
     /// Which of the five option fields is a relaxation, as one table: `tlsCa`
-    /// and `tlsMinVersion` still check the chain and the name, and each of the
+    /// and `tlsMinimumVersion` still check the chain and the name, and each of the
     /// other three drops one of them
     /// (`rule:http-server/a-reply-reports-its-tls-session`).
     ///
@@ -3029,7 +3029,7 @@ mod tests {
                     ..CallPolicy::default()
                 },
                 true,
-                "`tlsMinVersion` only tightens",
+                "`tlsMinimumVersion` only tightens",
             ),
             (
                 CallPolicy {

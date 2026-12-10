@@ -560,7 +560,7 @@ fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
 
 nvs_runtime::nvs_helper! {
     /// `Core\Json::decodeEach<T>(Core\Bytes::Source|Core\Bytes::Chunks $source,
-    /// string $at = '', { lines?: bool, maxDepth?: uint }): Iterable<T>`. The
+    /// string $at = '', { lines?: bool, maximumDepth?: uint }): Iterable<T>`. The
     /// source is `bytes`, a file, a part, a body stream or chunks, read forward
     /// one chunk at a time.
     ///
@@ -942,7 +942,7 @@ mod tests {
         );
         let elements = walk(&mut ctx, chunks(&deep, 64), "/items", false).expect("the walk starts");
         let (_, message) = thrown(next(&mut ctx, elements).expect_err("too deep"));
-        assert!(message.contains("maxDepth"), "{message}");
+        assert!(message.contains("maximumDepth"), "{message}");
         released(elements);
 
         let broken = r#"{"meta":{"a" 1},"items":[1]}"#;

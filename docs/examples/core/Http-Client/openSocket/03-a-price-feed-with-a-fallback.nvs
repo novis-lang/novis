@@ -7,13 +7,13 @@ string $source = 'last known prices';
 uint $updates = 0;
 
 try {
-    // `protocols` is the message format the job offers. `maxMessage` is the largest message in bytes.
+    // `protocols` is the message format the job offers. `maximumMessage` is the largest message in bytes.
     // The connection closes after 30 seconds without a message, or after 2 minutes.
     Core\Http\Socket $feed = Core\Http\Client::openSocket('wss://192.168.4.20/prices', {
         protocols: ['json'],
         idle: 30s,
-        maxDuration: 2m,
-        maxMessage: 65536,
+        maximumDuration: 2m,
+        maximumMessage: 65536,
     });
     $feed->send('subscribe EUR GBP');
 

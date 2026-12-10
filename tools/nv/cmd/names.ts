@@ -21,8 +21,8 @@
 //     member, the second and later of a static one) starts with a verb of any list, or is a `reads` row.
 //     This is the one shape the types cannot judge: a noun with an effect that returns another type;
 //   * **full words**: no word of a member name, an option field name or a package class name is a
-//     `truncations` word, and a math name is a whole member name, unless it is also an English word
-//     (`mathWordsAlsoEnglish`).
+//     `truncations` word, and a math name in a member or option field name is the whole name, unless
+//     it is also an English word (`mathWordsAlsoEnglish`). So `maxOutput` is refused as an option.
 //
 // Constructors and properties are judged for full words alone, and a `private` member and an
 // `internal` class not at all, since a program never calls them. A `reads` row is `Class::member`
@@ -134,7 +134,7 @@ export function judge(classes: Class[], t: Tables): Finding[] {
     for (const m of c.members) {
       const where = `${c.name}::${m.name}`;
       fullWords(where, m.name, true);
-      for (const o of m.options ?? []) fullWords(`${where} option \`${o}\``, o, false);
+      for (const o of m.options ?? []) fullWords(`${where} option \`${o}\``, o, true);
       if (m.kind !== "static" && m.kind !== "instance") continue;
       const first = words(m.name)[0] ?? "";
       const isRead = reads.has(where);

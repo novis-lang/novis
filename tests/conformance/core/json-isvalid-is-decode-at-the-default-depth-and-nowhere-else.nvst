@@ -5,7 +5,7 @@
 // `crates/nvs-stdlib/src/json.rs` documents `isValid` as answering "exactly
 // what `decode` would accept **at the default depth**". The first half of that
 // is already swept over a table of spellings; this case is the second half,
-// which no spelling can reach: `isValid` takes no `maxDepth`, so it has a bound
+// which no spelling can reach: `isValid` takes no `maximumDepth`, so it has a bound
 // of its own, and agreement with `decode` is a fact about one particular cap
 // rather than about the pair.
 
@@ -21,7 +21,7 @@ class Nest {
         catch (ParseError $deep) { return false; }
     }
     public static function decodesAt(string $doc, uint $cap): bool {
-        try { Core\Json::decode($doc, {maxDepth: $cap}); return true; }
+        try { Core\Json::decode($doc, {maximumDepth: $cap}); return true; }
         catch (ParseError $capped) { return false; }
     }
     public static function mark(bool $yes): string {

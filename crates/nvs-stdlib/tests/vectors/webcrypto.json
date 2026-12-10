@@ -680,7 +680,7 @@
         "name": "an RS256 ID token, its nonce and auth_time checked",
         "options": {
           "nonce": "n-0S6_WzA2Mj",
-          "maxAge": 300
+          "maximumAge": 300
         },
         "payload": "{\"iss\":\"https://issuer.example\",\"sub\":\"248289761001\",\"aud\":\"client-1\",\"exp\":1767229200,\"iat\":1767225600,\"nonce\":\"n-0S6_WzA2Mj\",\"auth_time\":1767225570}",
         "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS0xIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlIiwic3ViIjoiMjQ4Mjg5NzYxMDAxIiwiYXVkIjoiY2xpZW50LTEiLCJleHAiOjE3NjcyMjkyMDAsImlhdCI6MTc2NzIyNTYwMCwibm9uY2UiOiJuLTBTNl9XekEyTWoiLCJhdXRoX3RpbWUiOjE3NjcyMjU1NzB9.xtb6_g0lojDuhNyaxCq-tjCVKdBN-dG4aFvVG-wpvpmV1p9OppoWXP00LHIfIUo3JkqDBFaVxCwdGrj7A8GY-nq0YdVQxV4hpTha3aHepwkVj7a2l0jwtZ3sGzvJhmJ87Ge2gwlbhQddec5Rkzbk5JYZVYjLTynLQDnCXAqheYQQb1nt7D_i3MhqUrM4lihX6sMtqoZvcLiMvzfl9IOvGRulDO6lKak3U45Aev3X3IeZVk8nehtOfQUVxlDszA2NyIF6__9q5WQh2egZFmnBsPmcC8Ql6qzPZ6P-RuZxYwTeArAldAtDbH70qrxWa3Ms2EvsOTrXj_99YLwh0NMd4w"
@@ -1041,10 +1041,10 @@
         "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS0xIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlIiwic3ViIjoiMjQ4Mjg5NzYxMDAxIiwiYXVkIjoiY2xpZW50LTEiLCJleHAiOjE3NjcyMjkyMDAsImlhdCI6MTc2NzIyNTYwMH0.lIGbUmBsZuj1PQD4G7LPMdbe6NulqVrUOMcUvMvn066I1aVKOStEdXEk6lUx5K8-aBqyRvsfskYeL4b3J8IfYSv0BWbHhswpz78YP0-t_AFkXOcs0P1WKCwz3ZBdNmFK36gk-TKWJ_b5wfPoWRFqhiUloFK9rabHlnuSafc6q5gEiiw8BgOylX2i2IS6TGJwmlXQYyZP9yWd559jOowOA8Xjxr4EkGtKO-Clqj1ButAg0TdOxzjHMAiYUoYuv2M7nay1MLo1EuEhNtgTDfbfkB024zm2SgWMKmuUcBP3AuVucpYgjZdLUqdxzzF7MHjG6CLjfmDeO5pJCXk0tfJvZQ"
       },
       {
-        "name": "auth_time older than maxAge and the leeway",
+        "name": "auth_time older than maximumAge and the leeway",
         "kind": "claims",
         "options": {
-          "maxAge": 300
+          "maximumAge": 300
         },
         "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS0xIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlIiwic3ViIjoiMjQ4Mjg5NzYxMDAxIiwiYXVkIjoiY2xpZW50LTEiLCJleHAiOjE3NjcyMjkyMDAsImlhdCI6MTc2NzIyNTYwMCwiYXV0aF90aW1lIjoxNzY3MjI1MjAwfQ.c4J9r-xu-hmERNKl_m4QIdVQ_gRfZW5VuZREQ_zkCGg1R2QToKVB-76lkMCD335dLIg_LdI1MJyPIU1DW7zMXe2PCKYukUlAvQ3zWVRbYS8aH_FXqa0KWzfJNhV42biuNs1elbsY4cN8Mj_ebArywC46UT62rXfesV6pwhIMMVQUHFevt0khsDQBOD2TUFQIydsLtlDIf9vNAhIZFzj5dEd3jm57x6M2OOT-TEoxEcBuwd2G8U0mVvKOmY0S4KCv84Btn48CUmyIy9fNEaODweCNfrM6AMPubeZKLqVJOsIbu_i2n4XmaVzKSpMSIdjMO7SrVn9lPksRrtPaFyhlsA"
       }

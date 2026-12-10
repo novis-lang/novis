@@ -75,12 +75,12 @@ try {
 }
 echo 'step 5: done', "\n";
 
-// 6. A `maxDepth` of 0 and one above 1024. Each call must throw a `LogicError`.
+// 6. A `maximumDepth` of 0 and one above 1024. Each call must throw a `LogicError`.
 array<uint> $depths = [0, 1025];
 foreach ($depths as uint $depth) {
     try {
-        Core\Json::decodeAs<Point>("{\"x\":1,\"label\":\"a\"}", { maxDepth: $depth });
-        throw new RuntimeError('a maxDepth outside 1 to 1024 was accepted');
+        Core\Json::decodeAs<Point>("{\"x\":1,\"label\":\"a\"}", { maximumDepth: $depth });
+        throw new RuntimeError('a maximumDepth outside 1 to 1024 was accepted');
     } catch (LogicError $outside) {
     }
 }

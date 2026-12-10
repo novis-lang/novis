@@ -1878,7 +1878,7 @@ fn the_socket_block_is_the_one_under_http_client_a_request_may_still_set() {
             settable::how(&dotted),
             Some(How::UpToCeiling),
             "a bound over one call is that call's to name — `{dotted}` not settable would refuse a \
-             program the one spelling the rule gives it, `maxMessage` and `sendTimeout` at the call \
+             program the one spelling the rule gives it, `maximumMessage` and `sendTimeout` at the call \
              site: `{dotted}` is what a program that knows its own peer writes for itself, and \
              neither value is held past the socket it was written for",
         );

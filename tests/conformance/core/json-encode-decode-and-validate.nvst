@@ -37,12 +37,12 @@ try {
 // Nesting is capped by default and by the option; a scalar document is depth 1,
 // so `[[1]]` needs three.
 try {
-    Core\Json::decode("[[1]]", {maxDepth: 2});
+    Core\Json::decode("[[1]]", {maximumDepth: 2});
     echo "not reached\n";
 } catch (ParseError $deep) {
     echo "too deep\n";
 }
-echo Core\Json::encode(Core\Json::decode("[[1]]", {maxDepth: 3})), "\n";
+echo Core\Json::encode(Core\Json::decode("[[1]]", {maximumDepth: 3})), "\n";
 
 // An integer past `int` throws rather than degrading to a float.
 try {

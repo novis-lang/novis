@@ -2554,7 +2554,7 @@ const LIMIT_OPTIONS: [(&str, &str); 4] = [
     ("memory", "memory"),
     ("cpuTime", "cpu_time"),
     ("wallTime", "wall_time"),
-    ("maxOutput", "max_output"),
+    ("maximumOutput", "max_output"),
 ];
 
 /// `purge`'s queue name, which is the whole of its positional half.
@@ -2715,7 +2715,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
                         default: Const::Null,
                     },
                     CoreOption {
-                        name: "maxOutput",
+                        name: "maximumOutput",
                         ty: CoreTy::Text(Qual::Neutral),
                         default: Const::Null,
                     },
@@ -2975,7 +2975,7 @@ const PUSH_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxOutput",
+            name: "maximumOutput",
             desc: "The limit on the output the job may print, written like `[limits] max_output`. \
                    It follows the same rules as `memory`.",
             shape: &[],

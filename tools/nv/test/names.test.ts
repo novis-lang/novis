@@ -64,13 +64,14 @@ test("a truncated word is named", () => {
   const c = {
     name: "Fixture\\Files",
     judgeClassName: true,
-    members: [member("makeDir", "void", 1, "static"), member("run", "void", 1, "static", ["cwd"]), member("max", "int", 2, "static"), member("maxLength", "uint")],
+    members: [member("makeDir", "void", 1, "static"), member("run", "void", 1, "static", ["cwd", "maxOutput", "max"]), member("max", "int", 2, "static"), member("maxLength", "uint")],
   };
   const found = judge([c], TABLES).map((f) => `${f.where}: ${f.part}: ${f.message}`);
   expect(found).toEqual([
     "Fixture\\Files::makeDir: full words: `dir` is a truncation: write directory",
     "Fixture\\Files::run option `cwd`: full words: `cwd` is a truncation: write workingDirectory",
-    "Fixture\\Files::maxLength: full words: the math name `max` is allowed only as a whole member name",
+    "Fixture\\Files::run option `maxOutput`: full words: the math name `max` is allowed only as a whole member name",
+      "Fixture\\Files::maxLength: full words: the math name `max` is allowed only as a whole member name",
   ]);
   expect(words("fromCwd")).toEqual(["from", "cwd"]);
 });

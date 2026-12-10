@@ -5,7 +5,7 @@ an in-process response carries the last value a `setHeader` set as its one line,
 // covers: Core\Test\Response::header, Core\Test\Response::headers, Core\Test\Response::cookies, Core\Test\Response::json, Core\Test\Response::jsonAs
 //
 // `setHeader` replaces, so a name set three times is one line holding the
-// last value. A cookie set with `maxAge: 0s` is the program deleting it, and
+// last value. A cookie set with `maximumAge: 0s` is the program deleting it, and
 // it reads back as the name with an empty value. A body holding the document
 // `null` decodes to `null`, where an empty body throws.
 //
@@ -26,7 +26,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
         Core\Response::setHeader("x-stage", "two");
         Core\Response::setHeader("X-STAGE", "three");
         Core\Response::addCookie("sid", "abc");
-        Core\Response::addCookie("sid", "", {maxAge: 0s});
+        Core\Response::addCookie("sid", "", {maximumAge: 0s});
         Core\Response::sendJson(null);
     }
     if ($path == "/none") {

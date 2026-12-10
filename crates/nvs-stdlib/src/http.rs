@@ -1100,7 +1100,7 @@ const IDLE_OPTION: CoreOption = CoreOption {
 /// bounds and not one because a server dribbling a byte a second passes every
 /// idle check ever written, and only a lifetime ends it.
 const MAX_DURATION_OPTION: CoreOption = CoreOption {
-    name: "maxDuration",
+    name: "maximumDuration",
     ty: DURATION,
     default: Const::Null,
 };
@@ -1113,7 +1113,7 @@ const MAX_DURATION_OPTION: CoreOption = CoreOption {
 /// **The exchange half is absent rather than ignored.** There is no `body`, no
 /// `followRedirects` and no retry trio, because a bag is a closed set of keys
 /// and a key that could never do anything on a socket is one a program would
-/// write and then wait for. `idle` and `maxDuration` are the two bounds a
+/// write and then wait for. `idle` and `maximumDuration` are the two bounds a
 /// streamed reply already carries ([`STREAM_OPTIONS`]) and mean the same two
 /// things one level down: an idle check alone never ends a peer that dribbles,
 /// and a lifetime alone lets a dead connection sit until it expires.
@@ -1143,7 +1143,7 @@ const PROTOCOLS_OPTION: CoreOption = CoreOption {
 /// `1009` — see [`SOCKET_OPTIONS`]. A `uint` of bytes rather than a `Duration`,
 /// and neither type has an infinite value.
 const MAX_MESSAGE_OPTION: CoreOption = CoreOption {
-    name: "maxMessage",
+    name: "maximumMessage",
     ty: CoreTy::Uint,
     default: Const::Null,
 };
@@ -1201,7 +1201,7 @@ pub(crate) const TLS_VERIFY_HOST_OPTION: &str = "tlsVerifyHost";
 pub(crate) const TLS_VERIFY_OPTION: &str = "tlsVerify";
 /// The floor a call may raise without a grant, spelled beside the four that
 /// need one — see [`TLS_CA_OPTION`].
-pub(crate) const TLS_MIN_VERSION_OPTION: &str = "tlsMinVersion";
+pub(crate) const TLS_MIN_VERSION_OPTION: &str = "tlsMinimumVersion";
 /// `rule:http-server/an-outbound-call-names-its-address-only-under-a-grant`'s
 /// key, spelled once for the row that declares it, the grant question that
 /// unlocks it and the refusal a `Core\Http\Target` beside it raises.
@@ -1589,7 +1589,7 @@ struct Bag {
 }
 
 /// Where the five relaxing TLS keys sit in one member's arguments: `tlsCa`,
-/// `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinVersion`, as one run that
+/// `tlsPin`, `tlsVerifyHost`, `tlsVerify` and `tlsMinimumVersion`, as one run that
 /// starts at the slot this holds.
 ///
 /// Every `Core\Http\Client` row and `Core\Db::open` write the five keys as one
@@ -1626,7 +1626,7 @@ impl Relaxing {
         self.0 + 3
     }
 
-    /// `tlsMinVersion`'s slot.
+    /// `tlsMinimumVersion`'s slot.
     const fn min_version(self) -> usize {
         self.0 + 4
     }
@@ -1793,7 +1793,7 @@ pub(crate) const CLIENT: CoreClass = CoreClass {
         // whose four readers are [`stream`]'s. The verb is a parameter here for
         // `request`'s reason and one of its own — a streamed reply is usually a
         // `POST` — and the bag is the only one on this class that is not
-        // [`OPTIONS`], because `idle` and `maxDuration` bound a body no other
+        // [`OPTIONS`], because `idle` and `maximumDuration` bound a body no other
         // row has.
         CoreMethod {
             name: "openStream",
@@ -2014,10 +2014,10 @@ const BYTES_DOC: MethodDoc = MethodDoc {
 /// `Core\Http\Response::jsonAs`'s reference card — `rule:core-api/reference-card`.
 const JSON_AS_DOC: MethodDoc = MethodDoc {
     short: "Decodes the reply's body as JSON into an instance of `T`. It works like \
-            `Core\\Json::decodeAs` on the bytes that `bytes` returns, with the same `{maxDepth?}` \
+            `Core\\Json::decodeAs` on the bytes that `bytes` returns, with the same `{maximumDepth?}` \
             options. Write `array<T>` to read a JSON array as one instance per element.",
     params: &[ParamDoc {
-        name: "maxDepth",
+        name: "maximumDepth",
         desc: "How deep the document may nest. A deeper document throws an error. A scalar \
                document is depth 1.",
         shape: &[],
@@ -2028,7 +2028,7 @@ const JSON_AS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "`T` has no `#[Json\\Derive]` decoder. Or `maxDepth` is outside 1..=1024.",
+            desc: "`T` has no `#[Json\\Derive]` decoder. Or `maximumDepth` is outside 1..=1024.",
         },
         ErrorDoc {
             error: "ParseError",
@@ -2385,7 +2385,7 @@ macro_rules! connection_params {
         shape: &[],
     },
     ParamDoc {
-        name: "tlsMinVersion",
+        name: "tlsMinimumVersion",
         desc: "The lowest TLS version this call allows, `\"1.2\"` or `\"1.3\"`. It needs no \
                grant, because it can only make the call stricter. A value below the runtime's \
                `[tls.client] min_version` throws an error.",
@@ -2536,7 +2536,7 @@ const STREAM_DEADLINE_PARAM: ParamDoc = ParamDoc {
     name: "deadline",
     desc: "The time limit until the status and headers arrive. It covers the connection, every \
            redirect, every retry and every wait between retries. It does not cover the body. \
-           `idle` and `maxDuration` limit the body. If it is not given, the runtime's \
+           `idle` and `maximumDuration` limit the body. If it is not given, the runtime's \
            `[http.client] deadline` is used. There is no way to write a call with no deadline.",
     shape: &[],
 };
@@ -2558,7 +2558,7 @@ const SOCKET_URL_PARAM: ParamDoc = ParamDoc {
 const SOCKET_DEADLINE_PARAM: ParamDoc = ParamDoc {
     name: "deadline",
     desc: "The time limit for the opening handshake. It covers the connection and every address \
-           tried, and it ends when the `101` reply arrives. After that, `idle` and `maxDuration` \
+           tried, and it ends when the `101` reply arrives. After that, `idle` and `maximumDuration` \
            limit the conversation. If it is not given, the runtime's `[http.client] deadline` is \
            used. There is no way to write a socket with no deadline.",
     shape: &[],
@@ -2587,7 +2587,7 @@ const SOCKET_IDLE_PARAM: ParamDoc = ParamDoc {
 
 /// The lifetime bound a socket carries — see [`SOCKET_PARAMS`].
 const SOCKET_MAX_DURATION_PARAM: ParamDoc = ParamDoc {
-    name: "maxDuration",
+    name: "maximumDuration",
     desc: "The longest time the socket may stay open in total. This limit stops a server that \
            sends one frame at a time, just often enough to pass the `idle` check. If it is not \
            given, the runtime's `[http.client] max_duration` is used.",
@@ -2596,7 +2596,7 @@ const SOCKET_MAX_DURATION_PARAM: ParamDoc = ParamDoc {
 
 /// The message cap a socket carries — see [`SOCKET_PARAMS`].
 const MAX_MESSAGE_PARAM: ParamDoc = ParamDoc {
-    name: "maxMessage",
+    name: "maximumMessage",
     desc: "The largest message, in bytes, that this side builds from the server's fragments. A \
            larger message closes the socket with code `1009`. The waiting `receive` then throws \
            an error that names the limit. If it is not given, the runtime's \
@@ -2634,7 +2634,7 @@ const IDLE_PARAM: ParamDoc = ParamDoc {
 
 /// The lifetime bound `openStream` carries — see [`STREAM_PARAMS`].
 const MAX_DURATION_PARAM: ParamDoc = ParamDoc {
-    name: "maxDuration",
+    name: "maximumDuration",
     desc: "The longest time the whole body may take. This limit stops a server that sends one \
            byte at a time, just often enough to pass the `idle` check. If it is not given, the \
            runtime's `[http.client] max_duration` is used.",
@@ -2736,7 +2736,7 @@ const DYNAMIC_ERRORS: &[ErrorDoc] = request_errors!([verb_check!()][request_time
 /// ends when the headers arrive.
 const STREAM_ERRORS: &[ErrorDoc] = request_errors!(
     [
-        " An `idle` or `maxDuration` is not a positive duration.",
+        " An `idle` or `maximumDuration` is not a positive duration.",
         verb_check!()
     ]["The `deadline` passed before the status and headers arrived. It covers the connection, \
          every redirect, every retry and every wait between retries. If a wait would end after \
@@ -2835,7 +2835,7 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
                has no host. This method does not accept `http` or `https`, and the other methods \
                do not accept `ws` or `wss`. Or `net.connect` does not list the host. Or the host \
                resolves to a private or loopback address that `net.internal` does not list. A \
-               `deadline`, `connectTimeout`, `idle`, `maxDuration`, `sendTimeout` or `ping` is \
+               `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or `ping` is \
                not a positive duration. Or a `protocols` entry is not one word. Or the server did \
                not open a socket. It sent a redirect, which is never followed, and the message \
                names its `Location`. Or it sent a status other than `101`. Or it chose a \
@@ -3044,7 +3044,7 @@ pub(crate) fn judge_trust_at(
     judge_floor(ctx, args, member, slots)
 }
 
-/// `tlsMinVersion` against `[tls.client] min_version`: the one key of the
+/// `tlsMinimumVersion` against `[tls.client] min_version`: the one key of the
 /// group that needs no grant, because a call may only raise the floor.
 ///
 /// One direction, checked here rather than taken as the larger of the two
@@ -3055,7 +3055,7 @@ pub(crate) fn judge_trust_at(
 ///
 /// # Errors
 ///
-/// A thrown `LogicError` naming `tlsMinVersion`, for a floor under the
+/// A thrown `LogicError` naming `tlsMinimumVersion`, for a floor under the
 /// deployment's or outside the two versions. A directive that will not parse is
 /// not an error here, for [`bound_of`]'s reason.
 fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Result<(), Fault> {
@@ -3066,7 +3066,7 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
             format!(
-                "{member}: `tlsMinVersion` is `\"1.2\"` or `\"1.3\"` — this client implements \
+                "{member}: `tlsMinimumVersion` is `\"1.2\"` or `\"1.3\"` — this client implements \
                  neither TLS 1.0 nor 1.1 — and this call asked for `\"{asked}\"`"
             ),
         ));
@@ -3079,7 +3079,7 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
             format!(
-                "{member}: `tlsMinVersion` can only raise the floor, and `\"{asked}\"` is under \
+                "{member}: `tlsMinimumVersion` can only raise the floor, and `\"{asked}\"` is under \
                  the `\"{floor}\"` this deployment set in `[tls.client] min_version`"
             ),
         ));
@@ -4263,7 +4263,7 @@ fn exchanged(
     // body runs under rather than a second reading of it: a buffered call is
     // one deadline over the whole exchange under `REPLY_CEILING`, and a
     // streamed one stops at the head and leaves the body on the socket under
-    // `idle` and `maxDuration`
+    // `idle` and `maximumDuration`
     // (`rule:http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`).
     if streamed {
         let answer = transport::send_streamed(&call, &mut |hop, downgrade| {
@@ -4734,7 +4734,7 @@ fn call_of<'a>(
             ctx,
             args,
             MAX_DURATION,
-            "maxDuration",
+            "maximumDuration",
             "http.client.max_duration",
             DEFAULT_MAX_DURATION,
         )?,
@@ -5444,10 +5444,10 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Http\Response::jsonAs<T>({ maxDepth?: uint }): T` — the reply's body
+    /// `Core\Http\Response::jsonAs<T>({ maximumDepth?: uint }): T` — the reply's body
     /// hydrated into `T`, which is `Core\Json::decodeAs` over the octets
     /// [`nvs_core_http_response_bytes`] answers, carrying that member's
-    /// `{maxDepth?}` bag and its default.
+    /// `{maximumDepth?}` bag and its default.
     ///
     /// **Arguments 0 to 2 are what the call site wrote as its type argument**,
     /// not values: `crate::registry::WRITTEN_CLASS_MEMBERS` puts this member on
@@ -5468,7 +5468,7 @@ nvs_runtime::nvs_helper! {
     ///
     /// # Errors
     ///
-    /// `LogicError` for a `T` carrying no codec and for a `maxDepth` outside the
+    /// `LogicError` for a `T` carrying no codec and for a `maximumDepth` outside the
     /// bag's range, `ParseError` for a body that is not the document `T` decodes
     /// from. A [`Fault::fatal`] naming the member if the receiver is not a
     /// `Core\Http\Response` or its `body` slot holds no `bytes` — both
@@ -5495,7 +5495,7 @@ nvs_runtime::nvs_helper! {
         let shape = args[2].as_shape_codec();
         let object = crate::instance::receiver(args[3], &RESPONSE, "jsonAs")?;
         // Before the body is touched, on `Core\Request::jsonAs`'s reasoning: a
-        // `maxDepth` this member will refuse is a defect in the program, and
+        // `maximumDepth` this member will refuse is a defect in the program, and
         // saying so must not spend a reading of the reply.
         let max = crate::json::max_depth(&args[4], "Core\\Http\\Response::jsonAs")?;
         let body = crate::instance::slot(object, BODY_SLOT);
@@ -6144,7 +6144,7 @@ mod tests {
         for (position, shared) in OPTIONS.iter().enumerate() {
             assert_eq!(STREAM_OPTIONS[position].name, shared.name, "at {position}");
         }
-        for (slot, name) in [(IDLE, "idle"), (MAX_DURATION, "maxDuration")] {
+        for (slot, name) in [(IDLE, "idle"), (MAX_DURATION, "maximumDuration")] {
             assert_eq!(STREAM_OPTIONS[slot - 1].name, name, "slot {slot}");
         }
         assert_eq!(STREAM_ARITY, STREAM_OPTIONS.len() + 1);
@@ -6169,8 +6169,8 @@ mod tests {
             (SOCKET_BAG.connect_to, CONNECT_TO_OPTION),
             (SOCKET_PROTOCOLS, "protocols"),
             (SOCKET_IDLE, "idle"),
-            (SOCKET_MAX_DURATION, "maxDuration"),
-            (SOCKET_MAX_MESSAGE, "maxMessage"),
+            (SOCKET_MAX_DURATION, "maximumDuration"),
+            (SOCKET_MAX_MESSAGE, "maximumMessage"),
             (SOCKET_SEND_TIMEOUT, "sendTimeout"),
             (SOCKET_PING, "ping"),
         ] {
@@ -7326,7 +7326,7 @@ mod tests {
     }
 
     /// `Core\Http\Response::jsonAs` hydrates a UTF-8 body into the shape it was
-    /// handed, and a second call reads the same body again; a `maxDepth` outside
+    /// handed, and a second call reads the same body again; a `maximumDepth` outside
     /// its range is refused before the body is read, and a body that is not
     /// UTF-8 is refused as a document that is not JSON.
     // covers: Core\Http\Response::jsonAs
@@ -7385,7 +7385,7 @@ mod tests {
         );
         let message = ctx.take_pending().expect("the refusal says why");
         assert!(
-            message.contains("maxDepth"),
+            message.contains("maximumDepth"),
             "the refusal names the option: {message}"
         );
 
@@ -8454,7 +8454,7 @@ mod tests {
 
     /// The key of the group that needs no grant, and the one direction it may
     /// move: a call may raise the floor and never lower it. The unconfigured
-    /// deployment is `1.2`, so the same `tlsMinVersion` that is fine there is
+    /// deployment is `1.2`, so the same `tlsMinimumVersion` that is fine there is
     /// refused under an operator who raised it — and a version this client does
     /// not implement is refused wherever it is written.
     #[test]

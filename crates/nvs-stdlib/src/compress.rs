@@ -1238,7 +1238,7 @@ fn over_window(requested: u64, member: &str) -> Fault {
 /// [`ZSTD_WINDOW`] for zstd; and 16 MiB for brotli, which is that format's
 /// largest window with the large-window extension off, as it is here. There is
 /// no total-output ceiling and there cannot be one: a stream has no total, and
-/// what bounds it instead is the `idle` and `maxDuration` of the socket it
+/// what bounds it instead is the `idle` and `maximumDuration` of the socket it
 /// arrives on (`rule:http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`).
 pub(crate) struct Decoder {
     /// Which coding, for what a refusal names.

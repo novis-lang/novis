@@ -9,8 +9,8 @@ The URL must start with `ws://` or `wss://`. Any public host is allowed, unless 
 `[capabilities.net]` in `nvs.toml` lists the allowed hosts. An address inside your own network
 throws a `RuntimeError`. Loopback (`127.0.0.1`) is allowed only from the command line and in
 development mode.
-`idle` is how long the connection may stay quiet, `maxDuration` is how long it may stay open, and
-`maxMessage` is the largest message in bytes.
+`idle` is how long the connection may stay quiet, `maximumDuration` is how long it may stay open, and
+`maximumMessage` is the largest message in bytes.
 
 **Good to know:** the connection is closed when the request, command or job that opened it ends.
 

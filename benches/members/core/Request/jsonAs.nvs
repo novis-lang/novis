@@ -41,7 +41,7 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            var $order = Core\Request::jsonAs<Order>({ maxDepth: 64 + $total % 2 });
+            var $order = Core\Request::jsonAs<Order>({ maximumDepth: 64 + $total % 2 });
             $total = $total + Core\Arr::count($order->items);
             $i = $i + 1;
         }

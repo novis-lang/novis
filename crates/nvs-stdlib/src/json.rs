@@ -55,7 +55,7 @@
 //! ("failure throws") applied where PHP's `json_encode`/`json_decode` returned
 //! a degraded value instead:
 //!
-//! * **Nesting past `maxDepth` throws**, and the cap is on by default at
+//! * **Nesting past `maximumDepth` throws**, and the cap is on by default at
 //!   [`DEFAULT_MAX_DEPTH`] rather than opt-in — nesting is the one JSON input
 //!   that costs unbounded work before any value exists. [`DEPTH_CEILING`] is
 //!   the hard bound a call cannot raise past
@@ -281,8 +281,8 @@
 //! an object or a list nested in them pushes a [`Build`] frame, and an
 //! object's constructor runs when its frame is popped, once every field is a
 //! value. So
-//! a document inside `maxDepth` is built whatever the build's native frames
-//! weigh, and `maxDepth` is the only bound on its depth. Two calls still take
+//! a document inside `maximumDepth` is built whatever the build's native frames
+//! weigh, and `maximumDepth` is the only bound on its depth. Two calls still take
 //! native stack, and each is compiled code with its own check: a constructor,
 //! which [`Fields::finish`] compares the stack against first, and a written
 //! `fromJson`.
@@ -652,7 +652,7 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxDepth",
+            name: "maximumDepth",
             desc: "The deepest nesting allowed in the document. The default is `512`, and the \
                    largest value is `1024`.",
             shape: &[],
@@ -663,14 +663,14 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "ParseError",
-            desc: "The JSON is not valid, nests deeper than `maxDepth`, or an element does not \
+            desc: "The JSON is not valid, nests deeper than `maximumDepth`, or an element does not \
                    match `T`. It is also thrown when `at` does not name an array. The error is \
                    thrown when the loop reaches the problem. Your loop has already received the \
                    elements before it. The message gives the byte offset.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`at` is not a valid JSON Pointer, or `maxDepth` is `0` or above `1024`. It \
+            desc: "`at` is not a valid JSON Pointer, or `maximumDepth` is `0` or above `1024`. It \
                    is also thrown when `lines` is `true` and `at` is not `''`.",
         },
         ErrorDoc {
@@ -777,7 +777,7 @@ const DECODE_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxDepth",
+            name: "maximumDepth",
             desc: "The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth \
                    2. The default is `512`, and the largest value is `1024`.",
             shape: &[],
@@ -788,13 +788,13 @@ const DECODE_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "ParseError",
-            desc: "`$json` is not a valid JSON document, nests deeper than `maxDepth`, has an \
+            desc: "`$json` is not a valid JSON document, nests deeper than `maximumDepth`, has an \
                    object with the same key twice, or contains a whole number too large for \
                    `int`. The error has one issue, and its path is empty.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`maxDepth` is `0` or above `1024`.",
+            desc: "`maximumDepth` is `0` or above `1024`.",
         },
     ],
 };
@@ -815,7 +815,7 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxDepth",
+            name: "maximumDepth",
             desc: "The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth \
                    2. The default is `512`, and the largest value is `1024`.",
             shape: &[],
@@ -826,7 +826,7 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "ParseError",
-            desc: "When `$json` is not a valid JSON document, or nests deeper than `maxDepth`. \
+            desc: "When `$json` is not a valid JSON document, or nests deeper than `maximumDepth`. \
                    When it has an object with the same key twice, or a whole number too large \
                    for `int`. When the top level is not an object, or not an array for an \
                    `array<C>`. When fields are missing or have the wrong type. The error has a \
@@ -841,13 +841,13 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "`T` cannot be read from JSON because it does not have `#[Json\\Derive]`. It is \
-                   also thrown when `maxDepth` is `0` or above `1024`.",
+                   also thrown when `maximumDepth` is `0` or above `1024`.",
         },
         ErrorDoc {
             error: "RecursionError",
             desc: "The call stack has no more room when a constructor is called. This happens \
                    when a constructor calls itself many times, or when `decodeAs` is called from \
-                   deep recursion. A deeply nested document within `maxDepth` does not throw this \
+                   deep recursion. A deeply nested document within `maximumDepth` does not throw this \
                    error.",
         },
     ],
@@ -883,18 +883,18 @@ const ENCODE_OPTIONS: &[CoreOption] = &[
     },
 ];
 
-/// `Core\Json::decode`'s `{ maxDepth?: uint }` — see [`DEFAULT_MAX_DEPTH`].
+/// `Core\Json::decode`'s `{ maximumDepth?: uint }` — see [`DEFAULT_MAX_DEPTH`].
 ///
 /// `pub(crate)` because `Core\Request::json` reads a document out of a request
 /// body and carries the same bag: one default for the depth of a JSON document,
 /// wherever the octets came from.
 pub(crate) const DECODE_OPTIONS: &[CoreOption] = &[CoreOption {
-    name: "maxDepth",
+    name: "maximumDepth",
     ty: CoreTy::Uint,
     default: Const::Uint(DEFAULT_MAX_DEPTH),
 }];
 
-/// `Core\Json::decodeEach`'s `{ lines?: bool, maxDepth?: uint }`: JSON Lines
+/// `Core\Json::decodeEach`'s `{ lines?: bool, maximumDepth?: uint }`: JSON Lines
 /// instead of one document, and `decode`'s own depth bound.
 const DECODE_EACH_OPTIONS: &[CoreOption] = &[
     CoreOption {
@@ -903,7 +903,7 @@ const DECODE_EACH_OPTIONS: &[CoreOption] = &[
         default: Const::Bool(false),
     },
     CoreOption {
-        name: "maxDepth",
+        name: "maximumDepth",
         ty: CoreTy::Uint,
         default: Const::Uint(DEFAULT_MAX_DEPTH),
     },
@@ -943,16 +943,16 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 // Depth
 // ============================================================================
 
-/// The default `maxDepth`, which is also PHP's `$depth` default.
+/// The default `maximumDepth`, which is also PHP's `$depth` default.
 ///
 /// Counted PHP's way: a scalar document is depth 1, so `[1]` is depth 2 and a
-/// `maxDepth` of 1 rejects it. That is the same arithmetic a program migrating
+/// `maximumDepth` of 1 rejects it. That is the same arithmetic a program migrating
 /// from `json_decode` already has in its head.
 pub const DEFAULT_MAX_DEPTH: u64 = 512;
 
-/// The largest `maxDepth` a call may ask for.
+/// The largest `maximumDepth` a call may ask for.
 ///
-/// The parse recurses — one Rust frame per JSON nesting level — so `maxDepth`
+/// The parse recurses — one Rust frame per JSON nesting level — so `maximumDepth`
 /// is a bound on *stack*, and a `uint` option is user input, so the bound is a
 /// security one. A request past this
 /// throws rather than being silently clamped, because a clamp would make a
@@ -970,21 +970,21 @@ pub const DEPTH_CEILING: u64 = 1024;
 const _: () = assert!(DEFAULT_MAX_DEPTH < DEPTH_CEILING);
 const _: () = assert!(DEPTH_CEILING < u32::MAX as u64);
 
-/// The `maxDepth` option, checked, for the member `who` names.
+/// The `maximumDepth` option, checked, for the member `who` names.
 ///
 /// The member is a parameter because [`DECODE_OPTIONS`] is carried by every
 /// reader of a JSON document, including `Core\Request::json`, and a refusal
 /// that named this class regardless would send a program looking at a call it
 /// did not write.
 pub(crate) fn max_depth(value: &Value, who: &str) -> Result<u32, Fault> {
-    // Unreachable from source: `maxDepth` is a `CoreTy::Uint` option in
-    // `DECODE_OPTIONS` below, so `{ maxDepth: $m }` over a `mixed` is `E0401:
+    // Unreachable from source: `maximumDepth` is a `CoreTy::Uint` option in
+    // `DECODE_OPTIONS` below, so `{ maximumDepth: $m }` over a `mixed` is `E0401:
     // expected uint, found mixed` at the checker and the bag a call that
     // omits it passes carries the `Const::Uint` default. The `1..=1024`
     // refusal underneath is the reachable half, and it throws.
     let asked = value.as_uint().ok_or_else(|| {
         Fault::fatal(format!(
-            "{who} expected {:?} for the `maxDepth` option, got tag {}",
+            "{who} expected {:?} for the `maximumDepth` option, got tag {}",
             Tag::Uint,
             value.tag_byte()
         ))
@@ -992,14 +992,14 @@ pub(crate) fn max_depth(value: &Value, who: &str) -> Result<u32, Fault> {
     if asked == 0 || asked > DEPTH_CEILING {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
-            format!("{who}(): a `maxDepth` of {asked} is outside 1..={DEPTH_CEILING}"),
+            format!("{who}(): a `maximumDepth` of {asked} is outside 1..={DEPTH_CEILING}"),
         ));
     }
     // The `1..=DEPTH_CEILING` refusal above is the boundary and it throws; this
     // is its post-condition and is unreachable from source, since a value that
     // got past it is at most 1024 and every `u64` that small is a `u32`.
     u32::try_from(asked)
-        .map_err(|_| Fault::fatal(format!("{who}(): a checked `maxDepth` always fits a `u32`")))
+        .map_err(|_| Fault::fatal(format!("{who}(): a checked `maximumDepth` always fits a `u32`")))
 }
 
 // ============================================================================
@@ -2949,7 +2949,7 @@ impl Lists {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Json::decode(string $json, { maxDepth?: uint }): mixed` — replacing
+    /// `Core\Json::decode(string $json, { maximumDepth?: uint }): mixed` — replacing
     /// `json_decode`, `json_last_error`, `json_last_error_msg` and `$depth`.
     ///
     /// Always the associative shape: there is no `$associative` flag, because
@@ -2981,7 +2981,7 @@ nvs_runtime::nvs_helper! {
 // ============================================================================
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Json::decodeAs<T>(string $json, { maxDepth?: uint }): T` — replacing
+    /// `Core\Json::decodeAs<T>(string $json, { maximumDepth?: uint }): T` — replacing
     /// hand-written hydration.
     ///
     /// **Arguments 0 to 2 are what the call site wrote as its type argument**,
@@ -5280,7 +5280,7 @@ const _: () = assert!(std::mem::size_of::<Build<'static>>() <= 128);
 /// all, and is popped with its value. So an object's constructor runs once
 /// every field is a value, in the same order the native recursion ran them, and
 /// this function's native stack is one turn deep at any depth. The parse's
-/// `maxDepth` is what bounds how many frames a JSON document pushes.
+/// `maximumDepth` is what bounds how many frames a JSON document pushes.
 ///
 /// A [`DecodeFailure::Fault`] passes up through every frame unchanged, and each
 /// frame popped on the way releases what it had built.
@@ -8148,7 +8148,7 @@ pub(crate) mod tests {
         let made: Vec<Value> = [scalar, empty, one, nested].into_iter().flatten().collect();
         release_all(&made);
         let why = decoded("[[1]]", 2).expect_err("two levels is past a cap of two");
-        assert!(why.contains("maxDepth"), "{why}");
+        assert!(why.contains("maximumDepth"), "{why}");
     }
 
     /// An integer literal outside `int` throws at any length, at the column
@@ -8254,8 +8254,8 @@ pub(crate) mod tests {
     }
 
     /// The member as a program calls it, option bag included: a document
-    /// comes back as the value it spells, the `maxDepth` it was handed is the
-    /// one applied, and a `maxDepth` outside `1..=DEPTH_CEILING` is refused
+    /// comes back as the value it spells, the `maximumDepth` it was handed is the
+    /// one applied, and a `maximumDepth` outside `1..=DEPTH_CEILING` is refused
     /// before the text is read at all.
     // covers: Core\Json::decode
     #[test]
@@ -8294,7 +8294,7 @@ pub(crate) mod tests {
 
         for outside in [0, DEPTH_CEILING + 1] {
             let (answer, why) = ask("1", outside);
-            assert!(answer.is_err(), "a `maxDepth` of {outside} was accepted");
+            assert!(answer.is_err(), "a `maximumDepth` of {outside} was accepted");
             assert!(why.contains("outside 1..=1024"), "{why}");
         }
     }
@@ -10488,7 +10488,7 @@ pub(crate) mod tests {
     /// Each shape repeats one unit until the document reaches `size`, so a
     /// document's bytes grow and its kind of work does not. The deep shape
     /// repeats a unit 64 levels deep: its depth stays under the default
-    /// `maxDepth`, and its share of brackets stays the same at every size.
+    /// `maximumDepth`, and its share of brackets stays the same at every size.
     fn ladder_documents(size: usize) -> Vec<(&'static str, String)> {
         fn list(size: usize, unit: impl Fn(usize) -> String) -> String {
             let mut out = String::with_capacity(size + 64);

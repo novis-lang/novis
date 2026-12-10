@@ -27,7 +27,7 @@ write. `iss` equals the issuer asked for; `aud` is the audience asked for or a l
 a list of more than one requires `azp` equal to that audience, which is OpenID Connect's own rule and
 stops a token minted for another client being replayed at this one. A `nonce` asked for is compared in
 constant time and an absent one is refused; `typ` is compared case-insensitively with any `application/`
-prefix removed; `maxAge` requires an `auth_time` no older than `maxAge + leeway`.
+prefix removed; `maximumAge` requires an `auth_time` no older than `maximumAge + leeway`.
 
 **The order is shape, header policy, key, signature, then the clock and the claims**, and policy and
 authenticity are the one `RuntimeError` sentence. Expiry keeps its own message, because only the holder

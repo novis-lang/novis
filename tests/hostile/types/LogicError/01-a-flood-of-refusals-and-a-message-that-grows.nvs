@@ -33,7 +33,7 @@ final class Churn
     public static function grow(int $depth): string
     {
         if ($depth == 0) {
-            var $document = Core\Json::decode('[1]', { maxDepth: 0 });
+            var $document = Core\Json::decode('[1]', { maximumDepth: 0 });
             return 'unreachable';
         }
         try {

@@ -16,9 +16,9 @@ try {
     echo $idle->message, "\n";
 }
 
-// `maxDuration` is how long the connection may stay open. It must be longer than zero too.
+// `maximumDuration` is how long the connection may stay open. It must be longer than zero too.
 try {
-    var $noTime = Core\Http\Client::openSocket('wss://203.0.113.10/live', { maxDuration: 0s });
+    var $noTime = Core\Http\Client::openSocket('wss://203.0.113.10/live', { maximumDuration: 0s });
 } catch (RuntimeError $lifetime) {
     echo $lifetime->message, "\n";
 }

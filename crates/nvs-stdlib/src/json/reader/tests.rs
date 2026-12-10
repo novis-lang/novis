@@ -38,7 +38,7 @@ fn tokens<S: Source>(reader: Reader<S>) -> JsonRead {
     crate::fuzz::tokens_of(reader)
 }
 
-/// The deepest `maxDepth` a call may ask for.
+/// The deepest `maximumDepth` a call may ask for.
 fn ceiling() -> u32 {
     u32::try_from(LEVELS).expect("the ceiling fits a u32")
 }
@@ -211,7 +211,7 @@ fn the_reader_reads_the_deepest_document_on_a_small_stack() {
     assert_eq!(read.tokens.len(), 2 * open + (open / 2) + 1);
     assert_eq!(
         refused.error.as_deref(),
-        Some("nesting is deeper than the `maxDepth` of 1024 at line 1 column 3068"),
+        Some("nesting is deeper than the `maximumDepth` of 1024 at line 1 column 3068"),
     );
 }
 

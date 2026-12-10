@@ -1080,8 +1080,8 @@ breaks leaves the link out, so it throws too, where `nvs serve` would refuse to 
 
 The response is a `Core`-owned instance whose readings are members, so a status is `status()` and
 never a property: `status(): uint`, `body(): string`, `header(string $name): ?string`, `headers():
-array<array<string>>`, `cookies(): array<string>`, `json({maxDepth?: uint}): mixed` and
-`jsonAs<T>({maxDepth?: uint}): T`. They read a request's answer the way `Core\Request`'s members of
+array<array<string>>`, `cookies(): array<string>`, `json({maximumDepth?: uint}): mixed` and
+`jsonAs<T>({maximumDepth?: uint}): T`. They read a request's answer the way `Core\Request`'s members of
 the same names read the request: `header` matches any case and joins repeated lines with `, `,
 `headers` keys lower-cased names to lists of lines, and `json`/`jsonAs` carry the same bag, default
 and errors. `Set-Cookie` is the one field `header` refuses, as `Core\Http\Response::header` does,

@@ -5,7 +5,7 @@ use nvs_stdlib::json::{nvs_core_json_decode, nvs_core_json_encode};
 /// The deepest document `decode` accepts, so the fuzzer reaches the ceiling.
 const MAX_DEPTH: u64 = 1024;
 
-/// `Core\Json::decode($text, {maxDepth: MAX_DEPTH})`, or `None` where it threw.
+/// `Core\Json::decode($text, {maximumDepth: MAX_DEPTH})`, or `None` where it threw.
 fn decode(ctx: &mut Ctx, text: &str) -> Option<Owned> {
     let argument = Owned::text(text);
     call(

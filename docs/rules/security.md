@@ -3435,7 +3435,7 @@ cleartext grant and mail its `tls = "none"`. `Core\Ldap::Tls` picks LDAP's trans
 OAuth token endpoint it fetches a token from: that is another host, and it keeps verifying with the
 block's `tls_ca_file`.
 
-`tlsMinVersion: "1.3"` and `tls_min_version = "1.3"` need no grant, because they can only tighten, and
+`tlsMinimumVersion: "1.3"` and `tls_min_version = "1.3"` need no grant, because they can only tighten, and
 a value under `[tls.client] min_version` throws a `LogicError` at the call, and fails the boot in a
 block, rather than being raised silently. And the boot prints every relaxed grant, every start, one
 line per grant and host: a weakening nobody is reminded of outlives the incident it was added for.
@@ -4013,7 +4013,7 @@ write. `iss` equals the issuer asked for; `aud` is the audience asked for or a l
 a list of more than one requires `azp` equal to that audience, which is OpenID Connect's own rule and
 stops a token minted for another client being replayed at this one. A `nonce` asked for is compared in
 constant time and an absent one is refused; `typ` is compared case-insensitively with any `application/`
-prefix removed; `maxAge` requires an `auth_time` no older than `maxAge + leeway`.
+prefix removed; `maximumAge` requires an `auth_time` no older than `maximumAge + leeway`.
 
 **The order is shape, header policy, key, signature, then the clock and the claims**, and policy and
 authenticity are the one `RuntimeError` sentence. Expiry keeps its own message, because only the holder

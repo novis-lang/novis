@@ -17,19 +17,19 @@ foreach ($deep as string $tooDeep) {
 }
 echo 'step 1: done', "\n";
 
-// 2. The deepest document the highest `maxDepth` allows. `decode` must read all 1024 levels.
+// 2. The deepest document the highest `maximumDepth` allows. `decode` must read all 1024 levels.
 string $deepest = Core\Str::repeat('[', 1023) . '1' . Core\Str::repeat(']', 1023);
-if (Core\Json::encode(Core\Json::decode($deepest, { maxDepth: 1024 })) != $deepest) {
+if (Core\Json::encode(Core\Json::decode($deepest, { maximumDepth: 1024 })) != $deepest) {
     throw new LogicError('the deepest allowed document changed');
 }
 echo 'step 2: done', "\n";
 
-// 3. A `maxDepth` of 0 and one above 1024. Each call must throw a `LogicError`.
+// 3. A `maximumDepth` of 0 and one above 1024. Each call must throw a `LogicError`.
 array<uint> $depths = [0, 1025];
 foreach ($depths as uint $depth) {
     try {
-        Core\Json::decode('1', { maxDepth: $depth });
-        throw new RuntimeError('a maxDepth outside 1 to 1024 was accepted');
+        Core\Json::decode('1', { maximumDepth: $depth });
+        throw new RuntimeError('a maximumDepth outside 1 to 1024 was accepted');
     } catch (LogicError $outside) {
     }
 }

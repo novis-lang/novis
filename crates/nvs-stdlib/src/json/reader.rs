@@ -33,7 +33,7 @@ use std::fmt;
 
 use super::DEPTH_CEILING;
 
-/// The levels the reader keeps a bit for: every `maxDepth` a call may ask for.
+/// The levels the reader keeps a bit for: every `maximumDepth` a call may ask for.
 pub(crate) const LEVELS: usize = 1024;
 
 const _: () = assert!(LEVELS as u64 == DEPTH_CEILING);
@@ -331,7 +331,7 @@ pub(crate) enum Code {
     TrailingCharacters,
     /// A leading surrogate is not followed by `\u`.
     UnexpectedEndOfHexEscape,
-    /// A container opens past the reader's `maxDepth`.
+    /// A container opens past the reader's `maximumDepth`.
     TooDeep(u32),
     /// The scratch buffer, or a value a caller builds, would cross the
     /// request's memory limit.
@@ -377,7 +377,7 @@ impl fmt::Display for Code {
             Self::TrailingCharacters => "trailing characters",
             Self::UnexpectedEndOfHexEscape => "unexpected end of hex escape",
             Self::TooDeep(max) => {
-                return write!(f, "nesting is deeper than the `maxDepth` of {max}");
+                return write!(f, "nesting is deeper than the `maximumDepth` of {max}");
             }
             Self::OverMemory => "the document does not fit in the request's memory limit",
             Self::TooLarge(digits) => {
@@ -458,7 +458,7 @@ pub(crate) struct Reader<S> {
     /// One bit per open level: set for an object, clear for an array.
     open: [u64; WORDS],
     depth: usize,
-    /// The most levels open at once, which is the call's `maxDepth` less one:
+    /// The most levels open at once, which is the call's `maximumDepth` less one:
     /// a scalar document is depth 1.
     max_open: usize,
     max_depth: u32,
@@ -546,7 +546,7 @@ impl<S: Source> Reader<S> {
     /// Reads the next value to its end and builds nothing. It returns `false`
     /// where the container around it ends instead, after reading that end.
     ///
-    /// The grammar and `maxDepth` are checked as [`Reader::next`] checks them.
+    /// The grammar and `maximumDepth` are checked as [`Reader::next`] checks them.
     /// A string value is checked for its escapes and its control bytes, as
     /// `serde_json` skips one. Its bytes are never copied, at any length and
     /// across any number of chunks, and are not checked for UTF-8, since no
@@ -587,7 +587,7 @@ impl<S: Source> Reader<S> {
     ///
     /// # Errors
     ///
-    /// The first place the text breaks RFC 8259, a container past `maxDepth`,
+    /// The first place the text breaks RFC 8259, a container past `maximumDepth`,
     /// or a scratch buffer the request cannot afford.
     pub(crate) fn next(&mut self) -> Result<Option<Event<'_>>, Error> {
         let Some(token) = self.step()? else {

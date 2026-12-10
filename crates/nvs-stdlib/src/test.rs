@@ -1087,7 +1087,7 @@ pub(crate) const RESPONSE_NAME: &str = r"Core\Test\Response";
 /// **Its readers are the request side's, read from the other end.** `header`
 /// joins repeated lines with `, ` as `Core\Request::header` does, `headers`
 /// answers `Core\Request::headers`' shape, and `json`/`jsonAs<T>` carry
-/// `Core\Request`'s `{maxDepth?}` bag and its errors, so one spelling reads a
+/// `Core\Request`'s `{maximumDepth?}` bag and its errors, so one spelling reads a
 /// request and the answer to it. `Set-Cookie` is the one field a response
 /// carries that a request never does, and it is read the way
 /// `Core\Http\Response` reads it: `header` refuses it, because two cookies
@@ -1635,7 +1635,7 @@ const RESPONSE_COOKIES_DOC: MethodDoc = MethodDoc {
 const RESPONSE_JSON_DOC: MethodDoc = MethodDoc {
     short: "Reads the body of the answer as one JSON document and returns the decoded value.",
     params: &[ParamDoc {
-        name: "maxDepth",
+        name: "maximumDepth",
         desc: "How deep the document may nest. The default is 512, and the value must be from 1 \
                to 1024. A document with no array or object in it has depth 1.",
         shape: &[],
@@ -1646,11 +1646,11 @@ const RESPONSE_JSON_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "`maxDepth` is not from 1 to 1024.",
+            desc: "`maximumDepth` is not from 1 to 1024.",
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not one whole JSON document, or it nests deeper than `maxDepth`. \
+            desc: "The body is not one whole JSON document, or it nests deeper than `maximumDepth`. \
                    An empty body throws this error too. The `Content-Type` header is not \
                    checked.",
         },
@@ -1667,7 +1667,7 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
             class `T`. The class needs `#[Core\\Json\\Derive]`. Write `array<T>` to read a JSON \
             array with one object for each element.",
     params: &[ParamDoc {
-        name: "maxDepth",
+        name: "maximumDepth",
         desc: "How deep the document may nest. The default is 512, and the value must be from 1 \
                to 1024. A document with no array or object in it has depth 1.",
         shape: &[],
@@ -1677,12 +1677,12 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "`T` has no `#[Core\\Json\\Derive]` attribute. Or `maxDepth` is not from 1 to \
+            desc: "`T` has no `#[Core\\Json\\Derive]` attribute. Or `maximumDepth` is not from 1 to \
                    1024.",
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not one whole JSON object, or it nests deeper than `maxDepth`. An \
+            desc: "The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An \
                    empty body throws this error too. It is also thrown when a field is missing \
                    or has the wrong type. The `issues` list has one entry for each wrong field. \
                    The `Content-Type` header is not checked.",
@@ -1695,7 +1695,7 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
             error: "RecursionError",
             desc: "The call stack is full when a constructor runs. This happens when the call \
                    starts with the stack almost full, or when a constructor recurses deeply. A \
-                   deep body within `maxDepth` does not throw this error.",
+                   deep body within `maximumDepth` does not throw this error.",
         },
     ],
 };
@@ -3921,7 +3921,7 @@ fn response_text<'a>(body: &'a Value, member: &str) -> Result<&'a str, Fault> {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Test\Response::json({ maxDepth?: uint }): mixed` — the body decoded
+    /// `Core\Test\Response::json({ maximumDepth?: uint }): mixed` — the body decoded
     /// as `Core\Json::decode` decodes it, with `Core\Request::json`'s bag,
     /// default and errors.
     ///
@@ -3932,7 +3932,7 @@ nvs_runtime::nvs_helper! {
     ///
     /// # Errors
     ///
-    /// `LogicError` for a `maxDepth` outside `1..=1024`, and [`response_text`]'s
+    /// `LogicError` for a `maximumDepth` outside `1..=1024`, and [`response_text`]'s
     /// `ParseError`s plus one for a body that does not parse at that depth.
     fn nvs_core_test_response_json(_ctx, args: [2]) {
         let object = crate::instance::receiver(args[0], &RESPONSE, "json")?;
@@ -3948,7 +3948,7 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Test\Response::jsonAs<T>({ maxDepth?: uint }): T` — the body hydrated
+    /// `Core\Test\Response::jsonAs<T>({ maximumDepth?: uint }): T` — the body hydrated
     /// into `T`, which is `Core\Json::decodeAs` over the body, with
     /// `Core\Request::jsonAs`' bag, default and errors.
     ///
@@ -3964,7 +3964,7 @@ nvs_runtime::nvs_helper! {
     ///
     /// # Errors
     ///
-    /// `LogicError` for a `T` carrying no codec and for a `maxDepth` outside
+    /// `LogicError` for a `T` carrying no codec and for a `maximumDepth` outside
     /// the bag's range, `ParseError` for a body that is not the document `T`
     /// decodes from.
     fn nvs_core_test_response_json_as(ctx, args: [5]) {
@@ -8287,7 +8287,7 @@ mod tests {
             );
             let message = ctx.take_pending().unwrap_or_default();
             assert!(
-                message.contains("maxDepth"),
+                message.contains("maximumDepth"),
                 "{member} names the option: {message}"
             );
         }

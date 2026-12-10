@@ -48,7 +48,7 @@ cleartext grant and mail its `tls = "none"`. `Core\Ldap::Tls` picks LDAP's trans
 OAuth token endpoint it fetches a token from: that is another host, and it keeps verifying with the
 block's `tls_ca_file`.
 
-`tlsMinVersion: "1.3"` and `tls_min_version = "1.3"` need no grant, because they can only tighten, and
+`tlsMinimumVersion: "1.3"` and `tls_min_version = "1.3"` need no grant, because they can only tighten, and
 a value under `[tls.client] min_version` throws a `LogicError` at the call, and fails the boot in a
 block, rather than being raised silently. And the boot prints every relaxed grant, every start, one
 line per grant and host: a weakening nobody is reminded of outlives the incident it was added for.

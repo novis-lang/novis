@@ -68,7 +68,7 @@
 //! member: `formField` consumes the wire where it is the first reader and consumes
 //! nothing where a hold is already filled. What `json` needs is what `body`
 //! needs, so it says so and the matrix answers the rest; it decodes what the
-//! hold carries, per call, and the `{maxDepth?}` bag is therefore the call's
+//! hold carries, per call, and the `{maximumDepth?}` bag is therefore the call's
 //! rather than the request's.
 //! The claim is taken where the reading
 //! is **named** — `bodyStream()` claims when the walk is built, long before an
@@ -749,7 +749,7 @@ const BYTES_DOC: MethodDoc = MethodDoc {
 const JSON_DOC: MethodDoc = MethodDoc {
     short: "Reads the request body as one JSON document and returns the decoded value.",
     params: &[ParamDoc {
-        name: "maxDepth",
+        name: "maximumDepth",
         desc: "How deep the document may nest. The default is 512, and the value must be from 1 \
                to 1024. A document with no array or object in it has depth 1.",
         shape: &[],
@@ -761,12 +761,12 @@ const JSON_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "The program is not handling a request. Or `bodyStream` or `files` already \
-                   read the body, and those two do not keep it. Or `maxDepth` is not from 1 to \
+                   read the body, and those two do not keep it. Or `maximumDepth` is not from 1 to \
                    1024.",
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not one whole JSON document, or it nests deeper than `maxDepth`. \
+            desc: "The body is not one whole JSON document, or it nests deeper than `maximumDepth`. \
                    An empty body throws this error too. The `Content-Type` header is not \
                    checked.",
         },
@@ -789,7 +789,7 @@ const JSON_AS_DOC: MethodDoc = MethodDoc {
             `T`. The class needs `#[Core\\Json\\Derive]`. Write `array<T>` to read a JSON array \
             with one object for each element.",
     params: &[ParamDoc {
-        name: "maxDepth",
+        name: "maximumDepth",
         desc: "How deep the document may nest. The default is 512, and the value must be from 1 \
                to 1024. A document with no array or object in it has depth 1.",
         shape: &[],
@@ -801,11 +801,11 @@ const JSON_AS_DOC: MethodDoc = MethodDoc {
             error: "LogicError",
             desc: "The program is not handling a request. Or `bodyStream` or `files` already \
                    read the body, and those two do not keep it. Or `T` has no \
-                   `#[Core\\Json\\Derive]` attribute. Or `maxDepth` is not from 1 to 1024.",
+                   `#[Core\\Json\\Derive]` attribute. Or `maximumDepth` is not from 1 to 1024.",
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not one whole JSON object, or it nests deeper than `maxDepth`. An \
+            desc: "The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An \
                    empty body throws this error too. It is also thrown when a field is missing \
                    or has the wrong type. The `issues` list has one entry for each wrong field. \
                    The `Content-Type` header is not checked.",
@@ -814,7 +814,7 @@ const JSON_AS_DOC: MethodDoc = MethodDoc {
             error: "RecursionError",
             desc: "The call stack is full when a constructor runs. This happens when the call \
                    starts with the stack almost full, or when a constructor recurses deeply. A \
-                   deep body within `maxDepth` does not throw this error.",
+                   deep body within `maximumDepth` does not throw this error.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -3224,9 +3224,9 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Request::json({ maxDepth?: uint }): mixed` — `Core\Json::decode`
+    /// `Core\Request::json({ maximumDepth?: uint }): mixed` — `Core\Json::decode`
     /// over the octets [`nvs_core_request_body`] answers, carrying that
-    /// member's `{maxDepth?}` bag and its default.
+    /// member's `{maximumDepth?}` bag and its default.
     ///
     /// **A member rather than the composition it looks like.**
     /// `Core\Json::decode(Core\Request::body())` reads the same document and
@@ -3253,9 +3253,9 @@ nvs_runtime::nvs_helper! {
     /// [`nvs_core_request_json_as`] cannot say of the objects it builds, and
     /// why that member holds nothing.
     ///
-    /// **A call naming a different `maxDepth` is a different question**, so it
+    /// **A call naming a different `maximumDepth` is a different question**, so it
     /// decodes again and leaves the hold as it stands. The cap is the call's
-    /// and never the request's: a `{ maxDepth: 2 }` call still throws over a
+    /// and never the request's: a `{ maximumDepth: 2 }` call still throws over a
     /// document a default-depth call already read, and the default-depth
     /// reading after it still answers.
     ///
@@ -3268,7 +3268,7 @@ nvs_runtime::nvs_helper! {
         // In `body`'s order, and for `body`'s reasons: the request first, so
         // "no request arrived" stays a different fact from what the body says.
         inbound_of(ctx, "json")?;
-        // Before the claim, because a `maxDepth` this member will refuse is a
+        // Before the claim, because a `maximumDepth` this member will refuse is a
         // defect in the program and taking the body first would spend a
         // reading on a call that was never going to answer.
         let max = crate::json::max_depth(&args[0], "Core\\Request::json")?;
@@ -3310,9 +3310,9 @@ nvs_runtime::nvs_helper! {
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Request::jsonAs<T>({ maxDepth?: uint }): T` — the request body
+    /// `Core\Request::jsonAs<T>({ maximumDepth?: uint }): T` — the request body
     /// hydrated into `T`, which is `Core\Json::decodeAs` over the octets
-    /// [`nvs_core_request_body`] answers, carrying that member's `{maxDepth?}`
+    /// [`nvs_core_request_body`] answers, carrying that member's `{maximumDepth?}`
     /// bag and its default.
     ///
     /// **Arguments 0 to 2 are what the call site wrote as its type argument**,
@@ -3365,7 +3365,7 @@ nvs_runtime::nvs_helper! {
         // the zero word there — `crate::json::decode_as`'s own reading, since
         // this member is that member over the request's octets.
         let shape = args[2].as_shape_codec();
-        // Both questions before the claim, on `json`'s reasoning: a `maxDepth`
+        // Both questions before the claim, on `json`'s reasoning: a `maximumDepth`
         // this member will refuse and a `T` that carries no codec are defects
         // in the program, and saying so must not spend a reading of the body.
         let max = crate::json::max_depth(&args[3], "Core\\Request::jsonAs")?;
@@ -8454,7 +8454,7 @@ pub(crate) mod tests {
     ///
     /// The walk is native from the first object to the deepest, so a compiled
     /// prologue is not on the way down to compare anything: a chain of objects
-    /// inside `maxDepth` would otherwise run past the floor. Arming the soft
+    /// inside `maximumDepth` would otherwise run past the floor. Arming the soft
     /// address above every frame of this thread is what makes the one object
     /// here deep enough, and re-arming the original pair is what shows the
     /// octets were not consumed by the refusal.

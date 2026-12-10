@@ -13,7 +13,7 @@ try {
 
 // 2. Reads the body with a depth limit one below the document. This throws a `ParseError`.
 try {
-    var $tooShallow = Core\Request::json({ maxDepth: 600 });
+    var $tooShallow = Core\Request::json({ maximumDepth: 600 });
     echo 'depth 600: decoded', "\n";
 } catch (ParseError $shallowError) {
     echo 'depth 600: ParseError', "\n";
@@ -23,7 +23,7 @@ try {
 array<uint> $limits = [0, 1025, 18446744073709551615];
 foreach ($limits as uint $limit) {
     try {
-        var $outside = Core\Request::json({ maxDepth: $limit });
+        var $outside = Core\Request::json({ maximumDepth: $limit });
         echo $limit, ': decoded', "\n";
     } catch (LogicError $limitError) {
         echo $limit, ': LogicError', "\n";
@@ -31,12 +31,12 @@ foreach ($limits as uint $limit) {
 }
 
 // 4. Reads the body with the highest depth limit. This decodes the whole document.
-mixed $deep = Core\Request::json({ maxDepth: 1024 });
+mixed $deep = Core\Request::json({ maximumDepth: 1024 });
 echo 'depth 1024: decoded', "\n";
 
 // 5. Keeps every decoded copy without end. This stops at the memory limit.
 echo "step 5\n";
 array<mixed> $kept = [];
 while (true) {
-    $kept[] = Core\Request::json({ maxDepth: 1024 });
+    $kept[] = Core\Request::json({ maximumDepth: 1024 });
 }

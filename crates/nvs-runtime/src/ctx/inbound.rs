@@ -317,7 +317,7 @@ pub struct Inbound {
     /// (`rule:http-server/the-body-is-read-on-demand-under-two-caps`).
     body_too_large: bool,
     /// The document `Core\Request::json` decoded out of [`Self::held`], and the
-    /// `maxDepth` it decoded at — `None` until that member has answered once.
+    /// `maximumDepth` it decoded at — `None` until that member has answered once.
     ///
     /// It is here because
     /// `rule:http-server/buffering-readers-share-the-body-and-streaming-readers-consume-it`
@@ -331,7 +331,7 @@ pub struct Inbound {
     ///
     /// **The depth is part of the hold, not a fact about the request.** The bag
     /// is the *call's*, so a call naming a different cap is a different
-    /// question and is decoded again — which is what keeps a `{ maxDepth: 2 }`
+    /// question and is decoded again — which is what keeps a `{ maximumDepth: 2 }`
     /// call throwing over a document a default-depth one already read. Only the
     /// first reading fills this, and a call at another depth answers and leaves
     /// it alone, so a request holds one document however many depths its
@@ -602,7 +602,7 @@ impl std::fmt::Debug for Head {
     }
 }
 
-/// A [`Value`] a request owns one reference to, with the `maxDepth` it was
+/// A [`Value`] a request owns one reference to, with the `maximumDepth` it was
 /// decoded at, released when the request ends.
 ///
 /// The carrier holds bytes and parses and deliberately no values —
@@ -623,7 +623,7 @@ pub struct HeldValue {
     /// The document, owning exactly one reference — the one [`Self::holding`]
     /// took and [`Drop`] gives back.
     value: Value,
-    /// The `maxDepth` it was decoded at, so a call naming another one is
+    /// The `maximumDepth` it was decoded at, so a call naming another one is
     /// answered by decoding rather than out of here.
     depth: u32,
 }
@@ -654,7 +654,7 @@ impl HeldValue {
         unsafe { value.retain() };
         Self { value, depth }
     }
-    /// The `maxDepth` the held document was decoded at.
+    /// The `maximumDepth` the held document was decoded at.
     #[must_use]
     pub fn depth(&self) -> u32 {
         self.depth
@@ -1246,7 +1246,7 @@ impl Inbound {
     ///
     /// The depth rides along because the answer is only this one for a call
     /// asking the same question: [`HeldValue::depth`] is what the caller
-    /// compares its own `maxDepth` against.
+    /// compares its own `maximumDepth` against.
     #[must_use]
     pub fn decoded_body(&self) -> Option<&HeldValue> {
         self.decoded.as_ref()

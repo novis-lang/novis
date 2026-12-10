@@ -8,7 +8,7 @@ refusal and the same escapes that keep the text safe inside an HTML page
 
 **The two members, and no other door.**
 
-- `Core\Json::decodeEach<T>($source, string $at = '', { lines?: bool, maxDepth?: int }): Iterable<T>`.
+- `Core\Json::decodeEach<T>($source, string $at = '', { lines?: bool, maximumDepth?: int }): Iterable<T>`.
   `$at` is a JSON Pointer (RFC 6901) naming an array inside the document, and `''` is the document
   itself. Each element is decoded and checked exactly as `decodeAs<T>` checks a document, and `mixed`
   reads each element as `decode` would. `{ lines: true }` reads JSON Lines, one value per line, and `$at`
@@ -95,4 +95,4 @@ keys the walk reads. An `encodeEach` walk holds one piece of at most 64 KiB and 
   reads each byte once and names the column in the whole document.
   Rewriting a skipped value inside the byte feed is the same framer, and is declined with it.
 - **The parser's ignoring path for a whole skipped value.** It checks no depth and keeps one byte per
-  open level, so it would trade the string's copy for a nesting one and drop `maxDepth`.
+  open level, so it would trade the string's copy for a nesting one and drop `maximumDepth`.

@@ -419,7 +419,7 @@ const VERIFY_ISSUED_OPTIONS: &[CoreOption] = &[
         default: Const::Null,
     },
     CoreOption {
-        name: "maxAge",
+        name: "maximumAge",
         ty: CoreTy::Instance(crate::time::DURATION_NAME),
         default: Const::Null,
     },
@@ -750,7 +750,7 @@ const VERIFY_ISSUED_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
         ParamDoc {
-            name: "maxAge",
+            name: "maximumAge",
             desc: "How old the token's `auth_time` may be. If you give it, a token without an \
                    `auth_time` throws an error.",
             shape: &[],
@@ -1952,7 +1952,7 @@ struct Issued<'a> {
     typ: Option<&'a str>,
     /// `{ nonce: … }`, compared in constant time when a call asks for one.
     nonce: Option<&'a str>,
-    /// `{ maxAge: … }` in seconds, which asks the token for an `auth_time`.
+    /// `{ maximumAge: … }` in seconds, which asks the token for an `auth_time`.
     max_age: Option<i64>,
     /// The second the token is judged at.
     now: i64,
@@ -2090,7 +2090,7 @@ fn issued_claims(
             .get("auth_time")
             .and_then(serde_json::Value::as_i64)
             .ok_or_else(|| {
-                claim_refused("carries no `auth_time`, which is what a `maxAge` is asked of")
+                claim_refused("carries no `auth_time`, which is what a `maximumAge` is asked of")
             })?;
         if now.saturating_sub(authenticated) > oldest.saturating_add(leeway) {
             return Err(claim_refused(&format!(
@@ -2104,7 +2104,7 @@ fn issued_claims(
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Jwt::verifyIssued<T>(string $token, Jwt\KeySet|Crypto\PublicKey $keys, string $issuer, string $audience, {leeway?, typ?, nonce?, maxAge?}): T`
+    /// `Core\Jwt::verifyIssued<T>(string $token, Jwt\KeySet|Crypto\PublicKey $keys, string $issuer, string $audience, {leeway?, typ?, nonce?, maximumAge?}): T`
     /// — the read half for a token this program did not sign.
     ///
     /// **Arguments 0 to 2 are what the call site wrote as its type argument**,
@@ -2799,7 +2799,7 @@ mod tests {
                 .pointer("/options/nonce")
                 .and_then(serde_json::Value::as_str),
             max_age: case
-                .pointer("/options/maxAge")
+                .pointer("/options/maximumAge")
                 .and_then(serde_json::Value::as_i64),
             now: case
                 .pointer("/now")

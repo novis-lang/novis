@@ -813,7 +813,7 @@ interface Options {
   leeway: number;
   typ?: string;
   nonce?: string;
-  maxAge?: number;
+  maximumAge?: number;
 }
 
 type Verdict = "ok" | "policy" | "authenticity" | "time" | "claims";
@@ -847,7 +847,7 @@ async function referee(token: string, admitted: Map<string | undefined, Alg>, ke
   const typ = (t: unknown): string => String(t ?? "").replace(/^application\//i, "").toLowerCase();
   if (o.typ !== undefined && typ(header.typ) !== typ(o.typ)) return "claims";
   if (o.nonce !== undefined && c.nonce !== o.nonce) return "claims";
-  if (o.maxAge !== undefined && (typeof c.auth_time !== "number" || o.now > c.auth_time + o.maxAge + o.leeway)) return "claims";
+  if (o.maximumAge !== undefined && (typeof c.auth_time !== "number" || o.now > c.auth_time + o.maximumAge + o.leeway)) return "claims";
   return "ok";
 }
 
@@ -955,7 +955,7 @@ async function jwsVectors(pairs: Pairs): Promise<Obj> {
     vectors.push({ name, ...rest, payload, token });
   }
   const nonce = "n-0S6_WzA2Mj";
-  await verified("an RS256 ID token, its nonce and auth_time checked", rsa1Key, idToken({ nonce, auth_time: IAT - 30 }), { options: { nonce, maxAge: 300 } });
+  await verified("an RS256 ID token, its nonce and auth_time checked", rsa1Key, idToken({ nonce, auth_time: IAT - 30 }), { options: { nonce, maximumAge: 300 } });
   await verified("a PS256 ID token under the key whose scheme the caller named", rsa2Key, idToken());
   await verified("an ES256 ID token", ec1Key, idToken());
   await verified("an EdDSA ID token", ed1Key, idToken());
@@ -1066,7 +1066,7 @@ async function jwsVectors(pairs: Pairs): Promise<Obj> {
   await refused("a nonce that does not match", "claims", await sign(rsa1Key, rsa1, idToken({ nonce: "n-other" })), { options: { nonce } });
   await refused("a nonce asked for and absent", "claims", await sign(rsa1Key, rsa1, idToken()), { options: { nonce } });
   await refused("a typ other than the one asked for", "claims", await sign(rsa1Key, rsa1, idToken()), { options: { typ: "at+jwt" } });
-  await refused("auth_time older than maxAge and the leeway", "claims", await sign(rsa1Key, rsa1, idToken({ auth_time: IAT - 400 })), { options: { maxAge: 300 } });
+  await refused("auth_time older than maximumAge and the leeway", "claims", await sign(rsa1Key, rsa1, idToken({ auth_time: IAT - 400 })), { options: { maximumAge: 300 } });
 
   // Raw signatures over the same keys: what `Crypto::sign` answers and `Crypto::verify` checks.
   const signatureVectors: Obj[] = [];

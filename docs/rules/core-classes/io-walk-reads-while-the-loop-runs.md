@@ -37,7 +37,7 @@ lets go of the value after a `break` or a throw, and the value is not written to
 - **Holding the whole tree, as one array read at the call.** Its memory grows with the tree, and a
   `break` after the first match has already read every folder.
 - **Following links.** A link can lead out of the granted tree, or back up into it.
-- **`maxDepth`.** `list` is depth one, and a deeper limit is rare. It would be a second way to do
+- **`maximumDepth`.** `list` is depth one, and a deeper limit is rare. It would be a second way to do
   what `list` does.
 - **Size and modified time on `Core\IO\Entry`.** On Linux they need a `stat`, and on Windows the
   listing has them, so the cost would differ by platform. `Core\IO::metadata($entry->path())` gives

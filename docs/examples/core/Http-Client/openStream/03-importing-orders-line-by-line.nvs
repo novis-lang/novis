@@ -5,7 +5,7 @@
 uint $imported = 0;
 try {
     // The export is a `POST` request, and each line of the reply is one order.
-    Core\Http\Stream $export = Core\Http\Client::openStream(Core\Http\Method::Post, 'https://192.168.4.20/exports/orders', { json: ['since' => '2026-09-01'], idle: 30s, maxDuration: 10m });
+    Core\Http\Stream $export = Core\Http\Client::openStream(Core\Http\Method::Post, 'https://192.168.4.20/exports/orders', { json: ['since' => '2026-09-01'], idle: 30s, maximumDuration: 10m });
     if ($export->status() == 200) {
         foreach ($export->lines() as tainted string $line) {
             // An empty line is not an order.

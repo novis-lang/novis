@@ -14,8 +14,8 @@ echo 'more workers:        ', Core\Config::set($workers, '65535') ? 'accepted' :
 // 2. Raise the limits of a WebSocket connection.
 string $maxOpen = 'server.connection.max_open';
 echo 'more connections:    ', Core\Config::set($maxOpen, '4294967295') ? 'accepted' : 'refused', "\n";
-string $maxMessage = 'server.connection.max_message';
-echo 'larger messages:     ', Core\Config::set($maxMessage, '1024G') ? 'accepted' : 'refused', "\n";
+string $maximumMessage = 'server.connection.max_message';
+echo 'larger messages:     ', Core\Config::set($maximumMessage, '1024G') ? 'accepted' : 'refused', "\n";
 
 // 3. Remove each limit with `false`, with `0` and with a negative number.
 array<string> $limits = [

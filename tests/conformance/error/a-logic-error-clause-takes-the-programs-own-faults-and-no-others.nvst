@@ -54,7 +54,7 @@ final class Halves {
             return;
         }
         if ($which == 1) {
-            var $document = Core\Json::decode("[1]", {maxDepth: 0});
+            var $document = Core\Json::decode("[1]", {maximumDepth: 0});
             return;
         }
         var $moved = Core\Time\Date::at(2026, 9, 19)->plus(3, Core\Unit::Hour);

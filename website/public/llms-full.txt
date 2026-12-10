@@ -38266,10 +38266,10 @@ Ben user
 | Member | Signature |
 |---|---|
 | [`Core\Json::encode`](#core-core-json-encode) | `encode(mixed $value, { pretty?: bool, escapeUnicode?: bool }): string` |
-| [`Core\Json::decode`](#core-core-json-decode) | `decode(string $json, { maxDepth?: uint }): mixed` |
-| [`Core\Json::decodeAs`](#core-core-json-decodeas) | `decodeAs<T>(string $json, { maxDepth?: uint }): T` |
+| [`Core\Json::decode`](#core-core-json-decode) | `decode(string $json, { maximumDepth?: uint }): mixed` |
+| [`Core\Json::decodeAs`](#core-core-json-decodeas) | `decodeAs<T>(string $json, { maximumDepth?: uint }): T` |
 | [`Core\Json::isValid`](#core-core-json-isvalid) | `isValid(string $json): bool` |
-| [`Core\Json::decodeEach`](#core-core-json-decodeeach) | `decodeEach<T>(Core\Bytes::Source\|Core\Bytes::Chunks $source, string $at = "", { lines?: bool, maxDepth?: uint }): Core\Json\Elements<T>` |
+| [`Core\Json::decodeEach`](#core-core-json-decodeeach) | `decodeEach<T>(Core\Bytes::Source\|Core\Bytes::Chunks $source, string $at = "", { lines?: bool, maximumDepth?: uint }): Core\Json\Elements<T>` |
 | [`Core\Json::encodeEach`](#core-core-json-encodeeach) | `encodeEach(array<mixed>\|Iterable<mixed>\|Iterator<mixed> $items, { lines?: bool }): Core\Json\Pieces<bytes>` |
 
 <a id="core-core-json-encode"></a>
@@ -38295,7 +38295,7 @@ Converts `$value` to JSON text. It can be a scalar, an array, an anonymous objec
 #### `Core\Json::decode`
 
 ```nvs skip
-Core\Json::decode(string $json, { maxDepth?: uint }): mixed
+Core\Json::decode(string $json, { maximumDepth?: uint }): mixed
 ```
 
 Parses the JSON text `$json` into a value. A JSON object becomes a string-keyed array, a JSON array becomes a list, and a scalar stays a scalar. Text that is not valid JSON throws an error.
@@ -38303,17 +38303,17 @@ Parses the JSON text `$json` into a value. A JSON object becomes a string-keyed 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$json` | `string` | The JSON text to parse. |
-| `{ maxDepth: … }` | `uint` (default `512`) | The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth 2. The default is `512`, and the largest value is `1024`. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth 2. The default is `512`, and the largest value is `1024`. |
 
 **Returns** `mixed` — The decoded value: `null`, `bool`, `int`, `float`, `string`, or an array. A JSON object is always a string-keyed array, never an object.
 
-**Throws** `ParseError` — `$json` is not a valid JSON document, nests deeper than `maxDepth`, has an object with the same key twice, or contains a whole number too large for `int`. The error has one issue, and its path is empty.; `LogicError` — `maxDepth` is `0` or above `1024`.
+**Throws** `ParseError` — `$json` is not a valid JSON document, nests deeper than `maximumDepth`, has an object with the same key twice, or contains a whole number too large for `int`. The error has one issue, and its path is empty.; `LogicError` — `maximumDepth` is `0` or above `1024`.
 
 <a id="core-core-json-decodeas"></a>
 #### `Core\Json::decodeAs`
 
 ```nvs skip
-Core\Json::decodeAs<T>(string $json, { maxDepth?: uint }): T
+Core\Json::decodeAs<T>(string $json, { maximumDepth?: uint }): T
 ```
 
 Parses the JSON object `$json` into an instance of `T`. `T` is a class with the `#[Json\Derive]` attribute. Each property of the class reads the JSON field with the same name. The constructor runs only when every field has the right type. Write `array<T>` to read a JSON array as one instance per element. A property of type `Core\Time\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or `Core\Uuid` reads a JSON string, such as `"2026-05-14"` for a `Date`.
@@ -38321,11 +38321,11 @@ Parses the JSON object `$json` into an instance of `T`. `T` is a class with the 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$json` | `string` | The JSON text to parse. Its top level must be an object. When `T` is written as `array<C>`, its top level must be an array. |
-| `{ maxDepth: … }` | `uint` (default `512`) | The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth 2. The default is `512`, and the largest value is `1024`. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth 2. The default is `512`, and the largest value is `1024`. |
 
 **Returns** `T` — A new `T` created from the fields of the document. For an `array<C>`, it is one new `C` per element, in the order of the document.
 
-**Throws** `ParseError` — When `$json` is not a valid JSON document, or nests deeper than `maxDepth`. When it has an object with the same key twice, or a whole number too large for `int`. When the top level is not an object, or not an array for an `array<C>`. When fields are missing or have the wrong type. The error has a list of issues, one for each wrong field. A list inside the object gets one issue for each wrong element. Each issue has a path, such as `items.2.price`, and a message. The error message gives the number of issues. When the whole document is read as an `array<C>`, the decode stops at the first bad element. The issues are then the wrong fields of that element. The list has at most 64 issues. When there are more, the last issue says so, and its path is the empty string.; `LogicError` — `T` cannot be read from JSON because it does not have `#[Json\Derive]`. It is also thrown when `maxDepth` is `0` or above `1024`.; `RecursionError` — The call stack has no more room when a constructor is called. This happens when a constructor calls itself many times, or when `decodeAs` is called from deep recursion. A deeply nested document within `maxDepth` does not throw this error.
+**Throws** `ParseError` — When `$json` is not a valid JSON document, or nests deeper than `maximumDepth`. When it has an object with the same key twice, or a whole number too large for `int`. When the top level is not an object, or not an array for an `array<C>`. When fields are missing or have the wrong type. The error has a list of issues, one for each wrong field. A list inside the object gets one issue for each wrong element. Each issue has a path, such as `items.2.price`, and a message. The error message gives the number of issues. When the whole document is read as an `array<C>`, the decode stops at the first bad element. The issues are then the wrong fields of that element. The list has at most 64 issues. When there are more, the last issue says so, and its path is the empty string.; `LogicError` — `T` cannot be read from JSON because it does not have `#[Json\Derive]`. It is also thrown when `maximumDepth` is `0` or above `1024`.; `RecursionError` — The call stack has no more room when a constructor is called. This happens when a constructor calls itself many times, or when `decodeAs` is called from deep recursion. A deeply nested document within `maximumDepth` does not throw this error.
 
 <a id="core-core-json-isvalid"></a>
 #### `Core\Json::isValid`
@@ -38346,7 +38346,7 @@ Checks whether `$json` is a valid JSON document at the default depth of `512`. I
 #### `Core\Json::decodeEach`
 
 ```nvs skip
-Core\Json::decodeEach<T>(Core\Bytes::Source|Core\Bytes::Chunks $source, string $at = "", { lines?: bool, maxDepth?: uint }): Core\Json\Elements<T>
+Core\Json::decodeEach<T>(Core\Bytes::Source|Core\Bytes::Chunks $source, string $at = "", { lines?: bool, maximumDepth?: uint }): Core\Json\Elements<T>
 ```
 
 Reads the elements of a JSON array one at a time, in a `foreach` loop. Each element is checked as `decodeAs` checks a document. Only one element is in memory at a time, so a document larger than memory works. You can loop over the result only once.
@@ -38356,11 +38356,11 @@ Reads the elements of a JSON array one at a time, in a `foreach` loop. Each elem
 | `$source` | `Core\Bytes::Source\|Core\Bytes::Chunks` | The JSON to read. It is `bytes`, an open `Core\IO\File`, an uploaded `Core\Request\Part`, `Core\Request::bodyStream()`, or a list or loop of `bytes` pieces. A file is read from its first byte. |
 | `$at` | `string` (default `""`, neutral) | A JSON Pointer to the array to read, such as `/items`. The default is `''`, which is the whole document. |
 | `{ lines: … }` | `bool` (default `false`) | When `true`, the source is JSON Lines: one JSON value on each line. Then `at` must be `''`. The default is `false`. |
-| `{ maxDepth: … }` | `uint` (default `512`) | The deepest nesting allowed in the document. The default is `512`, and the largest value is `1024`. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | The deepest nesting allowed in the document. The default is `512`, and the largest value is `1024`. |
 
 **Returns** `Core\Json\Elements<T>` — The elements, one at a time. Each element is a new `T`. When `T` is `mixed`, each element is read as `decode` reads a document. Nothing is read until the loop starts.
 
-**Throws** `ParseError` — The JSON is not valid, nests deeper than `maxDepth`, or an element does not match `T`. It is also thrown when `at` does not name an array. The error is thrown when the loop reaches the problem. Your loop has already received the elements before it. The message gives the byte offset.; `LogicError` — `at` is not a valid JSON Pointer, or `maxDepth` is `0` or above `1024`. It is also thrown when `lines` is `true` and `at` is not `''`.; `RuntimeError` — The file is closed, or reading from the source fails.
+**Throws** `ParseError` — The JSON is not valid, nests deeper than `maximumDepth`, or an element does not match `T`. It is also thrown when `at` does not name an array. The error is thrown when the loop reaches the problem. Your loop has already received the elements before it. The message gives the byte offset.; `LogicError` — `at` is not a valid JSON Pointer, or `maximumDepth` is `0` or above `1024`. It is also thrown when `lines` is `true` and `at` is not `''`.; `RuntimeError` — The file is closed, or reading from the source fails.
 
 <a id="core-core-json-encodeeach"></a>
 #### `Core\Json::encodeEach`
@@ -45958,7 +45958,7 @@ making a request.
 
 The methods work like the ones on `Core\Request`, but they read the response. `header` matches a name
 in any case. It joins repeated lines with `, `. `headers` returns an array that maps each lower-case
-name to a list of lines. `json` and `jsonAs` take the same `{maxDepth?}` option and throw the same
+name to a list of lines. `json` and `jsonAs` take the same `{maximumDepth?}` option and throw the same
 errors.
 
 The headers are the ones the program sends to a visitor. They include its `Content-Type`, which is
@@ -46001,8 +46001,8 @@ because there is no program under test to answer it.
 | [`Core\Test\Response->header`](#core-core-test-response-header) | `header(string $name): ?string` |
 | [`Core\Test\Response->headers`](#core-core-test-response-headers) | `headers(): array<array<string>>` |
 | [`Core\Test\Response->cookies`](#core-core-test-response-cookies) | `cookies(): array<string>` |
-| [`Core\Test\Response->json`](#core-core-test-response-json) | `json({ maxDepth?: uint }): mixed` |
-| [`Core\Test\Response->jsonAs`](#core-core-test-response-jsonas) | `jsonAs<T>({ maxDepth?: uint }): T` |
+| [`Core\Test\Response->json`](#core-core-test-response-json) | `json({ maximumDepth?: uint }): mixed` |
+| [`Core\Test\Response->jsonAs`](#core-core-test-response-jsonas) | `jsonAs<T>({ maximumDepth?: uint }): T` |
 | [`Core\Test\Response->error`](#core-core-test-response-error) | `error(): ?string` |
 
 <a id="core-core-test-response-status"></a>
@@ -46083,35 +46083,35 @@ Returns the cookies the program set in this answer, by name.
 #### `Core\Test\Response->json`
 
 ```nvs skip
-$response->json({ maxDepth?: uint }): mixed
+$response->json({ maximumDepth?: uint }): mixed
 ```
 
 Reads the body of the answer as one JSON document and returns the decoded value.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `{ maxDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
 
 **Returns** `mixed` — The decoded value, the same as `Core\Json::decode` returns for the body. A JSON object becomes an array with string keys. Every call decodes the body again and returns the same value.
 
-**Throws** `LogicError` — `maxDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON document, or it nests deeper than `maxDepth`. An empty body throws this error too. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.
+**Throws** `LogicError` — `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON document, or it nests deeper than `maximumDepth`. An empty body throws this error too. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.
 
 <a id="core-core-test-response-jsonas"></a>
 #### `Core\Test\Response->jsonAs`
 
 ```nvs skip
-$response->jsonAs<T>({ maxDepth?: uint }): T
+$response->jsonAs<T>({ maximumDepth?: uint }): T
 ```
 
 Reads the body of the answer as one JSON object and returns a new instance of the class `T`. The class needs `#[Core\Json\Derive]`. Write `array<T>` to read a JSON array with one object for each element.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `{ maxDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
 
 **Returns** `T` — A new `T` with its properties read from the body, or one `T` for each element for an `array<T>`. Every call creates new objects.
 
-**Throws** `LogicError` — `T` has no `#[Core\Json\Derive]` attribute. Or `maxDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maxDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The `issues` list has one entry for each wrong field. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.; `RecursionError` — The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within `maxDepth` does not throw this error.
+**Throws** `LogicError` — `T` has no `#[Core\Json\Derive]` attribute. Or `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The `issues` list has one entry for each wrong field. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.; `RecursionError` — The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within `maximumDepth` does not throw this error.
 
 <a id="core-core-test-response-error"></a>
 #### `Core\Test\Response->error`
@@ -48210,8 +48210,8 @@ no request here
 | [`Core\Request::cookie`](#core-core-request-cookie) | `cookie(string $name): ?tainted string` |
 | [`Core\Request::body`](#core-core-request-body) | `body(): tainted string` |
 | [`Core\Request::bytes`](#core-core-request-bytes) | `bytes(): tainted bytes` |
-| [`Core\Request::json`](#core-core-request-json) | `json({ maxDepth?: uint }): mixed` |
-| [`Core\Request::jsonAs`](#core-core-request-jsonas) | `jsonAs<T>({ maxDepth?: uint }): T` |
+| [`Core\Request::json`](#core-core-request-json) | `json({ maximumDepth?: uint }): mixed` |
+| [`Core\Request::jsonAs`](#core-core-request-jsonas) | `jsonAs<T>({ maximumDepth?: uint }): T` |
 | [`Core\Request::bodyStream`](#core-core-request-bodystream) | `bodyStream(): Core\Request\BodyStream` |
 | [`Core\Request::files`](#core-core-request-files) | `files(): Core\Request\Files` |
 | [`Core\Request::formField`](#core-core-request-formfield) | `formField(string $name): ?tainted string` |
@@ -48390,35 +48390,35 @@ Returns the whole request body as `bytes`. Use it for a body that is not text, s
 #### `Core\Request::json`
 
 ```nvs skip
-Core\Request::json({ maxDepth?: uint }): mixed
+Core\Request::json({ maximumDepth?: uint }): mixed
 ```
 
 Reads the request body as one JSON document and returns the decoded value.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `{ maxDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
 
 **Returns** `mixed` — The decoded value, the same as `Core\Json::decode` returns for the body. A JSON object becomes an array with string keys. Every string in it is `tainted`. Every call returns the same value.
 
-**Throws** `LogicError` — The program is not handling a request. Or `bodyStream` or `files` already read the body, and those two do not keep it. Or `maxDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON document, or it nests deeper than `maxDepth`. An empty body throws this error too. The `Content-Type` header is not checked.; `RuntimeError` — The body is larger than `[limits] request_body`. The bytes past that limit are never stored.; `IOError` — The connection failed while the body arrived, or the client sent fewer bytes than its `Content-Length` said.
+**Throws** `LogicError` — The program is not handling a request. Or `bodyStream` or `files` already read the body, and those two do not keep it. Or `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON document, or it nests deeper than `maximumDepth`. An empty body throws this error too. The `Content-Type` header is not checked.; `RuntimeError` — The body is larger than `[limits] request_body`. The bytes past that limit are never stored.; `IOError` — The connection failed while the body arrived, or the client sent fewer bytes than its `Content-Length` said.
 
 <a id="core-core-request-jsonas"></a>
 #### `Core\Request::jsonAs`
 
 ```nvs skip
-Core\Request::jsonAs<T>({ maxDepth?: uint }): T
+Core\Request::jsonAs<T>({ maximumDepth?: uint }): T
 ```
 
 Reads the request body as one JSON object and returns a new instance of the class `T`. The class needs `#[Core\Json\Derive]`. Write `array<T>` to read a JSON array with one object for each element.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `{ maxDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | How deep the document may nest. The default is 512, and the value must be from 1 to 1024. A document with no array or object in it has depth 1. |
 
 **Returns** `T` — A new `T` with its properties read from the body, or one `T` for each element for an `array<T>`. Every call creates new objects, so two callers never get the same object.
 
-**Throws** `LogicError` — The program is not handling a request. Or `bodyStream` or `files` already read the body, and those two do not keep it. Or `T` has no `#[Core\Json\Derive]` attribute. Or `maxDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maxDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The `issues` list has one entry for each wrong field. The `Content-Type` header is not checked.; `RecursionError` — The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within `maxDepth` does not throw this error.; `RuntimeError` — The body is larger than `[limits] request_body`. The bytes past that limit are never stored.; `IOError` — The connection failed while the body arrived, or the client sent fewer bytes than its `Content-Length` said.
+**Throws** `LogicError` — The program is not handling a request. Or `bodyStream` or `files` already read the body, and those two do not keep it. Or `T` has no `#[Core\Json\Derive]` attribute. Or `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The `issues` list has one entry for each wrong field. The `Content-Type` header is not checked.; `RecursionError` — The call stack is full when a constructor runs. This happens when the call starts with the stack almost full, or when a constructor recurses deeply. A deep body within `maximumDepth` does not throw this error.; `RuntimeError` — The body is larger than `[limits] request_body`. The bytes past that limit are never stored.; `IOError` — The connection failed while the body arrived, or the client sent fewer bytes than its `Content-Length` said.
 
 <a id="core-core-request-bodystream"></a>
 #### `Core\Request::bodyStream`
@@ -49061,7 +49061,7 @@ Keywords: sendHtml, sendJson, sendText, sendBytes, sendFile, startStream, setSta
 | [`Core\Response::sendSlotted`](#core-core-response-sendslotted) | `sendSlotted(): void` |
 | [`Core\Response::setHeader`](#core-core-response-setheader) | `setHeader(string $name, string $value): void` |
 | [`Core\Response::redirect`](#core-core-response-redirect) | `redirect(string $url, Core\Response::Redirect $status = Core\Response::Redirect::SeeOther): void` |
-| [`Core\Response::addCookie`](#core-core-response-addcookie) | `addCookie(string $name, string $value, { secure?: bool, httpOnly?: bool, sameSite?: Core\Response::SameSite, path?: string, domain?: string, maxAge?: Core\Time\Duration }): void` |
+| [`Core\Response::addCookie`](#core-core-response-addcookie) | `addCookie(string $name, string $value, { secure?: bool, httpOnly?: bool, sameSite?: Core\Response::SameSite, path?: string, domain?: string, maximumAge?: Core\Time\Duration }): void` |
 
 <a id="core-core-response-sendhtml"></a>
 #### `Core\Response::sendHtml`
@@ -49235,7 +49235,7 @@ Sends the browser to another address. It sets the redirect status and the `Locat
 #### `Core\Response::addCookie`
 
 ```nvs skip
-Core\Response::addCookie(string $name, string $value, { secure?: bool, httpOnly?: bool, sameSite?: Core\Response::SameSite, path?: string, domain?: string, maxAge?: Core\Time\Duration }): void
+Core\Response::addCookie(string $name, string $value, { secure?: bool, httpOnly?: bool, sameSite?: Core\Response::SameSite, path?: string, domain?: string, maximumAge?: Core\Time\Duration }): void
 ```
 
 Adds one `Set-Cookie` header to this response. Each option you leave out comes from `[http.cookies]`. With the default settings, a cookie without options is `Secure; HttpOnly; SameSite=Lax; Path=/`.
@@ -49249,11 +49249,11 @@ Adds one `Set-Cookie` header to this response. Each option you leave out comes f
 | `{ sameSite: … }` | `Core\Response::SameSite` (default `null`) | Which requests from other sites send the cookie. The default is `[http.cookies] same_site`, which is `Lax` if you do not set it. `None` without `Secure` throws an error, because every browser ignores that cookie. The same pair in the configuration stops the server from starting. |
 | `{ path: … }` | `string` (default `null`, sink) | The path prefix under which the browser sends the cookie. The default is `[http.cookies] path`, which is `/` if you do not set it. |
 | `{ domain: … }` | `string` (default `null`, sink) | The domain the browser sends the cookie to. By default the cookie has no domain, so the browser sends it only to this host and not to its subdomains. `[http.cookies]` has no setting for it. |
-| `{ maxAge: … }` | `Core\Time\Duration` (default `null`) | How long the cookie lives. By default it has no age, so it is a session cookie. `0s` deletes the cookie. A negative duration throws an error. |
+| `{ maximumAge: … }` | `Core\Time\Duration` (default `null`) | How long the cookie lives. By default it has no age, so it is a session cookie. `0s` deletes the cookie. A negative duration throws an error. |
 
 **Returns** `void` — Nothing. Each call adds one cookie, so two calls send two `Set-Cookie` lines. If you add the same name twice, the response sends it twice.
 
-**Throws** `LogicError` — `$name` is not a valid cookie name, or it breaks the rules of its `__Host-` or `__Secure-` prefix. It is also thrown when `$value`, `path` or `domain` contains a character that would end the attribute and start another one. It is also thrown when `sameSite` is `None` without `secure`, and when `maxAge` is negative.
+**Throws** `LogicError` — `$name` is not a valid cookie name, or it breaks the rules of its `__Host-` or `__Secure-` prefix. It is also thrown when `$value`, `path` or `domain` contains a character that would end the attribute and start another one. It is also thrown when `sameSite` is `None` without `secure`, and when `maximumAge` is negative.
 
 <a id="core-core-response-stream"></a>
 ### `Core\Response\Stream`
@@ -52753,7 +52753,7 @@ Keywords: sign, signObject, verify, verifyIssued
 | [`Core\Jwt::sign`](#core-core-jwt-sign) | `sign(array<string> $claims, Core\Time\Duration $lifetime, secret bytes\|Core\Crypto\KeyPair $key, { kid?: string, typ?: string, embedKey?: bool }): string` |
 | [`Core\Jwt::signObject`](#core-core-jwt-signobject) | `signObject(object $claims, Core\Time\Duration $lifetime, Core\Crypto\KeyPair $key, { kid?: string, typ?: string, embedKey?: bool }): string` |
 | [`Core\Jwt::verify`](#core-core-jwt-verify) | `verify(string $token, secret bytes $key): array<tainted string>` |
-| [`Core\Jwt::verifyIssued`](#core-core-jwt-verifyissued) | `verifyIssued<T>(string $token, Core\Jwt\KeySet\|Core\Crypto\PublicKey $keys, string $issuer, string $audience, { leeway?: Core\Time\Duration, typ?: string, nonce?: string, maxAge?: Core\Time\Duration }): T` |
+| [`Core\Jwt::verifyIssued`](#core-core-jwt-verifyissued) | `verifyIssued<T>(string $token, Core\Jwt\KeySet\|Core\Crypto\PublicKey $keys, string $issuer, string $audience, { leeway?: Core\Time\Duration, typ?: string, nonce?: string, maximumAge?: Core\Time\Duration }): T` |
 
 <a id="core-core-jwt-sign"></a>
 #### `Core\Jwt::sign`
@@ -52821,7 +52821,7 @@ Checks that `$key` signed `$token` and that the token has not expired. Then it r
 #### `Core\Jwt::verifyIssued`
 
 ```nvs skip
-Core\Jwt::verifyIssued<T>(string $token, Core\Jwt\KeySet|Core\Crypto\PublicKey $keys, string $issuer, string $audience, { leeway?: Core\Time\Duration, typ?: string, nonce?: string, maxAge?: Core\Time\Duration }): T
+Core\Jwt::verifyIssued<T>(string $token, Core\Jwt\KeySet|Core\Crypto\PublicKey $keys, string $issuer, string $audience, { leeway?: Core\Time\Duration, typ?: string, nonce?: string, maximumAge?: Core\Time\Duration }): T
 ```
 
 Checks a token from another service and returns its claims as the type you wrote. It checks the header, finds the one key that may have signed the token, and checks the signature. Then it checks the time and the registered claims, in that order. If a check fails, it throws an error. It never returns an empty value.
@@ -52835,7 +52835,7 @@ Checks a token from another service and returns its claims as the type you wrote
 | `{ leeway: … }` | `Core\Time\Duration` (default `null`) | How much the clocks may differ, at the start and at the end of the valid time. It is 60 seconds if you leave it out. A negative value or more than 5 minutes throws an error. It makes the expiry check less strict, but never turns it off. |
 | `{ typ: … }` | `string` (default `null`, neutral) | The `typ` the header must have. The comparison ignores case and an `application/` prefix. RFC 9068's access tokens use `at+jwt`. If you leave it out, any `typ` is allowed. |
 | `{ nonce: … }` | `string` (default `null`, neutral) | The value the token's `nonce` claim must equal. It is compared in constant time. If you give it, a token without a `nonce` throws an error. |
-| `{ maxAge: … }` | `Core\Time\Duration` (default `null`) | How old the token's `auth_time` may be. If you give it, a token without an `auth_time` throws an error. |
+| `{ maximumAge: … }` | `Core\Time\Duration` (default `null`) | How old the token's `auth_time` may be. If you give it, a token without an `auth_time` throws an error. |
 
 **Returns** `T` — An object of the type you wrote, decoded from the payload the way `Core\Json::decodeAs` decodes a document. Its string properties must be declared `tainted`, or the call does not compile. A signature shows who wrote a claim, but not that the claim is safe to use.
 
@@ -54408,21 +54408,21 @@ Keywords: get, post, put, patch, delete, head, request, openStream, openSocket
 
 | Member | Signature |
 |---|---|
-| [`Core\Http\Client::get`](#core-core-http-client-get) | `get(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::post`](#core-core-http-client-post) | `post(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::put`](#core-core-http-client-put) | `put(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::patch`](#core-core-http-client-patch) | `patch(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::delete`](#core-core-http-client-delete) | `delete(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::head`](#core-core-http-client-head) | `head(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::request`](#core-core-http-client-request) | `request(Core\Http\Method $method, string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
-| [`Core\Http\Client::openStream`](#core-core-http-client-openstream) | `openStream(Core\Http\Method $method, string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool, idle?: Core\Time\Duration, maxDuration?: Core\Time\Duration }): Core\Http\Stream` |
-| [`Core\Http\Client::openSocket`](#core-core-http-client-opensocket) | `openSocket(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, protocols?: array<string>, idle?: Core\Time\Duration, maxDuration?: Core\Time\Duration, maxMessage?: uint, sendTimeout?: Core\Time\Duration, ping?: Core\Time\Duration }): Core\Http\Socket` |
+| [`Core\Http\Client::get`](#core-core-http-client-get) | `get(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::post`](#core-core-http-client-post) | `post(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::put`](#core-core-http-client-put) | `put(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::patch`](#core-core-http-client-patch) | `patch(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::delete`](#core-core-http-client-delete) | `delete(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::head`](#core-core-http-client-head) | `head(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::request`](#core-core-http-client-request) | `request(Core\Http\Method $method, string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response` |
+| [`Core\Http\Client::openStream`](#core-core-http-client-openstream) | `openStream(Core\Http\Method $method, string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string\|secret tainted bytes\|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string\|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool, idle?: Core\Time\Duration, maximumDuration?: Core\Time\Duration }): Core\Http\Stream` |
+| [`Core\Http\Client::openSocket`](#core-core-http-client-opensocket) | `openSocket(string\|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, protocols?: array<string>, idle?: Core\Time\Duration, maximumDuration?: Core\Time\Duration, maximumMessage?: uint, sendTimeout?: Core\Time\Duration, ping?: Core\Time\Duration }): Core\Http\Socket` |
 
 <a id="core-core-http-client-get"></a>
 #### `Core\Http\Client::get`
 
 ```nvs skip
-Core\Http\Client::get(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::get(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a `GET` request to `$url`, with a time limit. It connects only to an address that `net.connect` and `net.internal` allow.
@@ -54447,7 +54447,7 @@ Sends a `GET` request to `$url`, with a time limit. It connects only to an addre
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54459,7 +54459,7 @@ Sends a `GET` request to `$url`, with a time limit. It connects only to an addre
 #### `Core\Http\Client::post`
 
 ```nvs skip
-Core\Http\Client::post(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::post(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a `POST` request to `$url`, with a time limit. Retries need `retryIdempotencyKey`, because a repeated `POST` can make the same change twice.
@@ -54484,7 +54484,7 @@ Sends a `POST` request to `$url`, with a time limit. Retries need `retryIdempote
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54496,7 +54496,7 @@ Sends a `POST` request to `$url`, with a time limit. Retries need `retryIdempote
 #### `Core\Http\Client::put`
 
 ```nvs skip
-Core\Http\Client::put(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::put(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a `PUT` request to `$url`, with a time limit. A `PUT` is idempotent (sending it twice has the same effect as once), so retries need no key.
@@ -54521,7 +54521,7 @@ Sends a `PUT` request to `$url`, with a time limit. A `PUT` is idempotent (sendi
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54533,7 +54533,7 @@ Sends a `PUT` request to `$url`, with a time limit. A `PUT` is idempotent (sendi
 #### `Core\Http\Client::patch`
 
 ```nvs skip
-Core\Http\Client::patch(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::patch(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a `PATCH` request to `$url`, with a time limit. A repeated partial update can make the change twice, so retries need `retryIdempotencyKey`, as for `post`.
@@ -54558,7 +54558,7 @@ Sends a `PATCH` request to `$url`, with a time limit. A repeated partial update 
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54570,7 +54570,7 @@ Sends a `PATCH` request to `$url`, with a time limit. A repeated partial update 
 #### `Core\Http\Client::delete`
 
 ```nvs skip
-Core\Http\Client::delete(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::delete(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a `DELETE` request to `$url`, with a time limit.
@@ -54595,7 +54595,7 @@ Sends a `DELETE` request to `$url`, with a time limit.
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54607,7 +54607,7 @@ Sends a `DELETE` request to `$url`, with a time limit.
 #### `Core\Http\Client::head`
 
 ```nvs skip
-Core\Http\Client::head(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::head(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a `HEAD` request to `$url`. The reply has the headers only. It has the same time limit as `get`.
@@ -54632,7 +54632,7 @@ Sends a `HEAD` request to `$url`. The reply has the headers only. It has the sam
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54644,7 +54644,7 @@ Sends a `HEAD` request to `$url`. The reply has the headers only. It has the sam
 #### `Core\Http\Client::request`
 
 ```nvs skip
-Core\Http\Client::request(Core\Http\Method $method, string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
+Core\Http\Client::request(Core\Http\Method $method, string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool }): Core\Http\Response
 ```
 
 Sends a request with `$method` to `$url`, with a time limit. Use it when the HTTP method is chosen at run time. Every other method of this class sends one fixed HTTP method. There is no request object. This call takes the same options as the others.
@@ -54670,7 +54670,7 @@ Sends a request with `$method` to `$url`, with a time limit. Use it when the HTT
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 
@@ -54682,7 +54682,7 @@ Sends a request with `$method` to `$url`, with a time limit. Use it when the HTT
 #### `Core\Http\Client::openStream`
 
 ```nvs skip
-Core\Http\Client::openStream(Core\Http\Method $method, string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, redirectToHttp?: bool, idle?: Core\Time\Duration, maxDuration?: Core\Time\Duration }): Core\Http\Stream
+Core\Http\Client::openStream(Core\Http\Method $method, string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, followRedirects?: uint, retryAttempts?: uint, retryBackoff?: Core\Time\Duration, retryIdempotencyKey?: string, json?: mixed, form?: array<secret tainted string>, body?: secret tainted string|secret tainted bytes|Core\Http\Part, contentType?: string, multipart?: array<secret tainted string|Core\Http\Part>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, redirectToHttp?: bool, idle?: Core\Time\Duration, maximumDuration?: Core\Time\Duration }): Core\Http\Stream
 ```
 
 Sends a request with `$method` to `$url`, and returns when the status and headers arrive. The program then reads the body as it comes. Use it for a reply that is read piece by piece, such as server-sent events or a result set one line at a time.
@@ -54691,7 +54691,7 @@ Sends a request with `$method` to `$url`, and returns when the status and header
 |---|---|---|
 | `$method` | `Core\Http\Method` | The HTTP method to send, as a `Core\Http\Method` case. A `Post` or a `Patch` with retries but without `retryIdempotencyKey` throws an error before the first attempt. The methods `post` and `patch` give a compile error for the same mistake. |
 | `$url` | `string\|Core\Http\Target` (sink) | Where the request goes. It is a URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. A `tainted` URL comes from outside the program, such as from a request. A call with a `tainted` URL does not compile. Check the URL with `Core\Http::allowUrl` first. The settings this page names, such as `[http.client]`, `[tls.client]`, `capabilities.tls` and `net.connect`, are in `nvs.toml`. A grant is a list there of the hosts that may use a feature. |
-| `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit until the status and headers arrive. It covers the connection, every redirect, every retry and every wait between retries. It does not cover the body. `idle` and `maxDuration` limit the body. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
+| `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit until the status and headers arrive. It covers the connection, every redirect, every retry and every wait between retries. It does not cover the body. `idle` and `maximumDuration` limit the body. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a call with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
 | `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ followRedirects: … }` | `uint` (default `null`) | How many redirects to follow. If it is not given, the runtime's `[http.client] max_redirects` is used, and its default is `0`. Each redirect is checked again, in the same way as `$url`. |
@@ -54708,21 +54708,21 @@ Sends a request with `$method` to `$url`, and returns when the status and header
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. If it is not given, such a redirect throws an error. A server cannot turn off a call's TLS with one `Location` header. This option does not affect a plain `http` URL that you request directly. |
 | `{ idle: … }` | `Core\Time\Duration` (default `null`) | The longest time the body may be silent after the status and headers arrive. If it is not given, the runtime's `[http.client] idle` is used. There is no way to turn this limit off. |
-| `{ maxDuration: … }` | `Core\Time\Duration` (default `null`) | The longest time the whole body may take. This limit stops a server that sends one byte at a time, just often enough to pass the `idle` check. If it is not given, the runtime's `[http.client] max_duration` is used. |
+| `{ maximumDuration: … }` | `Core\Time\Duration` (default `null`) | The longest time the whole body may take. This limit stops a server that sends one byte at a time, just often enough to pass the `idle` check. If it is not given, the runtime's `[http.client] max_duration` is used. |
 
 **Returns** `Core\Http\Stream` — A `Core\Http\Stream`. Its `status()`, `header()` and `headers()` methods return the status and headers. Read the body with exactly one of `events()`, `lines()`, `chunks()` and `saveTo()`.
 
-**Throws** `RuntimeError` — This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not `http` or `https`, or it has no host. `net.connect` does not list the host. `net.connect` is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and `net.internal` does not list it. `net.internal` is the list of private addresses a program may call. A `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. `retryAttempts` is zero. A header name or value contains a control byte, which would end the line early. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request. An `idle` or `maxDuration` is not a positive duration. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a `Get` or a `Head` throws an error. Retries on a `Post` or a `Patch` without `retryIdempotencyKey` also throw an error.; `TimeoutError` — The `deadline` passed before the status and headers arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read.
+**Throws** `RuntimeError` — This error has several causes, one in each sentence below. The URL is not a URL, its scheme is not `http` or `https`, or it has no host. `net.connect` does not list the host. `net.connect` is the list of hosts a program may call. The host resolves to a loopback, private, link-local or unspecified address, and `net.internal` does not list it. `net.internal` is the list of private addresses a program may call. A `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. `retryAttempts` is zero. A header name or value contains a control byte, which would end the line early. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. The certificate is not valid for the host name. For these two certificate errors, the message says which setting fixes it. The reply is not HTTP. The reply is larger than the limit for one request. An `idle` or `maximumDuration` is not a positive duration. Before the first attempt, this method checks two mistakes that the other methods find at compile time. A body option on a `Get` or a `Head` throws an error. Retries on a `Post` or a `Patch` without `retryIdempotencyKey` also throw an error.; `TimeoutError` — The `deadline` passed before the status and headers arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any address of the host that passed these checks. Or the connection failed while the request was sent or the reply was read.
 
 <a id="core-core-http-client-opensocket"></a>
 #### `Core\Http\Client::openSocket`
 
 ```nvs skip
-Core\Http\Client::openSocket(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, connectTo?: string, protocols?: array<string>, idle?: Core\Time\Duration, maxDuration?: Core\Time\Duration, maxMessage?: uint, sendTimeout?: Core\Time\Duration, ping?: Core\Time\Duration }): Core\Http\Socket
+Core\Http\Client::openSocket(string|Core\Http\Target $url, { deadline?: Core\Time\Duration, connectTimeout?: Core\Time\Duration, headers?: array<secret string>, identity?: Core\Http\Identity, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, connectTo?: string, protocols?: array<string>, idle?: Core\Time\Duration, maximumDuration?: Core\Time\Duration, maximumMessage?: uint, sendTimeout?: Core\Time\Duration, ping?: Core\Time\Duration }): Core\Http\Socket
 ```
 
 Opens a WebSocket to `$url`, and returns it when the server's `101` reply arrives. Use it for a realtime API that the program keeps talking to.
@@ -54730,7 +54730,7 @@ Opens a WebSocket to `$url`, and returns it when the server's `101` reply arrive
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$url` | `string\|Core\Http\Target` (sink) | The server to open the socket to. It is a `ws` or `wss` URL that the program wrote, or a `Core\Http\Target` from `Core\Http::allowUrl`. An `http` or `https` URL is not allowed here. A `tainted` URL comes from outside the program, such as from a request. A call with a `tainted` URL does not compile. Check the URL with `Core\Http::allowUrl` first. The settings this page names, such as `[http.client]`, `capabilities.tls` and `net.connect`, are in `nvs.toml`. A grant is a list there of the hosts that may use a feature. |
-| `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the opening handshake. It covers the connection and every address tried, and it ends when the `101` reply arrives. After that, `idle` and `maxDuration` limit the conversation. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a socket with no deadline. |
+| `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The time limit for the opening handshake. It covers the connection and every address tried, and it ends when the `101` reply arrives. After that, `idle` and `maximumDuration` limit the conversation. If it is not given, the runtime's `[http.client] deadline` is used. There is no way to write a socket with no deadline. |
 | `{ connectTimeout: … }` | `Core\Time\Duration` (default `null`) | How long the connection alone may take. This time is part of `deadline`, and is not added to it. |
 | `{ headers: … }` | `array<secret string>` (default `[]`) | Extra request headers, by name. A `secret` value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A `tainted` value is not allowed. The runtime adds its own headers as well. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. Two different identities never share a pooled connection. A call without an identity does not share one with a call that has one. |
@@ -54738,18 +54738,18 @@ Opens a WebSocket to `$url`, and returns it when the server's `101` reply arrive
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One `sha256//<base64>` public-key pin, or several. The server is accepted if the hash of its SubjectPublicKeyInfo matches one of them. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `pin` grant. |
 | `{ tlsVerifyHost: … }` | `bool` (default `true`) | If it is `false`, the chain is still checked, and only the name check is skipped. The host must be in the `any_name` grant. |
 | `{ tlsVerify: … }` | `bool` (default `true`) | If it is `false`, neither the chain nor the name is checked. The handshake signature is still checked, so the server has the key it sent. But nothing shows whose key it is. The host must be in the `insecure` grant. |
-| `{ tlsMinVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
+| `{ tlsMinimumVersion: … }` | `string` (default `null`, neutral) | The lowest TLS version this call allows, `"1.2"` or `"1.3"`. It needs no grant, because it can only make the call stricter. A value below the runtime's `[tls.client] min_version` throws an error. |
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up, but the certificate is still checked against that host. The host must be in the `net.connect_to` grant. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error, because the target already has its approved addresses. |
 | `{ protocols: … }` | `array<string>` (default `[]`, neutral) | The subprotocols to offer in `Sec-WebSocket-Protocol`, most preferred first. Each name is one word of letters, digits and the punctuation an HTTP token allows, such as `.`, `-` and `_`. A space, a comma or a control character throws an error. `Core\Http\Socket::protocol` returns the one the server chooses. If the server chooses a name that was not offered, the call throws an error. |
 | `{ idle: … }` | `Core\Time\Duration` (default `null`) | The longest time the socket may be silent in either direction. If it is not given, the runtime's `[http.client] idle` is used. There is no way to turn this limit off. With `ping` set, a live but quiet server answers the pings, so only a dead server reaches this limit. |
-| `{ maxDuration: … }` | `Core\Time\Duration` (default `null`) | The longest time the socket may stay open in total. This limit stops a server that sends one frame at a time, just often enough to pass the `idle` check. If it is not given, the runtime's `[http.client] max_duration` is used. |
-| `{ maxMessage: … }` | `uint` (default `null`) | The largest message, in bytes, that this side builds from the server's fragments. A larger message closes the socket with code `1009`. The waiting `receive` then throws an error that names the limit. If it is not given, the runtime's `[http.client.socket] max_message` is used. |
+| `{ maximumDuration: … }` | `Core\Time\Duration` (default `null`) | The longest time the socket may stay open in total. This limit stops a server that sends one frame at a time, just often enough to pass the `idle` check. If it is not given, the runtime's `[http.client] max_duration` is used. |
+| `{ maximumMessage: … }` | `uint` (default `null`) | The largest message, in bytes, that this side builds from the server's fragments. A larger message closes the socket with code `1009`. The waiting `receive` then throws an error that names the limit. If it is not given, the runtime's `[http.client.socket] max_message` is used. |
 | `{ sendTimeout: … }` | `Core\Time\Duration` (default `null`) | The longest time a frame may wait to be sent to a server that is not reading. It is also how long `close` waits for the server's own close frame. If it is not given, the runtime's `[http.client.socket] send_timeout` is used. |
 | `{ ping: … }` | `Core\Time\Duration` (default `null`) | How long the socket stays silent before it sends a ping. A live server answers the ping, so `idle` closes only a dead connection. If it is not given, no ping is sent, because a ping is traffic the server did not ask for. A ping from the server is always answered, because the WebSocket protocol requires it. |
 
 **Returns** `Core\Http\Socket` — A `Core\Http\Socket` for the conversation. `receive()` returns the server's next message as a `Core\Socket\Message`, the same class a server-side connection uses. `send()` and `sendBytes()` send the two kinds of message, and `close()` ends the conversation. The socket belongs to the task that opened it. It is closed with code `1001` when that task ends, so it never lives longer than its request, command or job.
 
-**Throws** `RuntimeError` — The URL is not allowed. It is not a URL, its scheme is not `ws` or `wss`, or it has no host. This method does not accept `http` or `https`, and the other methods do not accept `ws` or `wss`. Or `net.connect` does not list the host. Or the host resolves to a private or loopback address that `net.internal` does not list. A `deadline`, `connectTimeout`, `idle`, `maxDuration`, `sendTimeout` or `ping` is not a positive duration. Or a `protocols` entry is not one word. Or the server did not open a socket. It sent a redirect, which is never followed, and the message names its `Location`. Or it sent a status other than `101`. Or it chose a subprotocol that `protocols` did not offer.; `TimeoutError` — The `deadline` passed before the server's `101` reply arrived.; `IOError` — The program could not connect to the server. Or the connection failed during the opening handshake.
+**Throws** `RuntimeError` — The URL is not allowed. It is not a URL, its scheme is not `ws` or `wss`, or it has no host. This method does not accept `http` or `https`, and the other methods do not accept `ws` or `wss`. Or `net.connect` does not list the host. Or the host resolves to a private or loopback address that `net.internal` does not list. A `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or `ping` is not a positive duration. Or a `protocols` entry is not one word. Or the server did not open a socket. It sent a redirect, which is never followed, and the message names its `Location`. Or it sent a status other than `101`. Or it chose a subprotocol that `protocols` did not offer.; `TimeoutError` — The `deadline` passed before the server's `101` reply arrived.; `IOError` — The program could not connect to the server. Or the connection failed during the opening handshake.
 
 <a id="core-core-http-response"></a>
 ### `Core\Http\Response`
@@ -54761,7 +54761,7 @@ Keywords: status, text, bytes, jsonAs, header, headers, tls
 | [`Core\Http\Response->status`](#core-core-http-response-status) | `status(): int` |
 | [`Core\Http\Response->text`](#core-core-http-response-text) | `text(): tainted string` |
 | [`Core\Http\Response->bytes`](#core-core-http-response-bytes) | `bytes(): tainted bytes` |
-| [`Core\Http\Response->jsonAs`](#core-core-http-response-jsonas) | `jsonAs<T>({ maxDepth?: uint }): T` |
+| [`Core\Http\Response->jsonAs`](#core-core-http-response-jsonas) | `jsonAs<T>({ maximumDepth?: uint }): T` |
 | [`Core\Http\Response->header`](#core-core-http-response-header) | `header(string $name): ?tainted string` |
 | [`Core\Http\Response->headers`](#core-core-http-response-headers) | `headers(string $name): array<tainted string>` |
 | [`Core\Http\Response->tls`](#core-core-http-response-tls) | `tls(): ?Core\Http\TlsInfo` |
@@ -54805,18 +54805,18 @@ Returns the reply's body as the bytes that arrived. Use it for replies that are 
 #### `Core\Http\Response->jsonAs`
 
 ```nvs skip
-$response->jsonAs<T>({ maxDepth?: uint }): T
+$response->jsonAs<T>({ maximumDepth?: uint }): T
 ```
 
-Decodes the reply's body as JSON into an instance of `T`. It works like `Core\Json::decodeAs` on the bytes that `bytes` returns, with the same `{maxDepth?}` options. Write `array<T>` to read a JSON array as one instance per element.
+Decodes the reply's body as JSON into an instance of `T`. It works like `Core\Json::decodeAs` on the bytes that `bytes` returns, with the same `{maximumDepth?}` options. Write `array<T>` to read a JSON array as one instance per element.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `{ maxDepth: … }` | `uint` (default `512`) | How deep the document may nest. A deeper document throws an error. A scalar document is depth 1. |
+| `{ maximumDepth: … }` | `uint` (default `512`) | How deep the document may nest. A deeper document throws an error. A scalar document is depth 1. |
 
 **Returns** `T` — A new `T` built from the document's fields, or one `T` per element for an `array<T>`. Every text property of `T` must be declared `tainted`, because another server chose these bytes.
 
-**Throws** `LogicError` — `T` has no `#[Json\Derive]` decoder. Or `maxDepth` is outside 1..=1024.; `ParseError` — The body is not one complete JSON document within that depth. A reply with no body, or a body that is not UTF-8, also throws this error. Or the document is not the object `T` decodes from, or its fields are missing or have the wrong type. Each failed field is one issue on the error, with its own path. The reply's `Content-Type` header is not checked.
+**Throws** `LogicError` — `T` has no `#[Json\Derive]` decoder. Or `maximumDepth` is outside 1..=1024.; `ParseError` — The body is not one complete JSON document within that depth. A reply with no body, or a body that is not UTF-8, also throws this error. Or the document is not the object `T` decodes from, or its fields are missing or have the wrong type. Each failed field is one issue on the error, with its own path. The reply's `Content-Type` header is not checked.
 
 <a id="core-core-http-response-header"></a>
 #### `Core\Http\Response->header`
@@ -54983,7 +54983,7 @@ Waits for the next message from the peer and returns it. When the connection is 
 
 **Returns** `?Core\Socket\Message` — A `Core\Socket\Message`. Its `text()` or `bytes()` returns the content, which is `tainted` because it comes from the network. Its `topic()` and `value()` are `null`, because only a message from another isolate sets them. `null` means the connection is closed, by the peer or by your program.
 
-**Throws** `TimeoutError` — The peer sent nothing for longer than `idle`, or the socket's `maxDuration` ended while this call was waiting. A peer that sends only pings is not silent, so only `maxDuration` limits it.; `IOError` — The connection failed while this call was waiting for a message.; `RuntimeError` — The peer sent a message larger than `maxMessage`. The socket is closed with code `1009` before the error is thrown. This stops the peer from filling the task's memory with a message that nobody reads.; `LogicError` — Another `receive()` is already waiting on this socket. Each message goes to one receiver, so only the task that owns the socket reads from it.
+**Throws** `TimeoutError` — The peer sent nothing for longer than `idle`, or the socket's `maximumDuration` ended while this call was waiting. A peer that sends only pings is not silent, so only `maximumDuration` limits it.; `IOError` — The connection failed while this call was waiting for a message.; `RuntimeError` — The peer sent a message larger than `maximumMessage`. The socket is closed with code `1009` before the error is thrown. This stops the peer from filling the task's memory with a message that nobody reads.; `LogicError` — Another `receive()` is already waiting on this socket. Each message goes to one receiver, so only the task that owns the socket reads from it.
 
 <a id="core-core-http-socket-send"></a>
 #### `Core\Http\Socket->send`
@@ -55000,7 +55000,7 @@ Sends one text message to the peer.
 
 **Returns** `void` — Nothing.
 
-**Throws** `LogicError` — The socket is closed, so the message cannot be sent.; `TimeoutError` — The frame was not written before `sendTimeout` ended. This usually means the peer has stopped reading. It is also thrown when the socket's `maxDuration` ends first.; `IOError` — The connection failed while the frame was going out.
+**Throws** `LogicError` — The socket is closed, so the message cannot be sent.; `TimeoutError` — The frame was not written before `sendTimeout` ended. This usually means the peer has stopped reading. It is also thrown when the socket's `maximumDuration` ends first.; `IOError` — The connection failed while the frame was going out.
 
 <a id="core-core-http-socket-sendbytes"></a>
 #### `Core\Http\Socket->sendBytes`
@@ -55017,7 +55017,7 @@ Sends one binary message to the peer. `send` sends a text message.
 
 **Returns** `void` — Nothing.
 
-**Throws** `LogicError` — The socket is closed, so the message cannot be sent.; `TimeoutError` — The frame was not written before `sendTimeout` ended. This usually means the peer has stopped reading. It is also thrown when the socket's `maxDuration` ends first.; `IOError` — The connection failed while the frame was going out.
+**Throws** `LogicError` — The socket is closed, so the message cannot be sent.; `TimeoutError` — The frame was not written before `sendTimeout` ended. This usually means the peer has stopped reading. It is also thrown when the socket's `maximumDuration` ends first.; `IOError` — The connection failed while the frame was going out.
 
 <a id="core-core-http-socket-close"></a>
 #### `Core\Http\Socket->close`
@@ -55115,7 +55115,7 @@ Reads the body as server-sent events, in the WHATWG EventSource format. Use it f
 
 **Returns** `Core\Http\Events` — An `Iterable<Core\Http\Event>` that a `foreach` can loop over once. An event is complete at the blank line that ends it. A comment line is skipped. A `retry` line is read and ignored, because your program decides when to reconnect.
 
-**Throws** `LogicError` — The body of this stream has already been read. A body can be read only once, in one way. The error message names the method that read it.; `RuntimeError` — A line of the reply is longer than the line limit, or the `data` of one event is longer than the event limit. It is also thrown when one event is longer than its size limit before its blank line. These limits are fixed, so a server cannot make your program use unlimited memory. It is also thrown when the text is not valid UTF-8, or when the reply's chunked encoding is broken.; `TimeoutError` — No data arrived for longer than `idle`, or the body took longer than its `maxDuration`.; `IOError` — The connection failed while the body was arriving.
+**Throws** `LogicError` — The body of this stream has already been read. A body can be read only once, in one way. The error message names the method that read it.; `RuntimeError` — A line of the reply is longer than the line limit, or the `data` of one event is longer than the event limit. It is also thrown when one event is longer than its size limit before its blank line. These limits are fixed, so a server cannot make your program use unlimited memory. It is also thrown when the text is not valid UTF-8, or when the reply's chunked encoding is broken.; `TimeoutError` — No data arrived for longer than `idle`, or the body took longer than its `maximumDuration`.; `IOError` — The connection failed while the body was arriving.
 
 <a id="core-core-http-stream-lines"></a>
 #### `Core\Http\Stream->lines`
@@ -55128,7 +55128,7 @@ Reads the body one line at a time. Use it for a reply that sends text line by li
 
 **Returns** `Core\Http\Lines` — An `Iterable<tainted string>` that a `foreach` can loop over once. A line ends at `\n`, and a `\r` at the end of a line is removed. The last line does not need a `\n`.
 
-**Throws** `LogicError` — The body of this stream has already been read. The error message names the method that read it.; `RuntimeError` — A line of the reply is longer than the line limit, or a line is not valid UTF-8. It is also thrown when the reply's chunked encoding is broken.; `TimeoutError` — No data arrived for longer than `idle`, or the body took longer than its `maxDuration`.; `IOError` — The connection failed while the body was arriving.
+**Throws** `LogicError` — The body of this stream has already been read. The error message names the method that read it.; `RuntimeError` — A line of the reply is longer than the line limit, or a line is not valid UTF-8. It is also thrown when the reply's chunked encoding is broken.; `TimeoutError` — No data arrived for longer than `idle`, or the body took longer than its `maximumDuration`.; `IOError` — The connection failed while the body was arriving.
 
 <a id="core-core-http-stream-chunks"></a>
 #### `Core\Http\Stream->chunks`
@@ -55141,7 +55141,7 @@ Reads the body as raw bytes, in pieces. Use it for a reply whose bytes have a fo
 
 **Returns** `Core\Http\Chunks` — An `Iterable<tainted bytes>` that a `foreach` can loop over once. The size of each piece depends on the network and has no meaning, so you cannot choose a size. If you need blocks of a fixed size, collect the bytes yourself.
 
-**Throws** `LogicError` — The body of this stream has already been read. The error message names the method that read it.; `RuntimeError` — The reply's chunked encoding is broken.; `TimeoutError` — No data arrived for longer than `idle`, or the body took longer than its `maxDuration`.; `IOError` — The connection failed while the body was arriving.
+**Throws** `LogicError` — The body of this stream has already been read. The error message names the method that read it.; `RuntimeError` — The reply's chunked encoding is broken.; `TimeoutError` — No data arrived for longer than `idle`, or the body took longer than its `maximumDuration`.; `IOError` — The connection failed while the body was arriving.
 
 <a id="core-core-http-stream-saveto"></a>
 #### `Core\Http\Stream->saveTo`
@@ -55331,7 +55331,7 @@ The body of a stream can be read only once. After `chunks()`, a call to `chunks(
 continues after the last piece the first loop read.
 
 A server that sends nothing for longer than the call's `idle` time throws a `TimeoutError` in the
-loop. A body that takes longer than `maxDuration` throws one too. A connection that fails before
+loop. A body that takes longer than `maximumDuration` throws one too. A connection that fails before
 the body ends throws an `IOError`.
 
 ```nvs
@@ -56965,7 +56965,7 @@ Keywords: connect, open, inList, quoteIdentifier
 | Member | Signature |
 |---|---|
 | [`Core\Db::connect`](#core-core-db-connect) | `connect(string $name, { shared?: bool, timeout?: Core\Time\Duration }): Core\Db\Connection` |
-| [`Core\Db::open`](#core-core-db-open) | `open({ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection` |
+| [`Core\Db::open`](#core-core-db-open) | `open({ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection` |
 | [`Core\Db::inList`](#core-core-db-inlist) | `inList(array<mixed> $values): Core\Db\InList` |
 | [`Core\Db::quoteIdentifier`](#core-core-db-quoteidentifier) | `quoteIdentifier(string $name): string` |
 
@@ -56992,19 +56992,19 @@ Opens the database connection that a `[db.<name>]` block of `nvs.toml` describes
 #### `Core\Db::open`
 
 ```nvs skip
-Core\Db::open({ driver: Core\Db\Driver::MySql|Core\Db\Driver::MariaDb|Core\Db\Driver::Postgres|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection
+Core\Db::open({ driver: Core\Db\Driver::MySql|Core\Db\Driver::MariaDb|Core\Db\Driver::Postgres|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration } $settings, { shared?: bool }): Core\Db\Connection
 ```
 
 Opens a connection to a database server that the program names at run time. Use it when the server is not known before the program runs, so no `[db.<name>]` block can name it. Examples are a customer database whose address is a row in another database, or an admin tool where a person types a host. It needs the `db.open` capability for that host. A host with a private address also needs a `net.internal` grant.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$settings` | `{ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration }` | All settings of the connection. The object has one of two shapes, and `driver` selects the shape. Four of the five databases need a host, and SQLite needs a file path. Keys: `driver` (Driver) Which database this is. It selects which of the two shapes the rest of the object must have.; `host` (string) The server to connect to. Its certificate is checked against this name. It cannot be `tainted`, and no check can remove that, because no check on a string proves that a host is safe for a password.; `port` (uint) The port to connect to. Without it, the driver's default is used: 5432 for PostgreSQL, and 3306 for MySQL and MariaDB.; `database` (tainted string) The database or schema to use. It may be `tainted`, because it is sent as a separate value and never read as SQL.; `user` (tainted string) The role to log in as. It may be `tainted` for the same reason.; `password` (secret tainted string) The role's password. It is `secret`, so it cannot reach a log line, a message or a trace.; `tlsCa` (string) PEM certificates to trust for this connection, in place of `[tls.client] roots`. It needs the `tls.anchors` capability for the host.; `tlsPin` (string\|array<string>) One or more `sha256//` hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the `tls.pin` capability for the host.; `tlsVerifyHost` (bool) `false` checks the certificate chain, but not the host name in the certificate. It needs the `tls.any_name` capability for the host. The default is `true`.; `tlsVerify` (bool) `false` checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read every query and row. With SQL Server, it can also read the password. Use a real certificate and `tlsCa` where you can. It needs the `tls.insecure` capability for the host. The default is `true`.; `tlsMinVersion` (string) The lowest TLS version to accept: `"1.2"` or `"1.3"`. It can only raise `[tls.client] min_version`, so it needs no capability.; `timeZone` (Core\Time\Zone) The time zone for reading a column that has no time zone. The server is also told to use it. The default is UTC.; `timeout` (Core\Time\Duration) How long opening the connection may take, including the DNS lookup and TLS.; `statementCache` (uint) How many prepared statements this connection may keep on the server. `0` turns the cache off.; `path` (string) The SQLite file, used in place of a host. It cannot be `tainted`, and it also needs the `fs.read` and `fs.write` capabilities. |
+| `$settings` | `{ driver: Core\Db\Driver::MySql\|Core\Db\Driver::MariaDb\|Core\Db\Driver::Postgres\|Core\Db\Driver::SqlServer, host: string, port?: uint, database: tainted string, user: tainted string, password: secret tainted string, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration, statementCache?: uint }\|{ driver: Core\Db\Driver::Sqlite, path: string, timeZone?: Core\Time\Zone, timeout?: Core\Time\Duration }` | All settings of the connection. The object has one of two shapes, and `driver` selects the shape. Four of the five databases need a host, and SQLite needs a file path. Keys: `driver` (Driver) Which database this is. It selects which of the two shapes the rest of the object must have.; `host` (string) The server to connect to. Its certificate is checked against this name. It cannot be `tainted`, and no check can remove that, because no check on a string proves that a host is safe for a password.; `port` (uint) The port to connect to. Without it, the driver's default is used: 5432 for PostgreSQL, and 3306 for MySQL and MariaDB.; `database` (tainted string) The database or schema to use. It may be `tainted`, because it is sent as a separate value and never read as SQL.; `user` (tainted string) The role to log in as. It may be `tainted` for the same reason.; `password` (secret tainted string) The role's password. It is `secret`, so it cannot reach a log line, a message or a trace.; `tlsCa` (string) PEM certificates to trust for this connection, in place of `[tls.client] roots`. It needs the `tls.anchors` capability for the host.; `tlsPin` (string\|array<string>) One or more `sha256//` hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the `tls.pin` capability for the host.; `tlsVerifyHost` (bool) `false` checks the certificate chain, but not the host name in the certificate. It needs the `tls.any_name` capability for the host. The default is `true`.; `tlsVerify` (bool) `false` checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read every query and row. With SQL Server, it can also read the password. Use a real certificate and `tlsCa` where you can. It needs the `tls.insecure` capability for the host. The default is `true`.; `tlsMinimumVersion` (string) The lowest TLS version to accept: `"1.2"` or `"1.3"`. It can only raise `[tls.client] min_version`, so it needs no capability.; `timeZone` (Core\Time\Zone) The time zone for reading a column that has no time zone. The server is also told to use it. The default is UTC.; `timeout` (Core\Time\Duration) How long opening the connection may take, including the DNS lookup and TLS.; `statementCache` (uint) How many prepared statements this connection may keep on the server. `0` turns the cache off.; `path` (string) The SQLite file, used in place of a host. It cannot be `tainted`, and it also needs the `fs.read` and `fs.write` capabilities. |
 | `{ shared: … }` | `bool` (default `true`) | Whether this call may return the connection that an earlier call opened with the same settings. `false` opens a separate connection. |
 
 **Returns** `Core\Db\Connection` — A `Core\Db\Connection`. It is closed when the request ends. Two calls with the same settings return the same object. With `shared: false`, each call returns a new one.
 
-**Throws** `RuntimeError` — `db.open` does not grant the host, or the host's address is in a private range that `net.internal` does not allow. It is also thrown when this build cannot open a connection with these settings.; `LogicError` — A TLS setting makes the certificate check less strict, and its grant does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. It is also thrown when `tlsMinVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `IOError` — The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time.
+**Throws** `RuntimeError` — `db.open` does not grant the host, or the host's address is in a private range that `net.internal` does not allow. It is also thrown when this build cannot open a connection with these settings.; `LogicError` — A TLS setting makes the certificate check less strict, and its grant does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `IOError` — The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time.
 
 <a id="core-core-db-inlist"></a>
 #### `Core\Db::inList`
@@ -58148,7 +58148,7 @@ Keywords: connect, open
 | Member | Signature |
 |---|---|
 | [`Core\Ldap::connect`](#core-core-ldap-connect) | `connect(string $name): Core\Ldap\Connection` |
-| [`Core\Ldap::open`](#core-core-ldap-open) | `open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string } $settings): Core\Ldap\Connection` |
+| [`Core\Ldap::open`](#core-core-ldap-open) | `open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string } $settings): Core\Ldap\Connection` |
 
 <a id="core-core-ldap-connect"></a>
 #### `Core\Ldap::connect`
@@ -58171,18 +58171,18 @@ Opens the directory named by an `[ldap.<name>]` block in `nvs.toml`. A second ca
 #### `Core\Ldap::open`
 
 ```nvs skip
-Core\Ldap::open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn|string } $settings): Core\Ldap\Connection
+Core\Ldap::open({ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn|string } $settings): Core\Ldap\Connection
 ```
 
 Opens an LDAP directory, such as Active Directory, at a URL the program gives. It needs the `ldap.open` capability for the URL's host. A host with a private address also needs a `net.internal` grant.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$settings` | `{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string }` | The directory to open and the account to log in with. Keys: `url` (string) One `ldaps://` or `ldap://` URL. It cannot be `tainted`, because the password is sent to this host.; `user` (tainted string) The account to log in as, as a DN, `user@example.test` or `EXAMPLE\user`. Left out, the connection does not log in.; `password` (secret tainted string) The account's password. An empty password throws before anything is sent. A password with a zero byte (`\x00`) throws before it is sent.; `tls` (Tls) `Tls::Required`, the default, encrypts the connection. `Tls::None` sends everything as plain text, and needs the host in `[capabilities.ldap] cleartext`.; `tlsCa` (string) PEM certificates to trust for this connection, in place of `[tls.client] roots`. It needs the `tls.anchors` capability for the host.; `tlsPin` (string\|array<string>) One or more `sha256//` hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the `tls.pin` capability for the host.; `tlsVerifyHost` (bool) `false` checks the certificate chain, but not the host name in the certificate. It needs the `tls.any_name` capability for the host. The default is `true`.; `tlsVerify` (bool) `false` checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read the password. Use a real certificate and `tlsCa` where you can. It needs the `tls.insecure` capability for the host. The default is `true`.; `tlsMinVersion` (string) The lowest TLS version to accept: `"1.2"` or `"1.3"`. It can only raise `[tls.client] min_version`, so it needs no capability.; `timeout` (Duration) How long one operation may take. Left out, it is 30 seconds.; `base` (Dn\|string) The DN a search starts from when it does not give its own `base`. Text cannot be `tainted`. |
+| `$settings` | `{ url: string, user?: tainted string, password?: secret tainted string, tls?: Core\Ldap::Tls, tlsCa?: string, tlsPin?: string\|array<string>, tlsVerifyHost?: bool, tlsVerify?: bool, tlsMinimumVersion?: string, timeout?: Core\Time\Duration, base?: Core\Ldap\Dn\|string }` | The directory to open and the account to log in with. Keys: `url` (string) One `ldaps://` or `ldap://` URL. It cannot be `tainted`, because the password is sent to this host.; `user` (tainted string) The account to log in as, as a DN, `user@example.test` or `EXAMPLE\user`. Left out, the connection does not log in.; `password` (secret tainted string) The account's password. An empty password throws before anything is sent. A password with a zero byte (`\x00`) throws before it is sent.; `tls` (Tls) `Tls::Required`, the default, encrypts the connection. `Tls::None` sends everything as plain text, and needs the host in `[capabilities.ldap] cleartext`.; `tlsCa` (string) PEM certificates to trust for this connection, in place of `[tls.client] roots`. It needs the `tls.anchors` capability for the host.; `tlsPin` (string\|array<string>) One or more `sha256//` hashes of the server's public key. A server with a matching key is accepted, and its certificate chain is not checked. It needs the `tls.pin` capability for the host.; `tlsVerifyHost` (bool) `false` checks the certificate chain, but not the host name in the certificate. It needs the `tls.any_name` capability for the host. The default is `true`.; `tlsVerify` (bool) `false` checks neither the certificate chain nor the host name. The connection is still encrypted. Another machine on the network can still pretend to be the server and read the password. Use a real certificate and `tlsCa` where you can. It needs the `tls.insecure` capability for the host. The default is `true`.; `tlsMinimumVersion` (string) The lowest TLS version to accept: `"1.2"` or `"1.3"`. It can only raise `[tls.client] min_version`, so it needs no capability.; `timeout` (Duration) How long one operation may take. Left out, it is 30 seconds.; `base` (Dn\|string) The DN a search starts from when it does not give its own `base`. Text cannot be `tainted`. |
 
 **Returns** `Core\Ldap\Connection` — A `Core\Ldap\Connection`. It is closed when the request ends.
 
-**Throws** `RuntimeError` — `url` is not an `ldap://` or `ldaps://` URL, `ldap.open` does not grant its host, or the host's address is in a private range that `net.internal` does not allow.; `LogicError` — A TLS setting makes the certificate check less strict, and its grant does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. It is also thrown when `tlsMinVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `Core\Ldap\LdapError` — The server did not respond, or the server did not accept the user and password. It is also thrown for `tls: Core\Ldap::Tls::None` when `ldap.cleartext` does not list the host. The error's `kind` property says which case it is.
+**Throws** `RuntimeError` — `url` is not an `ldap://` or `ldaps://` URL, `ldap.open` does not grant its host, or the host's address is in a private range that `net.internal` does not allow.; `LogicError` — A TLS setting makes the certificate check less strict, and its grant does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `Core\Ldap\LdapError` — The server did not respond, or the server did not accept the user and password. It is also thrown for `tls: Core\Ldap::Tls::None` when `ldap.cleartext` does not list the host. The error's `kind` property says which case it is.
 
 <a id="core-core-ldap-connection"></a>
 ### `Core\Ldap\Connection`
@@ -71123,7 +71123,7 @@ An index line opens with the symbol `show` resolves and continues with that memb
 
 ```text
 Core\IO::read(string $path): string  [fs.read]
-Core\Json::decodeAs<T>(string $json, { maxDepth?: uint }): T
+Core\Json::decodeAs<T>(string $json, { maximumDepth?: uint }): T
 Core\Arr::Order  enum {Asc, Desc}
 RuntimeError  exception extends Throwable
 programs  chapter: Programs, files and names

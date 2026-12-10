@@ -31,7 +31,7 @@ try {
 
 // 2. A depth limit outside the allowed range must throw an error.
 try {
-    array<Item> $none = $deepReply->jsonAs<array<Item>>({ maxDepth: 1000000 });
+    array<Item> $none = $deepReply->jsonAs<array<Item>>({ maximumDepth: 1000000 });
     throw new LogicError('a depth limit of one million was accepted');
 } catch (LogicError $badLimit) {
     echo 'step 2: refused', "\n";

@@ -41,7 +41,7 @@ echo 'step 1: ', $refused, "\n";
 
 // 2. Each option sets a time limit of zero, which would mean no limit at all. Each
 //    call must throw an error that names the option. Any other error is a failure.
-array<string> $names = ['deadline', 'connectTimeout', 'idle', 'maxDuration', 'sendTimeout', 'ping'];
+array<string> $names = ['deadline', 'connectTimeout', 'idle', 'maximumDuration', 'sendTimeout', 'ping'];
 foreach ($names as string $name) {
     try {
         if ($name == 'deadline') {
@@ -50,8 +50,8 @@ foreach ($names as string $name) {
             Core\Http\Socket $b = Core\Http\Client::openSocket('wss://203.0.113.10/chat', { connectTimeout: 0s });
         } elseif ($name == 'idle') {
             Core\Http\Socket $c = Core\Http\Client::openSocket('wss://203.0.113.10/chat', { idle: 0s });
-        } elseif ($name == 'maxDuration') {
-            Core\Http\Socket $d = Core\Http\Client::openSocket('wss://203.0.113.10/chat', { maxDuration: 0s });
+        } elseif ($name == 'maximumDuration') {
+            Core\Http\Socket $d = Core\Http\Client::openSocket('wss://203.0.113.10/chat', { maximumDuration: 0s });
         } elseif ($name == 'sendTimeout') {
             Core\Http\Socket $e = Core\Http\Client::openSocket('wss://203.0.113.10/chat', { sendTimeout: 0s });
         } else {
@@ -98,7 +98,7 @@ while ($k < 100000) {
 uint $i = 0;
 while ($i < 100) {
     try {
-        Core\Http\Socket $big = Core\Http\Client::openSocket($longPath, { protocols: $formats, maxMessage: 4294967296 });
+        Core\Http\Socket $big = Core\Http\Client::openSocket($longPath, { protocols: $formats, maximumMessage: 4294967296 });
         throw new LogicError('a socket with a one-million-character path was opened');
     } catch (RuntimeError $error) {
         $i = $i + 1;

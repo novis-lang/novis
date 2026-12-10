@@ -645,7 +645,7 @@
 # The two bounds an outbound WebSocket has that no other outbound call does
 # (`rule:http-server/an-outbound-socket-is-bounded-by-idle-a-lifetime-and-a-message-cap`). Both are
 # settable by a request, as `[http.client] deadline` is: each bounds one call, so a program that
-# knows its own peer writes `maxMessage` or `sendTimeout` at the call instead. Neither has a
+# knows its own peer writes `maximumMessage` or `sendTimeout` at the call instead. Neither has a
 # spelling that removes the bound — `false` and `0` are both refused — and both are the numbers
 # this process already applies to the inbound half of RFC 6455, because one process holding two
 # opinions about the size of one message is how a program comes to work in one direction and not

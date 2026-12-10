@@ -47,7 +47,7 @@ try {
 // A clause for the wrong branch of the tree does not swallow it: LogicError
 // and ParseError are siblings, so neither catches the other.
 try {
-    Core\Json::decode("[1]", {maxDepth: 99999});
+    Core\Json::decode("[1]", {maximumDepth: 99999});
     echo "not reached\n";
 } catch (ParseError $unrelated) {
     echo "not reached either\n";

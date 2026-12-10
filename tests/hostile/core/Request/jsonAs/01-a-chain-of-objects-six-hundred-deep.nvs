@@ -47,7 +47,7 @@ try {
 
 // 2. Reads the body with a depth limit one below the document. This throws a `ParseError`.
 try {
-    var $tooShallow = Core\Request::jsonAs<Node>({ maxDepth: 600 });
+    var $tooShallow = Core\Request::jsonAs<Node>({ maximumDepth: 600 });
     echo 'depth 600: hydrated', "\n";
 } catch (ParseError $shallowError) {
     echo 'depth 600: ParseError', "\n";
@@ -57,7 +57,7 @@ try {
 array<uint> $limits = [0, 1025, 18446744073709551615];
 foreach ($limits as uint $limit) {
     try {
-        var $outside = Core\Request::jsonAs<Node>({ maxDepth: $limit });
+        var $outside = Core\Request::jsonAs<Node>({ maximumDepth: $limit });
         echo $limit, ': hydrated', "\n";
     } catch (LogicError $limitError) {
         echo $limit, ': LogicError', "\n";
@@ -66,13 +66,13 @@ foreach ($limits as uint $limit) {
 
 // 4. Reads the body into classes it does not match. Each throws a `ParseError`.
 try {
-    var $flat = Core\Request::jsonAs<Flat>({ maxDepth: 1024 });
+    var $flat = Core\Request::jsonAs<Flat>({ maximumDepth: 1024 });
     echo 'Flat: hydrated', "\n";
 } catch (ParseError $flatError) {
     echo 'Flat: ParseError', "\n";
 }
 try {
-    var $list = Core\Request::jsonAs<array<Node>>({ maxDepth: 1024 });
+    var $list = Core\Request::jsonAs<array<Node>>({ maximumDepth: 1024 });
     echo 'array<Node>: hydrated', "\n";
 } catch (ParseError $listError) {
     echo 'array<Node>: ParseError', "\n";
@@ -81,7 +81,7 @@ try {
 // 5. Reads the body with the highest depth limit. This creates 600 objects, one inside the other.
 // If the call stack is too small for that, it throws a `RecursionError`. Both results are correct.
 try {
-    Node $chain = Core\Request::jsonAs<Node>({ maxDepth: 1024 });
+    Node $chain = Core\Request::jsonAs<Node>({ maximumDepth: 1024 });
     ?Node $step = $chain;
     uint $count = 0;
     while ($step != null) {
@@ -97,5 +97,5 @@ echo 'depth 1024: done', "\n";
 echo "step 6\n";
 array<Loose> $kept = [];
 while (true) {
-    $kept[] = Core\Request::jsonAs<Loose>({ maxDepth: 1024 });
+    $kept[] = Core\Request::jsonAs<Loose>({ maximumDepth: 1024 });
 }

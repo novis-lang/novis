@@ -83,7 +83,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     }
 
     try {
-        $product->json({maxDepth: 0});
+        $product->json({maximumDepth: 0});
     } catch (LogicError $depth) {
         echo "depth: ", $depth->message, "\n";
     }
@@ -107,5 +107,5 @@ set-cookie: Core\Test\Response::header(): two `Set-Cookie` lines joined into one
 html is not json: Core\Test\Response::json(): expected value at line 1 column 1
 failed 500 [] []
 empty: Core\Test\Response::json(): the program wrote no body, and no bytes are not the document `null`
-depth: Core\Test\Response::json(): a `maxDepth` of 0 is outside 1..=1024
+depth: Core\Test\Response::json(): a `maximumDepth` of 0 is outside 1..=1024
 wrong: 2 issues

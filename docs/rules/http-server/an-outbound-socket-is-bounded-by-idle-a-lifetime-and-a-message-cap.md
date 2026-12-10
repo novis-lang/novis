@@ -3,14 +3,14 @@ Four bounds cover an outbound socket, and none of them has a spelling for "forev
 | Option | Bounds | Inherits when omitted |
 |---|---|---|
 | `idle` | the longest silence | `[http.client] idle` |
-| `maxDuration` | the socket's whole life | `[http.client] max_duration` |
-| `maxMessage` | the largest message after reassembly | `[http.client.socket] max_message` |
+| `maximumDuration` | the socket's whole life | `[http.client] max_duration` |
+| `maximumMessage` | the largest message after reassembly | `[http.client.socket] max_message` |
 | `sendTimeout` | how long a frame may wait to be written | `[http.client.socket] send_timeout` |
 
-`idle` and `maxDuration` are the two bounds and the two directives a streamed reply already reads
+`idle` and `maximumDuration` are the two bounds and the two directives a streamed reply already reads
 (`rule:http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`), for the same reason one level
 down: an idle check alone never ends a peer that dribbles, and a lifetime alone lets a dead connection sit
-until it expires. A message past `maxMessage` closes the socket with `1009`, and the pending `receive`
+until it expires. A message past `maximumMessage` closes the socket with `1009`, and the pending `receive`
 throws naming the cap. `ping` is the one knob with an
 off position and it is off by default, because a ping is traffic the peer did not ask for; a program that
 sets it is choosing to have `idle` end a *dead* peer rather than a quiet one. A peer's ping is always

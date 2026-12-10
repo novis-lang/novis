@@ -1,5 +1,5 @@
 <?nvs
-// Shows how the `maxDepth` option limits how deep the JSON may nest.
+// Shows how the `maximumDepth` option limits how deep the JSON may nest.
 
 use Core\Http\Method;
 use Core\Test;
@@ -12,12 +12,12 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $response = Test::request(Method::Get, '/orders/7');
 
     // A depth of 3 is allowed, so this prints `{"order":{"id":7}}`.
-    echo Core\Json::encode($response->json({ maxDepth: 3 })), "\n";
+    echo Core\Json::encode($response->json({ maximumDepth: 3 })), "\n";
 
     // A depth of 2 is not enough, so `json()` throws a `ParseError`.
     // This prints `too deep`.
     try {
-        $response->json({ maxDepth: 2 });
+        $response->json({ maximumDepth: 2 });
     } catch (ParseError $error) {
         echo "too deep\n";
     }

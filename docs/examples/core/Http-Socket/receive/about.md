@@ -7,7 +7,7 @@ content came from outside your program. `receive()` returns `null` when the conv
 the server closed the connection, or your program called `close()`.
 
 `receive()` waits, but not forever. If the server sends nothing for longer than the `idle` time,
-it throws a `TimeoutError`. A message larger than `maxMessage` closes the connection and throws a
+it throws a `TimeoutError`. A message larger than `maximumMessage` closes the connection and throws a
 `RuntimeError`.
 
 **The examples below** read every message until the end, tell text and binary messages apart, and

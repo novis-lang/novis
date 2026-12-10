@@ -1,5 +1,5 @@
 --TEST--
-`Core\Request::json()` reads the request body as one JSON document, carrying `Core\Json::decode`'s `{maxDepth?}` bag and consulting no `Content-Type` `rule:http-server/buffering-readers-share-the-body-and-streaming-readers-consume-it`
+`Core\Request::json()` reads the request body as one JSON document, carrying `Core\Json::decode`'s `{maximumDepth?}` bag and consulting no `Content-Type` `rule:http-server/buffering-readers-share-the-body-and-streaming-readers-consume-it`
 --HEADERS--
 Content-Type: text/plain
 --POST_RAW--
@@ -21,7 +21,7 @@ echo "the declared type is not consulted\n";
 // document. The refusal is a `ParseError`, the same class a malformed body
 // raises, because both are the peer's document failing to be what it must be.
 try {
-    Core\Request::json({maxDepth: 2});
+    Core\Request::json({maximumDepth: 2});
     echo "not reached\n";
 } catch (ParseError $deep) {
     echo "too deep\n";

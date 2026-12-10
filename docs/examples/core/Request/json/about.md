@@ -7,5 +7,5 @@ The body must be one complete JSON document. If it is not valid JSON, or if it i
 throws a `ParseError`. A web program usually answers that with the status `400`. The `Content-Type`
 header of the request is not checked.
 
-`maxDepth` limits how deeply the document may nest. The default is 512. Every call returns the same
+`maximumDepth` limits how deeply the document may nest. The default is 512. Every call returns the same
 value, so you can call `json` more than once.

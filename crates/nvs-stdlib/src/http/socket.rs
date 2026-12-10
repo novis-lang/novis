@@ -106,7 +106,7 @@ pub(crate) struct Open {
     framed: transport::Upgraded,
     /// The longest silence this conversation may hold — `idle`.
     idle: Duration,
-    /// When `maxDuration` runs out, measured from where the opening call began:
+    /// When `maximumDuration` runs out, measured from where the opening call began:
     /// a socket's whole life includes the handshake that opened it.
     until: Instant,
     /// How long one frame may wait to be written — the send wait.
@@ -312,9 +312,9 @@ const RECEIVE_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "TimeoutError",
-            desc: "The peer sent nothing for longer than `idle`, or the socket's `maxDuration` \
+            desc: "The peer sent nothing for longer than `idle`, or the socket's `maximumDuration` \
                    ended while this call was waiting. A peer that sends only pings is not silent, \
-                   so only `maxDuration` limits it.",
+                   so only `maximumDuration` limits it.",
         },
         ErrorDoc {
             error: "IOError",
@@ -322,7 +322,7 @@ const RECEIVE_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The peer sent a message larger than `maxMessage`. The socket is closed with \
+            desc: "The peer sent a message larger than `maximumMessage`. The socket is closed with \
                    code `1009` before the error is thrown. This stops the peer from filling the \
                    task's memory with a message that nobody reads.",
         },
@@ -372,7 +372,7 @@ const SEND_ERRORS: &[ErrorDoc] = &[
     ErrorDoc {
         error: "TimeoutError",
         desc: "The frame was not written before `sendTimeout` ended. This usually means the \
-               peer has stopped reading. It is also thrown when the socket's `maxDuration` ends \
+               peer has stopped reading. It is also thrown when the socket's `maximumDuration` ends \
                first.",
     },
     ErrorDoc {
@@ -440,7 +440,7 @@ nvs_runtime::nvs_helper! {
         judge_bound(args, SOCKET_DEADLINE, "deadline", MEMBER)?;
         judge_bound(args, SOCKET_CONNECT_TIMEOUT, "connectTimeout", MEMBER)?;
         judge_bound(args, SOCKET_IDLE, "idle", MEMBER)?;
-        judge_bound(args, SOCKET_MAX_DURATION, "maxDuration", MEMBER)?;
+        judge_bound(args, SOCKET_MAX_DURATION, "maximumDuration", MEMBER)?;
         judge_bound(args, SOCKET_SEND_TIMEOUT, "sendTimeout", MEMBER)?;
         judge_bound(args, SOCKET_PING, "ping", MEMBER)?;
         let offered = offers(args)?;
@@ -565,7 +565,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
             ctx,
             args,
             SOCKET_MAX_DURATION,
-            "maxDuration",
+            "maximumDuration",
             "http.client.max_duration",
             super::DEFAULT_MAX_DURATION,
         )?,
@@ -605,7 +605,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
         ctx,
         args,
         SOCKET_MAX_MESSAGE,
-        "maxMessage",
+        "maximumMessage",
         "http.client.socket.max_message",
         super::DEFAULT_MAX_MESSAGE,
     )?;
@@ -617,7 +617,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
     let open = Open {
         framed: upgraded,
         // The two bounds the handshake already read, now covering what it
-        // opened: one call's `idle` and `maxDuration` are the conversation's,
+        // opened: one call's `idle` and `maximumDuration` are the conversation's,
         // which is why the bag carries one of each rather than a pair per side.
         idle: call.idle,
         until: began + call.max_duration,
@@ -764,7 +764,7 @@ fn open_at(ctx: &mut Ctx, key: u64) -> Option<&mut Open> {
 /// message anyone wrote — so the loop goes back round and waits for one that
 /// is. Both are the peer *speaking*, so the silence `idle` bounds starts again
 /// from each of them: a peer whose only traffic is pings is alive, and what
-/// ends it is `maxDuration`. The peer's close is the end, and `null` is how
+/// ends it is `maximumDuration`. The peer's close is the end, and `null` is how
 /// that reads.
 ///
 /// **A ping this end sends is the one bound that is a question**, and it is off
@@ -777,7 +777,7 @@ fn open_at(ctx: &mut Ctx, key: u64) -> Option<&mut Open> {
 /// # Errors
 ///
 /// A `TimeoutError` for a silence past `idle` or a conversation past its
-/// `maxDuration`, and whatever else the connection failed with.
+/// `maximumDuration`, and whatever else the connection failed with.
 fn heard(open: &mut Open) -> Result<Value, Fault> {
     let Some(_reading) = open.reading() else {
         return Err(crowded("receive"));
@@ -849,7 +849,7 @@ fn heard(open: &mut Open) -> Result<Value, Fault> {
 /// # Errors
 ///
 /// A `TimeoutError` for a frame that waited longer than the send wait to be
-/// written, or a socket already past its `maxDuration`, and whatever else the
+/// written, or a socket already past its `maximumDuration`, and whatever else the
 /// connection failed with. A peer that has stopped reading is the one failure a
 /// program must hear about: a frame that went out and a frame that did not are
 /// otherwise the same call.
@@ -891,7 +891,7 @@ fn failed(why: tungstenite::Error, idle: Duration, until: Instant, member: &str)
     )
 }
 
-/// A message past `maxMessage`, which ends the conversation with `1009`.
+/// A message past `maximumMessage`, which ends the conversation with `1009`.
 ///
 /// **The close goes out before the throw rather than leaving the socket open.**
 /// The codec stopped mid-reassembly, so what is still arriving belongs to a
@@ -909,13 +909,13 @@ fn oversized(open: &mut Open, why: &tungstenite::error::CapacityError, member: &
         .bound_by(Some(Instant::now() + open.send));
     drop(open.framed.socket.close(Some(CloseFrame {
         code: CloseCode::Size,
-        reason: "a message past this socket's `maxMessage`".into(),
+        reason: "a message past this socket's `maximumMessage`".into(),
     })));
     drop(open.framed.socket.flush());
     Fault::thrown_as(
         ThrownClass::Runtime,
         format!(
-            "{SOCKET_NAME}::{member}(): the peer sent a message past this socket's `maxMessage` \
+            "{SOCKET_NAME}::{member}(): the peer sent a message past this socket's `maximumMessage` \
              of {} octets — {why} — so the conversation is closed with `1009`",
             cap.unwrap_or(usize::MAX)
         ),
@@ -933,12 +933,12 @@ fn timed_out(why: &tungstenite::Error) -> bool {
     matches!(why, tungstenite::Error::Io(error) if error.kind() == std::io::ErrorKind::TimedOut)
 }
 
-/// A conversation still going past its `maxDuration`.
+/// A conversation still going past its `maximumDuration`.
 fn outlived(member: &str) -> Fault {
     Fault::thrown_as(
         ThrownClass::Timeout,
         format!(
-            "{SOCKET_NAME}::{member}(): this socket's `maxDuration` ran out, which bounds the \
+            "{SOCKET_NAME}::{member}(): this socket's `maximumDuration` ran out, which bounds the \
              whole conversation however much of it was left"
         ),
     )
@@ -987,7 +987,7 @@ fn ending(code: &Value, reason: &Value) -> CloseFrame {
 /// [`CLOSE_DOC`]'s reason: a close that threw would put a `catch` around every
 /// normal ending, and the connection is gone either way.
 ///
-/// The bound is the send wait, and `maxDuration` still caps it: a socket whose
+/// The bound is the send wait, and `maximumDuration` still caps it: a socket whose
 /// life has already run out waits no longer for a farewell than for anything
 /// else.
 fn farewell(open: &mut Open) {
@@ -1304,7 +1304,7 @@ mod tests {
     }
 
     /// `rule:http-server/an-outbound-socket-is-bounded-by-idle-a-lifetime-and-a-message-cap`:
-    /// a message past `maxMessage` closes the socket with `1009`.
+    /// a message past `maximumMessage` closes the socket with `1009`.
     ///
     /// Both halves are asserted, because either alone reads as done: the program
     /// hears a refusal naming the cap, and the *peer* is told which bound ended
@@ -1315,7 +1315,7 @@ mod tests {
         let (at, served) = talking_origin(None, vec![Say::Bytes(4096)]);
         let mut open = opened(at, Duration::from_secs(5), Duration::from_secs(30), 1024);
 
-        let refused = heard(&mut open).expect_err("a message past `maxMessage`");
+        let refused = heard(&mut open).expect_err("a message past `maximumMessage`");
         let Fault::Thrown(class, why) = refused else {
             panic!("a refused message is a throw")
         };
@@ -1324,7 +1324,7 @@ mod tests {
             "a peer that sent too much is not this end's timing or its connection: {why}"
         );
         assert!(
-            why.contains("`maxMessage`") && why.contains("`1009`"),
+            why.contains("`maximumMessage`") && why.contains("`1009`"),
             "the refusal names the bound that was crossed and the code the peer was sent: {why}"
         );
         assert_eq!(
@@ -1576,7 +1576,7 @@ mod tests {
 
     /// Both send members write one whole message of their own kind, in the
     /// order they were called, and neither writes anything once the socket's
-    /// `maxDuration` has passed.
+    /// `maximumDuration` has passed.
     ///
     /// The peer is what reads the wire here, so a text sent as binary, a
     /// message split in two or two messages swapped all fail on what arrived
@@ -1619,10 +1619,10 @@ mod tests {
         };
         assert!(
             matches!(class, ThrownClass::Timeout),
-            "a send past `maxDuration` is a `TimeoutError`: {why}"
+            "a send past `maximumDuration` is a `TimeoutError`: {why}"
         );
         assert!(
-            why.contains("`maxDuration`"),
+            why.contains("`maximumDuration`"),
             "the refusal names the lifetime: {why}"
         );
 
@@ -1648,7 +1648,7 @@ mod tests {
     }
 
     /// `rule:http-server/an-outbound-socket-is-bounded-by-idle-a-lifetime-and-a-message-cap`:
-    /// `maxDuration` bounds the whole conversation, so a peer that never stops
+    /// `maximumDuration` bounds the whole conversation, so a peer that never stops
     /// talking is ended by the lifetime.
     ///
     /// The two bounds are told apart by the peer rather than by the message
@@ -1705,10 +1705,10 @@ mod tests {
         };
         assert!(
             matches!(class, ThrownClass::Timeout),
-            "a conversation past `maxDuration` is a `TimeoutError`: {why}"
+            "a conversation past `maximumDuration` is a `TimeoutError`: {why}"
         );
         assert!(
-            why.contains("`maxDuration`"),
+            why.contains("`maximumDuration`"),
             "the refusal names the lifetime rather than the silence: {why}"
         );
         assert!(

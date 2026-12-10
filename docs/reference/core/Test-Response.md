@@ -11,7 +11,7 @@ making a request.
 
 The methods work like the ones on `Core\Request`, but they read the response. `header` matches a name
 in any case. It joins repeated lines with `, `. `headers` returns an array that maps each lower-case
-name to a list of lines. `json` and `jsonAs` take the same `{maxDepth?}` option and throw the same
+name to a list of lines. `json` and `jsonAs` take the same `{maximumDepth?}` option and throw the same
 errors.
 
 The headers are the ones the program sends to a visitor. They include its `Content-Type`, which is

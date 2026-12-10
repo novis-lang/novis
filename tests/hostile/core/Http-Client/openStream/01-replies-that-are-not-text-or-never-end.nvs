@@ -31,7 +31,7 @@ uint $refused = 0;
 foreach ($methods as Core\Http\Method $method) {
     foreach ($hidden as string $url) {
         try {
-            Core\Http\Stream $sent = Core\Http\Client::openStream($method, $url, { deadline: 2s, idle: 1ns, maxDuration: 1ns });
+            Core\Http\Stream $sent = Core\Http\Client::openStream($method, $url, { deadline: 2s, idle: 1ns, maximumDuration: 1ns });
             throw new LogicError(Core\Str::format('a request to an internal address was sent: %s', $url));
         } catch (RuntimeError $error) {
             $refused = $refused + 1;
@@ -40,7 +40,7 @@ foreach ($methods as Core\Http\Method $method) {
 }
 echo 'step 1: ', $refused, "\n";
 
-// 2. `idle` and `maxDuration` are zero, one thousand times each. Each call must throw
+// 2. `idle` and `maximumDuration` are zero, one thousand times each. Each call must throw
 //    a `RuntimeError` that names the option.
 uint $i = 0;
 while ($i < 1000) {
@@ -53,11 +53,11 @@ while ($i < 1000) {
         }
     }
     try {
-        Core\Http\Stream $noTime = Core\Http\Client::openStream(Core\Http\Method::Get, 'https://203.0.113.10/events', { maxDuration: 0s });
+        Core\Http\Stream $noTime = Core\Http\Client::openStream(Core\Http\Method::Get, 'https://203.0.113.10/events', { maximumDuration: 0s });
         throw new LogicError('a stream with no time for its body was opened');
     } catch (RuntimeError $error) {
-        if (!Core\Str::contains($error->message, 'maxDuration')) {
-            throw new LogicError(Core\Str::format('`maxDuration` was not checked first: %s', $error->message));
+        if (!Core\Str::contains($error->message, 'maximumDuration')) {
+            throw new LogicError(Core\Str::format('`maximumDuration` was not checked first: %s', $error->message));
         }
     }
     $i = $i + 1;
