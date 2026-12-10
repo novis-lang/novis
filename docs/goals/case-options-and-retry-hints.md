@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/worker.rs, crates/nvs-cli/src/queue.rs, crates/nvs-stdlib/src/http.rs, crates/nvs-db/src/conn.rs]
   - id: 3
     title: "the option is maximumOutput, a test reads the commands a program ran, and the declined line is written down"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/test.rs, tools/nv/cmd/names.ts, docs/rules/core-classes/html-attributes.md]
   - id: 4
     title: "every new member has its feature proofs, and the website explains the hybrid key exchange and the idle times"
@@ -179,10 +179,25 @@ it here.
 is the record. `tools/nv/cmd/names.ts` applies the full-word rule to option fields (`:64`), and the
 item finds why `maxOutput` passed and closes that.
 
+**Every option that put a math name inside a longer name is renamed with it.** `maxOutput` passed
+because `names.ts` judged option fields for truncations alone and never for a math name inside a
+longer name, which `rule:core-api/members-are-full-words` refuses in an option field name too. With
+the check closed, it named 22 more: `maxDepth` (seven JSON members), `maxAge` (`addCookie`,
+`Jwt::verifyIssued`), `tlsMinVersion` (the HTTP client, `Db::open`, `Ldap::open`), `maxDuration`
+and `maxMessage` (`openStream`, `openSocket`). Loosening the check would keep a rule nobody enforces,
+so they become `maximumDepth`, `maximumAge`, `tlsMinimumVersion`, `maximumDuration` and
+`maximumMessage`. Pre-alpha, so no old name is kept. The `[limits]` and `[tls]` config keys
+(`max_output`, `min_version`) are snake_case config keys, not option fields, and keep their names.
+
+- **Usability.** One rule with no exceptions; a few more characters at each call that names one.
+- **Performance and memory.** None: an option name is resolved at compile time.
+
 **`Core\Test::sentCli`.** The first item checks whether a run of `Core\Cli` under a test is recorded
 the way mail, HTTP and socket traffic are. If it is, `sentCli` returns the recorded commands in the
 shape `sentHttp` gives. If nothing is recorded, the member is not written, and `### Backlog` says what
-a recording would need.
+a recording would need. **Checked in stage 3: nothing is recorded**, so `sentCli` is not written.
+`Core\Process` spawns for real under a test, and `nvs_runtime`'s `AnswerTable`
+(`crates/nvs-runtime/src/ctx/answers.rs`) records HTTP and socket traffic alone.
 
 **`allowAnyUrl` stays a boolean.** The review asked whether it should be a list of schemes. A list
 moves the decision of what is safe into every call. The Declined list of
@@ -196,7 +211,8 @@ time a server acts on and the setting for each. Both follow AGENTS.md § *Text a
 **Website.** `website/src/data/changes.json` entries: `changed` for each of the nine `Core\Str`
 members, `new` `Core\Http\Response::retryAfter`, `new` `Core\Queue::jobs`, `new` `Core\Queue::retry`,
 `new` `nvs queue list`, `new` `nvs queue retry`, `changed` `Core\Queue` (a deadlock waits), `changed`
-for the renamed option, and `new` `Core\Test::sentCli` if it is written.
+for each member whose option was renamed (`maximumOutput`, `maximumDepth`, `maximumAge`,
+`tlsMinimumVersion`, `maximumDuration`, `maximumMessage`). `Core\Test::sentCli` is not written.
 
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
@@ -256,19 +272,21 @@ it. Stage 1 may run as a side goal.
 
 ### 3. the option is maximumOutput, a test reads the commands a program ran, and the declined line is written down
 
-- [ ] `crates/nvs-stdlib/src/queue.rs:2270`, `:2430` and `:2656`: the option's name. An `Explore`
+- [x] `crates/nvs-stdlib/src/queue.rs:2270`, `:2430` and `:2656`: the option's name. An `Explore`
   subagent lists every use in `docs/examples/`, `tests/` and `benches/` first.
   `rule:core-api/members-are-full-words`.
-- [ ] `tools/nv/cmd/names.ts:64`: the check refuses `maxOutput`, and `bun nv names --check` is green.
-- [ ] `crates/nvs-stdlib/src/test.rs:939`: the check and the member of § *`Core\Test::sentCli`*.
-- [ ] `docs/rules/core-classes/html-attributes.md:89`: the declined line for `allowAnyUrl`.
-- [ ] `crates/nvs-config/src/default.toml:1014` and `:1041`: each comment names the other key, unless
+- [x] `tools/nv/cmd/names.ts:64`: the check refuses `maxOutput`, and `bun nv names --check` is green.
+  It named 22 more options, each renamed as § *Every option that put a math name …* says.
+- [x] `crates/nvs-stdlib/src/test.rs:939`: the check and the member of § *`Core\Test::sentCli`*.
+  Nothing is recorded, so no member; `### Backlog` says what one needs.
+- [x] `docs/rules/core-classes/html-attributes.md:89`: the declined line for `allowAnyUrl`.
+- [x] `crates/nvs-config/src/default.toml:1014` and `:1041`: each comment names the other key, unless
   `mail-queue-hardening` already wrote them.
 
 ### 4. every new member has its feature proofs, and the website explains the hybrid key exchange and the idle times
 
-**Split:** writing subagents write the feature proofs, one per member: `retryAfter`, `jobs`, `retry`
-and `sentCli`. Their folders are disjoint. None of them builds, and the session builds once they all
+**Split:** writing subagents write the feature proofs, one per member: `retryAfter`, `jobs` and
+`retry`. Their folders are disjoint. None of them builds, and the session builds once they all
 end. The nine changed `Core\Str` members get one more example each from one further subagent.
 
 - [ ] For each new member: `about.md`, three examples, one bench with its growth, one attack and the
@@ -289,36 +307,46 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stages 1 and 2 are done, and both acceptance checks of stage 2 pass (`cargo test --test
-queue_sqlite`, 41 green, and `cargo test --test queue_cmd`, 2 green). The nightly-run fixes
-(e17d1c282c to 06fb5b8151) are not pushed. The sweep keeps listing that run (48605834825), and it
-has nothing new.
+Stages 1, 2 and 3 are done. Stage 3's check, `bun nv names --check`, is green, and so are clippy,
+`rules --check` and `bun test tools/nv/test/names.test.ts`. The nightly-run fixes (e17d1c282c to
+06fb5b8151) are not pushed. The sweep keeps listing that run (48605834825), and it has nothing new.
 
-c5caf761d9 adds `nvs queue list` and `nvs queue retry` (`crates/nvs-cli/src/queue.rs:208`, `:265`).
-They open the connection through `queue_block` (`:391`), which `migrate` now shares, and call
-`nvs_stdlib::queue::listed` and `requeued` (`crates/nvs-stdlib/src/queue.rs:7277`, `:7339`). Those
-two run `jobs_counted` and `requeue_counted`, which the members `jobs` and `retry` now call too, over
-`queued_of`, a context-free `queue_connection`. The operator's retry reads the token first with
-`DEAD_TOKEN_*` (`queue.rs:2120`, four dialects, in the `texts` roster), then sends the member's
-move. Lines print the error through `crate::reload_cmd::shown`. The tests carry `// covers:
-tools:cli/nvs-queue-list` and `tools:cli/nvs-queue-retry`. `proofs --id` does not know those ids
-yet, because it reads the stale release binary. `rule:concurrency/queue-members` has a paragraph
-on the two commands. Clippy, `names --check` and `rules --check` are green.
+Stage 3: `names.ts` now judges an option field for a math name inside a longer name, as it does a
+member name. That named 22 more options, so the stage renamed six in all, over 105 files with one
+word-bounded replace: `maxOutput`, `maxDepth`, `maxAge`, `tlsMinVersion`, `maxDuration` and
+`maxMessage` became `maximum…` and `tlsMinimumVersion` (§ *Every option that put a math name …*).
+The history files (`CHANGELOG.md`, `website/src/data/core-changelog.json`, `changes.json`) and
+`vendor/` keep the old names. The generated `website/public/llms-full.txt` and
+`website/src/data/core.json` were renamed in place, and the site build writes them again. The
+webcrypto vectors' `options.maxAge` became `maximumAge` in the JSON, in its generator
+`tools/nv/cmd/webcrypto-vectors.ts` and in its reader `jwt.rs`. `Core\Test::sentCli` is not written,
+because nothing records a process run under a test (see `### Backlog`). The `allowAnyUrl` declined
+line is in `html-attributes.md`. The two `default.toml` comments already named each other.
 
-Earlier in stage 2: 7297dd17c3 (the deadlock hint), a2d2c0a23f (`retryAfter`) and f99e288dce
-(`jobs`, `retry`, `JobStatus::id`, and the dead-letter table's `grants` and `limits`).
-`REQUEUE_SQLSERVER` has not run against a server.
+Stage 2's commands (`crates/nvs-cli/src/queue.rs:208`, `:265`) carry `// covers:
+tools:cli/nvs-queue-list` and `tools:cli/nvs-queue-retry`, which `proofs --id` reads only after a
+relink.
 
 ### Next
 
-Stage 3, all of it in one session. Its items are small, and their anchors are in the stage. Begin
-with the `Explore` subagent that lists every `maxOutput` in `docs/examples/`, `tests/` and
-`benches/`. Then make the rename in `crates/nvs-stdlib/src/queue.rs`. Grep for `maxOutput`, because
-the stage's line numbers are older than c5caf761d9. Then `names.ts:64`, `Core\Test::sentCli`
-(`crates/nvs-stdlib/src/test.rs:939`), the declined line in `html-attributes.md:89` and the two
-`default.toml` comments.
+Stage 4, as its `**Split:**` line says: three writing subagents for the proofs of `retryAfter`,
+`jobs` and `retry`, and one for the nine `Core\Str` examples. Then the two command pages, the two
+handwritten pages, and the `changes.json` entries of § *Website*, which now include a `changed`
+entry for each member whose option was renamed. Run `bun nv relink --build` first, so `proofs --id`
+and the site read a binary with the new commands and the new option names. Then run `bun nv proofs
+--owed --goal case-options-and-retry-hints`.
 
-Tests that may go red at the gate, on top of the list below: a snapshot of `nvs --help` or of
+Tests that may go red at the gate, from stage 3: every `site --check stale` and question stamp of
+the members whose option was renamed (the JSON decoders, `Request::json`/`jsonAs`,
+`Test\Response::json`/`jsonAs`, `Http\Response::jsonAs`, `addCookie`, `Jwt::verifyIssued`, every
+`Http\Client` member, `Db::open`, `Ldap::open`, `Queue::push`). Restamp them in one
+`site --questions --stamp` call, as the playbook's `nvs meta --json` bullet says. Also: a conformance
+`.nvst` whose expected diagnostic gives a column after a renamed option, where the longer name moves
+the column; a hostile `.out` or a reference card snapshot that quotes an error message naming the
+option; and the webcrypto vectors check, if CI writes the vectors again from the generator and
+compares them.
+
+Tests that may go red at the gate, from stage 2: a snapshot of `nvs --help` or of
 `nvs queue --help`, which now list `list` and `retry`; the website's CLI pages, which stage 4
 writes for the two commands; and the `tests/queue.rs` dialect cases for `DEAD_TOKEN_*` on the
 servers `bun nv db-matrix` runs.
@@ -338,3 +366,9 @@ rule citation moved to `queue-members`.
   card was not checked.
 - `REQUEUE_SQLSERVER` against a real SQL Server: the multi-statement `identity_insert` text through
   the driver's prepared call is unproven. `bun nv db-matrix` with the SQL Server leg runs it.
+- `Core\Test::sentCli`, a test that reads the commands a program ran. Nothing records them:
+  `Core\Process` (`crates/nvs-stdlib/src/process.rs`) spawns for real under a test, and
+  `AnswerTable` (`crates/nvs-runtime/src/ctx/answers.rs`) records HTTP and socket traffic alone. A
+  member needs a scripted-process table there first: an `answerProcess` that gives a command its
+  output and exit code, and `Core\Process` reading it under a test before it spawns. Then
+  `sentCli` returns the recorded commands in the shape `sentHttp` gives.
