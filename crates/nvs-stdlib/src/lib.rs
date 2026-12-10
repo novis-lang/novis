@@ -325,6 +325,11 @@ pub use http::{
     ExtensionReply, ToolBounds, ToolRefusal, ToolReply, ToolStream, extension_send, tool_get,
     tool_stream,
 };
+/// The wait one `Retry-After` value gives, which `Core\Http\Response::retryAfter` returns. Its
+/// test reads it beside the queue's retry hint, so a job's wait is checked from the header's
+/// text to the row's `run_at`. Re-exported rather than made public with its module, for
+/// [`publish_text`]'s reason.
+pub use http::transport::retry_after_wait;
 pub use log::extension_line;
 /// The values the test hooks receive, which `nvs_cli`'s test runner is the one builder of.
 /// Re-exported rather than made public with its module, for [`publish_text`]'s reason.

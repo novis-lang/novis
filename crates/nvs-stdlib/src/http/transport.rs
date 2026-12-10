@@ -2968,14 +2968,26 @@ fn retry_after(reply: &Streamed) -> Option<Duration> {
     if !matches!(reply.status, 429 | 503) {
         return None;
     }
-    let value = header(&reply.headers, "retry-after")?.trim();
-    if let Ok(seconds) = value.parse::<u64>() {
-        return Some(Duration::from_secs(seconds));
+    let value = header(&reply.headers, "retry-after")?;
+    let seconds = value.trim().bytes().all(|byte| byte.is_ascii_digit());
+    retry_after_wait(value, std::time::SystemTime::now())
+        .filter(|wait| seconds || !wait.is_zero())
+}
+
+/// The wait one `Retry-After` value gives at `now`, in either of RFC 9110 § 10.2.3's forms: a
+/// count of seconds, or an IMF-fixdate ([`http_date`]).
+///
+/// A date already past gives a zero wait, and a value neither form spells gives `None`.
+/// [`retry_after`] reads a past date as no wait at all, for the reason its doc gives, and
+/// `Core\Http\Response::retryAfter` returns the zero, because a program asked what the field says.
+/// This is the one reader of the field's text, so the two never disagree about a value.
+pub fn retry_after_wait(value: &str, now: std::time::SystemTime) -> Option<Duration> {
+    let value = value.trim();
+    if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return value.parse::<u64>().ok().map(Duration::from_secs);
     }
-    http_date(value)?
-        .duration_since(std::time::SystemTime::now())
-        .ok()
-        .filter(|wait| !wait.is_zero())
+    let at = http_date(value)?;
+    Some(at.duration_since(now).unwrap_or(Duration::ZERO))
 }
 
 /// The instant an IMF-fixdate names — `Sun, 06 Nov 1994 08:49:37 GMT`,

@@ -2101,3 +2101,40 @@ fn a_deadlock_in_a_job_waits_at_least_a_second() {
         assert!(backoff >= 5 * SECOND, "{backoff}");
     }
 }
+
+/// A job that throws `Core\Queue\TryLater` with the wait a `429`'s `Retry-After` gives runs again
+/// after that wait, for both forms of the header. A date in the past is a zero wait, which the
+/// queue holds to its one-second floor, and a value in neither form gives no wait at all.
+// covers: Core\Http\Response::retryAfter, Core\Queue
+#[test]
+fn a_retry_after_response_gives_a_job_its_wait() {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    const SECOND: i64 = 1_000;
+    // `NOW` is 2026-01-01T00:00:00Z, so the date below is ninety seconds after it.
+    let now = UNIX_EPOCH + Duration::from_millis(NOW.unsigned_abs());
+    let read = |value: &str| nvs_stdlib::retry_after_wait(value, now);
+    assert_eq!(read("120"), Some(Duration::from_secs(120)));
+    assert_eq!(read(" 7 "), Some(Duration::from_secs(7)));
+    assert_eq!(
+        read("Thu, 01 Jan 2026 00:01:30 GMT"),
+        Some(Duration::from_secs(90))
+    );
+    assert_eq!(read("Wed, 31 Dec 2025 23:00:00 GMT"), Some(Duration::ZERO));
+    for unread in ["", "soon", "-5", "1.5", "Thu, 32 Xxx 2026 00:00:00 GMT"] {
+        assert_eq!(read(unread), None, "{unread:?}");
+    }
+    assert!(SystemTime::now() > now, "the fixed instant is in the past");
+
+    for (value, wait) in [
+        ("120", 120 * SECOND),
+        ("Thu, 01 Jan 2026 00:01:30 GMT", 90 * SECOND),
+        ("Wed, 31 Dec 2025 23:00:00 GMT", SECOND),
+    ] {
+        let hint = u64::try_from(read(value).expect("a wait").as_millis()).expect("millis");
+        for id in 1..100 {
+            let after = queue::retry_after_hint(NOW, 1, 0, hint, id) - NOW;
+            assert!((wait..=wait + wait / 4).contains(&after), "{value}: {after}");
+        }
+    }
+}

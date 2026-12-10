@@ -1941,6 +1941,16 @@ pub(crate) const RESPONSE: CoreClass = CoreClass {
             symbol: "nvs_core_http_response_tls",
             doc: Some(&TLS_DOC),
         },
+        CoreMethod {
+            name: "retryAfter",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Instance(crate::time::DURATION_NAME)),
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_http_response_retry_after",
+            doc: Some(&RETRY_AFTER_DOC),
+        },
     ],
     slots: &["status", "body", "headers", "tls"],
     constants: &[],
@@ -2074,6 +2084,21 @@ const TLS_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "The TLS details. The result is `null` if the reply did not use TLS. That is the case \
           for a plain `http` call, or for a call that a test served from its table of replies.",
+    errors: &[],
+};
+
+/// `Core\Http\Response::retryAfter`'s reference card — `rule:core-api/reference-card`.
+const RETRY_AFTER_DOC: MethodDoc = MethodDoc {
+    short: "Returns how long the server asks you to wait before you call it again. It reads the \
+            reply's `Retry-After` header. A server usually sends it with a `429` or a `503`.",
+    params: &[],
+    ret: "The wait, as a `Core\\Time\\Duration`. The header can be a number of seconds, such as \
+          `120`, or a date, such as `Wed, 21 Oct 2026 07:28:00 GMT`. For a date, the result is \
+          the time from now until that date. A date in the past gives a duration of zero. The \
+          result is `null` if the reply has no `Retry-After` header. It is also `null` if the \
+          header is sent twice or is not one of the two forms. In a queued job, write `throw new \
+          Core\\Queue\\TryLater('busy', {after: $response->retryAfter() ?? \
+          Core\\Time\\Duration::minutes(1)})`.",
     errors: &[],
 };
 
@@ -5563,6 +5588,43 @@ nvs_runtime::nvs_helper! {
     /// `Core\Http\Response`, unreachable from source for that member's reason.
     fn nvs_core_http_response_tls(_ctx, args: [1]) {
         crate::instance::read_slot(args, &RESPONSE, TLS_SLOT, "tls")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Http\Response::retryAfter(): ?Core\Time\Duration` — the wait the reply's
+    /// `Retry-After` gives, read by [`transport::retry_after_wait`], the one reader of the field.
+    ///
+    /// **Read on any status.** The transport's own retry reads the field on a `429` and a `503`
+    /// alone, because it decides for the program. Here the program asked, so the field is
+    /// returned as it was sent, and a past date is a zero wait the program can see. The queue does
+    /// not read this by itself, because a response is not an error: a job throws
+    /// `Core\Queue\TryLater` with this wait (`rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`).
+    ///
+    /// **A field sent twice is `null`.** RFC 9110 gives `Retry-After` one value, and two lines
+    /// that disagree have no wait both of them mean (`rule:errors/ambiguous-input-refused`). A
+    /// wait past what a `Duration` holds is `null` too, which is about 292 years.
+    ///
+    /// **What it spends:** one walk of the reply's header list and one `Duration` instance.
+    ///
+    /// # Errors
+    ///
+    /// [`nvs_core_http_response_status`]'s fatal for a receiver that is not a
+    /// `Core\Http\Response`, unreachable from source for that member's reason.
+    fn nvs_core_http_response_retry_after(_ctx, args: [1]) {
+        let object = crate::instance::receiver(args[0], &RESPONSE, "retryAfter")?;
+        let Some(values) = field_lines(object, HEADERS_SLOT, "retry-after") else {
+            return Ok(Value::null());
+        };
+        if values.count() != 1 {
+            return Ok(Value::null());
+        }
+        let line = each_line(&values).next().expect("a list of one has a line");
+        let wait = line
+            .as_text()
+            .and_then(|text| transport::retry_after_wait(text, std::time::SystemTime::now()))
+            .and_then(|wait| i64::try_from(wait.as_nanos()).ok());
+        Ok(wait.map_or_else(Value::null, crate::time::duration_of))
     }
 }
 
