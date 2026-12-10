@@ -1,0 +1,18 @@
+<?nvs
+// Shows how to read the wait that a busy service sends in its `Retry-After` header.
+
+// `Core\Test::answerHttp` gives fixed replies, so the example runs without a network.
+Core\Test::answerHttp('https://busy.example.com/orders', 429, { headers: ['Retry-After' => '120'] });
+Core\Test::answerHttp('https://api.example.com/orders', 200, {});
+
+// The busy service asks you to wait 120 seconds. This prints `wait 120 seconds`.
+Core\Http\Response $busy = Core\Http\Client::get('https://busy.example.com/orders');
+?Core\Time\Duration $wait = $busy->retryAfter();
+echo 'wait ', $wait?->toSeconds() ?? 0, ' seconds', "\n";
+
+// This reply has no `Retry-After` header, so `retryAfter()` returns `null`.
+// This prints `no wait given`.
+Core\Http\Response $done = Core\Http\Client::get('https://api.example.com/orders');
+if ($done->retryAfter() == null) {
+    echo 'no wait given', "\n";
+}

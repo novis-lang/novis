@@ -1,0 +1,44 @@
+--TEST--
+`Core\Http\Response::retryAfter` reads both forms of `Retry-After`, gives zero for a date already past, and is `null` for a header that is missing, repeated or neither form
+--FILE--
+<?nvs
+// covers: Core\Http\Response::retryAfter
+// Each reply carries one shape of the header, and each line prints the wait in
+// seconds or `null`. A date in the future is checked against a bound and not
+// printed, because its exact wait depends on the clock.
+array<string> $twice = ["30", "60"];
+Core\Test::answerHttp("https://api.example.com/seconds", 429, {headers: ["Retry-After" => "120"]});
+Core\Test::answerHttp("https://api.example.com/zero", 429, {headers: ["retry-after" => "0"]});
+Core\Test::answerHttp("https://api.example.com/future", 503, {headers: ["Retry-After" => "Fri, 01 Jan 2100 00:00:00 GMT"]});
+Core\Test::answerHttp("https://api.example.com/past", 503, {headers: ["Retry-After" => "Wed, 21 Oct 2015 07:28:00 GMT"]});
+Core\Test::answerHttp("https://api.example.com/missing", 503, {});
+Core\Test::answerHttp("https://api.example.com/twice", 503, {headers: ["Retry-After" => $twice]});
+Core\Test::answerHttp("https://api.example.com/negative", 503, {headers: ["Retry-After" => "-5"]});
+Core\Test::answerHttp("https://api.example.com/fraction", 503, {headers: ["Retry-After" => "1.5"]});
+Core\Test::answerHttp("https://api.example.com/word", 503, {headers: ["Retry-After" => "soon"]});
+Core\Test::answerHttp("https://api.example.com/empty", 503, {headers: ["Retry-After" => ""]});
+Core\Test::answerHttp("https://api.example.com/bad-date", 503, {headers: ["Retry-After" => "Wed, 21 Foo 2015 07:28:00 GMT"]});
+Core\Test::answerHttp("https://api.example.com/huge", 503, {headers: ["Retry-After" => "99999999999999999999999"]});
+
+array<string> $paths = ["seconds", "zero", "past", "missing", "twice", "negative", "fraction", "word", "empty", "bad-date", "huge"];
+foreach ($paths as string $path) {
+    ?Core\Time\Duration $wait = Core\Http\Client::get("https://api.example.com/" . $path)->retryAfter();
+    echo $path, ": ", $wait?->toSeconds() ?? "null", "\n";
+}
+
+// The date in 2100 is more than seventy years away from any day this runs.
+?Core\Time\Duration $future = Core\Http\Client::get("https://api.example.com/future")->retryAfter();
+echo "future: ", $future != null && $future->compareTo(Core\Time\Duration::days(70 * 365)) > 0 ? "far" : "wrong", "\n";
+--EXPECT--
+seconds: 120
+zero: 0
+past: 0
+missing: null
+twice: null
+negative: null
+fraction: null
+word: null
+empty: null
+bad-date: null
+huge: null
+future: far

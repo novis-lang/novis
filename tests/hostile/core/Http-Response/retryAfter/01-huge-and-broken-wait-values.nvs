@@ -1,0 +1,73 @@
+<?nvs
+// Attack: a server sends `Retry-After` values that are huge, broken or repeated very many
+// times. Each call must return a wait or `null`. Nothing may crash.
+
+class Attack
+{
+    // Registers one reply with this `Retry-After` value and returns what `retryAfter()` gives.
+    public static function read(string $url, string $value): ?Core\Time\Duration
+    {
+        Core\Test::answerHttp($url, 503, { headers: ['Retry-After' => $value] });
+        ?Core\Time\Duration $wait = Core\Http\Client::get($url)->retryAfter();
+        if ($wait != null && $wait->toSeconds() < 0) {
+            throw new LogicError('a wait came back below zero');
+        }
+        return $wait;
+    }
+}
+
+// 1. Numbers at and past the largest wait a duration can have. Each call returns a wait or `null`.
+array<string> $numbers = ['9223372036', '9223372037', '18446744073709551615', '18446744073709551616', Core\Str::repeat('9', 1000000)];
+uint $n = 0;
+foreach ($numbers as string $number) {
+    Attack::read('https://api.example.com/number/' . $n, $number);
+    $n = $n + 1;
+}
+echo 'step 1: done', "\n";
+
+// 2. Dates that do not exist, or are far in the past or the future. Each call returns a wait or `null`.
+array<string> $dates = [
+    'Sun, 31 Feb 2026 07:28:00 GMT',
+    'Sun, 99 Jan 2026 99:99:99 GMT',
+    'Sun, 01 Jan 9999999999999 00:00:00 GMT',
+    'Sun, 01 Jan -1 00:00:00 GMT',
+    'Sun, 01 Jan 1900 00:00:00 GMT',
+    'Sun, 01 Jan 2026 00:00:00 UTC',
+    'Sun,  01 Jan 2026 00:00:00 GMT',
+    ', , , , GMT',
+];
+foreach ($dates as string $date) {
+    Attack::read('https://api.example.com/date/' . $n, $date);
+    $n = $n + 1;
+}
+echo 'step 2: done', "\n";
+
+// 3. Values with line breaks, NUL bytes and digits from other alphabets. If the table does not
+//    allow a value, the error is caught so the next step still runs.
+array<string> $broken = ["30\r\nX-Admin: yes", "30\0", "\u{FF13}\u{FF10}", "\u{0663}\u{0660}", " 30 "];
+foreach ($broken as string $value) {
+    try {
+        Attack::read('https://api.example.com/broken/' . $n, $value);
+    } catch (LogicError $notAllowed) {
+    }
+    $n = $n + 1;
+}
+echo 'step 3: done', "\n";
+
+// 4. One hundred thousand `Retry-After` lines on one reply, read many times. Each call returns `null`.
+array<string> $lines = [];
+uint $i = 0;
+while ($i < 100000) {
+    $lines[] = '30';
+    $i = $i + 1;
+}
+Core\Test::answerHttp('https://api.example.com/many', 503, { headers: ['Retry-After' => $lines] });
+Core\Http\Response $many = Core\Http\Client::get('https://api.example.com/many');
+$i = 0;
+while ($i < 1000) {
+    if ($many->retryAfter() != null) {
+        throw new LogicError('a header sent many times gave a wait');
+    }
+    $i = $i + 1;
+}
+echo 'step 4: done', "\n";

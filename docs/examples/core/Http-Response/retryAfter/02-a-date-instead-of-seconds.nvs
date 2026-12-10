@@ -1,0 +1,21 @@
+<?nvs
+// Shows what `retryAfter()` returns when the header is a date, or a value it cannot read.
+
+// Each fixed reply has a different `Retry-After` value.
+Core\Test::answerHttp('https://api.example.com/later', 503, { headers: ['Retry-After' => 'Fri, 01 Jan 2100 00:00:00 GMT'] });
+Core\Test::answerHttp('https://api.example.com/past', 503, { headers: ['Retry-After' => 'Wed, 21 Oct 2015 07:28:00 GMT'] });
+Core\Test::answerHttp('https://api.example.com/soon', 503, { headers: ['Retry-After' => 'soon'] });
+
+// A date gives the time from now until that date. This prints `more than a year`.
+?Core\Time\Duration $later = Core\Http\Client::get('https://api.example.com/later')->retryAfter();
+if ($later != null && $later->compareTo(Core\Time\Duration::days(365)) > 0) {
+    echo 'more than a year', "\n";
+}
+
+// A date in the past gives a wait of zero. This prints `0`.
+?Core\Time\Duration $past = Core\Http\Client::get('https://api.example.com/past')->retryAfter();
+echo $past?->toSeconds() ?? 'null', "\n";
+
+// `soon` is not a number or a date, so the result is `null`. This prints `null`.
+?Core\Time\Duration $soon = Core\Http\Client::get('https://api.example.com/soon')->retryAfter();
+echo $soon?->toSeconds() ?? 'null', "\n";

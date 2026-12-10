@@ -1,0 +1,32 @@
+<?nvs
+// Reads the wait a busy service gives in `Retry-After`, as a program does before it calls that service again.
+// bench: iterations 256
+// bench: calls 2
+// bench: complexity constant
+
+class Bench
+{
+    public static function run(uint $rounds): int
+    {
+        // The replies come from this table, so nothing is sent over a network.
+        Core\Test::answerHttp('https://api.example.com/seconds', 429, { headers: ['Retry-After' => '30'] });
+        Core\Test::answerHttp('https://api.example.com/minutes', 429, { headers: ['Retry-After' => '120'] });
+        Core\Test::answerHttp('https://api.example.com/date', 503, { headers: ['Retry-After' => 'Wed, 21 Oct 2015 07:28:00 GMT'] });
+        array<Core\Http\Response> $replies = [
+            Core\Http\Client::get('https://api.example.com/seconds'),
+            Core\Http\Client::get('https://api.example.com/minutes'),
+            Core\Http\Client::get('https://api.example.com/date'),
+        ];
+        int $total = 0;
+        uint $i = 0;
+        while ($i < $rounds) {
+            // The reply in each round is chosen by the round before, so no round can be left out.
+            ?Core\Time\Duration $wait = $replies[(($total + ($i as int)) % 3)]->retryAfter();
+            $total = $total + ($wait?->toSeconds() ?? 0);
+            $i = $i + 1;
+        }
+        return $total;
+    }
+}
+
+echo Bench::run(256), "\n";

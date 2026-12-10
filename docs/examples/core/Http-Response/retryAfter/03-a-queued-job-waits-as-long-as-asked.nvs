@@ -1,0 +1,33 @@
+<?nvs
+// Shows a queued job that waits as long as a busy service asks before it runs again.
+use Core\Queue\TryLater;
+use Core\Time\Duration;
+
+final class SendInvoice
+{
+    public static function handle(string $url): string
+    {
+        Core\Http\Response $response = Core\Http\Client::post($url, { json: ['invoice' => 1042] });
+        if ($response->status() == 429 || $response->status() == 503) {
+            // The job waits as long as the service asks. Without a `Retry-After` header, it waits one minute.
+            throw new TryLater('the service is busy', { after: $response->retryAfter() ?? Duration::minutes(1) });
+        }
+        return 'invoice sent';
+    }
+}
+
+// Three fixed replies, so the example runs without a network.
+Core\Test::answerHttp('https://api.example.com/invoices', 201, {});
+Core\Test::answerHttp('https://busy.example.com/invoices', 429, { headers: ['Retry-After' => '300'] });
+Core\Test::answerHttp('https://down.example.com/invoices', 503, {});
+
+// A queued job does not catch the error. The queue catches it and runs the job again later.
+// This prints `invoice sent`, then a wait of 300 seconds, then a wait of 60 seconds.
+array<string> $urls = ['https://api.example.com/invoices', 'https://busy.example.com/invoices', 'https://down.example.com/invoices'];
+foreach ($urls as string $url) {
+    try {
+        echo SendInvoice::handle($url), "\n";
+    } catch (TryLater $later) {
+        echo $later->message, ', run again in ', $later->retryAfter?->toSeconds() ?? 0, " seconds\n";
+    }
+}
