@@ -2728,6 +2728,7 @@ fn pending_count(conn: &mut Conn, key: &str) -> String {
 /// unique key admits one. The others lose with a unique violation or a
 /// deadlock, and [`queue::push_row`] reads the key again and returns the job
 /// that won. It runs on the run's leg, whichever server that is.
+// covers: Core\Queue::push
 #[test]
 fn concurrent_pushes_of_a_new_key_return_one_job() {
     const QUEUE: &str = "nvs-stdlib-tests-key-race";
@@ -2774,6 +2775,7 @@ fn concurrent_pushes_of_a_new_key_return_one_job() {
 /// own savepoint, so the push reads the key again as it does outside one. A
 /// deadlock there ends the caller's whole transaction, so the push cannot
 /// repeat it, and [`queue::PushRefused::RolledBack`] is what the caller hears.
+// covers: Core\Queue::push
 #[test]
 fn concurrent_pushes_of_a_new_key_inside_transactions_throw_a_repeatable_error_or_return_one_job() {
     const QUEUE: &str = "nvs-stdlib-tests-key-race-in-transaction";

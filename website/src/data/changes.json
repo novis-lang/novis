@@ -4,6 +4,29 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "Two pushes with the same `key` at the same moment now both return the one pending job. Before, one of them could throw an `IOError`, and its job was lost."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Test::pushedJobs",
+        "Core\\Test\\PushedJob::id",
+        "Core\\Test\\PushedJob::queue",
+        "Core\\Test\\PushedJob::script",
+        "Core\\Test\\PushedJob::arguments",
+        "Core\\Test\\PushedJob::key",
+        "Core\\Test\\PushedJob::tag",
+        "Core\\Test\\PushedJob::runAt"
+      ],
+      "text": "Under `nvs test`, `Core\\Queue::push` no longer writes to the database. `Core\\Test::pushedJobs` returns each job the test pushed, in order. A push with a `key` that an earlier job of the test has returns that job."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "tools:server/nvs-serve"
       ],
       "text": "Before, the first request to a program that was not compiled yet stopped the other requests on its CPU core until the compile ended. Now the other requests keep running. The memory and CPU time of that compile no longer count against the `[limits]` of the first request."
@@ -403,6 +426,38 @@
     "Core\\Queue\\AttemptError::startedAt": {
       "hash": "103f0835caa5e6bc",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "Core\\Test\\SentMail::bcc": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::cc": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::endpoint": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::html": {
+      "hash": "18a289cba19162c2",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::replyTo": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::subject": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::text": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
+    },
+    "Core\\Test\\SentMail::to": {
+      "hash": "26b379a2389edf13",
+      "why": "a test of another class was added to the file that holds this member's test"
     },
     "tools:cli/profiling": {
       "hash": "b0deb177d6d13726",

@@ -1277,6 +1277,18 @@ with `lost: true` it is `''`; any other `$reply`, and a call outside `nvs test`,
 `LogicError`, because each is an answer no send could meet. What it spends: the answers of one
 test, freed with it.
 
+**Under `nvs test`, `Core\Queue::push` stores nothing.** It keeps the job in the test's list and
+opens no connection, and `Core\Test::pushedJobs(): array<Core\Test\PushedJob>` returns the jobs
+pushed since the test started, by the test, its requests and its runs, in the order pushed.
+`Core\Test\PushedJob` reads back what `push` took and what it returned: `id()`, `queue()`,
+`script()`, `arguments()`, `key()`, `tag()` and `runAt()`. The arguments, the `[queue]` block and
+the grants are checked as in production. A keyed push dedupes within the test's list as it would
+against the jobs table: a push whose `key` an earlier job of the test has returns that job, and the
+list has it once. No worker runs a kept job; a test that wants a job's effect runs its script with
+`Core\Test::run`. No setting turns this off, because a test that reaches the real queue is the bug
+this closes, as one that sends real mail is. A `.nvst` conformance case is not a test's run, and its
+push reaches the table. What it spends: the jobs of one test, freed with it.
+
 A test that reads mail opens an `[imap.<name>] directory` block, a folder of `.eml` files, because an
 `[imap.<name>]` server block is opened under `nvs test` like any other network door
 ([`core-classes/imap`](core-classes.md#core-classes-imap)).
@@ -1287,6 +1299,10 @@ isolate boundary by reference ([`security/isolate-shares-nothing`](security.md#s
 **Declined:**
 - **A fake for `Core\Process`.** A program that runs a command wraps it in its own class, and
   `Core\Test::double` replaces that class ([`testing/doubles`](testing.md#testing-doubles)).
+- **Running a pushed job in process under `nvs test`.** A test would run work it never asked for,
+  and a job that calls a service would reach it.
+- **Status, cancel and stats answered from the test's list.** They read the jobs table, and a test
+  of the table's own behaviour is a Rust test against a real database.
 - **Running a `[[schedule]]` row from a test.** `spawn script` runs the script the row names, so a
   test reaches the same code without a scheduler.
 
