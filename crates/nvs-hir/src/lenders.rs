@@ -107,6 +107,10 @@ pub struct Lender {
     /// Every other file its `require` chain read, under `canonical_key`. These
     /// files borrow this map without lying under a root.
     reads: Vec<PathBuf>,
+    /// The files of `reads` whose text is not [`is_plain`], sorted. Only an
+    /// edit to one of them, or to a file that is not plain after it, can move
+    /// the chain. An editor's index file reads this to keep a stored lender.
+    requiring: Vec<PathBuf>,
     /// The directory of its entry, under `canonical_key`. A plain file under
     /// it, one whose code writes neither `require` nor `autoload`
     /// ([`is_plain`]), borrows this map too.
@@ -176,12 +180,21 @@ impl Lender {
             .collect();
         reads.sort();
         reads.dedup();
+        let mut requiring: Vec<PathBuf> = loaded
+            .iter()
+            .skip(1)
+            .filter(|file| !is_plain(map.file(file.id).text()))
+            .filter_map(|file| key_of(file.id))
+            .collect();
+        requiring.sort();
+        requiring.dedup();
         let key = canonical_key(path);
         let dir = key.parent().map_or_else(PathBuf::new, Path::to_path_buf);
         let built = Self {
             entry: key,
             declaring,
             reads,
+            requiring,
             dir,
             map: autoload,
         };
@@ -195,6 +208,49 @@ impl Lender {
             reason = "the clone is the point: it has the layout every later clone has"
         )]
         Some(built.clone())
+    }
+
+    /// The lender a [`walk`](Self::walk) of `entry` built, from the parts it
+    /// kept: what [`entry`](Self::entry), [`declaring`](Self::declaring),
+    /// [`reads`](Self::reads), [`requiring`](Self::requiring),
+    /// [`dir`](Self::dir) and [`sites`](Self::sites) gave. An editor's index file stores those parts, so a start whose
+    /// changed files cannot move a lender walks no program.
+    ///
+    /// The map is built from the sites again, as the walk built it
+    /// ([`AutoloadMap::build`]), so a folder a glob matches is listed now. Its
+    /// diagnostics are dropped, as the walk's are. It records no probe trace:
+    /// an editor reads none.
+    #[must_use]
+    pub fn stored(
+        entry: PathBuf,
+        declaring: Vec<PathBuf>,
+        reads: Vec<PathBuf>,
+        requiring: Vec<PathBuf>,
+        dir: PathBuf,
+        sites: &[Site],
+    ) -> Self {
+        let map = AutoloadMap::build(sites, &mut Diagnostics::new());
+        Self {
+            entry,
+            declaring,
+            reads,
+            requiring,
+            dir,
+            map,
+        }
+    }
+
+    /// The files of [`reads`](Self::reads) whose text writes `require` or
+    /// `autoload` ([`is_plain`]), sorted.
+    #[must_use]
+    pub fn requiring(&self) -> &[PathBuf] {
+        &self.requiring
+    }
+
+    /// The directory of the entry, under `canonical_key`.
+    #[must_use]
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     /// The file the program starts from, under `canonical_key`.

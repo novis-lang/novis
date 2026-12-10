@@ -805,6 +805,29 @@ impl Documents {
         }
     }
 
+    /// [`survey`](Self::survey)'s answer, taken from an index file that stored
+    /// it, so no file is read. `lenders` is what a survey of the workspace
+    /// `root` found, sorted by entry, as [`crate::SymbolIndex::take_lenders`]
+    /// gives it. The store must have no open document.
+    pub fn lend(&mut self, mut lenders: Vec<Lender>, root: &Path) {
+        debug_assert!(
+            self.buffers.is_empty(),
+            "a stored survey read the disk, not an open buffer"
+        );
+        lenders.shrink_to_fit();
+        self.kept.get_mut().clear();
+        self.raise();
+        self.lenders = Arc::new(lenders);
+        self.walked = Some(canonical_key(root));
+        self.around.clear();
+    }
+
+    /// The lenders the last survey found, sorted by entry.
+    #[must_use]
+    pub fn lenders(&self) -> &[Lender] {
+        &self.lenders
+    }
+
     /// [`survey`](Self::survey), for the one file that changed: `changed`
     /// itself, every lender whose declarations it wrote, and — when its text
     /// holds `require` — every lender whose walk read it, are walked again,

@@ -150,6 +150,13 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
         bounds.extend_from_slice(more);
         bounds
     };
+    // The files the check of the edited `Book` reads: `Book`, `Product`, `Item`, `Priced` and
+    // `Sku`. The editor's index analyses the edited file again, and its check parses each file
+    // its declarations reach.
+    let reach = 5;
+    // After an edit, a `code` command hashes the edited file to find it moved, then analyses it.
+    // The index file keeps the lenders, so no program is walked again.
+    let analysed = vec![("read", 1 + reach), ("parsed", reach), ("walked", 1)];
     vec![
         Swept {
             name: "run",
@@ -243,7 +250,7 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
             hit: false,
             // The index has every other file's answer: a warm outline reads its one file.
             warm: one.clone(),
-            edited: vec![("read", 1), ("parsed", 1), ("walked", 1)],
+            edited: analysed.clone(),
         },
         Swept {
             name: "code show",
@@ -251,7 +258,8 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
             exits: &[0],
             hit: false,
             warm: one.clone(),
-            edited: vec![("read", 1), ("parsed", 1), ("walked", 1)],
+            // `show` reads and parses the declaring file once more, for its doc and signature.
+            edited: vec![("read", 2 + reach), ("parsed", 1 + reach), ("walked", 1)],
         },
         Swept {
             name: "code refs",
@@ -259,7 +267,7 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
             exits: &[0],
             hit: false,
             warm: vec![("read", 0), ("parsed", 0), ("walked", 0)],
-            edited: vec![("read", 1), ("parsed", 1), ("walked", 1)],
+            edited: analysed,
         },
         Swept {
             name: "doc",

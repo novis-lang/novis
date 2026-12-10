@@ -29,6 +29,13 @@ impl SourceId {
     pub const fn raw(self) -> u32 {
         self.0
     }
+
+    /// The id [`raw`](Self::raw) gave, for a decoder of a span written to disk.
+    /// It names a file only in the map that gave the raw id.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Self {
+        Self(raw)
+    }
 }
 
 /// A half-open byte range `[start, end)` within a single source file.

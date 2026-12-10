@@ -21,8 +21,21 @@
 //!     a path index and a u8 of the folder's autoload features
 //! u32 inputs, each a path index, a u8 kind and, for a file or a
 //!     directory, a 32-byte BLAKE3
+//! u8 0, or 1 and u32 lenders, each an entry, u32 n and n declaring files,
+//!     u32 n and n read files, u32 n and n requiring files (all path
+//!     indices), a dir path index, u32 n and n autoload sites
 //! 32-byte BLAKE3 of everything before it
 //! ```
+//!
+//! **The lenders** are the survey's answer ([`nvs_hir::lenders::Lender`]):
+//! each program under the root whose `require` chain declares `autoload`,
+//! with the files its walk read and the declarations it wrote. A site is its
+//! base directory's path index, a kind byte (`0` a prefix with its string,
+//! literal and roots, `1` a glob with an optional prefix, `2` a path with no
+//! prefix), its span, its keys (a name, two spans and a value byte) and its
+//! listed byte. A span is a source id and two offsets. The source id names a
+//! file only in the survey that wrote it, and no reader of a lent site reads
+//! it. `0` means the writer had no survey, and a load then surveys.
 //!
 //! A string is a `u32` length and its UTF-8 bytes. Every path is written once,
 //! in the path table, and referred to by its index, because one file's sites
@@ -68,8 +81,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nvs_config::cache::{Digest, content_hash};
-use nvs_diagnostics::BytePos;
-use nvs_hir::autoload::Features;
+use nvs_diagnostics::{BytePos, SourceId, Span};
+use nvs_hir::autoload::{Features, Key, Site as Declared, SiteKind};
+use nvs_hir::lenders::Lender;
 use rustc_hash::FxHashMap;
 
 use crate::index::{
@@ -83,7 +97,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 10;
+pub(crate) const FORMAT: u32 = 11;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -237,16 +251,19 @@ pub(crate) struct Saved {
     pub(crate) programs: Vec<(PathBuf, Vec<(PathBuf, Features)>)>,
     /// Every configuration input, as it was when the entries were built.
     pub(crate) inputs: Vec<(PathBuf, Input)>,
+    /// The lenders the writer's survey found, where it had one.
+    pub(crate) lenders: Option<Vec<Lender>>,
 }
 
-/// The bytes of an index file over `files`, `reads`, `programs` and `inputs`, for the build `stamp`
-/// and the canonical workspace `root`. `None` when a path is not UTF-8, which
+/// The bytes of an index file over `files`, `reads`, `programs`, `inputs` and `lenders`, for the
+/// build `stamp` and the canonical workspace `root`. `None` when a path is not UTF-8, which
 /// the format cannot write.
 pub(crate) fn encode<'a>(
     files: impl Iterator<Item = (&'a PathBuf, &'a Indexed)>,
     reads: impl Iterator<Item = (&'a PathBuf, &'a Vec<PathBuf>)>,
     programs: impl Iterator<Item = (&'a PathBuf, &'a Vec<(PathBuf, Features)>)>,
     inputs: impl Iterator<Item = (&'a PathBuf, &'a Input)>,
+    lenders: Option<&[Lender]>,
     stamp: Digest,
     root: &Path,
 ) -> Option<Vec<u8>> {
@@ -283,6 +300,13 @@ pub(crate) fn encode<'a>(
         body.u8(input.tag());
         if let Input::File(digest) | Input::Dir(digest) = input {
             body.digest(*digest);
+        }
+    }
+    body.bool(lenders.is_some());
+    if let Some(lenders) = lenders {
+        body.len(lenders.len())?;
+        for lender in lenders {
+            body.lender(lender)?;
         }
     }
 
@@ -368,11 +392,22 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
         };
         inputs.push((path, input));
     }
+    let lenders = if reader.present()? {
+        let count = reader.count(least::LENDER)?;
+        let mut lenders = Vec::with_capacity(count);
+        for _ in 0..count {
+            lenders.push(reader.lender()?);
+        }
+        Some(lenders)
+    } else {
+        None
+    };
     reader.bytes.is_empty().then_some(Saved {
         files,
         reads,
         programs,
         inputs,
+        lenders,
     })
 }
 
@@ -457,6 +492,81 @@ impl Writer {
     fn span(&mut self, (start, end): (BytePos, BytePos)) {
         self.u32(start);
         self.u32(end);
+    }
+
+    /// A span with its source id.
+    fn whole_span(&mut self, span: Span) {
+        self.u32(span.file.raw());
+        self.span((span.start, span.end));
+    }
+
+    fn paths(&mut self, paths: &[PathBuf]) -> Option<()> {
+        self.len(paths.len())?;
+        for path in paths {
+            self.path(path)?;
+        }
+        Some(())
+    }
+
+    fn lender(&mut self, lender: &Lender) -> Option<()> {
+        self.path(lender.entry())?;
+        self.paths(lender.declaring())?;
+        self.paths(lender.reads())?;
+        self.paths(lender.requiring())?;
+        self.path(lender.dir())?;
+        self.len(lender.sites().len())?;
+        for site in lender.sites() {
+            self.declared(site)?;
+        }
+        Some(())
+    }
+
+    fn declared(&mut self, site: &Declared) -> Option<()> {
+        self.path(&site.base_dir)?;
+        match &site.kind {
+            SiteKind::Prefix {
+                prefix,
+                literal,
+                roots,
+            } => {
+                self.u8(0);
+                self.str(prefix)?;
+                self.whole_span(*literal);
+                self.len(roots.len())?;
+                for (root, span) in roots {
+                    self.str(root)?;
+                    self.whole_span(*span);
+                }
+            }
+            SiteKind::Discover {
+                prefix,
+                glob,
+                literal,
+            } => {
+                self.u8(1);
+                self.bool(prefix.is_some());
+                if let Some((prefix, span)) = prefix {
+                    self.str(prefix)?;
+                    self.whole_span(*span);
+                }
+                self.str(glob)?;
+                self.whole_span(*literal);
+            }
+            SiteKind::NoPrefix { literal } => {
+                self.u8(2);
+                self.whole_span(*literal);
+            }
+        }
+        self.whole_span(site.span);
+        self.len(site.keys.len())?;
+        for key in &site.keys {
+            self.str(&key.name)?;
+            self.whole_span(key.span);
+            self.whole_span(key.removal);
+            self.bool(key.value);
+        }
+        self.bool(site.listed);
+        Some(())
     }
 
     fn site(&mut self, site: &Site) -> Option<()> {
@@ -710,6 +820,17 @@ mod least {
     pub(super) const ROW: usize = STR + 1 + 1 + DIGEST + DIGEST;
     /// An import, a mention or a link: a string or path and a site.
     pub(super) const NAMED_SITE: usize = STR + SITE;
+    /// A span with its source id.
+    pub(super) const WHOLE_SPAN: usize = 4 + SPAN;
+    /// A lender: its entry, three empty lists, its dir and no site.
+    pub(super) const LENDER: usize = PATH + 4 + 4 + 4 + PATH + 4;
+    /// An autoload site: its base dir, the kind with the fewest bytes (a
+    /// path with no prefix), its span, no key and the listed byte.
+    pub(super) const DECLARED: usize = PATH + 1 + WHOLE_SPAN + WHOLE_SPAN + 4 + 1;
+    /// A prefix's root: its string and span.
+    pub(super) const ROOT: usize = STR + WHOLE_SPAN;
+    /// A site's key: its name, two spans and its value byte.
+    pub(super) const KEY: usize = STR + WHOLE_SPAN + WHOLE_SPAN + 1;
 }
 
 /// The bytes not read yet, and the path table read so far.
@@ -819,6 +940,93 @@ impl<'a> Reader<'a> {
         let start = self.u32()?;
         let end = self.u32()?;
         (start <= end).then_some((start, end))
+    }
+
+    /// A span with its source id.
+    fn whole_span(&mut self) -> Option<Span> {
+        let file = SourceId::from_raw(self.u32()?);
+        let (start, end) = self.span()?;
+        Some(Span::new(file, start, end))
+    }
+
+    fn paths(&mut self) -> Option<Vec<PathBuf>> {
+        let n = self.count(least::PATH)?;
+        let mut paths = Vec::with_capacity(n);
+        for _ in 0..n {
+            paths.push(self.path()?);
+        }
+        Some(paths)
+    }
+
+    fn lender(&mut self) -> Option<Lender> {
+        let entry = self.path()?;
+        let declaring = self.paths()?;
+        let reads = self.paths()?;
+        let requiring = self.paths()?;
+        let dir = self.path()?;
+        let n = self.count(least::DECLARED)?;
+        let mut sites = Vec::with_capacity(n);
+        for _ in 0..n {
+            sites.push(self.declared()?);
+        }
+        Some(Lender::stored(entry, declaring, reads, requiring, dir, &sites))
+    }
+
+    fn declared(&mut self) -> Option<Declared> {
+        let base_dir = self.path()?;
+        let kind = match self.u8()? {
+            0 => {
+                let prefix = self.string()?;
+                let literal = self.whole_span()?;
+                let n = self.count(least::ROOT)?;
+                let mut roots = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let root = self.string()?;
+                    roots.push((root, self.whole_span()?));
+                }
+                SiteKind::Prefix {
+                    prefix,
+                    literal,
+                    roots,
+                }
+            }
+            1 => {
+                let prefix = if self.present()? {
+                    let prefix = self.string()?;
+                    Some((prefix, self.whole_span()?))
+                } else {
+                    None
+                };
+                let glob = self.string()?;
+                SiteKind::Discover {
+                    prefix,
+                    glob,
+                    literal: self.whole_span()?,
+                }
+            }
+            2 => SiteKind::NoPrefix {
+                literal: self.whole_span()?,
+            },
+            _ => return None,
+        };
+        let span = self.whole_span()?;
+        let n = self.count(least::KEY)?;
+        let mut keys = Vec::with_capacity(n);
+        for _ in 0..n {
+            keys.push(Key {
+                name: self.string()?,
+                span: self.whole_span()?,
+                removal: self.whole_span()?,
+                value: self.bool()?,
+            });
+        }
+        Some(Declared {
+            base_dir,
+            kind,
+            span,
+            keys,
+            listed: self.bool()?,
+        })
     }
 
     fn at(&mut self) -> Option<NamePlace> {
@@ -1018,5 +1226,91 @@ impl<'a> Reader<'a> {
             from_buffer: false,
             entry,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A survey's lenders, written into an index file and read back, are the lenders the survey
+    /// found: the same entry, files, folder and declarations, and a map with the same prefixes.
+    #[test]
+    fn the_surveys_lenders_decode_as_they_were_encoded() {
+        let dir = nvs_repo::scratch("lsp-disk-index-lenders");
+        for folder in ["public", "src", "vendor/pkg/src"] {
+            std::fs::create_dir_all(dir.join(folder)).expect("make the fixture's folders");
+        }
+        let write = |name: &str, text: &str| {
+            std::fs::write(dir.join(name), text).expect("write the fixture");
+        };
+        write(
+            "public/a.nvs",
+            "<?nvs\nrequire 'boot.nvs';\n\nuse Shop\\Item;\n\nnew Item();\n",
+        );
+        write(
+            "public/boot.nvs",
+            "<?nvs\nautoload('../src', {prefix: 'Shop', code: true, routes: true});\n",
+        );
+        write(
+            "public/b.nvs",
+            "<?nvs\nautoload('../vendor/*/src', {prefix: 'Lib', code: true});\n",
+        );
+        write("src/Item.nvs", "<?nvs\nnamespace Shop;\n\nclass Item {}\n");
+        write(
+            "vendor/pkg/src/Tool.nvs",
+            "<?nvs\nnamespace Lib\\pkg;\n\nclass Tool {}\n",
+        );
+        let mut documents = crate::Documents::new();
+        documents.survey(crate::CheckScope::Workspace, Some(&dir));
+        let found = documents.lenders();
+        assert!(
+            found.len() >= 2,
+            "both programs lend a map: {found:?}"
+        );
+
+        let stamp = Digest::from_bytes([7; DIGEST]);
+        let root = nvs_diagnostics::canonical_key(&dir);
+        let bytes = encode(
+            std::iter::empty::<(&PathBuf, &Indexed)>(),
+            std::iter::empty(),
+            std::iter::empty(),
+            std::iter::empty(),
+            Some(found),
+            stamp,
+            &root,
+        )
+        .expect("the fixture's paths are UTF-8");
+        let read = decode(&bytes, stamp, &root)
+            .and_then(|saved| saved.lenders)
+            .expect("the file decodes with its lenders");
+        assert_eq!(read.len(), found.len());
+        for (read, found) in read.iter().zip(found) {
+            assert_eq!(read.entry(), found.entry());
+            assert_eq!(read.declaring(), found.declaring());
+            assert_eq!(read.reads(), found.reads());
+            assert_eq!(read.requiring(), found.requiring());
+            assert_eq!(read.dir(), found.dir());
+            assert_eq!(
+                format!("{:?}", read.sites()),
+                format!("{:?}", found.sites())
+            );
+            assert_eq!(read.map().prefixes(), found.map().prefixes());
+        }
+
+        let without = encode(
+            std::iter::empty::<(&PathBuf, &Indexed)>(),
+            std::iter::empty(),
+            std::iter::empty(),
+            std::iter::empty(),
+            None,
+            stamp,
+            &root,
+        )
+        .expect("an empty index encodes");
+        assert!(
+            decode(&without, stamp, &root).is_some_and(|saved| saved.lenders.is_none()),
+            "a file written with no survey has no lenders"
+        );
     }
 }

@@ -23,14 +23,18 @@
 //! recorded, and reads and hashes only a file whose stamp moved or that has
 //! none, and every configuration input. It analyses, on the workers, each
 //! entry whose input changed, so an answer is the one a cold build gives. An
-//! unchanged tree costs one `metadata` call per file. `outline`, `show` and
-//! `refs` read the index alone, so they skip the search for every program that
-//! declares `autoload` while the index has nothing to analyse
-//! ([`nvs_lsp::workspace_answering`]): warm, `outline` and `refs` read no
-//! `.nvs` file, and `show` reads and parses only the file that declares the
-//! name, for its doc and signature. Every other verb, and any call with a file
-//! to analyse, runs that search, which reads every file under the root and
-//! parses each file such a program reaches. Without a data folder,
+//! unchanged tree costs one `metadata` call per file. The index file also
+//! keeps the search for every program that declares `autoload`, and a call
+//! takes it from there where no changed file could move one of those
+//! programs: a changed file that writes neither `require` nor `autoload`, and
+//! wrote neither before, moves none. So `outline` and `refs` read no `.nvs`
+//! file warm, and `show` reads and parses only the file that declares the
+//! name, for its doc and signature. After a body edit, each reads the edited
+//! file and the files its check reaches. `outline`, `show` and `refs` skip
+//! the search too while the index has nothing to analyse
+//! ([`nvs_lsp::workspace_answering`]). Any other call runs it, which reads
+//! every file under the root and parses each file such a program reaches, and
+//! stores it in the index file. Without a data folder,
 //! or with an index file that does not load, every `.nvs` file under the root
 //! is analysed, on the workers too. There is no daemon.
 //!

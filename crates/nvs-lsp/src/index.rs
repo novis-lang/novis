@@ -935,6 +935,11 @@ pub struct SymbolIndex {
     /// then, and for an index with no root. One flag and the words of the
     /// project's `nvs.toml` files, freed with the index.
     project: Option<Unused>,
+    /// The lenders the index file stored, where no file the load found
+    /// changed could move one ([`lenders_hold`]). `None` otherwise, and for an
+    /// index that was not loaded. [`take_lenders`](Self::take_lenders) takes
+    /// them, so a caller that does not survey holds them only until then.
+    lenders: Option<Vec<nvs_hir::lenders::Lender>>,
 }
 
 /// Where one entry of a file's list is: the file's key and the entry's position
@@ -1045,8 +1050,9 @@ impl SymbolIndex {
         let root = root.filter(|_| scope == CheckScope::Workspace)?;
         let stamp = nvs_config::cache::build_stamp()?;
         let bytes = std::fs::read(path).ok()?;
-        let saved = disk_index::decode(&bytes, stamp, &canonical_key(root))?;
+        let mut saved = disk_index::decode(&bytes, stamp, &canonical_key(root))?;
         drop(bytes);
+        let stored_lenders = saved.lenders.take();
 
         // Every configuration input the saved entries' directories have now
         // must be recorded with the same content. A new include, a new
@@ -1078,6 +1084,8 @@ impl SymbolIndex {
         // reach for the files they reach. `None` is a whole turn.
         let mut parts: Vec<(PathBuf, Option<BTreeSet<PathBuf>>)> = Vec::new();
         let mut gone = Vec::new();
+        // Each file whose text moved, and whether its new text is plain.
+        let mut moved = Vec::new();
         let mut restamped = false;
         let (fresh, read) = freshen(&saved.files, started);
         index.work.files += read;
@@ -1088,7 +1096,8 @@ impl SymbolIndex {
                     indexed.stamp = stamp;
                     restamped = true;
                 }
-                Freshness::Changed => {
+                Freshness::Changed { plain } => {
+                    moved.push((key.clone(), plain));
                     // The owner's turn parses the file once, and the readers
                     // its moved rows reach wait once it is over
                     // ([`reach_moved`](Self::reach_moved)).
@@ -1144,11 +1153,16 @@ impl SymbolIndex {
         let left: BTreeSet<&PathBuf> = gone.iter().chain(&unselected).collect();
         parts.retain(|(entry, _)| !left.contains(entry));
         index.queue_reached(parts);
+        let mut added = false;
         for (entry, _) in tree {
             if !index.files.contains_key(entry) {
                 index.pending.insert(entry.clone());
+                added = true;
             }
         }
+        index.lenders = stored_lenders.filter(|lenders| {
+            !added && gone.is_empty() && unselected.is_empty() && lenders_hold(lenders, &moved)
+        });
         add_inputs(
             &mut index.inputs,
             tree.iter().map(|(entry, _)| entry.as_path()),
@@ -1174,6 +1188,24 @@ impl SymbolIndex {
     /// has the file open. Every error deletes the temporary file and leaves
     /// `path` as it was.
     pub fn save_to(&self, path: &Path, root: &Path) -> std::io::Result<()> {
+        self.save_with_lenders(path, root, None)
+    }
+
+    /// [`save_to`](Self::save_to), with the lenders a survey of the tree found
+    /// on disk. A load that finds no changed file could move one keeps them
+    /// ([`take_lenders`](Self::take_lenders)), and its caller surveys nothing.
+    /// Give only lenders surveyed from the files on disk, never through an
+    /// open buffer.
+    ///
+    /// # Errors
+    ///
+    /// As [`save_to`](Self::save_to).
+    pub fn save_with_lenders(
+        &self,
+        path: &Path,
+        root: &Path,
+        lenders: Option<&[nvs_hir::lenders::Lender]>,
+    ) -> std::io::Result<()> {
         let refused = |why: &str| std::io::Error::new(std::io::ErrorKind::Unsupported, why);
         let stamp = nvs_config::cache::build_stamp()
             .ok_or_else(|| refused("this build cannot identify itself"))?;
@@ -1186,11 +1218,17 @@ impl SymbolIndex {
             self.reads.iter(),
             self.programs.iter(),
             inputs.iter(),
+            lenders,
             stamp,
             &canonical_key(root),
         )
         .ok_or_else(|| refused("a path is not UTF-8"))?;
         disk_index::write(path, &bytes)
+    }
+
+    /// The lenders the loaded index file stored, where they still hold, once.
+    pub fn take_lenders(&mut self) -> Option<Vec<nvs_hir::lenders::Lender>> {
+        self.lenders.take()
     }
 
     /// A number that changes whenever what [`save_to`](Self::save_to) writes
@@ -2818,7 +2856,7 @@ impl SymbolIndex {
             .filter(|(key, indexed)| {
                 matches!(
                     freshness(key, indexed, started),
-                    Freshness::Changed | Freshness::Gone
+                    Freshness::Changed { .. } | Freshness::Gone
                 )
             })
             .map(|(key, _)| key.clone())
@@ -4141,8 +4179,12 @@ enum Freshness {
     Same,
     /// The same, found by hashing the file, and this is its stamp now.
     Restamped(Option<Stamp>),
-    /// The text changed.
-    Changed,
+    /// The text changed. `plain` says whether the new text writes neither
+    /// `require` nor `autoload` ([`nvs_hir::lenders::is_plain`]).
+    Changed {
+        /// Whether the new text is plain.
+        plain: bool,
+    },
     /// The file is gone or cannot be read.
     Gone,
 }
@@ -4238,7 +4280,35 @@ fn freshness(key: &Path, indexed: &Indexed, started: SystemTime) -> Freshness {
             Freshness::Restamped(stamp)
         };
     }
-    Freshness::Changed
+    Freshness::Changed {
+        plain: std::str::from_utf8(&bytes).is_ok_and(nvs_hir::lenders::is_plain),
+    }
+}
+
+/// Whether `lenders`, a survey of the tree as an index file stored it, is
+/// still what a survey finds, given each file whose text `moved` and whether
+/// its new text is plain. The caller has found no file gone, added or left
+/// out of the walk.
+///
+/// A lender is a program whose `require` chain declares `autoload`, so only a
+/// file that writes `require` or `autoload` can add, remove or change one. A
+/// moved file that is plain now and was plain at the survey (no lender's
+/// entry, declaring or requiring file) changes no chain. It can change only
+/// which autoloaded classes the lender's walk reads, and the map's own roots
+/// claim each of those ([`nvs_hir::AutoloadMap::claims`]). So such a file
+/// holds where no lender read it or the reader's map claims it. Any other
+/// moved file is a full survey: a file that is not plain may have made a
+/// program into a lender, and one that was may have dropped its `require`.
+fn lenders_hold(lenders: &[nvs_hir::lenders::Lender], moved: &[(PathBuf, bool)]) -> bool {
+    moved.iter().all(|(key, plain)| {
+        *plain
+            && lenders.iter().all(|lender| {
+                lender.entry() != key
+                    && lender.declaring().binary_search(key).is_err()
+                    && lender.requiring().binary_search(key).is_err()
+                    && (lender.reads().binary_search(key).is_err() || lender.map().claims(key))
+            })
+    })
 }
 
 /// The entry points `scope` selects, in path order, each with the version to

@@ -1364,6 +1364,9 @@ fn start_index(
         Some(file) => SymbolIndex::load_from_tree(documents, settings.scope, root, &file, tree),
         None => SymbolIndex::planned_tree(tree),
     };
+    // The editor surveyed before the load, through its open buffers, so it
+    // keeps no stored lender.
+    drop(index.take_lenders());
     index.use_workers(0);
     if index.pending().is_empty() {
         index.read_project(root);
@@ -4049,9 +4052,11 @@ pub fn workspace(root: &Path) -> Workspace {
 /// The workspace under `root`, with the index file at `file` loaded first and
 /// saved after, where there is one.
 ///
-/// The survey runs first, for the reason [`serve`]'s does: an autoloaded file
-/// resolves its names through the map of the program that autoloads it. Then
-/// the index is loaded as the editor loads it ([`SymbolIndex::load_from`]),
+/// The survey runs before any analysis, for the reason [`serve`]'s does: an
+/// autoloaded file resolves its names through the map of the program that
+/// autoloads it. The index file keeps the survey, and a load whose changed
+/// files cannot move it reads no file for it. The index is
+/// loaded as the editor loads it ([`SymbolIndex::load_from`]),
 /// on one thread per core. A file whose size and modification time match the
 /// stamp the index recorded is not read. Every other indexed file and every
 /// configuration input is read and hashed, so an entry is kept only where its
@@ -4081,31 +4086,41 @@ pub fn workspace_answering(root: &Path, file: Option<&Path>) -> Workspace {
     indexed(root, file, false)
 }
 
-/// [`workspace_from`] and [`workspace_answering`]: `eager` surveys before
-/// the index is loaded, and otherwise the survey runs only when the index has
-/// work. The load reads no lender, so both orders give the same index.
+/// [`workspace_from`] and [`workspace_answering`]. The index is loaded
+/// first, and the load reads no lender. Where the index file stored the
+/// lenders and no changed file could move one, the store takes them and no
+/// file is read for them ([`Documents::lend`]). Otherwise `eager` surveys,
+/// and so does a call whose index has work.
+///
+/// The index file is written where the index changed, and where this call
+/// surveyed a tree whose file stored no lenders, so the next call takes them.
 fn indexed(root: &Path, file: Option<&Path>, eager: bool) -> Workspace {
     let mut documents = Documents::new();
-    if eager {
-        documents.survey(CheckScope::Workspace, Some(root));
-    }
     let mut index = match file {
         Some(file) => SymbolIndex::load_from(&documents, CheckScope::Workspace, Some(root), file),
         None => SymbolIndex::planned(&documents, CheckScope::Workspace, Some(root)),
     };
-    let surveyed = eager || !index.pending().is_empty();
-    if !eager && surveyed {
+    let stored = index.take_lenders();
+    let held = stored.is_some();
+    let surveyed = if let Some(lenders) = stored {
+        documents.lend(lenders, root);
+        true
+    } else if eager || !index.pending().is_empty() {
         documents.survey(CheckScope::Workspace, Some(root));
-    }
+        true
+    } else {
+        false
+    };
     index.use_workers(0);
     index.settle(&documents);
     index.stop_workers();
     if let Some(file) = file
-        && index.generation() != 0
+        && (index.generation() != 0 || (surveyed && !held))
         && let Some(dir) = file.parent()
         && nvs_config::data::create_private_root(dir).is_ok()
     {
-        drop(index.save_to(file, root));
+        let lenders = surveyed.then(|| documents.lenders());
+        drop(index.save_with_lenders(file, root, lenders));
     }
     Workspace {
         root: root.to_owned(),
