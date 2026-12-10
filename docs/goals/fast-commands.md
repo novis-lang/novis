@@ -424,6 +424,15 @@ program and configuration, about the size of its warnings; on each check, one ha
 file's text. Declined: per-file warnings, which would need each function's reads of other
 files' bodies recorded.
 
+**Every command is counted by one `work:` line (decided in stage 4, `nvs_diagnostics::work::totals`).**
+Most swept commands have no `--count`, and the thread-local counts miss work on worker threads. So a
+debug build also sums every counted call into process totals, with two new kinds, `parsed`
+(`nvs_syntax`'s `parse_all`) and `walked` (`nvs_types`'s `walk_file`). Under `NOVIS_COUNT_WORK`, a
+debug `nvs` prints them as `work:` when any command ends. A release build keeps no totals and
+ignores the variable, so it adds no help text and no cost. Cost, in a debug build: one atomic add
+per counted call. Declined: a `--count` flag on every subcommand, which adds help text a user reads
+for a figure only the tests use.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -562,12 +571,16 @@ first.
 **Split:** the measuring is one session. Fixes in disjoint files (`fmt.rs`, `code.rs`, `meta.rs`,
 `agent.rs`, `config.rs`) go to writing subagents side by side, and the session builds once they end.
 
-- [ ] `tools/nv/cmd/start-cost.ts:1`: `--large` copies the fixture template with K = 100 and times every
+- [x] `tools/nv/cmd/start-cost.ts:1`: `--large` copies the fixture template with K = 100 and times every
   command of § *The sweep*, warm and after a one-file edit, interleaved, with each command's debug
   counts beside its time.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:50`: `every_command_on_a_large_program_stays_within_its_counted_work`
+  - [x] every command reports its counts: a debug `nvs` prints a `work:` line under `NOVIS_COUNT_WORK`
+  - [x] `sweepCommands` and `sweep` time each command warm and edited, with the `work:` line beside
+- [x] `crates/nvs-cli/tests/start_cost.rs:50`: `every_command_on_a_large_program_stays_within_its_counted_work`
   and `an_edit_to_a_large_program_stays_within_its_counted_work`, one bound per command, from the
   counts of what each command must read.
+  - [x] `sweep` names each command's bounds as a count of the program's files `n`
+  - [x] both tests run once by name: red on exactly the fix items below, every other command green
 - [ ] `crates/nvs-cli/src/fmt.rs:159`: `fmt::run` formats files on every core, and reports in path order.
 - [ ] `crates/nvs-cli/src/main.rs:1779`: `nvs check <folder>` keeps a session with the folder's
   generated entry on top, as the rule's paragraph on the three callers says
@@ -576,8 +589,23 @@ first.
   `crates/nvs-cli/src/config.rs:1716`: each reads records, or its doc says why it checks every file.
 - [ ] `crates/nvs-cli/src/code.rs:1`: `nvs code outline` of one file reads no file but the one it
   outlines and the index, or its bound names the reads it needs.
-- [ ] One item per further command whose counts exceeded its bound, written by the measuring session
-  into this list before it is fixed.
+- [x] One item per further command whose counts exceeded its bound, written by the measuring session
+  into this list before it is fixed. The figures are K = 20 (`n` = 421 files), from the two tests.
+- [ ] `nvs code outline`, `show` and `refs` (`code.rs`, `nvs_lsp::workspace`): warm, each reads and
+  parses all 421 files (`read=421 parsed=421`, `show` also `walked=5`), where the index load should
+  read only a file whose stamp moved. Bound: the one file it is about, and none for `refs`.
+- [ ] `nvs test` (`main.rs`, `runner.rs`): after a body edit, or after a run wrote the records, it
+  decodes 421 records and still checks 416 files (`checked=416`). Its check's reads differ from the
+  run's records, so find which read moves. Bound after an edit: `checked=1`.
+- [ ] `nvs build --openapi` (`openapi.rs`, `build.rs`): checks every file on every start
+  (`walked=421` warm). It reads no record. Bound: `walked=0` warm, `1` after an edit.
+- [ ] `nvs doc` and `nvs meta --json <entry>` (`meta.rs`, `doc.rs`): check every file on every
+  start (`walked=421` warm). Folds into the `meta.rs` item above. Bound: `walked=0` warm.
+- [ ] `nvs build --compile` (`bundle.rs`): after an edit it decodes every file's facts
+  (`facts=420`) though it lowers nothing, so it passes no file to `wanted`. A whole hit still
+  resolves 426 paths (`resolved=426`, a run's hit resolves 3), and a miss 1,309. Bounds: `facts=0`,
+  and a hit's `resolved` at most 10.
+- [ ] `nvs check <folder>`: `walked=22` warm, which the `main.rs:1779` item above fixes.
 
 ### 5. the rules say what a start reuses, and the website says what got faster
 
@@ -603,13 +631,15 @@ first.
 
 ### State
 
-Stage 3 is done. A warm `nvs check` of an unchanged program takes its copy and form warnings
-from the store (`cache::warnings`, § *`nvs check`'s copy and form warnings are one store entry
-per program*): `lowered=0 facts=0 checked=0`. After a body edit it checks one file and lowers
-the whole program once. `a_warm_check_lowers_no_unchanged_file` and the check equivalence case
-`a_warm_start_reports_what_a_cold_one_does_after_every_kind_of_edit` are green once by name. The
-six nightly failures of run `48341303290` ran on `8e91f626`; their fixes are unpushed in HEAD
-(`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`), and the next full gate pushes them.
+Stage 4's measuring is done. A debug `nvs` prints a `work:` line for any command under
+`NOVIS_COUNT_WORK` (§ *Every command is counted by one `work:` line*). `tests/start_cost.rs`
+bounds every swept command on the large program, warm and after a body edit, and
+`bun nv start-cost --large` times them beside their counts (not yet run at K = 100: it needs
+`bun nv relink --build` first). Both new tests ran once and are **red by design** on exactly
+the six fix items now in stage 4's list. `run`, `check <file>`, `fmt`, `ast` and `config check`
+are within their bounds. The six nightly failures of run `48341303290` ran on `8e91f626`; their
+fixes are unpushed in HEAD (`7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`), and the
+next full gate pushes them.
 
 May go red at the next full gate: cold `nvs run --count` and `nvs build --compile --count`
 start their line with `whole=miss`, warm ones are whole hits with zero counts, and a server's
@@ -624,17 +654,19 @@ the second wait through the first's code generation; that order is intended.
 
 ### Next
 
-Stage 4, the measuring session (its `**Split:**` line): the fixes go to subagents afterwards.
+Stage 4's fixes, by its `**Split:**` line: writing subagents on disjoint files, and the session
+builds once they end. Each fix is done when its lines in the two tests' failure list are gone.
 
-- `tools/nv/cmd/start-cost.ts:28`: `--large` times only `nvs run`. Extend it to every command
-  of § *The sweep*, warm and after a one-file body edit, interleaved, each with its debug
-  counts beside its time.
-- `crates/nvs-cli/tests/start_cost.rs:50`: add
-  `every_command_on_a_large_program_stays_within_its_counted_work` and
-  `an_edit_to_a_large_program_stays_within_its_counted_work` on `large::write` (K = 20, as
-  `warm_start.rs`'s `large_tree` does), one bound per command from what it must read.
-- Write one fix item per command past its bound into stage 4's list before fixing any.
-- Check with `cargo build` and clippy, and run the two new tests once by name.
+- `code.rs` and `nvs_lsp::workspace`'s index load: a warm `nvs code outline|show|refs` re-reads
+  and re-parses every file. Find why the index load parses a file whose stamp did not move.
+- `main.rs:1779`: `nvs check <folder>` keeps a session (the existing item).
+- `meta.rs:224` and `doc.rs`: `nvs meta --json <entry>` and `nvs doc` read records.
+- `openapi.rs` or `build.rs`: `nvs build --openapi` reads records.
+- `bundle.rs`: `nvs build --compile` wants no file's facts, and a hit resolves no carried path.
+- `main.rs`'s test path and `runner.rs`: why `nvs test` checks 416 files after an edit.
+- `fmt.rs:159`: formats on every core (the existing item; its counts are within bounds).
+- Then rerun `cargo test --test start_cost` once, and run `bun nv start-cost --large --runs 3`
+  after `bun nv relink --build` for the timing note.
 
 ### Backlog
 
@@ -646,3 +678,6 @@ Stage 4, the measuring session (its `**Split:**` line): the fixes go to subagent
 - `rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` still says `nvs check`'s copy and
   form warnings lower the whole program: stage 5 says the store keeps them per program, and
   `nvs check --count`'s new `lowered=` goes into its help and `changes.json` entry.
+- A server's start to its first answer and `nvs reload` are bounded by `warm_start.rs` and
+  `whole_hit.rs` from the `program loaded` record, and the language server's start by
+  `bun nv lsp-start`, as `start_cost.rs`'s module doc says. Stage 6 confirms both still hold.
