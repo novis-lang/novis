@@ -81,9 +81,27 @@ pub(crate) enum ClientKey {
     Ecdh(EphemeralPrivateKey),
     /// The hybrid's ML-KEM-768 decapsulation key and its X25519 key.
     Hybrid {
-        ml_kem: Box<MlKem768PrivateKey>,
+        ml_kem: Box<ClearedKey>,
         x25519: EphemeralPrivateKey,
     },
+}
+
+/// An ML-KEM-768 decapsulation key that is overwritten with zeros when it is dropped
+/// (`rule:security/every-key-exchange-is-hybrid-post-quantum-first`).
+///
+/// `libcrux-ml-kem` 0.0.12's key has no `Drop` and gives no mutable access to its bytes, so the
+/// drop assigns its all-zero `Default` and passes the field to [`std::hint::black_box`], which
+/// keeps the compiler from removing a store nothing reads. A copy the key left on the stack while
+/// it was moved is not cleared. `nvs-host`'s `tls::hybrid` has the same type for TLS.
+///
+/// **What it spends:** one write of 2,400 bytes per exchange, when the exchange ends.
+pub(crate) struct ClearedKey(MlKem768PrivateKey);
+
+impl Drop for ClearedKey {
+    fn drop(&mut self) {
+        self.0 = MlKem768PrivateKey::default();
+        std::hint::black_box(&self.0);
+    }
 }
 
 /// The shared secret `K`, encoded as the exchange hash and the key derivation read it: an `mpint`
@@ -188,7 +206,7 @@ impl Exchange {
         let init = [public.as_slice().as_slice(), &q_c].concat();
         Ok((
             ClientKey::Hybrid {
-                ml_kem: Box::new(ml_kem),
+                ml_kem: Box::new(ClearedKey(ml_kem)),
                 x25519,
             },
             init,
@@ -204,7 +222,7 @@ impl Exchange {
                 let ciphertext =
                     MlKem768Ciphertext::try_from(ciphertext).map_err(|_| invalid_value())?;
                 let classical = agree(&agreement::X25519, x25519, q_s)?;
-                let shared = mlkem768::decapsulate(&ml_kem, &ciphertext);
+                let shared = mlkem768::decapsulate(&ml_kem.0, &ciphertext);
                 Ok(hybrid_secret(&shared, &classical))
             }
         }

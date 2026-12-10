@@ -86,7 +86,7 @@ impl SupportedKxGroup for Hybrid {
         let share = [public.as_slice().as_slice(), classical.pub_key()].concat();
         Ok(Box::new(Active {
             classical,
-            private,
+            private: ClearedKey(private),
             share,
         }))
     }
@@ -120,11 +120,29 @@ impl SupportedKxGroup for Hybrid {
     }
 }
 
+/// An ML-KEM-768 decapsulation key that is overwritten with zeros when it is dropped
+/// (`rule:security/every-key-exchange-is-hybrid-post-quantum-first`).
+///
+/// `libcrux-ml-kem` 0.0.12's key has no `Drop` and gives no mutable access to its bytes, so the
+/// drop assigns its all-zero `Default` and passes the field to [`std::hint::black_box`], which
+/// keeps the compiler from removing a store nothing reads. A copy the key left on the stack while
+/// it was moved is not cleared. `nvs-ssh`'s `kex` has the same type for SSH.
+///
+/// **What it spends:** one write of 2,400 bytes per handshake, when the handshake ends.
+struct ClearedKey(MlKem768PrivateKey);
+
+impl Drop for ClearedKey {
+    fn drop(&mut self) {
+        self.0 = MlKem768PrivateKey::default();
+        std::hint::black_box(&self.0);
+    }
+}
+
 /// A client's exchange between its ClientHello and the server's reply.
 struct Active {
     classical: Box<dyn ActiveKeyExchange>,
     /// The ML-KEM-768 decapsulation key, 2400 bytes.
-    private: MlKem768PrivateKey,
+    private: ClearedKey,
     /// The encapsulation key followed by the X25519 key, as the ClientHello sends it.
     share: Vec<u8>,
 }
@@ -134,7 +152,7 @@ impl ActiveKeyExchange for Active {
         let (ml_kem, x25519) = split(server_share, CIPHERTEXT_LEN)?;
         let ciphertext = MlKem768Ciphertext::try_from(ml_kem).map_err(|_| INVALID_KEY_SHARE)?;
         let classical = self.classical.complete(x25519)?;
-        let secret = mlkem768::decapsulate(&self.private, &ciphertext);
+        let secret = mlkem768::decapsulate(&self.private.0, &ciphertext);
         Ok(SharedSecret::from(
             [&secret[..], classical.secret_bytes()].concat(),
         ))
