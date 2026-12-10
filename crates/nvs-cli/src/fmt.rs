@@ -20,6 +20,14 @@
 //! named `vendor` or `target` and every dot-directory under the path it starts
 //! from. Naming one of those on the command line formats it.
 //!
+//! **The files are formatted on every core, and reported in path order.** A
+//! worker reads, formats and, by default, rewrites one file at a time, and
+//! prints nothing. Each file's result is printed in path order once all are
+//! done, so the output does not depend on the number of cores. What it spends:
+//! under `--check` and `--diff`, the text of each file that would change, before
+//! and after, until it is printed. A refused file keeps its source and
+//! diagnostics until then too.
+//!
 //! **One file's refusal never stops the walk.** Each file is its own parse
 //! ([`nvs_fmt`]'s module doc), so a file that does not parse is named on
 //! standard error with its diagnostics rendered under it and the files after it
@@ -165,11 +173,95 @@ pub(crate) fn run(paths: &[PathBuf], mode: Mode) -> Found {
         }
     }
 
-    files
-        .iter()
-        .map(|file| one(file, mode))
+    formatted(&files, mode)
+        .into_iter()
+        .zip(&files)
+        .map(|(outcome, file)| report(file, outcome, mode))
         .max()
         .unwrap_or(Found::Settled)
+}
+
+/// What [`one`] did to one file, kept until that file's turn to be reported.
+enum Outcome {
+    /// The file could not be read.
+    Unreadable(io::Error),
+    /// The parse reported an error. The map holds the file the diagnostics name.
+    Refused(Box<(SourceMap, nvs_fmt::Refusal)>),
+    /// Already canonical.
+    Same,
+    /// [`Mode::Write`] rewrote the file, or failed to.
+    Written(io::Result<()>),
+    /// A mode that writes nothing found the file would change.
+    Changed { before: String, after: String },
+}
+
+/// Each file of `files` through [`one`], on every core, in the order of `files`.
+///
+/// The workers take the next file from a shared counter, so a large file holds
+/// up one core and not a fixed share of the list.
+fn formatted(files: &[PathBuf], mode: Mode) -> Vec<Outcome> {
+    let cores = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(files.len());
+    if cores <= 1 {
+        return files.iter().map(|file| one(file, mode)).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut done: Vec<(usize, Outcome)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..cores)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(file) = files.get(at) else {
+                            return mine;
+                        };
+                        mine.push((at, one(file, mode)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().expect("a formatter worker does not panic"))
+            .collect()
+    });
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().map(|(_, outcome)| outcome).collect()
+}
+
+/// Prints what `outcome` found about `path`, through the mode in force.
+///
+/// [`Found::Refused`] once the file was refused or could not be read or
+/// written, and [`Found::Changed`] once a mode that writes nothing found that
+/// it would change.
+fn report(path: &Path, outcome: Outcome, mode: Mode) -> Found {
+    match outcome {
+        Outcome::Unreadable(err) => {
+            crate::report_unreadable(path, &err, crate::Sink::Text);
+            Found::Refused
+        }
+        Outcome::Refused(refused) => {
+            let (map, refusal) = *refused;
+            eprintln!("error: {refusal}");
+            crate::render_diagnostics(&mut refusal.into_diagnostics(), &map);
+            Found::Refused
+        }
+        Outcome::Same | Outcome::Written(Ok(())) => Found::Settled,
+        Outcome::Written(Err(err)) => {
+            eprintln!("error: could not write {}: {err}", path.display());
+            Found::Refused
+        }
+        Outcome::Changed { before, after } => {
+            if mode == Mode::Diff {
+                print!("{}", unified(&path.display().to_string(), &before, &after));
+            } else {
+                println!("{}", path.display());
+            }
+            Found::Changed
+        }
+    }
 }
 
 /// Formats what standard input holds: onto standard output under
@@ -228,50 +320,32 @@ fn collect(path: &Path, into: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-/// One file, through the mode in force.
+/// One file, through the mode in force, printing nothing: [`report`] prints
+/// what it did once every file before it is reported.
 ///
-/// [`Found::Refused`] once the file was refused or could not be read or
-/// written, and [`Found::Changed`] once a mode that writes nothing found that
-/// it would change.
-fn one(path: &Path, mode: Mode) -> Found {
+/// Under [`Mode::Write`] the file is rewritten here, on the worker, and only
+/// when its bytes would change.
+fn one(path: &Path, mode: Mode) -> Outcome {
     let mut map = SourceMap::new();
     let id = match map.load(path) {
         Ok(id) => id,
-        Err(err) => {
-            crate::report_unreadable(path, &err, crate::Sink::Text);
-            return Found::Refused;
-        }
+        Err(err) => return Outcome::Unreadable(err),
     };
 
-    let before = map.file(id).text().to_owned();
     let after = match nvs_fmt::format(map.file(id)) {
         Ok(text) => text,
-        Err(refusal) => {
-            eprintln!("error: {refusal}");
-            crate::render_diagnostics(&mut refusal.into_diagnostics(), &map);
-            return Found::Refused;
-        }
+        Err(refusal) => return Outcome::Refused(Box::new((map, refusal))),
     };
-    if after == before {
-        return Found::Settled;
+    if after == map.file(id).text() {
+        return Outcome::Same;
     }
 
     match mode {
-        Mode::Write => match fs::write(path, &after) {
-            Ok(()) => Found::Settled,
-            Err(err) => {
-                eprintln!("error: could not write {}: {err}", path.display());
-                Found::Refused
-            }
+        Mode::Write => Outcome::Written(fs::write(path, &after)),
+        Mode::Check | Mode::Diff => Outcome::Changed {
+            before: map.file(id).text().to_owned(),
+            after,
         },
-        Mode::Check => {
-            println!("{}", path.display());
-            Found::Changed
-        }
-        Mode::Diff => {
-            print!("{}", unified(&path.display().to_string(), &before, &after));
-            Found::Changed
-        }
     }
 }
 
