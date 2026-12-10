@@ -4934,88 +4934,147 @@ fn tds_id(
 /// [`insert_refused`] for anything SQLite refused, including the transaction commands, and a
 /// [`Fault::fatal`] for a pending row whose id is not an integer.
 fn push_in_sqlite(
-    sqlite: &mut nvs_db::SqliteConn,
+    sqlite: &nvs_db::SqliteConn,
     dedupe: Option<&str>,
     values: Vec<nvs_db::SqliteValue>,
     block: &str,
     spans: &mut Spans,
 ) -> Result<(u64, Option<String>), Fault> {
-    let Some(key) = dedupe else {
-        return Ok((sqlite_inserted(sqlite, values, block, spans)?, None));
-    };
     let refused = |failed: &dyn std::fmt::Display| insert_refused(block, failed);
-    sqlite_opened(sqlite, block, &refused, spans)?;
-    match sqlite_deduped(sqlite, key, values, block, spans) {
-        Ok(id) => {
-            let closed = sqlite
-                .commit()
-                .map_err(|refused| insert_refused(block, &refused))?;
-            spans.named(block, closed);
-            Ok(id)
-        }
-        Err(failed) => {
-            // Best effort, and the enqueue's own refusal is what the caller hears, for
-            // [`push_in_two`]'s reason.
-            let _undone = sqlite.roll_back();
-            Err(failed)
+    let Some(key) = dedupe else {
+        let mut ran = Vec::new();
+        let landed = sqlite_inserted(sqlite, values, &mut ran);
+        spans.all_named(block, ran);
+        return landed
+            .map(|id| (id, None))
+            .map_err(|failed| failed.fault(&refused));
+    };
+    let key = key.to_owned();
+    sqlite_transaction(sqlite, block, &refused, spans, move |runs, ran| {
+        sqlite_deduped(runs, &key, values, ran)
+    })
+}
+
+/// Why a statement of a SQLite [`Split`] failed: SQLite refused it, or a row came back in a shape
+/// this module's own schema does not allow.
+///
+/// The two are kept apart because the first is worded by the member that ran it and the second is
+/// a [`Fault::fatal`], and a transaction run as one pool job cannot carry a [`Fault`] back.
+enum SqliteFailed {
+    /// What SQLite refused, for the member's `refused` to word.
+    Refused(std::io::Error),
+    /// A row this module's schema rules out, as the fatal error's message.
+    Malformed(String),
+}
+
+impl From<std::io::Error> for SqliteFailed {
+    fn from(refused: std::io::Error) -> Self {
+        SqliteFailed::Refused(refused)
+    }
+}
+
+impl SqliteFailed {
+    /// The fault the member throws: `refused`'s wording of a refusal, or a fatal error.
+    fn fault(self, refused: &dyn Fn(&dyn std::fmt::Display) -> Fault) -> Fault {
+        match self {
+            SqliteFailed::Refused(failed) => refused(&failed),
+            SqliteFailed::Malformed(message) => Fault::fatal(message),
         }
     }
 }
 
-/// The transaction a [`Split`] runs inside, opened at whichever level the request left the
-/// connection at.
+/// The transaction a [`Split`] runs inside, at whichever level the request left the connection
+/// at, with `steps` run inside it.
 ///
-/// **An immediate transaction where there is none, and a savepoint inside one.**
-/// `nvs_db::SqliteConn::begin_immediate` takes the write lock up front, which is what
-/// `rule:concurrency/claiming-is-one-statement` rests on here, and it is an outermost transaction by
-/// construction: that method refuses a nested level rather than turning it into a savepoint, because
-/// a savepoint holds whatever lock the level around it took. A member called inside the request's
-/// own transaction therefore opens the nested level — the write lock is already held by then, the
-/// pair is still undone as one by a rollback to it, and
-/// `rule:concurrency/enqueue-commits-with-your-write` still commits it with the caller's own write.
+/// **An immediate transaction run as one pool job where there is none, and a savepoint inside
+/// one.** `nvs_db::SqliteConn::in_one_job` opens with `BEGIN IMMEDIATE`, which takes the write lock
+/// up front, and `rule:concurrency/claiming-is-one-statement` rests on that here. The whole
+/// transaction is one job on one pool thread, so the lock holder never waits for a thread behind
+/// writers waiting for its lock (`rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`).
+/// A member called inside the request's own transaction opens the nested level on the connection
+/// instead. The write lock is already held by then, the pair is still undone as one by a rollback
+/// to it, and `rule:concurrency/enqueue-commits-with-your-write` still commits it with the caller's
+/// own write.
+///
+/// Each statement's span is named after the job, because [`Spans`] stays on the core.
 ///
 /// # Errors
 ///
-/// Whatever `refused` makes of a refusal.
-fn sqlite_opened(
+/// Whatever `refused` makes of a refusal, including the transaction commands', and a
+/// [`Fault::fatal`] for a row `steps` found malformed.
+fn sqlite_transaction<T: Send + 'static>(
     sqlite: &nvs_db::SqliteConn,
     block: &str,
     refused: &dyn Fn(&dyn std::fmt::Display) -> Fault,
     spans: &mut Spans,
-) -> Result<(), Fault> {
-    let opened = if sqlite.depth() == 0 {
-        sqlite.begin_immediate()
-    } else {
-        sqlite.begin(None, false)
+    steps: impl FnOnce(
+        &dyn nvs_db::sqlite::RunsStatements,
+        &mut Vec<nvs_db::QuerySpan>,
+    ) -> Result<T, SqliteFailed>
+    + Send
+    + 'static,
+) -> Result<T, Fault> {
+    if sqlite.depth() > 0 {
+        let opened = sqlite
+            .begin(None, false)
+            .map_err(|failed| refused(&failed))?;
+        spans.named(block, opened);
+        let mut ran = Vec::new();
+        let done = steps(sqlite, &mut ran);
+        spans.all_named(block, ran);
+        return match done {
+            Ok(answer) => {
+                let closed = sqlite.commit().map_err(|failed| refused(&failed))?;
+                spans.named(block, closed);
+                Ok(answer)
+            }
+            Err(failed) => {
+                // Best effort, and the member's own refusal is what the caller hears, for
+                // [`push_in_two`]'s reason.
+                let _undone = sqlite.roll_back();
+                Err(failed.fault(refused))
+            }
+        };
     }
-    .map_err(|failed| refused(&failed))?;
-    spans.named(block, opened);
-    Ok(())
+    let job = sqlite.in_one_job(true, move |statements| {
+        let mut ran = Vec::new();
+        match steps(statements, &mut ran) {
+            Ok(answer) => Ok((true, (ran, Ok(answer)))),
+            Err(SqliteFailed::Refused(failed)) => Err(failed),
+            Err(SqliteFailed::Malformed(message)) => Ok((false, (ran, Err(message)))),
+        }
+    });
+    let nvs_db::sqlite::InOneJob {
+        answer: (ran, done),
+        begun,
+        ended,
+    } = job.map_err(|failed| refused(&failed))?;
+    spans.named(block, begun);
+    spans.all_named(block, ran);
+    spans.named(block, ended);
+    done.map_err(Fault::fatal)
 }
 
 /// [`deduped`] on SQLite: the pending key read first, and the insert only if nothing holds it.
 ///
 /// # Errors
 ///
-/// [`insert_refused`]'s, and a [`Fault::fatal`] for a `first` whose row answered no integer id —
-/// [`deduped`]'s reading of the same column.
+/// What SQLite refused, and [`SqliteFailed::Malformed`] for a `first` whose row answered no
+/// integer id — [`deduped`]'s reading of the same column.
 fn sqlite_deduped(
-    sqlite: &mut nvs_db::SqliteConn,
+    runs: &dyn nvs_db::sqlite::RunsStatements,
     key: &str,
     values: Vec<nvs_db::SqliteValue>,
-    block: &str,
-    spans: &mut Spans,
-) -> Result<(u64, Option<String>), Fault> {
+    ran: &mut Vec<nvs_db::QuerySpan>,
+) -> Result<(u64, Option<String>), SqliteFailed> {
     // Scoped, because `nvs_db::SqliteRows` borrows the connection until it is dropped and the
     // insert below is the second statement of this transaction.
     let pending = {
         let mut span = nvs_db::QuerySpan::opened(nvs_db::Driver::Sqlite, INSERT_SQLITE.first);
-        let mut answered = sqlite
-            .query(
-                INSERT_SQLITE.first,
-                vec![nvs_db::SqliteValue::Text(key.to_owned())],
-            )
-            .map_err(|refused| insert_refused(block, &refused))?;
+        let mut answered = runs.query(
+            INSERT_SQLITE.first,
+            vec![nvs_db::SqliteValue::Text(key.to_owned())],
+        )?;
         let mut pending: Option<(u64, Option<String>)> = None;
         while let Some(row) = answered.next_row() {
             span.row();
@@ -5023,7 +5082,7 @@ fn sqlite_deduped(
                 continue;
             }
             let Some(nvs_db::SqliteValue::Int(id)) = row.first() else {
-                return Err(Fault::fatal(format!(
+                return Err(SqliteFailed::Malformed(format!(
                     "{PUSH}: `{JOBS_TABLE}`.`id` came back as something other than an integer, and \
                      this module's own schema is what declares it one"
                 )));
@@ -5037,13 +5096,13 @@ fn sqlite_deduped(
             pending = u64::try_from(*id).ok().map(|id| (id, Some(token)));
         }
         span.finished(None);
-        spans.named(block, span);
+        ran.push(span);
         pending
     };
     if let Some(already) = pending {
         return Ok(already);
     }
-    Ok((sqlite_inserted(sqlite, values, block, spans)?, None))
+    Ok((sqlite_inserted(runs, values, ran)?, None))
 }
 
 /// [`INSERT_SQLITE`]'s insert, and the id the connection reports for it.
@@ -5055,25 +5114,23 @@ fn sqlite_deduped(
 ///
 /// # Errors
 ///
-/// [`insert_refused`]'s, and a [`Fault::fatal`] for an insert the connection reports no row id for.
+/// What SQLite refused, and [`SqliteFailed::Malformed`] for an insert the connection reports no
+/// row id for.
 fn sqlite_inserted(
-    sqlite: &nvs_db::SqliteConn,
+    runs: &dyn nvs_db::sqlite::RunsStatements,
     values: Vec<nvs_db::SqliteValue>,
-    block: &str,
-    spans: &mut Spans,
-) -> Result<u64, Fault> {
+    ran: &mut Vec<nvs_db::QuerySpan>,
+) -> Result<u64, SqliteFailed> {
     let mut span = nvs_db::QuerySpan::opened(nvs_db::Driver::Sqlite, INSERT_SQLITE.then);
-    let mut answered = sqlite
-        .query(INSERT_SQLITE.then, values)
-        .map_err(|refused| insert_refused(block, &refused))?;
+    let mut answered = runs.query(INSERT_SQLITE.then, values)?;
     // Drained rather than skipped, for `Core\Db`'s reason: the result set is what holds the
     // connection until it is done with, and this transaction has a commit after it.
     while answered.next_row().is_some() {}
     let landed = answered.last_insert_id();
     span.finished(Some(answered.affected()));
-    spans.named(block, span);
+    ran.push(span);
     landed.and_then(|id| u64::try_from(id).ok()).ok_or_else(|| {
-        Fault::fatal(format!(
+        SqliteFailed::Malformed(format!(
             "{PUSH}: the insert into `{JOBS_TABLE}` reported no row id, which this driver \
                  answers for a statement that inserted no row at all"
         ))
@@ -5230,6 +5287,14 @@ impl Spans {
     fn named(&mut self, block: &str, mut span: nvs_db::QuerySpan) {
         span.name(block);
         self.note(&span);
+    }
+
+    /// [`Self::named`] for each span of a list, in its order: the statements a SQLite helper ran,
+    /// which carry no block name of their own.
+    fn all_named(&mut self, block: &str, ran: Vec<nvs_db::QuerySpan>) {
+        for span in ran {
+            self.named(block, span);
+        }
     }
 
     /// Files every event held, once the connection has let the context go.
@@ -5589,13 +5654,13 @@ enum Sent {
 /// is `rule:concurrency/claiming-is-one-statement`'s mechanism on this backend and
 /// [`DELETE_SQLITE`]'s own argument for why the pair may not be run as two. Which transaction that
 /// is, and why a deferred one would fail under exactly the concurrency it exists to survive, is
-/// [`sqlite_opened`]'s.
+/// [`sqlite_transaction`]'s.
 ///
 /// # Errors
 ///
 /// Whatever `refused` makes of a refusal, including the transaction commands'.
 fn sqlite_counted(
-    sqlite: &mut nvs_db::SqliteConn,
+    sqlite: &nvs_db::SqliteConn,
     sent: Sent,
     columns: usize,
     block: &str,
@@ -5604,40 +5669,27 @@ fn sqlite_counted(
 ) -> Result<Counted, Fault> {
     let (split, first, then) = match sent {
         Sent::One(sql, values) => {
-            return sqlite_statement(sqlite, sql, values, columns, block, refused, spans);
+            let mut ran = Vec::new();
+            let counted = sqlite_statement(sqlite, sql, values, columns, &mut ran);
+            spans.all_named(block, ran);
+            return counted.map_err(|failed| refused(&failed));
         }
         Sent::Pair(split, first, then) => (split, first, then),
     };
-    sqlite_opened(sqlite, block, refused, spans)?;
-    let both = match sqlite_statement(sqlite, split.first, first, 0, block, refused, spans) {
-        Ok(head) => {
-            sqlite_statement(sqlite, split.then, then, 0, block, refused, spans).map(|tail| {
-                Counted {
-                    row: None,
-                    texts: Vec::new(),
-                    affected: Some(
-                        head.affected
-                            .unwrap_or(0)
-                            .saturating_add(tail.affected.unwrap_or(0)),
-                    ),
-                }
-            })
-        }
-        Err(failed) => Err(failed),
-    };
-    match both {
-        Ok(counted) => {
-            let closed = sqlite.commit().map_err(|failed| refused(&failed))?;
-            spans.named(block, closed);
-            Ok(counted)
-        }
-        Err(failed) => {
-            // Best effort, and the member's own refusal is what the caller hears — [`push_in_two`]
-            // states the reading, and a poisoned connection is `nvs-db`'s to close either way.
-            let _undone = sqlite.roll_back();
-            Err(failed)
-        }
-    }
+    let (head, tail) = (split.first, split.then);
+    sqlite_transaction(sqlite, block, refused, spans, move |runs, ran| {
+        let head = sqlite_statement(runs, head, first, 0, ran)?;
+        let tail = sqlite_statement(runs, tail, then, 0, ran)?;
+        Ok(Counted {
+            row: None,
+            texts: Vec::new(),
+            affected: Some(
+                head.affected
+                    .unwrap_or(0)
+                    .saturating_add(tail.affected.unwrap_or(0)),
+            ),
+        })
+    })
 }
 
 /// One SQLite statement, drained, with its `query` span
@@ -5655,20 +5707,16 @@ fn sqlite_counted(
 ///
 /// # Errors
 ///
-/// Whatever `refused` makes of a refusal.
+/// What SQLite refused.
 fn sqlite_statement(
-    sqlite: &nvs_db::SqliteConn,
+    runs: &dyn nvs_db::sqlite::RunsStatements,
     sql: &str,
     values: Vec<nvs_db::SqliteValue>,
     columns: usize,
-    block: &str,
-    refused: &dyn Fn(&dyn std::fmt::Display) -> Fault,
-    spans: &mut Spans,
-) -> Result<Counted, Fault> {
+    ran: &mut Vec<nvs_db::QuerySpan>,
+) -> std::io::Result<Counted> {
     let mut span = nvs_db::QuerySpan::opened(nvs_db::Driver::Sqlite, sql);
-    let mut answered = sqlite
-        .query(sql, values)
-        .map_err(|failed| refused(&failed))?;
+    let mut answered = runs.query(sql, values)?;
     let mut row: Option<Vec<Option<i64>>> = None;
     let mut texts: Vec<(usize, String)> = Vec::new();
     // Every row is read for [`counted_row`]'s reason, and here the set is in hand before the first
@@ -5696,7 +5744,7 @@ fn sqlite_statement(
     }
     let affected = (columns == 0).then(|| answered.affected());
     span.finished(affected);
-    spans.named(block, span);
+    ran.push(span);
     Ok(Counted {
         row,
         texts,
@@ -8985,6 +9033,63 @@ mod tests {
             Some(&nvs_db::SqliteValue::Text(script.to_owned())),
             "the row stores the absolute path the call passed"
         );
+    }
+
+    /// `rule:core-classes/a-sqlite-transaction-holds-one-pool-thread`: a push with a key on SQLite
+    /// is one blocking job, its `BEGIN IMMEDIATE`, its read, its insert and its `COMMIT` together.
+    /// Before, it was one job per statement. A second push of the same key is one job too, and
+    /// returns the first push's id.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_queue_push_on_sqlite_is_one_pool_job() {
+        const URI: &str = "file:queue-push-is-one-job?mode=memory&cache=shared";
+        let block = nvs_config::tree::Database {
+            driver: Some(String::from("sqlite")),
+            path: Some(String::from(URI)),
+            ..nvs_config::tree::Database::default()
+        };
+        let target = nvs_db::SqliteTarget::resolve(&block).expect("the block resolves");
+        let held = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
+        for step in migration(nvs_db::Driver::Sqlite) {
+            let mut ran = held
+                .query(&step.sql, Vec::new())
+                .expect("the migration runs");
+            while ran.next_row().is_some() {}
+        }
+        let ctx = nvs_runtime::Ctx::buffered();
+        let pushed = |token: &str| {
+            let text = |text: &str| nvs_db::SqliteValue::Text(text.to_owned());
+            let values = vec![
+                text("default"),
+                text("/jobs/report.nvs"),
+                nvs_db::SqliteValue::Null,
+                nvs_db::SqliteValue::Int(i64::from(super::PENDING)),
+                nvs_db::SqliteValue::Int(3),
+                nvs_db::SqliteValue::Int(1000),
+                nvs_db::SqliteValue::Int(0),
+                text("nightly"),
+                text("nightly"),
+                nvs_db::SqliteValue::Int(0),
+                nvs_db::SqliteValue::Null,
+                nvs_db::SqliteValue::Null,
+                nvs_db::SqliteValue::Null,
+                nvs_db::SqliteValue::Null,
+                text(token),
+            ];
+            let mut spans = super::Spans::of(&ctx, "jobs");
+            let before = nvs_host::counts::Counts::now();
+            let landed = super::push_in_sqlite(&held, Some("nightly"), values, "jobs", &mut spans)
+                .map_err(|fault| format!("{fault:?}"))
+                .expect("the push lands");
+            (landed, nvs_host::counts::Counts::now().since(before).blocking_jobs)
+        };
+
+        let ((first, _), jobs) = pushed("first");
+        assert_eq!(jobs, 1, "the whole transaction is one job");
+        let ((again, token), jobs) = pushed("second");
+        assert_eq!(jobs, 1, "a deduped push is one job too");
+        assert_eq!(again, first, "the key returns the pending job's id");
+        assert_eq!(token.as_deref(), Some("first"));
     }
 
     /// `rule:programs/relative-paths-resolve-from-their-file`: a relative script built while the
