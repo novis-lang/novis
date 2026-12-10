@@ -9,6 +9,7 @@
     "http-server/a-requests-blast-radius-is-bounded-at-four-tiers"
   ],
   "guardedBy": [
-    "crates/nvs-stdlib/src/session.rs"
+    "crates/nvs-stdlib/src/session.rs",
+    "crates/nvs-host/src/isolate.rs"
   ]
 }

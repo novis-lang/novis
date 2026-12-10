@@ -1251,6 +1251,14 @@ handler that regenerates a session ended elsewhere does not throw.
 
 A cancelled task is the one end that sends nothing, because the send parks.
 
+**A write-back that fails answers the error, while nothing of the answer was sent.** The store's
+failure and the size refusal are each a lost write. The write-back runs before the request's status
+and body are taken, so a whole answer is replaced by what an uncaught error gets: status `500` and
+the error page, with `[log] handler` offered the record first. A streamed answer has sent its head,
+so it keeps its answer and the lost write is only logged, as it is under `nvs run`. A write-back
+that writes nothing because the session was destroyed or moved is not a failure. What it spends:
+nothing on the success path, one branch on a failure that was already reported.
+
 - **Memory:** per request that started a session, one encoded value per key and the names of the
   keys it touched, released with the request heap. Nothing accumulates per session served, so it is
   O(in-flight). The shared store holds one small hash per session, and the `db` store one row per key.
@@ -1258,6 +1266,8 @@ A cancelled task is the one end that sends nothing, because the send parks.
   changed keys travel, and each `get` and `set` decodes or encodes one value.
 
 **Declined:**
+- **Answering the program's own status after a lost write-back.** The client and its tests see
+  success for a change that was not saved.
 - **A generation counter on the session.** It would detect a write after a sign-out too, but every
   write would need a read first.
 - **A request-long lock.** It closes the lost update exactly, but the failure it brings is a wedged
