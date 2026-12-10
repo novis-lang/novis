@@ -1924,7 +1924,9 @@ the same files by hand would.
   applies; an `entry` glob names a file and matches no directory.
 - **The editor reads the directory the same way.** A plain file under the directory of a file that
   requires the bootstrap is analysed through that bootstrap's map
-  ([`ide/an-autoloaded-file-borrows-its-programs-map`](ide.md#ide-an-autoloaded-file-borrows-its-programs-map)).
+  ([`ide/an-autoloaded-file-borrows-its-programs-map`](ide.md#ide-an-autoloaded-file-borrows-its-programs-map)). `nvs check` of one plain file also sees
+  the classes the other plain files of its folder declare, and those a file the bootstrap requires
+  declares, so a file that passes a run of its folder passes a check of the file alone.
 - **The walk skips three kinds of folder below the named one:** a linked folder, a cache a
   `CACHEDIR.TAG` marks, and a folder where `package.toml` is a file, named or not. A package's files
   are the package's, and a vendored dependency's tests, scripts and broken files are not the

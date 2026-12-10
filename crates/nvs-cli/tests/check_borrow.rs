@@ -13,7 +13,12 @@
 //! `--root` finds the program, and a test file whose comment says `require`
 //! still borrows its bootstrap's map. With `--count` they hold that the search
 //! walks each program once and reads a shared library once, and that it
-//! searches only the class file's own project.
+//! searches only the class file's own project. A plain test file sees a class
+//! another plain file of its test folder declares, with or without a bootstrap,
+//! and one a file the bootstrap requires declares, as `nvs test` of the folder
+//! does; a name nothing declares is still reported, a file that writes
+//! `require` sees no sibling, and a file the check reaches reports what a check
+//! of it alone reports.
 //!
 //! Through the built binary, because the survey's root is the working
 //! directory the command runs in.
@@ -514,4 +519,188 @@ fn a_file_with_its_own_autoload_never_borrows() {
         stderr.contains("E0306") || stderr.contains("E0303"),
         "{stderr}"
     );
+}
+
+/// A helper class in a plain file of a test folder, with a static method.
+const HELPER: &str = "<?nvs\nclass Helper {\n    \
+                      public static function count(): int {\n        return 1;\n    }\n}\n";
+
+/// A plain test file that calls the helper of its folder.
+const HELPER_TEST: &str = "<?nvs\nfinal class HelperTest {\n    \
+                           public function counts(): int {\n        \
+                           return Helper::count();\n    }\n}\n";
+
+/// `nvs test tests` compiles every plain file of the folder as one program, so
+/// a check of one of them sees a class another one declares, also from a
+/// subfolder. No bootstrap and no `autoload` anywhere.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_plain_file_sees_a_class_of_a_plain_sibling() {
+    let project = Project::new("plain-sibling");
+    project.write("nvs.toml", "");
+    project.write("tests/Helper.nvs", HELPER);
+    project.write("tests/unit/HelperTest.nvs", HELPER_TEST);
+
+    let checked = project.check(&["tests/unit/HelperTest.nvs"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+}
+
+/// The same with a bootstrap that requires the program: the test file borrows
+/// the bootstrap's map and still sees the plain helper beside it.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_plain_file_under_a_bootstrap_sees_a_class_of_a_plain_sibling() {
+    let project = Project::new("bootstrap-sibling");
+    site(&project);
+    project.write(
+        "tests/bootstrap.nvs",
+        "<?nvs\nrequire '../site/main.nvs';\n",
+    );
+    project.write("tests/Helper.nvs", HELPER);
+    project.write(
+        "tests/UserTest.nvs",
+        "<?nvs\nuse App\\User;\n\nfinal class UserTest {\n    \
+         public function make(): User {\n        Helper::count();\n        \
+         return new User();\n    }\n}\n",
+    );
+
+    let checked = project.check(&["tests/UserTest.nvs"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+}
+
+/// A class in a file the bootstrap requires is in the program `nvs test`
+/// compiles, so the test file's `use` of it resolves.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_plain_file_sees_a_class_its_bootstrap_requires() {
+    let project = Project::new("bootstrap-requires");
+    site(&project);
+    project.write(
+        "support/Fixture.nvs",
+        "<?nvs\nnamespace Support;\n\nclass Fixture {\n    \
+         public static function name(): string {\n        return \"fixture\";\n    }\n}\n",
+    );
+    project.write(
+        "tests/bootstrap.nvs",
+        "<?nvs\nrequire '../site/main.nvs';\nrequire '../support/Fixture.nvs';\n",
+    );
+    project.write(
+        "tests/FixtureTest.nvs",
+        "<?nvs\nuse Support\\Fixture;\n\nfinal class FixtureTest {\n    \
+         public function name(): string {\n        return Fixture::name();\n    }\n}\n",
+    );
+
+    let checked = project.check(&["tests/FixtureTest.nvs"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+}
+
+/// A class no file of the folder declares is still an error.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_plain_file_still_reports_a_class_no_sibling_declares() {
+    let project = Project::new("no-sibling-declares");
+    project.write("nvs.toml", "");
+    project.write("tests/Helper.nvs", HELPER);
+    project.write(
+        "tests/MissingTest.nvs",
+        "<?nvs\nfinal class MissingTest {\n    \
+         public function counts(): int {\n        return Missing::count();\n    }\n}\n",
+    );
+
+    let output = project.check(&["tests/MissingTest.nvs"]);
+    let stderr = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("E0303"), "{stderr}");
+    assert!(stderr.contains("Missing"), "{stderr}");
+}
+
+/// A file that writes `require` is a program of its own and sees no sibling.
+#[test]
+fn a_file_that_requires_sees_no_sibling() {
+    let project = Project::new("requires-no-sibling");
+    project.write("nvs.toml", "");
+    project.write(
+        "lib/util.nvs",
+        "<?nvs\nfunction util(): int {\n    return 1;\n}\n",
+    );
+    project.write("tests/Helper.nvs", HELPER);
+    project.write(
+        "tests/RunTest.nvs",
+        "<?nvs\nrequire '../lib/util.nvs';\n\nfinal class RunTest {\n    \
+         public function counts(): int {\n        return Helper::count() + util();\n    }\n}\n",
+    );
+
+    let output = project.check(&["tests/RunTest.nvs"]);
+    let stderr = stderr(&output);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("E0303"), "{stderr}");
+}
+
+/// Every `error[...]` of a rendering whose `-->` location is in `file`, as its
+/// code and its `line:col`, sorted.
+fn errors_in(rendered: &str, file: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut code = None;
+    for line in rendered.lines() {
+        if let Some(rest) = line.strip_prefix("error[") {
+            code = rest.split(']').next().map(str::to_owned);
+        } else if let Some(at) = line.trim_start().strip_prefix("--> ") {
+            let at = at.replace('\\', "/");
+            let Some(code) = code.take() else { continue };
+            if let Some(index) = at.find(&format!("{file}:")) {
+                found.push(format!("{code} {}", &at[index + file.len() + 1..]));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// A one-file check of a test file reaches an autoloaded class. A second
+/// program maps the same prefix to another folder, where a class of the same
+/// name has other methods. The errors the check reports in the reached file are
+/// exactly the ones a check of that file alone reports.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_reached_file_reports_what_its_own_check_reports() {
+    let project = Project::new("reached-file");
+    let map = "{prefix: 'Shop', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true}";
+    project.write("index.nvs", &format!("<?nvs\nautoload('./src', {map});\n"));
+    project.write(
+        "src/Cart.nvs",
+        "<?nvs\nnamespace Shop;\n\nuse Shop\\Item;\n\nclass Cart {\n    \
+         public function total(Item $item): int {\n        return $item->price();\n    }\n}\n",
+    );
+    project.write(
+        "src/Item.nvs",
+        "<?nvs\nnamespace Shop;\n\nclass Item {\n    \
+         public function price(): int {\n        return 1;\n    }\n}\n",
+    );
+    project.write(
+        "admin/index.nvs",
+        &format!("<?nvs\nautoload('./src', {map});\n"),
+    );
+    project.write(
+        "admin/src/Item.nvs",
+        "<?nvs\nnamespace Shop;\n\nclass Item {\n    \
+         public function label(): string {\n        return \"item\";\n    }\n}\n",
+    );
+    project.write("tests/bootstrap.nvs", "<?nvs\nrequire '../index.nvs';\n");
+    project.write(
+        "tests/CartTest.nvs",
+        "<?nvs\nuse Shop\\Cart;\nuse Shop\\Item;\n\nfinal class CartTest {\n    \
+         public function total(): int {\n        \
+         return (new Cart())->total(new Item());\n    }\n}\n",
+    );
+
+    let alone = project.check(&["src/Cart.nvs"]);
+    let reached = project.check(&["tests/CartTest.nvs"]);
+    assert_eq!(
+        errors_in(&stderr(&reached), "src/Cart.nvs"),
+        errors_in(&stderr(&alone), "src/Cart.nvs"),
+        "reached:\n{}\nalone:\n{}",
+        stderr(&reached),
+        stderr(&alone)
+    );
+    assert_eq!(reached.status.code(), Some(0), "{}", stderr(&reached));
 }

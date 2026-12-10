@@ -2179,6 +2179,18 @@ pub fn sole_declaration(stmts: &[Stmt], src: &SourceFile) -> Option<(QName, Symb
 /// Collects every top-level declaration under the namespace in force where
 /// it stands. The statement form `namespace A;` sets the namespace for the
 /// statements after it; the bracketed form sets it for its own block.
+/// Every name the top level of a file declares, under its namespace, in the
+/// order written: each class, interface, enum, `type` alias, attribute and
+/// `extend` block, the ones inside a braced `namespace` block included.
+/// [`crate::lenders::Lent`] reads it to find which file declares a name.
+#[must_use]
+pub fn declared_names(stmts: &[Stmt], src: &SourceFile) -> Vec<QName> {
+    let mut declared = Vec::new();
+    let mut stray = None;
+    scan_shape(stmts, src, &[], &mut declared, &mut stray);
+    declared.into_iter().map(|(name, ..)| name).collect()
+}
+
 fn scan_shape(
     stmts: &[Stmt],
     src: &SourceFile,

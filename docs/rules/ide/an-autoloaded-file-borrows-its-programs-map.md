@@ -93,6 +93,27 @@ from the top of a checkout of many projects walks one of them: a project's progr
 files, and a program in another project that loads them by a relative root is the case it gives up,
 which `--root` still reaches. `--root` and the note cost a check that succeeds nothing.
 
+**A plain file sees the program `nvs test` builds for its test folder.** `nvs test <folder>` compiles
+every file of the folder as one program, the bootstrap's `require` chain included
+(`rule:testing/a-directory-of-programs-is-one-test-program`), so a test file may use a helper class
+another plain file of the folder declares, or one a file the bootstrap requires declares, and the run
+passes. When `nvs check` of a plain file still reports `E0303` or `E0306` for a name outside `Core`,
+one segment included, it gathers the other plain files of the file's test folder and every plain file
+the lender's walk read (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
+of the lender's entry when that is below the project root and holds the file, otherwise the first
+folder below the project root that holds the file; a file directly in the root has none, since the
+root's own program holds it already. The walk loads one of those files only when a name it declares is
+wanted and neither the file's own declarations nor the borrowed map declare it, so the map outranks a
+sibling, and the loaded file is a root of its own that reports what any file the walk reached reports.
+A file that writes `require` or `autoload` is a program of its own: it sees no sibling, and lends
+none. The search for a lender runs first when a name a map could declare is missing, and the siblings
+are gathered only when a name is still missing after it, so a class file its lender resolves pays
+nothing new. One definition serves the command and the server, the set `nvs test` compiles, so a file
+that passes a folder run passes a one-file check. It costs one listing of the test folder and one read
+and parse of each plain file in it and each plain file the lender read, once per failing check, and a
+third check of the file at most. The table it keeps is one path per declared name, O(files in the
+folder), for the length of one command. It reads only files of the project the check already reads.
+
 `nvs agent hook` checks the edited file as `nvs check` does, in the payload's working directory, but
 its root is the agent's project folder: `CLAUDE_PROJECT_DIR`, which Claude Code gives every hook,
 else Cursor's first `workspace_roots` entry, else the working directory. That is the tree the
@@ -141,5 +162,12 @@ map for the length of one command.
   module, so the walk reads everything above the file on every real typo, with nothing to stop it. A
   shared framework tree is also reached by a program outside its own directories, and the server, which
   surveys the workspace, would then disagree with the command. The note and `--root` say where to look.
+- **Every plain file of the project lent to a plain file.** A name only one test folder declares would
+  resolve in a file of another folder, which `nvs test` on that folder rejects.
+- **Only the file's own directory lent.** A test in `tests/unit/` that uses a helper in `tests/` passes
+  `nvs test tests` and would still fail the check.
+- **A setting naming the test folders.** A false error stays the default until somebody finds it.
+- **Holding `E0303` back for a plain file.** Hover, completion and go-to-definition would still lack the
+  type, and a real misspelt name would be hidden with it.
 - **Plain decided by a text search for the two words.** A test file whose comment says `require` was a
   program of its own, and every class its bootstrap maps was reported as unresolved.

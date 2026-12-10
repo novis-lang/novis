@@ -133,6 +133,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::aliases::AliasResolver;
 use crate::autoload::{self, AutoloadMap, Site};
 use crate::hierarchy::{CoreRoster, HierarchyResolver};
+use crate::lenders::Lent;
 use crate::members::MemberResolver;
 use crate::qname::QName;
 use crate::resolve::{Module, Resolver};
@@ -284,6 +285,7 @@ pub fn resolve_program(
         diags,
         Asked::default(),
         &[],
+        &Lent::default(),
         &[],
         None,
     )
@@ -298,6 +300,11 @@ pub fn resolve_program(
 /// `borrowed` is what [`resolve_program_borrowing`] takes, and `nvs check`
 /// passes it when the file it checks is one a program autoloads or requires
 /// ([`crate::lenders`]). It is empty for a file a program starts from.
+///
+/// `lent` is the other files of a plain file's test folder, by the names they
+/// declare ([`Lent`]). A name the file's own declarations and its map leave
+/// undeclared loads the file of `lent` that declares it. It is empty for every
+/// file but a plain one `nvs check` or the editor analyses.
 ///
 /// `extensions` is the configuration's loaded extension set, declared ahead of
 /// the entry the way [`crate::resolve_file_with_extensions`] declares it, so a
@@ -319,6 +326,7 @@ pub fn resolve_program_linted(
     diags: &mut Diagnostics,
     asked: Asked,
     borrowed: &[Site],
+    lent: &Lent,
     extensions: &[ExtensionClass],
     parses: Option<&mut dyn Parses>,
 ) -> (Module, Vec<Loaded>, AutoloadMap) {
@@ -330,6 +338,7 @@ pub fn resolve_program_linted(
         diags,
         asked,
         borrowed,
+        lent,
         extensions,
         parses,
     )
@@ -366,6 +375,7 @@ pub fn resolve_program_borrowing(
         diags,
         Asked::default(),
         borrowed,
+        &Lent::default(),
         &[],
         parses,
     )
@@ -400,6 +410,7 @@ fn walk(
     diags: &mut Diagnostics,
     asked: Asked,
     borrowed: &[Site],
+    lent: &Lent,
     extensions: &[ExtensionClass],
     mut parses: Option<&mut dyn Parses>,
 ) -> (Module, Vec<Loaded>, AutoloadMap) {
@@ -622,7 +633,7 @@ fn walk(
         // complete and this is the first moment it can be consulted.
         let built = autoload_map
             .get_or_insert_with(|| AutoloadMap::build_borrowing(&sites, borrowed, diags));
-        if built.is_empty() && carried.is_empty() {
+        if built.is_empty() && carried.is_empty() && lent.is_empty() {
             break;
         }
 
@@ -685,6 +696,19 @@ fn walk(
             if let Some(path) = built.resolve_recording(&name).hit {
                 next = Some((name, span, path));
                 break;
+            }
+            // A name the map leaves undeclared may be one another plain file of
+            // the test folder declares. That file is a root of its own, and its
+            // shape is not an autoloaded file's: it may declare several classes.
+            if let Some(path) = lent.file_of(&name)
+                && done.insert(path.to_path_buf())
+                && let Ok(new_id) = map.load_keyed(path)
+            {
+                by_path.insert(path.to_path_buf(), new_id);
+                let new_stmts = parse_fresh(&mut parses, map.file(new_id), diags);
+                collect_consts(&new_stmts, map.file(new_id), &mut consts);
+                work.push((new_id, new_stmts, 0, Some(path.to_path_buf())));
+                continue 'walk;
             }
             // A name no ordinary root places may be one a links root does.
             // Its file is loaded into the map, so its text joins the unit's
@@ -2388,6 +2412,7 @@ mod tests {
             &mut diags,
             Asked::default(),
             &[],
+            &Lent::default(),
             &[],
             Some(parses),
         );
@@ -2944,6 +2969,7 @@ class Unreached {}
                 &mut diags,
                 Asked::default(),
                 &[],
+                &Lent::default(),
                 &[class],
                 None,
             );
@@ -3001,6 +3027,7 @@ class Unreached {}
                     &mut diags,
                     Asked::default(),
                     &[],
+                    &Lent::default(),
                     std::slice::from_ref(&ledger),
                     None,
                 ));

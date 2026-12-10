@@ -1660,6 +1660,7 @@ pub(crate) fn analyse_through(
         &mut diags,
         nvs_hir::Asked::default(),
         lender.map_or(&[], |lender| lender.sites()),
+        &nvs_hir::lenders::Lent::default(),
         &nvs_types::ext_lib::hir_classes(&extensions.manifests),
         Some(&mut *parses),
     );

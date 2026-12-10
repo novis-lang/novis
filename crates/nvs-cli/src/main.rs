@@ -1356,7 +1356,10 @@ impl Looked {
 /// with that program's declarations behind the file's own. A file that
 /// declares its own map, or names nothing undeclared, is checked exactly once
 /// and nothing is searched. A file no program lends to keeps the first
-/// check's diagnostics.
+/// check's diagnostics. A plain file whose check still reports an undeclared
+/// name gathers the other plain files of its test folder and the plain files
+/// its lender read ([`nvs_hir::lenders::Lent`]), and is checked once more with
+/// them behind the borrowed map: the program `nvs test` compiles for it.
 #[expect(
     clippy::too_many_arguments,
     reason = "one parameter per front-end question its four callers answer differently; a struct would be a second spelling of those callers"
@@ -1464,6 +1467,13 @@ fn front_end_in(
     mark.end(phases::Phase::Core);
     let plain = nvs_hir::lenders::is_plain(map.file(id).text());
     let mut lent: Option<nvs_hir::lenders::Lender> = None;
+    // The other files of a plain file's test folder, by the names they declare.
+    let mut siblings = nvs_hir::lenders::Lent::default();
+    // Whether the search for a lender ran, whether the siblings were gathered,
+    // and the folder a search that found no lender searched.
+    let mut looked_for_lender = false;
+    let mut gathered = false;
+    let mut searched_root: Option<std::path::PathBuf> = None;
     let mut checked;
     // The records the check decoded, summed over both checks of a lent run.
     let mut records = 0;
@@ -1489,8 +1499,9 @@ fn front_end_in(
             .map_or(&[][..], nvs_hir::lenders::Lender::sites);
         let mark = phases::start();
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
-        let (mut diags, module, loaded, autoload) =
-            resolve_entry(&mut map, id, roster, asked, borrowed, &classes, session);
+        let (mut diags, module, loaded, autoload) = resolve_entry(
+            &mut map, id, roster, asked, borrowed, &siblings, &classes, session,
+        );
         // `rule:packaging/a-package-file-stays-under-its-declared-prefix` and
         // `rule:packaging/a-package-cannot-reach-its-host`, over every file the walk loaded.
         // Each package's `optional` list goes into the grant table's digest, because an
@@ -1662,30 +1673,55 @@ fn front_end_in(
         // Both phases report an undeclared name: name resolution for a `use`,
         // an `extends` or the left of `::`, the type phase for a written type,
         // `new` and `::class`. So the search is decided once both have run.
-        if lent.is_none()
+        // A name a map could declare starts the search for the lender. A plain
+        // file's undeclared name then gathers the other files of its test
+        // folder, the program `nvs test` compiles for it, and checks again.
+        let mut again = false;
+        if !looked_for_lender
             && let Some(root) = survey
             && autoload.sites().is_empty()
             && diags.iter().any(nvs_hir::lenders::a_map_could_declare)
         {
+            looked_for_lender = true;
             let root = nvs_hir::lenders::project_root(root, path);
-            if let Some(lender) = nvs_hir::lenders::first_lender(&root, path, plain) {
-                drop(files);
-                lent = Some(lender);
-                // The second check starts from a new map, with the text the
-                // first one read.
-                let mut fresh = SourceMap::new();
-                id = fresh.adopt(map.file(id));
-                map = fresh;
-                continue;
+            lent = nvs_hir::lenders::first_lender(&root, path, plain);
+            again = lent.is_some();
+            searched_root = Some(root);
+        }
+        if !again
+            && !gathered
+            && plain
+            && let Some(root) = survey
+            && diags.iter().any(nvs_hir::lenders::a_sibling_could_declare)
+        {
+            gathered = true;
+            let root = nvs_hir::lenders::project_root(root, path);
+            if !looked_for_lender {
+                looked_for_lender = true;
+                lent = nvs_hir::lenders::first_lender(&root, path, plain);
+                again = lent.is_some();
             }
-            // The search found no program, so the folder it searched may be
-            // the wrong one. The first unresolved name says which it was.
-            if let Some(first) = diags
+            siblings = nvs_hir::lenders::Lent::gather(&root, path, lent.as_ref());
+            again |= !siblings.is_empty();
+        }
+        if again {
+            drop(files);
+            // The next check starts from a new map, with the text the first
+            // one read.
+            let mut fresh = SourceMap::new();
+            id = fresh.adopt(map.file(id));
+            map = fresh;
+            continue;
+        }
+        // The search found no program, so the folder it searched may be the
+        // wrong one. The first unresolved name says which it was.
+        if lent.is_none()
+            && let Some(root) = &searched_root
+            && let Some(first) = diags
                 .iter_mut()
                 .find(|d| nvs_hir::lenders::a_map_could_declare(d))
-            {
-                first.notes.push(searched_note(&root));
-            }
+        {
+            first.notes.push(searched_note(root));
         }
 
         let mark = phases::start();
@@ -1817,18 +1853,24 @@ fn front_end_in(
 }
 
 /// Parses the entry `id` and walks its `require`/`autoload` graph, with
-/// `borrowed` behind the entry's own `autoload` declarations and the classes of
-/// the loaded extension set, `extensions`, declared ahead of it.
+/// `borrowed` behind the entry's own `autoload` declarations, the files of
+/// `lent` behind both, and the classes of the loaded extension set,
+/// `extensions`, declared ahead of it.
 ///
 /// Every other file's parse and `check_declarations` happen inside the walk,
 /// as each `require` target is discovered; only the entry point is this
 /// function's to parse.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one parameter per input of the walk `resolve_program_linted` takes, which it passes on"
+)]
 fn resolve_entry(
     map: &mut SourceMap,
     id: nvs_diagnostics::SourceId,
     core: nvs_hir::CoreRoster<'_>,
     asked: nvs_hir::Asked,
     borrowed: &[nvs_hir::autoload::Site],
+    lent: &nvs_hir::lenders::Lent,
     extensions: &[nvs_hir::ExtensionClass],
     session: Option<&mut nvs_lsp::Session>,
 ) -> (
@@ -1852,7 +1894,7 @@ fn resolve_entry(
         }
     };
     let (module, loaded, autoload) = nvs_hir::resolve_program_linted(
-        id, stmts, map, core, &mut diags, asked, borrowed, extensions, parses,
+        id, stmts, map, core, &mut diags, asked, borrowed, lent, extensions, parses,
     );
     (diags, module, loaded, autoload)
 }

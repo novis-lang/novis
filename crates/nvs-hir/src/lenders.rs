@@ -30,6 +30,7 @@ use rustc_hash::FxHashMap;
 
 use crate::autoload::{AutoloadMap, Site};
 use crate::hierarchy::CoreRoster;
+use crate::qname::QName;
 use crate::requires::{Parses, resolve_program_borrowing};
 
 /// What one search for lenders shares across the programs it walks: one
@@ -509,6 +510,128 @@ pub fn first_lender(root: &Path, path: &Path, plain: bool) -> Option<Lender> {
         path,
         || plain,
     )
+}
+
+/// Whether `diagnostic` says a type is not declared (`E0303`) or a `use` does
+/// not resolve (`E0306`), for any name outside `Core`.
+///
+/// It is [`a_map_could_declare`] without the bound on segments: a plain file
+/// of a test folder may use a class of one segment that another plain file of
+/// the folder declares ([`Lent`]).
+#[must_use]
+pub fn a_sibling_could_declare(diagnostic: &nvs_diagnostics::Diagnostic) -> bool {
+    crate::hierarchy::undeclared_subject(diagnostic)
+        .or_else(|| crate::resolve::unresolved_import_subject(diagnostic))
+        .is_some_and(|name| !name.is_core())
+}
+
+/// The folder `nvs test` would be given for the plain file `path`, whose
+/// program `lender` lends its map to it, or `None` when the file has none
+/// beyond `root` (`rule:testing/a-directory-of-programs-is-one-test-program`).
+///
+/// It is the directory of `lender`'s entry when that directory is below
+/// `root` and holds `path`: the folder of a test directory's bootstrap.
+/// Otherwise it is the first folder below `root` that holds `path`. A file
+/// directly in `root` is held by `root`'s own program already, so it has
+/// none. The folder is spelled from `root` as given.
+#[must_use]
+pub fn test_folder(root: &Path, path: &Path, lender: Option<&Lender>) -> Option<PathBuf> {
+    let top = std::path::absolute(root).ok()?;
+    let file = std::path::absolute(path).ok()?;
+    let below = file.parent()?.strip_prefix(&top).ok()?;
+    let first = below.components().next()?;
+    if let Some(lender) = lender {
+        let dir = lender.dir();
+        let root_key = canonical_key(&top);
+        if dir != root_key
+            && dir.starts_with(&root_key)
+            && canonical_key(&file).starts_with(dir)
+            && let Ok(rest) = dir.strip_prefix(&root_key)
+        {
+            return Some(root.join(rest));
+        }
+    }
+    Some(root.join(first))
+}
+
+/// The files a plain file's check reads besides its own program, by the names
+/// they declare: every other plain file of its test folder ([`test_folder`])
+/// and every plain file its lender's walk read.
+///
+/// `nvs test` compiles a folder as one program: its entry requires every file
+/// of the folder, and so the bootstrap's `require` chain too. A class one of
+/// them declares resolves in every other one, and a check of one file sees the
+/// same set (`rule:ide/an-autoloaded-file-borrows-its-programs-map`). The walk
+/// loads a file of this table only when a name it declares is wanted and
+/// neither the file's own declarations nor its `autoload` map declare it. Such
+/// a file is a root of its own and reports what any file the walk reached
+/// reports.
+///
+/// A file that writes `require` or `autoload` is a program of its own
+/// ([`is_plain`]) and lends nothing. Of two files declaring one name, the first
+/// in path order is the one kept.
+///
+/// Cost: one listing of the test folder, and one read and parse of each plain
+/// file in it and of each plain file the lender read, done once per check and
+/// only for a plain file whose first check reported an undeclared name. The
+/// table keeps one path per declared name, O(files in the folder), and lives
+/// as long as the check.
+#[derive(Clone, Debug, Default)]
+pub struct Lent {
+    by_name: FxHashMap<QName, PathBuf>,
+}
+
+impl Lent {
+    /// The table for the plain file `path` under `root`, whose program
+    /// `lender` lends its map to it, if one does.
+    #[must_use]
+    pub fn gather(root: &Path, path: &Path, lender: Option<&Lender>) -> Self {
+        let own = canonical_key(path);
+        let mut files: Vec<PathBuf> = test_folder(root, path, lender)
+            .map(|folder| {
+                sources(&folder)
+                    .into_iter()
+                    .map(|file| canonical_key(&file))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(lender) = lender {
+            files.extend(lender.reads().iter().cloned());
+        }
+        files.sort();
+        files.dedup();
+        let mut map = SourceMap::new();
+        let mut by_name = FxHashMap::default();
+        for file in files {
+            if file == own {
+                continue;
+            }
+            let Ok(id) = map.load(&file) else {
+                continue;
+            };
+            let src = map.file(id);
+            if !is_plain(src.text()) {
+                continue;
+            }
+            let stmts = parse_file(src, &mut Diagnostics::new());
+            for name in crate::autoload::declared_names(&stmts, src) {
+                by_name.entry(name).or_insert_with(|| file.clone());
+            }
+        }
+        Self { by_name }
+    }
+
+    /// The file that declares `name`, under `canonical_key`.
+    #[must_use]
+    pub fn file_of(&self, name: &QName) -> Option<&Path> {
+        self.by_name.get(name).map(PathBuf::as_path)
+    }
+
+    /// Whether no file is lent.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.by_name.is_empty()
+    }
 }
 
 /// The folder [`first_lender`] searches for `path`: the nearest folder that
