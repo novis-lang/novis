@@ -6,7 +6,7 @@ context: [crates/nvs-cli/src/script.rs, docs/rules/config/an-edit-reaches-the-ne
 stages:
   - id: 1
     title: "the caller that claims a cold compile runs it as one job on its core's blocking pool, charged to the process"
-    status: open
+    status: done
     context: [crates/nvs-host/src/blocking.rs, crates/nvs-runtime/src/budget.rs, crates/nvs-stdlib/src/session/sqlite.rs]
   - id: 2
     title: "a caller behind a compile's flight or the request-compile gate parks on its core and holds no pool thread"
@@ -80,17 +80,21 @@ Off a core (`nvs run`, `nvs test`, the background check, the tests that call `co
 `blocking::run` already calls the function on the calling thread, so those paths do not change.
 
 - **`self` reaches the job as an `Arc`.** `blocking::run` needs a `'static` closure. `Compiler` keeps a
-  `Weak` of itself, set where it is built (`Arc::new_cyclic` at `script.rs:3942` and every other
-  `Arc::new(Compiler::…)`), and the job upgrades it. Safe default if a caller holds a `Compiler`
-  outside an `Arc`: that caller's cold path stays on its own thread, as today.
-- **What runs in the job.** The claim, the compile and the publish (`take`), and the `program loaded`
-  record. `look` stays on the core: it is one `stat` and one read of the entry file, as today, and a
-  path whose pointer is current never reaches the job.
+  `Weak` of itself in a `OnceLock`, set by `Compiler::into_shared`, and the job upgrades it. Every
+  production site that shares a compiler builds its `Arc` there: `nvs serve`, `nvs run`, `nvs test`
+  and the rerun check. `into_shared` replaces `Arc::new_cyclic`, because `counting` and `debugging`
+  build a compiler by value before it is shared. Tests that build `Arc::new(Compiler::…)` keep the
+  cold path on their own thread, as before.
+- **What runs in the job.** The whole cold path, `Compiler::cold`: the `Detached` bracket, `look`, the
+  claim, the compile and the publish (`take`), and the `program loaded` record. `look` moved into the
+  job too. It is a `stat` and a read of the entry file, which the rule keeps off a core, and it costs
+  no second handoff. A path whose pointer is current never reaches the job.
 - **The compile is the process's, not the request's.** `script.rs:2003` already opens a
   `budget::Detached` bracket so the unit's memory is not charged to the request that named it. The job
-  opens that bracket on the pool thread, and `nvs_host::blocking` gains one form of `run` that adds
-  neither the job's leftover allocation (`blocking.rs:578`) nor its CPU time (`blocking.rs:498`) to the
-  calling request. One `bool` per job. Without it, an 8 s compile would count against the first
+  opens that bracket on the pool thread, and `nvs_host::blocking::run_for_process` adds neither the
+  job's leftover allocation nor its CPU time to the calling request. One `Charge` value per job.
+  `watchdog`'s `cpu_a_process_job_spends_on_the_pool_is_charged_to_no_request` proves the CPU half,
+  because the charge is readable only inside `nvs-host`. Without it, an 8 s compile would count against the first
   request's `[limits] cpu_time`, and its unit against that request's `[limits] memory`.
 - **No deadline on the wait.** The request waits for the compile as it does today. Every compile is
   bounded by its own limits (`rule:config/a-reload-command-checks-now-and-waits`'s Declined list says
@@ -132,16 +136,20 @@ shares no file with it.
 
 ### 1. the caller that claims a cold compile runs it as one job on its core's blocking pool, charged to the process
 
-- [ ] `crates/nvs-cli/src/script.rs:4537`: the three tests of the `off-core` check, written first in
+- [x] `crates/nvs-cli/src/script.rs:4537`: the three tests of the `off-core` check, written first in
   the module's tests. Each runs tasks on one core as `on_one_core` does
   (`crates/nvs-stdlib/src/session/sqlite.rs:904`), holds the compile at a `stop_point`, and reads
   `nvs_host::counts::Counts::blocking_jobs` and the task that finished, never a clock. Run once by
   name, and the result before the fix goes in `### State`.
-- [ ] `crates/nvs-cli/src/script.rs:1188` and `:3942`: the `Weak` self-handle, set with
-  `Arc::new_cyclic` at every site that builds a `Compiler` in an `Arc`.
-- [ ] `crates/nvs-host/src/blocking.rs:600`: the `run` form that charges neither the job's CPU time
+  - [x] `stop_point::passed_on` records the thread each stop point was passed on.
+  - [x] the three tests, and `marked_entry`, which keeps its scratch folder alive.
+  - [x] run with the hand-off off: red as expected; run with it on: green.
+- [x] `crates/nvs-cli/src/script.rs:1188` and `:3942`: the `Weak` self-handle, set with
+  `Arc::new_cyclic` at every site that builds a `Compiler` in an `Arc`. Built as
+  `Compiler::into_shared` instead; § *Standing decisions* says why.
+- [x] `crates/nvs-host/src/blocking.rs:600`: the `run` form that charges neither the job's CPU time
   nor its leftover allocation to the calling request.
-- [ ] `crates/nvs-cli/src/script.rs:1990`: `unit`'s cold path, `take` and `report_loaded`, in that job
+- [x] `crates/nvs-cli/src/script.rs:1990`: `unit`'s cold path, `take` and `report_loaded`, in that job
   with the `Detached` bracket opened on the pool thread.
 
 ### 2. a caller behind a compile's flight or the request-compile gate parks on its core and holds no pool thread
@@ -174,11 +182,32 @@ shares no file with it.
 
 ### State
 
-Not started. The cause in § *Why* is read from the code. No test shows a core stopped by a compile yet.
+Stage 1 is done. `Compiler::unit` hands a cold path to `nvs_host::blocking::run_for_process` as
+one job, `Compiler::cold`. That job runs `look`, `take` and `report_loaded` under the `Detached`
+bracket on the pool thread, and charges neither CPU time nor memory to the request. The
+`off-core` tests at `crates/nvs-cli/src/script.rs:5669` are green, run once by name. Before the
+fix, with the hand-off turned off, `a_cold_compile_leaves_its_core_free_for_other_tasks` failed:
+the other task ran only after the compile ended, at the 60 s failure bound.
+`a_cold_compile_is_charged_to_the_process_not_the_request` also failed, because the compile ran on
+the core. `off_a_core_a_cold_compile_runs_on_the_calling_thread` passed before and after.
+`watchdog::tests::cpu_a_process_job_spends_on_the_pool_is_charged_to_no_request` is green.
+
+All six failures of the nightly CI run 48341303290 were already fixed at HEAD by commits after the
+run's commit, `8e91f6267e`: serde 1.0.230, `Expand-Archive` for the Windows `wit-bindgen` zip, the
+U+FFFD queue example (`7431720c80`) and the 500-round Miri cut (`6758b29e63`).
+
+No existing test is expected to go red. A test that names a cold path on a core through a
+compiler built by `into_shared` now compiles on a pool thread. A test that reads thread-local
+state set at a compile's stop point on the core would see it on the pool thread instead.
 
 ### Next
 
-- Stage 1's first item: the three `off-core` tests at `crates/nvs-cli/src/script.rs:4537`, written
-  first.
+- Stage 2's first item: the two `parked` tests beside the `off-core` ones at
+  `crates/nvs-cli/src/script.rs:5669`, with `bound_this_core(2)`. Today a waiter runs inside the
+  pool job, so a waiter behind a flight holds a pool thread. The tests read
+  `nvs_host::blocking::pool_size` and `stop_point::passed_on`.
+- Then `Flight` at `script.rs:760`, `Gate` at `script.rs:638`, and `take`'s wait behind a flight at
+  `script.rs:2309`. A waiter must park on its core *before* the job, so the claim moves out of
+  `Compiler::cold`. Only the caller that claims the key hands the compile to the pool.
 
 ### Backlog

@@ -1071,6 +1071,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **`nvs_repo::scratch` returns a guard that deletes its folder on drop, so a helper that makes a
+  file in it returns the guard too.** In `compile-off-the-core`'s stage 1, a helper returned only
+  the entry's path. The compile found no file, so a test held at a `stop_point` waited forever and
+  ran past ten minutes. Return `(Scratch, path)`, and wait on a hold with
+  `Held::reached_within` where a failure must not hang. See `crates/nvs-cli/src/script.rs`,
+  `marked_entry`.
 - **A debug spool line's `writer` ends in the order its thread first wrote, not in the core's
   index, so a test that needs a core compares writers.** In `accept-fair-share`'s stage 2, the
   `jobs` tests expected writers ending in `0..4` for four cores and got `1..5`, because
