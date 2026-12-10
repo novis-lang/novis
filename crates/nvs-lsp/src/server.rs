@@ -3990,6 +3990,9 @@ pub struct Workspace {
     /// The store the index was built from, surveyed so an autoloaded file
     /// resolves through its program's map.
     documents: Documents,
+    /// Whether [`Self::documents`] holds the survey. Only a workspace built by
+    /// [`workspace_answering`] over an index with nothing to analyse lacks it.
+    surveyed: bool,
     /// The index, at workspace scope over [`Self::root`].
     index: SymbolIndex,
 }
@@ -4002,9 +4005,30 @@ impl Workspace {
     }
 
     /// The store an analysis of one of its files reads through.
+    ///
+    /// # Panics
+    ///
+    /// In a debug build, when the store has no survey yet: an analysis
+    /// through it would resolve an autoloaded file with no `autoload` map.
+    /// Call [`Self::survey`] first on a workspace from [`workspace_answering`].
     #[must_use]
-    pub const fn documents(&self) -> &Documents {
+    pub fn documents(&self) -> &Documents {
+        debug_assert!(
+            self.surveyed,
+            "an analysis reads the survey, so `Workspace::survey` runs first"
+        );
         &self.documents
+    }
+
+    /// Finds every program under the root that declares `autoload`, where
+    /// [`workspace_answering`] skipped that search. It reads each `.nvs` file
+    /// under the root once, and parses every file such a program reaches.
+    pub fn survey(&mut self) {
+        if !self.surveyed {
+            self.documents
+                .survey(CheckScope::Workspace, Some(&self.root));
+            self.surveyed = true;
+        }
     }
 
     /// The one index, built over every `.nvs` file under the root.
@@ -4043,12 +4067,36 @@ pub fn workspace(root: &Path) -> Workspace {
 /// file under the root is analysed.
 #[must_use]
 pub fn workspace_from(root: &Path, file: Option<&Path>) -> Workspace {
+    indexed(root, file, true)
+}
+
+/// [`workspace_from`] for a question the index answers alone, such as an
+/// outline or the uses of a name. The survey runs only when the loaded index
+/// has an entry to analyse. So a warm call on an unchanged tree reads no
+/// `.nvs` file and parses none: it costs one `metadata` call per file and
+/// the index file. An analysis through the result calls
+/// [`Workspace::survey`] first ([`Workspace::documents`]).
+#[must_use]
+pub fn workspace_answering(root: &Path, file: Option<&Path>) -> Workspace {
+    indexed(root, file, false)
+}
+
+/// [`workspace_from`] and [`workspace_answering`]: `eager` surveys before
+/// the index is loaded, and otherwise the survey runs only when the index has
+/// work. The load reads no lender, so both orders give the same index.
+fn indexed(root: &Path, file: Option<&Path>, eager: bool) -> Workspace {
     let mut documents = Documents::new();
-    documents.survey(CheckScope::Workspace, Some(root));
+    if eager {
+        documents.survey(CheckScope::Workspace, Some(root));
+    }
     let mut index = match file {
         Some(file) => SymbolIndex::load_from(&documents, CheckScope::Workspace, Some(root), file),
         None => SymbolIndex::planned(&documents, CheckScope::Workspace, Some(root)),
     };
+    let surveyed = eager || !index.pending().is_empty();
+    if !eager && surveyed {
+        documents.survey(CheckScope::Workspace, Some(root));
+    }
     index.use_workers(0);
     index.settle(&documents);
     index.stop_workers();
@@ -4062,6 +4110,7 @@ pub fn workspace_from(root: &Path, file: Option<&Path>) -> Workspace {
     Workspace {
         root: root.to_owned(),
         documents,
+        surveyed,
         index,
     }
 }

@@ -203,6 +203,25 @@ pub fn declaration<'a>(workspace: &'a Workspace, symbol: &str) -> Option<Card<'a
     })
 }
 
+/// The doc [`declaration`] gives `declared`, read from `stmts`, one parse of
+/// the file that declares it, whose text is `text`. No analysis runs, so
+/// `nvs code show` reads and parses that one file. An attribute's field has
+/// its run in the attribute's declaration, which only an analysis finds, so
+/// it gives `None` here and the caller asks [`declaration`].
+#[must_use]
+pub fn doc_parsed(
+    stmts: &[nvs_syntax::ast::Stmt],
+    text: &str,
+    declared: &Declaration,
+) -> Option<String> {
+    if declared.kind == DeclKind::Field {
+        return None;
+    }
+    let doc = crate::definition::doc_at(stmts, declared.site.start, declared.site.end)?;
+    let text = markdown(text, doc);
+    (!text.trim().is_empty()).then_some(text)
+}
+
 /// The owner and the member `crate::definition::site_of` finds `declared` by.
 fn site_key(declared: &Declaration) -> (&str, Option<(&str, MemberKind)>) {
     let symbol = declared.symbol.as_str();

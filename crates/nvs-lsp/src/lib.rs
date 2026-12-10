@@ -189,7 +189,7 @@ pub use records::Store;
 pub use render::{Action, Change, Edit, Lens, Link, Place, Redaction, Region, Renamable, Response};
 pub use server::{
     IDLE, ServerError, WATCH_FAILED, Workspace, index_file_of, run, run_with, serve, serve_with,
-    workspace, workspace_from,
+    workspace, workspace_answering, workspace_from,
 };
 pub use session::Session;
 pub use settings::{Client, Settings};

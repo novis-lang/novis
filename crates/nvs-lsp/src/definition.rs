@@ -889,6 +889,60 @@ fn declared_case<'a>(
 }
 
 /// A member's own name span, or nothing for a shape that has none.
+/// The `///` run on the declaration in `stmts` whose name covers the bytes
+/// `start..end`, read from the parse alone: a type, a member, an enum case or
+/// an enum a class body owns. [`site_of`] finds the same run through an
+/// analysis, and this is its half for a caller that has one parse.
+pub(crate) fn doc_at(stmts: &[Stmt], start: BytePos, end: BytePos) -> Option<&DocComment> {
+    let covers = |span: Span| span.start < end && start < span.end;
+    for stmt in stmts {
+        if let StmtKind::NamespaceDecl(decl) = &stmt.kind {
+            if let Some(found) = decl
+                .body
+                .as_ref()
+                .and_then(|body| doc_at(&body.stmts, start, end))
+            {
+                return Some(found);
+            }
+            continue;
+        }
+        if declared_span(stmt).is_some_and(covers) {
+            return doc_of(stmt);
+        }
+        if let Some((cases, members)) = body_of(stmt)
+            && let Some(found) = doc_in_body(cases, members, &covers)
+        {
+            return found;
+        }
+    }
+    None
+}
+
+/// [`doc_at`] inside one body: `Some` with the run, or with nothing where the
+/// covered declaration has none, and `None` where no name here is covered.
+fn doc_in_body<'a>(
+    cases: &'a [EnumCase],
+    members: &'a [ClassMember],
+    covers: &dyn Fn(Span) -> bool,
+) -> Option<Option<&'a DocComment>> {
+    if let Some(case) = cases.iter().find(|case| covers(case.name.span)) {
+        return Some(case.doc.as_ref());
+    }
+    for member in members {
+        if let ClassMemberKind::Enum(decl) = &member.kind {
+            if covers(decl.name.span) {
+                return Some(member.doc.as_ref());
+            }
+            if let Some(found) = doc_in_body(&decl.cases, &decl.members, covers) {
+                return Some(found);
+            }
+        } else if member_name(member).is_some_and(covers) {
+            return Some(member.doc.as_ref());
+        }
+    }
+    None
+}
+
 fn member_name(member: &ClassMember) -> Option<Span> {
     match &member.kind {
         ClassMemberKind::Method(method) => Some(method.name),

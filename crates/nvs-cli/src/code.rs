@@ -23,7 +23,14 @@
 //! recorded, and reads and hashes only a file whose stamp moved or that has
 //! none, and every configuration input. It analyses, on the workers, each
 //! entry whose input changed, so an answer is the one a cold build gives. An
-//! unchanged tree costs one `metadata` call per file. Without a data folder,
+//! unchanged tree costs one `metadata` call per file. `outline`, `show` and
+//! `refs` read the index alone, so they skip the search for every program that
+//! declares `autoload` while the index has nothing to analyse
+//! ([`nvs_lsp::workspace_answering`]): warm, `outline` and `refs` read no
+//! `.nvs` file, and `show` reads and parses only the file that declares the
+//! name, for its doc and signature. Every other verb, and any call with a file
+//! to analyse, runs that search, which reads every file under the root and
+//! parses each file such a program reaches. Without a data folder,
 //! or with an index file that does not load, every `.nvs` file under the root
 //! is analysed, on the workers too. There is no daemon.
 //!
@@ -700,6 +707,18 @@ impl Project {
     /// saving that file again, and reports on standard error how many of its
     /// files have errors.
     fn open() -> Result<Self, ExitCode> {
+        Self::opened(nvs_lsp::workspace_from)
+    }
+
+    /// [`Self::open`] for `outline`, `show` and `refs`, which read the index
+    /// alone: the search for every program that declares `autoload` runs only
+    /// when the index has a file to analyse ([`nvs_lsp::workspace_answering`]).
+    fn answering() -> Result<Self, ExitCode> {
+        Self::opened(nvs_lsp::workspace_answering)
+    }
+
+    /// [`Self::open`], with `build` making the workspace.
+    fn opened(build: fn(&Path, Option<&Path>) -> Workspace) -> Result<Self, ExitCode> {
         let cwd = std::env::current_dir().map_err(|err| {
             eprintln!("error: the working directory cannot be read: {err}");
             ExitCode::FAILURE
@@ -707,14 +726,13 @@ impl Project {
         let cwd = canonical_key(&cwd);
         let root = project_root(&cwd);
         let file = nvs_lsp::index_file_of(&root);
-        Ok(Self::indexed(cwd, &root, file.as_deref()))
+        Ok(Self::indexed(cwd, build(&root, file.as_deref())))
     }
 
-    /// The project at `root`, indexed from the index file `file`, or from
-    /// every file under `root` without one, with the warning [`Self::open`]
+    /// The project indexed in `workspace`, from the index file or from every
+    /// file under the root without one, with the warning [`Self::open`]
     /// prints.
-    fn indexed(cwd: PathBuf, root: &Path, file: Option<&Path>) -> Self {
-        let workspace = nvs_lsp::workspace_from(root, file);
+    fn indexed(cwd: PathBuf, workspace: Workspace) -> Self {
         let erring = workspace
             .index()
             .erring_files()
@@ -868,13 +886,11 @@ impl Place {
 /// `nvs code show`: where a name is declared, its signature and its doc
 /// comment, or a `Core` name's card as `nvs agent show` prints it.
 pub(crate) fn show(symbol: &str, json: bool) -> ExitCode {
-    let mut project = match Project::open() {
+    let mut project = match Project::answering() {
         Ok(project) => project,
         Err(code) => return code,
     };
-    let card = query::declaration(&project.workspace, symbol)
-        .map(|card| (card.declaration.clone(), card.doc));
-    let Some((declared, doc)) = card else {
+    let Some(declared) = project.workspace.index().declaration(symbol).cloned() else {
         if crate::agent::has_card(symbol) {
             return crate::agent::show(symbol, json);
         }
@@ -885,8 +901,23 @@ pub(crate) fn show(symbol: &str, json: bool) -> ExitCode {
             json,
         );
     };
+    // The doc and the signature come from one parse of the declaring file. An
+    // attribute's field has its doc in the attribute's declaration, so only
+    // that kind analyses, after the search for every `autoload` program.
+    let parsed = Parsed::of(&declared.site.path);
+    let doc = if declared.kind == DeclKind::Field {
+        project.workspace.survey();
+        query::declaration(&project.workspace, symbol).and_then(|card| card.doc)
+    } else {
+        parsed
+            .as_ref()
+            .and_then(|parsed| query::doc_parsed(&parsed.stmts, parsed.text(), &declared))
+    };
     let place = project.place(&declared.site);
-    let signature = signature(&project.workspace, &declared).map(|text| escaped(&text));
+    let signature = parsed
+        .as_ref()
+        .and_then(|parsed| signature(parsed, &declared))
+        .map(|text| escaped(&text));
     let doc = doc.as_deref().map(escaped_lines);
     if json {
         let mut out = Map::new();
@@ -920,7 +951,7 @@ pub(crate) fn show(symbol: &str, json: bool) -> ExitCode {
 /// `nvs code refs`: the declaration, then every import and use, in path and
 /// then line order.
 pub(crate) fn refs(symbol: &str, json: bool) -> ExitCode {
-    let mut project = match Project::open() {
+    let mut project = match Project::answering() {
         Ok(project) => project,
         Err(code) => return code,
     };
@@ -1044,7 +1075,7 @@ pub(crate) fn impls(symbol: &str, json: bool) -> ExitCode {
 
 /// `nvs code outline`: what a file declares, members under their owner.
 pub(crate) fn outline(file: &str, json: bool) -> ExitCode {
-    let mut project = match Project::open() {
+    let mut project = match Project::answering() {
         Ok(project) => project,
         Err(code) => return code,
     };
@@ -2981,21 +3012,42 @@ fn kind(kind: DeclKind) -> &'static str {
         .map_or(described, |(_, noun)| noun)
 }
 
-/// The signature `nvs meta` writes for a method or a property, read from a
-/// fresh parse of the file that declares it, and `None` for anything else.
-fn signature(workspace: &Workspace, declared: &Declaration) -> Option<String> {
+/// One parse of one file from disk, with no analysis: what `nvs code show`
+/// reads a doc and a signature from.
+struct Parsed {
+    map: SourceMap,
+    id: nvs_diagnostics::SourceId,
+    stmts: Vec<Stmt>,
+}
+
+impl Parsed {
+    /// `path` read and parsed, or `None` when it cannot be read. The parse's
+    /// diagnostics are dropped: the file's own check reports them.
+    fn of(path: &Path) -> Option<Self> {
+        let mut map = SourceMap::new();
+        let id = map.load(path).ok()?;
+        let mut diags = nvs_diagnostics::Diagnostics::new();
+        let stmts = nvs_syntax::parse_file(map.file(id), &mut diags);
+        Some(Self { map, id, stmts })
+    }
+
+    fn file(&self) -> &SourceFile {
+        self.map.file(self.id)
+    }
+
+    fn text(&self) -> &str {
+        self.file().text()
+    }
+}
+
+/// The signature `nvs meta` writes for a method or a property, read from
+/// `parsed`, the parse of the file that declares it, and `None` for anything
+/// else.
+fn signature(parsed: &Parsed, declared: &Declaration) -> Option<String> {
     if !matches!(declared.kind, DeclKind::Method | DeclKind::Property) {
         return None;
     }
-    let analysed = nvs_lsp::analyse_file(workspace.documents(), &declared.site.path, 0)?;
-    let loaded = analysed.loaded.iter().find(|loaded| {
-        analysed
-            .map
-            .file(loaded.id)
-            .path()
-            .is_some_and(|path| canonical_key(path) == declared.site.path)
-    })?;
-    member_signature(&loaded.stmts, analysed.map.file(loaded.id), &declared.site)
+    member_signature(&parsed.stmts, parsed.file(), &declared.site)
 }
 
 /// The signature of the member whose name `site` covers, in `stmts`.
@@ -3113,7 +3165,7 @@ mod tests {
     #[test]
     fn a_rename_refuses_a_file_that_changed_after_its_analysis_read_it() {
         let (_dir, root) = shop("stale-rename", &[]);
-        let mut project = Project::indexed(root.clone(), &root, None);
+        let mut project = Project::indexed(root.clone(), nvs_lsp::workspace_from(&root, None));
         let renamed = query::rename(
             &project.workspace,
             query::Target::Name(r"Shop\Cart::addItem"),
@@ -3162,7 +3214,7 @@ mod tests {
             .map(|(path, text)| (path.as_str(), text.as_str()))
             .collect();
         let (_dir, root) = shop("erring", &extra);
-        let project = Project::indexed(root.clone(), &root, None);
+        let project = Project::indexed(root.clone(), nvs_lsp::workspace_from(&root, None));
 
         let lines = warning(&project.erring);
         assert_eq!(
@@ -3198,7 +3250,7 @@ mod tests {
         }
 
         let (_clean, root) = shop("clean", &[]);
-        let project = Project::indexed(root.clone(), &root, None);
+        let project = Project::indexed(root.clone(), nvs_lsp::workspace_from(&root, None));
         assert!(warning(&project.erring).is_empty());
     }
 
