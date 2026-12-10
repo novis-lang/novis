@@ -40,3 +40,35 @@ fn a_literal_its_mapping_keeps_is_no_warning() {
     assert!(warned(r"Core\Str::fold($x) == 'strasse'").is_empty());
     assert!(warned(r"Core\Str::lowerFirst($x) == 'Admin'").is_empty());
 }
+
+/// `contains`, `startsWith` and `endsWith` over a mapped subject with a
+/// literal needle the mapping changes are always `false`, and warn.
+// covers: tools:cli/nvs-check
+#[test]
+fn a_search_of_a_mapped_subject_for_a_literal_it_changes_is_a_warning() {
+    assert_eq!(
+        warned(r#"Core\Str::contains(Core\Str::lower($x), "Admin")"#),
+        [r#""Admin""#]
+    );
+    assert_eq!(
+        warned(r"Core\Str::startsWith(Core\Str::upper($x), 'id-')"),
+        ["'id-'"]
+    );
+    assert_eq!(
+        warned(r"Core\Str::endsWith(Core\Str::fold($x), 'ß')"),
+        ["'ß'"]
+    );
+}
+
+/// A needle the mapping keeps, an option bag, a member that is not one of
+/// the three and a subject that is not mapped raise nothing.
+#[test]
+fn a_search_the_mapping_allows_is_no_warning() {
+    assert!(warned(r"Core\Str::contains(Core\Str::lower($x), 'admin')").is_empty());
+    assert!(
+        warned(r"Core\Str::contains(Core\Str::lower($x), 'Admin', { ignoreCase: true })")
+            .is_empty()
+    );
+    assert!(warned(r"Core\Str::countOf(Core\Str::lower($x), 'Admin') == 0").is_empty());
+    assert!(warned(r"Core\Str::contains($x, 'Admin')").is_empty());
+}

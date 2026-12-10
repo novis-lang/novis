@@ -31,6 +31,12 @@ subject. `split` matches the separator under the option, and its parts keep thei
 orders the two mapped sequences character by character, and `natural` still applies to the digits
 within them.
 
+**A search of a mapped string warns where it can never match.** `contains(lower($x), "Admin")` is
+always `false`, and so are `startsWith` and `endsWith` written the same way: `W1040`, whose help names
+the option (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`). A search of
+two mapped strings, `contains(lower($a), lower($b))`, has no info and is not compiled as the option,
+because the two test grapheme boundaries in different strings and can give different results.
+
 **Both options `true` is an error.** Where both are literals, the call does not compile, with `E1025`.
 Where either is computed, the member throws the error it throws for any option it
 cannot use, before it reads the text.

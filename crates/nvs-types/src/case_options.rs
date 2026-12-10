@@ -93,11 +93,7 @@ pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, not_equal: bool, env:
         if mapped == text {
             continue;
         }
-        let what = match member.as_str() {
-            "lower" => "lower case",
-            "upper" => "upper case",
-            _ => "folded",
-        };
+        let what = mapped_what(&member);
         env.diags.report(
             Diagnostic::warning(
                 code::W_MAPPED_NEVER_EQUALS_LITERAL,
@@ -109,6 +105,92 @@ pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, not_equal: bool, env:
             )),
         );
     }
+}
+
+/// How a mapping's result is described: "lower case", "upper case", "folded".
+fn mapped_what(member: &str) -> &'static str {
+    match member {
+        "lower" => "lower case",
+        "upper" => "upper case",
+        _ => "folded",
+    }
+}
+
+/// The search members `W1040` reads beside `==`: each returns a `bool`, and
+/// each is `false` for a needle that never occurs in its subject.
+const SEARCHES: [&str; 3] = ["contains", "startsWith", "endsWith"];
+
+/// `W1040` at `Core\Str::contains`, `startsWith` or `endsWith` whose subject
+/// is a `lower`, `upper` or `fold` call and whose needle is a string literal
+/// that the same member changes, with no option bag: `contains(lower($x),
+/// "Admin")` is always `false`. Each mapping returns a string that it keeps
+/// unchanged, and keeps every part of it, so a literal that is not its own
+/// mapping is never part of the call's result. A call with an option bag is
+/// not read, because a case option can find the literal.
+///
+/// A search over two mapped strings has no `I1001`: the forms table holds
+/// only same-result rows, and `contains(lower(a), lower(b))` tests grapheme
+/// boundaries in the lowered text, which the option does not
+/// (`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`).
+///
+/// **What it spends:** checking time only, one mapping of the literal per
+/// matched call.
+pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, env: &mut Env<'_>) {
+    let CallArgs::List(list) = args else {
+        return;
+    };
+    if owner.to_string() != OWNER || !SEARCHES.contains(&name) {
+        return;
+    }
+    let [subject, needle] = list.as_slice() else {
+        return;
+    };
+    if [subject, needle]
+        .iter()
+        .any(|arg| arg.name.is_some() || arg.spread || arg.inout)
+    {
+        return;
+    }
+    let call = subject.value.unparenthesized();
+    let ExprKind::Str(span) = needle.value.unparenthesized().kind else {
+        return;
+    };
+    let Some(ExprInfo::Call(resolved)) = env.exprs.lookup(call.span) else {
+        return;
+    };
+    if resolved.class.to_string() != OWNER || !matches!(call.kind, ExprKind::StaticCall { .. }) {
+        return;
+    }
+    let member = resolved.method.clone();
+    let text = crate::string_lit::cook_string_literal(env.src, span);
+    let Some(mapped) = nvs_stdlib::str::case_mapped_text(&member, &text) else {
+        return;
+    };
+    if mapped == text {
+        return;
+    }
+    let option = match member.as_str() {
+        "lower" => format!(" Or search the original string with `{{ {LETTER}: true }}`."),
+        "fold" => format!(" Or search the original string with `{{ {FOLD}: true }}`."),
+        _ => String::new(),
+    };
+    env.diags.report(
+        Diagnostic::warning(
+            code::W_MAPPED_NEVER_EQUALS_LITERAL,
+            format!(
+                "the result of `Core\\Str::{member}` never contains this string, so \
+                 `Core\\Str::{name}` is always false"
+            ),
+        )
+        .with_primary(
+            needle.value.span,
+            format!("this string is not {}", mapped_what(&member)),
+        )
+        .with_help(format!(
+            "`Core\\Str::{member}` returns `{mapped}` for this string. Search for the string it \
+             returns.{option}"
+        )),
+    );
 }
 
 #[cfg(test)]

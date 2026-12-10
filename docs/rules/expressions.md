@@ -340,7 +340,12 @@ and its cell says "none". Under `--no-cheaper-forms` no row applies, so no info 
 the written tree for `==` and `!=`, where one side is a call of `lower`, `upper` or `fold` and the
 other is a string literal that the same mapping changes. Its span is the literal. It carries no fix,
 because the literal the author meant is not known. A literal the mapping leaves as it is raises
-nothing, and is the literal row of the table above.
+nothing, and is the literal row of the table above. `Core\Str::contains`, `startsWith` and `endsWith`
+with a mapped first argument, a literal second argument the mapping changes and no option bag raise
+the same warning, because the call is always `false`: a mapping keeps every part of its own result. Its
+help names the case option that searches the original string. A search over two mapped strings has no
+row and no info, because `contains(lower(a), lower(b))` tests grapheme boundaries in the lowered text
+and the option tests them in the original, so the two can give different results.
 
 **Two warnings, both raised by the compiler once.** A form the compiler could not choose is `W1034`,
 raised by `nvs_ir::forms::warnings` from the table's pass's own decision, never from a second

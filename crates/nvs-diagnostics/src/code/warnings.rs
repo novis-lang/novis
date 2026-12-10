@@ -422,7 +422,8 @@ codes! {
          never true. Check the spelling of the name.",
     );
     /// A `Core\Str::lower`, `upper` or `fold` call compared with `==` or `!=`
-    /// against a string literal that the same member changes
+    /// against a string literal that the same member changes, or searched by
+    /// `contains`, `startsWith` or `endsWith` for one
     /// (`rule:core-classes/ignore-case-folds-and-by-letter-lowercases`).
     /// `nvs_types::case_options` raises it from the written tree. A warning
     /// with no fix, because the intended literal is not known.
@@ -431,6 +432,9 @@ codes! {
          `Core\\Str::fold` with a string. The function never returns that string. For example, \
          `Core\\Str::lower($role) == \"Admin\"` is never true, because the result of `lower` has \
          no capital letters. For the same reason, `Core\\Str::lower($role) != \"Admin\"` is \
-         always true. Write the string the function returns, such as `\"admin\"`.",
+         always true. Write the string the function returns, such as `\"admin\"`. The same \
+         warning is shown for `Core\\Str::contains`, `startsWith` and `endsWith`. \
+         `Core\\Str::contains(Core\\Str::lower($role), \"Admin\")` is always false. Search for \
+         `\"admin\"`, or search `$role` itself with the option `ignoreCaseByLetter`.",
     );
 }
