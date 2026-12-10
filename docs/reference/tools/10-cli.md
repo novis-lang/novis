@@ -32,7 +32,7 @@ one file:
 | `nvs config check [files]` | read every configuration file and report the errors in them |
 | `nvs config dump [files]` | print every configuration key in force |
 | `nvs config host-key <host>` | print the host keys of an SFTP server, and the `host_key` line for its block |
-| `nvs queue migrate` | create the job queue's tables in its database |
+| `nvs queue <verb>` | create the job queue's tables, list the jobs in one state, and run a dead job again. See [nvs queue](#nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry) |
 | `nvs schema <verb>` | print what a schema value would change in a database, run the safe steps, or print the schema the database has |
 | `nvs tmp clean` | delete the temporary files of a script that was killed |
 | `nvs cache gc` and `nvs cache clear` | delete compiled programs from the compile cache. See [nvs cache](#nvs-cache) |
@@ -55,7 +55,7 @@ Every command also takes `--config <PATH>` (see `nvs run`), `--data <PATH>` and 
 [Installing on a host](#tools-install)). The short options `-i`, `-a`, `-r`, `-f` and `-v` (lower
 case) do not exist. Each task has its own command, such as `nvs run` or `nvs info`.
 
-**Not in this chapter yet:** `nvs queue`, `nvs schema`, `nvs tmp`, `nvs doc` and `nvs stubs` have
+**Not in this chapter yet:** `nvs schema`, `nvs tmp`, `nvs doc` and `nvs stubs` have
 no section here. Run the command with `--help` to see its options. `nvs --help` lists every
 command.
 
@@ -972,6 +972,44 @@ If they match, add this line to the [file_transfer.<name>] block:
 
 host_key = ["SHA256:Xz1q9...k3w", "SHA256:p0Lm4...7Qa"]
 ```
+
+# nvs queue migrate, nvs queue list and nvs queue retry
+
+    nvs queue migrate [files]... [--connection <name>] [--dry-run] [--including-risky]
+    nvs queue list --state <state> [files]... [--queue <name>] [--limit <n>] [--connection <name>]
+    nvs queue retry <id> [files]... [--queue <name>] [--connection <name>]
+
+The three commands work on the tables of the job queue (`Core\Queue`). Each one reads the
+configuration as `nvs config check` does, and uses the database that `[queue] connection` names.
+`--connection <name>` uses the `[db.<name>]` block instead. A program cannot create the tables,
+and the server does not create them when it starts. Run `nvs queue migrate` once before the first
+job, and again after you update Novis.
+
+- `queue migrate` creates the jobs table and the dead-letter table. A dead job is a job that used
+  all its attempts. When the tables exist, it changes only what is different from the tables this
+  version of Novis needs. `--dry-run` prints the SQL statements and runs nothing.
+  `--including-risky` also runs a step that locks a table while it runs, or that can delete data.
+- `queue list --state <state>` prints the jobs of one queue in one state, newest first. The state
+  is `pending`, `claimed`, `succeeded`, `dead` or `cancelled`. `--queue` is the queue's name, and
+  it is `default` when not given. `--limit` is the most jobs to print, from 1 to 1000, and it is
+  `50` when not given. Each line has the job's id, its attempts of its maximum, and the class and
+  first line of its last error. A queue with no job in that state prints nothing.
+- `queue retry <id>` moves one dead job back to the queue, so a worker runs it again. Its attempts
+  start again at zero. It keeps its id, its arguments and its errors. The exit status is `1` when
+  the queue has no dead job with that id.
+
+```text
+$ nvs queue list --state dead --queue mail
+42  5/5  IOError: the mail server refused the address
+17  5/5  IOError: connection timed out
+
+$ nvs queue retry 42 --queue mail
+job 42 is waiting to run again
+```
+
+A control character or a right-to-left mark in an error prints as an escape, such as `\u{1b}`.
+So each job stays on one line. In a program, `Core\Queue::jobs` and `Core\Queue::retry` do the same as `list` and
+`retry`.
 
 # nvs ext new and nvs ext build
 

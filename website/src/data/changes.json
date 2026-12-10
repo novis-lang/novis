@@ -1,6 +1,81 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Str::contains",
+        "Core\\Str::startsWith",
+        "Core\\Str::endsWith",
+        "Core\\Str::countOf",
+        "Core\\Str::before",
+        "Core\\Str::after",
+        "Core\\Str::afterPrefix",
+        "Core\\Str::beforeSuffix",
+        "Core\\Str::split"
+      ],
+      "text": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. `Core\\Str::contains(Core\\Str::lower($name), 'Admin')` now gives the warning `W1040`, because it is always `false`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Http\\Response::retryAfter"
+      ],
+      "text": "`Core\\Http\\Response::retryAfter` returns the wait that the reply's `Retry-After` header asks for, as a `Core\\Time\\Duration`. It reads both forms of the header, seconds and a date. A job can pass it to `Core\\Queue\\TryLater` after an HTTP 429 reply."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Queue::jobs",
+        "Core\\Queue\\JobStatus::id"
+      ],
+      "text": "`Core\\Queue::jobs` returns the jobs of one queue in one state, newest first, at most 1000 at a time. `Core\\Queue\\JobStatus::id` returns the id of a listed job. Both need the `queue.purge` capability."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Queue::retry"
+      ],
+      "text": "`Core\\Queue::retry` moves a dead job back to the queue, so a worker runs it again with its attempts at zero. It returns `false` when no dead job has that id. It needs the `queue.purge` capability."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry"
+      ],
+      "text": "`nvs queue list --state dead` prints the dead jobs of a queue, one line each, with the first line of the last error. `nvs queue retry <id>` runs a dead job again."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Db\\DbError"
+      ],
+      "text": "A queued job that fails with a database deadlock now waits at least one second before it runs again. A deadlock usually passes when the other transaction ends."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Db::open",
+        "Core\\Http\\Response::jsonAs",
+        "Core\\Http\\Socket::send",
+        "Core\\Http\\Socket::sendBytes",
+        "Core\\Json::decode",
+        "Core\\Json::decodeEach",
+        "Core\\Response::addCookie",
+        "Core\\Test\\Response::cookies",
+        "Core\\Test\\Response::json",
+        "Core\\Test\\Response::jsonAs"
+      ],
+      "text": "Six options now write their names in full. `maxOutput`, `maxDepth`, `maxAge`, `maxDuration` and `maxMessage` are now `maximumOutput`, `maximumDepth`, `maximumAge`, `maximumDuration` and `maximumMessage`. `tlsMinVersion` is now `tlsMinimumVersion`, and the old names do not compile.",
+      "instead": "Write the full name, for example `{ maximumDepth: 64 }` in place of `{ maxDepth: 64 }`."
+    },
+    {
       "kind": "fixed",
       "breaking": true,
       "features": [
@@ -484,15 +559,15 @@
   ],
   "unseen": {
     "Core\\Queue\\AttemptError::errorClass": {
-      "hash": "103f0835caa5e6bc",
+      "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
     },
     "Core\\Queue\\AttemptError::retryAfter": {
-      "hash": "103f0835caa5e6bc",
+      "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
     },
     "Core\\Queue\\AttemptError::startedAt": {
-      "hash": "103f0835caa5e6bc",
+      "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
     },
     "Core\\Regex::match": {
@@ -502,6 +577,46 @@
     "Core\\Regex::matches": {
       "hash": "31f3fd948b0b2b7e",
       "why": "a new case pins how a lookbehind already matched; both members return what they did"
+    },
+    "Core\\Response::SameSite": {
+      "hash": "47c959c61c841d4b",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "Core\\Str::indexOf": {
+      "hash": "58f1221299a2d3da",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Str::lastIndexOf": {
+      "hash": "d2043169902631a6",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Str::replace": {
+      "hash": "8b90411650c814d6",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Str::replaceAll": {
+      "hash": "65f1adce54d26287",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Str::trim": {
+      "hash": "747fe673cd8d169b",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Str::trimEnd": {
+      "hash": "f522da15dc81dd13",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Str::trimStart": {
+      "hash": "2bf15e76826c0167",
+      "why": "its Rust unit tests were rewritten when nine more Core\\Str members took the case options; what it does is unchanged"
+    },
+    "Core\\Test\\Response::header": {
+      "hash": "400ca7b52415885f",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "Core\\Test\\Response::headers": {
+      "hash": "400ca7b52415885f",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
     },
     "Core\\Test\\SentMail::bcc": {
       "hash": "7d2b7d7a358dcc3a",
@@ -534,6 +649,26 @@
     "Core\\Test\\SentMail::to": {
       "hash": "7d2b7d7a358dcc3a",
       "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
+    },
+    "LogicError": {
+      "hash": "65071cd5d1431935",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "ParseError": {
+      "hash": "a076526e8328cfef",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "directive:http.client.socket": {
+      "hash": "e58699e3180ac84c",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "lang:enums/core-enums": {
+      "hash": "888bcb2c799cbfc9",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "lang:errors/the-throwable-tree": {
+      "hash": "844528dffa3392a9",
+      "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
     },
     "tools:cli/profiling": {
       "hash": "b0deb177d6d13726",

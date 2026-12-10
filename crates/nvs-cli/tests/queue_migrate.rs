@@ -79,7 +79,7 @@ fn block(dir: &Path) -> Option<(String, bool)> {
 
 /// The first run creates `nvs_jobs` and `nvs_dead_jobs`, and the second finds both and runs no
 /// step. What the database holds is the same after either run.
-// covers: tools:cli/nvs-queue-migrate
+// covers: tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry
 #[test]
 fn queue_migrate_creates_both_tables_and_a_second_run_changes_nothing() {
     let dir = scratch("queue-migrate");
@@ -175,7 +175,7 @@ fn on_sqlite_file(path: &Path, statements: &[&str]) -> usize {
 /// tables, and the rows already there keep a null token. The case builds the tables, drops the
 /// column, and migrates again. It runs on a SQLite file of its own, so a shared server is never
 /// changed.
-// covers: tools:cli/nvs-queue-migrate
+// covers: tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry
 #[test]
 fn migrate_adds_the_token_column_to_an_existing_jobs_table() {
     let dir = scratch("queue-migrate-token");

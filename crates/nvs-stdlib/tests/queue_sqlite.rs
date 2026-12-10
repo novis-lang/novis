@@ -2070,7 +2070,7 @@ fn db_error_retry(ordinal: i64) -> Option<nvs_runtime::host::Retry> {
 /// A job whose statement meets a deadlock waits at least one second before it
 /// runs again, and longer where the queue's own backoff is longer. Any other
 /// database error keeps the plain backoff.
-// covers: Core\Queue
+// covers: Core\Db\DbError
 #[test]
 fn a_deadlock_in_a_job_waits_at_least_a_second() {
     use nvs_runtime::host::Retry;
@@ -2110,7 +2110,7 @@ fn a_deadlock_in_a_job_waits_at_least_a_second() {
 /// A job that throws `Core\Queue\TryLater` with the wait a `429`'s `Retry-After` gives runs again
 /// after that wait, for both forms of the header. A date in the past is a zero wait, which the
 /// queue holds to its one-second floor, and a value in neither form gives no wait at all.
-// covers: Core\Http\Response::retryAfter, Core\Queue
+// covers: Core\Http\Response::retryAfter, Core\Queue\TryLater
 #[test]
 fn a_retry_after_response_gives_a_job_its_wait() {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};

@@ -87,7 +87,7 @@ fn dead_job(id: u32, message: &str) -> String {
 /// Two dead jobs and one pending job: `list --state dead` prints the two dead ones, newest first,
 /// each with its id, its attempts and its last error, and escapes the control character a
 /// program wrote into one message. `--state pending` prints the pending one alone.
-// covers: tools:cli/nvs-queue-list
+// covers: tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry
 #[test]
 fn queue_list_prints_one_line_per_job_in_the_state() {
     let (dir, file) = migrated("queue-cmd-list");
@@ -143,7 +143,7 @@ fn queue_list_prints_one_line_per_job_in_the_state() {
 
 /// `retry` with a dead job's id moves it back to waiting with its attempts at zero, and a second
 /// `retry` of the same id fails because no dead job has it.
-// covers: tools:cli/nvs-queue-retry
+// covers: tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry
 #[test]
 fn queue_retry_moves_a_dead_job_back() {
     let (dir, file) = migrated("queue-cmd-retry");

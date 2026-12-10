@@ -74,11 +74,10 @@ use nvs_diagnostics::{Diagnostic, Diagnostics, SourceMap};
 use crate::config::{LocalFiles, named_roots, working_directory};
 use crate::render_diagnostics;
 
-/// Build and inspect the durable job queue's own tables.
+/// Create the job queue's tables, and list and retry its jobs.
 ///
-/// A namespace of the operator's rather than the program's: the runtime
-/// holds the queue's schema, and the tables are created by an explicit
-/// command — never at boot and never from a request.
+/// These commands are for the person who runs the server. A program cannot
+/// create the tables, and the server does not create them when it starts.
 // `rule:core-classes/queue-storage-is-a-table`.
 #[derive(clap::Args)]
 pub(crate) struct Args {
@@ -112,8 +111,8 @@ enum Command {
         /// connection` names.
         #[arg(long)]
         connection: Option<String>,
-        /// The root files to read, in order — `config check`'s list, read the
-        /// same way.
+        /// The configuration files to read, in order. Without them, the
+        /// command reads `nvs.toml` as `nvs config check` does.
         files: Vec<PathBuf>,
     },
     /// Run a dead job again.
@@ -130,8 +129,8 @@ enum Command {
         /// connection` names.
         #[arg(long)]
         connection: Option<String>,
-        /// The root files to read, in order — `config check`'s list, read the
-        /// same way.
+        /// The configuration files to read, in order. Without them, the
+        /// command reads `nvs.toml` as `nvs config check` does.
         files: Vec<PathBuf>,
     },
     /// Create the queue's jobs and dead-letter tables in its database.

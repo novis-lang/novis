@@ -6,6 +6,9 @@ same code handles PostgreSQL, MySQL and SQLite. Your program can then act on the
 email address needs a message for the user, and a deadlock can be tried again. The `sql` property is
 the statement your program wrote.
 
+In a queued job, a deadlock or a serialization failure waits at least one second before the job
+runs again. Another error waits as long as the queue's normal schedule says.
+
 **The server's own text:** `message` never contains text from the database server, because that
 text can include a value your program sent. The server's text is in `serverMessage`. It is `null`
 when the statement may have bound a `secret` value. `serverMessage` and `constraint` are a

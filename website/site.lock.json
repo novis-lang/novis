@@ -10892,10 +10892,10 @@
   },
   "tools/cli/index.mdx": {
     "tools:cli/nvs-cache": "f0f067f57a14eac6",
-    "tools:cli/nvs-check": "71eab658a67f1deb",
+    "tools:cli/nvs-check": "c0a8cac2a84ab908",
     "tools:cli/nvs-code": "e8138383f6b1630f",
     "tools:cli/nvs-update-check": "971af16ea694d7c2",
-    "tools:cli/one-binary": "36c9467ff252fcd9",
+    "tools:cli/one-binary": "5ef60790d06d9234",
     "tools:cli/the-compile-cache": "6596006c076a024a"
   },
   "tools/debug-viewer/index.mdx": {
