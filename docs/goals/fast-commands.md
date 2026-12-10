@@ -26,7 +26,7 @@ stages:
     context: [website/src/data/changes.json]
   - id: 6
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: run-reads-records
@@ -471,6 +471,12 @@ change. So each command has a `faster` entry, and the one for `nvs run` is the h
 that `nvs meta`, `nvs doc`, `nvs build --openapi` and `nvs config check --program` now check
 against the configured extensions has no test, so it has no `fixed` entry yet: stage 6 writes both.
 
+**A run resolves its entry once more, for the manifest's key (found in stage 6,
+`check_command.rs`'s `a_run_resolves_each_settings_path_once`).** The key is looked up before
+anything compiles, so the compile cannot lend its own resolution: an uncached `nvs run` resolves
+five paths where it resolved four. A folder check's extra resolution per file was a lost key
+(`unrequired` now loads with `load_keyed`), and is fixed. Cost: one `canonicalize` per start.
+
 **Lanes.** Stages 1, 2 and 3 share `main.rs`, `cache.rs` and `per_file.rs`, so they run in order.
 Stage 4's fixes in `fmt.rs` and `code.rs` are disjoint from them but wait for the fixture. Stage 3
 touches `crates/nvs-lsp/src/graph.rs`, which `editor-server-hardening` stage 2 also edits, so this goal
@@ -677,55 +683,43 @@ first.
 
 ### 6. the goal is verified once, and every failure is fixed
 
-- [ ] `nvs meta --json <entry>`, `nvs doc`, `nvs build --openapi` and `nvs config check --program`
+- [x] `nvs meta --json <entry>`, `nvs doc`, `nvs build --openapi` and `nvs config check --program`
   of a program that calls a configured extension check as `nvs run` does (`main.rs`'s
   `front_end_stored`). A test pins it, and a `fixed` entry in `website/src/data/changes.json`
   names the features its test moves. Where no extension fixture can run in `nvs-cli`'s tests, the
   test is written where the `ext templates` tests build one.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 5 is done, in `90b6caf7f7` (rules) and `00ba0c2374` (website).
-`rule:packaging/a-warm-hit-skips-codegen-not-the-front-end` is rewritten with a new title: the
-manifest, the three-part record, the lowered parts, `nvs check`'s warnings entry, the records keyed
-by load order, the two callers that still check or lower every file, and the Declined list with the
-manifest's items. The probe rule, the artifact rule and `rule:ide/the-index-is-incremental-and-persistent`
-each gained their paragraph. `changes.json` has eight `faster` entries and an `unseen` record for
-`tools:cli/profiling`, whose test changed only by `checked.into()`. The `nvs run`,
-`nvs build --compile` and compile-cache `about.md` files and the CLI page are updated, reviewed by a
-newcomer read and stamped. `site --check stale changes review prose` and `proofs --gate --goal
-fast-commands` are green.
+Every stage is done, and the close is green (`bun nv close --goal fast-commands`).
 
-The sweep's six nightly failures (run `48341303290`) are fixed unpushed in `7616981df1`, `805a2260a5`.
-These may go red at the next full gate. `nvs meta --json`, `nvs doc`, `nvs build --openapi` and
-`nvs config check --program` now check against the configured extensions, and `nvs check
-<folder>` writes records into the store. A `nvs code` call now loads the index before it surveys,
-and takes the stored lenders where they hold: an `nvs-lsp` or `nvs-cli` test that edits a file a
-lender reads may move, and the cause is then a case `lenders_hold` (`crates/nvs-lsp/src/index.rs`)
-misses. Cold `nvs run --count` and `nvs build --compile --count` start with `whole=miss`, and warm
-ones are whole hits with zero counts, so `zero_growth`, `footprint`, `start_cost`, `warm_start`'s
-server cases, `serve_reload` and the perf ledgers may move: fix each bound from the new count. A
-runtime error's snippet over a `secret` literal may now show the mask, which is intended.
+Stage 6 landed in `9c4da1498a`, `287a825577` and `47f0589fb6`:
+
+- `check_command.rs`'s `the_reading_commands_type_an_extension_call_from_the_configured_set` pins
+  that `nvs meta --json`, `nvs doc` and `nvs build --openapi` type an extension call from the
+  configured set, and that `nvs config check --program` compiles such a program. A `fixed` entry
+  in `changes.json` names the four features, and the meta and openapi `about.md` texts say so,
+  reviewed and stamped.
+- `check_command.rs`'s four count tests were red from this goal's work, and are fixed. A folder
+  check's lost key is fixed in `unrequired` (`load_keyed`), so it resolves three paths per file
+  again. The run's fifth resolution is the manifest key, a standing decision.
+- Two rustdoc links and `disk_index.rs`'s format were red in the close, and are fixed.
+
+The build, clippy and the tests `check_command`, `warm_start`, `whole_hit` and `start_cost` are
+green. The sweep's six nightly failures (run `48341303290`) are fixed unpushed in `7616981df1` and
+`805a2260a5`, and reach CI with the next push.
 
 ### Next
 
-Stage 6, the close (this goal is not the chain's full gate):
-
-- Its first item: a test that `nvs meta --json <entry>` (and the other three) of a program that
-  calls a configured extension checks (`crates/nvs-cli/src/main.rs`, `front_end_stored`). Find an
-  extension the tests can load first (`grep -rn "\[\[extension\]\]" crates/nvs-cli/tests`), then a
-  `fixed` entry naming the features the test moves, and `site --check changes`.
-- Then the build, clippy, this goal's tests by name (`warm_start`, `whole_hit`, `start_cost`), and
-  `bun nv close --goal fast-commands`, each red fixed.
+The goal is reached. The driver runs its checks, then retires the file.
 
 ### Backlog
 
-- A server's start to its first answer and `nvs reload` are bounded by `warm_start.rs` and
-  `whole_hit.rs` from the `program loaded` record, and the language server's start by
-  `bun nv lsp-start`, as `start_cost.rs`'s module doc says. Stage 6 confirms both still hold.
-- Timing note for the rule (cited there): Windows release, K = 100 (2,101 files), a cold start's
-  median 3,644 ms, a whole hit's 207 ms (`bun nv start-cost --large`).
+- At the next full gate, tests outside this goal's own may move from its counts: `zero_growth`,
+  `footprint`, `serve_reload` and the perf ledgers. Fix each bound from the new count.
+- Timing note, cited in the rule: Windows release, K = 100 (2,101 files), a cold start's median
+  3,644 ms, a whole hit's 207 ms (`bun nv start-cost --large`).
