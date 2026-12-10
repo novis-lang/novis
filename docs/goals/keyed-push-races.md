@@ -13,7 +13,7 @@ stages:
     context: [crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/test/records.rs, docs/rules/testing/a-test-reads-its-logs-and-mail.md, docs/examples/core/Test/sentMail/about.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: races
@@ -219,16 +219,25 @@ them on the chain, and stage 1 touches only the server dialects' push.
 
 ### 3. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stage 2 is done. `proofs --gate --goal keyed-push-races` is green (nothing owed), and `site --check
-changes`, `review` and `stale` are green. The `kept` check is green.
+Stage 3 is done, and the goal is ready for its `DONE`. `cargo build`, `cargo clippy --all-targets
+-- -D warnings` and the goal's three `--lib` tests by name are green, and so is `bun nv close --goal
+keyed-push-races`. `bun nv db-matrix --driver mysql` passed both legs, over TCP and over the socket.
 
+- **The close was red twice, and both are fixed.** `core.json` and `llms-full.txt` were stale until
+  `NVS_BIN=target/debug/nvs.exe bun nv render --website` ran. Then `site --check questions` named
+  `/reference/core/test/` as stale and nine new pages as owed. Each now has four to six questions,
+  stamped.
+- **The nightly CI reds the sweep named are all fixed at HEAD.** The run was 167 commits old. The
+  yanked serde, the U+FFFD example (7431720c80), the Windows `unzip` (805a2260a5) and the Miri
+  timeout of `a_write_between_two_searches_stops_building_the_index` (6758b29e63) were each fixed
+  after it.
 - **The proofs.** Examples and an attack for `pushedJobs` and each `PushedJob` member, and
   `tests/conformance/core/test-pushed-jobs-keeps-every-part-of-a-job-and-stores-nothing.nvst`.
 - **No benches.** A bench runs under `nvs run`, where no test keeps jobs, so each of the eight has a
@@ -248,10 +257,8 @@ changes`, `review` and `stale` are green. The `kept` check is green.
 
 ### Next
 
-- Stage 3, a close, not a full gate. `bun nv close --goal keyed-push-races`, and each red it names
-  fixed. Then `bun nv db-matrix --driver mysql` for the MySQL leg stage 1 did not run: start Docker
-  in the same background call, and `--down` first (playbook).
-- No tests are expected to go red.
+- The goal's `DONE` runs its checks. A red one reruns alone with `looper check --name <its id>`.
+- No tests are expected to go red. The next nightly CI run should show the four causes fixed.
 
 ### Backlog
 
