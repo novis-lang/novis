@@ -45,6 +45,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
   figures were stale and the run recorded 12. `Core\Queue\AttemptError`, `Id`, `JobStatus` and
   `Stats` each needed its own `--group`. The run also stops at calibration while another build
   uses the CPU, so check for `rustc` first. See `tools/nv/cmd/proofs.ts`, `--record-perf`.
+- **A `changes.json` `fixed` entry may name only a feature whose tests moved, so a fix proved by
+  new Rust tests needs a `// covers:` marker on them first.** In `session-store-one-job`'s stage
+  2, `site --check changes` named `Core\Session::setShortLived` and
+  `Core\Db\Connection::runTransaction` "not moved since v0.0.7" although new tests proved both
+  fixes. Mark the tests, never set `highlight` to pass. Also run `docker info` before
+  `--record-perf` on `Core\Session`: its benches need Redis, and they are skipped without it.
+  See `tools/nv/lib/changes.ts`, `mayNameUnmoved`.
 - **An LSan suppression matches by function name, so a leak CI reports with offsets only is not
   suppressed, and a local `nv deep --only asan` that symbolizes is green.** In
   `lsp-analysis-child`'s stage 1, CI's `asan` was red on 56 bytes at three runs while `deep` was

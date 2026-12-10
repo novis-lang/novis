@@ -205,6 +205,17 @@ finds its key. Counts, never a clock.
   through a drop guard before it is carried to the caller.
 - **The busy timeout is the one already filed on the connection.** The job reads no deadline of its
   own. Every caller files one before its statements, as it did before.
+- **The lost write travels back as a sentence.** `nvs_runtime::Session::write_back` is
+  `fn(&mut Ctx) -> Result<(), String>`, and `Ctx::end_session` returns `Option<String>`, the lost
+  write's log sentence, so the many tests that call it need no change. `send_at_end` logs nothing.
+  The isolate teardown offers a whole answer's record to `crate::ladder::escalate` and logs it
+  when tier 3 did not, then returns a failed completion of class `Error`, as a refused copy-out
+  is. The server's `answer` turns that into the `500`. A streamed answer, a request that already
+  threw and `nvs run` only log it.
+- **The website entries name features whose tests moved.** `site --check changes` refuses a `fixed`
+  entry for a feature whose tests did not change, so the new tests carry `// covers:` markers:
+  `Core\Db\Connection::runTransaction` on `many_run_transactions_…`, and `Core\Session::setShortLived`
+  and `setLongLived` on `many_write_backs_…` and `a_failed_write_back_answers_the_error_page`.
 
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
@@ -250,14 +261,14 @@ program code runs between the statements.
 - [x] `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md:1`: the pinned half.
 - [x] `crates/nvs-stdlib/src/session/sqlite.rs:904`: `write_backs_to_many_sessions_and_a_load_all_finish_on_one_core`,
   run once by name. § *Many sessions at once is a test too*.
-- [ ] `crates/nvs-stdlib/src/session.rs:2834` and `crates/nvs-host/src/isolate.rs:1554`: a failed
+- [x] `crates/nvs-stdlib/src/session.rs:2834` and `crates/nvs-host/src/isolate.rs:1554`: a failed
   write-back of a whole answer gives the `500` error answer, and one under a streamed answer only logs.
   The tests `a_failed_write_back_answers_the_error_page` and
   `a_failed_write_back_under_a_streamed_answer_is_only_logged`, written first and run once by name.
   § *A session write-back that fails answers the error*.
-- [ ] `docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md:1`: the failed
+- [x] `docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md:1`: the failed
   write-back paragraph and its Declined entry, then `bun nv rules --render`.
-- [ ] `website/src/data/changes.json:1`: the three entries of § *Website*, and the session write-back's
+- [x] `website/src/data/changes.json:1`: the three entries of § *Website*, and the session write-back's
   entry. `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal session-store-one-job`, and every proof it names is written.
 
@@ -270,49 +281,32 @@ program code runs between the statements.
 
 ### State
 
-Stage 1 is done (`5d5d31db53`, `366a531078`, `92f9e19856`): 16 session write-backs that failed
-14 of 16 after 38 s all commit in 0.06 s.
+Stage 1 is done (`5d5d31db53`, `366a531078`, `92f9e19856`). The sweep's CI failures are all from
+run 48341303290 on `8e91f6267e`, each fixed on `main` since (`7616981df1`, `6758b29e63`,
+`7431720c80`, `805a2260a5`). A sweep that names that run again needs no work.
 
-- **The rule** `core-classes/a-sqlite-transaction-holds-one-pool-thread` has both halves, and
-  `transaction.rs` is in its `guardedBy`.
-- The sweep's CI failures are all from run 48341303290 on `8e91f6267e`, each fixed on `main` since:
-  `7616981df1`, `6758b29e63`, `7431720c80`, `805a2260a5`. A sweep that names that run again needs
-  no work.
+Stage 2's first seven items are done, and clippy is clean:
 
-Stage 2's first four items are done: `7453b0dc39` (the pin, its two tests, the rule) and
-`a5e3dca28e` (the many-sessions test). Clippy is clean.
+- `7453b0dc39` and `a5e3dca28e`: the `runTransaction` pin and the many-sessions test.
+- `b1db8b2246`: a lost write-back fails a whole answer, so the server answers `500`. Under a
+  streamed answer it is only logged. Both tests in `crates/nvs-host/src/isolate.rs` pass, each run
+  once by name. The shape is under § *The built shape*, *The lost write travels back as a sentence*.
+- `e5bbbb3f15`: the rule paragraph, its Declined entry, and `isolate.rs` in its `guardedBy`.
+- `64098fc910`: four `fixed` entries in `changes.json` (`site --check changes` is green), the
+  `covers:` markers they need, and 26 fresh `Core\Queue` perf figures.
 
-- **Before the pin**, 16 `runTransaction` calls of 3 inserts each, on one core with pool bound 2,
-  had 42 of 48 inserts fail with `Deadlock` after 116 s. After it, all commit in 0.07 s.
-- **The pin** (`crates/nvs-db/src/sqlite.rs`): `SqliteConn` has a `holding:
-  RefCell<Option<Holder>>` field (`conn.rs`). `open_outermost` pins a thread running `hold` before
-  the outermost `BEGIN` or `BEGIN IMMEDIATE`, and drops it if the command is refused.
-  `on_thread` sends `query`, `execute_many` and `simple_command` work to the held thread, or to
-  `blocking::run` when none is held. `commit` and `roll_back` release it at depth 0, and `reset`
-  drops it before its clean. The thread takes the lock per job and holds nothing between jobs.
-  `in_one_job` is at depth 0 only, so it never meets a holder.
-- **The counter**: `nvs_host::counts::Counts::pinned_threads`, bumped in `blocking::pin`, debug only.
+**What is left of stage 2:** 12 `Core\Session` members still owe `perf`. Their benches say
+`requires: redis`, and this host's Docker did not start, so `--record-perf` skipped them.
 
 ### Next
 
-Stage 2's last four items, in order. The files differ from what is done, so the next session loads
-them fresh.
-
-1. **The failed write-back answers 500.** Tests first, run once by name:
-   `a_failed_write_back_answers_the_error_page` and
-   `a_failed_write_back_under_a_streamed_answer_is_only_logged`. `send_at_end` is
-   `crates/nvs-stdlib/src/session.rs:2834` and `sent_to` `:2869`; the write-back runs at
-   `crates/nvs-host/src/isolate.rs:1554`, before the status and body are taken (`:1595`). A whole
-   answer takes the uncaught-error path (`crate::ladder::escalate`); a streamed one keeps the log
-   line. A save that writes nothing because the session was destroyed or moved is not a failure.
-   Rewrite `send_at_end`'s doc comment whole. § *A session write-back that fails answers the error*.
-2. **The rule paragraph** and its Declined entry in
-   `docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md`, then
-   `bun nv rules --render`.
-3. **`website/src/data/changes.json`**: four `fixed` entries (session store, queue,
-   `runTransaction` on SQLite, the session write-back's `500`), each with the feature id
-   `bun nv proofs --owed --goal session-store-one-job` prints. § *Website*.
-4. **`bun nv proofs --owed --goal session-store-one-job`**, and every proof it names.
+1. **The 12 `Core\Session` perf figures.** Check `docker info` answers, then run
+   `MSYS2_ARG_CONV_EXCL='*' bun nv proofs --record-perf --group 'Core\Session'`, with no `rustc`
+   running. Then `bun nv proofs --owed --goal session-store-one-job` must list nothing. Commit
+   `data/perf/members.ndjson`, tick stage 2's last item and set stage 2 `done`.
+2. **Stage 3 closes the goal.** It is not a full gate: build, clippy, this goal's tests by name
+   (the checks in the front matter), and `bun nv close --goal session-store-one-job`, every red
+   fixed.
 
 No existing test is expected to go red.
 
