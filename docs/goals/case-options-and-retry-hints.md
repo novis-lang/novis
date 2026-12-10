@@ -149,18 +149,28 @@ The name is checked with `bun nv names --check` before the member is written.
 
 **Two members and two commands for dead jobs.**
 
-- `Core\Queue::jobs(Core\Queue\State $state, int $limit): array<Core\Queue\JobStatus>` returns at most
-  `$limit` jobs in that state, newest first. The limit is required, so no call reads a whole table by
-  accident.
-- `Core\Queue::retry(string $id): bool` moves a dead job back to waiting with its attempts at zero. It
-  returns `false` when no dead job has that id.
+- `Core\Queue::jobs(string $queue, Core\Queue\State $state, int $limit): array<Core\Queue\JobStatus>`
+  returns at most `$limit` jobs of that queue in that state, newest first. The queue is a parameter
+  as it is for `stats`. The limit is required and is 1 to 1000, so no call reads a whole table by
+  accident. `JobStatus` gains `id(): Core\Queue\Id`, so a listed job can be retried.
+- `Core\Queue::retry(Core\Queue\Id $job): bool` moves a dead job back to waiting with its attempts at
+  zero. It takes the receipt, as `delete` does, so a guessed number reaches no job. It returns
+  `false` when no dead job has that receipt.
+- **Both ask `queue.purge`**, as `delete` and `purge` do. A listing returns other jobs' receipts, and
+  without the grant any request could cancel or rerun another's work.
+- **The dead-letter table keeps a job's `grants` and `limits`.** Without them a retried job would
+  run at the worker's ceiling, wider than it was pushed. Two nullable columns per dead row. A row
+  dead-lettered before the columns existed has `null` in both, and a retry of it runs at the
+  ceiling, as a row pushed before grants existed does. Pre-alpha, so no migration note.
+- **A retried job's dedupe key** is put back only while no pending job holds it. Otherwise the job
+  is moved with no key.
 - `nvs queue list --state <state> [--limit N]` prints one line per job: id, class, attempts, and the
   last error's first line. The default limit is 50. `nvs queue retry <id>` calls the second member.
 - **Security.** Both commands run as the operator, against the connection `nvs queue migrate` already
   takes. A job's error text is printed through the function that escapes control characters, which
   `mail-queue-hardening` moves to a shared place.
 - **Memory.** A list holds at most `$limit` rows. **Simplicity.** Two members beside `status` and
-  `stats`, and no change to the tables.
+  `stats`, and two columns on the dead-letter table.
 
 If `bun nv names --check` refuses `jobs` or `retry`, the session takes the name it accepts and records
 it here.
@@ -228,11 +238,16 @@ it. Stage 1 may run as a side goal.
   - [x] `Thrown::retry` reads `Core\Db\DbError`'s kind slot, with the ordinals held by a unit test.
   - [x] The test meets a real SQLite writer conflict and checks the wait.
   - [x] The rule states the hint and declines the interface.
-- [ ] `crates/nvs-stdlib/src/http.rs:1869`: `retryAfter`, with its reference card and
+- [x] `crates/nvs-stdlib/src/http.rs:1869`: `retryAfter`, with its reference card and
   `a_retry_after_response_gives_a_job_its_wait`.
-- [ ] `crates/nvs-stdlib/src/queue.rs:2447`: `jobs` and `retry` beside `status`, with their reference
+  - [x] `retry_after_wait` in `http/transport.rs` is the one reader, shared with the client's retry.
+  - [x] the member, its card, and the test; `names --check` green.
+- [x] `crates/nvs-stdlib/src/queue.rs:2447`: `jobs` and `retry` beside `status`, with their reference
   cards and the two tests. `rule:concurrency/queue-members` is renamed or rewritten for the
   member count it now has.
+  - [x] the statements in four dialects (`JOBS_*`, `JOBS_DEAD_*`, `REQUEUE_*`) and the roster rows.
+  - [x] the members, `JobStatus::id`, the cards, and the `queue.purge` grant.
+  - [x] the tests in `queue_sqlite.rs`, and the rule renamed to `queue-members`.
 - [ ] `crates/nvs-cli/src/queue.rs:84`: `list` and `retry`, with their help text and
   `crates/nvs-cli/tests/queue_cmd.rs`. The help follows AGENTS.md § *Text an end user reads*.
 
@@ -271,48 +286,44 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stage 1 is done. The case options are commit ac5715fda9. The case-options acceptance check
-(`bun nv suite tests/conformance/ --case tests/conformance/core/str-every-search-takes-the-case-options.nvst`)
-passes. Commit c9753fc0bd makes `W1040` read `contains`, `startsWith` and `endsWith` over a mapped
-subject with a literal needle the mapping changes (`check_mapped_search` in
-`crates/nvs-types/src/case_options.rs`, called from `crates/nvs-types/src/expr/calls.rs:982`).
-Its tests are in `crates/nvs-types/tests/mapped_literal.rs` and pass. There is no `I1001` for the
-search members, as `## Standing decisions` records. The `W1040` card and both rules say this.
-Clippy over the workspace is green.
+Stage 1 is done, and its acceptance check passes. The nightly-run fixes (e17d1c282c to 06fb5b8151)
+are not pushed; the sweep keeps listing that run, and it has nothing new.
 
-The fixes for nightly run 48605834825 are commits e17d1c282c to 06fb5b8151. They are not pushed.
-The sweep listed the same run again in two sessions, so it has nothing new.
-
-Stage 2's first item is done (commit 7297dd17c3). `Thrown::retry`
-(`crates/nvs-runtime/src/throwable.rs:905`) gives `Retry::After(CONFLICT_RETRY_MS)`, one second,
-for a `Core\Db\DbError` of kind `Deadlock` or `SerializationFailure`. The ordinals are copies
-(`DB_KIND_DEADLOCK`, `DB_KIND_SERIALIZATION_FAILURE`), held to `ERROR_KIND` by
-`the_runtime_reads_the_conflict_ordinals` in `crates/nvs-stdlib/src/queue.rs`. The mapping needed no
-change: PostgreSQL's `40001` is `SerializationFailure`, and SQLite's busy refusal is `Deadlock`.
-`a_deadlock_in_a_job_waits_at_least_a_second` (`crates/nvs-stdlib/tests/queue_sqlite.rs:2070`)
-passes twelve runs in a row. The rule has a paragraph on the hint and a Declined line for the
-interface. Clippy is green.
+Stage 2's first three items are done. 7297dd17c3 gives a deadlock a one-second hint
+(`Thrown::retry`, `crates/nvs-runtime/src/throwable.rs:905`). a2d2c0a23f adds
+`Core\Http\Response::retryAfter`, read through `retry_after_wait` in
+`crates/nvs-stdlib/src/http/transport.rs`, which the client's retry shares. f99e288dce adds `Core\Queue::jobs` and `Core\Queue::retry` and `JobStatus::id`, with the
+statements `JOBS_*`, `JOBS_DEAD_*` and `REQUEUE_*` in four dialects. `Counted` now holds many rows,
+and the MySQL path of `counted_row` runs a `Split` (`Framing::Pair`). The dead-letter table gained
+`grants` and `limits`, as `## Standing decisions` records. The rule is now
+`rule:concurrency/queue-members`, and every citation was moved. `cargo test --test queue_sqlite`
+(41 tests, all four of the `retry-hints` check's tests among them) and `cargo test --lib queue::`
+are green. Clippy, `names --check` and `rules --check` are green. `REQUEUE_SQLSERVER` uses
+`set identity_insert` and has not run against a server.
 
 ### Next
 
-Stage 2's second item: `Core\Http\Response::retryAfter(): ?Core\Time\Duration` beside `RESPONSE` at
-`crates/nvs-stdlib/src/http.rs:1869`. Run `bun nv names --check` on the name first. It reads both
-forms of `Retry-After`, the seconds and the HTTP date, and gives `null` when the header is missing or
-cannot be read. A date in the past gives a zero duration. Write its reference card and
-`a_retry_after_response_gives_a_job_its_wait` in `crates/nvs-stdlib/tests/queue_sqlite.rs`. The test
-is in that file because the acceptance check `retry-hints` runs `--test queue_sqlite`. Then `jobs`
-and `retry` beside `status` (`crates/nvs-stdlib/src/queue.rs:2447`), with
-`a_dead_job_is_listed_with_its_last_error` and
-`a_retried_dead_job_runs_again_with_its_attempts_reset` in the same file. The two commands at
-`crates/nvs-cli/src/queue.rs:84` come last.
+Stage 2's last item: `nvs queue list --state <state> [--queue <name>] [--limit N]` and
+`nvs queue retry <id> [--queue <name>]` beside `migrate` in `crates/nvs-cli/src/queue.rs:84`. They
+run as the operator on the connection `migrate` opens, and run the `JOBS_*`, `JOBS_DEAD_*` and
+`REQUEUE_*` texts through `nvs_stdlib::queue` (make the needed ones `pub`). The operator's retry
+matches by id and queue alone, with no token. A job's error text is printed through the shared
+function that escapes control characters. Tests `queue_list_prints_one_line_per_job_in_the_state`
+and `queue_retry_moves_a_dead_job_back` in `crates/nvs-cli/tests/queue_cmd.rs`, on SQLite. Then
+stage 3.
 
 Tests that may go red at the gate: a snapshot of `nvs meta --json` or of the LSP's signatures that
-lists the nine members' parameters; the website's question stamps for the nine members' cards,
-whose text changed (`site --questions --stamp`, as the playbook's `nvs meta --json` bullet says);
-and any snapshot or website page built from the `W1040` card, whose text grew.
+lists the nine members' parameters or `Core\Queue`'s members; the website's question stamps for the
+nine members' cards and the queue's cards (`site --questions --stamp`, as the playbook's
+`nvs meta --json` bullet says); any snapshot or website page built from the `W1040` card; the
+`tests/queue.rs` dialect cases against MySQL, MariaDB and PostgreSQL for the new texts and the
+dead-letter columns, which only `bun nv db-matrix` runs; and the conformance `.nvst` cases whose
+rule citation moved to `queue-members`.
 
 ### Backlog
 
 - A page or a card for W1040 on the website. The card exists in the binary
   (`crates/nvs-diagnostics/src/code/warnings.rs:429`). Whether the website builds a page from every
   card was not checked.
+- `REQUEUE_SQLSERVER` against a real SQL Server: the multi-statement `identity_insert` text through
+  the driver's prepared call is unproven. `bun nv db-matrix` with the SQL Server leg runs it.
