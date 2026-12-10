@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **After a toolchain bump, run `bun nv disk --clean -n` and check it frees something.** The bump
+  to 1.100.1 moved every cargo unit to `build/<pkg>/<hash>/`, and the sweep read only `deps/`, so it
+  reported `0B` for three days while `target/` grew to 288G and the drive filled. A `0B` report
+  beside a growing `target/` means the sweep no longer reads cargo's layout
+  (`tools/nv/cmd/disk.ts`'s module doc).
 - **A yanked crate is updated in every lockfile, not only the root's.** In `accept-fair-share`'s
   stage 4, `ci --check` named serde 1.0.229 in six more lockfiles after the root's fix:
   `extensions/{image,intl,pdf,spreadsheet}`, `fuzz` and `website/guides/highlight-extension`. Run

@@ -7,7 +7,7 @@
 // a floor check (`cmd/debt.ts`). Each run does two things, in this order.
 //
 // **It sweeps the disk** (`sweepDisk`), the whole of `nv disk --clean`, while nothing else is building.
-// That includes `target/deps` and `target/incremental` every time. What it deletes there is already
+// That includes the superseded builds under `target/` and `target/incremental` every time. What it deletes there is already
 // dead or past the newest caches per crate, so the next session's build stays as warm, and waiting for
 // a low disk would let `target/` fill most of the drive first.
 //

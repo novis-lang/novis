@@ -17,7 +17,13 @@
 // something deletes from them. An unattended run that fills the disk dies with the tree half-edited, so
 // a run checks free space before it starts (`MIN_FREE_GB`).
 //
-// What in `deps/` is live is read from cargo's own fingerprints, and no cargo command runs
+// Cargo has written two layouts, and a profile directory can hold both. The old one keeps a unit's
+// fingerprint in `.fingerprint/<pkg>-<hash>`, its files in `deps/` and a build script's in
+// `build/<pkg>-<hash>`. The one the pinned toolchain writes keeps the whole unit in
+// `build/<pkg>/<hash>/`: its `fingerprint/`, and every file it built under `out/`. A unit is everything
+// under its metadata hash in either layout, and it is kept or deleted whole.
+//
+// What is live is read from cargo's own fingerprints, and no cargo command runs
 // (`staleCargo`). Each cargo target directory is judged as one graph: `target/` with every profile and
 // triple under it, `target/covws`, which the pipeline builds, `target/ext`, which every built-in
 // extension's component builds into, and each `extensions/<name>/target`. One graph per directory,
@@ -28,7 +34,7 @@
 // built. From the roots the sweep follows the fingerprint each dependent recorded for each dependency,
 // which names the very copy it was built against, so superseded generations are reached by nothing.
 // Cargo never rewrites an artifact it has decided is fresh, so a superseded generation and a live one
-// can carry the same date: age alone never condemns anything in `deps/`. Age is only ever a reason to
+// can carry the same date: age alone never condemns a unit. Age is only ever a reason to
 // keep: nothing written in the last `GRACE_HOURS` is swept, which covers a build still under way.
 // `incremental/` has no fingerprints to follow, so there age and the newest `KEEP_INCREMENTAL` per crate
 // are the whole rule.
@@ -101,6 +107,11 @@ const HASHED = /^(.+)-[0-9a-f]{16}$/;
 // One file of an artifact: its name, its metadata hash and everything after the hash, which can be two
 // extensions (`nvs_macros-<hash>.dll.lib`) or none (an executable outside Windows).
 const UNIT_FILE = /^(.+)-([0-9a-f]{16})(\..+)?$/;
+// `.fingerprint/nvs-lsp-ab575c0de6e244d4`, and a build script's `build/nvs-lsp-ab575c0de6e244d4` in the
+// old layout: the package and the metadata hash.
+const HASHED_UNIT = /^(.+)-([0-9a-f]{16})$/;
+// `build/nvs-lsp/ab575c0de6e244d4` in the new layout.
+const HASH = /^[0-9a-f]{16}$/;
 
 // Reported, never deleted. `{home}` is the user's home directory and `{tmp}` the Linux temp directory.
 const ELSEWHERE: [string, string, string, string][] = [
@@ -432,10 +443,13 @@ function profileDirs(sub: string): string[] {
   return roots.map((r) => join(r, sub)).filter(isDir);
 }
 
-/** The files and the distinct artifacts across `target/*\/deps`: an estimate that runs no build. */
-function generations(): { files: number; names: number } {
+/** The files and the distinct artifacts across `target/*\/deps`, an estimate that runs no build, and
+ * the units under every `target/*\/build/<pkg>/<hash>`. */
+function generations(): { files: number; names: number; units: number } {
   let files = 0;
   let names = 0;
+  let units = 0;
+  for (const dir of profileDirs("build")) units += layoutUnits(dirname(dir)).length;
   for (const dir of profileDirs("deps")) {
     const stems = new Set<string>();
     for (const name of listDir(dir)) {
@@ -447,7 +461,7 @@ function generations(): { files: number; names: number } {
     }
     names += stems.size;
   }
-  return { files, names };
+  return { files, names, units };
 }
 
 /**
@@ -477,12 +491,14 @@ function staleIncremental(keep: number = KEEP_INCREMENTAL, graceHours: number = 
 }
 
 /**
- * The files in every `deps/` and `examples/` of the cargo target directory `target` that belong to a unit
- * no build reuses (`reachable`), once nothing has written them for `graceHours`. A unit is every file
- * under one metadata hash, as new as the newest of them. Every profile and triple under `target` is one
- * graph, because a build for another triple keeps its build scripts and proc-macros in the host profile.
- * `local` is the packages the workspaces that build there take from a path; without them nothing is
- * judged. `skip` names the directories directly under `target` that are not part of this graph.
+ * The paths in the cargo target directory `target` that belong to a unit no build reuses (`reachable`),
+ * once nothing has written them for `graceHours`. A unit is every path under one metadata hash in either
+ * layout, as new as the newest of them: its files in `deps/` and `examples/`, its `.fingerprint/` and
+ * `build/` directories in the old layout, and its `build/<pkg>/<hash>` directory in the new one. Every
+ * profile and triple under `target` is one graph, because a build for another triple keeps its build
+ * scripts and proc-macros in the host profile. `local` is the packages the workspaces that build there
+ * take from a path; without them nothing is judged. `skip` names the directories directly under
+ * `target` that are not part of this graph.
  */
 export function staleCargo(
   target: string,
@@ -495,38 +511,85 @@ export function staleCargo(
   const profiles = buildDirs(target, skip);
   const units = new Map<string, Print>();
   const byPrint = new Map<string, string>();
-  for (const p of profiles) readPrints(join(p, ".fingerprint"), units, byPrint);
+  // Every path a unit has, by its metadata hash. A file is dated by itself and a directory by what is
+  // directly in it and one level below (`unitNewest`).
+  const paths = new Map<string, { path: string; dir: boolean }[]>();
+  const add = (hash: string, path: string, dir: boolean) => {
+    if (!paths.has(hash)) paths.set(hash, []);
+    paths.get(hash)!.push({ path, dir });
+  };
+  for (const p of profiles) {
+    for (const unitDir of listDir(join(p, ".fingerprint"))) {
+      const m = HASHED_UNIT.exec(unitDir);
+      if (!m) continue;
+      const at = join(p, ".fingerprint", unitDir);
+      readPrints(at, m[1]!, m[2]!, units, byPrint);
+      add(m[2]!, at, true);
+    }
+    for (const unit of layoutUnits(p)) {
+      readPrints(join(unit.path, "fingerprint"), unit.pkg, unit.hash, units, byPrint);
+      add(unit.hash, unit.path, true);
+    }
+    // A build script's directory in the old layout.
+    for (const name of listDir(join(p, "build"))) {
+      const m = HASHED_UNIT.exec(name);
+      if (m) add(m[2]!, join(p, "build", name), true);
+    }
+    for (const sub of ["deps", "examples"]) {
+      for (const file of listDir(join(p, sub))) {
+        const m = UNIT_FILE.exec(file);
+        if (m) add(m[2]!, join(p, sub, file), false);
+      }
+    }
+  }
   const live = reachable(units, byPrint, local, now() - shapeDays * 86400);
   const cutoff = now() - graceHours * 3600;
   const doomed: string[] = [];
-  for (const p of profiles) {
-    for (const sub of ["deps", "examples"]) {
-      const dir = join(p, sub);
-      const byHash = new Map<string, { mtime: number; files: string[] }>();
-      for (const file of listDir(dir)) {
-        const m = UNIT_FILE.exec(file);
-        if (!m) continue;
-        if (!byHash.has(m[2]!)) byHash.set(m[2]!, { mtime: 0, files: [] });
-        const unit = byHash.get(m[2]!)!;
-        const path = join(dir, file);
-        unit.mtime = Math.max(unit.mtime, mtime(path));
-        unit.files.push(path);
-      }
-      for (const [hash, unit] of byHash) if (!live.has(hash) && unit.mtime < cutoff) doomed.push(...unit.files);
-    }
+  for (const [hash, all] of paths) {
+    if (live.has(hash)) continue;
+    if (all.some((e) => (e.dir ? unitNewest(e.path) : mtime(e.path)) >= cutoff)) continue;
+    doomed.push(...all.map((e) => e.path));
   }
   return doomed.sort();
 }
 
-/** The profile directories of one cargo target directory, each the one with a `.fingerprint`: `<profile>`,
- * `<triple>/<profile>`, and one level deeper for a target directory nested in a triple's. */
+/** The units of one profile directory in the layout the pinned toolchain writes: `build/<pkg>/<hash>`. A
+ * directory named `<pkg>-<hash>` is the old layout's build script, and nothing in it is a unit. */
+function layoutUnits(profile: string): { pkg: string; hash: string; path: string }[] {
+  const out: { pkg: string; hash: string; path: string }[] = [];
+  const build = join(profile, "build");
+  for (const pkg of listDir(build)) {
+    if (HASHED_UNIT.test(pkg)) continue;
+    for (const hash of listDir(join(build, pkg))) if (HASH.test(hash)) out.push({ pkg, hash, path: join(build, pkg, hash) });
+  }
+  return out;
+}
+
+/**
+ * The latest mtime of a unit's directory, of what is directly in it, and of what is directly in each of
+ * its subdirectories. Cargo rewrites the fingerprint and the outputs a build touches, which are at most
+ * that deep. A build script's own output tree below that can be large, so it is not walked.
+ */
+function unitNewest(dir: string): number {
+  let latest = mtime(dir);
+  for (const name of listDir(dir)) {
+    const at = join(dir, name);
+    latest = Math.max(latest, mtime(at));
+    if (isDir(at)) for (const inner of listDir(at)) latest = Math.max(latest, mtime(join(at, inner)));
+  }
+  return latest;
+}
+
+/** The profile directories of one cargo target directory, each the one with a `.fingerprint` or a
+ * `build`: `<profile>`, `<triple>/<profile>`, and one level deeper for a target directory nested in a
+ * triple's. */
 function buildDirs(target: string, skip: string[] = [], depth = 3): string[] {
   const out: string[] = [];
   for (const name of listDir(target)) {
     if (skip.includes(name)) continue;
     const at = join(target, name);
     if (!isDir(at)) continue;
-    if (isDir(join(at, ".fingerprint"))) out.push(at);
+    if (isDir(join(at, ".fingerprint")) || isDir(join(at, "build"))) out.push(at);
     else if (depth > 1) out.push(...buildDirs(at, [], depth - 1));
   }
   return out;
@@ -591,35 +654,30 @@ function printHex(decimal: string): string {
 }
 
 /**
- * The fingerprints under one `.fingerprint` directory, added to `units` by metadata hash, and the
- * metadata hash of each fingerprint value, added to `byPrint`. A unit's directory has one JSON file per
- * thing cargo did for it and, beside each, a file holding that fingerprint's value, which a dependent's
- * JSON names among its `deps`.
+ * One unit's fingerprint directory `at`, added to `units` by its metadata hash, and the metadata hash of
+ * each of its fingerprint values, added to `byPrint`. The directory has one JSON file per thing cargo
+ * did for the unit and, beside each, a file holding that fingerprint's value, which a dependent's JSON
+ * names among its `deps`. Both layouts write it the same way.
  */
-function readPrints(dir: string, units: Map<string, Print>, byPrint: Map<string, string>): void {
-  for (const unitDir of listDir(dir)) {
-    const m = /^(.+)-([0-9a-f]{16})$/.exec(unitDir);
-    if (!m) continue;
-    const at = join(dir, unitDir);
-    const shape: unknown[] = [];
-    const deps: Print["deps"] = [];
-    let newest = 0;
-    for (const name of listDir(at).filter((n) => n.endsWith(".json")).sort()) {
-      let raw: string;
-      try {
-        raw = readFileSync(join(at, name), "utf8");
-        byPrint.set(readFileSync(join(at, name.slice(0, -5)), "utf8").trim(), m[2]!);
-      } catch {
-        continue;
-      }
-      newest = Math.max(newest, mtime(join(at, name)));
-      // The u64s are past what a JS number holds, so they are read from the text.
-      for (const d of raw.matchAll(/\[\d+,"([^"]+)",(?:true|false),(\d+)\]/g)) deps.push({ print: printHex(d[2]!), name: d[1]! });
-      const field = (key: string) => new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*"|\\d+|\\[[^\\]]*\\])`).exec(raw)?.[1] ?? "";
-      shape.push([name, field("features"), field("profile"), field("rustflags"), field("compile_kind")]);
+function readPrints(at: string, pkg: string, hash: string, units: Map<string, Print>, byPrint: Map<string, string>): void {
+  const shape: unknown[] = [];
+  const deps: Print["deps"] = [];
+  let newest = 0;
+  for (const name of listDir(at).filter((n) => n.endsWith(".json")).sort()) {
+    let raw: string;
+    try {
+      raw = readFileSync(join(at, name), "utf8");
+      byPrint.set(readFileSync(join(at, name.slice(0, -5)), "utf8").trim(), hash);
+    } catch {
+      continue;
     }
-    if (shape.length) units.set(m[2]!, { pkg: m[1]!, shape: JSON.stringify([m[1], shape]), mtime: newest, deps });
+    newest = Math.max(newest, mtime(join(at, name)));
+    // The u64s are past what a JS number holds, so they are read from the text.
+    for (const d of raw.matchAll(/\[\d+,"([^"]+)",(?:true|false),(\d+)\]/g)) deps.push({ print: printHex(d[2]!), name: d[1]! });
+    const field = (key: string) => new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*"|\\d+|\\[[^\\]]*\\])`).exec(raw)?.[1] ?? "";
+    shape.push([name, field("features"), field("profile"), field("rustflags"), field("compile_kind")]);
   }
+  if (shape.length) units.set(hash, { pkg, shape: JSON.stringify([pkg, shape]), mtime: newest, deps });
 }
 
 /**
@@ -730,8 +788,8 @@ export async function clean(opts: CleanOptions = {}): Promise<Record<string, num
   for (const p of retiredCovwsProof()) leftovers += await rm(p, dryRun);
   let incremental = 0;
   for (const p of staleIncremental(opts.keepIncremental ?? KEEP_INCREMENTAL, grace)) incremental += await rm(p, dryRun);
-  let deps = 0;
-  for (const p of staleTargets(ROOT, grace)) deps += await rm(p, dryRun);
+  let builds = 0;
+  for (const p of staleTargets(ROOT, grace)) builds += await rm(p, dryRun);
   let extensions = 0;
   for (const p of staleExtensions(ROOT, opts.keepIncremental ?? KEEP_INCREMENTAL, grace)) extensions += await rm(p, dryRun);
   let maps = 0;
@@ -741,7 +799,7 @@ export async function clean(opts: CleanOptions = {}): Promise<Record<string, num
   return {
     ".loop/logs": logs,
     ".agent-tmp": scratch,
-    "target/deps": deps,
+    "target builds": builds,
     "target/incremental": incremental,
     "extensions/*/target": extensions,
     "coverage maps": maps,
@@ -773,7 +831,7 @@ async function report(deep: boolean): Promise<void> {
     walk(EXTENSIONS),
     walk(COVMAP_DIR),
   ]);
-  const { files, names } = generations();
+  const { files, names, units } = generations();
 
   // Both incremental figures come from the one walk of `target/`: under it, a cache file's path is
   // `<profile>/incremental/<cache directory>/...`. Every path `walk` returns starts with its root and a
@@ -796,16 +854,17 @@ async function report(deep: boolean): Promise<void> {
   console.log("in this repository");
   console.log(
     `  target/       ${human(target.total).padStart(8)}   deps/: ${files} files for ${names} artifacts` +
-      (names ? ` -- about ${fixed(files / names, 1)} generations` : ""),
+      (names ? ` -- about ${fixed(files / names, 1)} generations` : "") +
+      `; build/: ${units} units`,
   );
   console.log(
     `${blank}incremental/: ${human(inc)}, of which ${human(staleInc)} ` +
       `is past the newest ${KEEP_INCREMENTAL} per crate and idle ${GRACE_HOURS}h`,
   );
-  let staleDeps = 0;
-  for (const p of staleTargets()) staleDeps += Number(stat(p)?.size ?? 0);
+  let staleBuilds = 0;
+  for (const p of staleTargets()) staleBuilds += isDir(p) ? (await walk(p)).total : Number(stat(p)?.size ?? 0);
   console.log(
-    `${blank}deps/: ${human(staleDeps)} is replaced by a newer build of the same shape, ` +
+    `${blank}builds: ${human(staleBuilds)} is replaced by a newer build of the same shape, ` +
       `or no build in ${SHAPE_DAYS}d can reuse it`,
   );
   console.log(`${blank}\`--clean\` keeps anything written in the last ${GRACE_HOURS}h`);
@@ -984,7 +1043,7 @@ export async function run(args: string[]): Promise<number> {
     `  ${"total".padEnd(19)} ${verb} ${human(total(freed))}` +
       (opts.dryRun ? "" : `; ${fixed(before, 1)}G -> ${fixed(freeGb(), 1)}G free`),
   );
-  if (!opts.dryRun && (freed["target/deps"] || freed["target/incremental"])) {
+  if (!opts.dryRun && (freed["target builds"] ||freed["target/incremental"])) {
     console.log("\nThe next build is slower by whatever it has to make again. That is the whole cost.");
   }
   return 0;

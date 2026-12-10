@@ -56,7 +56,7 @@ describe("build directories", () => {
     tmp.put(`${dir}/${kind}-${crate}`, value(n));
     // Cargo writes the fingerprint when it builds the unit.
     const when = Date.now() / 1000 - hoursAgo * 3600;
-    utimesSync(join(tmp.root, `${dir}/${kind}-${crate}.json`), when, when);
+    for (const f of ["", `/${kind}-${crate}.json`, `/${kind}-${crate}`]) utimesSync(join(tmp.root, dir + f), when, when);
   }
   /** A `Cargo.lock` at `at` with the packages built from a path and those from the registry. */
   function lock(at: string, local: string[], registry: string[]): string {
@@ -65,10 +65,76 @@ describe("build directories", () => {
     tmp.put(at, ["version = 4\n", ...local.map((n) => block(n, false)), ...registry.map((n) => block(n, true))].join("\n"));
     return join(tmp.root, at);
   }
+  /**
+   * One unit cargo built into `profile` in the layout the pinned toolchain writes: `build/<pkg>/<hash>`,
+   * with its fingerprint and its library under `out/`, all written `hoursAgo` hours ago.
+   */
+  function newUnit(profile: string, pkg: string, n: number, hoursAgo: number, deps: [string, number][] = [], kind = "lib"): void {
+    const crate = pkg.replace(/-/g, "_");
+    const dir = `${profile}/build/${pkg}/${hash(n)}`;
+    const list = deps.map(([name, v]) => `[1,"${name}",false,${v}]`).join(",");
+    tmp.put(`${dir}/fingerprint/${kind}-${crate}.json`, `{"rustc":1,"features":"[]","profile":7,"rustflags":[],"compile_kind":0,"deps":[${list}]}`);
+    tmp.put(`${dir}/fingerprint/${kind}-${crate}`, value(n));
+    tmp.put(`${dir}/out/lib${crate}-${hash(n)}.rlib`, "x");
+    const when = Date.now() / 1000 - hoursAgo * 3600;
+    for (const f of ["", "/fingerprint", "/out", `/fingerprint/${kind}-${crate}.json`, `/fingerprint/${kind}-${crate}`, `/out/lib${crate}-${hash(n)}.rlib`])
+      utimesSync(join(tmp.root, dir + f), when, when);
+  }
   const rel = (paths: string[]) => paths.map((p) => p.slice(tmp.root.length + 1).replace(/\\/g, "/"));
+  /** The paths outside `.fingerprint/`. A unit's fingerprint directory goes with its files, which
+   * "a unit goes whole" checks once. */
+  const files = (paths: string[]) => rel(paths).filter((p) => !p.includes("/.fingerprint/"));
   const DAY = 24;
   /** `staleCargo` over the scratch root as one target directory, judged by the lock at `at`. */
   const stale = (at: string) => staleCargo(tmp.root, localPackages(at), 2);
+
+  test("a unit goes whole: its files, its fingerprint and its build script's directory", () => {
+    tmp = scratch();
+    const at = lock("Cargo.lock", ["nvs-runtime"], []);
+    unit("release", "nvs-runtime", 1, 3 * DAY);
+    unit("release", "nvs-runtime", 2, 2 * DAY);
+    artifact(`release/build/nvs-runtime-${hash(1)}/out`, ["generated.rs"], 3 * DAY);
+    utimesSync(join(tmp.root, `release/build/nvs-runtime-${hash(1)}`), Date.now() / 1000 - 3 * DAY * 3600, Date.now() / 1000 - 3 * DAY * 3600);
+    utimesSync(join(tmp.root, `release/build/nvs-runtime-${hash(1)}/out`), Date.now() / 1000 - 3 * DAY * 3600, Date.now() / 1000 - 3 * DAY * 3600);
+    expect(rel(stale(at))).toEqual([
+      `release/.fingerprint/nvs-runtime-${hash(1)}`,
+      `release/build/nvs-runtime-${hash(1)}`,
+      `release/deps/libnvs_runtime-${hash(1)}.rlib`,
+    ]);
+  });
+
+  test("a unit in the new layout is judged like one in the old, and goes as one directory", () => {
+    tmp = scratch();
+    const at = lock("Cargo.lock", ["nvs-runtime"], ["serde"]);
+    // A profile with no `.fingerprint` at all, as a fresh build of the pinned toolchain leaves it.
+    for (let i = 1; i <= 3; i++) {
+      newUnit("debug", "serde", 10 + i, (4 - i) * DAY);
+      newUnit("debug", "nvs-runtime", i, (4 - i) * DAY, [["serde", 10 + i]]);
+    }
+    // A build nothing reaches, inside the grace.
+    newUnit("debug", "serde", 20, 1);
+    expect(rel(stale(at))).toEqual([
+      `debug/build/nvs-runtime/${hash(1)}`,
+      `debug/build/nvs-runtime/${hash(2)}`,
+      `debug/build/serde/${hash(11)}`,
+      `debug/build/serde/${hash(12)}`,
+    ]);
+  });
+
+  test("a build in the new layout supersedes the old layout's build of the same shape", () => {
+    tmp = scratch();
+    const at = lock("Cargo.lock", ["nvs-runtime"], ["serde"]);
+    unit("debug", "serde", 11, 3 * DAY);
+    unit("debug", "nvs-runtime", 1, 3 * DAY, [["serde", 11]]);
+    newUnit("debug", "serde", 12, 1 * DAY);
+    newUnit("debug", "nvs-runtime", 2, 1 * DAY, [["serde", 12]]);
+    expect(rel(stale(at))).toEqual([
+      `debug/.fingerprint/nvs-runtime-${hash(1)}`,
+      `debug/.fingerprint/serde-${hash(11)}`,
+      `debug/deps/libnvs_runtime-${hash(1)}.rlib`,
+      `debug/deps/libserde-${hash(11)}.rlib`,
+    ]);
+  });
 
   test("the newest build of a workspace unit and what it was built against are kept, and the rest goes once idle", () => {
     tmp = scratch();
@@ -82,7 +148,7 @@ describe("build directories", () => {
     unit("release", "serde", 20, 1);
     // A copy cargo has no fingerprint for.
     artifact("release/deps", [`libserde-${hash(99)}.rlib`], 30 * DAY);
-    expect(rel(stale(at))).toEqual([
+    expect(files(stale(at))).toEqual([
       `release/deps/libnvs_runtime-${hash(1)}.rlib`,
       `release/deps/libnvs_runtime-${hash(2)}.rlib`,
       `release/deps/libserde-${hash(11)}.rlib`,
@@ -99,7 +165,7 @@ describe("build directories", () => {
     unit("release", "serde", 13, 9 * DAY);
     unit("release", "nvs-cli", 1, 3 * DAY, [["serde", 12]], "bin");
     unit("release", "nvs-abi-probe", 2, 5 * DAY, [["serde", 11]], "lib", '["probe"]');
-    expect(rel(stale(at))).toEqual([`release/deps/libserde-${hash(13)}.rlib`]);
+    expect(files(stale(at))).toEqual([`release/deps/libserde-${hash(13)}.rlib`]);
   });
 
   test("a dependency no recorded fingerprint matches keeps every copy of its crate, and without a lock nothing goes", () => {
@@ -109,7 +175,7 @@ describe("build directories", () => {
     unit("release", "serde", 12, 4 * DAY);
     unit("release", "rand", 30, 9 * DAY);
     unit("release", "nvs-runtime", 1, 3 * DAY, [["serde", 77]]);
-    expect(rel(stale(at))).toEqual([`release/deps/librand-${hash(30)}.rlib`]);
+    expect(files(stale(at))).toEqual([`release/deps/librand-${hash(30)}.rlib`]);
     expect(staleCargo(tmp.root, localPackages(join(tmp.root, "no.lock")), 2)).toEqual([]);
   });
 
@@ -120,7 +186,7 @@ describe("build directories", () => {
     unit("release", "serde", 12, 4 * DAY);
     // A build script's run, rebuilt in place since, and a dependency used under another name.
     unit("release", "nvs-runtime", 1, 3 * DAY, [["build_script_build", 55], ["common", 56], ["serde", 11]]);
-    expect(rel(stale(at))).toEqual([`release/deps/libserde-${hash(12)}.rlib`]);
+    expect(files(stale(at))).toEqual([`release/deps/libserde-${hash(12)}.rlib`]);
   });
 
   test("a shape no build has written for a week keeps nothing", () => {
@@ -131,7 +197,7 @@ describe("build directories", () => {
     // A feature set one command built ten days ago, and the dependency only it used.
     unit("release", "serde", 12, 10 * DAY);
     unit("release", "nvs-runtime", 2, 10 * DAY, [["serde", 12]], "lib", '["old"]');
-    expect(rel(stale(at))).toEqual([`release/deps/libnvs_runtime-${hash(2)}.rlib`, `release/deps/libserde-${hash(12)}.rlib`]);
+    expect(files(stale(at))).toEqual([`release/deps/libnvs_runtime-${hash(2)}.rlib`, `release/deps/libserde-${hash(12)}.rlib`]);
   });
 
   test("every profile and triple of a target directory is one graph", () => {
@@ -144,7 +210,7 @@ describe("build directories", () => {
     unit("x86_64-pc-windows-msvc/debug", "nvs-cli", 3, 3 * DAY, [["serde_derive", 40]], "bin");
     // Copies cargo has no fingerprint for.
     for (let i = 7; i <= 8; i++) artifact("debug/deps", [`libnvs_types-${hash(i)}.rlib`], 30 * DAY);
-    expect(rel(stale(at))).toEqual([
+    expect(files(stale(at))).toEqual([
       `debug/deps/libnvs_types-${hash(7)}.rlib`,
       `debug/deps/libnvs_types-${hash(8)}.rlib`,
       `debug/deps/libserde_derive-${hash(41)}.rlib`,
@@ -166,7 +232,7 @@ describe("build directories", () => {
     // Generated documentation is not a build, and is never judged.
     artifact("target/doc/.fingerprint/x", ["y"], 30 * DAY);
     artifact("target/doc/deps", [`libnvs_cli-${hash(9)}.rlib`], 30 * DAY);
-    expect(rel(staleTargets(tmp.root, 2))).toEqual([
+    expect(files(staleTargets(tmp.root, 2))).toEqual([
       `target/release/deps/libnvs_cli-${hash(1)}.rlib`,
       `target/covws/x86_64-pc-windows-msvc/debug/deps/libnvs_cli-${hash(11)}.rlib`,
       `target/ext/wasm32-wasip2/release/deps/libnvs_pdf-${hash(21)}.rlib`,
@@ -188,7 +254,7 @@ describe("build directories", () => {
     }
     // A source tree with no target is not looked at.
     tmp.put("extensions/fonts/a.ttf", "x");
-    expect(rel(staleExtensions(tmp.root, 2, 2))).toEqual([
+    expect(files(staleExtensions(tmp.root, 2, 2))).toEqual([
       `extensions/pdf/target/debug/deps/libnvs_pdf-${hash(1)}.rlib`,
       "extensions/pdf/target/debug/incremental/nvs_pdf-old",
       `extensions/pdf/target/wasm32-wasip2/release/deps/libnvs_pdf-${hash(1)}.rlib`,
