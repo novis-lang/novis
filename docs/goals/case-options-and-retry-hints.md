@@ -252,14 +252,33 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. The E0402 for `contains` with an option was run against the 0.0.7
-binary. Everything else was read. Every anchor was read on that day.
+Nothing of this goal is built yet. The last session spent itself on the acceptance sweep's twelve
+nightly CI failures (run 48605834825, commit 4232997af4), and landed these commits:
+
+- `crates/nvs-runtime/src/crash.rs:382`: a let-chain for clippy 1.100's `collapsible_if` (`lint`,
+  `extension sandbox probes`). Linux clippy over the workspace is green in WSL.
+- `crates/nvs-stdlib/src/test.rs:6901`: one code address for every method row (`miri units`).
+- `.github/workflows/ci.yml` `cost-guards`: `NVS_BUILD_COMMIT` is set, so `nvs-cli`'s build script
+  no longer watches `.git/index` and recompiles `nvs-cli` in every step (the soak's 15-minute bound).
+- `tools/ubuntu-archive.sh`, run before both Chromium installs: the `ubuntu-26.04` image 20261207
+  has no Ubuntu archive in apt's sources (`browser`).
+- `crates/nvs-stdlib/src/db/transaction.rs:1581` and `tools/asan/lsan.supp`: LeakSanitizer is clean
+  over both crates' tests in WSL (`asan`). The CI log's silent end in `nvs-runtime` did not
+  reproduce: its 695 tests pass under ASAN on the local tree.
+- `editors/vscode/test/client/shadow.test.ts`: the source watch suite takes `DISK`.
+- Three gap records for failures that passed in the same commit's push run: `data/gaps/nvs-server/`,
+  `data/gaps/nvs-cli/`, `data/gaps/nvs-lsp/`. The macOS `zero_growth` and `cold_memory` failures
+  are the ones the local commit 2808001340 addresses.
+
+None of it is pushed. The next nightly after a push shows whether each fix holds.
 
 ### Next
 
-Stage 1 from its first item. Stage 2 starts only after `mail-queue-hardening` is reached, which
-`docs/goals/mail-queue-hardening.md` being deleted shows.
+Stage 1 from its first item, the conformance case
+`tests/conformance/core/str-every-search-takes-the-case-options.nvst`, then the option tables at
+`crates/nvs-stdlib/src/str.rs:254` to `:431`. Stage 2 starts only after `mail-queue-hardening` is
+reached, which `docs/goals/mail-queue-hardening.md` being deleted shows. No test is expected to go
+red from the sweep's commits.
 
 ### Backlog
 
