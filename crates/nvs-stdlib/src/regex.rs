@@ -1559,8 +1559,7 @@ pub fn search_each_tier(pattern: &str, subject: &str) -> EachTier {
         .build()
         .ok()
         .map(|re| re.find(subject).map(|m| (m.start(), m.end())));
-    let backtracking = match backtracking(pattern, &spelled, Backtrack::Within(BACKTRACK_BUDGET))
-    {
+    let backtracking = match backtracking(pattern, &spelled, Backtrack::Within(BACKTRACK_BUDGET)) {
         Ok(Compiled::Backtracking(engine)) => Some(
             engine
                 .re

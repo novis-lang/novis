@@ -20,6 +20,31 @@
     },
     {
       "kind": "fixed",
+      "breaking": true,
+      "features": [
+        "lang:programs/autoload-find-a-class-by-its-namespace"
+      ],
+      "text": "An `autoload` line in a package may now add only `code` and `links`. A line in a package that adds `routes`, `commands`, `tests` or `discoverable` is the error `E0668`. A `prefix` that starts with `Core` is now the error `E0327` at the line.",
+      "instead": "Delete the key from the package's line. The program that uses the package adds these features on its own `autoload` line."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "directive:limits"
+      ],
+      "text": "A request whose live data is close to its `[limits] memory` value now collects garbage less often. Before, such a request collected at almost every allocation check, and it ran much slower."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:packages/the-transparency-log"
+      ],
+      "text": "`nvs registry key` now writes the key file in one step, so the file never contains part of a key. It creates a missing folder that only your account can read, and it does not write over a file that exists."
+    },
+    {
+      "kind": "fixed",
       "breaking": false,
       "features": [
         "tools:cli/nvs-check"
@@ -469,6 +494,14 @@
     "Core\\Queue\\AttemptError::startedAt": {
       "hash": "103f0835caa5e6bc",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "Core\\Regex::match": {
+      "hash": "578eb294c9ee2047",
+      "why": "a new case pins how a lookbehind already matched; both members return what they did"
+    },
+    "Core\\Regex::matches": {
+      "hash": "31f3fd948b0b2b7e",
+      "why": "a new case pins how a lookbehind already matched; both members return what they did"
     },
     "Core\\Test\\SentMail::bcc": {
       "hash": "7d2b7d7a358dcc3a",

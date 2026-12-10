@@ -4475,6 +4475,7 @@ class Unreached {}
 
         /// A prefix that starts with `Core` is `E0327` at the prefix. A prefix
         /// with `Core` further in is allowed.
+        // covers: lang:programs/autoload-find-a-class-by-its-namespace
         #[test]
         fn a_prefix_under_core_is_an_error_at_the_line() {
             let dir = TempDir::new("prefix-under-core");

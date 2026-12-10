@@ -179,7 +179,10 @@ fn program_features(site: &Site, package: &str) -> Vec<Diagnostic> {
                     feature.key()
                 ),
             )
-            .with_primary(key.span, "only the program's own `autoload` line may add this")
+            .with_primary(
+                key.span,
+                "only the program's own `autoload` line may add this",
+            )
             .with_help(format!(
                 "delete `{}: true`. A package's line adds `code` and `links`. To use the feature, \
                  write it on an `autoload` line of your program for the package's folder",
@@ -374,12 +377,20 @@ mod tests {
 
     /// `rule:programs/autoload`: a package's line adds `code` and `links`, and each of the four
     /// features that decide what the program serves, runs and lists is `E0668` at its key.
+    // covers: lang:programs/autoload-find-a-class-by-its-namespace
     #[test]
     fn a_package_autoload_line_adds_code_and_links_alone() {
         assert!(program_features(&line(&["code", "links"]), r"Acme\Http").is_empty());
 
         let refused = program_features(
-            &line(&["code", "routes", "commands", "tests", "discoverable", "links"]),
+            &line(&[
+                "code",
+                "routes",
+                "commands",
+                "tests",
+                "discoverable",
+                "links",
+            ]),
             r"Acme\Http",
         );
         assert_eq!(refused.len(), 4, "{refused:?}");
@@ -393,15 +404,14 @@ mod tests {
             .filter(|key| {
                 refused.iter().any(|d| {
                     d.message
-                        == format!("an `autoload` line in the package `Acme\\Http` cannot add `{key}`")
+                        == format!(
+                            "an `autoload` line in the package `Acme\\Http` cannot add `{key}`"
+                        )
                 })
             })
             .collect();
         assert_eq!(named.len(), 4, "{refused:?}");
-        let starts: Vec<u32> = refused
-            .iter()
-            .map(|d| d.labels[0].span.start)
-            .collect();
+        let starts: Vec<u32> = refused.iter().map(|d| d.labels[0].span.start).collect();
         assert_eq!(starts, [10, 20, 30, 40]);
     }
 }

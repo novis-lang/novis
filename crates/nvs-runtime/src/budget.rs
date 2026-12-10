@@ -2692,6 +2692,7 @@ mod tests {
     /// so each round's peak is past seven eighths and under the ceiling. Each
     /// time the word asks, the test does what the poll does: it lowers the
     /// flag and rearms. With a step of a sixteenth alone, every round asked.
+    // covers: directive:limits
     #[test]
     fn a_request_near_its_ceiling_collects_as_its_live_data_grows() {
         use std::sync::atomic::Ordering::Relaxed;

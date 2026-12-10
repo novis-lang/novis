@@ -460,6 +460,68 @@ fn a_component_whose_class_is_outside_the_package_namespace_is_refused() {
     assert!(!out.exists(), "a refused pack wrote an archive");
 }
 
+/// `nvs registry key` makes the folder the key file goes into, writes the file whole and leaves
+/// no temporary file beside it. A second run over the same file fails and leaves the key as it
+/// was. On Unix the folder and the file are for this account alone.
+// covers: tools:packages/the-transparency-log
+#[test]
+fn a_registry_key_is_written_whole_and_never_over_a_file() {
+    let root = nvs_repo::scratch_private("registry-key-file");
+    let folder = root.join("keys").join("log");
+    let file = folder.join("log.key");
+    let key = || {
+        Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .args(["registry", "key"])
+            .arg(&file)
+            .args(["--name", KEY_NAME])
+            .output()
+            .expect("the `nvs` binary this test was built beside runs")
+    };
+    let out = key();
+    assert!(out.status.success(), "{}", shown(&out));
+    let written = fs::read_to_string(&file).expect("the key file is there");
+    assert!(
+        written.ends_with('\n') && !written.trim().is_empty(),
+        "the key file has one line: {written:?}"
+    );
+    let names: Vec<String> = fs::read_dir(&folder)
+        .expect("the key folder is there")
+        .map(|entry| {
+            entry
+                .expect("the folder is listed")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names, ["log.key"], "the folder has the key file alone");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &Path| {
+            fs::metadata(path)
+                .expect("the path is there")
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        assert_eq!(mode(&file), 0o600, "the key file is for this account alone");
+        assert_eq!(mode(&folder), 0o700, "the key folder is for this account alone");
+    }
+
+    let again = key();
+    assert!(
+        !again.status.success(),
+        "a second key was written over the first: {}",
+        shown(&again)
+    );
+    assert_eq!(
+        fs::read_to_string(&file).expect("the key file is still there"),
+        written,
+        "the refused run changed the key file"
+    );
+}
+
 /// The name of the log key of [`Logged`], which is also its log's origin.
 const KEY_NAME: &str = "registry.example.com";
 
