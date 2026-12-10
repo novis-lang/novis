@@ -3,11 +3,11 @@ different mechanism. `[queue] workers` is a count per *instance* and running wor
 default shape; `workers = 0` makes an instance enqueue-only, which is how a deployment separates the
 machines that accept requests from the ones that drain the queue.
 
-**An instance is a process and not a core.** `nvs serve` arms the count once, on the core it arms the
-`[[schedule]]` ticker on (`rule:concurrency/one-process-serves-requests-schedules-and-jobs`), so a
-thread-per-core server does not multiply an operator's number by its core count — `workers = 4` on a
-32-core host is four workers and four connections. A deployment that wants thirty-two writes
-thirty-two.
+**An instance is a process and not a core.** `nvs serve` arms the count once for the process and
+splits it round-robin over its cores (`rule:concurrency/one-process-serves-requests-schedules-and-jobs`),
+so a thread-per-core server does not multiply an operator's number by its core count — `workers = 4`
+on a 32-core host is four workers and four connections, on four cores. A deployment that wants
+thirty-two writes thirty-two.
 
 **On SQLite the count stops buying throughput at the file's single writer.** That backend admits one
 writer at a time, so workers above one against a `[queue]` whose connection is a SQLite file take the

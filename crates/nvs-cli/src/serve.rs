@@ -122,7 +122,8 @@
 //! keeps the snapshot it took, and the boot's
 //! own `Boot`-class reads above are never asked again. The `Core` each worker
 //! is handed carries the boot snapshot beside the holder, which arms the
-//! schedule roster and the queue workers on the core that ticks. Each of those
+//! schedule roster on the core that ticks and each core's part of the queue
+//! workers. Each of those
 //! then follows the holder: the ticker re-arms its roster, and the queue's
 //! [`crate::worker::Crew`] starts and stops workers.
 //!
@@ -160,8 +161,8 @@ mod exporters;
 pub(crate) mod mounts;
 
 /// Run a Novis application until stopped: HTTP requests on every core, the
-/// `[[schedule]]` entries on the core that ticks, and that core's `[queue]`
-/// workers draining jobs beside them.
+/// `[[schedule]]` entries on the first core, and the `[queue]` workers
+/// spread over every core.
 ///
 /// One process is the whole deployment — one unit to install and one thing
 /// to supervise — and stopping it drains all three: no request, no fire and
@@ -904,6 +905,11 @@ pub(crate) fn run(
             return ExitCode::FAILURE;
         }
     };
+    // `rule:core-classes/queue-storage-is-a-table`'s storage, asked once and before any core arms
+    // a worker or accepts, so a queue behind its schema stops the boot with nothing serving.
+    if let Err(refused) = queue_at_boot(&current.load().config) {
+        return refused;
+    }
     // The workers' sockets now: this thread accepts on nothing and keeps no
     // descriptor it does not use.
     drop(bound);
@@ -955,6 +961,7 @@ pub(crate) fn run(
             waits,
             serving,
             ticks: true,
+            index: 0,
             admission: Arc::clone(&admission),
             cores: 1,
             // Unpinned, and a `CpuId` is only ever handed out by `cpus()`, so
@@ -1034,6 +1041,7 @@ pub(crate) fn run(
             // One roster and so one ticker, on the first worker: a schedule
             // armed per core would fire every entry once per core.
             ticks: index == 0,
+            index,
             admission: Arc::clone(&admission),
             cores: workers,
             watched: Some((cpu, Arc::clone(&watchdog))),
@@ -1166,6 +1174,8 @@ struct Core {
     /// A flag rather than the roster itself, because an `Armed` holds an `Rc`
     /// and so is one of the things a worker builds rather than is handed.
     ticks: bool,
+    /// This core's index among the cores that serve, which picks its part of `[queue] workers`.
+    index: usize,
     /// The process's one valve, which this core reads its share of
     /// `max_in_flight` from to cap its idle task stacks.
     admission: Arc<Admission>,
@@ -1219,6 +1229,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         waits,
         serving,
         ticks,
+        index,
         admission,
         cores,
         watched,
@@ -1769,27 +1780,33 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         });
     }
     // `rule:concurrency/one-process-serves-requests-schedules-and-jobs`'s third
-    // subsystem, armed where the ticker is and for the ticker's reasons.
-    let Ok(crew) = arm_queue_workers(sched, &current, ticks, &draining, Some(&events)) else {
-        // Printed and drained where the refusal was decided, so this core ends here rather than
-        // taking a listener, and the boot's exit code is every core's answer together.
-        return false;
-    };
-    if let Some(crew) = crew {
-        let queue_workers = crew.len();
-        if queue_workers > 0 {
-            println!(
-                "arming {queue_workers} queue worker{}",
-                if queue_workers == 1 { "" } else { "s" }
-            );
-        }
-        // Spawned even where no worker runs, as the ticker is, because a reload may write the
-        // first `[queue]` block. `TaskRoot::Worker` for the workers' own reason: no request is
-        // beneath it.
-        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_ctx| {
-            crew.keep(SCHEDULE_POLL, queue_armed);
-        });
+    // subsystem: this core's part of `[queue] workers`, round-robin over every
+    // core. Each claimed job counts in this core's seat, the one its accept
+    // loops count their connections in.
+    let place = crate::worker::Place { index, cores };
+    let crew = arm_queue_workers(
+        sched,
+        &current,
+        place,
+        &draining,
+        Some(&events),
+        serving.seat(),
+    );
+    if index == 0
+        && let Some((bounds, _)) = queue_armed(&current.load().config)
+    {
+        // Said once for the process, by the first core.
+        println!(
+            "arming {} queue worker{}",
+            bounds.workers,
+            if bounds.workers == 1 { "" } else { "s" }
+        );
     }
+    // Spawned even where no worker runs, as the ticker is, because a reload may write the first
+    // `[queue]` block. `TaskRoot::Worker` for the workers' own reason: no request is beneath it.
+    sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_ctx| {
+        crew.keep(SCHEDULE_POLL, queue_armed);
+    });
     // One task per listener, because a parked accept loop answers one socket
     // and every entry of `[server] listen` is bound. They share this core, its
     // handler and the units behind it; the other cores are running this same
@@ -2039,16 +2056,13 @@ fn offer_this_core_for_placements(
     nvs_host::worker::register_this_core(sched, draining)
 }
 
-/// What this core arms of `rule:core-classes/queue-storage-is-a-table`'s `[queue]`: the bounds the
-/// boot resolved and the `[db.<name>]` block whose tables those jobs live in, nothing where there
-/// is no queue to arm, or the refusal an operator reads instead of a server.
+/// What the boot arms of `rule:core-classes/queue-storage-is-a-table`'s `[queue]`: the bounds it
+/// resolved and the `[db.<name>]` block whose tables those jobs live in, nothing where there is no
+/// queue to arm, or the refusal an operator reads instead of a server.
 ///
-/// **`ticks` gates this for the reason it gates the roster above.** `workers` is a count per
-/// *instance* and never per core (`rule:concurrency/who-runs-a-job-is-configuration`), so arming it
-/// on every core would turn an operator's `workers = 4` into four times this machine's parallelism —
-/// on the one key whose job is to say how many connections a deployment holds open against its
-/// database. Today this command turns one scheduler on one core and the two coincide; this is where
-/// that has to be honoured rather than discovered.
+/// **Asked once for the process, before any core starts.** `workers` is a count per *instance*
+/// (`rule:concurrency/who-runs-a-job-is-configuration`), and each core arms its part of it
+/// ([`crate::worker::part_of`]), so the storage question has one answer for every core.
 ///
 /// [`nvs_config::queue::queue_for`] is the resolution the boot already accepted, so a refusal is
 /// impossible by the time this runs and `.ok()` swallows none; `run_run` reads it exactly this way,
@@ -2058,16 +2072,12 @@ fn offer_this_core_for_placements(
 /// writing no `[queue]` block at all costs.
 ///
 /// **The storage is asked about here because this is the last place an answer can still refuse.**
-/// [`queue_storage_is_current`] is that question, and it is asked of a queue this core is about to
+/// [`queue_storage_is_current`] is that question, and it is asked of a queue the cores are about to
 /// arm and of no other: an enqueue-only deployment and a tree writing no `[queue]` block reach
 /// none of it, because the filter above has already answered them.
-fn queue_on_this_core(
+fn queue_at_boot(
     config: &nvs_config::Config,
-    ticks: bool,
 ) -> Result<Option<(nvs_config::queue::QueueBounds, nvs_config::tree::Database)>, ExitCode> {
-    if !ticks {
-        return Ok(None);
-    }
     let Some((bounds, block)) = queue_armed(config) else {
         return Ok(None);
     };
@@ -2078,7 +2088,7 @@ fn queue_on_this_core(
 /// The `[queue]` bounds `config` arms workers for, with the `[db.<name>]` block they claim out of,
 /// or `None` where it arms none.
 ///
-/// The resolution alone, asking no database: [`queue_on_this_core`] asks the storage at boot, the
+/// The resolution alone, asking no database: [`queue_at_boot`] asks the storage at boot, the
 /// reload asks it before it publishes ([`queue_storage_refusal`]), and the crew's task reads this
 /// from each snapshot a reload publishes.
 pub(crate) fn queue_armed(
@@ -2210,41 +2220,35 @@ fn queue_shortfall(
 /// [`crate::worker::start`]'s `TaskRoot::Worker` where the ticker holds `TaskRoot::Request`.
 ///
 /// `[queue]` is resolved from the snapshot `current` holds now, and the workers keep `current`
-/// itself, so each job runs under whatever a reload published last. The answer is the
-/// [`crate::worker::Crew`] those workers belong to, on the core that ticks, and `None` on every
-/// other core. The caller spawns the crew's own task, which starts and stops workers as a reload
-/// changes `[queue] workers` or `[queue] connection`.
+/// itself, so each job runs under whatever a reload published last. The answer is this core's
+/// [`crate::worker::Crew`], which runs its part of `[queue] workers` (worker `i` on core
+/// `i % cores`) and counts each running job in `seat`. The caller spawns the crew's own task,
+/// which starts and stops this core's workers as a reload changes `[queue] workers` or
+/// `[queue] connection`.
 ///
 /// No lease and no `nvs_server::Leases`, unlike `arm`: `rule:concurrency/claiming-is-one-statement`
 /// puts the mutual exclusion in the database, so a fleet of instances each running their own
 /// workers is the intended deployment rather than the hazard a `fleet` schedule entry would be.
-///
-/// **A refusal ends the process and not this core.** [`queue_on_this_core`] answers with one when
-/// the queue's storage is behind, and the drain begins before this returns: the cores that are
-/// already accepting read that same bit and have no other way to hear it, while this one returns
-/// having spawned nothing and takes no listener at all.
+/// The storage was asked once, at boot ([`queue_at_boot`]), so nothing here can refuse.
 fn arm_queue_workers(
     sched: &mut nvs_host::Scheduler,
     current: &Arc<nvs_config::Current>,
-    ticks: bool,
+    place: crate::worker::Place,
     draining: &nvs_server::Draining,
     events: Option<&Arc<nvs_server::Events>>,
-) -> Result<Option<crate::worker::Crew>, ExitCode> {
-    let armed = match queue_on_this_core(&current.load().config, ticks) {
-        Ok(armed) => armed,
-        Err(refused) => {
-            crate::stop::deliver_to(draining);
-            return Err(refused);
-        }
-    };
-    if !ticks {
-        return Ok(None);
-    }
-    let mut crew = crate::worker::Crew::new(draining.clone(), Arc::clone(current), events.cloned());
-    if let Some((bounds, block)) = armed {
+    seat: Option<nvs_server::share::Seat>,
+) -> crate::worker::Crew {
+    let mut crew = crate::worker::Crew::new(
+        draining.clone(),
+        Arc::clone(current),
+        events.cloned(),
+        place,
+        seat,
+    );
+    if let Some((bounds, block)) = queue_armed(&current.load().config) {
         crew.arm(sched, &bounds, &block);
     }
-    Ok(Some(crew))
+    crew
 }
 
 /// `nvs_server::Leases` over the shared tier —
@@ -5256,12 +5260,12 @@ mod tests {
         let armed = super::arm_queue_workers(
             &mut sched,
             &current,
-            true,
+            ONE_CORE,
             &nvs_server::Draining::detached(),
             None,
+            None,
         )
-        .expect("a queue converged to its own schema is served")
-        .map_or(0, |crew| crew.len());
+        .len();
         assert_eq!(
             armed, 2,
             "the boot snapshot's `[queue] workers = 2` armed {armed} worker(s)"
@@ -5275,68 +5279,44 @@ mod tests {
         );
     }
 
-    /// `workers` is a count per instance, so the core that ticks is the core that
-    /// arms and every other core arms nothing.
+    /// The one core of a server that serves on one.
+    const ONE_CORE: crate::worker::Place = crate::worker::Place { index: 0, cores: 1 };
+
+    /// `workers` is a count per instance, split round-robin over the cores: the
+    /// parts sum to the operator's number on any count of cores, and the first
+    /// `workers % cores` cores run one more than the rest.
     ///
-    /// Both halves, because the count alone would pass on a build that armed it
-    /// everywhere: a thirty-two-core host reading `workers = 4` per core is
-    /// a hundred and twenty-eight connections against a database an operator
-    /// sized for four (`rule:concurrency/who-runs-a-job-is-configuration`).
+    /// The sum is the half that matters most: a thirty-two-core host reading
+    /// `workers = 4` per core is a hundred and twenty-eight connections against
+    /// a database an operator sized for four
+    /// (`rule:concurrency/who-runs-a-job-is-configuration`).
     #[test]
-    fn workers_is_armed_once_per_instance_and_never_once_per_core() {
-        let (_db, written) = queue_over_sqlite(4, "once-per-instance");
-        let config = config_of(&written);
-        let (bounds, _) = super::queue_on_this_core(&config, true)
-            .expect("a queue converged to its own schema is served")
-            .expect("the core that ticks arms the queue");
-        assert_eq!(
-            bounds.workers, 4,
-            "the ticking core armed {} worker(s) where the operator wrote four",
-            bounds.workers
-        );
-        assert!(
-            matches!(super::queue_on_this_core(&config, false), Ok(None)),
-            "a core that does not tick armed a second set of workers, so `workers` is a count per \
-             core rather than per instance"
-        );
+    fn workers_is_split_round_robin_and_never_multiplied_by_the_cores() {
+        let parts = |workers: u32, cores: usize| -> Vec<usize> {
+            (0..cores)
+                .map(|index| crate::worker::part_of(workers, crate::worker::Place { index, cores }))
+                .collect()
+        };
+        assert_eq!(parts(6, 4), [2, 2, 1, 1], "six workers over four cores");
+        assert_eq!(parts(4, 32).iter().sum::<usize>(), 4, "four workers over 32 cores");
+        assert_eq!(parts(4, 32)[..5], [1, 1, 1, 1, 0], "four workers over 32 cores");
+        assert_eq!(parts(3, 1), [3], "three workers on one core");
+        assert_eq!(parts(0, 4), [0, 0, 0, 0], "no worker over four cores");
     }
 
-    /// A queue whose storage nothing has migrated is refused before a worker is
-    /// armed, and the refusal is this process's stop rather than this core's.
-    ///
-    /// **Three assertions because the refusal is three things**, and the first
-    /// alone would pass on a build that armed the workers anyway and on one that
-    /// left every other core serving. `rule:core-classes/queue-storage-is-a-table`'s
-    /// "at most one pending job per key" is a unique key on a table: a database
-    /// without it takes a second pending job under one key and reports nothing,
-    /// which is why the boot asks rather than leaving it to the first push that
-    /// races.
+    /// A queue whose storage nothing has migrated is refused at boot, which
+    /// runs before any core arms a worker or accepts.
+    /// `rule:core-classes/queue-storage-is-a-table`'s "at most one pending job
+    /// per key" is a unique key on a table: a database without it takes a
+    /// second pending job under one key and reports nothing, which is why the
+    /// boot asks rather than leaving it to the first push that races.
     #[test]
     fn a_queue_behind_its_schema_is_refused_before_a_worker_is_armed() {
-        // The refusal enters `crate::stop::deliver_to`, which reports
-        // `STOPPING=1` to the manager this process installed, so this case
-        // takes its turn with the others that stop this process.
-        let _in_turn = crate::stop::ONE_STOP_AT_A_TIME
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (_db, written) = queue_over_bare_sqlite(2, "behind-at-boot");
-        let current = current_of(&written);
-        let draining = nvs_server::Draining::detached();
-        let mut sched = nvs_host::Scheduler::new();
-        let armed = super::arm_queue_workers(&mut sched, &current, true, &draining, None);
+        let config = config_of(&written);
         assert!(
-            armed.is_err(),
+            super::queue_at_boot(&config).is_err(),
             "a queue over a file holding no table at all was served"
-        );
-        assert_eq!(
-            sched.tracked_tasks(),
-            0,
-            "the refused boot left {} queue task(s) on the scheduler",
-            sched.tracked_tasks()
-        );
-        assert!(
-            draining.is_draining(),
-            "the refusal ended this core alone, leaving every other one accepting"
         );
     }
 
@@ -5346,22 +5326,19 @@ mod tests {
     fn a_tree_with_no_queue_block_arms_no_worker_and_spawns_no_task() {
         let current = current_of("[server]\nlisten = ['127.0.0.1:8000']\n");
         assert!(
-            matches!(
-                super::queue_on_this_core(&current.load().config, true),
-                Ok(None)
-            ),
+            matches!(super::queue_at_boot(&current.load().config), Ok(None)),
             "a tree writing no `[queue]` block resolved one anyway"
         );
         let mut sched = nvs_host::Scheduler::new();
         let armed = super::arm_queue_workers(
             &mut sched,
             &current,
-            true,
+            ONE_CORE,
             &nvs_server::Draining::detached(),
             None,
+            None,
         )
-        .expect("a tree with no queue has no storage to be behind")
-        .map_or(0, |crew| crew.len());
+        .len();
         assert_eq!(armed, 0, "{armed} worker(s) armed off a tree with no queue");
         assert_eq!(
             sched.tracked_tasks(),
@@ -5395,7 +5372,7 @@ mod tests {
             "the tree's `workers = 0` did not survive resolution"
         );
         assert!(
-            matches!(super::queue_on_this_core(&config, true), Ok(None)),
+            matches!(super::queue_at_boot(&config), Ok(None)),
             "an enqueue-only instance armed a worker, or asked a database it arms nothing against"
         );
     }

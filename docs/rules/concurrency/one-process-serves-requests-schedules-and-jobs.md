@@ -42,15 +42,29 @@ operational decision (`rule:concurrency/who-runs-a-job-is-configuration`).
 one process is what stops them looking for a second one. `service` is the service-manager namespace
 beside it, and its argv is written into units on disk (`rule:packaging/a-service-is-one-stored-argv`).
 
+**The workers are armed round-robin over every core.** Worker `i` of `[queue] workers` runs on core
+`i % [server] workers`, so each core runs `ceil(workers / cores)` workers at most. The ticker, the
+scrape listener and the pushes stay on core 0. The queue's storage is asked once, before any core arms
+a worker or accepts, so a queue behind its schema stops the boot with nothing serving. A reload that
+changes `workers` or `connection` re-arms each core's part through that core's own crew, and core 0
+says each change once for the process. A claimed job counts in its core's load until it is written
+back, so a core running jobs takes fewer new connections
+(`rule:http-server/the-accept-fan-out-is-one-worker-per-core`). `nvs run` arms every worker on its
+one core.
+
 - **Memory:** one database connection per worker, on the instance that arms them, held for the life
-  of the process. That is per instance and not per request, and it is what the same workers cost under
-  `nvs run`.
+  of the process, and one crew task per core. That is per instance and not per request, and it is what
+  the same workers cost under `nvs run`.
 - **Latency:** workers share the cores the server is already turning, so a busy server and a busy
-  queue contend. That is the trade `workers` lets an operator make. `workers = 0` and a dedicated
-  `nvs run` host is the deployment that wants them isolated. Nothing on the request path changes: a
-  waiting worker is one more parked task, and a parked task costs its stack.
+  queue contend. Spread over every core, a CPU-heavy job no longer always lands on the core that runs
+  the ticker, and the core it runs on accepts fewer connections while it runs. That is the trade
+  `workers` lets an operator make. `workers = 0` and a dedicated `nvs run` host is the deployment that
+  wants them isolated. Nothing on the request path changes: a waiting worker is one more parked task,
+  and a parked task costs its stack.
 
 **Declined:**
+- **Every worker on the core that ticks.** A CPU-heavy job then held the one core that also runs the
+  ticker, while the other cores ran no job at all.
 - **A `nvs queue work` command.** It is a third process shape with its own argv and lifecycle to
   supervise, and it would still leave `[queue] workers` doing nothing under `nvs serve`.
 - **A stop flag of the command's own beside the drain.** Two bits would mean the same thing, and the

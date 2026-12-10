@@ -259,6 +259,10 @@ pub(crate) struct Workers {
     /// which an `on = "failed"` entry runs on (`rule:config/an-entry-runs-on-a-server-event`).
     /// [`None`] under `nvs run`, which runs no schedule.
     events: Option<Arc<nvs_server::Events>>,
+    /// The core's place in `rule:http-server/the-accept-fan-out-is-one-worker-per-core`'s share,
+    /// where a claimed job counts in its core's load until it is written back. [`None`] under
+    /// `nvs run` and on a server with no share.
+    seat: Option<nvs_server::share::Seat>,
 }
 
 /// A worker's entry in [`Workers`]'s list of workers still opening their connection, removed when
@@ -284,6 +288,7 @@ impl Workers {
             idle: IDLE_WAIT,
             connecting: Rc::new(RefCell::new(Vec::new())),
             events: None,
+            seat: None,
         }
     }
 
@@ -450,10 +455,14 @@ fn worker(
 /// connection's last jobs and the new connection's first ones run side by side, and no claim is
 /// ever left without a worker to report it.
 ///
-/// **What it spends** is one task on the core that ticks, which wakes once per `every` and compares
-/// two pointers, plus one switch per worker. The storage question the boot asks of a new
-/// connection is asked by the reload before it publishes, off every core, so no worker on this
-/// core waits on a catalog read.
+/// **Each core runs its own part of the count.** Worker `i` of `[queue] workers` runs on core
+/// `i % [server] workers`, so core `index` runs [`part_of`] the count and every core has a crew.
+/// The crew of core 0 prints the notes for the whole process, so a reload says each change once.
+///
+/// **What it spends** is one task per core, which wakes once per `every` and compares two
+/// pointers, plus one switch per worker. The storage question the boot asks of a new connection is
+/// asked by the reload before it publishes, off every core, so no worker on a core waits on a
+/// catalog read.
 pub(crate) struct Crew {
     /// The drain every worker also stops on.
     draining: nvs_server::Draining,
@@ -468,14 +477,36 @@ pub(crate) struct Crew {
     alive: Rc<()>,
     /// Where every worker of this crew counts a dead-lettered job, or [`None`].
     events: Option<Arc<nvs_server::Events>>,
+    /// Which core this crew runs on, and how many cores serve.
+    place: Place,
+    /// This core's seat in the share, which each of its workers counts a running job in.
+    seat: Option<nvs_server::share::Seat>,
+}
+
+/// A core's index and the count of cores that serve, `[server] workers`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Place {
+    pub(crate) index: usize,
+    pub(crate) cores: usize,
+}
+
+/// How many of `workers` queue workers run on the core at `place`: worker `i` runs on core
+/// `i % cores`, so the first `workers % cores` cores run one more than the rest.
+pub(crate) fn part_of(workers: u32, place: Place) -> usize {
+    let workers = usize::try_from(workers).unwrap_or(usize::MAX);
+    let cores = place.cores.max(1);
+    workers / cores + usize::from(place.index < workers % cores)
 }
 
 impl Crew {
-    /// A crew with no worker, following `current`, counting each dead-lettered job in `events`.
+    /// A crew with no worker on the core at `place`, following `current`, counting each
+    /// dead-lettered job in `events` and each running job in `seat`.
     pub(crate) fn new(
         draining: nvs_server::Draining,
         current: Arc<nvs_config::Current>,
         events: Option<Arc<nvs_server::Events>>,
+        place: Place,
+        seat: Option<nvs_server::share::Seat>,
     ) -> Self {
         Self {
             draining,
@@ -484,15 +515,18 @@ impl Crew {
             members: Vec::new(),
             alive: Rc::new(()),
             events,
+            place,
+            seat,
         }
     }
 
-    /// How many workers are running and have not been told to stop.
+    /// How many workers are running on this core and have not been told to stop.
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.members.len()
     }
 
-    /// Queues `bounds.workers` workers on `sched`, before the scheduler turns.
+    /// Queues this core's part of `bounds.workers` on `sched`, before the scheduler turns.
     pub(crate) fn arm(
         &mut self,
         sched: &mut nvs_host::Scheduler,
@@ -500,7 +534,7 @@ impl Crew {
         block: &Database,
     ) {
         self.on = Some((bounds.clone(), block.clone()));
-        for _ in 0..bounds.workers {
+        for _ in 0..part_of(bounds.workers, self.place) {
             let (ctx, body) = self.member();
             sched.spawn(ctx, ROOT, body);
         }
@@ -519,6 +553,7 @@ impl Crew {
             .expect("a member is only added while the crew has a connection");
         let switch = Workers {
             events: self.events.clone(),
+            seat: self.seat.clone(),
             ..Workers::draining(self.draining.clone())
         };
         self.members.push(switch.clone());
@@ -532,10 +567,10 @@ impl Crew {
 
     /// Brings the running workers to what `wanted` names, from inside the crew's own task.
     ///
-    /// A different connection or block stops every running worker and starts `wanted`'s count on
-    /// the new one. The same connection starts the workers the count gained or stops the newest
-    /// ones it lost. `None` stops them all. A started worker is a child of the calling task,
-    /// which is why [`Crew::keep`] outlives every worker it started.
+    /// A different connection or block stops every running worker and starts this core's part of
+    /// `wanted`'s count on the new one. The same connection starts the workers the part gained or
+    /// stops the newest ones it lost. `None` stops them all. A started worker is a child of the
+    /// calling task, which is why [`Crew::keep`] outlives every worker it started.
     fn follow(&mut self, wanted: Option<(QueueBounds, Database)>) {
         let same = |(had, had_block): &(QueueBounds, Database),
                     (now, now_block): &(QueueBounds, Database)| {
@@ -546,20 +581,32 @@ impl Crew {
             (None, None) => false,
             _ => true,
         };
-        let count = wanted.as_ref().map_or(0, |(bounds, _)| {
-            usize::try_from(bounds.workers).unwrap_or(usize::MAX)
-        });
+        let total = |on: &Option<(QueueBounds, Database)>| {
+            on.as_ref().map_or(0, |(bounds, _)| bounds.workers)
+        };
+        let (had, now) = (total(&self.on), total(&wanted));
+        // The whole process's change, said once, by core 0.
+        let (stopped, started) = if moved {
+            (had, now)
+        } else {
+            (had.saturating_sub(now), now.saturating_sub(had))
+        };
+        let count = wanted
+            .as_ref()
+            .map_or(0, |(bounds, _)| part_of(bounds.workers, self.place));
         let keep = if moved {
             0
         } else {
             count.min(self.members.len())
         };
-        let stopped = self.members.len() - keep;
         for switch in self.members.drain(keep..) {
             switch.stop();
         }
-        if stopped > 0 {
-            let (bounds, _) = self.on.as_ref().expect("a running worker has a connection");
+        let says = self.place.index == 0;
+        if says
+            && stopped > 0
+            && let Some((bounds, _)) = self.on.as_ref()
+        {
             eprintln!(
                 "note: {stopped} queue worker{} on `[db.{}]` stop{} after the current job",
                 if stopped == 1 { "" } else { "s" },
@@ -568,8 +615,7 @@ impl Crew {
             );
         }
         self.on = wanted;
-        let started = count - keep;
-        for _ in 0..started {
+        for _ in keep..count {
             let (ctx, body) = self.member();
             if nvs_host::spawn_child(ctx, ROOT, body).is_none() {
                 self.members.pop();
@@ -577,8 +623,10 @@ impl Crew {
                 return;
             }
         }
-        if started > 0 {
-            let (bounds, _) = self.on.as_ref().expect("a started worker has a connection");
+        if says
+            && started > 0
+            && let Some((bounds, _)) = self.on.as_ref()
+        {
             eprintln!(
                 "note: {started} queue worker{} started on `[db.{}]`",
                 if started == 1 { "" } else { "s" },
@@ -655,11 +703,12 @@ fn claim_until_stopped(
     // stays at zero with nothing anywhere to say why. Warning rather than fatal for
     // `rule:errors/escalation-ladder`'s reason — the run's own script is not this task's to end.
     let events = workers.events.as_deref();
+    let seat = workers.seat.as_ref();
     let mut hot = Hot::default();
     if let Err(refused) = take_turns(workers, || {
         // The debug viewer's queue snapshot, at most once a minute, before the turn's claims.
         snapshot::write_if_due(&mut conn, name);
-        turn(ctx, &mut conn, current, visibility, events, &mut hot)
+        turn(ctx, &mut conn, current, visibility, events, seat, &mut hot)
     }) {
         eprintln!("warning: the queue worker on `[db.{name}]` stopped: {refused}");
     }
@@ -726,13 +775,15 @@ struct Hot {
 /// `[queue] visibility` reaches the next turn. `boot` is the window used when the snapshot in
 /// force resolves no queue.
 ///
-/// `events` counts each job this turn moved to the dead-letter table, once the move succeeded.
+/// `events` counts each job this turn moved to the dead-letter table, once the move succeeded,
+/// and `seat` counts each claimed job in its core's load until it is written back.
 fn turn(
     ctx: &mut nvs_runtime::Ctx,
     conn: &mut Wire,
     current: &nvs_config::Current,
     boot: Duration,
     events: Option<&nvs_server::Events>,
+    seat: Option<&nvs_server::share::Seat>,
     hot: &mut Hot,
 ) -> io::Result<bool> {
     let now = nvs_stdlib::queue::now_millis();
@@ -740,7 +791,7 @@ fn turn(
     if !hot.queues.is_empty() && hot.turns < ROSTER_EVERY {
         hot.turns += 1;
         let queues = std::mem::take(&mut hot.queues);
-        hot.queues = round(ctx, conn, current, events, queues, now, cutoff)?;
+        hot.queues = round(ctx, conn, current, events, seat, queues, now, cutoff)?;
         if !hot.queues.is_empty() {
             return Ok(true);
         }
@@ -750,17 +801,43 @@ fn turn(
     tests::ROSTERS_ASKED.with(|asked| asked.set(asked.get() + 1));
     conn.bound_next_exchange();
     let queues = roster(conn, now, cutoff)?;
-    hot.queues = round(ctx, conn, current, events, queues, now, cutoff)?;
+    hot.queues = round(ctx, conn, current, events, seat, queues, now, cutoff)?;
     Ok(!hot.queues.is_empty())
+}
+
+/// A claimed job's place in its core's load, given up when it is dropped: after the write-back,
+/// and on every way out of the round.
+struct Running<'a>(Option<&'a nvs_server::share::Seat>);
+
+impl<'a> Running<'a> {
+    fn enter(seat: Option<&'a nvs_server::share::Seat>) -> Self {
+        if let Some(seat) = seat {
+            seat.enter();
+        }
+        Self(seat)
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        if let Some(seat) = self.0 {
+            seat.leave();
+        }
+    }
 }
 
 /// One claim against each of `queues`, each claimed job run and written back before the next
 /// queue is claimed against. Returns the queues whose claim gave a job.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a turn's whole state, passed down from `turn` unchanged"
+)]
 fn round(
     ctx: &mut nvs_runtime::Ctx,
     conn: &mut Wire,
     current: &nvs_config::Current,
     events: Option<&nvs_server::Events>,
+    seat: Option<&nvs_server::share::Seat>,
     queues: Vec<String>,
     now: i64,
     cutoff: i64,
@@ -769,6 +846,9 @@ fn round(
     for queue in queues {
         conn.bound_next_exchange();
         if let Some(job) = claim(conn, &queue, now, cutoff)? {
+            // The job counts in this core's load from its claim to its write-back, so a core
+            // running jobs takes fewer new connections (`nvs_server::share`).
+            let _running = Running::enter(seat);
             // Run before the next queue is claimed against, rather than after the roster has been
             // walked: a claim this worker is holding is a job nothing else may take, so the
             // shortest time between the two is the one that costs a fleet the least. The write-back
@@ -3385,6 +3465,7 @@ mod tests {
             idle,
             connecting: Rc::default(),
             events: None,
+            seat: None,
         };
         (workers, bell)
     }
@@ -3423,6 +3504,7 @@ mod tests {
                     &mut conn,
                     &current,
                     bounds(1).visibility,
+                    None,
                     None,
                     &mut hot,
                 )?;
