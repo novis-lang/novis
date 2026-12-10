@@ -1,0 +1,45 @@
+<?nvs
+// Shows how to test the tags of jobs that a command adds.
+// proof: test
+
+use Core\Test;
+use Core\Test\PushedJob;
+
+class Newsletter
+{
+    // Adds one mail job for each reader. The tag is the issue, so a wrong issue
+    // can be stopped later with one call.
+    #[Core\Command(name: 'send', about: 'Send one issue of the newsletter')]
+    public static function send(string $issue): uint
+    {
+        array<string> $readers = ['ada@example.com', 'bo@example.com', 'cy@example.com'];
+        foreach ($readers as string $reader) {
+            Core\Queue::push('jobs/send-issue.nvs', {
+                queue: 'mail',
+                arguments: ['to' => $reader],
+                tag: 'issue-' . $issue,
+            });
+        }
+        return 0;
+    }
+}
+
+class NewsletterTest
+{
+    #[Test]
+    public function eachJobHasTheTagOfTheIssue(): void
+    {
+        Test::assertEquals(Test::run(['send', '12'])->exitCode(), 0);
+
+        // The command added three jobs, and all three have the tag `issue-12`.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 3);
+        foreach ($jobs as PushedJob $job) {
+            Test::assertEquals($job->tag(), 'issue-12');
+        }
+    }
+}
+
+// `Core\Test::run` runs this file again with the arguments. This line calls the command.
+uint $status = Core\Command::run();
+exit($status as int);

@@ -1,0 +1,43 @@
+<?nvs
+// Shows how to test that a form sent twice adds only one job.
+// proof: test
+
+use Core\Http\Method;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class PaymentTest
+{
+    // The user clicks the button twice. Both requests send the same order number.
+    #[Test]
+    public function aSecondClickAddsNoJob(): void
+    {
+        Test::request(Method::Post, '/pay', {
+            headers: ['content-type' => 'application/x-www-form-urlencoded'],
+            body: 'order=1042',
+        });
+        Test::request(Method::Post, '/pay', {
+            headers: ['content-type' => 'application/x-www-form-urlencoded'],
+            body: 'order=1042',
+        });
+
+        // The two jobs have the same key, so the list has the job once.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 1);
+        Test::assertEquals($jobs[0]->key(), 'charge-1042');
+    }
+}
+
+// `Core\Test::request` runs this file again for the request. This part adds a
+// job that charges the card. The order number is the key of the job.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    tainted string $order = Core\Request::formField('order') ?? '';
+    Core\Queue::push('jobs/charge-card.nvs', {
+        queue: 'payments',
+        arguments: ['order' => $order],
+        key: 'charge-' . $order,
+    });
+    Core\Response::setStatus(202);
+} else {
+    echo "Run this file with `nvs test`.\n";
+}

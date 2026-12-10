@@ -1,0 +1,68 @@
+--TEST--
+`Core\Test::pushedJobs` returns every job `Core\Queue::push` was given in a test, in order and with every part, a keyed push dedupes within the test, and no job reaches the database — `rule:testing/a-test-reads-its-logs-and-mail`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::pushedJobs
+// covers: Core\Test\PushedJob::id, Core\Test\PushedJob::queue, Core\Test\PushedJob::script, Core\Test\PushedJob::arguments, Core\Test\PushedJob::key, Core\Test\PushedJob::tag, Core\Test\PushedJob::runAt
+// The database in `nvs.toml` has no queue tables. A real push would throw,
+// so each push below passing shows that nothing was stored.
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Test;
+
+final class ReportJobsTest {
+    #[Test(at: "2026-03-01T09:00:00Z")]
+    public function everyPartOfEachJobIsKept(): void {
+        var $later = Core\Time\Instant::fromIso("2026-03-02T06:00:00Z");
+        Id $first = Queue::push("jobs/build-report.nvs", {
+            queue: "reports",
+            arguments: ["month" => "2026-02", "pages" => [1, 2]],
+            key: "report-2026-02",
+            tag: "monthly",
+            runAt: $later
+        });
+        Id $again = Queue::push("jobs/build-report.nvs", { queue: "reports", key: "report-2026-02" });
+        Id $second = Queue::push("jobs/clean-up.nvs");
+
+        array<Core\Test\PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 2);
+        Test::assertSame($again->toString(), $first->toString());
+        Test::assertSame($jobs[0]->id()->toString(), $first->toString());
+        Test::assertSame($jobs[0]->queue(), "reports");
+        Test::assertSame(Core\Path::fileName($jobs[0]->script()), "build-report.nvs");
+        Test::assertTrue(Core\Path::isAbsolute($jobs[0]->script()));
+        Test::assertEqualsDeep($jobs[0]->arguments(), ["month" => "2026-02", "pages" => [1, 2]]);
+        Test::assertSame($jobs[0]->key(), "report-2026-02");
+        Test::assertSame($jobs[0]->tag(), "monthly");
+        Test::assertSame($jobs[0]->runAt()->toIso(), "2026-03-02T06:00:00Z");
+
+        // The second job has no options. It runs at the time of the push, on the test clock.
+        Test::assertSame($jobs[1]->id()->toString(), $second->toString());
+        Test::assertSame($jobs[1]->queue(), "default");
+        Test::assertNull($jobs[1]->arguments());
+        Test::assertNull($jobs[1]->key());
+        Test::assertNull($jobs[1]->tag());
+        Test::assertSame($jobs[1]->runAt()->toIso(), "2026-03-01T09:00:00Z");
+    }
+
+    #[Test]
+    public function eachTestStartsWithNoJobs(): void {
+        Test::assertCount(Test::pushedJobs(), 0);
+    }
+}
+--FILE nvs.toml--
+[db.jobs]
+driver = "sqlite"
+path = ":memory:"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECTF--
+  ReportJobsTest
+    ✓ everyPartOfEachJobIsKept         %f ms
+    ✓ eachTestStartsWithNoJobs         %f ms
+
+  0 failed, 2 passed, 0 skipped, 0 flaky in %d ms

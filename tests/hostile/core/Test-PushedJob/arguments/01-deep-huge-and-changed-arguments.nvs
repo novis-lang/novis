@@ -1,0 +1,95 @@
+<?nvs
+// Attack: tests push jobs with deeply nested, huge and odd arguments, and change what they read.
+// Each job should keep exactly what was pushed, or `push` should throw an error and keep nothing.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+class Plain
+{
+    public string $name = 'no JSON form';
+}
+
+class ArgumentsAttack
+{
+    /// 1. Arguments nested 1000 levels deep are kept and read back.
+    #[Test]
+    public function deepButAllowed(): void
+    {
+        mixed $value = 'leaf';
+        uint $i = 0;
+        while ($i < 1000) {
+            $value = [$value];
+            $i = $i + 1;
+        }
+        Queue::push('/jobs/deep.nvs', { arguments: $value });
+        // `assertEqualsDeep` stops at 64 levels, so the test compares the JSON text.
+        tainted string $back = Core\Json::encode(Test::pushedJobs()[0]->arguments());
+        tainted string $pushed = Core\Json::encode($value);
+        Test::assertTrue($back == $pushed);
+    }
+
+    /// 2. Arguments nested 5000 levels deep make `push` throw, and no job is kept.
+    #[Test]
+    public function tooDeep(): void
+    {
+        mixed $value = 'leaf';
+        uint $i = 0;
+        while ($i < 5000) {
+            $value = [$value];
+            $i = $i + 1;
+        }
+        bool $thrown = false;
+        try {
+            Queue::push('/jobs/deep.nvs', { arguments: $value });
+        } catch (RuntimeError $error) {
+            $thrown = true;
+        }
+        Test::assertTrue($thrown);
+        Test::assertCount(Test::pushedJobs(), 0);
+    }
+
+    /// 3. A text argument of 16 megabytes comes back with the same length.
+    #[Test]
+    public function aHugeArgument(): void
+    {
+        Queue::push('/jobs/big.nvs', { arguments: ['body' => Core\Str::repeat('x', 16777216)] });
+        array<mixed> $back = Test::pushedJobs()[0]->arguments() as array<mixed>;
+        Test::assertEquals(Core\Str::length($back['body'] as string), 16777216);
+    }
+
+    /// 4. The test changes the arguments it read, and then reads them again.
+    #[Test]
+    public function aChangedCopyDoesNotChangeTheJob(): void
+    {
+        Queue::push('/jobs/pay.nvs', { arguments: ['account' => 'ada', 'amount' => 10] });
+        array<mixed> $copy = Test::pushedJobs()[0]->arguments() as array<mixed>;
+        $copy['account'] = 'spy';
+        $copy['amount'] = 1000000;
+        Test::assertEqualsDeep(Test::pushedJobs()[0]->arguments(), ['account' => 'ada', 'amount' => 10]);
+    }
+
+    /// 5. Keys and values with quotes, line breaks and a zero byte come back unchanged.
+    #[Test]
+    public function oddText(): void
+    {
+        array<string> $odd = ['"}, {"admin": true' => "a\r\nb", "\0" => '</script>', 'ü' => "\u{1F600}"];
+        Queue::push('/jobs/odd.nvs', { arguments: $odd });
+        Test::assertEqualsDeep(Test::pushedJobs()[0]->arguments(), $odd);
+    }
+
+    /// 6. An object of a class with no JSON form makes `push` throw, and no job is kept.
+    #[Test]
+    public function anObjectWithoutJson(): void
+    {
+        bool $thrown = false;
+        try {
+            Queue::push('/jobs/plain.nvs', { arguments: new Plain() });
+        } catch (RuntimeError $error) {
+            $thrown = true;
+        }
+        Test::assertTrue($thrown);
+        Test::assertCount(Test::pushedJobs(), 0);
+    }
+}

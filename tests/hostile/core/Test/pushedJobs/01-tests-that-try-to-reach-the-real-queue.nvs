@@ -1,0 +1,103 @@
+<?nvs
+// Attack: tests try to store real jobs with many pushes, large arguments, and pushes
+// from requests and runs. No job should reach the database: each job is only kept.
+// proof: test
+// hostile: timeout-ms 60000
+
+use Core\Http\Method;
+use Core\Queue;
+use Core\Test;
+
+class Jobs
+{
+    #[Core\Command(name: 'push', about: 'Push one job')]
+    public static function push(): uint
+    {
+        Queue::push('jobs/from-a-run.nvs');
+        return 0;
+    }
+}
+
+class RealQueueAttack
+{
+    /// 1. Twenty thousand pushes from one test.
+    #[Test]
+    public function manyPushes(): void
+    {
+        uint $i = 0;
+        while ($i < 20000) {
+            Queue::push('jobs/work.nvs', { arguments: ['n' => $i] });
+            $i = $i + 1;
+        }
+        Test::assertCount(Test::pushedJobs(), 20000);
+    }
+
+    /// 2. One job with 16 megabytes of arguments.
+    #[Test]
+    public function hugeArguments(): void
+    {
+        string $big = Core\Str::repeat('x', 16777216);
+        try {
+            Queue::push('jobs/work.nvs', { arguments: ['data' => $big] });
+            Test::assertCount(Test::pushedJobs(), 1);
+        } catch (Throwable $error) {
+            echo '2 ', $error::class, "\n";
+        }
+    }
+
+    /// 3. A thousand pushes of one key keep one job.
+    #[Test]
+    public function oneKeyManyTimes(): void
+    {
+        uint $i = 0;
+        while ($i < 1000) {
+            Queue::push('jobs/work.nvs', { key: 'only-once' });
+            $i = $i + 1;
+        }
+        Test::assertCount(Test::pushedJobs(), 1);
+    }
+
+    /// 4. A request pushes a thousand jobs, and a run pushes one more.
+    #[Test]
+    public function jobsFromARequestAndARun(): void
+    {
+        echo '4 ', Test::request(Method::Post, '/many')->status(), "\n";
+        echo '4 ', Test::run(['push'])->exitCode(), "\n";
+        Test::assertCount(Test::pushedJobs(), 1001);
+    }
+
+    /// 5. The test changes the list it read, and then reads it again.
+    #[Test]
+    public function aChangedListDoesNotChangeTheKeptJobs(): void
+    {
+        Queue::push('jobs/work.nvs');
+        array<Core\Test\PushedJob> $jobs = Test::pushedJobs();
+        $jobs[] = $jobs[0];
+        Test::assertCount(Test::pushedJobs(), 1);
+    }
+
+    /// 6. The queue tables do not exist, so no push reached the database.
+    #[Test]
+    public function theDatabaseHasNoJobs(): void
+    {
+        Queue::push('jobs/work.nvs');
+        try {
+            Queue::status(Test::pushedJobs()[0]->id());
+            echo "6 the job was found in the database\n";
+        } catch (Throwable $error) {
+            Test::assertCount(Test::pushedJobs(), 1);
+        }
+    }
+}
+
+// A request to `/many` pushes a thousand jobs. A run calls the command named by its first argument.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    uint $i = 0;
+    while ($i < 1000) {
+        Queue::push('jobs/from-a-request.nvs', { arguments: ['n' => $i] });
+        $i = $i + 1;
+    }
+} else {
+    uint $status = Core\Command::run();
+    exit($status as int);
+}

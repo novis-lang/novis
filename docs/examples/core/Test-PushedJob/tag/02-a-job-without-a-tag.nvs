@@ -1,0 +1,29 @@
+<?nvs
+// Shows how to test that a job was added without a tag.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+class Cache
+{
+    // Adds a job that clears the cache of one page. The call has no `tag` option.
+    public static function refresh(string $page): void
+    {
+        Queue::push('jobs/clear-cache.nvs', { arguments: ['page' => $page] });
+    }
+}
+
+class CacheTest
+{
+    // A job without a tag returns `null` from `tag()`.
+    #[Test]
+    public function theJobHasNoTag(): void
+    {
+        Cache::refresh('/pricing');
+        Test::assertNull(Test::pushedJobs()[0]->tag());
+    }
+}
+
+// `nvs test` runs the test above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

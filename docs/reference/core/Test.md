@@ -17,7 +17,8 @@ response. `run` runs it as a command and returns the exit code and the output. B
 connection and start no process. `logs` returns the log records the test wrote, and `sentMail`
 returns the mail it sent. Under `nvs test`, `Core\Mail::send` keeps each message and sends nothing.
 `answerMail` makes the next send fail with a reply from the mail server, such as
-`451 4.7.1 Try again later`, so you can test how your code handles a failed send.
+`451 4.7.1 Try again later`, so you can test how your code handles a failed send. Under `nvs test`,
+`Core\Queue::push` also stores nothing, and `pushedJobs` returns each job the test pushed.
 
 ```nvs test
 <?nvs

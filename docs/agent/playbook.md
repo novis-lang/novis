@@ -1081,6 +1081,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **A new `Core` member or class joins two roster tests, and only `cargo test --lib` as a whole
+  finds them.** In `keyed-push-races`' stage 2, `Core\Test::pushedJobs` and `Core\Test\PushedJob`
+  landed with their own tests green, and the `kept` check then failed on three others. A new
+  `Core\Test` member that asserts nothing joins `asserting_members` and moves its count in
+  `crates/nvs-stdlib/src/test.rs`. A new class with instances gets a decision in
+  `crates/nvs-stdlib/src/added_slot.rs`. Add both in the slice that adds the member.
+
 - **`nvs_repo::scratch` returns a guard that deletes its folder on drop, so a helper that makes a
   file in it returns the guard too.** In `compile-off-the-core`'s stage 1, a helper returned only
   the entry's path. The compile found no file, so a test held at a `stop_point` waited forever and

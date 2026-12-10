@@ -1,0 +1,10 @@
+# The database that `Core\Queue` saves its jobs in. Under `nvs test`,
+# `Core\Queue::push` writes nothing to it, so the examples never create its tables.
+[db.jobs]
+driver = "sqlite"
+path = ":memory:"
+
+# `Core\Queue` uses the `jobs` database. `workers = 0` starts no workers.
+[queue]
+connection = "jobs"
+workers = 0

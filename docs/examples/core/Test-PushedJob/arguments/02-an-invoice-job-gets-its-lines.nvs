@@ -1,0 +1,40 @@
+<?nvs
+// Shows how to test a job whose arguments contain a list and an enum value.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+enum Currency: int
+{
+    Euro = 1,
+    Pound = 2,
+}
+
+class Invoices
+{
+    // Adds a job that writes the invoice PDF. Each line is a product and a quantity.
+    public static function create(Currency $currency, array<mixed> $lines): void
+    {
+        Queue::push('jobs/write-invoice.nvs', { arguments: ['currency' => $currency, 'lines' => $lines] });
+    }
+}
+
+class InvoicesTest
+{
+    // An enum value is stored as its number, so `Currency::Pound` comes back as `2`.
+    // The list of lines comes back in the same order.
+    #[Test]
+    public function theJobGetsEveryLine(): void
+    {
+        Invoices::create(Currency::Pound, [['sku' => 'mug', 'qty' => 2], ['sku' => 'tea', 'qty' => 1]]);
+
+        Test::assertEqualsDeep(Test::pushedJobs()[0]->arguments(), [
+            'currency' => 2,
+            'lines' => [['sku' => 'mug', 'qty' => 2], ['sku' => 'tea', 'qty' => 1]],
+        ]);
+    }
+}
+
+// `nvs test` runs the test above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

@@ -1,0 +1,32 @@
+<?nvs
+// Shows how to test that an invoice job goes to the `billing` queue.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+class Invoices
+{
+    // Adds a job that creates the invoice PDF for one order.
+    public static function create(int $orderId): void
+    {
+        Queue::push('jobs/create-invoice.nvs', { queue: 'billing', arguments: ['order' => $orderId] });
+    }
+}
+
+class InvoicesTest
+{
+    #[Test]
+    public function theJobGoesToTheBillingQueue(): void
+    {
+        Invoices::create(7);
+
+        // `queue()` returns the name of the queue that the job was added to.
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->queue(), 'billing');
+    }
+}
+
+// `nvs test` runs the test above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

@@ -1,0 +1,37 @@
+<?nvs
+// Shows how to test a job that was added without the `queue` option.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class Thumbnails
+{
+    // Adds one job for each uploaded photo. The call does not name a queue.
+    public static function forPhotos(array<string> $photos): void
+    {
+        foreach ($photos as string $photo) {
+            Queue::push('jobs/make-thumbnail.nvs', { arguments: ['photo' => $photo] });
+        }
+    }
+}
+
+class ThumbnailsTest
+{
+    // A job without a queue name is in the queue `default`.
+    #[Test]
+    public function everyJobIsInTheDefaultQueue(): void
+    {
+        Thumbnails::forPhotos(['beach.jpg', 'city.jpg', 'forest.jpg']);
+
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 3);
+        foreach ($jobs as PushedJob $job) {
+            Test::assertEquals($job->queue(), 'default');
+        }
+    }
+}
+
+// `nvs test` runs the test above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

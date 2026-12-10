@@ -1,0 +1,38 @@
+<?nvs
+// Shows how to test that an id saved as text can be read back as the same id.
+// proof: test
+
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Test;
+
+class Invoice
+{
+    // The id of the job that makes the PDF file. The program saves it as text.
+    public static string $pdfJob = '';
+
+    public static function create(int $number): void
+    {
+        Invoice::$pdfJob = Queue::push('jobs/render-invoice.nvs', {
+            queue: 'pdf',
+            arguments: ['invoice' => $number],
+        })->toString();
+    }
+}
+
+class InvoiceTest
+{
+    #[Test]
+    public function theSavedTextIsTheIdOfTheJob(): void
+    {
+        Invoice::create(7);
+
+        // `Id::parse` reads the saved text back into an id.
+        // Its text is the same as the text of `id()`.
+        Id $read = Id::parse(Invoice::$pdfJob);
+        Test::assertEquals($read->toString(), Test::pushedJobs()[0]->id()->toString());
+    }
+}
+
+// `nvs test` runs the test above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

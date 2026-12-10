@@ -1,0 +1,47 @@
+<?nvs
+// Shows how to test that the `key` option adds a job only once.
+// proof: test
+
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class Reports
+{
+    // Adds a job that builds the report of one month. The key is the month.
+    public static function request(string $month): Id
+    {
+        return Queue::push('jobs/build-report.nvs', { queue: 'reports', key: 'report-' . $month });
+    }
+}
+
+class ReportsTest
+{
+    // Two users ask for the same month. The second call returns the id of the first job.
+    // `toString()` gives the text of an id, so the test compares two strings.
+    #[Test]
+    public function theSameMonthIsOneJob(): void
+    {
+        Id $first = Reports::request('2026-09');
+        Id $second = Reports::request('2026-09');
+        Test::assertEquals($second->toString(), $first->toString());
+
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 1);
+        Test::assertEquals($jobs[0]->id()->toString(), $first->toString());
+        Test::assertEquals($jobs[0]->key(), 'report-2026-09');
+    }
+
+    // Another month has another key, so it is a second job.
+    #[Test]
+    public function anotherMonthIsAnotherJob(): void
+    {
+        Reports::request('2026-09');
+        Reports::request('2026-10');
+        Test::assertCount(Test::pushedJobs(), 2);
+    }
+}
+
+// `nvs test` runs the tests above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

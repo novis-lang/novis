@@ -1,0 +1,35 @@
+<?nvs
+// Shows how to test a job that a command adds with no arguments.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+class Maintenance
+{
+    // Adds a job that deletes old sessions. The job needs no arguments.
+    #[Core\Command(name: 'cleanup', about: 'Delete old sessions')]
+    public static function cleanup(): uint
+    {
+        Queue::push('jobs/delete-old-sessions.nvs');
+        return 0;
+    }
+}
+
+class MaintenanceTest
+{
+    // The push had no `arguments` option, so `arguments()` returns `null`.
+    #[Test]
+    public function theCleanupJobHasNoArguments(): void
+    {
+        Test::assertEquals(Test::run(['cleanup'])->exitCode(), 0);
+
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertNull(Test::pushedJobs()[0]->arguments());
+    }
+}
+
+// `Test::run` starts the program here. `Core\Command::run` calls the command
+// that the first word names, and its result is the exit code.
+uint $status = Core\Command::run();
+exit($status as int);

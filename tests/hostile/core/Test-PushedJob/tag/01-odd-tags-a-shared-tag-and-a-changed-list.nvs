@@ -1,0 +1,98 @@
+<?nvs
+// Attack: tests push jobs with huge, empty and odd tags, give one tag to many jobs, and change the
+// list they read. Each push should throw an error or keep its exact tag, and nothing may crash.
+// proof: test
+
+use Core\Http\Method;
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class TagAttack
+{
+    /// 1. Tags that are empty, very long, or have line breaks, zero bytes or SQL text.
+    #[Test]
+    public function oddTags(): void
+    {
+        array<string> $tags = [
+            '',
+            ' ',
+            Core\Str::repeat('t', 100000),
+            "batch\r\nqueue: admin",
+            "batch\0hidden",
+            "x' OR '1'='1",
+            '%',
+            '😀',
+        ];
+        uint $thrown = 0;
+        foreach ($tags as string $tag) {
+            // Each error is caught, so the next tag is still tried.
+            try {
+                Queue::push('jobs/work.nvs', { tag: $tag });
+            } catch (Throwable $error) {
+                $thrown = $thrown + 1;
+            }
+        }
+        // Every push either threw an error or kept its job with the same tag.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertEquals($thrown + Core\Arr::count($jobs), 8);
+        foreach ($jobs as PushedJob $job) {
+            Test::assertContains($tags, $job->tag() ?? 'no tag');
+        }
+    }
+
+    /// 2. Ten thousand jobs with one tag. The tag does not merge them into one job.
+    #[Test]
+    public function oneTagOnManyJobs(): void
+    {
+        uint $i = 0;
+        while ($i < 10000) {
+            Queue::push('jobs/work.nvs', { tag: 'batch' });
+            $i = $i + 1;
+        }
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 10000);
+        Test::assertEquals($jobs[9999]->tag(), 'batch');
+    }
+
+    /// 3. A tag that has the same text as the key of another job. Both jobs are kept.
+    #[Test]
+    public function aTagIsNotAKey(): void
+    {
+        Queue::push('jobs/work.nvs', { key: 'same' });
+        Queue::push('jobs/work.nvs', { key: 'other', tag: 'same' });
+        Test::assertCount(Test::pushedJobs(), 2);
+        Test::assertNull(Test::pushedJobs()[0]->tag());
+    }
+
+    /// 4. The test changes the list it read, and then reads the tag again.
+    #[Test]
+    public function aChangedListDoesNotChangeTheKeptJob(): void
+    {
+        Queue::push('jobs/work.nvs', { tag: 'first' });
+        array<PushedJob> $jobs = Test::pushedJobs();
+        $jobs[] = $jobs[0];
+        $jobs[0] = $jobs[1];
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->tag(), 'first');
+    }
+
+    /// 5. A request takes the tag from its form, with a zero byte and SQL text in it.
+    #[Test]
+    public function aRequestChoosesTheTag(): void
+    {
+        var $response = Test::request(Method::Post, '/jobs', {
+            headers: ['content-type' => 'application/x-www-form-urlencoded'],
+            body: 'tag=a%00%27%3B+DELETE+FROM+jobs',
+        });
+        Test::assertEquals($response->status(), 200);
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->tag(), "a\0'; DELETE FROM jobs");
+    }
+}
+
+// A request to `/jobs` pushes one job with the tag that its `tag` form field names.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    tainted string $tag = Core\Request::formField('tag') ?? 'none';
+    Queue::push('jobs/work.nvs', { tag: $tag });
+}

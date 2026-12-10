@@ -1,0 +1,38 @@
+<?nvs
+// Shows how to test a request that picks the queue from the plan of the customer.
+// proof: test
+
+use Core\Http\Method;
+use Core\Test;
+
+class ExportTest
+{
+    #[Test]
+    public function aPaidPlanUsesTheFastQueue(): void
+    {
+        Test::request(Method::Post, '/export?plan=pro');
+        Test::assertEquals(Test::pushedJobs()[0]->queue(), 'fast');
+    }
+
+    // Any other plan, or no plan at all, uses the `slow` queue.
+    #[Test]
+    public function otherPlansUseTheSlowQueue(): void
+    {
+        Test::request(Method::Post, '/export?plan=free');
+        Test::request(Method::Post, '/export');
+
+        Test::assertCount(Test::pushedJobs(), 2);
+        Test::assertEquals(Test::pushedJobs()[0]->queue(), 'slow');
+        Test::assertEquals(Test::pushedJobs()[1]->queue(), 'slow');
+    }
+}
+
+// `Core\Test::request` runs this file again for the request. This part adds
+// an export job to the queue that matches the plan.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    string $queue = Core\Request::queryParameter('plan') == 'pro' ? 'fast' : 'slow';
+    Core\Queue::push('jobs/export.nvs', { queue: $queue });
+    Core\Response::setStatus(202);
+} else {
+    echo "Run this file with `nvs test`.\n";
+}

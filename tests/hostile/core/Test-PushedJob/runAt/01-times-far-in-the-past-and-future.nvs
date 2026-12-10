@@ -1,0 +1,90 @@
+<?nvs
+// Attack: tests push jobs planned far in the past and far in the future, and move the test clock
+// between pushes. Each job should keep the exact time it was given, and no job should run.
+// proof: test
+
+use Core\Http\Method;
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+use Core\Time\Instant;
+
+class RunAtAttack
+{
+    /// 1. A job planned for 1 January 1970 keeps that time, or `push` throws an error.
+    #[Test]
+    public function farInThePast(): void
+    {
+        try {
+            Queue::push('jobs/a.nvs', { runAt: Instant::fromEpoch(0) });
+            Test::assertEquals(Test::pushedJobs()[0]->runAt()->toIso(), '1970-01-01T00:00:00Z');
+        } catch (Throwable $error) {
+            Test::assertCount(Test::pushedJobs(), 0);
+        }
+    }
+
+    /// 2. A job planned for the year 9999 keeps that time, or `push` throws an error.
+    #[Test]
+    public function farInTheFuture(): void
+    {
+        try {
+            Queue::push('jobs/a.nvs', { runAt: Instant::fromIso('9999-12-30T00:00:00Z') });
+            Test::assertEquals(Test::pushedJobs()[0]->runAt()->toIso(), '9999-12-30T00:00:00Z');
+        } catch (Throwable $error) {
+            Test::assertCount(Test::pushedJobs(), 0);
+        }
+    }
+
+    /// 3. A time with a fraction of a second keeps the fraction.
+    #[Test]
+    public function aFractionOfASecond(): void
+    {
+        Instant $at = Instant::fromEpoch(1709294400, { nanoseconds: 250000000 });
+        Queue::push('jobs/a.nvs', { runAt: $at });
+        Test::assertEquals(Test::pushedJobs()[0]->runAt()->toIso(), $at->toIso());
+    }
+
+    /// 4. The test moves its clock between pushes, and each job has the time of its own push.
+    #[Test(at: '2026-03-01T09:00:00Z')]
+    public function theClockMovesBetweenPushes(): void
+    {
+        Queue::push('jobs/a.nvs');
+        Test::advance(90m);
+        Test::request(Method::Post, '/push');
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertEquals($jobs[0]->runAt()->toIso(), '2026-03-01T09:00:00Z');
+        Test::assertEquals($jobs[1]->runAt()->toIso(), '2026-03-01T10:30:00Z');
+    }
+
+    /// 5. Two thousand jobs with times that go back in time keep the order they were pushed in.
+    #[Test]
+    public function manyTimesOutOfOrder(): void
+    {
+        Instant $at = Instant::fromIso('2030-01-01T00:00:00Z');
+        int $i = 0;
+        while ($i < 2000) {
+            Queue::push('jobs/a.nvs', { runAt: $at });
+            $at = $at->minus(1s);
+            $i = $i + 1;
+        }
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 2000);
+        Test::assertEquals($jobs[0]->runAt()->toIso(), '2030-01-01T00:00:00Z');
+        Test::assertEquals($jobs[1999]->runAt()->toIso(), '2029-12-31T23:26:41Z');
+    }
+
+    /// 6. The test changes the time it read, and the kept job still has its own time.
+    #[Test]
+    public function aChangedTimeDoesNotChangeTheJob(): void
+    {
+        Queue::push('jobs/a.nvs', { runAt: Instant::fromIso('2030-01-01T00:00:00Z') });
+        Instant $read = Test::pushedJobs()[0]->runAt();
+        $read = $read->plus(24h);
+        Test::assertEquals(Test::pushedJobs()[0]->runAt()->toIso(), '2030-01-01T00:00:00Z');
+    }
+}
+
+// A request to `/push` adds a job without a `runAt` option.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Queue::push('jobs/b.nvs');
+}

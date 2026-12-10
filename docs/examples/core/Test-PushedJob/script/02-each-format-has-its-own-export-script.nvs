@@ -1,0 +1,40 @@
+<?nvs
+// Shows how to test that a program picks the right job script for each export format.
+// proof: test
+
+use Core\Path;
+use Core\Queue;
+use Core\Test;
+
+class Exports
+{
+    // A CSV file and a PDF file are made by two different scripts.
+    public static function start(string $format, int $reportId): void
+    {
+        if ($format == 'pdf') {
+            Queue::push('jobs/export-pdf.nvs', { arguments: ['report' => $reportId] });
+        } else {
+            Queue::push('jobs/export-csv.nvs', { arguments: ['report' => $reportId] });
+        }
+    }
+}
+
+class ExportsTest
+{
+    #[Test]
+    public function aPdfExportRunsThePdfScript(): void
+    {
+        Exports::start('pdf', 12);
+        Test::assertEquals(Path::fileName(Test::pushedJobs()[0]->script()), 'export-pdf.nvs');
+    }
+
+    #[Test]
+    public function aCsvExportRunsTheCsvScript(): void
+    {
+        Exports::start('csv', 12);
+        Test::assertEquals(Path::fileName(Test::pushedJobs()[0]->script()), 'export-csv.nvs');
+    }
+}
+
+// `nvs test` runs the tests above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

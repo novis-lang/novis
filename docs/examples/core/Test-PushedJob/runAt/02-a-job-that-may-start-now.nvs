@@ -1,0 +1,30 @@
+<?nvs
+// Shows how to test a job that may start at once, with the test clock set to a fixed time.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+class Orders
+{
+    // Adds a job that tells the warehouse about a new order. It may start at once.
+    public static function place(int $orderNumber): void
+    {
+        Queue::push('jobs/notify-warehouse.nvs', { arguments: ['order' => $orderNumber] });
+    }
+}
+
+class OrdersTest
+{
+    // `at:` sets the clock of the test. The job has no `runAt` option,
+    // so `runAt()` returns the time of the push, which is this time.
+    #[Test(at: '2026-03-01T09:00:00Z')]
+    public function theJobMayStartNow(): void
+    {
+        Orders::place(1042);
+        Test::assertEquals(Test::pushedJobs()[0]->runAt()->toIso(), '2026-03-01T09:00:00Z');
+    }
+}
+
+// `nvs test` runs the test above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

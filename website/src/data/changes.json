@@ -9,6 +9,14 @@
       "text": "Two pushes with the same `key` at the same moment now both return the one pending job. Before, one of them could throw an `IOError`, and its job was lost."
     },
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "A job script now gets its arguments when they are nested up to 1024 levels deep, the limit `push` accepts. Before, arguments nested more than 512 levels deep reached the script as `null`."
+    },
+    {
       "kind": "new",
       "breaking": false,
       "features": [
@@ -428,36 +436,36 @@
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
     },
     "Core\\Test\\SentMail::bcc": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::cc": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::endpoint": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::html": {
-      "hash": "18a289cba19162c2",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "d61a7d7b54b1fb0a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::replyTo": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::subject": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::text": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "Core\\Test\\SentMail::to": {
-      "hash": "26b379a2389edf13",
-      "why": "a test of another class was added to the file that holds this member's test"
+      "hash": "7d2b7d7a358dcc3a",
+      "why": "The tests in records.rs moved with the code of Core\\Test\\PushedJob beside them. No behaviour of Core\\Test\\SentMail changed."
     },
     "tools:cli/profiling": {
       "hash": "b0deb177d6d13726",

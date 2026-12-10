@@ -1,0 +1,32 @@
+<?nvs
+// Shows how to test a job that starts some days after a request.
+// proof: test
+
+use Core\Http\Method;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class TrialTest
+{
+    // The clock of the test starts at 1 March. `Core\Test::advance` moves it two days,
+    // so the user signs up on 3 March. The trial ends 14 days later, on 17 March.
+    #[Test(at: '2026-03-01T12:00:00Z')]
+    public function theTrialEndsAfterFourteenDays(): void
+    {
+        Test::advance(48h);
+        Test::request(Method::Post, '/sign-up');
+
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 1);
+        Test::assertEquals($jobs[0]->runAt()->toIso(), '2026-03-17T12:00:00Z');
+    }
+}
+
+// `Core\Test::request` runs this file again for the request. This part adds a
+// job that ends the free trial of the new user after 14 days, which is `336h`.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Queue::push('jobs/end-trial.nvs', { runAt: Core\Time::now()->plus(336h) });
+    Core\Response::setStatus(201);
+} else {
+    echo "Run this file with `nvs test`.\n";
+}

@@ -1,0 +1,79 @@
+<?nvs
+// Attack: tests push jobs with paths that leave the project, a zero byte and very long paths.
+// No script should run in a test, and `script()` should return each path as it was kept.
+// proof: test
+
+use Core\Path;
+use Core\Queue;
+use Core\Test;
+
+class ScriptPathAttack
+{
+    /// 1. A relative path with `..` that points to a file outside the project.
+    #[Test]
+    public function aPathWithDotDot(): void
+    {
+        Queue::push('../../../../etc/passwd.nvs');
+        string $script = Test::pushedJobs()[0]->script();
+        Test::assertTrue(Path::isAbsolute($script));
+        Test::assertEquals(Path::fileName($script), 'passwd.nvs');
+    }
+
+    /// 2. An absolute path to a system folder, which the test must not run.
+    #[Test]
+    public function anAbsolutePathOutsideTheProject(): void
+    {
+        Queue::push('/etc/cron.daily/remove-everything.nvs');
+        Test::assertEquals(Test::pushedJobs()[0]->script(), '/etc/cron.daily/remove-everything.nvs');
+    }
+
+    /// 3. A relative path built while the program runs, such as from user input.
+    #[Test]
+    public function aRelativePathFromInput(): void
+    {
+        string $input = Core\Str::repeat('../', 3) . 'jobs/x.nvs';
+        bool $thrown = false;
+        try {
+            Queue::push($input);
+        } catch (RuntimeError $error) {
+            $thrown = true;
+        }
+        Test::assertTrue($thrown);
+        Test::assertCount(Test::pushedJobs(), 0);
+    }
+
+    /// 4. A path with a zero byte in it.
+    #[Test]
+    public function aZeroByte(): void
+    {
+        string $path = '/jobs/' . "\0" . 'hidden.nvs';
+        try {
+            Queue::push($path);
+            Test::assertEquals(Test::pushedJobs()[0]->script(), $path);
+        } catch (RuntimeError $error) {
+            Test::assertCount(Test::pushedJobs(), 0);
+        }
+    }
+
+    /// 5. A path of more than 100,000 characters.
+    #[Test]
+    public function aVeryLongPath(): void
+    {
+        string $path = Core\Str::repeat('/a', 50000) . '.nvs';
+        Queue::push($path);
+        Test::assertEquals(Core\Str::length(Test::pushedJobs()[0]->script()), 100004);
+    }
+
+    /// 6. Ten thousand jobs, each with its own script, are kept in order.
+    #[Test]
+    public function manyScripts(): void
+    {
+        uint $i = 0;
+        while ($i < 10000) {
+            Queue::push('/jobs/job-' . $i . '.nvs');
+            $i = $i + 1;
+        }
+        Test::assertCount(Test::pushedJobs(), 10000);
+        Test::assertEquals(Test::pushedJobs()[9999]->script(), '/jobs/job-9999.nvs');
+    }
+}

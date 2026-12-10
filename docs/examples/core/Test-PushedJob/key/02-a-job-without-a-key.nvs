@@ -1,0 +1,35 @@
+<?nvs
+// Shows how to test that a job has no key, so every call adds a new job.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class AuditLog
+{
+    // Adds a job that writes one line to the audit log. Each line is a new job.
+    public static function record(string $event): void
+    {
+        Queue::push('jobs/write-audit-line.nvs', { arguments: ['event' => $event] });
+    }
+}
+
+class AuditLogTest
+{
+    #[Test]
+    public function everyEventIsANewJob(): void
+    {
+        AuditLog::record('login');
+        AuditLog::record('login');
+
+        // There is no `key` option, so `key()` returns `null`, and both jobs are in the list.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 2);
+        Test::assertNull($jobs[0]->key());
+        Test::assertNull($jobs[1]->key());
+    }
+}
+
+// `nvs test` runs the test above. This line runs under `nvs run` and prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

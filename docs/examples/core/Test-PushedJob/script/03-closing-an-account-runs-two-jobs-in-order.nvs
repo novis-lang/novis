@@ -1,0 +1,34 @@
+<?nvs
+// Shows how to test the scripts of several jobs that one request adds, in order.
+// proof: test
+
+use Core\Http\Method;
+use Core\Path;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class CloseAccountTest
+{
+    // The request adds two jobs. The test collects the file name of each script.
+    #[Test]
+    public function theFilesGoFirstAndTheGoodbyeMailSecond(): void
+    {
+        Test::request(Method::Post, '/account/close');
+
+        array<string> $scripts = [];
+        foreach (Test::pushedJobs() as PushedJob $job) {
+            $scripts[] = Path::fileName($job->script());
+        }
+        Test::assertEquals($scripts, ['delete-files.nvs', 'send-goodbye.nvs']);
+    }
+}
+
+// `Core\Test::request` runs this file again for the request. This part adds
+// one job that deletes the files of the user, and one that sends a goodbye mail.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Queue::push('jobs/delete-files.nvs', { arguments: ['user' => 7] });
+    Core\Queue::push('jobs/send-goodbye.nvs', { arguments: ['user' => 7] });
+    Core\Response::setStatus(202);
+} else {
+    echo "Run this file with `nvs test`.\n";
+}

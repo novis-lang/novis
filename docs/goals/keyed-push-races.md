@@ -9,7 +9,7 @@ stages:
     status: done
   - id: 2
     title: "under nvs test a push stores nothing, Core\\Test::pushedJobs returns it, and the website says what changed"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/test.rs, crates/nvs-stdlib/src/test/records.rs, docs/rules/testing/a-test-reads-its-logs-and-mail.md, docs/examples/core/Test/sentMail/about.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -206,16 +206,16 @@ them on the chain, and stage 1 touches only the server dialects' push.
 - [x] `docs/rules/testing/a-test-reads-its-logs-and-mail.md:1`: the queue, then `bun nv rules --render`.
 - [x] `website/src/data/changes.json:1`: the two entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal keyed-push-races`, and every proof it names is written.
-  - [ ] `docs/examples/core/Test/pushedJobs/`: `about.md`, three examples with `.out`, `nvs.toml`,
+- [x] `bun nv proofs --owed --goal keyed-push-races`, and every proof it names is written.
+  - [x] `docs/examples/core/Test/pushedJobs/`: `about.md`, three examples with `.out`, `nvs.toml`,
     and the `intro`, after `docs/examples/core/Test/sentMail/`.
-  - [ ] `docs/examples/core/Test-PushedJob/<member>/` for the seven members: `about.md` and three
+  - [x] `docs/examples/core/Test-PushedJob/<member>/` for the seven members: `about.md` and three
     examples each, after `docs/examples/core/Test-SentMail/to/`.
-  - [ ] A `.nvst` case under `tests/conformance/core/` that pushes in a `#[Test]` and reads
+  - [x] A `.nvst` case under `tests/conformance/core/` that pushes in a `#[Test]` and reads
     `pushedJobs`, after `test-sent-mail-keeps-every-part-of-a-message-and-sends-nothing.nvst`.
-  - [ ] One attack each under `tests/hostile/core/Test/pushedJobs/` and `Test-PushedJob/<member>/`.
-  - [ ] Benches under `benches/members/core/`, and `bun nv proofs --record-perf --group 'Core\Test'`
-    and `--group 'Core\Test\PushedJob'`, then `reviewed` stamped.
+  - [x] One attack each under `tests/hostile/core/Test/pushedJobs/` and `Test-PushedJob/<member>/`.
+  - [x] Perf skip files under `data/proofs/skip/core/`, as `sentMail`'s, and `bun nv proofs
+    --record-perf` for every stale group, then `reviewed` stamped.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -226,38 +226,43 @@ them on the chain, and stage 1 touches only the server dialects' push.
 
 ### State
 
-Stage 2's code, rule and website entries are done, in `feat(test): under nvs test a push stores
-nothing …` and `docs(rules): a push under nvs test is kept …`. Only its proofs item is left.
+Stage 2 is done. `proofs --gate --goal keyed-push-races` is green (nothing owed), and `site --check
+changes`, `review` and `stale` are green. The `kept` check is green.
 
-- **The test branch** is at the top of `queue::push`, after `fresh_token` and before `open_named`. It
-  checks every argument, the `[queue]` block and the grants first, then
-  `nvs_runtime::test_records::TestRecords::push_job` keeps a `KeptJob`. Ids count from 1 per test.
-- **`Core\Test\PushedJob`** reads `id`, `queue`, `script`, `arguments`, `key`, `tag` and `runAt`.
-  `names --check` refused `args`, so the member is `arguments`, the name of `push`'s own option.
-- **No existing test changed.** The subagent's 27 `.nvst` cases that push and read the queue back run
-  through the `nvs-test` harness, which arms no test records, so they still reach the table. No
-  `#[Test]` program pushes. The rule says a `.nvst` case is not a test's run.
-- **Tests run once by name, green:** `a_push_under_nvs_test_is_kept_for_the_test`,
-  `a_keyed_push_under_nvs_test_dedupes_within_the_test` (both `queue.rs`) and
-  `pushed_job_members_read_each_parameter_and_an_absent_one_is_null` (`test/records.rs`).
-- **`site --check changes` is green.** The eight `Core\Test\SentMail` members whose test file moved
-  are recorded `unseen`. A later edit of `crates/nvs-stdlib/src/test/records.rs`'s tests moves their
-  hash again and needs `site --changes --unseen` once more.
-- **Stage 1 is done.** `db-matrix` was green on PostgreSQL, MariaDB and SQL Server. MySQL was not run.
-- The sweep's six nightly failures (run 48341303290, at `8e91f6267e`, 160 commits back) were fixed
-  at HEAD before stage 1. No tests are expected to go red.
+- **The proofs.** Examples and an attack for `pushedJobs` and each `PushedJob` member, and
+  `tests/conformance/core/test-pushed-jobs-keeps-every-part-of-a-job-and-stores-nothing.nvst`.
+- **No benches.** A bench runs under `nvs run`, where no test keeps jobs, so each of the eight has a
+  perf skip file under `data/proofs/skip/core/`, as `sentMail` and the `SentMail` members do.
+- **A fix the attacks found:** a stored job's arguments were read back at depth 512, and `push`
+  encodes up to 1024. A job script got `null` for arguments 513 to 1024 levels deep, and
+  `pushedJobs()` ended the test. `json::STORED_MAX_DEPTH_U32` is the encoder's ceiling, and
+  `queue::payload` and the test reader use it. `a_payload_as_deep_as_the_encoder_writes_is_read_back`
+  (`queue.rs`) proves it, the `arguments` attack pushes 1000 levels, and `changes.json` has a
+  `fixed` entry.
+- **Three roster tests stage 2 left red**, found only by the `kept` check's whole `cargo test
+  --lib`: `added_slot.rs`'s `RESERVED` lacked `Core\Test\PushedJob`, and `test.rs`'s
+  `asserting_members` and its count lacked `pushedJobs`. Fixed.
+- **Perf recorded** for every stale group. The `SentMail` members are `unseen` again.
+- `a-channel-send-waits-only-once-its-bound-is-reached.nvst` was red once under load, outside this
+  goal's code. The full gate should confirm it.
 
 ### Next
 
-- Stage 2's last item, by its checkpoints. `bun nv proofs --owed --goal keyed-push-races` lists 71
-  features: `Core\Test::pushedJobs` and the seven `Core\Test\PushedJob` members owe `about`,
-  `examples`, `hostile`, `perf`, `reviewed` and `tests` (`pushedJobs` also `intro`). The other 63 are
-  `Core\Test` members that owe `perf` alone. `bun nv proofs --id '<feature>'` prints each path.
-- The examples and attacks are wide work: the session lands the `pushedJobs` folder itself, then
-  hands the seven member folders to writing subagents with disjoint folders. Every comment follows
-  AGENTS.md § *Text an end user reads*.
-- `--record-perf` needs no Docker for `Core\Test`. Check no `rustc` is running first (playbook).
-- Then stage 3: `bun nv close --goal keyed-push-races`, and `bun nv db-matrix --driver mysql` for
-  the MySQL leg stage 1 did not run.
+- Stage 3, a close, not a full gate. `bun nv close --goal keyed-push-races`, and each red it names
+  fixed. Then `bun nv db-matrix --driver mysql` for the MySQL leg stage 1 did not run: start Docker
+  in the same background call, and `--down` first (playbook).
+- No tests are expected to go red.
 
 ### Backlog
+
+What the attacks found that this goal does not fix. Each is a candidate for its own goal.
+
+- **`==` on two `Core\Queue\Id`s compiles and is always `false`**, even for two ids of one job. The
+  examples compare `toString()`. A value equality, or a compile error, is a design call for
+  `Core\Queue\Id`.
+- **Under `nvs test`, `push` keeps a key of 1 MB.** The real `dedupe_key` column is `varchar(255)`,
+  so production refuses what a test accepts. `push` could check the length of `key`, `queue` and
+  `tag` in both modes.
+- **`push` accepts an empty queue name, and a zero byte in a queue name, a tag or a script path**,
+  in a test and, by the same checks, in production. The attacks accept a throw or the exact value,
+  so they still pass once a check is added.

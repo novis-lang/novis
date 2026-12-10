@@ -1,0 +1,43 @@
+<?nvs
+// Shows how to test which script a job runs after a photo is uploaded.
+// proof: test
+
+use Core\Path;
+use Core\Queue;
+use Core\Test;
+
+class Photos
+{
+    // Saves the photo and adds a job that makes a small copy of it.
+    public static function upload(string $fileName): void
+    {
+        Queue::push('jobs/make-thumbnail.nvs', { arguments: ['file' => $fileName] });
+    }
+}
+
+class PhotosTest
+{
+    // `script()` returns the full path of the script. `Core\Path::fileName` gives its last part.
+    #[Test]
+    public function theJobMakesAThumbnail(): void
+    {
+        Photos::upload('beach.jpg');
+
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Path::fileName(Test::pushedJobs()[0]->script()), 'make-thumbnail.nvs');
+    }
+
+    // A relative path starts from the folder of this file, so the test can build the same path.
+    #[Test]
+    public function thePathStartsFromThisFolder(): void
+    {
+        Photos::upload('beach.jpg');
+
+        string $expected = Path::join(Path::thisDirectory(), 'jobs', 'make-thumbnail.nvs');
+        Test::assertEquals(Test::pushedJobs()[0]->script(), $expected);
+    }
+}
+
+// `nvs test` runs the tests above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

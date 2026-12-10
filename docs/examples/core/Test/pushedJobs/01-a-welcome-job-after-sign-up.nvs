@@ -1,0 +1,43 @@
+<?nvs
+// Shows how to test that a new account adds one welcome job to the queue.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class SignUp
+{
+    // Creates the account and adds a job that sends the welcome mail later.
+    public static function register(int $userId): void
+    {
+        Queue::push('jobs/send-welcome.nvs', { queue: 'mail', arguments: ['user' => $userId] });
+    }
+}
+
+class SignUpTest
+{
+    #[Test]
+    public function itAddsAWelcomeJob(): void
+    {
+        SignUp::register(42);
+
+        // `pushedJobs()` returns one item for each job. Here it has one item.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 1);
+        Test::assertEquals($jobs[0]->queue(), 'mail');
+        Test::assertEquals(Core\Path::fileName($jobs[0]->script()), 'send-welcome.nvs');
+        Test::assertEqualsDeep($jobs[0]->arguments(), ['user' => 42]);
+    }
+
+    // Each test starts with an empty list, so the job of the test above is not here.
+    #[Test]
+    public function eachTestStartsWithNoJobs(): void
+    {
+        Test::assertCount(Test::pushedJobs(), 0);
+    }
+}
+
+// `nvs test` runs the tests above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

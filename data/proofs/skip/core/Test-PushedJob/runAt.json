@@ -1,0 +1,4 @@
+{
+  "feature": "Core\\Test\\PushedJob::runAt",
+  "perf": "A bench runs under `nvs run`, where no test keeps jobs and `Core\\Queue::push` really stores them, so there is no `PushedJob` to read: only `Core\\Test::pushedJobs` under `nvs test` creates one."
+}

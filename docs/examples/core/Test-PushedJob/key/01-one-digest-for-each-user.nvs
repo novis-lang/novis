@@ -1,0 +1,40 @@
+<?nvs
+// Shows how to test the key that a program gives to a job.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class Digest
+{
+    // Adds a job that sends the daily digest to one user. The key has the user and the day.
+    public static function schedule(int $userId, string $day): void
+    {
+        Queue::push('jobs/send-digest.nvs', {
+            queue: 'mail',
+            arguments: ['user' => $userId],
+            key: 'digest-' . $userId . '-' . $day,
+        });
+    }
+}
+
+class DigestTest
+{
+    #[Test]
+    public function eachUserHasItsOwnKey(): void
+    {
+        Digest::schedule(7, '2026-12-10');
+        Digest::schedule(8, '2026-12-10');
+
+        // `key()` returns the `key` option of each job.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 2);
+        Test::assertEquals($jobs[0]->key(), 'digest-7-2026-12-10');
+        Test::assertEquals($jobs[1]->key(), 'digest-8-2026-12-10');
+    }
+}
+
+// `nvs test` runs the test above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

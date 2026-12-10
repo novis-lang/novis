@@ -1,0 +1,83 @@
+<?nvs
+// Attack: tests try to make two jobs share an id, to change the id of a kept job, and to guess an
+// id. Every job should keep the id that `push` returned, and no two jobs should share one.
+// proof: test
+
+use Core\Http\Method;
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class IdAttack
+{
+    /// 1. Five thousand pushes, and every id is different from the others.
+    #[Test]
+    public function manyPushesHaveManyIds(): void
+    {
+        array<bool> $seen = [];
+        int $i = 0;
+        while ($i < 5000) {
+            Id $id = Queue::push('jobs/work.nvs', { arguments: ['n' => $i] });
+            $seen[$id->toString()] = true;
+            $i = $i + 1;
+        }
+        Test::assertCount($seen, 5000);
+        Test::assertCount(Test::pushedJobs(), 5000);
+    }
+
+    /// 2. The test swaps two jobs in the list it read, and a second read still has the first order.
+    #[Test]
+    public function aChangedListDoesNotChangeTheIds(): void
+    {
+        string $first = Queue::push('jobs/a.nvs')->toString();
+        string $second = Queue::push('jobs/b.nvs')->toString();
+        array<PushedJob> $jobs = Test::pushedJobs();
+        $jobs[0] = $jobs[1];
+        Test::assertEquals(Test::pushedJobs()[0]->id()->toString(), $first);
+        Test::assertEquals(Test::pushedJobs()[1]->id()->toString(), $second);
+    }
+
+    /// 3. A request pushes a key the test pushed first, and it gets the id of the test's job.
+    #[Test]
+    public function aRequestCannotPushPastTheKey(): void
+    {
+        string $first = Queue::push('jobs/charge.nvs', { key: 'charge-1' })->toString();
+        var $response = Test::request(Method::Post, '/charge');
+        Test::assertEquals($response->body(), $first);
+        Test::assertCount(Test::pushedJobs(), 1);
+    }
+
+    /// 4. A changed id and a made-up id are read back, and neither is the id of the kept job.
+    #[Test]
+    public function aGuessedIdIsNotTheJob(): void
+    {
+        string $real = Queue::push('jobs/a.nvs')->toString();
+        string $changed = Core\Str::slice($real, 0, -1) . '0';
+        array<string> $guesses = [$changed, 'default.1', '', "x\0y", Core\Str::repeat('9', 100000)];
+        foreach ($guesses as string $text) {
+            ?Id $guess = Id::tryParse($text);
+            if ($guess != null && $text != $real) {
+                Test::assertTrue($guess->toString() != $real);
+            }
+        }
+        Test::assertEquals(Test::pushedJobs()[0]->id()->toString(), $real);
+    }
+
+    /// 5. The first job of this test does not have the id of a first job from an earlier run.
+    #[Test]
+    public function idsAreNotSharedAcrossTests(): void
+    {
+        // This is the id of the first job of a test in an earlier run.
+        string $copied = '1.VeLkdMQjoUrpoWpfeJ0e5Q.ZGVmYXVsdA';
+        Test::assertTrue(Id::tryParse($copied) != null);
+        string $now = Queue::push('jobs/work.nvs')->toString();
+        Test::assertTrue($now != $copied);
+        Test::assertCount(Test::pushedJobs(), 1);
+    }
+}
+
+// A request to `/charge` pushes the key of step 3 and sends back the id it got.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    echo Queue::push('jobs/charge.nvs', { key: 'charge-1' })->toString();
+}

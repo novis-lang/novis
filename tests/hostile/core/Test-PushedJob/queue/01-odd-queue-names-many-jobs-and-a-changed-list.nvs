@@ -1,0 +1,83 @@
+<?nvs
+// Attack: tests push jobs to queues with huge, empty and odd names, push many jobs, and change
+// the list they read. Each push should throw an error or keep its exact name, and nothing may crash.
+// proof: test
+
+use Core\Http\Method;
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class QueueNameAttack
+{
+    /// 1. Queue names that are empty, very long, or have line breaks, zero bytes or SQL text.
+    #[Test]
+    public function oddQueueNames(): void
+    {
+        array<string> $names = [
+            '',
+            ' ',
+            Core\Str::repeat('q', 100000),
+            "mail\r\nworker: evil",
+            "mail\0hidden",
+            "mail'; DROP TABLE jobs; --",
+            '%',
+            'ü-queue',
+        ];
+        uint $thrown = 0;
+        foreach ($names as string $name) {
+            // Each error is caught, so the next name is still tried.
+            try {
+                Queue::push('jobs/work.nvs', { queue: $name });
+            } catch (Throwable $error) {
+                $thrown = $thrown + 1;
+            }
+        }
+        // Every push either threw an error or kept its job with the same name.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertEquals($thrown + Core\Arr::count($jobs), 8);        foreach ($jobs as PushedJob $job) {
+            Test::assertContains($names, $job->queue());
+        }
+    }
+
+    /// 2. Ten thousand jobs spread over a hundred queues.
+    #[Test]
+    public function manyJobsInManyQueues(): void
+    {
+        uint $i = 0;
+        while ($i < 10000) {
+            Queue::push('jobs/work.nvs', { queue: 'q' . ($i % 100) });
+            $i = $i + 1;
+        }
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 10000);
+        Test::assertEquals($jobs[9999]->queue(), 'q99');
+    }
+
+    /// 3. The test changes the list it read, and then reads the queue name again.
+    #[Test]
+    public function aChangedListDoesNotChangeTheKeptJob(): void
+    {
+        Queue::push('jobs/work.nvs', { queue: 'mail' });
+        array<PushedJob> $jobs = Test::pushedJobs();
+        $jobs[] = $jobs[0];
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->queue(), 'mail');
+    }
+
+    /// 4. A request names the queue in its input, with a line break in the name.
+    #[Test]
+    public function aRequestChoosesTheQueue(): void
+    {
+        var $response = Test::request(Method::Post, '/jobs?queue=a%0D%0Ab');
+        Test::assertEquals($response->status(), 200);
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->queue(), "a\r\nb");
+    }
+}
+
+// A request to `/jobs` pushes one job to the queue that its `queue` parameter names.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    tainted string $queue = Core\Request::queryParameter('queue') ?? 'default';
+    Queue::push('jobs/work.nvs', { queue: $queue });
+}

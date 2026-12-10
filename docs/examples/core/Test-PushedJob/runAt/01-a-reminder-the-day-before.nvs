@@ -1,0 +1,37 @@
+<?nvs
+// Shows how to test the time at which a job may start.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+use Core\Time\Instant;
+
+class Appointments
+{
+    // Adds a job that sends a reminder 24 hours before the appointment.
+    public static function book(string $patient, Instant $at): void
+    {
+        Queue::push('jobs/send-reminder.nvs', {
+            queue: 'mail',
+            arguments: ['patient' => $patient],
+            runAt: $at->minus(24h),
+        });
+    }
+}
+
+class AppointmentsTest
+{
+    #[Test]
+    public function theReminderIsTheDayBefore(): void
+    {
+        Appointments::book('ada', Instant::fromIso('2026-12-15T10:30:00Z'));
+
+        // `runAt()` returns the `runAt` option of the job.
+        Instant $runAt = Test::pushedJobs()[0]->runAt();
+        Test::assertEquals($runAt->toIso(), '2026-12-14T10:30:00Z');
+    }
+}
+
+// `nvs test` runs the test above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

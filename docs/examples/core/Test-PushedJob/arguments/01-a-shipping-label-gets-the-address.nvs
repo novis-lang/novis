@@ -1,0 +1,48 @@
+<?nvs
+// Shows how to test the arguments of a job when the program passes an object.
+// proof: test
+
+use Core\Queue;
+use Core\Test;
+
+#[Core\Json\Derive]
+class Address
+{
+    public string $street;
+    public string $city;
+
+    public function constructor(string $street, string $city)
+    {
+        $this->street = $street;
+        $this->city = $city;
+    }
+}
+
+class Shipping
+{
+    // Adds a job that prints the shipping label for one order.
+    public static function ship(int $orderId, Address $address): void
+    {
+        Queue::push('jobs/print-label.nvs', { arguments: ['order' => $orderId, 'to' => $address] });
+    }
+}
+
+class ShippingTest
+{
+    // The arguments are stored as JSON. So the `Address` object comes back as an
+    // array with one key for each property. The job script reads the same array.
+    #[Test]
+    public function theLabelJobGetsTheAddress(): void
+    {
+        Shipping::ship(301, new Address('12 Harbour Road', 'Leith'));
+
+        Test::assertEqualsDeep(Test::pushedJobs()[0]->arguments(), [
+            'order' => 301,
+            'to' => ['street' => '12 Harbour Road', 'city' => 'Leith'],
+        ]);
+    }
+}
+
+// `nvs test` runs the test above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

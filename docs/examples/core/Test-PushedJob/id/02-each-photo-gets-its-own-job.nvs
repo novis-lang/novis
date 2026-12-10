@@ -1,0 +1,45 @@
+<?nvs
+// Shows how to test that a program saves the right id for each job it adds.
+// proof: test
+
+use Core\Queue;
+use Core\Queue\Id;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class Album
+{
+    // Adds one job for each photo. The job makes a small copy of the photo.
+    // The result maps each photo to the id of its job.
+    public static function upload(array<string> $photos): array<string>
+    {
+        array<string> $jobs = [];
+        foreach ($photos as string $photo) {
+            Id $id = Queue::push('jobs/make-thumbnail.nvs', { arguments: ['photo' => $photo] });
+            $jobs[$photo] = $id->toString();
+        }
+        return $jobs;
+    }
+}
+
+class AlbumTest
+{
+    #[Test]
+    public function eachPhotoHasTheIdOfItsJob(): void
+    {
+        array<string> $saved = Album::upload(['beach.jpg', 'hills.jpg']);
+
+        // The jobs are in the order they were added, so the first job is for `beach.jpg`.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 2);
+        Test::assertEquals($saved['beach.jpg'], $jobs[0]->id()->toString());
+        Test::assertEquals($saved['hills.jpg'], $jobs[1]->id()->toString());
+
+        // Two jobs never have the same id.
+        Test::assertTrue($jobs[0]->id()->toString() != $jobs[1]->id()->toString());
+    }
+}
+
+// `nvs test` runs the test above. Outside a test, `pushedJobs()` returns an
+// empty list, so `nvs run` prints `0`.
+echo Core\Arr::count(Test::pushedJobs()), "\n";

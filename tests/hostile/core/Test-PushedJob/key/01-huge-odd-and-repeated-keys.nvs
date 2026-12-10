@@ -1,0 +1,117 @@
+<?nvs
+// Attack: tests push jobs with huge keys, odd keys, keys that look alike, and one key many times.
+// Each key should be kept exactly as given, and only an equal key should join two jobs.
+// proof: test
+
+use Core\Http\Method;
+use Core\Queue;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class KeyAttack
+{
+    /// 1. A key of one megabyte is kept whole, or `push` throws an error.
+    #[Test]
+    public function aHugeKey(): void
+    {
+        string $huge = Core\Str::repeat('k', 1048576);
+        try {
+            Queue::push('jobs/a.nvs', { key: $huge });
+            Test::assertEquals(Core\Str::length(Test::pushedJobs()[0]->key() ?? ''), 1048576);
+        } catch (Throwable $error) {
+            Test::assertCount(Test::pushedJobs(), 0);
+        }
+    }
+
+    /// 2. Keys with a line break, a zero byte, emoji or only spaces. Each push keeps its job or throws an error.
+    #[Test]
+    public function oddKeys(): void
+    {
+        array<string> $odd = ["a\r\nb", "a\0b", '🔑🔑', '   ', '', "drop table nvs_jobs; --"];
+        uint $thrown = 0;
+        foreach ($odd as string $key) {
+            try {
+                Queue::push('jobs/a.nvs', { key: $key });
+            } catch (Throwable $error) {
+                $thrown = $thrown + 1;
+            }
+        }
+        // Every call either threw an error or kept its job with the same key.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertEquals($thrown + Core\Arr::count($jobs), 6);
+        foreach ($jobs as PushedJob $job) {
+            Test::assertContains($odd, $job->key() ?? 'missing');
+        }
+    }
+
+    /// 3. Keys that differ only in case, a space or a zero byte at the end are four jobs.
+    #[Test]
+    public function keysThatLookAlike(): void
+    {
+        array<string> $alike = ['report', 'Report', 'report ', "report\0"];
+        foreach ($alike as string $key) {
+            Queue::push('jobs/a.nvs', { key: $key });
+        }
+        Test::assertCount(Test::pushedJobs(), 4);
+    }
+
+    /// 4. One key pushed ten thousand times is one job.
+    #[Test]
+    public function oneKeyManyTimes(): void
+    {
+        int $i = 0;
+        while ($i < 10000) {
+            Queue::push('jobs/a.nvs', { key: 'same', arguments: ['n' => $i] });
+            $i = $i + 1;
+        }
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEqualsDeep(Test::pushedJobs()[0]->arguments(), ['n' => 0]);
+    }
+
+    /// 5. The same key on another queue and another script is still the same key.
+    #[Test]
+    public function theKeyAloneJoinsJobs(): void
+    {
+        Queue::push('jobs/a.nvs', { key: 'shared', queue: 'one' });
+        Queue::push('jobs/b.nvs', { key: 'shared', queue: 'two' });
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->queue(), 'one');
+    }
+
+    /// 6. Three requests push the key of the test, and the list has the test's job once.
+    #[Test]
+    public function requestsCannotPushPastTheKey(): void
+    {
+        Queue::push('jobs/a.nvs', { key: 'once' });
+        Test::request(Method::Post, '/push');
+        Test::request(Method::Post, '/push');
+        Test::request(Method::Post, '/push');
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Core\Path::fileName(Test::pushedJobs()[0]->script()), 'a.nvs');
+    }
+
+    /// 7. The test changes the key in a copy of the list, and the kept job still has its key.
+    #[Test]
+    public function aChangedListKeepsTheKey(): void
+    {
+        Queue::push('jobs/a.nvs', { key: 'first' });
+        array<PushedJob> $jobs = Test::pushedJobs();
+        $jobs[] = $jobs[0];
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEquals(Test::pushedJobs()[0]->key(), 'first');
+    }
+
+    /// 8. A key from an earlier test does not join a job of this test.
+    #[Test]
+    public function keysDoNotCrossTests(): void
+    {
+        Queue::push('jobs/a.nvs', { key: 'same' });
+        Test::assertCount(Test::pushedJobs(), 1);
+        Test::assertEqualsDeep(Test::pushedJobs()[0]->arguments(), null);
+    }
+}
+
+// A request to `/push` pushes the key of step 6 with another script.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Queue::push('jobs/b.nvs', { key: 'once' });
+}

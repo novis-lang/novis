@@ -1,0 +1,53 @@
+<?nvs
+// Shows how to test the job that a request adds to the queue.
+// proof: test
+
+use Core\Http\Method;
+use Core\Test;
+use Core\Test\PushedJob;
+
+class OrderTest
+{
+    #[Test]
+    public function anOrderAddsAReceiptJob(): void
+    {
+        var $response = Test::request(Method::Post, '/orders', {
+            headers: ['content-type' => 'application/x-www-form-urlencoded'],
+            body: 'sku=mug',
+        });
+        Test::assertEquals($response->status(), 201);
+
+        // The request added the job, and the test reads it.
+        array<PushedJob> $jobs = Test::pushedJobs();
+        Test::assertCount($jobs, 1);
+        Test::assertEquals(Core\Path::fileName($jobs[0]->script()), 'send-receipt.nvs');
+        Test::assertEqualsDeep($jobs[0]->arguments(), ['sku' => 'mug']);
+        Test::assertEquals($jobs[0]->tag(), 'receipts');
+    }
+
+    // An order without a product gets the status code `422`. No job is added.
+    #[Test]
+    public function anEmptyOrderAddsNoJob(): void
+    {
+        var $response = Test::request(Method::Post, '/orders', {
+            headers: ['content-type' => 'application/x-www-form-urlencoded'],
+            body: 'sku=',
+        });
+        Test::assertEquals($response->status(), 422);
+        Test::assertCount(Test::pushedJobs(), 0);
+    }
+}
+
+// `Core\Test::request` runs this file again for the request. This part
+// adds a job that sends the receipt for the product in the form.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    tainted string $sku = Core\Request::formField('sku') ?? '';
+    if ($sku == '') {
+        Core\Response::setStatus(422);
+    } else {
+        Core\Queue::push('jobs/send-receipt.nvs', { arguments: ['sku' => $sku], tag: 'receipts' });
+        Core\Response::setStatus(201);
+    }
+} else {
+    echo "Run this file with `nvs test`.\n";
+}

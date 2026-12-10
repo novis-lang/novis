@@ -1,0 +1,10 @@
+# The database that `Core\Queue` saves its jobs in. It has no queue tables, so a
+# real push would throw an error. Under `nvs test`, every push works, because
+# nothing is written to the database.
+[db.jobs]
+driver = "sqlite"
+path = ":memory:"
+
+[queue]
+connection = "jobs"
+workers = 0

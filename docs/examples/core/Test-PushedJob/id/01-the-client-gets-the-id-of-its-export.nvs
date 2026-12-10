@@ -1,0 +1,31 @@
+<?nvs
+// Shows how to test that a request returns the id of the job it added.
+// proof: test
+
+use Core\Http\Method;
+use Core\Test;
+
+class ExportTest
+{
+    #[Test]
+    public function theResponseHasTheJobId(): void
+    {
+        var $response = Test::request(Method::Post, '/exports');
+        Test::assertEquals($response->status(), 202);
+
+        // `id()` returns the id that `push` returned in the request.
+        // `toString()` gives its text, which the test compares with the body.
+        var $job = Test::pushedJobs()[0];
+        Test::assertEquals($response->body(), $job->id()->toString());
+    }
+}
+
+// `Core\Test::request` runs this file again for the request. This part adds an
+// export job and sends its id to the client, so the client can ask for the status later.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    var $id = Core\Queue::push('jobs/export-orders.nvs', { queue: 'exports' });
+    Core\Response::setStatus(202);
+    echo $id->toString();
+} else {
+    echo "Run this file with `nvs test`.\n";
+}
