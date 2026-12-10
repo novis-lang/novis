@@ -146,6 +146,7 @@ impl ExprTypeTable {
             literal_types: _,
             bare_arguments: _,
             revocable,
+            tested,
             provenance: _,
         } = self;
         crate::record::Codec::put(run_time_classes, w);
@@ -178,12 +179,12 @@ impl ExprTypeTable {
         crate::record::Codec::put(callable_markers, w);
         crate::record::Codec::put(shape_field_docs, w);
         crate::record::Codec::put(revocable, w);
+        crate::record::Codec::put(tested, w);
     }
 
     /// Writes the table's per-span facts: each field the lowering of the file the span is in
-    /// looks up by that span. `entries` is one of them, though [`Self::tested_types`] reads it
-    /// over the whole program, so a caller that skips a file's facts first keeps what that pass
-    /// reads of them.
+    /// looks up by that span. No pass over the whole program reads one: the tested types it
+    /// would iterate `entries` for are a row of their own (`tested`).
     pub(crate) fn put_facts(&self, w: &mut crate::record::Writer<'_>) {
         let Self {
             entries,
@@ -253,6 +254,7 @@ impl ExprTypeTable {
             literal_types,
             bare_arguments,
             revocable: _,
+            tested: _,
             provenance,
         } = self;
         crate::record::Codec::put(entries, w);
@@ -366,6 +368,7 @@ impl ExprTypeTable {
             literal_types: _,
             bare_arguments: _,
             revocable,
+            tested,
             provenance: _,
         } = &mut table;
         *run_time_classes = crate::record::Codec::take(r)?;
@@ -398,6 +401,7 @@ impl ExprTypeTable {
         *callable_markers = crate::record::Codec::take(r)?;
         *shape_field_docs = crate::record::Codec::take(r)?;
         *revocable = crate::record::Codec::take(r)?;
+        *tested = crate::record::Codec::take(r)?;
         Some(table)
     }
 
@@ -471,6 +475,7 @@ impl ExprTypeTable {
             literal_types,
             bare_arguments,
             revocable: _,
+            tested: _,
             provenance,
         } = self;
         *entries = crate::record::Codec::take(r)?;
@@ -2458,6 +2463,11 @@ pub struct ExprTypeTable {
     /// `rule:classes/revocable-objects`'s set of names that may hold a
     /// revocable object, written once at the end of the check.
     revocable: crate::revocable::RevocableTypes,
+    /// The type of each `is`, and of each `as` into a shape, in recording order. It repeats
+    /// what [`Self::entries`] holds, so [`Self::tested_types`] reads no per-span fact: the
+    /// whole-program pass that reads it runs where a file's facts are not decoded yet.
+    /// Cost: one `TypeId` per type test, per check.
+    tested: Vec<TypeId>,
     /// Set only by [`Self::record_provenance`], which `nvs-lsp` alone calls
     /// (`rule:ide/a-hover-shows-where-a-tainted-or-secret-value-came-from`).
     /// `None` for every compile that runs or checks a program.
@@ -2591,25 +2601,33 @@ impl ExprTypeTable {
     ///
     /// Every field is named, so a field added to the table does not compile
     /// until it is folded here too.
-    pub(crate) fn absorb(&mut self, part: Self) {
+    pub(crate) fn absorb(&mut self, mut part: Self) {
+        let facts = part.take_facts_out();
+        self.absorb_rows(part);
+        self.absorb_facts(facts);
+    }
+
+    /// Folds the program rows of `part` into this table, as [`Self::absorb`] does. A rows-only
+    /// table is what a stored record gives before its facts are decoded.
+    pub(crate) fn absorb_rows(&mut self, part: Self) {
         let Self {
-            entries,
-            spans,
-            by_span,
-            methods,
-            extend_targets,
-            added_stored,
-            unresolved_calls,
-            types,
-            float_widened,
-            proven_callbacks,
-            value_equalities,
-            plain_arrays,
+            entries: _,
+            spans: _,
+            by_span: _,
+            methods: _,
+            extend_targets: _,
+            added_stored: _,
+            unresolved_calls: _,
+            types: _,
+            float_widened: _,
+            proven_callbacks: _,
+            value_equalities: _,
+            plain_arrays: _,
             run_time_classes,
-            guarded_target_reads,
-            covariant_writes,
-            never_stmts,
-            foreach,
+            guarded_target_reads: _,
+            covariant_writes: _,
+            never_stmts: _,
+            foreach: _,
             codecs,
             db_codecs,
             shape_codecs,
@@ -2623,7 +2641,7 @@ impl ExprTypeTable {
             test_lineages,
             inline_snapshots,
             property_defaults,
-            property_default_types,
+            property_default_types: _,
             property_types,
             secret_returns,
             property_keys,
@@ -2632,27 +2650,135 @@ impl ExprTypeTable {
             pipeline_guarded,
             ctor_accesses,
             static_properties,
-            to_string,
-            require_targets,
-            written_paths,
-            written_zones,
+            to_string: _,
+            require_targets: _,
+            written_paths: _,
+            written_zones: _,
             setting_names,
-            prepared,
-            plain_binds,
-            restricted_acts,
-            formats,
+            prepared: _,
+            plain_binds: _,
+            restricted_acts: _,
+            formats: _,
             delegations,
-            locals,
+            locals: _,
             routes,
             commands,
             callable_values,
             callable_markers,
+            callable_conformance: _,
+            attribute_names: _,
+            attribute_shapes: _,
+            object_shapes: _,
+            keyed_literals: _,
+            shape_field_docs,
+            deprecation_checks: _,
+            deprecated_entries: _,
+            capability_guards: _,
+            promoted_pipelines: _,
+            literal_types: _,
+            bare_arguments: _,
+            revocable: _,
+            tested,
+            provenance: _,
+        } = part;
+        self.run_time_classes |= run_time_classes;
+        self.codecs.extend(codecs);
+        self.db_codecs.extend(db_codecs);
+        self.shape_codecs.extend(shape_codecs);
+        self.tests.extend(tests);
+        self.fixtures.extend(fixtures);
+        self.properties.extend(properties);
+        self.test_hooks.extend(test_hooks);
+        self.test_code.extend(test_code);
+        self.test_only_types.extend(test_only_types);
+        self.no_mutate.extend(no_mutate);
+        self.test_lineages.extend(test_lineages);
+        self.inline_snapshots.extend(inline_snapshots);
+        self.property_defaults.extend(property_defaults);
+        self.property_types.extend(property_types);
+        self.secret_returns.extend(secret_returns);
+        self.property_keys.extend(property_keys);
+        self.lateinit_properties.extend(lateinit_properties);
+        self.pipeline_armed.extend(pipeline_armed);
+        self.pipeline_guarded.extend(pipeline_guarded);
+        self.ctor_accesses.extend(ctor_accesses);
+        self.static_properties.extend(static_properties);
+        self.setting_names.absorb(setting_names);
+        self.delegations.extend(delegations);
+        self.routes.absorb(routes);
+        self.commands.absorb(commands);
+        self.callable_values.extend(callable_values);
+        self.callable_markers.extend(callable_markers);
+        for (key, doc) in shape_field_docs {
+            self.shape_field_docs.entry(key).or_insert(doc);
+        }
+        self.tested.extend(tested);
+    }
+
+    /// Folds the per-span facts of `part` into this table, as [`Self::absorb`] does. An entry's
+    /// [`ExprId`] is moved past every entry this table already has.
+    pub(crate) fn absorb_facts(&mut self, part: Self) {
+        let Self {
+            entries,
+            spans,
+            by_span,
+            methods,
+            extend_targets,
+            added_stored,
+            unresolved_calls,
+            types,
+            float_widened,
+            proven_callbacks,
+            value_equalities,
+            plain_arrays,
+            run_time_classes: _,
+            guarded_target_reads,
+            covariant_writes,
+            never_stmts,
+            foreach,
+            codecs: _,
+            db_codecs: _,
+            shape_codecs: _,
+            tests: _,
+            fixtures: _,
+            properties: _,
+            test_hooks: _,
+            test_code: _,
+            test_only_types: _,
+            no_mutate: _,
+            test_lineages: _,
+            inline_snapshots: _,
+            property_defaults: _,
+            property_default_types,
+            property_types: _,
+            secret_returns: _,
+            property_keys: _,
+            lateinit_properties: _,
+            pipeline_armed: _,
+            pipeline_guarded: _,
+            ctor_accesses: _,
+            static_properties: _,
+            to_string,
+            require_targets,
+            written_paths,
+            written_zones,
+            setting_names: _,
+            prepared,
+            plain_binds,
+            restricted_acts,
+            formats,
+            delegations: _,
+            locals,
+            routes: _,
+            commands: _,
+            callable_values: _,
+            callable_markers: _,
             callable_conformance,
             attribute_names,
             attribute_shapes,
             object_shapes,
             keyed_literals,
-            shape_field_docs,
+            shape_field_docs: _,
             deprecation_checks,
             deprecated_entries,
             capability_guards,
@@ -2660,8 +2786,10 @@ impl ExprTypeTable {
             literal_types,
             bare_arguments,
             revocable: _,
+            tested: _,
             provenance,
         } = part;
+
         let offset = u32::try_from(self.entries.len())
             .expect("far fewer than u32::MAX expressions are ever checked in one compilation");
         self.entries.extend(entries);
@@ -2680,56 +2808,25 @@ impl ExprTypeTable {
         self.proven_callbacks.extend(proven_callbacks);
         self.value_equalities.extend(value_equalities);
         self.plain_arrays.extend(plain_arrays);
-        self.run_time_classes |= run_time_classes;
         self.guarded_target_reads.extend(guarded_target_reads);
         self.covariant_writes.extend(covariant_writes);
         self.never_stmts.extend(never_stmts);
         self.foreach.extend(foreach);
-        self.codecs.extend(codecs);
-        self.db_codecs.extend(db_codecs);
-        self.shape_codecs.extend(shape_codecs);
-        self.tests.extend(tests);
-        self.fixtures.extend(fixtures);
-        self.properties.extend(properties);
-        self.test_hooks.extend(test_hooks);
-        self.test_code.extend(test_code);
-        self.test_only_types.extend(test_only_types);
-        self.no_mutate.extend(no_mutate);
-        self.test_lineages.extend(test_lineages);
-        self.inline_snapshots.extend(inline_snapshots);
-        self.property_defaults.extend(property_defaults);
         self.property_default_types.extend(property_default_types);
-        self.property_types.extend(property_types);
-        self.secret_returns.extend(secret_returns);
-        self.property_keys.extend(property_keys);
-        self.lateinit_properties.extend(lateinit_properties);
-        self.pipeline_armed.extend(pipeline_armed);
-        self.pipeline_guarded.extend(pipeline_guarded);
-        self.ctor_accesses.extend(ctor_accesses);
-        self.static_properties.extend(static_properties);
         self.to_string.extend(to_string);
         self.require_targets.extend(require_targets);
         self.written_paths.extend(written_paths);
         self.written_zones.extend(written_zones);
-        self.setting_names.absorb(setting_names);
         self.prepared.extend(prepared);
         self.plain_binds.extend(plain_binds);
         self.restricted_acts.extend(restricted_acts);
         self.formats.extend(formats);
-        self.delegations.extend(delegations);
         self.locals.extend(locals);
-        self.routes.absorb(routes);
-        self.commands.absorb(commands);
-        self.callable_values.extend(callable_values);
-        self.callable_markers.extend(callable_markers);
         self.callable_conformance.extend(callable_conformance);
         self.attribute_names.extend(attribute_names);
         self.attribute_shapes.extend(attribute_shapes);
         self.object_shapes.extend(object_shapes);
         self.keyed_literals.extend(keyed_literals);
-        for (key, doc) in shape_field_docs {
-            self.shape_field_docs.entry(key).or_insert(doc);
-        }
         self.deprecation_checks.extend(deprecation_checks);
         self.deprecated_entries.extend(deprecated_entries);
         self.capability_guards.extend(capability_guards);
@@ -2739,6 +2836,121 @@ impl ExprTypeTable {
         if let (Some(own), Some(part)) = (self.provenance.as_mut(), provenance) {
             own.absorb(*part);
         }
+    }
+
+    /// Moves the per-span facts out of this table into a new one, and leaves the rows.
+    fn take_facts_out(&mut self) -> Self {
+        let mut facts = Self::default();
+        let Self {
+            entries,
+            spans,
+            by_span,
+            methods,
+            extend_targets,
+            added_stored,
+            unresolved_calls,
+            types,
+            float_widened,
+            proven_callbacks,
+            value_equalities,
+            plain_arrays,
+            run_time_classes: _,
+            guarded_target_reads,
+            covariant_writes,
+            never_stmts,
+            foreach,
+            codecs: _,
+            db_codecs: _,
+            shape_codecs: _,
+            tests: _,
+            fixtures: _,
+            properties: _,
+            test_hooks: _,
+            test_code: _,
+            test_only_types: _,
+            no_mutate: _,
+            test_lineages: _,
+            inline_snapshots: _,
+            property_defaults: _,
+            property_default_types,
+            property_types: _,
+            secret_returns: _,
+            property_keys: _,
+            lateinit_properties: _,
+            pipeline_armed: _,
+            pipeline_guarded: _,
+            ctor_accesses: _,
+            static_properties: _,
+            to_string,
+            require_targets,
+            written_paths,
+            written_zones,
+            setting_names: _,
+            prepared,
+            plain_binds,
+            restricted_acts,
+            formats,
+            delegations: _,
+            locals,
+            routes: _,
+            commands: _,
+            callable_values: _,
+            callable_markers: _,
+            callable_conformance,
+            attribute_names,
+            attribute_shapes,
+            object_shapes,
+            keyed_literals,
+            shape_field_docs: _,
+            deprecation_checks,
+            deprecated_entries,
+            capability_guards,
+            promoted_pipelines,
+            literal_types,
+            bare_arguments,
+            revocable: _,
+            tested: _,
+            provenance,
+        } = self;
+        facts.entries = std::mem::take(entries);
+        facts.spans = std::mem::take(spans);
+        facts.by_span = std::mem::take(by_span);
+        facts.methods = std::mem::take(methods);
+        facts.extend_targets = std::mem::take(extend_targets);
+        facts.added_stored = std::mem::take(added_stored);
+        facts.unresolved_calls = std::mem::take(unresolved_calls);
+        facts.types = std::mem::take(types);
+        facts.float_widened = std::mem::take(float_widened);
+        facts.proven_callbacks = std::mem::take(proven_callbacks);
+        facts.value_equalities = std::mem::take(value_equalities);
+        facts.plain_arrays = std::mem::take(plain_arrays);
+        facts.guarded_target_reads = std::mem::take(guarded_target_reads);
+        facts.covariant_writes = std::mem::take(covariant_writes);
+        facts.never_stmts = std::mem::take(never_stmts);
+        facts.foreach = std::mem::take(foreach);
+        facts.property_default_types = std::mem::take(property_default_types);
+        facts.to_string = std::mem::take(to_string);
+        facts.require_targets = std::mem::take(require_targets);
+        facts.written_paths = std::mem::take(written_paths);
+        facts.written_zones = std::mem::take(written_zones);
+        facts.prepared = std::mem::take(prepared);
+        facts.plain_binds = std::mem::take(plain_binds);
+        facts.restricted_acts = std::mem::take(restricted_acts);
+        facts.formats = std::mem::take(formats);
+        facts.locals = std::mem::take(locals);
+        facts.callable_conformance = std::mem::take(callable_conformance);
+        facts.attribute_names = std::mem::take(attribute_names);
+        facts.attribute_shapes = std::mem::take(attribute_shapes);
+        facts.object_shapes = std::mem::take(object_shapes);
+        facts.keyed_literals = std::mem::take(keyed_literals);
+        facts.deprecation_checks = std::mem::take(deprecation_checks);
+        facts.deprecated_entries = std::mem::take(deprecated_entries);
+        facts.capability_guards = std::mem::take(capability_guards);
+        facts.promoted_pipelines = std::mem::take(promoted_pipelines);
+        facts.literal_types = std::mem::take(literal_types);
+        facts.bare_arguments = std::mem::take(bare_arguments);
+        facts.provenance = std::mem::take(provenance);
+        facts
     }
 
     /// Whether every expression id the table holds names one of its entries,
@@ -2923,6 +3135,9 @@ impl ExprTypeTable {
             && matches!(call.method.as_str(), "double" | "partial")
         {
             self.run_time_classes = true;
+        }
+        if let ExprInfo::TypeTest { tested } | ExprInfo::ShapeConversion { shape: tested } = &info {
+            self.tested.push(*tested);
         }
         self.entries.push(info);
         self.spans.push(span);
@@ -3188,12 +3403,7 @@ impl ExprTypeTable {
     /// [`Self::anon_fns`]' reason: the question is about the program rather
     /// than about one site, so there is no span to look up.
     pub(crate) fn tested_types(&self) -> impl Iterator<Item = TypeId> + '_ {
-        self.entries.iter().filter_map(|info| match info {
-            ExprInfo::TypeTest { tested } | ExprInfo::ShapeConversion { shape: tested } => {
-                Some(*tested)
-            }
-            _ => None,
-        })
+        self.tested.iter().copied()
     }
 
     /// Records [`crate::callables`]' answer for one written signature: the
