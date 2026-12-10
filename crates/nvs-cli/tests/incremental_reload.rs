@@ -845,7 +845,9 @@ fn a_part_lowered_again_replaces_the_stored_one() {
 
 /// A start whose store holds parts lowered against another summary of a callee lowers the whole
 /// program. The test puts back the parts the first compile wrote, beside the part of the edited
-/// `C`, and starts on that mixed set. The start lowers all three files.
+/// `C`, and starts on that mixed set. The reload also wrote the program's manifest, which would
+/// let the start take the whole program and read no part, so the test deletes it. The start
+/// lowers all three files.
 // covers: tools:server/nvs-serve
 #[test]
 fn a_stored_part_that_assumed_other_callees_is_lowered_again() {
@@ -855,6 +857,14 @@ fn a_stored_part_that_assumed_other_callees_is_lowered_again() {
     drop(served);
     for path in &replaced {
         std::fs::write(data.path().join(path), &first[path]).expect("the store takes a file");
+    }
+    let manifests = store_files(data.path(), b"NVSM");
+    assert!(
+        !manifests.is_empty(),
+        "the reload stored the program's manifest"
+    );
+    for path in manifests.keys() {
+        std::fs::remove_file(data.path().join(path)).expect("the store's manifest is deleted");
     }
 
     let restarted = Served::start_on("mixed", &keeping(), &chain(&chain_writes()), data);
@@ -1173,19 +1183,26 @@ fn two_versions_share_every_unchanged_files_code() {
 /// counts the code mappings the process holds. After many edits of one file it holds one per
 /// file of the program, and at most two more: the edited file's code in the version kept for an
 /// undo, and in the one a request may still run.
+///
+/// Each core frees the unit it replaced in a task the swap wakes, and the record is written at
+/// the swap. On a loaded host that task may not have run yet, so one record can count a version
+/// a core is about to free. After the first six edits, the test edits again until a record is
+/// within the bound, at most six more times. A leak keeps one more mapping per edit, so no
+/// record of a leaking server is ever within the bound.
 // covers: tools:server/nvs-reload
 #[test]
 fn a_shared_file_is_freed_when_its_last_version_ends() {
     let served = Served::start_over("freed", &keeping(), &generated_program(SIZE));
+    let bound = SIZE + 1 + 2;
     let mut record = String::new();
-    for value in 10..16 {
+    for value in 10..22 {
         record = served.edit_and_reload("c7.nvs", &generated_class(7, value));
         assert_eq!(served.get(), sum_with(value));
+        if value >= 15 && count(&record, "mappings") <= bound {
+            return;
+        }
     }
-    assert!(
-        count(&record, "mappings") <= SIZE + 1 + 2,
-        "the old versions' code of `c7.nvs` is freed: {record}"
-    );
+    panic!("the old versions' code of `c7.nvs` is freed: {record}");
 }
 
 /// A production server keeps `incremental` off. It places a reload's code in one mapping with

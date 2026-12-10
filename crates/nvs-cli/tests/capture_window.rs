@@ -486,8 +486,20 @@ fn the_heap_line_reads_the_same_live_heap_twice_at_rest() {
             .unwrap_or_else(|| panic!("the reply has the rests: {}", served.said()))
     };
     let before = rests();
-    let moved = served.line("idle 1 630");
-    assert_eq!(moved["answered"], moved["cores"], "{}", served.said());
+    let mut moved = served.line("idle 1 630");
+    // The reply comes after a bound even when a core has not read the moved clock yet, and a
+    // loaded host can start its cores slower than that bound. A move by 0 seconds waits for the
+    // same clock again, so the test asks until every core has read it.
+    wait(
+        "every core reads the moved clock",
+        || {
+            if moved["answered"] != moved["cores"] {
+                moved = served.line("idle 1 0");
+            }
+            moved["answered"] == moved["cores"]
+        },
+        || served.said(),
+    );
     wait(
         "the long idle's pass",
         || rests() != before,

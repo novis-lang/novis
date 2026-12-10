@@ -7,7 +7,7 @@
 //! statuses must be equal. The same test, run in the child, sees the variable
 //! and crashes instead of spawning.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// The variable that names the crash a child causes.
 const CASE: &str = "NVS_CRASH_CASE";
@@ -18,7 +18,11 @@ const EARLIER: &str = "the earlier handler ran";
 
 /// Runs `test` again as a child that causes `case`, and returns what it wrote.
 fn child(test: &str, case: &str, install: bool) -> Output {
-    let mut command = Command::new(std::env::current_exe().expect("the test binary's path"));
+    // The child is this test binary, and it reads no file in the tree.
+    let mut command = nvs_repo::spawn(
+        std::env::current_exe().expect("the test binary's path"),
+        &[],
+    );
     command
         .args([test, "--exact", "--nocapture", "--test-threads=1"])
         .env(CASE, case);

@@ -84,7 +84,9 @@ fn artifacts(dir: &Path) -> Vec<PathBuf> {
 const HEADER_LEN: usize = 78;
 
 /// The magic a payload opens with: `NVSE` for a source file's entry, `NVSL`
-/// for a program list, `NVSH` for a hint, `NVSC` for a program's code records.
+/// for a program list, `NVSH` for a hint, `NVSC` for a program's code records,
+/// `NVSR` for a source file's record or a lowered part, `NVSM` for a program's
+/// manifest and `NVSW` for a program's copy and form warnings.
 fn magic(path: &Path) -> [u8; 4] {
     let bytes = std::fs::read(path).expect("a readable artifact");
     bytes
@@ -94,12 +96,18 @@ fn magic(path: &Path) -> [u8; 4] {
 }
 
 /// Every artifact under `dir` that stands for one compiled unit: a program
-/// list, or a whole object. A source file's entry, a hint and the code records
-/// stored beside a program list are left out.
+/// list, or a whole object. A source file's entry, a hint, the code records
+/// stored beside a program list, a source file's record, a lowered part, a
+/// manifest and a program's warnings are left out.
 fn units(dir: &Path) -> Vec<PathBuf> {
     artifacts(dir)
         .into_iter()
-        .filter(|path| !matches!(&magic(path), b"NVSE" | b"NVSH" | b"NVSC"))
+        .filter(|path| {
+            !matches!(
+                &magic(path),
+                b"NVSE" | b"NVSH" | b"NVSC" | b"NVSR" | b"NVSM" | b"NVSW"
+            )
+        })
         .collect()
 }
 

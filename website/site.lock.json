@@ -5049,10 +5049,10 @@
     "tools:server/mounts-which-file-answers-a-request": "f563ded4a2790915"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
-    "tools:server/nvs-reload": "06324199eea6090b"
+    "tools:server/nvs-reload": "d0052a47ec42a750"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "04b9d82303155ea6"
+    "tools:server/nvs-serve": "4c236d24c613b3e4"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -10433,10 +10433,10 @@
     "tools:server/mounts-which-file-answers-a-request": "473d9396bbcc69cb"
   },
   "help:tools:server/nvs-reload": {
-    "tools:server/nvs-reload": "f596bcfdd27793e1"
+    "tools:server/nvs-reload": "0409befa28c36d00"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "14d009a7b5e915bd"
+    "tools:server/nvs-serve": "5507e7cb77106077"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"

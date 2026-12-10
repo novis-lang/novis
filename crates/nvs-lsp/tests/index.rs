@@ -207,8 +207,9 @@ fn the_crate_has_exactly_one_symbol_index_construction_site() {
 /// the type table completion lists every type from. `read_digest` is asked by `nvs code`
 /// before it writes, to refuse a file that changed after its analysis read
 /// it, and `erring_files` by its warning, to name the files with errors.
-/// None of them looks a name up.
-const BOOKKEEPING: [&str; 16] = [
+/// `input_paths` is asked by the server's file watcher, to watch the
+/// configuration files outside the `.nvs` files. None of them looks a name up.
+const BOOKKEEPING: [&str; 17] = [
     "files",
     "read_digest",
     "erring_files",
@@ -225,6 +226,7 @@ const BOOKKEEPING: [&str; 16] = [
     "generation",
     "save_to",
     "workers_running",
+    "input_paths",
 ];
 
 /// Eight readers, and each one of them is a query against the one index.
