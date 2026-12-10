@@ -15,8 +15,9 @@
 //!
 //! Each case has its own server process, so the cases run side by side. Nothing waits on time
 //! alone: a reload waits for the endpoint's reply, a job for the file it writes, and the heap is
-//! at rest once its readings stay equal for [`REST`], which is longer than the wall-time limit of
-//! the slowest request.
+//! read once every serving core rests. The endpoint's `idle 1` line moves the server's idle clock
+//! and replies once every core read it, with how many of them rest. A core that runs a request
+//! does not rest, so a request that runs to its wall-time limit has ended before the reading.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -37,9 +38,8 @@ const BOUND: Duration = Duration::from_secs(60);
 /// The time between two readings of the heap.
 const POLL: Duration = Duration::from_millis(100);
 
-/// How long the heap must stay the same to be at rest. It is longer than [`LIMITS`]'
-/// `wall_time`, so a request that runs to its limit has ended.
-const REST: Duration = Duration::from_millis(700);
+/// How many readings at rest [`Served::at_rest`] takes before two in a row must have been equal.
+const REREADS: usize = 20;
 
 /// The configuration of every case: one serving core and a database kept in memory. A check
 /// compares the content of a file, because an edit of the same size in the same second keeps the
@@ -165,7 +165,8 @@ impl Served {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
             .arg("--data")
             .arg(data.path())
-            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0"])
+            // `--probe` makes the endpoint answer the `idle 1` line [`Served::rested_heap`] sends.
+            .args(["serve", "app.nvs", "--listen", "127.0.0.1:0", "--probe"])
             .current_dir(&dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -261,25 +262,62 @@ impl Served {
             .unwrap_or_else(|| panic!("the reply has the live bytes: {}", self.said()))
     }
 
-    /// The server's live heap once its readings stay equal for [`REST`].
+    /// The server's live heap at rest: two readings in a row by [`Served::rested_heap`] are
+    /// equal. A second reading is needed because a core that ran a blocking job ends its pool at
+    /// a later wait than its rest.
     fn at_rest(&self) -> i64 {
-        let start = Instant::now();
-        let mut last = self.heap();
-        let mut since = Instant::now();
-        loop {
-            thread::sleep(POLL);
-            let now = self.heap();
-            if now != last {
-                last = now;
-                since = Instant::now();
-            } else if since.elapsed() >= REST {
+        let mut last = self.rested_heap();
+        for _ in 0..REREADS {
+            let now = self.rested_heap();
+            if now == last {
                 return now;
+            }
+            last = now;
+        }
+        panic!(
+            "the live heap changed at each of {REREADS} rests, last {last}: {}",
+            self.said()
+        );
+    }
+
+    /// The server's live heap, read once every serving core rests. The first `idle 1` line moves
+    /// the idle clock by nothing, so a server that already rests is read as it is. Only a core
+    /// that ran work since its rest needs the clock moved past the short idle, so the clock moves
+    /// about 30 seconds per reading and the program never reaches the long idle.
+    fn rested_heap(&self) -> i64 {
+        let start = Instant::now();
+        let mut seconds = 0;
+        loop {
+            let reply = self.line(&format!("idle 1 {seconds}"));
+            let figure = |name: &str| {
+                reply[name]
+                    .as_u64()
+                    .unwrap_or_else(|| panic!("the reply {reply} names its {name}"))
+            };
+            let cores = figure("cores");
+            if cores > 0 && figure("answered") == cores && figure("resting") == cores {
+                // The line also woke the compile check, whose pass allocates while it runs. A
+                // `heap 1` line wakes nothing, so two equal readings in a row are past the pass.
+                let mut last = self.heap();
+                loop {
+                    let now = self.heap();
+                    if now == last {
+                        return now;
+                    }
+                    last = now;
+                    assert!(
+                        start.elapsed() < BOUND,
+                        "the live heap did not settle within {BOUND:?}: {}",
+                        self.said()
+                    );
+                }
             }
             assert!(
                 start.elapsed() < BOUND,
-                "the live heap did not come to rest within {BOUND:?}: {}",
+                "the serving cores did not rest within {BOUND:?}: {reply}\n{}",
                 self.said()
             );
+            seconds = 30;
         }
     }
 

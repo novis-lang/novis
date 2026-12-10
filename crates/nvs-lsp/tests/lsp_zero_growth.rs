@@ -15,7 +15,8 @@
 //!
 //! The tree is generated under neutral names: the program's entry, `Framework\Base`,
 //! `Framework\Helper` and a few parts. Nothing here waits on time: [`at_rest`] reads the heap
-//! until two readings in a row are equal.
+//! each time the server logs that it is at rest, until two readings in a row are equal. The
+//! server counts its work (`count.work`), because only then does it log that line.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -33,11 +34,14 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 /// How many times each operation kind runs. The heap is compared after the second and the last.
 const RUNS: usize = 10;
 
-/// The time between two readings of the heap.
-const POLL: Duration = Duration::from_millis(50);
-
-/// How long the heap has to come to rest before the case fails.
+/// How long one wait for a message may take before the case fails.
 const BOUND: Duration = Duration::from_secs(60);
+
+/// How many readings at rest [`at_rest`] takes before two in a row must have been equal.
+const REREADS: usize = 20;
+
+/// The method of the request [`Client::rested`] sends. The server has no such method.
+const REST_PROBE: &str = "zero-growth/rest";
 
 fn part(n: usize) -> String {
     let uses = if n < 3 {
@@ -102,6 +106,7 @@ impl Client {
             }]),
             initialization_options: Some(json!({
                 "check": { "scope": "workspace" },
+                "count": { "work": true },
                 "lsp": { "debounce": 0 },
             })),
             capabilities: serde_json::from_value(json!({
@@ -180,6 +185,23 @@ impl Client {
                 )));
             }
         }
+    }
+
+    /// The process's live heap once the server rested. It sends [`REST_PROBE`], a request with
+    /// a method the server does not have, so the server answers it with an error and does no
+    /// work. Then it waits for the line the server logs once it is at rest and gave its freed
+    /// memory back ([`nvs_lsp::counting::RESTED`]). The client reads every message the server
+    /// sent before the reading, so no message waits in the channel.
+    fn rested(&mut self) -> isize {
+        self.call(REST_PROBE, Value::Null);
+        self.wait_for(|message| {
+            matches!(message, Message::Notification(n)
+                if n.method == "window/logMessage"
+                    && n.params.get("message").and_then(Value::as_str)
+                        .is_some_and(|said| said.starts_with(nvs_lsp::counting::RESTED)))
+        });
+        self.drain();
+        nvs_runtime::budget::process_live_bytes()
     }
 
     /// Sends a request and waits for its answer, which is dropped.
@@ -314,26 +336,18 @@ fn at(text: &str, needle: &str, after: usize) -> Value {
     json!({ "line": line, "character": character })
 }
 
-/// The process's live heap once two readings in a row are equal. The client reads every message
-/// the server sent before each reading, so the reading has no message waiting in the channel.
+/// The process's live heap once two readings in a row by [`Client::rested`] are equal.
 fn at_rest(client: &mut Client) -> isize {
-    let start = Instant::now();
-    client.drain();
-    let mut last = nvs_runtime::budget::process_live_bytes();
-    loop {
-        std::thread::sleep(POLL);
-        client.drain();
-        let now = nvs_runtime::budget::process_live_bytes();
+    let mut last = client.rested();
+    for _ in 0..REREADS {
+        let now = client.rested();
         if now == last {
             dump_blocks();
             return now;
         }
-        assert!(
-            start.elapsed() < BOUND,
-            "the live heap did not come to rest within {BOUND:?}: last {last}, now {now}"
-        );
         last = now;
     }
+    panic!("the live heap changed at each of {REREADS} rests, last {last}");
 }
 
 /// Under the `blocks` feature with `NVS_BLOCKS_DIR` set, writes every live block to the next

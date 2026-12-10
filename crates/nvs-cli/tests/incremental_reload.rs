@@ -1406,8 +1406,9 @@ fn a_saved_file_is_compiled_without_waiting_for_the_interval() {
 
 /// A development server whose watch cannot be set logs one line that names the timed check,
 /// and a saved file still reaches it through that check. `NVS_TEST_WATCH_FAILS` makes every
-/// watch fail, in a debug build alone.
+/// watch fail, in a debug build alone, so the test is compiled in a debug build alone.
 // covers: tools:server/nvs-serve
+#[cfg(debug_assertions)]
 #[test]
 fn a_watch_that_cannot_be_set_falls_back_to_the_timed_pass() {
     let served = Served::start_with(

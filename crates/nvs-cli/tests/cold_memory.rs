@@ -1026,8 +1026,33 @@ fn an_edit_after_the_long_idle_reaches_the_next_request() {
     assert_eq!(served.get("/"), "edited", "{}", served.said());
 }
 
-/// The live heap once two readings [`STEADY`] apart are equal.
-fn live_once_steady(served: &Served) -> i64 {
+/// The live heap at rest: two readings in a row, each taken once every serving core rests, are
+/// equal. A second reading is needed because a core that ran a blocking job ends its pool at a
+/// later wait than its rest.
+fn live_once_rested(served: &Served) -> i64 {
+    let mut last = rested_reading(served);
+    for _ in 0..REREADS {
+        let now = rested_reading(served);
+        if now == last {
+            return now;
+        }
+        last = now;
+    }
+    panic!(
+        "the live heap changed at each of {REREADS} rests, last {last}: {}",
+        served.said()
+    );
+}
+
+/// The live heap once every serving core rests. An `idle 1 0` line moves the clock by nothing
+/// and says how many cores rest, and only a core that ran work since its rest needs
+/// [`Served::rest_every_core`]. The line also wakes the compile check, whose pass allocates while
+/// it runs. A `heap 1` line wakes nothing, so two equal readings in a row are past the pass.
+fn rested_reading(served: &Served) -> i64 {
+    let (cores, answered, resting) = served.skip(0);
+    if cores == 0 || answered != cores || resting != cores {
+        served.rest_every_core();
+    }
     let live = || {
         served.line("heap 1")["live"]
             .as_i64()
@@ -1036,7 +1061,6 @@ fn live_once_steady(served: &Served) -> i64 {
     let start = Instant::now();
     let mut last = live();
     loop {
-        std::thread::sleep(STEADY);
         let now = live();
         if now == last {
             return now;
@@ -1050,8 +1074,8 @@ fn live_once_steady(served: &Served) -> i64 {
     }
 }
 
-/// How long the live heap stays the same for [`live_once_steady`].
-const STEADY: Duration = Duration::from_millis(700);
+/// How many readings at rest [`live_once_rested`] takes before two in a row must have been equal.
+const REREADS: usize = 20;
 
 /// The time between two readings of the `rests` count in [`unload`].
 const POLL: Duration = Duration::from_millis(20);
@@ -1080,11 +1104,11 @@ fn a_first_request_after_an_unload_grows_nothing_on_any_core() {
     };
     // The first round makes what the process keeps once, such as the store's files.
     round();
-    let before = live_once_steady(&served);
+    let before = live_once_rested(&served);
     for _ in 0..4 {
         round();
     }
-    let after = live_once_steady(&served);
+    let after = live_once_rested(&served);
     assert_eq!(
         after - before,
         0,
@@ -1139,10 +1163,10 @@ fn a_long_idle_after_many_programs_leaves_the_rest_of_a_few() {
         assert_eq!(served.get("/few"), "2", "{}", served.said());
         unload(&served);
     }
-    let few = live_once_steady(&served);
+    let few = live_once_rested(&served);
     assert_eq!(served.get("/many"), "12", "{}", served.said());
     unload(&served);
-    let many = live_once_steady(&served);
+    let many = live_once_rested(&served);
     assert_eq!(
         many - few,
         0,
@@ -1179,10 +1203,10 @@ fn the_first_connection_and_job_leave_nothing_at_the_long_idle() {
         assert_eq!(served.get("/"), "ok", "{}", served.said());
         unload(&served);
     }
-    let before = live_once_steady(&served);
+    let before = live_once_rested(&served);
     assert_eq!(served.get("/db"), "ok", "{}", served.said());
     unload(&served);
-    let after = live_once_steady(&served);
+    let after = live_once_rested(&served);
     assert_eq!(
         after - before,
         0,

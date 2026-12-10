@@ -4036,6 +4036,10 @@ fn watch_program_tests(
             }
             Err(code) => code,
         };
+        // The trace was armed before the tests ran, and the check compares each file with what
+        // the compile read. So an edit made once this line is out reaches the next pass, and so
+        // does one made before it. A test that writes a file after reading this line relies on
+        // that order.
         println!("\nWaiting for a file to change. Press Ctrl+C to stop.");
         // A test reads the live heap after each pass. `nvs test --watch` has no reload
         // endpoint, so this line is the only reading, and only a test sets the variable.
