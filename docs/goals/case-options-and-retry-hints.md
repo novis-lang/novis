@@ -221,9 +221,13 @@ it. Stage 1 may run as a side goal.
 
 ### 2. a deadlock and an HTTP 429 give a job its wait, and a dead-lettered job can be listed and retried
 
-- [ ] `crates/nvs-runtime/src/throwable.rs:887`: the deadlock hint, with
+- [x] `crates/nvs-runtime/src/throwable.rs:887`: the deadlock hint, with
   `a_deadlock_in_a_job_waits_at_least_a_second` in `crates/nvs-stdlib/tests/queue_sqlite.rs`.
   `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept`.
+  - [x] SQLSTATE `40001` already maps to `SerializationFailure`, and SQLite's busy refusal to `Deadlock`.
+  - [x] `Thrown::retry` reads `Core\Db\DbError`'s kind slot, with the ordinals held by a unit test.
+  - [x] The test meets a real SQLite writer conflict and checks the wait.
+  - [x] The rule states the hint and declines the interface.
 - [ ] `crates/nvs-stdlib/src/http.rs:1869`: `retryAfter`, with its reference card and
   `a_retry_after_response_gives_a_job_its_wait`.
 - [ ] `crates/nvs-stdlib/src/queue.rs:2447`: `jobs` and `retry` beside `status`, with their reference
@@ -277,17 +281,30 @@ search members, as `## Standing decisions` records. The `W1040` card and both ru
 Clippy over the workspace is green.
 
 The fixes for nightly run 48605834825 are commits e17d1c282c to 06fb5b8151. They are not pushed.
-This session's sweep listed the same run again, so it has nothing new.
+The sweep listed the same run again in two sessions, so it has nothing new.
+
+Stage 2's first item is done (commit 7297dd17c3). `Thrown::retry`
+(`crates/nvs-runtime/src/throwable.rs:905`) gives `Retry::After(CONFLICT_RETRY_MS)`, one second,
+for a `Core\Db\DbError` of kind `Deadlock` or `SerializationFailure`. The ordinals are copies
+(`DB_KIND_DEADLOCK`, `DB_KIND_SERIALIZATION_FAILURE`), held to `ERROR_KIND` by
+`the_runtime_reads_the_conflict_ordinals` in `crates/nvs-stdlib/src/queue.rs`. The mapping needed no
+change: PostgreSQL's `40001` is `SerializationFailure`, and SQLite's busy refusal is `Deadlock`.
+`a_deadlock_in_a_job_waits_at_least_a_second` (`crates/nvs-stdlib/tests/queue_sqlite.rs:2070`)
+passes twelve runs in a row. The rule has a paragraph on the hint and a Declined line for the
+interface. Clippy is green.
 
 ### Next
 
-Stage 2, its first item: the deadlock hint. Read `Thrown::retry` at
-`crates/nvs-runtime/src/throwable.rs:887` and `retry_after_hint` at
-`crates/nvs-stdlib/src/queue.rs:1393`. Check that SQLSTATE `40001` maps to a deadlock or
-serialization kind at `crates/nvs-db/src/conn.rs:1697` before writing the hint. The test is
-`a_deadlock_in_a_job_waits_at_least_a_second` in `crates/nvs-stdlib/tests/queue_sqlite.rs`. Then
-`Core\Http\Response::retryAfter` at `crates/nvs-stdlib/src/http.rs:1869`, after
-`bun nv names --check` accepts the name. `jobs`, `retry` and the two commands follow.
+Stage 2's second item: `Core\Http\Response::retryAfter(): ?Core\Time\Duration` beside `RESPONSE` at
+`crates/nvs-stdlib/src/http.rs:1869`. Run `bun nv names --check` on the name first. It reads both
+forms of `Retry-After`, the seconds and the HTTP date, and gives `null` when the header is missing or
+cannot be read. A date in the past gives a zero duration. Write its reference card and
+`a_retry_after_response_gives_a_job_its_wait` in `crates/nvs-stdlib/tests/queue_sqlite.rs`. The test
+is in that file because the acceptance check `retry-hints` runs `--test queue_sqlite`. Then `jobs`
+and `retry` beside `status` (`crates/nvs-stdlib/src/queue.rs:2447`), with
+`a_dead_job_is_listed_with_its_last_error` and
+`a_retried_dead_job_runs_again_with_its_attempts_reset` in the same file. The two commands at
+`crates/nvs-cli/src/queue.rs:84` come last.
 
 Tests that may go red at the gate: a snapshot of `nvs meta --json` or of the LSP's signatures that
 lists the nine members' parameters; the website's question stamps for the nine members' cards,
