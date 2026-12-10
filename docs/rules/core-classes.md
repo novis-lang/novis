@@ -1110,7 +1110,11 @@ whose name says what is trusted.
 Both take the project's standing escape-hatch form — rare, greppable, and carrying a written reason at
 the site rather than a silent cast, the same shape [`core-classes/secret-reveal`](core-classes.md#core-classes-secret-reveal) and
 [`security/assert-trusted`](security.md#security-assert-trusted) take. `$reason` must be a string literal written at the call, or a
-`const` holding one, and an empty one throws: a reason that can be computed is a reason nobody wrote.
+`const` holding one, with at least one letter or digit: a reason that can be computed is a reason
+nobody wrote, and so is one of spaces and punctuation. Either does not compile (`E0805`), and the
+member throws on the second as well, for a call the checker cannot see. A method reference to either
+member does not compile, because a call through a `callable` writes no reason at its site. An
+anonymous function that calls the member writes one.
 
 **`fromSource`'s source is a plain `string`.** A `tainted` one does not compile, through the check every
 unclassified parameter makes ([`security/unclassified-parameter-refuses-tainted`](security.md#security-unclassified-parameter-refuses-tainted)). A file read
