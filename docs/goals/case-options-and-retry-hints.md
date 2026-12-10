@@ -194,14 +194,23 @@ it. Stage 1 may run as a side goal.
 
 ### 1. the nine Core\Str members that search text take both case options
 
-- [ ] `tests/conformance/core/str-every-search-takes-the-case-options.nvst:1`: each of the nine
+- [x] `tests/conformance/core/str-every-search-takes-the-case-options.nvst:1`: each of the nine
   members with each option, on ASCII text, on `ß` and `ẞ`, and on the Turkish dotless `ı`, against the
   answer `indexOf` gives under the same option. Written first.
-- [ ] `crates/nvs-stdlib/src/str.rs:254` to `:431`: the nine option tables and the shared matching
+  - [x] the case written, every line `agrees=true`
+  - [x] its output read by hand and written into `--EXPECT--`
+- [x] `crates/nvs-stdlib/src/str.rs:254` to `:431`: the nine option tables and the shared matching
   code. `rule:core-classes/ignore-case-folds-and-by-letter-lowercases`.
+  - [x] option tables and reference cards for the nine
+  - [x] `prefix_end` and `suffix_start` for the four edge members
+  - [x] `rfind_in` returns the match length, and `split` searches the whole subject
+  - [x] the unit tests' calls take the new arity, and `every_search_member_takes_both_case_options`
 - [ ] `crates/nvs-types/src/case_options.rs:60` and `crates/nvs-ir/src/forms.rs:1601`: W1040 and I1001
   cover the nine.
-- [ ] `docs/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.md:1`: the rule lists
+  - [ ] decide what "cover" means for a search member (see `### Next`)
+  - [ ] the matcher in `forms.rs` beside `case_mapped_compared`, or a warning in `case_options.rs`
+  - [ ] a conformance case for the hint
+- [x] `docs/rules/core-classes/ignore-case-folds-and-by-letter-lowercases.md:1`: the rule lists
   fifteen members, and its Declined list has `Core\Arr`.
 
 ### 2. a deadlock and an HTTP 429 give a job its wait, and a dead-lettered job can be listed and retried
@@ -252,33 +261,41 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Nothing of this goal is built yet. The last session spent itself on the acceptance sweep's twelve
-nightly CI failures (run 48605834825, commit 4232997af4), and landed these commits:
+Stage 1's case options are built (commit ac5715fda9). `contains`, `startsWith`, `endsWith`,
+`countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` take both options in
+`crates/nvs-stdlib/src/str.rs`. The edge members match through `prefix_end` and `suffix_start`
+(beside `rfind_in`). `rfind_in` and `rfind_from` return `(start, length)`. `split`'s `separated`
+searches the whole subject from an offset. The conformance case
+`tests/conformance/core/str-every-search-takes-the-case-options.nvst` was checked by running its
+program on `target/debug/nvs.exe`. Its suite run was not finished, because other sessions held the
+CPU. The unit tests `every_search_member_takes_both_case_options` and
+`every_search_and_compare_stops_at_an_expired_deadline` pass. The rule lists fifteen members and
+declines `Core\Arr`. Clippy over the workspace is green.
 
-- `crates/nvs-runtime/src/crash.rs:382`: a let-chain for clippy 1.100's `collapsible_if` (`lint`,
-  `extension sandbox probes`). Linux clippy over the workspace is green in WSL.
-- `crates/nvs-stdlib/src/test.rs:6901`: one code address for every method row (`miri units`).
-- `.github/workflows/ci.yml` `cost-guards`: `NVS_BUILD_COMMIT` is set, so `nvs-cli`'s build script
-  no longer watches `.git/index` and recompiles `nvs-cli` in every step (the soak's 15-minute bound).
-- `tools/ubuntu-archive.sh`, run before both Chromium installs: the `ubuntu-26.04` image 20261207
-  has no Ubuntu archive in apt's sources (`browser`).
-- `crates/nvs-stdlib/src/db/transaction.rs:1581` and `tools/asan/lsan.supp`: LeakSanitizer is clean
-  over both crates' tests in WSL (`asan`). The CI log's silent end in `nvs-runtime` did not
-  reproduce: its 695 tests pass under ASAN on the local tree.
-- `editors/vscode/test/client/shadow.test.ts`: the source watch suite takes `DISK`.
-- Three gap records for failures that passed in the same commit's push run: `data/gaps/nvs-server/`,
-  `data/gaps/nvs-cli/`, `data/gaps/nvs-lsp/`. The macOS `zero_growth` and `cold_memory` failures
-  are the ones the local commit 2808001340 addresses.
+Open in stage 1: the W1040/I1001 item.
 
-None of it is pushed. The next nightly after a push shows whether each fix holds.
+The fixes for nightly run 48605834825 are commits e17d1c282c to 06fb5b8151. They are not pushed.
+This session's sweep listed the same run again, so it holds nothing new.
 
 ### Next
 
-Stage 1 from its first item, the conformance case
-`tests/conformance/core/str-every-search-takes-the-case-options.nvst`, then the option tables at
-`crates/nvs-stdlib/src/str.rs:254` to `:431`. Stage 2 starts only after `mail-queue-hardening` is
-reached, which `docs/goals/mail-queue-hardening.md` being deleted shows. No test is expected to go
-red from the sweep's commits.
+Stage 1's W1040/I1001 item. W1040 (`crates/nvs-types/src/case_options.rs:70`,
+`check_mapped_literal`) is about `lower($x) == "Admin"`. It reads `==` alone, not a member. I1001's
+case rows are `case_mapped_compared` (`crates/nvs-ir/src/forms.rs:691`): `lower(a) == lower(b)`
+compiles as `equals`. For the nine, `contains(lower($a), lower($b))` is **not** provably the same
+result as `contains($a, $b, { ignoreCaseByLetter: true })`: the grapheme test runs on the lowered
+text, and `before`, `after` and `split` return lowered text. So the row cannot be a `Proof::Static`
+rewrite. Recommended: a hint with no automatic rewrite, an `I1001` info whose fix is the option,
+limited to `contains`, `startsWith`, `endsWith` and `countOf` with both text arguments mapped by the
+same member. The table's module doc says a new row brings a measurement; record one figure from
+`bun nv proofs --record-perf --group 'Core\Str'` with the row. Then the stage is done; set its status
+in the front matter.
+
+Stage 2 can start: `docs/goals/mail-queue-hardening.md` is deleted.
+
+Tests that may go red at the gate: a snapshot of `nvs meta --json` or of the LSP's signatures that
+lists the nine members' parameters, and the website's question stamps for the nine members' cards,
+whose text changed (`site --questions --stamp`, as the playbook's `nvs meta --json` bullet says).
 
 ### Backlog
 
