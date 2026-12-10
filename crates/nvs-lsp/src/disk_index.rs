@@ -969,7 +969,9 @@ impl<'a> Reader<'a> {
         for _ in 0..n {
             sites.push(self.declared()?);
         }
-        Some(Lender::stored(entry, declaring, reads, requiring, dir, &sites))
+        Some(Lender::stored(
+            entry, declaring, reads, requiring, dir, &sites,
+        ))
     }
 
     fn declared(&mut self) -> Option<Declared> {
@@ -1264,10 +1266,7 @@ mod tests {
         let mut documents = crate::Documents::new();
         documents.survey(crate::CheckScope::Workspace, Some(&dir));
         let found = documents.lenders();
-        assert!(
-            found.len() >= 2,
-            "both programs lend a map: {found:?}"
-        );
+        assert!(found.len() >= 2, "both programs lend a map: {found:?}");
 
         let stamp = Digest::from_bytes([7; DIGEST]);
         let root = nvs_diagnostics::canonical_key(&dir);

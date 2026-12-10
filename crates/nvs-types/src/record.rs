@@ -350,7 +350,8 @@ impl FileOutput {
     /// The output whose second part [`encode_parts`](Self::encode_parts) wrote, with `uses`
     /// decoded from its first part and no expression facts. Its table has the program rows
     /// alone, so only a caller that lowers none of the file's code may read it, until
-    /// [`ExprTypeTable::decode_facts`] gives the facts and [`ExprTypeTable::fold_facts`] adds
+    /// [`decode_facts`](crate::expr_table::ExprTypeTable::decode_facts) gives the facts and
+    /// [`fold_facts`](crate::expr_table::ExprTypeTable::fold_facts) adds
     /// them.
     pub fn decode_output(
         output: &[u8],

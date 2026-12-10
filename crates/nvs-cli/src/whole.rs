@@ -411,7 +411,7 @@ pub(crate) fn write(cache: &Cache, kind: &str, start: Start<'_>) {
     }
 }
 
-/// [`write`]'s manifest and its key, for a caller that writes it later. A server writes it
+/// [`write()`]'s manifest and its key, for a caller that writes it later. A server writes it
 /// once the unit serves, so a swap waits on no disk write.
 pub(crate) fn prepare(
     cache: &Cache,
