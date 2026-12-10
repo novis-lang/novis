@@ -1,7 +1,7 @@
 ---
 looper: 1
 title: "every SQLite transaction the runtime writes runs as one blocking job, and a write lock holder is never kept from the pool"
-summary: "Reached when the db session store, the SQLite queue and the queue worker run each of their transactions as one job on the blocking pool, Core\\Db's runTransaction on SQLite cannot starve its own transaction, and many concurrent session write-backs on one core with a small pool all commit with no lock error."
+summary: "Reached when the db session store, the SQLite queue and the queue worker run each of their transactions as one job on the blocking pool, Core\\Db's runTransaction on SQLite cannot starve its own transaction, many concurrent session write-backs on one core with a small pool all commit with no lock error, and a session write-back that fails answers 500 while nothing of the answer was sent."
 context: [crates/nvs-db/src/sqlite.rs, crates/nvs-host/src/blocking.rs, docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md, docs/rules/core-classes/db-transactions.md]
 stages:
   - id: 1
@@ -9,9 +9,9 @@ stages:
     status: open
     context: [crates/nvs-stdlib/src/session/sqlite.rs, crates/nvs-stdlib/src/queue.rs, crates/nvs-cli/src/worker.rs, docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md]
   - id: 2
-    title: "Core\\Db's runTransaction on SQLite holds one pool thread for its life, and the website says what was fixed"
+    title: "Core\\Db's runTransaction on SQLite holds one pool thread for its life, a failed session write-back answers 500, and the website says what was fixed"
     status: open
-    context: [crates/nvs-stdlib/src/db/transaction.rs, crates/nvs-stdlib/src/db/execute.rs]
+    context: [crates/nvs-stdlib/src/db/transaction.rs, crates/nvs-stdlib/src/db/execute.rs, crates/nvs-stdlib/src/session.rs, crates/nvs-host/src/isolate.rs, docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -34,6 +34,12 @@ checks:
     name: "many concurrent runTransaction calls on one SQLite file, on one core with a pool bound of two, all commit and none fails with a lock error"
     run: [cargo, test, --lib]
     tests: [many_run_transactions_on_one_core_with_a_small_pool_all_commit, a_run_transaction_on_sqlite_keeps_one_pool_thread]
+    timeout: 1800
+  - id: write-back-answers
+    stage: 2
+    name: "a session write-back that fails turns a whole answer into the 500 error answer and only logs under a streamed one, and many write-backs to different sessions with a load beside them all finish on one core"
+    run: [cargo, test, --lib]
+    tests: [a_failed_write_back_answers_the_error_page, a_failed_write_back_under_a_streamed_answer_is_only_logged, write_backs_to_many_sessions_and_a_load_all_finish_on_one_core]
     timeout: 1800
   - id: proofs
     stage: 2
@@ -152,6 +158,35 @@ says what a user saw and what happens now, as AGENTS.md § *Text an end user rea
 "Many requests that start a session at the same time no longer wait for seconds, and their sessions are
 saved." No page changes, because no setting and no member changes.
 
+**A session write-back that fails answers the error, while nothing of the answer was sent.** Today
+`send_at_end` (`crates/nvs-stdlib/src/session.rs:2834`) logs "this request's changes to its session
+were not sent, so they are lost", and the request still answers its own status, `200` included. The
+write-back runs at `crates/nvs-host/src/isolate.rs:1554`, before the status and the body are taken
+(`:1595`), so a whole answer can still change.
+
+- **A whole answer becomes the error answer.** A failed write-back replaces it with what an uncaught
+  error gets: status `500` and the application's error page, through the same ladder path
+  (`crate::ladder::escalate`). The log line stays.
+- **A streamed answer only logs.** Its head is sent already, so it keeps today's log line alone.
+- **What fails.** Every `Err` of `sent_to` (`session.rs:2869`): the store's failure and the size
+  refusal. A save that writes nothing because another request destroyed or moved the session is not a
+  failure, and the answer keeps its status.
+- **Trade-offs.** Nothing on the success path: one branch on an `Err` that already exists. The page the
+  program rendered is discarded, which is the point: the client sees that the change was not saved.
+  Request isolation and latency are unchanged.
+- **The rule.** `rule:http-server/a-session-is-loaded-once-and-written-back-per-key` gets the paragraph,
+  and its **Declined** list gets "answering the program's own status after a lost write-back: the
+  client and its tests see success for a change that was not saved". `send_at_end`'s doc comment, whose
+  "It reports rather than throws" and "Losing them is the answer" say the opposite, is rewritten whole.
+- **Website.** One more `fixed` entry, for the session feature: "When a session change cannot be saved,
+  the request now answers with status `500` and your error page."
+
+**Many sessions at once is a test too.** `write_backs_to_many_sessions_and_a_load_all_finish_on_one_core`
+runs many write-backs to *different* sessions as tasks on one core, through `on_one_core`
+(`crates/nvs-stdlib/src/session/sqlite.rs:904`), and one load of another session among them. Every
+write-back commits, none fails with `Deadlock`, the load returns, and a load of each session afterwards
+finds its key. Counts, never a clock.
+
 **The built shape, where it differs from the plan above.** Decided while building stage 1.
 
 - **The job counter is the one that exists.** `nvs_host::counts::Counts::blocking_jobs` already counts
@@ -204,7 +239,7 @@ program code runs between the statements.
   `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md:1`, then
   `bun nv rules --render`.
 
-### 2. Core\Db's runTransaction on SQLite holds one pool thread for its life, and the website says what was fixed
+### 2. Core\Db's runTransaction on SQLite holds one pool thread for its life, a failed session write-back answers 500, and the website says what was fixed
 
 - [ ] `crates/nvs-stdlib/src/db/transaction.rs:439`: `many_run_transactions_on_one_core_with_a_small_pool_all_commit`,
   written first, run once by name, its result before the fix in `### State`.
@@ -213,8 +248,17 @@ program code runs between the statements.
   (`crates/nvs-host/src/blocking.rs:955`), and its statements, commit and rollback run on it. The test
   `a_run_transaction_on_sqlite_keeps_one_pool_thread`.
 - [ ] `docs/rules/core-classes/a-sqlite-transaction-holds-one-pool-thread.md:1`: the pinned half.
-- [ ] `website/src/data/changes.json:1`: the three entries of § *Website*.
-  `rule:testing/every-change-reaches-the-website`.
+- [ ] `crates/nvs-stdlib/src/session/sqlite.rs:904`: `write_backs_to_many_sessions_and_a_load_all_finish_on_one_core`,
+  run once by name. § *Many sessions at once is a test too*.
+- [ ] `crates/nvs-stdlib/src/session.rs:2834` and `crates/nvs-host/src/isolate.rs:1554`: a failed
+  write-back of a whole answer gives the `500` error answer, and one under a streamed answer only logs.
+  The tests `a_failed_write_back_answers_the_error_page` and
+  `a_failed_write_back_under_a_streamed_answer_is_only_logged`, written first and run once by name.
+  § *A session write-back that fails answers the error*.
+- [ ] `docs/rules/http-server/a-session-is-loaded-once-and-written-back-per-key.md:1`: the failed
+  write-back paragraph and its Declined entry, then `bun nv rules --render`.
+- [ ] `website/src/data/changes.json:1`: the three entries of § *Website*, and the session write-back's
+  entry. `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal session-store-one-job`, and every proof it names is written.
 
 ### 3. the goal is verified once, and every failure is fixed
