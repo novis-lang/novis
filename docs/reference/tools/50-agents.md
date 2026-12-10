@@ -18,10 +18,10 @@ keywords: nvs agent, nvs code, nvs agent primer, nvs agent changes, --since, CHA
     --json                         with index, find, show or changes: print the answer as one
                                    JSON document
 
-The surface a coding agent reads the language through. Every verb renders the document
-`nvs meta --json` prints and the chapters this binary carries, writes nothing to disk and caches
-nothing, so the binary that compiles a program is the binary that answers for it and an answer can
-never describe a version that is not installed.
+These commands are how a coding agent reads about the language. Each one prints the data that
+`nvs meta --json` prints, which describes every `Core` class and method. It also prints the chapters
+of this reference that the binary contains. The commands write nothing to disk and cache nothing.
+So the output always describes the version of Novis that is installed.
 
 An index line opens with the symbol `show` resolves and continues with that member's signature:
 
@@ -34,10 +34,10 @@ programs  chapter: Programs, files and names
 programs#autoload-find-a-class-by-its-namespace  section: `autoload`: find a class by its namespace
 ```
 
-The symbol is the line up to its first `(`, `<` or space, so nothing has to parse a line to get
-from it back to `show` — which also accepts that leading token with a generic's `<T>` still on it.
-A name in brackets after a signature is the capability the call is gated on, granted in `nvs.toml`;
-a line with no bracket names a member that reaches nothing outside the program.
+The symbol is the line up to its first `(`, `<` or space. You can pass it to `show` as it is.
+`show` also accepts the symbol with a generic's `<T>` still on it. A name in brackets after a
+signature is the capability the call needs. A capability is a permission that `nvs.toml` gives. A
+line without brackets is a method that reaches nothing outside the program.
 
 **A key, a command, a flag and an error code have lines too.** Each of these lines opens with the
 kind of name it carries:
@@ -54,25 +54,26 @@ after `code: `. The text after a code is the first sentence of what `show` print
 key's comment from the shipped `nvs.toml` and the key's own line, and for a command or a flag it
 prints the text `--help` prints.
 
-**A keyword is found by its heading.** The registry holds what `Core` declares, and `autoload`,
-`require` and `match` are grammar, so no member is named for them. Each heading of this reference
-has a line instead, whose symbol is the chapter's name, a `#`, and the heading in lowercase with
-`-` between its words. `show` prints that section as the chapter has it, and `show programs` — a
-chapter's name alone — prints the chapter's summary over the lines of its sections.
+**A keyword is found by its heading.** The index lists what `Core` declares. `autoload`, `require`
+and `match` are part of the syntax, so no method has their names. Instead, each heading of this
+reference has a line. Its symbol is the chapter's name, a `#`, and the heading in lowercase with `-`
+between its words. `show` prints that section. With a chapter's name alone, as in `show programs`,
+it prints the chapter's summary and then the lines of its sections.
 
-`find` matches that symbol rather than the whole line, case-insensitively, so a query naming a type
-does not answer with every member that returns one. It is a command rather than an instruction to
-grep the index, because a namespaced name loses its backslash to the shell before `grep` sees it,
-and the empty result that follows is indistinguishable from a name the language does not have.
-`find` prints nothing on standard output and succeeds when a query matches nothing: the index is
-complete, so an empty result is the answer that no `Core` symbol, heading, key, command, flag or
-code carries that word.
-It is not yet the answer that the language lacks the thing — a keyword may be written under a
-heading that does not name it — so standard error says what was searched and points at the chapter
-map. `show` is the opposite — it was asked for one specific thing, and when it cannot resolve the
-symbol it exits non-zero and prints the nearest names it does have. For a section name such as
-`testing#some-heading`, the sections of that chapter that share the most words with the heading
-come first.
+`find` compares the query with the symbol only, and ignores case. A query with a type name does not
+return every method that returns that type. Use `find` instead of `grep` on the index. The shell
+removes the backslash from a namespaced name before `grep` sees it. `grep` then finds nothing, and
+that looks the same as a name the language does not have.
+
+When a query matches nothing, `find` prints nothing on standard output and succeeds. The index is
+complete. So no `Core` symbol, heading, key, command, flag or code contains that word. The language
+can still have the feature, because a keyword can appear under a heading with another name. So
+standard error says what was searched. It also points to the list of chapters at the end of
+`nvs agent primer`.
+
+`show` looks up one exact symbol. When it does not find the symbol, it exits with a non-zero status.
+It then prints the nearest names that exist. For a section such as `testing#some-heading`, the
+sections of that chapter with the most words in common with the heading come first.
 
 **`--json` is for a tool that reads the answer.** With `--json`, `index`, `find` and `show` print
 one JSON document with `schemaVersion: 1`. For `index` and `find`, `entries` is a list with one
@@ -88,8 +89,8 @@ An enum has `prose` and `cases`. An exception has `parent` and `properties`, and
 A section, a key, a command, a flag and a code have `text`. An unknown symbol gives an `error` and a
 `nearest` list of records, and the command exits with a non-zero status.
 
-So the loop is three calls and a check: `find` the name, `show` its card, write the program, then
-`nvs check` it. A diagnostic points at the line the program got wrong, so the check is part of
+An agent works in four steps. It runs `find` with the name, runs `show` to print the card, writes
+the program, and then runs `nvs check` on it. A diagnostic points at the line the program got wrong, so the check is part of
 reading the language. A call to a function that does not exist is a common case. Every callable is
 a method, and the help says where the built-in methods are:
 

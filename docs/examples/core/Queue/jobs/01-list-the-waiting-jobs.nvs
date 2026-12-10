@@ -3,8 +3,8 @@
 use Core\Queue;
 use Core\Queue\State;
 
-// On a real server, `nvs queue migrate` creates the queue tables.
-// This database is in memory, so the example creates them itself.
+// On a real server, the command `nvs queue migrate` creates the tables of the queue.
+// This example uses a new database that is not saved to disk, so it creates the tables itself.
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
 create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
@@ -24,16 +24,16 @@ SQL;
 $db->execute($jobs, []);
 $db->execute($dead, []);
 
-// Three mails are added. Each one may use a different number of attempts.
+// Three mails are added. `maximumAttempts` is how many times a worker may try each job.
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 3 });
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 4 });
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
 
 // `Queue::jobs` returns at most 10 jobs of `mail` that are `Pending`.
-// The newest job is first, so this prints `5`, `4` and `3`.
+// The newest job is first, so this prints the maximum attempts `5`, `4` and `3`.
 foreach (Queue::jobs('mail', State::Pending, 10) as var $job) {
     echo 'waiting, up to ', $job->maximumAttempts(), " attempts\n";
 }
 
-// No job of `mail` has failed, so this list is empty and prints `0`.
+// No job of `mail` has failed, so the list of `Dead` jobs is empty. This prints `dead: 0`.
 echo 'dead: ', Core\Arr::count(Queue::jobs('mail', State::Dead, 10)), "\n";

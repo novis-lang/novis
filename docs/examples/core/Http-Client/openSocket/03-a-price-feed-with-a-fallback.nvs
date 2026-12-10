@@ -7,7 +7,7 @@ string $source = 'last known prices';
 uint $updates = 0;
 
 try {
-    // `protocols` is the message format the job offers. `maximumMessage` is the largest message in bytes.
+    // `protocols` names the message formats the job can use, and the server picks one. A message may be up to 65536 bytes.
     // The connection closes after 30 seconds without a message, or after 2 minutes.
     Core\Http\Socket $feed = Core\Http\Client::openSocket('wss://192.168.4.20/prices', {
         protocols: ['json'],

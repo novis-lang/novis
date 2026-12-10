@@ -19,7 +19,7 @@ class Folder
 }
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // `Core\Response::sendText` sends each body exactly as it is written here.
+    // `Core\Response::sendText` sends the text below as the body, with no changes.
     var $path = Core\Request::path();
     if ($path == '/deep') {
         // One `Folder` object inside the next, 1000 levels deep.
@@ -44,8 +44,8 @@ if (Core\Env::context() == Core\Env::Context::Request) {
         echo "deep: too deep\n";
     }
 
-    // 2. The same body with the largest `maximumDepth`. The result is an object,
-    // so this prints `deep: read f`.
+    // 2. The same body with the largest `maximumDepth`, 1024. The body is 1001 levels deep,
+    // so it fits. The outer `Folder` has the name `f`, so this prints `deep: read f`.
     try {
         var $root = $deep->jsonAs<Folder>({ maximumDepth: 1024 });
         echo 'deep: read ', $root->name, "\n";

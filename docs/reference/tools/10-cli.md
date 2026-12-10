@@ -55,8 +55,8 @@ Every command also takes `--config <PATH>` (see `nvs run`), `--data <PATH>` and 
 [Installing on a host](#tools-install)). The short options `-i`, `-a`, `-r`, `-f` and `-v` (lower
 case) do not exist. Each task has its own command, such as `nvs run` or `nvs info`.
 
-**Not in this chapter yet:** `nvs schema`, `nvs tmp`, `nvs doc` and `nvs stubs` have
-no section here. Run the command with `--help` to see its options. `nvs --help` lists every
+**Commands without a section:** `nvs schema`, `nvs tmp`, `nvs doc` and `nvs stubs` have
+no section in this chapter. Run the command with `--help` to see its options. `nvs --help` lists every
 command.
 
 # Files, extensions and tags
@@ -985,15 +985,17 @@ configuration as `nvs config check` does, and uses the database that `[queue] co
 and the server does not create them when it starts. Run `nvs queue migrate` once before the first
 job, and again after you update Novis.
 
-- `queue migrate` creates the jobs table and the dead-letter table. A dead job is a job that used
-  all its attempts. When the tables exist, it changes only what is different from the tables this
-  version of Novis needs. `--dry-run` prints the SQL statements and runs nothing.
-  `--including-risky` also runs a step that locks a table while it runs, or that can delete data.
+- `queue migrate` creates two tables: the table of jobs and the table of dead jobs. A dead job is a
+  job that failed on every attempt. If the tables already exist, `migrate` compares them with the
+  tables this version of Novis needs. It changes only the parts that are different.
+  `--dry-run` prints the SQL statements and runs nothing. Some steps lock a table while they run,
+  or can delete data. `migrate` runs these steps only with `--including-risky`.
 - `queue list --state <state>` prints the jobs of one queue in one state, newest first. The state
-  is `pending`, `claimed`, `succeeded`, `dead` or `cancelled`. `--queue` is the queue's name, and
-  it is `default` when not given. `--limit` is the most jobs to print, from 1 to 1000, and it is
-  `50` when not given. Each line has the job's id, its attempts of its maximum, and the class and
-  first line of its last error. A queue with no job in that state prints nothing.
+  is `pending` (waiting), `claimed` (a worker runs it), `succeeded` (finished), `dead` or
+  `cancelled`. `--queue` is the queue's name, and it is `default` when not given. `--limit` is the
+  most jobs to print, from 1 to 1000, and it is `50` when not given. Each line has the job's id,
+  the attempts used and the maximum attempts, such as `5/5`. Then it has the class and the first
+  line of the last error. A queue with no job in that state prints nothing.
 - `queue retry <id>` moves one dead job back to the queue, so a worker runs it again. Its attempts
   start again at zero. It keeps its id, its arguments and its errors. The exit status is `1` when
   the queue has no dead job with that id.
@@ -1007,8 +1009,9 @@ $ nvs queue retry 42 --queue mail
 job 42 is waiting to run again
 ```
 
-A control character or a right-to-left mark in an error prints as an escape, such as `\u{1b}`.
-So each job stays on one line. In a program, `Core\Queue::jobs` and `Core\Queue::retry` do the same as `list` and
+An error can contain special characters that change your terminal, such as a new line or a color
+code. `list` prints each of these characters as a code, such as `\u{1b}`. So each job stays on one
+line. In a program, `Core\Queue::jobs` and `Core\Queue::retry` do the same as `list` and
 `retry`.
 
 # nvs ext new and nvs ext build

@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a program decodes documents that are nested very deep, very large, broken, or at the edge
-// of what `int` can store. Each call must return a value or throw an error, and must not crash.
+// Attack: a program decodes documents that are very deep, very large or broken. Some contain
+// the largest number an `int` can store. Each call must return a value or throw an error.
 
 // 1. Arrays and objects nested one hundred thousand levels deep. The limit is 512 levels by
 // default, so each call must throw a `ParseError`.
@@ -69,8 +69,8 @@ if (Core\Str::length($long) != 10000000) {
 }
 echo 'step 6: done', "\n";
 
-// 7. A document of ten thousand numbers is decoded a thousand times. Only the count is kept, so
-// the memory of each result must be freed.
+// 7. A document of ten thousand numbers is decoded a thousand times. The loop keeps only the
+// count. Each result must be freed, so memory use must not grow.
 string $medium = '[' . Core\Str::repeat('1,', 9999) . '1]';
 uint $total = 0;
 uint $i = 0;

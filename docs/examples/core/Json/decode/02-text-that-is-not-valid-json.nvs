@@ -1,7 +1,8 @@
 <?nvs
 // Shows the errors `Core\Json::decode` throws for text it cannot read.
 
-// A key without quotes, four levels of nesting, and a number one more than the largest `int`.
+// The first text has a key without quotes. The second is nested four levels deep.
+// The third is a number one more than the largest `int`.
 array<string> $texts = [
     "{name: \"Ada\"}",
     '[[[1]]]',

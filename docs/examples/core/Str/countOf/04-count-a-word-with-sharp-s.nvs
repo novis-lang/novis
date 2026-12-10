@@ -1,10 +1,12 @@
 <?nvs
-// Shows how the two case options count a German word that has "ß" in it.
+// Shows how the two case options count a German word that has "ß" (the German sharp s) in it.
 
 string $review = 'Die Straße ist ruhig. Die Hauptstrasse ist laut. STRASSE 9 ist neu.';
 
-// `ignoreCase` treats "ß" and "ss" as the same, so all three streets count. This prints `3`.
+// `ignoreCase` treats "ß" and "ss" as the same.
+// So "Straße", "Hauptstrasse" and "STRASSE" all count, and this prints `3`.
 echo Core\Str::countOf($review, 'strasse', { ignoreCase: true }), "\n";
 
-// `ignoreCaseByLetter` changes each letter to lower case. "Straße" keeps its "ß", so this prints `2`.
+// `ignoreCaseByLetter` changes each letter to lower case. "Straße" keeps its "ß".
+// So only "Hauptstrasse" and "STRASSE" count, and this prints `2`.
 echo Core\Str::countOf($review, 'strasse', { ignoreCaseByLetter: true }), "\n";

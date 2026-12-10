@@ -66,7 +66,8 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     }
     echo 'decoded ', $total, " numbers\n";
 
-    // 5. Change a decoded value. The next call decodes the body again.
+    // 5. Change a decoded value. The next call decodes the body again, so its result does not
+    // have the change. This prints `again {"a":1}`.
     var $first = $small->json() as array<mixed>;
     $first['a'] = 2;
     echo 'again ', Core\Json::encode($small->json()), "\n";

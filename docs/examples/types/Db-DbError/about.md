@@ -6,12 +6,14 @@ same code handles PostgreSQL, MySQL and SQLite. Your program can then act on the
 email address needs a message for the user, and a deadlock can be tried again. The `sql` property is
 the statement your program wrote.
 
-In a queued job, a deadlock or a serialization failure waits at least one second before the job
-runs again. Another error waits as long as the queue's normal schedule says.
+A serialization failure means that two transactions changed the same rows at the same time, and
+the database stopped one of them. In a queued job, a deadlock or a serialization failure waits at
+least one second before the job runs again. For every other error, the job waits for the time
+in the queue's retry settings.
 
 **The server's own text:** `message` never contains text from the database server, because that
-text can include a value your program sent. The server's text is in `serverMessage`. It is `null`
-when the statement may have bound a `secret` value. `serverMessage` and `constraint` are a
+text can include a value your program sent. The server's text is in `serverMessage`. A `secret` value can
+appear in that text. So when the statement may contain a `secret` value, `serverMessage` is `null`. `serverMessage` and `constraint` are a
 `tainted string`. Tainted means the text came from outside your program, so check or escape it
 before you use it.
 

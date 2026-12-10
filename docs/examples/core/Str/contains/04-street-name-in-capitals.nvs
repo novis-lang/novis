@@ -7,6 +7,7 @@ foreach ($addresses as string $address) {
     // `ignoreCase` treats "ß" and "ss" as the same, so it finds "straße" and "strasse".
     bool $folded = Core\Str::contains($address, 'STRASSE', { ignoreCase: true });
 
+    // "ß" is the German sharp s, and in capitals it is written "SS".
     // `ignoreCaseByLetter` changes each letter to lower case. "ß" stays "ß", so it does not match "SS".
     bool $byLetter = Core\Str::contains($address, 'STRASSE', { ignoreCaseByLetter: true });
 

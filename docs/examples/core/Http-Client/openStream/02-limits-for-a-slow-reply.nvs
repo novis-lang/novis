@@ -1,7 +1,7 @@
 <?nvs
 // Shows the two options that limit how long the body of a streamed reply may take.
 
-// `idle` is the longest pause between two pieces of the body. It must be longer than zero.
+// `idle` is the longest time the body may send no bytes. It must be longer than zero.
 try {
     var $quiet = Core\Http\Client::openStream(Core\Http\Method::Get, 'https://203.0.113.10/prices/live', { idle: 0s });
 } catch (RuntimeError $noPause) {

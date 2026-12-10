@@ -4,8 +4,8 @@ use Core\Queue;
 use Core\Queue\Id;
 use Core\Queue\State;
 
-// On a real server, `nvs queue migrate` creates the queue tables.
-// This database is in memory, so the example creates them itself.
+// On a real server, the command `nvs queue migrate` creates the tables of the queue.
+// This example uses a new database that is not saved to disk, so it creates the tables itself.
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
 create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
@@ -27,7 +27,7 @@ $db->execute($dead, []);
 
 class Show
 {
-    // Prints the state and the attempts of the job.
+    // This function prints the state and the attempts of the job.
     public static function job(Id $job): void
     {
         var $status = Queue::status($job);
@@ -38,8 +38,8 @@ class Show
 
 var $job = Queue::push('jobs/send-invoice.nvs', { queue: 'mail', maximumAttempts: 3 });
 
-// No worker runs here. These two SQL statements move the job to the dead jobs.
-// A worker does the same after the third failed attempt.
+// A dead job is a job that failed on every attempt. No worker runs here, so these two SQL
+// statements move the job to the table of dead jobs. A worker does this after the third failed attempt.
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
     run_at, created_at, failed_at, errors, token, grants, limits)

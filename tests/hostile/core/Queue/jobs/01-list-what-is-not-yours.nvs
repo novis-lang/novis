@@ -25,8 +25,8 @@ $db->execute($dead, []);
 
 class Try
 {
-    // Lists the jobs and returns how many there are, or `error`. The error is caught,
-    // so the next step still runs.
+    // This function lists the jobs and returns how many there are.
+    // If the call throws an error, it returns `error`, and the next step still runs.
     public static function list(string $queue, State $state, int $limit): string
     {
         try {
@@ -59,7 +59,8 @@ echo '4: ', Try::list('mail', State::Pending, 10), "\n";
 $db->execute("insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors) values ('seven', 'mail', 'a.nvs', 1, 1, 0, 0, 0, 0, '[]')", []);
 echo '4: ', Try::list('mail', State::Dead, 10), "\n";
 
-// 5. The rows have values that are not counts, times or lists of errors.
+// 5. The rows have wrong values: text as the number of attempts, a time that is too large,
+// and errors that are not valid JSON.
 $db->execute("delete from nvs_dead_jobs", []);
 $db->execute("insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors, token) values (9, 'mail', 'a.nvs', 'many', -1, 0, 0, 0, 99999999999999999, '{not json', 'x')", []);
 echo '5: ', Try::list('mail', State::Dead, 10), "\n";

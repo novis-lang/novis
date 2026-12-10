@@ -1,7 +1,7 @@
 <?nvs
-// Attack: a program reads documents into a class that are nested very deep, very long, full of
-// wrong fields, or not objects at all. Each call must return a value or throw an error, and must
-// not crash.
+// Attack: a program reads documents into the class `Point` below. The documents are very deep,
+// very long, full of wrong fields, or not objects at all. Each call must return a value or
+// throw an error, and must not crash.
 
 #[Core\Json\Derive]
 class Point
@@ -43,8 +43,8 @@ foreach ($notObjects as string $text) {
 }
 echo 'step 2: done', "\n";
 
-// 3. An object with the two right fields and one hundred thousand other keys. The same key is
-// also written twice. The call must return a `Point` or throw a `ParseError`.
+// 3. An object with one hundred thousand extra keys, and an object with the key `x` twice.
+// For each one, a `Point` and a `ParseError` are both correct results.
 string $crowded = "{\"x\":1,\"label\":\"a\"" . Core\Str::repeat(",\"extra\":[1,2,3]", 100000) . '}';
 array<string> $odd = [$crowded, "{\"x\":1,\"x\":\"two\",\"label\":\"a\"}"];
 foreach ($odd as string $text) {
@@ -86,8 +86,8 @@ foreach ($depths as uint $depth) {
 }
 echo 'step 6: done', "\n";
 
-// 7. A list of one thousand points is read one thousand times. Only the count is kept, so the
-// memory of each result must be freed.
+// 7. A list of one thousand points is read one thousand times. The loop keeps only the count.
+// Each result must be freed, so memory use must not grow.
 string $medium = '[' . Core\Str::repeat("{\"x\":2,\"label\":\"q\"},", 999) . "{\"x\":2,\"label\":\"q\"}]";
 uint $total = 0;
 uint $i = 0;

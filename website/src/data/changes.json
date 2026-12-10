@@ -14,7 +14,7 @@
         "Core\\Str::beforeSuffix",
         "Core\\Str::split"
       ],
-      "text": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. `Core\\Str::contains(Core\\Str::lower($name), 'Admin')` now gives the warning `W1040`, because it is always `false`."
+      "text": "`contains`, `startsWith`, `endsWith`, `countOf`, `before`, `after`, `afterPrefix`, `beforeSuffix` and `split` now take the options `ignoreCase` and `ignoreCaseByLetter`, as `indexOf` does. For example, `Core\\Str::contains('Hauptstraße', 'STRASSE', { ignoreCase: true })` is `true`. The compiler now gives the warning `W1040` for `Core\\Str::contains(Core\\Str::lower($name), 'Admin')`, because the result is always `false`."
     },
     {
       "kind": "new",
@@ -22,7 +22,7 @@
       "features": [
         "Core\\Http\\Response::retryAfter"
       ],
-      "text": "`Core\\Http\\Response::retryAfter` returns the wait that the reply's `Retry-After` header asks for, as a `Core\\Time\\Duration`. It reads both forms of the header, seconds and a date. A job can pass it to `Core\\Queue\\TryLater` after an HTTP 429 reply."
+      "text": "`Core\\Http\\Response::retryAfter` returns the wait that the reply's `Retry-After` header asks for, as a `Core\\Time\\Duration`. It reads both forms of the header, seconds and a date. After an HTTP 429 reply, a queued job can throw `Core\\Queue\\TryLater` with this wait, and the queue runs the job again after it."
     },
     {
       "kind": "new",
@@ -31,7 +31,7 @@
         "Core\\Queue::jobs",
         "Core\\Queue\\JobStatus::id"
       ],
-      "text": "`Core\\Queue::jobs` returns the jobs of one queue in one state, newest first, at most 1000 at a time. `Core\\Queue\\JobStatus::id` returns the id of a listed job. Both need the `queue.purge` capability."
+      "text": "`Core\\Queue::jobs` returns the jobs of one queue in one state, newest first, at most 1000 at a time. `Core\\Queue\\JobStatus::id` returns the id of a listed job. Both need the `queue.purge` capability, the same permission that `Core\\Queue::purge` needs."
     },
     {
       "kind": "new",
@@ -39,7 +39,7 @@
       "features": [
         "Core\\Queue::retry"
       ],
-      "text": "`Core\\Queue::retry` moves a dead job back to the queue, so a worker runs it again with its attempts at zero. It returns `false` when no dead job has that id. It needs the `queue.purge` capability."
+      "text": "`Core\\Queue::retry` runs a dead job again, with its attempts at zero. A job is dead when it used all its attempts, or when it threw `Core\\Queue\\GiveUp`. `retry` needs the `queue.purge` capability, and it returns `false` when no dead job has that id."
     },
     {
       "kind": "new",
@@ -47,7 +47,7 @@
       "features": [
         "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry"
       ],
-      "text": "`nvs queue list --state dead` prints the dead jobs of a queue, one line each, with the first line of the last error. `nvs queue retry <id>` runs a dead job again."
+      "text": "`nvs queue list --state dead` prints the dead jobs of a queue, one line each, with the first line of the last error. A job is dead when it used all its attempts, or when it threw `Core\\Queue\\GiveUp`. `nvs queue retry <id>` runs a dead job again."
     },
     {
       "kind": "changed",
@@ -72,7 +72,7 @@
         "Core\\Test\\Response::json",
         "Core\\Test\\Response::jsonAs"
       ],
-      "text": "Six options now write their names in full. `maxOutput`, `maxDepth`, `maxAge`, `maxDuration` and `maxMessage` are now `maximumOutput`, `maximumDepth`, `maximumAge`, `maximumDuration` and `maximumMessage`. `tlsMinVersion` is now `tlsMinimumVersion`, and the old names do not compile.",
+      "text": "Six options have longer names, and the old names do not compile. `maxOutput` becomes `maximumOutput`, `maxDepth` becomes `maximumDepth`, `maxAge` becomes `maximumAge`, `maxDuration` becomes `maximumDuration`, `maxMessage` becomes `maximumMessage`, and `tlsMinVersion` becomes `tlsMinimumVersion`.",
       "instead": "Write the full name, for example `{ maximumDepth: 64 }` in place of `{ maxDepth: 64 }`."
     },
     {

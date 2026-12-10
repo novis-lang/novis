@@ -6,7 +6,9 @@ the body is not valid JSON, is not UTF-8 text, or does not fit the type, `jsonAs
 `ParseError`. The message says what did not fit. The option `maximumDepth` limits how deeply the JSON may
 be nested.
 
-The text comes from another server, so every text field of the type must be `tainted`.
+The text comes from another server, so every text field of the type must be `tainted`. A `tainted`
+value came from outside the program. It cannot reach a database query or a page until your program
+checks or escapes it.
 
 **Good to know:** the examples use `Core\Test::answerHttp` to give fixed replies, so they run
 without a network. They read one user, show three replies that do not fit, and add up a list of

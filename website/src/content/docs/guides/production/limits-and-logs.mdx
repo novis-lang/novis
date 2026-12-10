@@ -9,9 +9,11 @@ A production server needs limits for each request and a log you can read. Both a
 
 ## Limits for each request
 
-Each request has a memory limit of `128M` and a processor time limit of `30s` by default. Set the
-values your application needs, and a maximum that a request may raise itself to. Also set
-`wall_time`, because it has no default:
+Each request has a memory limit of `128M` and a processor time limit of `30s` by default.
+`[limits]` sets the values that each request starts with. `[limits.hard]` sets the maximum. A
+request can raise its own limit up to that maximum with
+[`Core\Config::set`](/reference/core/config/set/). `wall_time` is the longest time a request may
+take, measured on the clock. It has no default, so set it too:
 
 ```toml
 [limits]
@@ -68,7 +70,7 @@ default, so no connection waits forever.
 | `[http.client] pool_idle_timeout` | `30s` | a pooled outbound connection is not used for this time |
 
 `[server] header_timeout` is not an idle time. It is the total time a client has to send the
-request head, and it is `10s` by default. A request can set `idle` for one call to
+request line and the headers, and it is `10s` by default. A request can set `idle` for one call to
 `openStream`. Only the person who runs the server can set the other keys:
 
 ```toml
@@ -119,7 +121,8 @@ error, the server writes the error to the log and keeps its current settings.
 Check the log to see the result. Each reload writes one `configuration reloaded` line:
 
 - `applied` lists the keys that changed.
-- `ignored` lists the changed keys that need a restart.
+- `ignored` lists the changed keys that need a restart. The server keeps their old values until it
+  restarts.
 - `invalidated` is the number of program files that the server compiles again.
 
 Four keys need a restart: `[server] listen`, `socket_mode`, `workers` and `watchdog_margin`.

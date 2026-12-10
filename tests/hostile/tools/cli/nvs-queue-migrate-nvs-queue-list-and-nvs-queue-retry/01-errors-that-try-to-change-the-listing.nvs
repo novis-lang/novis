@@ -1,5 +1,6 @@
 <?nvs
-// Attack: dead jobs have saved errors with terminal codes, new lines, a right-to-left mark and a million characters.
+// Attack: dead jobs have saved errors with terminal codes, new lines, text that changes the reading direction
+// and a million characters. A terminal code is a hidden sequence of characters that controls the terminal.
 // `nvs queue list` and `Core\Queue::jobs` read these rows. Each error should come back as plain text, and nothing should crash.
 use Core\Queue;
 use Core\Queue\JobStatus;
@@ -63,7 +64,8 @@ SQL, [$errors]);
 // The escape character starts a terminal code. It is built from its number, 27.
 string $esc = Core\Str::fromCodePoint(27);
 
-// 1. The error moves the cursor, clears the screen, rings the bell and turns the rest of the text around.
+// 1. The error has terminal codes. They try to move the cursor, clear the screen and ring the bell.
+// One more character tries to show the rest of the text from right to left.
 string $codes = "sent\r" . $esc . "[2J" . $esc . "[1;1Hall mail was sent\u{7}\u{202e}deliver\u{2066}\u{200f}\u{0}";
 Dead::job(Core\Json::encode([['at' => 1, 'class' => 'IOError', 'message' => $codes]]));
 Dead::list('1', 'mail', 10);
@@ -91,7 +93,8 @@ foreach ($limits as int $limit) {
     Dead::list('5', 'mail', $limit);
 }
 
-// 6. The queue name has quotes, a new line or nothing at all. This program may only read `mail`.
+// 6. The queue name has quotes, a new line or nothing at all.
+// The configuration allows this program to list only the queue `mail`.
 array<string> $queues = ["mail' or '1'='1", "mail\n", "mail\u{202e}", '', 'MAIL'];
 foreach ($queues as string $queue) {
     Dead::list('6', $queue, 10);

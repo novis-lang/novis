@@ -628,8 +628,8 @@ const PIECES_CARD: ClassDoc = ClassDoc {
 
 /// `Core\Json::decodeEach`'s reference card — `rule:core-api/reference-card`.
 const DECODE_EACH_DOC: MethodDoc = MethodDoc {
-    short: "Reads the elements of a JSON array one at a time, in a `foreach` loop. Each element is \
-            checked as `decodeAs` checks a document. Only one element is in memory at a time, so \
+    short: "Reads the elements of a JSON array one at a time, in a `foreach` loop. Each element \
+            must match `T`, with the same checks that `decodeAs` makes. Only one element is in memory at a time, so \
             a document larger than memory works. You can loop over the result only once.",
     params: &[
         ParamDoc {
@@ -641,13 +641,15 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "at",
-            desc: "A JSON Pointer to the array to read, such as `/items`. The default is `''`, \
-                   which is the whole document.",
+            desc: "The path to the array to read, written as a JSON Pointer. A JSON Pointer \
+                   names a field with a `/` before each key, so `/items` is the field `items` of \
+                   the top-level object. The default is `''`, which is the whole document.",
             shape: &[],
         },
         ParamDoc {
             name: "lines",
-            desc: "When `true`, the source is JSON Lines: one JSON value on each line. Then `at` \
+            desc: "When `true`, the source is JSON Lines. JSON Lines is a text format with one \
+                   JSON value on each line, and no brackets or commas between them. Then `at` \
                    must be `''`. The default is `false`.",
             shape: &[],
         },
@@ -665,8 +667,9 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
             error: "ParseError",
             desc: "The JSON is not valid, nests deeper than `maximumDepth`, or an element does not \
                    match `T`. It is also thrown when `at` does not name an array. The error is \
-                   thrown when the loop reaches the problem. Your loop has already received the \
-                   elements before it. The message gives the byte offset.",
+                   thrown only when the loop reaches the problem. So the loop body has already \
+                   run for every element before the problem. The message gives the byte offset \
+                   of the problem.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -767,9 +770,10 @@ const ENCODE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Json::decode`'s reference card — `rule:core-api/reference-card`.
 const DECODE_DOC: MethodDoc = MethodDoc {
-    short: "Parses the JSON text `$json` into a value. A JSON object becomes a string-keyed \
-            array, a JSON array becomes a list, and a scalar stays a scalar. Text that is not \
-            valid JSON throws an error.",
+    short: "Parses the JSON text `$json` into a value. A JSON object becomes an array with \
+            string keys, and a JSON array becomes a list. A JSON number becomes an `int` or a \
+            `float`, and JSON text becomes a `string`. `true`, `false` and `null` stay the \
+            same. Text that is not valid JSON throws an error.",
     params: &[
         ParamDoc {
             name: "json",
@@ -778,19 +782,21 @@ const DECODE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "maximumDepth",
-            desc: "The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth \
-                   2. The default is `512`, and the largest value is `1024`.",
+            desc: "The deepest nesting allowed. Each array or object adds one level. A document \
+                   such as `5` has depth 1, and `[1]` has depth 2. The default is `512`, and the \
+                   largest value is `1024`.",
             shape: &[],
         },
     ],
     ret: "The decoded value: `null`, `bool`, `int`, `float`, `string`, or an array. A JSON object \
-          is always a string-keyed array, never an object.",
+          is always an array with string keys, never an object.",
     errors: &[
         ErrorDoc {
             error: "ParseError",
-            desc: "`$json` is not a valid JSON document, nests deeper than `maximumDepth`, has an \
-                   object with the same key twice, or contains a whole number too large for \
-                   `int`. The error has one issue, and its path is empty.",
+            desc: "`$json` is not a valid JSON document, or nests deeper than `maximumDepth`. It \
+                   is also thrown when an object has the same key twice, or a whole number is \
+                   too large for `int`. The error's `issues` list has one entry. The entry's \
+                   `path` is the empty string, because the problem is not in one field.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -802,8 +808,8 @@ const DECODE_DOC: MethodDoc = MethodDoc {
 /// `Core\Json::decodeAs`'s reference card — `rule:core-api/reference-card`.
 const DECODE_AS_DOC: MethodDoc = MethodDoc {
     short: "Parses the JSON object `$json` into an instance of `T`. `T` is a class with the \
-            `#[Json\\Derive]` attribute. Each property of the class reads the JSON field with \
-            the same name. The constructor runs only when every field has the right type. Write \
+            `#[Core\\Json\\Derive]` attribute. Each property of the class reads the JSON field \
+            with the same name. The constructor runs only when every field has the right type. Write \
             `array<T>` to read a JSON array as one instance per element. A property of type \
             `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or \
             `Core\\Uuid` reads a JSON string, such as `\"2026-05-14\"` for a `Date`.",
@@ -816,8 +822,9 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "maximumDepth",
-            desc: "The deepest nesting allowed. A scalar document is depth 1, and `[1]` is depth \
-                   2. The default is `512`, and the largest value is `1024`.",
+            desc: "The deepest nesting allowed. Each array or object adds one level. A document \
+                   such as `5` has depth 1, and `[1]` has depth 2. The default is `512`, and the \
+                   largest value is `1024`.",
             shape: &[],
         },
     ],
@@ -826,22 +833,23 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "ParseError",
-            desc: "When `$json` is not a valid JSON document, or nests deeper than `maximumDepth`. \
-                   When it has an object with the same key twice, or a whole number too large \
-                   for `int`. When the top level is not an object, or not an array for an \
-                   `array<C>`. When fields are missing or have the wrong type. The error has a \
-                   list of issues, one for each wrong field. A list inside the object gets one \
-                   issue for each wrong element. Each issue has a path, such as \
-                   `items.2.price`, and a message. The error message gives the number of \
-                   issues. When the whole document is read as an `array<C>`, the decode stops \
-                   at the first bad element. The issues are then the wrong fields of that \
-                   element. The list has at most 64 issues. When there are more, the last \
-                   issue says so, and its path is the empty string.",
+            desc: "`$json` is not valid JSON, nests deeper than `maximumDepth`, or does not match \
+                   `T`. It does not match when a field is missing or has the wrong type. It also \
+                   does not match when the top level is not an object, or not an array for \
+                   `array<C>`. A key written twice and a whole number too large for `int` throw \
+                   this error too. The error has an `issues` list with one entry for each wrong \
+                   field. Each entry has a `path`, such as `items.2.price`, and a `message`. \
+                   That `path` names the `price` of element 2 of the list `items`. The error's \
+                   own `message` gives the number of entries. For `array<C>`, reading stops at \
+                   the first bad element, and the entries are the wrong fields of that element. \
+                   The list has at most 64 entries. When more fields are wrong, the last entry \
+                   says that the list was cut, and its `path` is the empty string.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`T` cannot be read from JSON because it does not have `#[Json\\Derive]`. It is \
-                   also thrown when `maximumDepth` is `0` or above `1024`.",
+            desc: "`T` cannot be read from JSON because it does not have \
+                   `#[Core\\Json\\Derive]`. It is also thrown when `maximumDepth` is `0` or \
+                   above `1024`.",
         },
         ErrorDoc {
             error: "RecursionError",

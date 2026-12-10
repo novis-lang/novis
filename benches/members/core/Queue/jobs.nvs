@@ -32,7 +32,8 @@ class Bench
         int $total = 0;
         int $i = 0;
         while ($i < $rounds) {
-            // The limit is 1 or 2, from the total of the previous rounds, so the program cannot skip a call.
+            // The limit is `$total % 3 + 1`, so it is 1 or 2. It uses the result of the call before it.
+            // So Novis runs every call.
             $total = $total + (Core\Arr::count(Queue::jobs('exports', State::Pending, $total % 3 + 1)) as int);
             $i = $i + 1;
         }
@@ -44,5 +45,6 @@ Queue::push('jobs/export.nvs', { queue: 'exports' });
 Queue::push('jobs/export.nvs', { queue: 'exports' });
 Queue::push('jobs/export.nvs', { queue: 'exports' });
 
-// The rounds list 1 job and 2 jobs in turn. The program prints `384`.
+// Each round is one call to `jobs`. The calls list 1 job, then 2 jobs, then 1 job, and so on.
+// 128 calls list 1 job and 128 calls list 2 jobs, so the program prints `384`.
 echo Bench::run(256), "\n";

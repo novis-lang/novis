@@ -36,8 +36,8 @@ class Bench
             $n = $n + 1;
         }
 
-        // Each call lists every job. The limit depends on the previous total,
-        // so the program cannot skip a call.
+        // Each call lists every job. The limit is `$size` or `$size + 1`.
+        // The limit uses the result of the call before it, so Novis runs every call.
         int $total = 0;
         int $i = 0;
         while ($i < 64) {

@@ -825,8 +825,10 @@ const STARTS_WITH_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "prefix",
             desc: "The text `$s` must start with. Without a case option, the check is \
-                   case-sensitive. `$prefix` must end after a whole character: `\"e\"` does not \
-                   match the start of `\"e\\u{301}\"`.",
+                   case-sensitive. `$prefix` must end where a character ends. \
+                   `\"e\\u{301}\"` is `e` followed by a combining accent, and a person reads it \
+                   as one character, `é`. So `\"e\"` does not match the start of \
+                   `\"e\\u{301}\"`.",
             shape: &[],
         },
         IGNORE_CASE_DOC,
@@ -849,8 +851,9 @@ const ENDS_WITH_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "suffix",
             desc: "The text `$s` must end with. Without a case option, the check is \
-                   case-sensitive. `$suffix` must start at a whole character: `\"\\n\"` does not \
-                   match the end of `\"a\\r\\n\"`.",
+                   case-sensitive. `$suffix` must start where a character starts. \
+                   `\"\\r\\n\"` is one line ending, and it counts as one character. So \
+                   `\"\\n\"` does not match the end of `\"a\\r\\n\"`.",
             shape: &[],
         },
         IGNORE_CASE_DOC,
@@ -1032,17 +1035,19 @@ const EQUALS_DOC: MethodDoc = MethodDoc {
 /// The `ignoreCase` option's text, the same on every card that has it.
 const IGNORE_CASE_DOC: ParamDoc = ParamDoc {
     name: "ignoreCase",
-    desc: "When `true`, upper-case and lower-case letters are equal. The text is compared as \
-           `Core\\Str::fold` changes it, so `ß` and `SS` are equal. The default is `false`.",
+    desc: "When `true`, the text is compared without case, using Unicode case folding. Case \
+           folding gives each letter one standard form for comparing. So `A` and `a` are \
+           equal, and `ß` (the German sharp s) and `SS` are equal too. The default is `false`.",
     shape: &[],
 };
 
 /// The `ignoreCaseByLetter` option's text, the same on every card that has it.
 const IGNORE_CASE_BY_LETTER_DOC: ParamDoc = ParamDoc {
     name: "ignoreCaseByLetter",
-    desc: "When `true`, each letter is compared by its lower-case form, as \
-           `Core\\Str::lower` changes it. `ß` and `SS` are different. Use it to match a \
-           system that compares lower-case text. The default is `false`.",
+    desc: "When `true`, each letter is compared by its lower-case form, one letter at a \
+           time. So `A` and `a` are equal. `SS` becomes `ss`, so `ß` and `SS` are different. \
+           Use it when the result must be the same as comparing the output of \
+           `Core\\Str::lower`. The default is `false`.",
     shape: &[],
 };
 
@@ -1125,8 +1130,10 @@ const AFTER_PREFIX_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "prefix",
             desc: "The text to remove from the start of `$s`. Without a case option, the \
-                   check is case-sensitive. `$prefix` must end after a whole character: `\"e\"` \
-                   does not match the start of `\"e\\u{301}\"`.",
+                   check is case-sensitive. `$prefix` must end where a character ends. \
+                   `\"e\\u{301}\"` is `e` followed by a combining accent, and a person reads it \
+                   as one character, `é`. So `\"e\"` does not match the start of \
+                   `\"e\\u{301}\"`.",
             shape: &[],
         },
         IGNORE_CASE_DOC,
@@ -1151,8 +1158,10 @@ const BEFORE_SUFFIX_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "suffix",
             desc: "The text to remove from the end of `$s`. Without a case option, the check \
-                   is case-sensitive. `$suffix` must start at a whole character: \
-                   `\"\\u{301}\"` does not match the end of `\"e\\u{301}\"`.",
+                   is case-sensitive. `$suffix` must start where a character starts. \
+                   `\"e\\u{301}\"` is `e` followed by a combining accent, and a person reads it \
+                   as one character, `é`. So the accent `\"\\u{301}\"` alone does not match the \
+                   end of `\"e\\u{301}\"`.",
             shape: &[],
         },
         IGNORE_CASE_DOC,
@@ -1203,15 +1212,16 @@ const SPLIT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "limit",
             desc: "A positive limit gives at most that many parts. The last part contains the \
-                   rest of the string. A negative limit deletes that many parts from the end. \
-                   `0` gives the whole string as one part. The default is no limit.",
+                   rest of the string. With a negative limit, such as `-2`, the string is split \
+                   at every separator. Then that many parts are removed from the end. `0` gives \
+                   the whole string as one part. The default is no limit.",
             shape: &[],
         },
         IGNORE_CASE_DOC,
         IGNORE_CASE_BY_LETTER_DOC,
     ],
     ret: "The parts in order, without the separator. Each part keeps its own case. The empty \
-          string gives `[\"\"]`. A negative limit that deletes every part gives `[]`.",
+          string gives `[\"\"]`. If a negative limit removes all the parts, the result is `[]`.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",

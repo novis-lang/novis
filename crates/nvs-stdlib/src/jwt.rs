@@ -712,8 +712,9 @@ const VERIFY_ISSUED_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "keys",
             desc: "The issuer's key set, in which the header's `kid` names exactly one key. It \
-                   can also be one public key. The method never tries every key. A token without \
-                   a `kid` is checked only against a set with exactly one key. The method \
+                   can also be one public key. The method checks the token against one key only. \
+                   A token without a `kid` works only with a set that has exactly one key. The \
+                   method \
                    compares the token's `alg` with the key's algorithm. It never uses `alg` to \
                    choose the algorithm.",
             shape: &[],
@@ -731,7 +732,8 @@ const VERIFY_ISSUED_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "leeway",
-            desc: "How much the clocks may differ, at the start and at the end of the valid time. \
+            desc: "The leeway: how far the issuer's clock and your clock may differ. A token is \
+                   accepted this long before its start time and this long after its expiry time. \
                    It is 60 seconds if you leave it out. A negative value or more than 5 minutes \
                    throws an error. It makes the expiry check less strict, but never turns it off.",
             shape: &[],
@@ -758,8 +760,8 @@ const VERIFY_ISSUED_DOC: MethodDoc = MethodDoc {
     ],
     ret: "An object of the type you wrote, decoded from the payload the way \
           `Core\\Json::decodeAs` decodes a document. Its string properties must be declared \
-          `tainted`, or the call does not compile. A signature shows who wrote a claim, but not \
-          that the claim is safe to use.",
+          `tainted`, or the call does not compile. A valid signature means that the issuer wrote \
+          the claims. The values in the claims can still be unsafe to use without a check.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -770,8 +772,8 @@ const VERIFY_ISSUED_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "The token was not signed with this issuer's key. Its header has a parameter \
-                   that is not allowed, or no key matches it. The message is the same for all of \
-                   these. It also throws when a valid token is outside its valid time. A \
+                   that is not allowed, or no key matches it. These three cases give the same \
+                   error message. It also throws when a valid token is outside its valid time. A \
                    registered claim with the wrong value throws too, and the message names the \
                    claim.",
         },

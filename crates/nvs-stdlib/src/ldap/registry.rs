@@ -295,8 +295,10 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             ShapeKeyDoc {
                 key: "user",
                 ty: "tainted string",
-                desc: "The account to log in as, as a DN, `user@example.test` or \
-                       `EXAMPLE\\user`. Left out, the connection does not log in.",
+                desc: "The account to log in as. It can be a DN, `user@example.test` or \
+                       `EXAMPLE\\user`. A DN (distinguished name) is the full path of an entry, \
+                       such as `cn=Ann,ou=People,dc=example,dc=test`. Left out, the connection \
+                       does not log in.",
             },
             ShapeKeyDoc {
                 key: "password",
@@ -354,8 +356,8 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             ShapeKeyDoc {
                 key: "base",
                 ty: "Dn|string",
-                desc: "The DN a search starts from when it does not give its own `base`. Text \
-                       cannot be `tainted`.",
+                desc: "The entry where a search starts when the search does not give its own \
+                       `base`. It is a `Dn` or the text of a DN. Text cannot be `tainted`.",
             },
         ],
     }],
@@ -376,9 +378,10 @@ const OPEN_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "Core\\Ldap\\LdapError",
-            desc: "The server did not respond, or the server did not accept the user and password. \
-                   It is also thrown for `tls: Core\\Ldap::Tls::None` when `ldap.cleartext` does \
-                   not list the host. The error's `kind` property says which case it is.",
+            desc: "The server did not respond. Or the server did not accept the user and \
+                   password. It is also thrown when `tls` is `Core\\Ldap::Tls::None` and the \
+                   `ldap.cleartext` capability does not give that host. The error's `kind` \
+                   property says which case it is.",
         },
     ],
 };

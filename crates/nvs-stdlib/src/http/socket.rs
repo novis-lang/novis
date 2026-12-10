@@ -306,15 +306,16 @@ const RECEIVE_DOC: MethodDoc = MethodDoc {
             closed, it returns `null`.",
     params: &[],
     ret: "A `Core\\Socket\\Message`. Its `text()` or `bytes()` returns the content, which is \
-          `tainted` because it comes from the network. Its `topic()` and `value()` are `null`, \
-          because only a message from another isolate sets them. `null` means the connection is \
+          `tainted` because it comes from the network. Its `topic()` and `value()` are always \
+          `null` here. They are set only on a message published to a topic your program \
+          subscribed to. A result of `null` means the connection is \
           closed, by the peer or by your program.",
     errors: &[
         ErrorDoc {
             error: "TimeoutError",
             desc: "The peer sent nothing for longer than `idle`, or the socket's `maximumDuration` \
-                   ended while this call was waiting. A peer that sends only pings is not silent, \
-                   so only `maximumDuration` limits it.",
+                   ended while this call was waiting. A ping from the peer counts as traffic for \
+                   `idle`. So a peer that sends only pings is stopped by `maximumDuration`.",
         },
         ErrorDoc {
             error: "IOError",
@@ -322,8 +323,9 @@ const RECEIVE_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The peer sent a message larger than `maximumMessage`. The socket is closed with \
-                   code `1009` before the error is thrown. This stops the peer from filling the \
+            desc: "The peer sent a message larger than `maximumMessage`, an option of \
+                   `Core\\Http\\Client::openSocket`. The socket is closed with close code `1009`, \
+                   which means the message is too big. Then the error is thrown. This stops the peer from filling the \
                    task's memory with a message that nobody reads.",
         },
         ErrorDoc {
@@ -339,9 +341,9 @@ const SEND_DOC: MethodDoc = MethodDoc {
     short: "Sends one text message to the peer.",
     params: &[ParamDoc {
         name: "frame",
-        desc: "The text to send, as one RFC 6455 text message, however many frames it needs. A \
-               `tainted` value is allowed. Text your program sends to another server cannot run \
-               as code on your side.",
+        desc: "The text to send, as one WebSocket text message, however many frames it needs. A \
+               `tainted` value, which came from outside the program, is allowed here. The text \
+               goes to another server, so it cannot harm a query or a page of your program.",
         shape: &[],
     }],
     ret: "Nothing.",

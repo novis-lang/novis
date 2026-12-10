@@ -5,11 +5,11 @@
 // hostile: ends-early 9 FATAL
 // hostile: timeout-ms 30000
 
-// A lower memory limit, so the last step reaches the limit quickly.
+// This sets a low memory limit. The last step then reaches the limit quickly.
 Core\Config::set('memory', '64M');
 
 // 1. Each method is sent to each internal address with the smallest time limits.
-//    Each call must throw a `RuntimeError`, or the `LogicError` below stops the program.
+//    Each call must throw a `RuntimeError`. If a request is sent, the program throws a `LogicError`.
 array<Core\Http\Method> $methods = [
     Core\Http\Method::Get,
     Core\Http\Method::Post,
@@ -64,7 +64,7 @@ while ($i < 1000) {
 }
 echo 'step 2: ', $i, "\n";
 
-// From here on, every reply comes from a table, so nothing is sent over a network.
+// From here on, `Core\Test::answerHttp` sets the reply for each URL. Nothing is sent over a network.
 // The first two replies are not valid UTF-8, for example a byte sequence cut in half.
 Core\Test::answerHttp('https://feed.example.com/lines', 200, { body: Core\Encoding::fromHex('fffe0a80c0af0ae282') });
 Core\Test::answerHttp('https://feed.example.com/events', 200, { body: Core\Encoding::fromHex('6576656e743a20ff0a69643a20c0800a646174613a20eda0800a0a') });
@@ -152,8 +152,8 @@ foreach ($empty->events() as Core\Http\Event $event) {
 }
 echo 'step 8: done', "\n";
 
-// 9. Each stream is opened and only its first line is read. The stream and the line
-//    are kept in lists and never freed. This step ends the program at its memory limit.
+// 9. This loop opens streams without end and reads the first line of each. It adds each
+//    stream and line to a list, so memory grows. The program stops at its memory limit.
 echo "step 9\n";
 array<Core\Http\Stream> $open = [];
 array<tainted string> $kept = [];

@@ -3,8 +3,8 @@
 use Core\Queue;
 use Core\Queue\Id;
 
-// On a real server, `nvs queue migrate` creates the queue tables.
-// This database is in memory, so the example creates them itself.
+// On a real server, the command `nvs queue migrate` creates the tables of the queue.
+// This example uses a new database that is not saved to disk, so it creates the tables itself.
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
 create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
@@ -26,8 +26,8 @@ $db->execute($dead, []);
 
 class Export
 {
-    // Reads the id the page sent back, and runs that job again.
-    // Returns the message the page shows to the user.
+    // This function converts the string from the page to an id, and runs that job again.
+    // It returns the message that the page shows to the user.
     public static function tryAgain(string $sent): string
     {
         ?Id $job = Id::tryParse($sent);
@@ -62,5 +62,6 @@ string $sent = $job->toString();
 echo Export::tryAgain($sent), "\n";
 echo Export::tryAgain($sent), "\n";
 
-// A string that is not an id gives `null`, so this prints the first message.
+// `12345` is not an id, so `Id::tryParse` returns `null`.
+// This prints `This export does not exist.`
 echo Export::tryAgain('12345'), "\n";

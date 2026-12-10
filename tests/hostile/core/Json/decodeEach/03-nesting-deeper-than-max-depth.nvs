@@ -14,7 +14,8 @@ class Deep
         }
     }
 
-    // This generator gives `{"junk":` and then `[` again and again, before the array that is read.
+    // This generator gives `{"junk":` first, and then `[` again and again.
+    // The field `items`, which step 4 reads, never comes.
     public static function junk(): Iterator<tainted bytes>
     {
         bytes $piece = Core\Str::repeat('[', 65536) as bytes;
@@ -25,7 +26,8 @@ class Deep
     }
 }
 
-// The CPU-time limit is 2 seconds. A read that does not stop at once reaches it, and the case fails.
+// This sets the CPU-time limit of the script to 2 seconds. If a read does not stop at once,
+// the script reaches this limit and the test fails.
 Core\Config::set('limits.cpu_time', '2s');
 
 // 1. An array of one element nested 100 levels deep, read with `maximumDepth` set to 10.
@@ -69,7 +71,7 @@ try {
     echo '4 nesting in a skipped field throws a ParseError', "\n";
 }
 
-// 5. `maximumDepth` set to 0, and to the largest number that fits.
+// 5. `maximumDepth` set to 0, and to the largest number a `uint` can store.
 array<uint> $depths = [0, 18446744073709551615];
 foreach ($depths as uint $depth) {
     try {

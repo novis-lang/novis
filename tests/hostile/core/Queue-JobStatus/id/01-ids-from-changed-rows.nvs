@@ -26,7 +26,7 @@ $db->execute($dead, []);
 
 class Use
 {
-    // Tries the three calls with one id, and returns what each one did.
+    // This function calls `cancel`, `retry` and `delete` with one id. It returns what each call did.
     // Each error is caught, so the next step still runs.
     public static function id(Id $job): string
     {
@@ -49,7 +49,8 @@ class Use
         return $seen;
     }
 
-    // Lists the jobs and returns the id of the first one, or `null`.
+    // This function lists the jobs and returns the id of the first one.
+    // If there is no job, or the call throws an error, it returns `null`.
     public static function first(State $state): ?Id
     {
         try {
@@ -64,7 +65,8 @@ class Use
 Queue::push('jobs/a.nvs', { queue: 'mail' });
 Queue::push('jobs/b.nvs', { queue: 'mail' });
 
-// 1. The token of the newest job is removed. Its id matches no row.
+// 1. Each row has a token, the random part of the id of the job.
+// The token of the newest job is removed. Its id matches no row.
 $db->execute('update nvs_jobs set token = null where id = 2', []);
 var $first = Use::first(State::Pending);
 echo '1: ', $first == null ? 'none' : Use::id($first), "\n";
@@ -75,7 +77,8 @@ $first = Use::first(State::Pending);
 $db->execute("update nvs_jobs set token = 'changed' where id = 1", []);
 echo '2: ', $first == null ? 'none' : Use::id($first), "\n";
 
-// 3. The token has 100000 characters, and the queue name in the dead row is different.
+// 3. The token has 100000 characters. The job is moved to the table of dead jobs.
+// After the job is listed, its queue name in that table is changed to `billing`.
 $db->execute('update nvs_jobs set token = ? where id = 1', [Core\Str::repeat('t', 100000)]);
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,
@@ -87,15 +90,15 @@ $first = Use::first(State::Dead);
 $db->execute("update nvs_dead_jobs set queue = 'billing'", []);
 echo '3: ', $first == null ? 'none' : Use::id($first), "\n";
 
-// 4. The dead row has the same id as a waiting job of the queue.
+// 4. The dead job has the same id as a waiting job of the queue.
 $db->execute("update nvs_dead_jobs set queue = 'mail'", []);
 $first = Use::first(State::Dead);
 Queue::push('jobs/c.nvs', { queue: 'mail' });
 $db->execute('update nvs_jobs set id = 1', []);
 echo '4: ', $first == null ? 'none' : Use::id($first), "\n";
 
-// 5. `id()` is called 10000 times on one listed job. Each id is turned into a string
-// and read back.
+// 5. `id()` is called 10000 times on one listed job. Each time, the id is converted to a string.
+// `Id::parse` converts the string back to an id, and the two ids are compared.
 Queue::push('jobs/d.nvs', { queue: 'mail' });
 var $listed = Queue::jobs('mail', State::Pending, 1)[0];
 int $same = 0;

@@ -5,16 +5,19 @@ you give it, and `false` otherwise. A text longer than the string is never at it
 result is `false`.
 
 The check is case-sensitive, so `"HTTPS://example.com"` does not start with `"https://"`. To ignore
-upper and lower case, use the option `{ ignoreCase: true }`. An empty text is
-at the start of every string, so the result is `true`.
+upper and lower case, use the option `{ ignoreCase: true }`. With it, `ß` (the German sharp s)
+and `SS` are also equal. The option `{ ignoreCaseByLetter: true }` compares each letter in lower
+case, one letter at a time. With it, `ß` and `SS` are different. An empty text is at the start of
+every string, so the result is `true`.
 
-The text must also end after a whole character, the way a person reads it. `"e\u{301}"` is an "e"
-with a combining accent, and a person reads it as one character: "é". So
-`Core\Str::startsWith("e\u{301}tude", "e")` is `false`.
+Novis counts characters the way a person reads them. In a string, `\u{301}` is a combining accent.
+It is a separate code, and it adds an accent to the letter before it. So `"e\u{301}"` is two codes,
+but a person reads it as one character, "é". The text you check for must end where a character
+ends. So `Core\Str::startsWith("e\u{301}tude", "e")` is `false`.
 
 `Core\Str::afterPrefix` does the check and returns the rest of the string in one call. It returns
 `null` when the string does not start with the text. `Core\Str::endsWith` does the same check at the
 end of a string.
 
-**The examples below** check a few beginnings, sort commands from plain text in a chat message, and
-send each request path to the right part of a web application.
+**The examples below** check a few beginnings, sort commands from plain text in a chat message,
+send each request path to the right part of a web application, and find a command word in any case.

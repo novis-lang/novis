@@ -6,7 +6,8 @@ Core\Test::answerHttp('https://api.example.com/later', 503, { headers: ['Retry-A
 Core\Test::answerHttp('https://api.example.com/past', 503, { headers: ['Retry-After' => 'Wed, 21 Oct 2015 07:28:00 GMT'] });
 Core\Test::answerHttp('https://api.example.com/soon', 503, { headers: ['Retry-After' => 'soon'] });
 
-// A date gives the time from now until that date. This prints `more than a year`.
+// A date gives the time from now until that date. This wait is longer than a year,
+// so the program prints its own label `more than a year`.
 ?Core\Time\Duration $later = Core\Http\Client::get('https://api.example.com/later')->retryAfter();
 if ($later != null && $later->compareTo(Core\Time\Duration::days(365)) > 0) {
     echo 'more than a year', "\n";

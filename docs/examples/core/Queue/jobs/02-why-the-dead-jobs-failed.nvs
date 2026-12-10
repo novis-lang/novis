@@ -3,8 +3,8 @@
 use Core\Queue;
 use Core\Queue\State;
 
-// On a real server, `nvs queue migrate` creates the queue tables.
-// This database is in memory, so the example creates them itself.
+// On a real server, the command `nvs queue migrate` creates the tables of the queue.
+// This example uses a new database that is not saved to disk, so it creates the tables itself.
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
 create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
@@ -25,7 +25,7 @@ $db->execute($jobs, []);
 $db->execute($dead, []);
 
 // Two mails are added. No worker (the part of the server that runs queued jobs) runs here.
-// So SQL moves both jobs to the table of failed jobs, as a worker does.
+// The SQL below moves both jobs to the table of failed jobs. A worker does this after the last attempt fails.
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ana@example.com'] });
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', arguments: ['to' => 'ben@example.com'] });
 $db->execute(<<<'SQL'
@@ -39,8 +39,8 @@ from nvs_jobs
 SQL, []);
 $db->execute('delete from nvs_jobs', []);
 
-// `State::Dead` lists the failed jobs. `lastError()` gives the reason for each one.
-// This prints the newest job first: `mailbox 2 is full`, then `mailbox 1 is full`.
+// A dead job is a job that failed on every attempt. `State::Dead` lists the dead jobs.
+// `lastError()` gives each reason. The newest job is first: `mailbox 2 is full`, then `mailbox 1 is full`.
 foreach (Queue::jobs('mail', State::Dead, 100) as var $job) {
     echo $job->attempts(), ' attempts, last error: ', $job->lastError()?->message() ?? 'none', "\n";
 }

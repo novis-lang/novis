@@ -1633,11 +1633,12 @@ const RESPONSE_COOKIES_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test\Response::json`'s reference card — `rule:core-api/reference-card`.
 const RESPONSE_JSON_DOC: MethodDoc = MethodDoc {
-    short: "Reads the body of the answer as one JSON document and returns the decoded value.",
+    short: "Reads the body of the response as one JSON document and returns the decoded value.",
     params: &[ParamDoc {
         name: "maximumDepth",
-        desc: "How deep the document may nest. The default is 512, and the value must be from 1 \
-               to 1024. A document with no array or object in it has depth 1.",
+        desc: "How deep the document may nest. Each array or object adds one level, so `5` has \
+               depth 1 and `[5]` has depth 2. The default is 512, and the value must be from 1 \
+               to 1024.",
         shape: &[],
     }],
     ret: "The decoded value, the same as `Core\\Json::decode` returns for the body. A JSON object \
@@ -1663,13 +1664,14 @@ const RESPONSE_JSON_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test\Response::jsonAs`'s reference card — `rule:core-api/reference-card`.
 const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
-    short: "Reads the body of the answer as one JSON object and returns a new instance of the \
+    short: "Reads the body of the response as one JSON object and returns a new instance of the \
             class `T`. The class needs `#[Core\\Json\\Derive]`. Write `array<T>` to read a JSON \
             array with one object for each element.",
     params: &[ParamDoc {
         name: "maximumDepth",
-        desc: "How deep the document may nest. The default is 512, and the value must be from 1 \
-               to 1024. A document with no array or object in it has depth 1.",
+        desc: "How deep the document may nest. Each array or object adds one level, so `5` has \
+               depth 1 and `[5]` has depth 2. The default is 512, and the value must be from 1 \
+               to 1024.",
         shape: &[],
     }],
     ret: "A new `T` with its properties read from the body, or one `T` for each element for an \
@@ -1684,7 +1686,8 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
             error: "ParseError",
             desc: "The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An \
                    empty body throws this error too. It is also thrown when a field is missing \
-                   or has the wrong type. The `issues` list has one entry for each wrong field. \
+                   or has the wrong type. The error's `issues` property is a list with one entry \
+                   for each wrong field. Each entry has the `path` of the field and a `message`. \
                    The `Content-Type` header is not checked.",
         },
         ErrorDoc {
@@ -1693,9 +1696,10 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RecursionError",
-            desc: "The call stack is full when a constructor runs. This happens when the call \
-                   starts with the stack almost full, or when a constructor recurses deeply. A \
-                   deep body within `maximumDepth` does not throw this error.",
+            desc: "The call stack is full when a constructor runs. This happens when a \
+                   constructor calls itself many times. It can also happen when `jsonAs` is \
+                   called from code that is already deep in recursion. A deep body within \
+                   `maximumDepth` does not throw this error.",
         },
     ],
 };

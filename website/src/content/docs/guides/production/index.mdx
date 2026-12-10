@@ -5,7 +5,9 @@ description: Run a Novis application as a service, in Docker or behind a reverse
 ---
 
 `nvs serve` is the development server and the production server. The same command runs in both
-places. In production it runs as a service, behind a reverse proxy that handles TLS.
+places. In production it runs as a service, behind a reverse proxy that handles TLS. A
+reverse proxy is a web server, such as nginx or Caddy, that receives the requests from the internet
+and passes them on to your server.
 
 - [Run as a service](/guides/production/run-as-a-service/) starts the server at boot on Linux and
   Windows, and restarts it after a failure.

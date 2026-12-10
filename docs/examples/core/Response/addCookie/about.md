@@ -7,7 +7,9 @@ and other websites cannot send it with their forms. These defaults come from `[h
 `maximumAge: 0s` deletes it.
 
 A value that contains a space, a comma, a semicolon, a backslash or a quote throws a `LogicError`.
-So does a name with the `__Host-` or `__Secure-` prefix whose options break the prefix's rules.
+A name that starts with `__Secure-` needs `secure: true`. A name that starts with `__Host-` needs
+`secure: true` and `path: '/'`, and cannot have a `domain`. A call that breaks these rules also
+throws a `LogicError`.
 Each call adds one cookie, and nothing is added when the call throws.
 
 The examples show a cookie with the default options, a value that is not allowed, and the cookies a

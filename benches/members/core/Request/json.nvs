@@ -7,8 +7,8 @@ class Bench
 {
     public static function run(uint $rounds): uint
     {
-        // The request is in the file `json.nvsr` beside this one.
-        // The first call keeps its result. A call with another `maximumDepth` decodes the body again.
+        // The request is in `json.nvsr`. `Core\Request::json` saves its result for one `maximumDepth`.
+        // The loop changes `maximumDepth` on every call, so each call decodes the body again.
         var $first = Core\Request::json();
         uint $total = 0;
         uint $i = 0;

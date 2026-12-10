@@ -32,7 +32,7 @@ class Bench
         int $total = 0;
         int $i = 0;
         while ($i < $rounds) {
-            // The next job depends on how many jobs were run again so far.
+            // `$total` counts the jobs retried so far, so each round retries the next job.
             Id $job = $saved[$total];
             $total = $total + (Queue::retry($job) ? 1 : 0);
             $i = $i + 1;
@@ -41,7 +41,8 @@ class Bench
     }
 }
 
-// 4096 jobs are added. No worker runs here, so two SQL statements move them all to the dead jobs.
+// 4096 jobs are added. A dead job is a job that failed on every attempt.
+// No worker runs here, so two SQL statements move all the jobs to the table of dead jobs.
 array<Id> $saved = [];
 int $n = 0;
 while ($n < 4096) {

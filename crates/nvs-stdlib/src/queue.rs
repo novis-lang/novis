@@ -2902,7 +2902,8 @@ const PUSH_DOC: MethodDoc = MethodDoc {
             name: "script",
             desc: "The path of the file a worker runs, written the way `spawn script` writes one. \
                    A relative path starts at the folder of the file that calls `push`. \
-                   It is a file, not a class or a function, so the job has no captured variables.",
+                   The job cannot use the variables of the code that calls `push`. Pass the \
+                   values it needs in `arguments`.",
             shape: &[],
         },
         ParamDoc {
@@ -3179,8 +3180,9 @@ const PURGE_DOC: MethodDoc = MethodDoc {
 /// `Core\Queue::jobs`'s reference card — `rule:core-api/reference-card`.
 const JOBS_DOC: MethodDoc = MethodDoc {
     short: "Lists the jobs of one queue that are in one state, newest first. Each job is a \
-            `Core\\Queue\\JobStatus`, and its `id()` is the receipt of the job. You need the \
-            `queue.purge` capability for the queue.",
+            `Core\\Queue\\JobStatus`, and its `id()` is the id that `push` returned. You need the \
+            `queue.purge` capability for the queue. A capability is a permission that the server \
+            configuration gives your program.",
     params: &[
         ParamDoc {
             name: "queue",
@@ -3190,8 +3192,8 @@ const JOBS_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "state",
-            desc: "The `Core\\Queue\\State` of the jobs to list. `Dead` lists the jobs in the \
-                   dead-letter table.",
+            desc: "The `Core\\Queue\\State` of the jobs to list. `Dead` lists the jobs that \
+                   failed on every attempt.",
             shape: &[],
         },
         ParamDoc {
@@ -3223,7 +3225,8 @@ const JOBS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue::retry`'s reference card — `rule:core-api/reference-card`.
 const RETRY_DOC: MethodDoc = MethodDoc {
-    short: "Moves one dead job back to the queue, so a worker runs it again. The job keeps its \
+    short: "Moves one dead job back to the queue, so a worker runs it again. A dead job is a job \
+            that failed on every attempt. The job keeps its \
             id, its arguments and its errors. Its attempts start again at `0`, and it can run \
             now. You need the `queue.purge` capability for the queue of the job.",
     params: &[ParamDoc {
@@ -3233,9 +3236,9 @@ const RETRY_DOC: MethodDoc = MethodDoc {
         shape: &[],
     }],
     ret: "`true` if this call moved the job back. `false` if the job is not dead: it is still in \
-          the queue, an earlier `retry` moved it, or `delete` deleted it. A job pushed with a \
-          `key` gets the key back. If another waiting job has that key now, the job runs without \
-          a key.",
+          the queue, an earlier `retry` moved it, or `delete` deleted it. If the job was pushed \
+          with a `key`, it has that key again. If another waiting job has the same key now, the \
+          job runs again without a key.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -3715,7 +3718,7 @@ const JOB_STATUS_CARD: ClassDoc = ClassDoc {
 
 /// `Core\Queue\JobStatus::id`'s reference card.
 const JOB_STATUS_ID_DOC: MethodDoc = MethodDoc {
-    short: "The receipt of the job, the same value `push` returned for it.",
+    short: "The id of the job. It is the same id that `push` returned for the job.",
     params: &[],
     ret: "A `Core\\Queue\\Id`. You can pass it to `status`, `cancel`, `delete` or `retry`.",
     errors: &[],

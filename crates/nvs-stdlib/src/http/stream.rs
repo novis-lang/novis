@@ -310,8 +310,9 @@ const EVENTS_DOC: MethodDoc = MethodDoc {
             a `text/event-stream` reply.",
     params: &[],
     ret: "An `Iterable<Core\\Http\\Event>` that a `foreach` can loop over once. An event is \
-          complete at the blank line that ends it. A comment line is skipped. A `retry` line is \
-          read and ignored, because your program decides when to reconnect.",
+          complete at the blank line that ends it. A comment line is skipped. A `retry` line \
+          tells a browser how long to wait before it reconnects. This method skips it. Your \
+          program decides itself when to open the stream again.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -320,11 +321,11 @@ const EVENTS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "A line of the reply is longer than the line limit, or the `data` of one \
-                   event is longer than the event limit. It is also thrown when one event is \
-                   longer than its size limit before its blank line. These limits are fixed, so \
-                   a server cannot make your program use unlimited memory. It is also thrown when \
-                   the text is not valid UTF-8, or when the reply's chunked encoding is broken.",
+            desc: "A line of the reply is longer than 64 KiB. Or the `data` of one event is \
+                   longer than 1 MiB. Or one event, with its comments and field names, is longer \
+                   than 2 MiB before its blank line. These limits are fixed, so a server cannot make \
+                   your program use unlimited memory. Or the text is not valid UTF-8. Or the \
+                   reply's chunked encoding is broken.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -340,8 +341,8 @@ const EVENTS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Http\Stream::lines`'s reference card — `rule:core-api/reference-card`.
 const LINES_DOC: MethodDoc = MethodDoc {
-    short: "Reads the body one line at a time. Use it for a reply that sends text line by line, \
-            such as JSON Lines.",
+    short: "Reads the body one line at a time. Use it for a reply that sends text line by line. \
+            An example is JSON Lines, a format with one JSON document on each line.",
     params: &[],
     ret: "An `Iterable<tainted string>` that a `foreach` can loop over once. A line ends at `\\n`, \
           and a `\\r` at the end of a line is removed. The last line does not need a `\\n`.",
@@ -353,8 +354,8 @@ const LINES_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "A line of the reply is longer than the line limit, or a line is not valid \
-                   UTF-8. It is also thrown when the reply's chunked encoding is broken.",
+            desc: "A line of the reply is longer than 64 KiB, or a line is not valid UTF-8. The \
+                   line limit is fixed, so a server cannot make your program use unlimited memory. It is also thrown when the reply's chunked encoding is broken.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -373,9 +374,10 @@ const CHUNKS_DOC: MethodDoc = MethodDoc {
     short: "Reads the body as raw bytes, in pieces. Use it for a reply whose bytes have a \
             format of their own.",
     params: &[],
-    ret: "An `Iterable<tainted bytes>` that a `foreach` can loop over once. The size of each \
-          piece depends on the network and has no meaning, so you cannot choose a size. If you \
-          need blocks of a fixed size, collect the bytes yourself.",
+    ret: "An `Iterable<tainted bytes>` that a `foreach` can loop over once. Each piece is the \
+          bytes that arrived from the network at that moment, so its size changes from piece to \
+          piece. You cannot choose the size. If you need blocks of a fixed size, collect the \
+          bytes yourself.",
     errors: &[
         ErrorDoc {
             error: "LogicError",

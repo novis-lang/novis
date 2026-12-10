@@ -21,7 +21,7 @@ Core\Test::answerHttp('https://api.example.com/invoices', 201, {});
 Core\Test::answerHttp('https://busy.example.com/invoices', 429, { headers: ['Retry-After' => '300'] });
 Core\Test::answerHttp('https://down.example.com/invoices', 503, {});
 
-// A queued job does not catch the error. The queue catches it and runs the job again later.
+// A queue catches `TryLater` and runs the job again after the wait. Here the loop catches it.
 // This prints `invoice sent`, then a wait of 300 seconds, then a wait of 60 seconds.
 array<string> $urls = ['https://api.example.com/invoices', 'https://busy.example.com/invoices', 'https://down.example.com/invoices'];
 foreach ($urls as string $url) {

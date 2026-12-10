@@ -1043,8 +1043,9 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "name",
-            desc: "The cookie name. When the cookie comes back, the name is compared byte for \
-                   byte, and nothing in it is changed. A `__Host-` prefix needs `Secure` and \
+            desc: "The cookie name. It is sent exactly as you write it. When the browser sends \
+                   the cookie back, the name must match exactly, with the same upper and lower \
+                   case. A `__Host-` prefix needs `Secure` and \
                    `Path=/`, and does not allow `Domain`. A `__Secure-` prefix needs `Secure`. \
                    A cookie that breaks these rules throws an error.",
             shape: &[],
@@ -1053,7 +1054,7 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
             name: "value",
             desc: "The cookie value. It can contain printable ASCII characters, as RFC 6265 \
                    says. A space, a comma, a semicolon, a backslash and a quote are not allowed. \
-                   Each of them would end the value and start text your program did not write.",
+                   A browser reads each of them as the end of the value.",
             shape: &[],
         },
         ParamDoc {
@@ -1072,9 +1073,9 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "sameSite",
             desc: "Which requests from other sites send the cookie. The default is \
-                   `[http.cookies] same_site`, which is `Lax` if you do not set it. `None` \
-                   without `Secure` throws an error, because every browser ignores that cookie. \
-                   The same pair in the configuration stops the server from starting.",
+                   `[http.cookies] same_site`, which is `Lax` if you do not set it. Browsers \
+                   ignore a `None` cookie that is not `Secure`. So `None` without `Secure` throws \
+                   an error. If `[http.cookies]` sets this pair, the server does not start.",
             shape: &[],
         },
         ParamDoc {

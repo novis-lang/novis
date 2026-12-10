@@ -5,8 +5,8 @@ use Core\Http\Method;
 use Core\Test;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // This part answers each request. A cookie with an empty value and
-    // `maximumAge: 0s` tells the browser to delete it.
+    // This part runs for each request and sends the response. A cookie with an
+    // empty value and `maximumAge: 0s` tells the browser to delete it.
     Core\Response::addCookie('sid', '', { maximumAge: 0s });
 } else {
     var $response = Test::request(Method::Post, '/logout');
@@ -14,7 +14,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     // The deleted cookie is in the result with an empty value. This prints `[]`.
     echo '[', $response->cookies()['sid'], "]\n";
 
-    // The whole line shows `Max-Age=0`. This prints `true`.
+    // The whole `Set-Cookie` header line contains `Max-Age=0`. This prints `true`.
     var $line = $response->headers()['set-cookie'][0];
     echo Core\Str::contains($line, 'Max-Age=0') ? 'true' : 'false', "\n";
 }

@@ -5,7 +5,7 @@ use Core\Queue\JobStatus;
 use Core\Queue\State;
 
 // On a server, `nvs queue migrate` creates the queue tables and prints each step it runs.
-// This database is in memory, so the example creates the tables itself.
+// This example uses a new database that is not saved to disk, so it creates the tables itself.
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
 create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,
@@ -27,7 +27,8 @@ $db->execute($dead, []);
 
 class Show
 {
-    // Prints a job the way `nvs queue list` prints it: id, attempts and the last error.
+    // This function prints one job in the same format as `nvs queue list`.
+    // The line has the id, the attempts and the last error.
     public static function job(JobStatus $job): void
     {
         var $error = $job->lastError();
@@ -38,7 +39,7 @@ class Show
 }
 
 // Two mails are added. No worker runs here, so these SQL statements make both jobs dead.
-// A worker does the same when a job has used all 5 of its attempts.
+// A dead job is a job that failed on every attempt. A worker does this after the 5th failed attempt.
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
 Queue::push('jobs/send-mail.nvs', { queue: 'mail', maximumAttempts: 5 });
 $db->execute(<<<'SQL'

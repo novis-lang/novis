@@ -13,7 +13,8 @@ exchange creates the secret key that encrypts the rest of the connection.
 A hybrid key exchange uses two methods together. Novis joins ML-KEM-768 and X25519:
 
 - **X25519** is the key exchange most TLS and SSH connections use today.
-- **ML-KEM-768** is a newer method, standardised as FIPS 203. A quantum computer cannot break it.
+- **ML-KEM-768** is a newer method that the US standards institute NIST published as the
+  standard FIPS 203. It is designed so that a quantum computer cannot break it.
 
 The secret key comes from both methods. An attacker must break both of them to read the
 connection.
@@ -22,17 +23,18 @@ This protects against one specific attack. An attacker records encrypted traffic
 it. Later, a quantum computer could break X25519 and decrypt the recording. With the hybrid key
 exchange, the recording stays secret, because ML-KEM-768 still protects it.
 
-Certificates and signatures do not change. A quantum computer would have to forge a signature
-during the connection, so a recording does not help an attacker there.
+Certificates and signatures do not change. A signature proves who the server is, and it is checked
+only while the connection is open. To fake one, an attacker needs a quantum computer at that moment.
+A quantum computer that exists only later cannot change a connection that has already ended.
 
 ## It is always on
 
 There is no setting. Every TLS connection that Novis opens or accepts offers the hybrid first. In
 TLS its name is `X25519MLKEM768`. In SSH its name is `mlkem768x25519-sha256`.
 
-## A peer that does not know the hybrid
+## When the other side does not support the hybrid
 
-A server that does not support the hybrid key exchange still works. The connection uses X25519
+A server or client that does not support the hybrid key exchange still works. The connection uses X25519
 alone, and it is as secure as before.
 
 - **TLS.** Novis sends a hybrid key and a plain X25519 key in its first message. The server picks

@@ -5,8 +5,8 @@
 use Core\Queue;
 use Core\Time\Instant;
 
-// On a real server, `nvs queue migrate` creates the queue tables.
-// This database is in memory, so the example creates them itself.
+// On a real server, the command `nvs queue migrate` creates the tables of the queue.
+// This example uses a new database that is not saved to disk, so it creates the tables itself.
 var $db = Core\Db::connect('jobs');
 var $jobs = <<<'SQL'
 create table nvs_jobs (id integer primary key autoincrement, queue varchar(255) not null,

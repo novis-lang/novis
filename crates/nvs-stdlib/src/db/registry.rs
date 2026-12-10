@@ -2099,21 +2099,23 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
     short: "Opens a connection to a database server that the program names at run time. Use it \
             when the server is not known before the program runs, so no `[db.<name>]` block can \
             name it. Examples are a customer database whose address is a row in another \
-            database, or an admin tool where a person types a host. It needs the `db.open` \
-            capability for that host. A host with a private address also needs a \
-            `net.internal` grant.",
+            database, or an admin tool where a person types a host. A capability is a \
+            permission that the server's configuration gives the program. This method needs \
+            the `db.open` capability for the host. A host with a private address also needs \
+            the `net.internal` capability.",
     params: &[
         ParamDoc {
             name: "settings",
-            desc: "All settings of the connection. The object has one of two shapes, and \
-                   `driver` selects the shape. Four of the five databases need a host, and \
-                   SQLite needs a file path.",
+            desc: "All settings of the connection. The object has one of two shapes. With \
+                   `Driver::Sqlite`, the object has a `path` to a file. With `MySql`, \
+                   `MariaDb`, `Postgres` or `SqlServer`, it has a `host`, a `user` and a \
+                   `database`.",
             shape: &[
                 ShapeKeyDoc {
                     key: "driver",
                     ty: "Driver",
-                    desc: "Which database this is. It selects which of the two shapes the rest \
-                           of the object must have.",
+                    desc: "Which database this is. `Driver::Sqlite` needs `path`. Each of \
+                           the other four cases needs `host`.",
                 },
                 ShapeKeyDoc {
                     key: "host",
@@ -2150,21 +2152,24 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
                     ty: "string",
                     desc: "PEM certificates to trust for this connection, in place of \
                            `[tls.client] roots`. It needs the `tls.anchors` capability for the \
-                           host.",
+                           host. That capability allows a program to choose its own trusted \
+                           certificates.",
                 },
                 ShapeKeyDoc {
                     key: "tlsPin",
                     ty: "string|array<string>",
                     desc: "One or more `sha256//` hashes of the server's public key. A server \
                            with a matching key is accepted, and its certificate chain is not \
-                           checked. It needs the `tls.pin` capability for the host.",
+                           checked. It needs the `tls.pin` capability for the host. That \
+                           capability allows a program to accept a server by its key alone.",
                 },
                 ShapeKeyDoc {
                     key: "tlsVerifyHost",
                     ty: "bool",
                     desc: "`false` checks the certificate chain, but not the host name in the \
-                           certificate. It needs the `tls.any_name` capability for the host. The \
-                           default is `true`.",
+                           certificate. It needs the `tls.any_name` capability for the host. That \
+                           capability allows a certificate with any host name. The default is \
+                           `true`.",
                 },
                 ShapeKeyDoc {
                     key: "tlsVerify",
@@ -2174,7 +2179,8 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
                            still pretend to be the server and read every query and row. With SQL \
                            Server, it can also read the password. Use a real certificate and \
                            `tlsCa` where you can. It needs the `tls.insecure` capability for the \
-                           host. The default is `true`.",
+                           host. That capability allows a connection with no certificate check. \
+                           The default is `true`.",
                 },
                 ShapeKeyDoc {
                     key: "tlsMinimumVersion",
@@ -2226,8 +2232,8 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "A TLS setting makes the certificate check less strict, and its grant does not \
-                   list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, \
+            desc: "A TLS setting needs a capability that the configuration does not give for \
+                   this host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, \
                    `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs \
                    `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `\"1.2\"` or \
                    `\"1.3\"`, or is lower than `[tls.client] min_version`. Nothing is connected.",
