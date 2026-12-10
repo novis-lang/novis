@@ -1,0 +1,5 @@
+{
+  "module": "crates/nvs-host/src/worker.rs",
+  "title": "`serving_cores_expected` counts serving cores only, so a queue worker core that sends mail is not counted.",
+  "text": "The mail connection limit divides `connections` over the cores `serving_cores_expected` returns. A queue worker core that sends mail is not among them, so a server with worker placements can keep more mail sessions open than `connections` allows."
+}

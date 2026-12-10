@@ -1,0 +1,5 @@
+{
+  "module": "crates/nvs-hir/src/autoload.rs",
+  "title": "A glob with no `prefix` that matches a folder named `Core` gives that folder the prefix `Core`.",
+  "text": "`prefix_segments` refuses a first segment `Core` as `E0327`, for a written prefix and for one read off a `{..}` folder. `discover` names each folder a glob matches itself, so a folder named `Core` under a glob with no `prefix` never reaches that check. The program then fails later, at the first name under that folder. The fix is to run the same check on each name `discover` gives."
+}

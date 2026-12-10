@@ -1,0 +1,5 @@
+{
+  "module": "crates/nvs-stdlib/src/mail/mod.rs",
+  "title": "A mail send on a thread with no runtime host throws `TryLater` at once and never waits for a connection or a limit slot.",
+  "text": "`connection_for` and `take_slots` wait only through `nvs_runtime::host::with_current`. When it is `None`, both throw `TryLater` at once. Whether every `nvs run` and CLI path has a host is not checked, and no test pins a send from such a path. A second gap in the same module: no test pins that a mail pause holds with no `[cache.shared]`. `Accounts::take` in `mail/account.rs` reads `entry.pause`, reached from `Slots::take`."
+}
