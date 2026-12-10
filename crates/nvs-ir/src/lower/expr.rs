@@ -5962,11 +5962,12 @@ impl<'a> Lowering<'a> {
         let string = *call.param_tys.first()?;
         let symbol = nvs_types::core_symbol_of(&call.class, "equals")?;
         let negated = op == BinaryOp::NotEq;
-        self.form_infos.push(crate::forms::Recorded::info(
-            span,
-            form.row,
-            form.text(self.src, negated),
-        ));
+        let recorded = crate::forms::Recorded::info(span, form.row, form.text(self.src, negated));
+        self.form_infos.push(if form.fixable(self.src, span) {
+            recorded
+        } else {
+            recorded.without_fix()
+        });
         let sig = ArgSig {
             param_tys: vec![string, string],
             inout: vec![false, false],

@@ -528,7 +528,12 @@ fn infer_kind(
             let before = env.diags.len();
             let ty = binary_result(*op, lhs_ty, rhs_ty, expr.span, env);
             if matches!(op, BinaryOp::Eq | BinaryOp::NotEq) {
-                crate::case_options::check_mapped_literal(lhs, rhs, env);
+                crate::case_options::check_mapped_literal(
+                    lhs,
+                    rhs,
+                    matches!(op, BinaryOp::NotEq),
+                    env,
+                );
             }
             regroup_bitwise_over_comparison(*op, lhs, rhs, expr.span, before, env);
             ty

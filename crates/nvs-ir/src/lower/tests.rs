@@ -8179,3 +8179,38 @@ fn a_lowered_part_read_back_from_its_record_links_as_the_kept_one_does() {
     assert!(!read.add_file([2; 32], cut, &ids), "a cut part is a miss");
     assert!(super::Reusable::from_program(&program[..program.len() - 1], &ids).is_none());
 }
+
+/// `I1001` names the `Core\Str::equals` form of a case-mapped comparison and
+/// offers it as a fix. The fix writes the calls and the operator again, so a
+/// comment between them would be deleted: there, the info has no fix. A
+/// comment inside an operand is kept by the fix, so that one keeps it.
+// covers: tools:cli/nvs-check
+#[test]
+fn no_case_form_fix_is_offered_across_a_comment() {
+    let fixable = |body: &str| {
+        let (f, _, _) = lower_first_method(&format!(
+            "<?nvs\nclass T {{\n  function m(string $a, string $b): bool {{\n    return {body};\n  }}\n}}\n"
+        ));
+        let [form] = f.form_infos.as_slice() else {
+            panic!("one form in {body}: {:?}", f.form_infos);
+        };
+        assert_eq!(form.row, "lower-compared", "{body}");
+        form.fixable
+    };
+    assert!(fixable("Core\\Str::lower($a) == Core\\Str::lower($b)"));
+    assert!(fixable(
+        "Core\\Str::lower($a . /* kept */ $b) == Core\\Str::lower($b)"
+    ));
+    assert!(!fixable(
+        "Core\\Str::lower($a /* after */) == Core\\Str::lower($b)"
+    ));
+    assert!(!fixable(
+        "Core\\Str::lower($a) /* the name */ == Core\\Str::lower($b)"
+    ));
+    assert!(!fixable(
+        "Core\\Str::lower($a) ==\n      // the name\n      Core\\Str::lower($b)"
+    ));
+    assert!(!fixable(
+        "Core\\Str::lower(/* left */ $a) != Core\\Str::lower($b)"
+    ));
+}

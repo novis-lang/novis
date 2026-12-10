@@ -2,6 +2,24 @@
   "entries": [
     {
       "kind": "fixed",
+      "breaking": true,
+      "features": [
+        "Core\\Html::fromSource",
+        "Core\\Html::toSource"
+      ],
+      "text": "A method reference such as `Core\\Html::fromSource` no longer compiles, because a call through it has no written reason. A reason must now contain at least one letter or digit, so a reason of spaces or punctuation does not compile.",
+      "instead": "Call the method directly, or inside an anonymous function, and write a reason with words in it."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:cli/nvs-check"
+      ],
+      "text": "The `W1040` warning now says that a `!=` comparison is always true. Before, it said \"never true\" for `!=` too. `nvs check --fix` no longer offers the `I1001` fix where it would delete a comment."
+    },
+    {
+      "kind": "fixed",
       "breaking": false,
       "features": [
         "tools:cli/nvs-check"

@@ -92,11 +92,13 @@ impl Codec for Recorded {
             row,
             fast,
             info,
+            fixable,
         } = self;
         span.put(w);
         row.to_owned().put(w);
         fast.put(w);
         info.put(w);
+        fixable.put(w);
     }
     fn take(r: &mut Reader<'_>) -> Option<Self> {
         let span = Codec::take(r)?;
@@ -104,11 +106,13 @@ impl Codec for Recorded {
         let row = crate::forms::ROWS.iter().find(|row| row.id == id)?.id;
         let fast = Codec::take(r)?;
         let info = Codec::take(r)?;
+        let fixable = Codec::take(r)?;
         Some(Self {
             span,
             row,
             fast,
             info,
+            fixable,
         })
     }
 }

@@ -430,6 +430,7 @@ codes! {
         "This code compares the result of `Core\\Str::lower`, `Core\\Str::upper` or \
          `Core\\Str::fold` with a string. The function never returns that string. For example, \
          `Core\\Str::lower($role) == \"Admin\"` is never true, because the result of `lower` has \
-         no capital letters. Write the string the function returns, such as `\"admin\"`.",
+         no capital letters. For the same reason, `Core\\Str::lower($role) != \"Admin\"` is \
+         always true. Write the string the function returns, such as `\"admin\"`.",
     );
 }

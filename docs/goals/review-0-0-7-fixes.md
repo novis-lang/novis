@@ -6,7 +6,7 @@ context: [crates/nvs-types/src/reasons.rs, crates/nvs-hir/src/autoload.rs, crate
 stages:
   - id: 1
     title: "a written reason is checked through a method reference, and W1040 and the I1001 fix say and keep what is true"
-    status: open
+    status: done
     context: [crates/nvs-types/src/expr/calls.rs, crates/nvs-types/src/case_options.rs, crates/nvs-ir/src/forms.rs, crates/nvs-stdlib/src/html.rs]
   - id: 2
     title: "no text names the removed autoload form, and a package's autoload line adds code and links alone"
@@ -130,6 +130,11 @@ of such members. `method_ref_type` (`calls.rs:1670`) refuses a reference to any 
 that the member must be called directly. A reason must also hold at least one letter or digit: the
 check is in `check_call` for the written text, and the run-time checks at `html.rs:1153` and `:1197`
 follow it. The cost is nothing at run time for a compiled call.
+An empty written reason is now a compile error too, since it has no letter or digit. The core case
+that pinned its throw became `core/to-source-takes-any-reason-with-a-letter-or-digit.nvst`, and the
+refusals moved to the reject case. The run-time throw stays as the second line for a call the checker
+cannot see. The refusal is inside `reject_unforwardable_method_ref`, so all three method-reference
+sites reach it. The `changes.json` entry is marked `breaking`, with `instead`.
 
 **W1040 names the result.** The message says "always true" for `!=` and "never true" for `==`, and
 the card (`crates/nvs-diagnostics/src/code/warnings.rs:429`) shows both. A text arm of a `match` keeps
@@ -208,15 +213,15 @@ after it.
 
 ### 1. a written reason is checked through a method reference, and W1040 and the I1001 fix say and keep what is true
 
-- [ ] `tests/conformance/reject/a-written-reason-cannot-be-passed-through-a-method-reference.nvst:1`:
+- [x] `tests/conformance/reject/a-written-reason-cannot-be-passed-through-a-method-reference.nvst:1`:
   a reference to `Core\Html::fromSource` and to one more member of the table, and a reason of spaces
   and punctuation alone. `rule:core-classes/html-to-source`, `rule:security/assert-trusted`.
-- [ ] `crates/nvs-types/src/expr/calls.rs:1670` and `crates/nvs-types/src/reasons.rs:92`: the two
+- [x] `crates/nvs-types/src/expr/calls.rs:1670` and `crates/nvs-types/src/reasons.rs:92`: the two
   checks of § *A method reference to a member with a written reason does not compile*.
-- [ ] `crates/nvs-stdlib/src/html.rs:1153` and `:1197`: the run-time checks follow.
-- [ ] `crates/nvs-types/src/case_options.rs:97` and `crates/nvs-diagnostics/src/code/warnings.rs:429`:
+- [x] `crates/nvs-stdlib/src/html.rs:1153` and `:1197`: the run-time checks follow.
+- [x] `crates/nvs-types/src/case_options.rs:97` and `crates/nvs-diagnostics/src/code/warnings.rs:429`:
   the message and the card, with `w1040_names_the_result_of_the_operator_it_was_given`.
-- [ ] `crates/nvs-ir/src/forms.rs:651`: no fix across a comment, with its test.
+- [x] `crates/nvs-ir/src/forms.rs:651`: no fix across a comment, with its test.
 
 ### 2. no text names the removed autoload form, and a package's autoload line adds code and links alone
 
@@ -268,14 +273,32 @@ after it.
 
 ### State
 
-Written by the interactive session that reviewed the changes between 0.0.6 and 0.0.7, on 2026-12-08.
-Nothing of this goal is built. § *Why* says for each finding whether it was run or read. Every anchor
-was read on that day.
+Stage 1 is done, and its checks `reasons` and `case-forms` ran green by name. The nightly CI failures
+of run 48341303290 (supply chain, miri, proofs, ext templates) were each already fixed by a later
+commit on `main`, and nothing was changed for them.
+
+- `reasons.rs` has `refuse_method_ref`, called first in `reject_unforwardable_method_ref`
+  (`calls.rs`), and `check_call` refuses a written reason with no letter or digit, empty included.
+  `html.rs`'s `has_a_word` is the run-time twin. E0805's card, the rule fragment, both `about.md`
+  files and the help text say so. `toSource`'s example 02 is now `02-a-reason-kept-in-a-const.nvs`.
+- W1040 says "always true" for `!=` (`check_mapped_literal` takes `not_equal`). `Recorded` has
+  `fixable`, which `stored.rs` encodes, and `CaseForm::fixable` tests the text between the kept
+  operands for `//`, `/*` or `#`.
+- `website/src/data/changes.json` has two of stage 4's five entries: `Core\Html::fromSource` and
+  `toSource` (breaking, with `instead`) and `tools:cli/nvs-check`. `site --check changes` is green.
+
+Tests expected to go red at the gate: none known. The conformance cases
+`core/html-from-source-returns-the-bytes-as-markup.nvst` and the renamed
+`core/to-source-takes-any-reason-with-a-letter-or-digit.nvst` were rerun green. `close` may name the
+pages and questions of `Core\Html::toSource`/`fromSource` stale, since both `about.md` files and help
+cards changed: reread and stamp them in stage 4.
 
 ### Next
 
-Stage 1 from its first item. The stages are independent, so a session may also start with the one
-whose files it has loaded.
+Stage 2 from its first item: its **Split:** line sends an `Explore` subagent for every hit of the
+removed keyword form first. Anchors: `crates/nvs-hir/src/autoload.rs:1620` (`check_line`), `:1922`
+(`prefix_segments`), `:1043` (`features_at`), `docs/rules/programs/autoload.md:15`. Stage 3 waits on
+`serve-endpoint-hardening` for `budget.rs`; the other stage 3 items do not.
 
 ### Backlog
 

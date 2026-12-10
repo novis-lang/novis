@@ -326,7 +326,7 @@ pub const ROWS: &[Row] = &[
         fast: "a comparison of `a` with the literal by the same mapping, with no copy",
         proof: Proof::Static(&[Condition {
             case: "literal-changed",
-            fails_when: "the mapping changes the literal, so the comparison is never true and warns with `W1040`",
+            fails_when: "the mapping changes the literal, so `==` is never true, `!=` is always true, and both warn with `W1040`",
         }]),
         folder: Folder::Calls,
         stage: 2,
@@ -660,6 +660,30 @@ impl CaseForm<'_> {
                 "ignoreCaseByLetter"
             },
         )
+    }
+
+    /// Whether the fix [`Self::text`] gives can replace `span`, the written
+    /// comparison. The fix keeps the text of `a` and `b` and writes the rest
+    /// again, so a comment anywhere else in `span` would be deleted. Where
+    /// there is one, no fix is offered and the info keeps its message.
+    ///
+    /// The text between the operands is the calls' names, parentheses and the
+    /// operator, and no string literal, so `//`, `/*` or `#` in it can only
+    /// start a comment.
+    pub(crate) fn fixable(&self, src: &SourceFile, span: Span) -> bool {
+        let text = src.text();
+        let comment = |from: u32, to: u32| {
+            let gap = text.get(from as usize..to as usize).unwrap_or("");
+            gap.contains("//") || gap.contains("/*") || gap.contains('#')
+        };
+        let (first, second) = if self.a.span.start <= self.b.span.start {
+            (self.a.span, self.b.span)
+        } else {
+            (self.b.span, self.a.span)
+        };
+        !(comment(span.start, first.start)
+            || comment(first.end, second.start)
+            || comment(second.end, span.end))
     }
 }
 
@@ -1406,6 +1430,9 @@ pub struct Recorded {
     /// Whether the form was compiled as its fast form, so it is an `I1001`
     /// info and not a `W1034` warning.
     pub info: bool,
+    /// Whether `fast` may replace `span` as a fix. It is `false` where the
+    /// replacement would delete a comment the program wrote inside `span`.
+    pub fixable: bool,
 }
 
 impl Recorded {
@@ -1416,6 +1443,16 @@ impl Recorded {
             row,
             fast,
             info: true,
+            fixable: true,
+        }
+    }
+
+    /// The same form, named with no fix, because the fix would delete a
+    /// comment inside `span`.
+    pub(crate) fn without_fix(self) -> Self {
+        Self {
+            fixable: false,
+            ..self
         }
     }
 }
@@ -1484,6 +1521,7 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
                 row: candidate.row,
                 fast: candidate.text.clone(),
                 info,
+                fixable: true,
             };
             if let Some(twin) = &candidate.by {
                 let Some(retarget) = Retarget::of(f, candidate.result, twin) else {
@@ -1598,9 +1636,16 @@ fn info(form: &Recorded) -> Diagnostic {
         }
         _ => format!("`{}` gives the same result", fast_member(&form.fast)),
     };
-    Diagnostic::info(code::I_CLEARER_FORM, message)
-        .with_primary(form.span, "the compiler already runs the clearer form")
-        .with_fix(form.span, form.fast.clone(), "write the clearer form")
+    let info = Diagnostic::info(code::I_CLEARER_FORM, message)
+        .with_primary(form.span, "the compiler already runs the clearer form");
+    if form.fixable {
+        info.with_fix(form.span, form.fast.clone(), "write the clearer form")
+    } else {
+        info.with_help(format!(
+            "write `{}`. There is no automatic fix, because it would delete a comment",
+            form.fast
+        ))
+    }
 }
 
 /// The member a fast form's text calls: `Core\Arr::any` of
