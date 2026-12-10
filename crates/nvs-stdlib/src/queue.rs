@@ -3990,15 +3990,15 @@ fn payload_of(ctx: &mut nvs_runtime::Ctx, args: &[Value]) -> Result<Option<Strin
 /// above produces one document per row and the column is written by nothing else — so it is a row
 /// some other writer put in the table, and a job whose payload is not the payload it was enqueued
 /// with is not run with a guess at what was meant. The depth bound is
-/// [`crate::json::DEFAULT_MAX_DEPTH`], the same one the encoder refused past.
+/// [`crate::json::STORED_MAX_DEPTH_U32`], the one the encoder refused past, so every payload
+/// `push` stored is read back.
 ///
 /// `pub` because the worker that runs a claimed job lives in `nvs-cli` — the crate that owns the
 /// scheduler a worker is a task on — while the payload's encoding is this module's, and a column's
 /// two halves belong beside each other.
 #[must_use]
 pub fn payload(text: &str) -> Option<Value> {
-    let max = u32::try_from(crate::json::DEFAULT_MAX_DEPTH).unwrap_or(u32::MAX);
-    crate::json::read(text, max).ok()
+    crate::json::read(text, crate::json::STORED_MAX_DEPTH_U32).ok()
 }
 
 /// The `[queue]` block this deployment resolved at boot, and the bounds it carries.
@@ -9489,6 +9489,21 @@ mod tests {
             .cloned()
             .expect("the context is a test's");
         assert_eq!(records.jobs().len(), 2, "the deduped push keeps nothing");
+    }
+
+    /// A payload as deep as the encoder writes is read back, so a worker and
+    /// `Core\Test\PushedJob::arguments` read every job `push` stored.
+    // covers: Core\Queue::push, Core\Test\PushedJob::arguments
+    #[cfg_attr(miri, ignore = "a thousand nested levels is minutes under Miri")]
+    #[test]
+    fn a_payload_as_deep_as_the_encoder_writes_is_read_back() {
+        let depth = usize::try_from(crate::json::DEPTH_CEILING).expect("the ceiling fits a usize");
+        let text = format!("{}1{}", "[".repeat(depth - 1), "]".repeat(depth - 1));
+        let value = super::payload(&text).expect("a payload the encoder could write is read back");
+        #[expect(unsafe_code, reason = "this frame holds the only reference")]
+        unsafe {
+            value.release();
+        }
     }
 
     /// `rule:programs/relative-paths-resolve-from-their-file`: a relative script built while the

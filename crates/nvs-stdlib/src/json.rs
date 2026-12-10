@@ -6866,6 +6866,15 @@ nvs_runtime::nvs_helper! {
 )]
 pub(crate) const DEFAULT_MAX_DEPTH_U32: u32 = DEFAULT_MAX_DEPTH as u32;
 
+/// The depth a document [`stored`] wrote is read back at: [`DEPTH_CEILING`], the depth the
+/// encoder refuses past. A store that read at [`DEFAULT_MAX_DEPTH`] would keep a document
+/// 513 to 1024 levels deep and then fail to read it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "DEPTH_CEILING is a small constant, and a `const` assertion above pins it under `u32::MAX`"
+)]
+pub(crate) const STORED_MAX_DEPTH_U32: u32 = DEPTH_CEILING as u32;
+
 /// One `string` argument, as text.
 ///
 /// One failure, the wrong tag: the tag [`Value::as_text`] checks is itself

@@ -772,7 +772,7 @@ nvs_runtime::nvs_helper! {
                 // Unreachable from source: the text is the JSON `Core\Queue::push` encoded.
                 let arguments = match job.payload.as_deref() {
                     None => Value::null(),
-                    Some(text) => crate::json::read(text, crate::json::DEFAULT_MAX_DEPTH_U32)
+                    Some(text) => crate::json::read(text, crate::json::STORED_MAX_DEPTH_U32)
                         .map_err(|why| {
                             Fault::fatal(format!(
                                 "{PUSHED_JOB_NAME}::arguments could not read the job's arguments: {why}"
