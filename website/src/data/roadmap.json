@@ -5,13 +5,6 @@
   ],
   "themes": [
     {
-      "title": "Keyed jobs that are pushed at the same time",
-      "text": "Two pushes of a job with the same key at the same time return the same pending job. A job that a test pushes stays in the queue, so the test can check it.",
-      "goals": [
-        "keyed-push-races"
-      ]
-    },
-    {
       "title": "One program for a test folder",
       "text": "`nvs check` on one file, the editor and `nvs code` see the same program that `nvs test` builds for the folder of that test.",
       "goals": [
