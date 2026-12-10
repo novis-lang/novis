@@ -96,7 +96,8 @@ session the bullets it ranks highest for the live goal, and names how many more 
   a path under its install folder, so pass a `help:tools:` key or a page URL with
   `MSYS2_ARG_CONV_EXCL='*'`.** In `ignore-case`'s stage 6, `nv site --stamp
   help:tools:cli/nvs-check` said no roster feature has that card, and the batch stamped nothing.
-  In its stage 7, `nv site --questions --stamp /tools/cli/` became `C:/Program Files/Git/tools/cli/`.
+  In its stage 7, `nv site --questions --stamp /tools/cli/` became `C:/Program Files/Git/tools/cli/`,
+  and `test-folder-check`'s stage 3 hit it again, so that error now names the fix.
   Keys collected through a Python script also carried a `\r` until it wrote with `newline=''`.
   See `tools/nv/cmd/site.ts`, `stamp`.
 - **`bun nv suite` takes only a tree directly under `tests/`, so a goal check never names a

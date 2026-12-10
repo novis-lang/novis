@@ -766,7 +766,9 @@ export function stampQuestions(world: World, urls: string[], root: string = ROOT
   const problems: string[] = [];
   for (const url of urls) {
     const source = sources.get(url);
-    if (!source) problems.push(`${url}: no built page has this URL`);
+    // Git Bash rewrites an argument such as `/tools/cli/` to a path under its install folder.
+    if (!source && /^[A-Za-z]:\//.test(url)) problems.push(`${url}: Git Bash turned the URL into a path; run the call again with MSYS_NO_PATHCONV=1 in front`);
+    else if (!source) problems.push(`${url}: no built page has this URL`);
     else if (!questions[url]) problems.push(`${url}: has no questions to stamp`);
     else questions[url] = { feature: source.feature, hash: source.hash, questions: questions[url]!.questions };
   }
