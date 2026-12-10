@@ -1537,7 +1537,8 @@ middle parts are folders, and the last part is the file name.
 The second argument lists the features that the line adds to the folder. `code` loads its classes
 by name. `routes`, `commands` and `tests` add its `#[Route]`, `#[Command]` and `#[Test]` methods to
 your program. With `discoverable`, `Core\Program::implementing<T>()` lists its classes. With
-`links`, `Core\Router::url` can link to its routes.
+`links`, `Core\Router::url` can link to its routes. An `autoload` line in a package can only use
+`code` and `links`, and a prefix cannot start with `Core`.
 
 Two lines for the same folder add up. A folder has the features of every line for it. So your
 program can use the classes of another module and leave out its routes.
@@ -44274,7 +44275,7 @@ Checks the signature in the `_sig` query parameter with the keys in `$keys`, and
 <a id="core-core-router"></a>
 ### `Core\Router`
 
-Keywords: route, url, link, reverse routing, route method, method reference, #[Core\Route], origin, mount, router, another module, autoload links, methodsFor, Allow, 404, 405, url, urlAbsolute, urlSigned, signedRoute, match, methodsFor, dispatch
+Keywords: route, url, link, reverse routing, route method, method reference, #[Core\Route], origin, mount, router, another module, autoload, links, methodsFor, Allow, 404, 405, url, urlAbsolute, urlSigned, signedRoute, match, methodsFor, dispatch
 
 `Core\Router::url` builds a link to the route of a method, written `Users::show` with no `(...)`:
 each `{capture}` in the path is substituted from `$params`, percent-encoded into its own segment, and
@@ -44289,7 +44290,8 @@ declared `#[Core\Query]` becomes the link's query string, `/users/7?page=2`. `ur
 front, and throws `RuntimeError` when none is configured.
 
 A link may name a route of another module, which is another program on the same server. The
-linking program declares that module's classes with `autoload links`, and may import such a class
+linking program adds that module's folder with an `autoload` line that has `links: true`. It may
+import such a class
 with `use`. The compiler checks the method and its captures the same way, and the server picks the
 mount the link goes through. `urlSigned` cannot name such a route, and that call does not compile.
 The server chapter's section *Links between modules* has the whole picture.
@@ -44361,7 +44363,7 @@ https://example.test/users/7
 Core\Router::url(callable $route, array<mixed> $params = []): string
 ```
 
-Builds the link to the route of the method `$route`. Each value in `$params` fills the capture with the same name, and the other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. `$route` may be a route of another module on the same server, when its class is under an `autoload links` folder. A mount is a path at which the server runs a module. The link then starts with the mount that the server picks for that module.
+Builds the link to the route of the method `$route`. Each value in `$params` fills the capture with the same name, and the other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. `$route` may be a route of another module on the same server. Its class must then be in a folder whose `autoload` line has `links: true`. A mount is a path at which the server runs a module. The link then starts with the mount that the server picks for that module.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -53186,11 +53188,11 @@ Returns the source text of a `Core\Html\Markup`. There is no `Markup as string` 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$markup` | `Core\Html\Markup` | The markup whose text you need. |
-| `$reason` | `string` (neutral) | Why this code needs the text and not the markup, written for the next person who reads it. Nothing else reads it. An empty reason is not allowed. |
+| `$reason` | `string` (neutral) | Why this code needs the text and not the markup, written for the next person who reads it. Nothing else reads it. It must contain at least one letter or digit. |
 
 **Returns** `string` — The source text of the markup, as a plain `string`. Typical uses are caching a rendered fragment, storing it in a database column, or writing it to a file. Another use is passing it to an output that is not HTML.
 
-**Throws** `LogicError` — `$reason` is empty. Each call must say why it needs the text.
+**Throws** `LogicError` — `$reason` has no letter or digit. Each call must say why it needs the text.
 
 <a id="core-core-html-fromsource"></a>
 #### `Core\Html::fromSource`
@@ -53204,11 +53206,11 @@ Returns a `Core\Html\Markup` with the HTML in `$source`. Use it for HTML that yo
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$source` | `string` (sink) | The HTML text. A `tainted` string is not allowed. For HTML read back from a database, a cache or a session, call `Core\Taint::assertTrusted` first. |
-| `$reason` | `string` (neutral) | Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. An empty reason is not allowed. |
+| `$reason` | `string` (neutral) | Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. It must contain at least one letter or digit. |
 
 **Returns** `Core\Html\Markup` — A `Core\Html\Markup` with exactly the bytes of `$source`. The text is not parsed, checked or changed. `echo` writes it into a page as it is, with no escaping. If you call `toSource` and then `fromSource`, you get the same text.
 
-**Throws** `LogicError` — `$reason` is empty. Each call must say why the HTML is safe.
+**Throws** `LogicError` — `$reason` has no letter or digit. Each call must say why the HTML is safe.
 
 <a id="core-core-html-parse"></a>
 #### `Core\Html::parse`
@@ -65978,8 +65980,8 @@ A test file in a `tests` folder is checked the same way. It uses the `autoload` 
 with its own `require` is a program of its own.
 
 `--autoload-map` prints each `autoload` prefix and the folders it loads from, instead of
-`no errors`. It also prints what a `discover` glob skipped, and what a prefix that you wrote
-yourself replaced. It lists every folder that does not exist. So you can check your `autoload` lines
+`no errors`. It also prints the folders that a path with `*` skipped. It lists every folder that
+does not exist. So you can check your `autoload` lines
 without running anything. A `{..}` part of a prefix is shown as the folder name it matched.
 
 ```nvs error
@@ -70430,7 +70432,7 @@ these requests.
 | `textDocument/publishDiagnostics` | every diagnostic for the open document, filtered as the section *Diagnostics, and the phase gate* below describes. This is a notification. The server sends it when a document opens and after every edit. When the document closes, it sends one more with no diagnostics |
 | `textDocument/hover` | the `///` comment above the declaration of the name, as Markdown. For a `Core` method, the hover shows its reference card. If there is neither, it shows the declared type of the value under the cursor. Inside the prefix of an `autoload` line, the hover shows the namespace it maps. It also lists, in order, the folders where a class of that namespace is looked for, and says which folder does not exist. A `{..}` part of the prefix shows the folder name it replaces. Inside the string of `'App\User' as class<Model>`, the hover is the same as for the class name `App\User`. The same is true for a class name you pass to `Core\Reflect::forClass` or `Core\Test::assertThrows`. Inside a path you pass to a function that reads or writes a file, such as `Core\IO::read('data/x.json')`, the hover shows the full path. It also says whether a file or a folder is there. Inside the name you pass to `Core\Config::set` or `Core\Config::restore`, the hover says how a request may change that setting |
 | `textDocument/definition` | the place where the name is declared, in any file that the `require` lines load. The type checker finds the declaration, and the server uses its result. So an imported name goes to the same place the compiler uses. Inside the string of `'App\User' as class<Model>`, it is the declaration of the class the string names. The string must be the whole class name. `use` lines and the current namespace do not apply, the same as when the program runs |
-| `textDocument/completion` | the methods of a value whose class is known, and the static methods and constants of a class name. After `Type::`, the list has the cases of an enum. Where nothing is written before the cursor, the list has the keywords that are allowed there and the variables in scope. A row looks like the declaration. A method is `name(params)` with the return type on the right, a constant is `NAME = value`, and a class shows its namespace in brackets. When you accept a method, the editor writes its parentheses and opens signature help. Inside the path of a `require`, an `autoload` root or an `autoload discover` glob, the list has folders and files. They are the folders and `.nvs` files in the folder the path names so far. The path is relative to the file you are editing. An `autoload` path offers folders only. The list opens when you type the opening quote or a `/`. When you accept a folder, it opens again for the next part of the path. Inside the prefix of an `autoload` line, the list has the namespaces your code declares. Inside the string of `'App\User' as class<Model>`, the list has the classes your program declares that are a `Model`. Inside a class name you pass to `Core\Reflect::forClass`, the list has every class your program declares. For `Core\Test::assertThrows`, it has the error classes. These lists give whole names, such as `App\Blog`. Inside a path you pass to a function that reads or writes a file, the list has the files and folders of that folder. The path is relative to the file you are editing. This works for a `Core` function such as `Core\IO::read`, and for your own function whose parameter has `#[Core\Path]`. A path that starts at a root, such as `/srv/data/`, lists that folder. Inside the name you pass to `Core\Config::set` or `Core\Config::restore`, the list has the settings a request may change. It gives one part of the name at a time, such as `limits` and then `memory` |
+| `textDocument/completion` | the methods of a value whose class is known, and the static methods and constants of a class name. After `Type::`, the list has the cases of an enum. Where nothing is written before the cursor, the list has the keywords that are allowed there and the variables in scope. A row looks like the declaration. A method is `name(params)` with the return type on the right, a constant is `NAME = value`, and a class shows its namespace in brackets. When you accept a method, the editor writes its parentheses and opens signature help. Inside the path of a `require` or of an `autoload` line, the list has folders and files. They are the folders and `.nvs` files in the folder the path names so far. The path is relative to the file you are editing. An `autoload` path offers folders only. The list opens when you type the opening quote or a `/`. When you accept a folder, it opens again for the next part of the path. Inside the prefix of an `autoload` line, the list has the namespaces your code declares. Inside the string of `'App\User' as class<Model>`, the list has the classes your program declares that are a `Model`. Inside a class name you pass to `Core\Reflect::forClass`, the list has every class your program declares. For `Core\Test::assertThrows`, it has the error classes. These lists give whole names, such as `App\Blog`. Inside a path you pass to a function that reads or writes a file, the list has the files and folders of that folder. The path is relative to the file you are editing. This works for a `Core` function such as `Core\IO::read`, and for your own function whose parameter has `#[Core\Path]`. A path that starts at a root, such as `/srv/data/`, lists that folder. Inside the name you pass to `Core\Config::set` or `Core\Config::restore`, the list has the settings a request may change. It gives one part of the name at a time, such as `limits` and then `memory` |
 | `completionItem/resolve` | the description of the one row the editor shows. It is the reference card of a `Core` method, the line of a class or enum, or the `///` comment above your own declaration. The server reads it only when the editor needs it, so the list stays small. In VS Code, press Ctrl+Space a second time while the list is open to show this description. It stays open after that |
 | `textDocument/semanticTokens/full` | what each name in the document is, such as a class, a method or a variable. The editor uses it for colours that a regular expression cannot choose |
 | `textDocument/semanticTokens/range` | the colour data of `semanticTokens/full`, for the lines the editor shows |
@@ -70438,7 +70440,7 @@ these requests.
 | `textDocument/documentSymbol` | the outline of the entry file: every declaration in it, as a tree |
 | `textDocument/selectionRange` | the syntax nodes around the cursor, innermost first. Expand selection uses it to select the next larger node |
 | `textDocument/foldingRange` | every construct that is three lines or longer, and the comment blocks |
-| `textDocument/documentLink` | a link for each `require` path, to the file it loads. A link for each `autoload` root and `discover` glob, to the folder it names. A glob links to the folder before its `*`. A root that does not exist has no link. The prefix of an `autoload` line links to the first of its folders that exists. A path you pass to a function that reads or writes a file links to that file or folder, if it exists. In VS Code, Ctrl+click on a folder link shows that folder in the Explorer |
+| `textDocument/documentLink` | a link for each `require` path, to the file it loads. A link for each path of an `autoload` line, to the folder it names. A glob links to the folder before its `*`. A root that does not exist has no link. The prefix of an `autoload` line links to the first of its folders that exists. A path you pass to a function that reads or writes a file links to that file or folder, if it exists. In VS Code, Ctrl+click on a folder link shows that folder in the Explorer |
 | `textDocument/codeAction` | the quick fixes, the refactor and the source action below |
 | `nvs/redactions` | the byte ranges the editor must hide. This request is Novis's own, because the protocol has no request for it |
 

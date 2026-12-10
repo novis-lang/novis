@@ -14486,14 +14486,14 @@
               },
               {
                 "name": "reason",
-                "descHtml": "Why this code needs the text and not the markup, written for the next person who reads it. Nothing else reads it. An empty reason is not allowed."
+                "descHtml": "Why this code needs the text and not the markup, written for the next person who reads it. Nothing else reads it. It must contain at least one letter or digit."
               }
             ],
             "returnHtml": "The source text of the markup, as a plain <code>string</code>. Typical uses are caching a rendered fragment, storing it in a database column, or writing it to a file. Another use is passing it to an output that is not HTML.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>$reason</code> is empty. Each call must say why it needs the text."
+                "descHtml": "<code>$reason</code> has no letter or digit. Each call must say why it needs the text."
               }
             ]
           },
@@ -14537,14 +14537,14 @@
               },
               {
                 "name": "reason",
-                "descHtml": "Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. An empty reason is not allowed."
+                "descHtml": "Why this HTML is safe to put into a page, written for the next person who reads it. The program does not use the reason. It must contain at least one letter or digit."
               }
             ],
             "returnHtml": "A <code>Core\\Html\\Markup</code> with exactly the bytes of <code>$source</code>. The text is not parsed, checked or changed. <code>echo</code> writes it into a page as it is, with no escaping. If you call <code>toSource</code> and then <code>fromSource</code>, you get the same text.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>$reason</code> is empty. Each call must say why the HTML is safe."
+                "descHtml": "<code>$reason</code> has no letter or digit. Each call must say why the HTML is safe."
               }
             ]
           },
@@ -45322,7 +45322,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Builds the link to the route of the method <code>$route</code>. Each value in <code>$params</code> fills the capture with the same name, and the other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. <code>$route</code> may be a route of another module on the same server, when its class is under an <code>autoload links</code> folder. A mount is a path at which the server runs a module. The link then starts with the mount that the server picks for that module.",
+            "shortHtml": "Builds the link to the route of the method <code>$route</code>. Each value in <code>$params</code> fills the capture with the same name, and the other values become the query string. Every value is percent-encoded, so it stays inside its own part of the link. <code>$route</code> may be a route of another module on the same server. Its class must then be in a folder whose <code>autoload</code> line has <code>links: true</code>. A mount is a path at which the server runs a module. The link then starts with the mount that the server picks for that module.",
             "params": [
               {
                 "name": "route",
@@ -45646,7 +45646,7 @@
       "url": "/reference/core/router/",
       "summaryBlocks": [
         {
-          "html": "<p>The routes of your program. <code>url()</code>, <code>urlAbsolute()</code> and <code>urlSigned()</code> build a link to the route of a method. <code>match()</code> and <code>methodsFor()</code> check a path against the routes, and <code>signedRoute()</code> checks the signature of a signed link. <code>dispatch()</code> calls the method of the route that the request matched.</p>\n<p><code>Core\\Router::url</code> builds a link to the route of a method, written <code>Users::show</code> with no <code>(...)</code>: each <code>{capture}</code> in the path is substituted from <code>$params</code>, percent-encoded into its own segment, and <code>$params</code> may be left out for a route with no captures. It is only meaningful in a program that declares routes — the attributes chapter owns the declaration, and every <code>#[Core\\Route]</code> needs a sibling <code>#[Core\\Access]</code>. A method written directly in the code is checked while compiling, and a method with no route is a compile error. A method from a variable, such as an <code>array&lt;callable&gt;</code> or <code>$users-&gt;show(...)</code>, is checked while the program runs, and the call throws an error when it has no route. A <code>$params</code> array missing a capture or carrying a key that is neither a capture nor a handler parameter declared <code>#[Core\\Query]</code> is a compile error. A key that is declared <code>#[Core\\Query]</code> becomes the link's query string, <code>/users/7?page=2</code>. <code>urlAbsolute</code> is <code>url</code> with the <code>[[app]] origin</code> from <code>nvs.toml</code> in front, and throws <code>RuntimeError</code> when none is configured.</p>\n<p>A link may name a route of another module, which is another program on the same server. The linking program declares that module's classes with <code>autoload links</code>, and may import such a class with <code>use</code>. The compiler checks the method and its captures the same way, and the server picks the mount the link goes through. <code>urlSigned</code> cannot name such a route, and that call does not compile. The server chapter's section <em>Links between modules</em> has the whole picture.</p>\n<p><code>methodsFor</code> asks the table the other question, the one <code>Core\\Request::route()</code> leaves open when it answers <code>null</code>: which verbs does this path claim? An empty array means no route claims it at all — the <code>404</code> — and a non-empty one is the list an <code>Allow:</code> header spells alongside a <code>405</code>. Both forms of a terminal <code>{page?}</code> answer the same verbs, so <code>/posts</code> and <code>/posts/3</code> are never a <code>404</code> and a <code>405</code> for one route. Nothing about it is a request: it is asked of the table, about a path, and the program decides what to send.</p>"
+          "html": "<p>The routes of your program. <code>url()</code>, <code>urlAbsolute()</code> and <code>urlSigned()</code> build a link to the route of a method. <code>match()</code> and <code>methodsFor()</code> check a path against the routes, and <code>signedRoute()</code> checks the signature of a signed link. <code>dispatch()</code> calls the method of the route that the request matched.</p>\n<p><code>Core\\Router::url</code> builds a link to the route of a method, written <code>Users::show</code> with no <code>(...)</code>: each <code>{capture}</code> in the path is substituted from <code>$params</code>, percent-encoded into its own segment, and <code>$params</code> may be left out for a route with no captures. It is only meaningful in a program that declares routes — the attributes chapter owns the declaration, and every <code>#[Core\\Route]</code> needs a sibling <code>#[Core\\Access]</code>. A method written directly in the code is checked while compiling, and a method with no route is a compile error. A method from a variable, such as an <code>array&lt;callable&gt;</code> or <code>$users-&gt;show(...)</code>, is checked while the program runs, and the call throws an error when it has no route. A <code>$params</code> array missing a capture or carrying a key that is neither a capture nor a handler parameter declared <code>#[Core\\Query]</code> is a compile error. A key that is declared <code>#[Core\\Query]</code> becomes the link's query string, <code>/users/7?page=2</code>. <code>urlAbsolute</code> is <code>url</code> with the <code>[[app]] origin</code> from <code>nvs.toml</code> in front, and throws <code>RuntimeError</code> when none is configured.</p>\n<p>A link may name a route of another module, which is another program on the same server. The linking program adds that module's folder with an <code>autoload</code> line that has <code>links: true</code>. It may import such a class with <code>use</code>. The compiler checks the method and its captures the same way, and the server picks the mount the link goes through. <code>urlSigned</code> cannot name such a route, and that call does not compile. The server chapter's section <em>Links between modules</em> has the whole picture.</p>\n<p><code>methodsFor</code> asks the table the other question, the one <code>Core\\Request::route()</code> leaves open when it answers <code>null</code>: which verbs does this path claim? An empty array means no route claims it at all — the <code>404</code> — and a non-empty one is the list an <code>Allow:</code> header spells alongside a <code>405</code>. Both forms of a terminal <code>{page?}</code> answer the same verbs, so <code>/posts</code> and <code>/posts/3</code> are never a <code>404</code> and a <code>405</code> for one route. Nothing about it is a request: it is asked of the table, about a path, and the program decides what to send.</p>"
         },
         {
           "code": "[[app]]\nroot = \".\"\norigin = \"https://example.test\"",

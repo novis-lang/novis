@@ -506,7 +506,11 @@ fn a_registry_key_is_written_whole_and_never_over_a_file() {
                 & 0o777
         };
         assert_eq!(mode(&file), 0o600, "the key file is for this account alone");
-        assert_eq!(mode(&folder), 0o700, "the key folder is for this account alone");
+        assert_eq!(
+            mode(&folder),
+            0o700,
+            "the key folder is for this account alone"
+        );
     }
 
     let again = key();
