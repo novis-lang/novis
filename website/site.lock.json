@@ -5052,7 +5052,7 @@
     "tools:server/nvs-reload": "d0052a47ec42a750"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "4c236d24c613b3e4"
+    "tools:server/nvs-serve": "27f1bb8e7db18a6e"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -10436,7 +10436,7 @@
     "tools:server/nvs-reload": "0409befa28c36d00"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "5507e7cb77106077"
+    "tools:server/nvs-serve": "0677514e410e2722"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"

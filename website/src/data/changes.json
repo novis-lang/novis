@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "The first request to a program that is not compiled yet no longer stops the other requests of its worker. The compile runs on a separate thread, and the other requests on that worker keep running. Its memory and CPU time no longer count against the limits of the request that started it."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [

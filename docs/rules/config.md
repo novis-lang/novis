@@ -1634,6 +1634,19 @@ digest is the key, so a coarse clock cannot serve stale code.
 
 **No request makes a file-system call to revalidate.** A request resolves a path to the unit its
 pointer names, which is a map lookup; a path nothing has resolved yet is an ordinary cold compile.
+
+**A cold compile runs off the core, and the other requests of that core keep running.** On a core,
+the request that names a program with no unit hands the work to its core's blocking pool as two
+jobs: the `stat` and read of the entry file, then the compile itself. The claim of the compile's
+flight and of a gate place runs on the core between the two. Both jobs open the `Detached` bracket
+and run through `run_for_process`, so the unit's memory and the compile's CPU time are the
+process's, not the request's. A caller behind the same flight, or behind the gate below, registers a
+`RemoteWake` and parks on its core, holding no pool thread; the landing wakes every flight waiter,
+and a freed place wakes the gate's next ticket. Off a core (`nvs run`, `nvs test`, the timed pass)
+the same work runs on the calling thread. **Cost:** one pool thread stack per compile in flight,
+which the gate holds at two, one `RemoteWake` per parked caller, freed when it wakes, and two
+hand-offs per cold compile against a core stopped for the whole compile.
+
 Off the request path, a task on the compile pool checks every loaded program once per
 `revalidate_freq`. A server started in `development` mode also watches, through the system's file
 watcher, each directory that holds a file a loaded program read and each directory a discovery query
@@ -1871,6 +1884,12 @@ switch does not reach a server that mounts one.
 - **Lowering the whole program when any file moved.** At 1,400 files it is most of a reload's time,
   for an edit that reached one file. A lowering step that cannot be split per file runs over the
   program only when the program's combined row hash moved.
+- **Compiling every entry and job program at the start and on `nvs reload`, so no request compiles.**
+  It covers only those two moments: the idle unload and a program first named later still stop a
+  core, and it holds units for programs that may never run.
+- **One process-wide compile thread in place of the core's blocking pool.** The pool already exists,
+  is bounded, ends its threads at rest and carries a panic back to the task. A second pool would
+  duplicate all four.
 - **Pushing an edit to every process of a fleet.** Sub-second propagation across processes or hosts
   is a distribution problem, not a concurrency one. A signal for it would feed the same pointer swap.
 

@@ -12,7 +12,8 @@ Each request starts the program at its first line, with its own memory. A value 
 stores in a variable is not there for the next request. Data that must stay goes into a session, a
 cache or a database.
 
-When it has no work, the server gives memory back.
+When it has no work, the server gives memory back. The next request to a program that was freed
+compiles it again. That compile runs on its own thread, so the other requests keep running.
 
 **Good to know:** development and production use the same command. In production, a proxy in front
 of the server does TLS and compression.

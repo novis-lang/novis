@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-host/src/reactor.rs, crates/nvs-host/src/blocking.rs]
   - id: 3
     title: "the rule, the module doc, the feature proofs and the website say where a cold compile runs"
-    status: open
+    status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -178,12 +178,12 @@ shares no file with it.
 
 - [x] `crates/nvs-cli/src/script.rs:131`: the module doc's paragraph on a waiter rewritten as a whole
   for what is now true.
-- [ ] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:16` and
+- [x] `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:16` and
   `docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md:7`, as § *The rules* says, then
   `bun nv rules --render`.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`
-- [ ] `bun nv proofs --owed --goal compile-off-the-core`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal compile-off-the-core`, and every proof it names is written.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -201,28 +201,28 @@ job, charged to the process. `Flight` and `Gate` keep `RemoteWake` lists, and a 
 parks through `own_wake` and `park_on_core` (`:762`). Off a core nothing changed.
 
 Both `parked` tests (`:6113`, `:6181`) and the three `off-core` tests are green, run once by name,
-with `park_sites` and `at_most_two_request_started_compiles_run_at_once`. Against stage 1's
-one-job form, both `parked` tests failed at their 60 s bound. The `off-core` test
-`a_cold_compile_leaves_its_core_free_for_other_tasks` (`:5964`) passed only at its 60 s bound,
-because its other task blocked the core on a std `recv` and the claim now runs on the core. That
-task now parks on a `RemoteWake`, and the test runs in 0.25 s. Stage 3's module-doc item is done
-(`script.rs:131`).
+with `park_sites` and `at_most_two_request_started_compiles_run_at_once`.
 
-All six failures of the nightly CI run 48341303290 were already fixed at HEAD by commits after the
-run's commit, `8e91f6267e`: serde 1.0.230 (`ca329969a1`), `Expand-Archive` for the Windows
-`wit-bindgen` zip, the U+FFFD queue example (`7431720c80`) and the 500-round Miri cut
-(`6758b29e63`). Each is an ancestor of HEAD, checked with `git merge-base --is-ancestor`.
+Stage 3 is done. The config rule has a paragraph on the cold compile's two jobs, the claim on the
+core, `run_for_process` and the parked waiters, and the two Declined items. The http-server rule
+names a cold compile as pool work. Both are rendered. Four of the five tests carry
+`// covers: tools:server/nvs-serve`, and `changes.json`'s first entry is the `fixed` one.
+`nvs-serve/about.md` gained two sentences on a freed program's recompile. It and the help card,
+which did not change, are stamped. `proofs --gate` and `site --check stale changes` are green.
+`site --check review` names `nvs-serve/about.md` and `changes.json`, which owe stage 4's newcomer
+review.
+
+The six failures of nightly run 48341303290 (commit `8e91f6267e`) are fixed by ancestors of HEAD:
+`ca329969a1`, `7431720c80`, `6758b29e63` and the `Expand-Archive` commit.
 
 No existing test is expected to go red. A test that blocks a core thread on a std channel while a
 cold compile on that core is in flight now holds back the claim, as the `off-core` test did.
 
 ### Next
 
-- Stage 3: `docs/rules/config/an-edit-reaches-the-next-request-without-a-restart.md:16` and
-  `docs/rules/http-server/a-core-is-never-blocked-on-a-syscall.md:7`, as § *The rules* says, then
-  `bun nv rules --render`. Name the two jobs and the parked waiters, and add the two Declined items.
-- Then `bun nv proofs --owed --goal compile-off-the-core`, every proof it names, and the
-  `website/src/data/changes.json` entries of § *Website*. Mark the new tests with `// covers:`
-  first if `site --check changes` says a feature has not moved (playbook).
+- Stage 4, a close and not a full gate: the newcomer review of
+  `docs/examples/tools/server/nvs-serve/about.md` and `website/src/data/changes.json`
+  (`bun nv site --review --brief <key>`, prose.md § *A newcomer reads it*), then a build, the five
+  `off-core` and `parked` tests by name, and `bun nv close --goal compile-off-the-core`.
 
 ### Backlog

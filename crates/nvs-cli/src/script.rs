@@ -5960,6 +5960,7 @@ mod tests {
     ///
     /// The other task parks on its core until the compile is held, so it never holds the core
     /// the request's claim runs on.
+    // covers: tools:server/nvs-serve
     #[test]
     fn a_cold_compile_leaves_its_core_free_for_other_tasks() {
         use super::stop_point::{self, Point};
@@ -6050,6 +6051,7 @@ mod tests {
 
     /// The compile a request on a core starts is the process's: a 64 KB memory limit on the
     /// request is neither crossed nor reached by the unit the compile keeps.
+    // covers: tools:server/nvs-serve
     #[test]
     fn a_cold_compile_is_charged_to_the_process_not_the_request() {
         use super::stop_point::{self, Point};
@@ -6117,6 +6119,7 @@ mod tests {
     /// requests each reach that compile and park on the core behind it. A request that waited on
     /// a pool thread would hold the second thread, and the third request's read of its file could
     /// not run until the compile ended.
+    // covers: tools:server/nvs-serve
     #[test]
     fn a_caller_behind_a_compile_parks_without_a_pool_thread() {
         use super::stop_point::{self, Point};
@@ -6177,6 +6180,7 @@ mod tests {
     /// Another task on the core then runs a blocking job to its end, on the third thread of the
     /// core's pool, while both compiles are still held. A request that waited for its place on a
     /// pool thread would hold that third thread.
+    // covers: tools:server/nvs-serve
     #[test]
     fn a_caller_waiting_for_the_request_gate_parks_without_its_core() {
         use super::stop_point::{self, Point};
