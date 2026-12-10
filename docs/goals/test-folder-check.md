@@ -6,7 +6,7 @@ context: [crates/nvs-hir/src/lenders.rs, crates/nvs-cli/src/main.rs, docs/rules/
 stages:
   - id: 1
     title: "nvs check of one plain file sees the program nvs test builds for its test folder"
-    status: open
+    status: done
   - id: 2
     title: "the language server and nvs code see the same set, and the website says what was fixed"
     status: open
@@ -146,19 +146,23 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### 1. nvs check of one plain file sees the program nvs test builds for its test folder
 
-- [ ] `crates/nvs-cli/tests/check_borrow.rs:1`: the six tests of the `check-one-file` check, written
+- [x] `crates/nvs-cli/tests/check_borrow.rs:1`: the six tests of the `check-one-file` check, written
   first with the cases from § *Why*, and run once by name. Their result before the fix goes in
   `### State`. For `a_reached_file_reports_what_its_own_check_reports`, first build the layout: a
   bootstrap with an `autoload` map, an autoloaded class whose name also resolves under a second lender,
   and a test file that uses it. If no layout reproduces the seen errors, write what was tried in
   `### State` and keep the test as the guard.
-- [ ] `crates/nvs-hir/src/lenders.rs:439`: the test folder of a plain file, the plain files under it and
+  - [x] the six tests written and run once by name
+  - [x] the result before the fix recorded in `### State`
+- [x] `crates/nvs-hir/src/lenders.rs:439`: the test folder of a plain file, the plain files under it and
   the declarations the lender's walk read, beside `first_lender`, with their docs.
-- [ ] `crates/nvs-cli/src/main.rs:1490`: a reached file resolves through its own lender, and reports only
-  what its own check reports.
-- [ ] `crates/nvs-cli/src/main.rs:1490`: the one-file check places the siblings' declarations behind
+  - [x] `test_folder`, `Lent` and `a_sibling_could_declare` in `lenders.rs`
+  - [x] `autoload::declared_names`, and the walk's probe loads a file of `Lent` behind the map
+- [x] `crates/nvs-cli/src/main.rs:1490`: the one-file check places the siblings' declarations behind
   the borrowed map, and a borrowed declaration reports nothing.
-- [ ] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:1` and
+  - [x] the lender search, then the sibling gathering, each at most once per check
+  - [x] the searched-folder note kept for a check no lender reaches
+- [x] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:1` and
   `docs/rules/testing/a-directory-of-programs-is-one-test-program.md:1`: the `nvs check` half, then
   `bun nv rules --render`.
 
@@ -184,10 +188,41 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### State
 
-Not started. The case in § *Why* reproduces on the release binary of 2026-12-09.
+Stage 1 is done. Its check passes: `cargo test --test check_borrow` runs all 21 cases green.
+
+- **Before the fix**, three of the six new tests failed with the errors of § *Why*:
+  `a_plain_file_sees_a_class_of_a_plain_sibling` and
+  `a_plain_file_under_a_bootstrap_sees_a_class_of_a_plain_sibling` (`E0303` `Helper`), and
+  `a_plain_file_sees_a_class_its_bootstrap_requires` (`E0306` `Support\Fixture`). The other three
+  passed.
+- **The reached-file case did not reproduce.** The layout tried: `index.nvs` maps `Shop` to `src/`, and
+  `admin/index.nvs` maps `Shop` to `admin/src/`, whose `Item` lacks the `price()` that `src/Cart.nvs`
+  calls. `tests/bootstrap.nvs` requires `index.nvs`, and `tests/CartTest.nvs` uses `Shop\Cart`. A check
+  of `CartTest.nvs` reports nothing in `Cart.nvs`, as a check of `Cart.nvs` alone does. The test stays
+  as the guard.
+- **How it works.** `nvs_hir::lenders::Lent` maps each name a plain sibling, or a plain file the
+  lender's walk read, declares to its path. `resolve_program_linted` takes it as a new `lent` argument
+  after `borrowed`. The walk's probe loads a `Lent` file as a root only after the `autoload` map misses.
+  `front_end_in` (`main.rs`, the search block after `Phase::Check`) gathers it once, only for a plain
+  file still reporting a non-`Core` `E0303` or `E0306`. The editor passes `Lent::default()` for now
+  (`crates/nvs-lsp/src/document.rs:1650`).
+- The rules have the `nvs check` half and its Declined list.
 
 ### Next
 
-- Stage 1's first item: the four `check_borrow` tests, written first.
+- Stage 2's first item: `crates/nvs-lsp/tests/autoload.rs`, `a_plain_test_file_resolves_a_sibling_class`,
+  written first.
+- Then the server: `crates/nvs-lsp/src/document.rs:1650` passes a `Lent` built from the survey's files
+  in place of `Lent::default()`. Its owner is the borrowing analysis at `crates/nvs-lsp/src/server.rs:3885`.
+  An edit to a sibling re-analyses the files that borrowed from it. `Lent::gather` lists and parses
+  from disk, so the server should build the table from its index rather than call it per analysis.
+- Then `nvs code` (`crates/nvs-cli/tests/code.rs`), the editor's half of the rule, `changes.json` and
+  the proofs.
+- No existing test is expected to go red.
 
 ### Backlog
+
+- **`crates/nvs-cli/src/main.rs:1490`: a reached file resolves through its own lender, and reports
+  only what its own check reports.** Not built. No layout reproduced the seen `E0401` and `E0406` (see
+  `### State`), so there was no failing case to fix against. `a_reached_file_reports_what_its_own_check_reports`
+  is the guard. A report with a reproducing layout reopens it.
