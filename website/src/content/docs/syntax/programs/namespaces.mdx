@@ -40,6 +40,10 @@ feature:
   end of the prefix. Without `prefix`, that name is the whole prefix. With
   `autoload('../../*/src', { code: true })`, the classes in `Shop/src` are `Shop\...`.
 - Two lines can name the same folder. The folder then gets the keys of both lines.
+- A prefix cannot start with `Core`. That namespace is for the built-in classes, and the line gives
+  error `E0327`.
+- An `autoload` line in a package can only use `code` and `links`. The program that uses the
+  package decides which routes, commands and tests it serves. Any other key gives error `E0668`.
 
 One module can use the classes of another module without serving its routes. Give the other
 module's folder only `code`, as in `autoload('../../Shop/src', { prefix: 'Shop', code: true });`.
