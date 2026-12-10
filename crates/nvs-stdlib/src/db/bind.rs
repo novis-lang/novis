@@ -288,7 +288,7 @@ pub(super) fn statement_failure(
 /// *name* correspondence neither half of the enum knows.
 /// `every_db_error_kind_case_is_named` holds it total in both directions, which
 /// is also what makes the `expect` unreachable.
-pub(super) fn error_kind_value(of: nvs_db::DbErrorKind) -> Value {
+pub(crate) fn error_kind_value(of: nvs_db::DbErrorKind) -> Value {
     let case = error_kind_case(of);
     let (_, ordinal) = ERROR_KIND
         .cases

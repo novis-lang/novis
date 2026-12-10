@@ -5156,6 +5156,22 @@ that outlives any one backend: such a column cannot be added to a table that alr
 it would be a schema no existing deployment could converge to, while a nullable one arrives as a
 `Safe` step.
 
+**The unique key, and no lock, decides which of two pushes of one key stores its job.** A keyed push
+reads the key and then inserts, and the read takes no lock on any backend. A `for update` or
+`updlock, holdlock` over an absent key locks the gap the key would occupy, and two pushes that each
+held that gap then waited on the other's: a deadlock every time two pushes of one new key met. So
+two such pushes both insert, and the unique key admits one:
+
+- **PostgreSQL** runs one statement, whose insert carries `on conflict (dedupe_pending) do nothing`.
+  The loser inserts nothing and gets no error, and a second statement reads the winner's job. No
+  error means no aborted transaction, so this holds inside the caller's transaction as well.
+- **MySQL, MariaDB and SQL Server** run the read and the insert in one transaction, or one savepoint
+  inside the caller's. The loser's insert is refused with a unique violation, or with a deadlock
+  behind an entry a claim has just cleared, and the push runs the pair again
+  ([`concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`](concurrency.md#concurrency-a-tag-groups-jobs-and-a-key-dedupes-them)). Inside the caller's transaction on
+  MySQL and MariaDB that second read is a locking read (`lock in share mode`): the transaction's
+  plain reads see the snapshot its first read took, and the winner committed after it.
+
 **Both tables carry a nullable `token` column**, the job's 16 random bytes as 32 lower-case hex
 characters ([`concurrency/queue-four-members`](concurrency.md#concurrency-queue-four-members)). Text and not binary, because every value the
 queue binds goes out as text on all four drivers, and hex has one written form per byte string, so a
@@ -5184,6 +5200,10 @@ application's primary database, and that cost is the reason `[queue] connection`
 - **`Core\Cache` as the store.** It must always be correct to find nothing in the cross-request store
   ([`concurrency/cross-request-state-is-explicit`](concurrency.md#concurrency-cross-request-state-is-explicit)), which is right for a cache and disqualifying
   for a job somebody is waiting on.
+- **`insert ignore` on MySQL and MariaDB.** It turns every error of the insert into a warning, not
+  only the duplicate, so a real failure would return a job that was never stored.
+- **A table lock or an advisory lock per key around the push.** Every push would wait on every
+  other push of any key, or pay a round trip for the lock, to settle a race the unique key settles.
 - **Creating the tables at boot or on first use.** DDL is a privileged act an operator takes, never one
   a running server takes on its own.
 

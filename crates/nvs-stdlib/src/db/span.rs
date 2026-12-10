@@ -61,6 +61,20 @@ pub(crate) struct Taken {
 }
 
 impl QueryWatch {
+    /// A watch that takes nothing: no trace and no `slow_query` threshold.
+    ///
+    /// For a caller with no context to read either from, which is
+    /// `crates/nvs-stdlib/tests/queue.rs` running `crate::queue::push_row` on a
+    /// connection of its own.
+    pub(crate) fn unwatched() -> QueryWatch {
+        QueryWatch {
+            traced: false,
+            slow: None,
+            ungranted: false,
+            site: None,
+        }
+    }
+
     /// What the context and the connection's block say, before the statement
     /// goes out.
     pub(super) fn of(ctx: &nvs_runtime::Ctx, block: &Value) -> QueryWatch {

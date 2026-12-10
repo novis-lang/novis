@@ -60,8 +60,9 @@
 //! caller wrote. Nothing is held between calls, except the counters `stats` answers with for as
 //! long as its caller keeps the record.
 //!
-//! **`key`'s "at most one pending job per key" is the unique key [`schema`] declares**, and
-//! [`INSERT_POSTGRES`]'s `existing` arm is race-free against a database carrying it. A deployment
+//! **`key`'s "at most one pending job per key" is the unique key [`schema`] declares**, and a
+//! push that loses the race to another push of its key returns the winner's job: [`push_row`]
+//! owns how. A deployment
 //! that never ran `nvs queue migrate` is the one case the key is absent in, and
 //! [`schema_shortfall`] is what a boot asks before it serves such a queue at all.
 
@@ -587,6 +588,10 @@ pub fn schema_shortfall(live: &nvs_db::Schema) -> Vec<String> {
 ///
 /// The trailing `union all` is what makes the answer one row in both cases: a deduped push answers
 /// with the pending job's own id, which is what a caller that wanted "at most one" asked for.
+/// The third case is a race: two pushes of an unseen key both find `existing` empty. The second
+/// insert waits on the first one's entry in `nvs_jobs_dedupe`, and `on conflict … do nothing`
+/// makes it insert nothing once the first commits, so the statement answers no row and raises no
+/// error. [`PENDING_POSTGRES`] then reads the winner's job, and `push_in_one` owns that loop.
 /// `pub` for the reason [`CLAIM_POSTGRES`] is, with a different caller: `crates/nvs-stdlib/tests/queue.rs`
 /// pushes a job with this statement and then claims and dead-letters it against a real server, and a
 /// test target is another crate. A copy of the text there would assert over the copy.
@@ -604,8 +609,17 @@ pub const INSERT_POSTGRES: &str = "with existing as (\
             $1::text, $1::text, $9::bigint, $10::text, $11::text, $12::text, $13::smallint, \
             $14::text \
      where not exists (select 1 from existing) \
+     on conflict (dedupe_pending) do nothing \
      returning id, token\
  ) select id, token from inserted union all select id, token from existing limit 1";
+
+/// The job pending under a key, read after [`INSERT_POSTGRES`] stood down on its `on conflict`
+/// clause: the job of the push that won the race.
+///
+/// A statement of its own, because the winner committed after [`INSERT_POSTGRES`]'s snapshot was
+/// taken, and only a new statement sees its row. `pub` for [`CLAIM_POSTGRES`]'s reason.
+pub const PENDING_POSTGRES: &str =
+    "select id, token from nvs_jobs where dedupe_pending = $1::text limit 1";
 
 /// `rule:concurrency/claiming-is-one-statement`'s claim, as the one statement that finds a job and marks it in the same moment.
 ///
@@ -877,20 +891,36 @@ pub struct Split {
 ///
 /// **A deduped push answers the pending job's id from [`Split::first`], and [`Split::then`] does
 /// not run at all** — [`INSERT_POSTGRES`]'s trailing `union all` moved out of the SQL and into
-/// the caller, not a second meaning. The dedupe race reads exactly as it does there: two concurrent
-/// pushes of an unseen key at `read committed` both find nothing, and the second insert is refused
-/// by [`DEDUPE_KEY`] rather than admitted by a guard that read the table a moment earlier.
+/// the caller, not a second meaning.
+///
+/// **The read takes no lock.** A `for update` over an absent key takes a gap lock, and two pushes
+/// of one unseen key each held one and then waited on the other's to insert: a deadlock every
+/// time they met. A plain read takes nothing, so two such pushes meet only on [`DEDUPE_KEY`], as a
+/// `1062` or, behind an entry a claim has just cleared, a `1213`. `push_in_two` retries both and
+/// returns the winner's job, and it is one locking round trip cheaper on every keyed push.
 ///
 /// **A push with no key runs [`Split::then`] alone**, and [`push_in_two`] owns why that is not
 /// merely two round trips saved: `dedupe_pending = null` is a range scan here where
 /// [`INSERT_POSTGRES`]'s `existing` arm is an empty CTE.
 pub const INSERT_MYSQL: Split = Split {
-    first: "select id, token from nvs_jobs where dedupe_pending = ? limit 1 for update",
+    first: "select id, token from nvs_jobs where dedupe_pending = ? limit 1",
     then: "insert into nvs_jobs \
            (queue, script, args, state, attempts, max_attempts, backoff_ms, run_at, dedupe_key, \
            dedupe_pending, created_at, tag, grants, limits, non_transactional, token) \
            values (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 };
+
+/// [`INSERT_MYSQL`]'s read once more, after a push inside the caller's transaction lost the race.
+///
+/// **It locks, because a plain read there may not see the winner.** InnoDB's default isolation is
+/// `repeatable read`, and a transaction's plain reads all see the snapshot its first read took. A
+/// winner that committed after the caller's transaction began is outside that snapshot, so a
+/// plain read would find nothing and the insert would be refused again. A locking read reads the
+/// newest committed row. Outside the caller's transaction each attempt opens its own, and its
+/// first read is fresh. `lock in share mode` is the syntax both MySQL and MariaDB accept.
+/// `pub` for [`CLAIM_POSTGRES`]'s reason.
+pub const REREAD_MYSQL: &str =
+    "select id, token from nvs_jobs where dedupe_pending = ? limit 1 lock in share mode";
 
 /// [`INSERT_MYSQL`] on the backend with one writer, which is that pair with the locking clause
 /// removed.
@@ -927,11 +957,12 @@ pub const INSERT_SQLITE: Split = Split {
 /// two statements in one transaction, exactly as the second dialect runs them, and the transaction
 /// is what makes them one moment.
 ///
-/// **`updlock, holdlock` is what `for update` is over a row that does not exist yet.** The dedupe
-/// read is a read of an *absence* — nothing is pending under this key — and an ordinary lock has
-/// nothing to take, so a second enqueue of the same key would pass the same read and reach the same
-/// insert. `holdlock` is serializable range locking over `nvs_jobs_dedupe`, which locks the gap the
-/// key would occupy, and [`INSERT_MYSQL`]'s doc owns why that cost is paid on a keyed push alone.
+/// **The read takes no range lock, for [`INSERT_MYSQL`]'s reason.** `updlock, holdlock` locked the
+/// gap an absent key would occupy, and two pushes of one unseen key each held that range and then
+/// waited on the other's to insert: a `1205` deadlock. A plain read lets both insert, and
+/// `nvs_jobs_dedupe` refuses the second with `2601` or `2627`. `push_in_tds` retries it, and the
+/// second read finds the job that won. At `read committed` that read waits for the winner's commit
+/// and then sees its row.
 ///
 /// **`output inserted.id` rather than a second read**, because this driver's answer to
 /// "what id did that insert take" is a row the insert itself returns: `scope_identity()` is another
@@ -941,8 +972,7 @@ pub const INSERT_SQLITE: Split = Split {
 /// the column table types as a number is cast where it is written — the same job
 /// [`INSERT_POSTGRES`]'s `::` casts do.
 pub const INSERT_SQLSERVER: Split = Split {
-    first: "select top 1 id, token from nvs_jobs with (updlock, holdlock) \
-            where dedupe_pending = @p1",
+    first: "select top 1 id, token from nvs_jobs where dedupe_pending = @p1",
     then: "insert into nvs_jobs \
            (queue, script, args, state, attempts, max_attempts, backoff_ms, run_at, dedupe_key, \
            dedupe_pending, created_at, tag, grants, limits, non_transactional, token) \
@@ -2118,6 +2148,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
             &[],
             &[
                 ("push", INSERT_POSTGRES),
+                ("push", PENDING_POSTGRES),
                 ("claim", CLAIM_POSTGRES),
                 ("move", DEAD_LETTER_POSTGRES),
                 ("delete", DELETE_POSTGRES),
@@ -2140,6 +2171,7 @@ pub fn texts(driver: nvs_db::Driver) -> Vec<(&'static str, &'static str)> {
                 ("move", DEAD_LETTER_MYSQL),
             ],
             &[
+                ("push", REREAD_MYSQL),
                 ("delete", DELETE_MYSQL),
                 ("status", STATUS_MYSQL),
                 ("cancel", CANCEL_MYSQL),
@@ -4471,8 +4503,10 @@ fn push(
     // connection and one open on another means the job commits now and the caller's write
     // later, so the row says so. Read before the statements, so a transaction this member
     // opens for its own pair is not mistaken for the caller's.
-    let foreign = crate::db::open_levels(ctx, handle, PUSH)? == 0
-        && crate::db::foreign_level_open(ctx, handle);
+    // The same depth says whether a deadlock would end the caller's own writes, which is
+    // [`push_row`]'s `in_callers_transaction`.
+    let in_callers_transaction = crate::db::open_levels(ctx, handle, PUSH)? > 0;
+    let foreign = !in_callers_transaction && crate::db::foreign_level_open(ctx, handle);
     let committed_alone = foreign.then_some(b"1".as_slice());
     // The wall clock the request reads, so under `#[Test(at: …)]` a job's
     // creation and its default due time are on the test clock
@@ -4485,12 +4519,10 @@ fn push(
         outcome.delay_ms = u64::try_from(run_at.saturating_sub(now)).ok().or(Some(0));
         pushed.set(outcome);
     }
-    // Encoded once and bound twice, because the two dialects want the same values in two
-    // orders: [`INSERT_POSTGRES`] names the dedupe key first, since `$1` is read by all three
-    // of the places it appears, and [`INSERT_MYSQL`]'s insert names it in column order like
-    // every other value — twice, since it writes it to two columns and a `?` cannot repeat.
-    // One array per order over one set of buffers, rather than a second encoding of the same
-    // integers. A text parameter's octets are the string's own on both dialects, so the four
+    // Encoded once, in [`INSERT_MYSQL`]'s column order, with the key twice because it writes
+    // two columns and a `?` cannot repeat. [`push_row`] reorders the same borrows for
+    // [`INSERT_POSTGRES`], which names the key first as `$1`, rather than encoding the
+    // integers a second time. A text parameter's octets are the string's own on both dialects, so the four
     // strings are borrowed and only the numbers are rendered; SQLite takes neither form, and
     // [`Sent`] is where its own values are built.
     let dedupe = key.as_deref().map(str::as_bytes);
@@ -4536,31 +4568,21 @@ fn push(
         committed_alone,
         Some(tokened),
     ];
+    // [`push_row`] reorders the slots for [`INSERT_POSTGRES`], and [`INSERT_SQLSERVER`] takes them
+    // as they are: `@p1` onwards are written over the same columns in the same order.
+    let server = |conn: PushConn<'_>, spans: &mut Spans| {
+        push_row(conn, &framed_order, in_callers_transaction, &block, spans)
+            .map_err(|refused| refused.fault(&block))
+    };
     let (id, pending_token) = match queue_connection(ctx, handle, PUSH)? {
-        Queued::Postgres(postgres) => {
-            let bound: [Option<&[u8]>; 14] = [
-                dedupe,
-                Some(queued),
-                Some(scripted),
-                payloaded,
-                Some(&state),
-                Some(&attempts),
-                Some(&backing),
-                Some(&due),
-                Some(&created),
-                tagged,
-                granting,
-                limiting,
-                committed_alone,
-                Some(tokened),
-            ];
-            push_in_one(postgres, &bound, &block, &mut spans)?
+        Queued::Postgres(postgres) => server(PushConn::Postgres(postgres), &mut spans)?,
+        Queued::Framed(crate::db::Framed::MySql(mysql)) => {
+            server(PushConn::MySql(mysql), &mut spans)?
         }
-        Queued::Framed(framed) => push_in_two(framed, dedupe, &framed_order, &block, &mut spans)?,
-        // The same slots, because `@p1` onwards are written over the same columns in the same
-        // order — [`INSERT_SQLSERVER`] owns why the pair is a transaction here and why each
-        // slot a column types as a number is cast where it is bound.
-        Queued::SqlServer(tds) => push_in_tds(tds, dedupe, &framed_order, &block, &mut spans)?,
+        Queued::Framed(crate::db::Framed::MariaDb(maria)) => {
+            server(PushConn::MariaDb(maria), &mut spans)?
+        }
+        Queued::SqlServer(tds) => server(PushConn::SqlServer(tds), &mut spans)?,
         // [`INSERT_SQLITE`]'s slots, which are the framed dialect's in the framed dialect's
         // order — the same value in `dedupe_key` and `dedupe_pending` among them.
         Queued::Sqlite(sqlite) => {
@@ -4653,59 +4675,266 @@ fn insert_refused(block: &str, refused: &dyn std::fmt::Display) -> Fault {
     )
 }
 
-/// [`INSERT_POSTGRES`]: `push`'s enqueue as the one statement that dedupes and inserts, and the id
-/// it answers with.
+/// How many times a keyed push runs its statements before a refusal is the caller's.
+///
+/// A push that loses the race to another push of its key reads the key again and returns the job
+/// that won (`rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`). Three attempts cover the
+/// case the second one exists for, a winner whose job was claimed before the loser read it, and
+/// still end a loop against a server that refuses every insert for another reason.
+pub const PUSH_ATTEMPTS: u32 = 3;
+
+/// One connection a push runs on, borrowed as the driver it is.
+///
+/// `pub` with [`push_row`], so `crates/nvs-stdlib/tests/queue.rs` runs the push's own statements
+/// and its own retry on a connection it opened. SQLite has no arm: its push runs inside one
+/// immediate transaction, which no second writer can enter.
+pub enum PushConn<'a> {
+    /// [`INSERT_POSTGRES`], one statement.
+    Postgres(&'a mut nvs_db::PgConn),
+    /// [`INSERT_MYSQL`], a pair inside one transaction.
+    MySql(&'a mut nvs_db::MySqlConn),
+    /// The same pair, framed as MariaDB.
+    MariaDb(&'a mut nvs_db::MariaConn),
+    /// [`INSERT_SQLSERVER`], a pair inside one transaction.
+    SqlServer(&'a mut nvs_db::TdsConn),
+}
+
+impl std::fmt::Debug for PushConn<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            PushConn::Postgres(_) => "PushConn::Postgres",
+            PushConn::MySql(_) => "PushConn::MySql",
+            PushConn::MariaDb(_) => "PushConn::MariaDb",
+            PushConn::SqlServer(_) => "PushConn::SqlServer",
+        })
+    }
+}
+
+/// Why [`push_row`] stored no job.
+#[derive(Debug)]
+pub enum PushRefused {
+    /// The server refused a statement, or refused the keyed insert [`PUSH_ATTEMPTS`] times.
+    Refused(std::io::Error),
+    /// A deadlock or a serialization failure inside the caller's own transaction. The server
+    /// ended that whole transaction, the caller's writes with it, so the push cannot repeat it
+    /// alone, and the caller runs the transaction again.
+    RolledBack(std::io::Error),
+    /// Every attempt lost to a push of the same key whose job had left `Pending` before this one
+    /// could read it.
+    Contended,
+    /// The server answered in a shape [`schema`] rules out.
+    Malformed(String),
+}
+
+impl PushRefused {
+    /// The throw `Core\Queue::push` makes of it.
+    fn fault(self, block: &str) -> Fault {
+        match self {
+            PushRefused::Refused(refused) => insert_refused(block, &refused),
+            PushRefused::RolledBack(refused) => {
+                // The server's own kind, which is `Deadlock` for every code but `40001`.
+                let kind = nvs_db::ServerError::of(&refused)
+                    .map_or(nvs_db::DbErrorKind::Deadlock, |server| server.kind);
+                Fault::thrown_with_slots(
+                    ThrownClass::DbError,
+                    format!(
+                        "{PUSH}: the database stopped your transaction because another push of \
+                         the same `key` ran at the same time. It rolled back the whole \
+                         transaction, with your own writes. You can run the transaction again."
+                    ),
+                    vec![(nvs_runtime::KIND_SLOT, crate::db::error_kind_value(kind))],
+                )
+            }
+            PushRefused::Contended => Fault::thrown_as(
+                ThrownClass::Io,
+                format!(
+                    "{PUSH}: another push of the same `key` won {PUSH_ATTEMPTS} times, and its job \
+                     had already started each time. Push the job again."
+                ),
+            ),
+            PushRefused::Malformed(said) => Fault::fatal(said),
+        }
+    }
+}
+
+/// `push`'s statements for one job, on the connection `conn`, and the id and token of the job it
+/// stored or found pending under its key.
+///
+/// `row` is the job's values in [`INSERT_MYSQL`]'s order, which [`INSERT_SQLSERVER`] takes
+/// unchanged and [`INSERT_POSTGRES`] reorders here: slot 7 and slot 8 are the key, in
+/// `dedupe_key` and `dedupe_pending`. `in_callers_transaction` says a transaction of the caller's
+/// is open on `conn`, read before this runs.
+///
+/// **A keyed push that loses the race to another push of its key returns the job that won.** A
+/// unique violation, a deadlock or a serialization failure on the keyed insert is that loss. The
+/// push reads the key again and returns the pending job, or inserts again when that job has left
+/// `Pending`, at most [`PUSH_ATTEMPTS`] times. Inside the caller's transaction a deadlock is
+/// [`PushRefused::RolledBack`] instead, because the server ended the caller's writes with it.
 ///
 /// # Errors
 ///
-/// [`insert_refused`] for anything the server refused, and a [`Fault::fatal`] for a statement that
-/// answered no id — which the `union all` cannot do, the `existing` arm being the only thing the
-/// insert stands down for.
+/// As [`PushRefused`] says.
+pub fn push_row(
+    conn: PushConn<'_>,
+    row: &[Option<&[u8]>; 15],
+    in_callers_transaction: bool,
+    block: &str,
+    spans: &mut Spans,
+) -> Result<(u64, Option<String>), PushRefused> {
+    let key = row[7];
+    match conn {
+        PushConn::Postgres(postgres) => {
+            // `$1` is the key, which three places in the text read, and then the columns in
+            // their order with the second key slot left out.
+            let bound: [Option<&[u8]>; 14] = [
+                row[7], row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[9], row[10],
+                row[11], row[12], row[13], row[14],
+            ];
+            push_in_one(postgres, key, &bound, in_callers_transaction, block, spans)
+        }
+        PushConn::MySql(mysql) => push_in_two(
+            crate::db::Framed::MySql(mysql),
+            key,
+            row,
+            in_callers_transaction,
+            block,
+            spans,
+        ),
+        PushConn::MariaDb(maria) => push_in_two(
+            crate::db::Framed::MariaDb(maria),
+            key,
+            row,
+            in_callers_transaction,
+            block,
+            spans,
+        ),
+        PushConn::SqlServer(tds) => {
+            push_in_tds(tds, key, row, in_callers_transaction, block, spans)
+        }
+    }
+}
+
+/// Whether a push whose attempt `attempt` ended in `failed` runs its statements again.
+///
+/// `Ok` is "again". Only a keyed push retries, and only over the three refusals a concurrent push
+/// of its key causes. `savepoint_kept` says a unique violation inside the caller's transaction
+/// undid only the push's own level, which holds on the two dialects that run the push as a pair.
+/// On PostgreSQL any error ends the caller's transaction, and the insert's `on conflict` clause is
+/// what keeps the race from raising one there.
+///
+/// # Errors
+///
+/// `failed` itself, or [`PushRefused::RolledBack`] for a deadlock inside the caller's transaction.
+fn retry_after(
+    failed: PushRefused,
+    key: Option<&[u8]>,
+    in_callers_transaction: bool,
+    savepoint_kept: bool,
+    attempt: u32,
+) -> Result<(), PushRefused> {
+    use nvs_db::DbErrorKind::{Deadlock, SerializationFailure, UniqueViolation};
+    let kind = match &failed {
+        PushRefused::Refused(refused) => nvs_db::ServerError::of(refused).map(|server| server.kind),
+        _ => None,
+    };
+    let Some(kind) =
+        kind.filter(|kind| matches!(kind, UniqueViolation | Deadlock | SerializationFailure))
+    else {
+        return Err(failed);
+    };
+    if key.is_none() {
+        return Err(failed);
+    }
+    if in_callers_transaction && kind != UniqueViolation {
+        return Err(match failed {
+            PushRefused::Refused(refused) => PushRefused::RolledBack(refused),
+            other => other,
+        });
+    }
+    if (in_callers_transaction && !savepoint_kept) || attempt >= PUSH_ATTEMPTS {
+        return Err(failed);
+    }
+    Ok(())
+}
+
+/// [`INSERT_POSTGRES`]: `push`'s enqueue as the one statement that dedupes and inserts, and the id
+/// it answers with.
+///
+/// **A push that loses the race to another push of its key reads the key again.** Two pushes of an
+/// unseen key both find `existing` empty, and the second insert waits on the first one's entry in
+/// `nvs_jobs_dedupe`. Its `on conflict` clause makes it insert nothing once the first commits, so
+/// the statement answers no row and [`PENDING_POSTGRES`] reads the job that won. No error is
+/// raised and no transaction is aborted, so this holds inside the caller's transaction too.
+///
+/// # Errors
+///
+/// As [`push_row`].
 fn push_in_one(
     postgres: &mut nvs_db::PgConn,
+    key: Option<&[u8]>,
+    bound: &[Option<&[u8]>],
+    in_callers_transaction: bool,
+    block: &str,
+    spans: &mut Spans,
+) -> Result<(u64, Option<String>), PushRefused> {
+    let mut attempt = 0;
+    while attempt < PUSH_ATTEMPTS {
+        attempt += 1;
+        let answered =
+            pg_first(postgres, INSERT_POSTGRES, bound, block, spans).and_then(|inserted| {
+                match (inserted, key) {
+                    (Some(found), _) => Ok(Some(found)),
+                    (None, Some(key)) => {
+                        pg_first(postgres, PENDING_POSTGRES, &[Some(key)], block, spans)
+                    }
+                    (None, None) => Err(PushRefused::Malformed(format!(
+                        "{PUSH}: the insert into `{JOBS_TABLE}` answered no id at all"
+                    ))),
+                }
+            });
+        match answered {
+            Ok(Some(found)) => return Ok(found),
+            // The job that won left `Pending` before the read, so the key is free again.
+            Ok(None) => {}
+            Err(failed) => retry_after(failed, key, in_callers_transaction, false, attempt)?,
+        }
+    }
+    Err(PushRefused::Contended)
+}
+
+/// The first row's `id` and `token` off one PostgreSQL statement, or `None` for no row.
+///
+/// Every row is read before the id is asked for, exactly as `Core\Db\Connection::execute` does
+/// it: the connection has to be back at a message boundary before this returns, or the next
+/// statement on it, the caller's own inside the same transaction, meets a busy one. A pending row
+/// written before the `token` column has none, and its token reads as the empty string.
+///
+/// # Errors
+///
+/// [`PushRefused::Refused`] for anything the server refused.
+fn pg_first(
+    postgres: &mut nvs_db::PgConn,
+    sql: &str,
     bound: &[Option<&[u8]>],
     block: &str,
     spans: &mut Spans,
-) -> Result<(u64, Option<String>), Fault> {
-    let mut answered = postgres
-        .query(INSERT_POSTGRES, bound)
-        .map_err(|refused| insert_refused(block, &refused))?;
+) -> Result<Option<(u64, Option<String>)>, PushRefused> {
+    let mut answered = postgres.query(sql, bound).map_err(PushRefused::Refused)?;
     crate::db::name_span(&mut answered, Some(block));
-    // Every row is read before the id is asked for, exactly as `Core\Db\Connection::execute`
-    // does it: the connection has to be back at a message boundary before this returns, or the
-    // next statement on it — the caller's own, inside the same transaction — meets a busy one.
-    // The first row's `token` is the inserted job's or the pending one's, and a pending row
-    // written before the column has none.
-    let reading_failed = |refused: &dyn std::fmt::Display| {
-        Fault::thrown_as(
-            ThrownClass::Io,
-            format!("{PUSH}: reading the id back from `{JOBS_TABLE}` failed: {refused}"),
-        )
-    };
     let mut token: Option<String> = None;
-    while let Some(row) = answered
-        .next_row()
-        .map_err(|refused| reading_failed(&refused))?
-    {
+    while let Some(row) = answered.next_row().map_err(PushRefused::Refused)? {
         if token.is_none() {
-            let held = row.column(1).map_err(|refused| reading_failed(&refused))?;
+            let held = row.column(1).map_err(PushRefused::Refused)?;
             token = Some(String::from_utf8_lossy(held.unwrap_or_default()).into_owned());
         }
     }
-    // `rule:core-classes/db-statement-members`'s `lastId`, which on PostgreSQL is what the `returning` clause handed back —
-    // so the decoding is the driver's and this member parses nothing.
+    // `rule:core-classes/db-statement-members`'s `lastId`: the first `id` column the statement
+    // answered, decoded by the driver.
     let last = answered.last_id();
-    // Taken after the drain, so the span carries what the caller waited for, and filed after
-    // the rows have let the context go — `Core\Db`'s reader does both in the same order, and
-    // a `PgRows` holds `ctx` until it is dropped. Taken before the id is judged: a statement
-    // the server ran is one a trace should show, whatever this member then makes of it.
+    // Taken after the drain, so the span carries what the caller waited for, and filed after the
+    // rows have let the context go: a `PgRows` holds `ctx` until it is dropped.
     spans.note(answered.span());
-    let id = last.ok_or_else(|| {
-        Fault::fatal(format!(
-            "{PUSH}: the insert into `{JOBS_TABLE}` answered no id at all"
-        ))
-    })?;
-    Ok((id, token))
+    Ok(last.map(|id| (id, token)))
 }
 
 /// [`INSERT_MYSQL`]: the same enqueue as the pair one transaction runs, and the id it answers with.
@@ -4714,10 +4943,7 @@ fn push_in_one(
 /// [`Split::first`] is the dedupe read and there is nothing to dedupe against, so the pair is one
 /// statement — and that is not only an economy of two round trips. `dedupe_pending = ?` with a
 /// `null` parameter is never true, but it is also not an equality InnoDB can answer from the
-/// unique index: the `select … for update` degenerates to a range scan and gap-locks what it
-/// passes, on the one statement every enqueue runs. PostgreSQL's `existing` arm costs nothing in
-/// the same case because it is a planner's arm inside a single statement rather than a lock taken
-/// across two.
+/// unique index, and a scan of it is work every enqueue would pay.
 ///
 /// **A keyed push holds `rule:concurrency/enqueue-commits-with-your-write` with a transaction where
 /// PostgreSQL held it by construction**, which is what [`Split`] means. Where the request already
@@ -4726,43 +4952,53 @@ fn push_in_one(
 /// `SAVEPOINT` and `commit` its release, so the enqueue still commits with the write that caused
 /// it and never on its own.
 ///
+/// **The read takes no lock, and the unique key decides a race.** Two pushes of an unseen key both
+/// read nothing and both insert, and `nvs_jobs_dedupe` refuses the second with `1062`, or with a
+/// deadlock behind an entry a claim has just cleared. [`retry_after`] runs the pair again, and the
+/// second read finds the job that won. Inside the caller's transaction that read is
+/// [`REREAD_MYSQL`], for its reason.
+///
 /// **A refusal rolls back before it propagates.** The caller's transaction is the one thing this
 /// member must not leave changed on its way out: an enqueue that failed inside a savepoint and
 /// left it open would fail the caller's next statement instead, blaming the wrong write.
 ///
 /// # Errors
 ///
-/// [`insert_refused`] for anything the server refused, including the transaction commands, and a
-/// [`Fault::fatal`] for an insert whose OK packet carried no `AUTO_INCREMENT` value.
+/// As [`push_row`].
 fn push_in_two(
     mut framed: crate::db::Framed<'_>,
-    dedupe: Option<&[u8]>,
+    key: Option<&[u8]>,
     bound: &[Option<&[u8]>],
+    in_callers_transaction: bool,
     block: &str,
     spans: &mut Spans,
-) -> Result<(u64, Option<String>), Fault> {
-    let Some(key) = dedupe else {
+) -> Result<(u64, Option<String>), PushRefused> {
+    let Some(key) = key else {
         return Ok((inserted(&mut framed, bound, block, spans)?, None));
     };
-    let opened = framed
-        .begin(None, false)
-        .map_err(|refused| insert_refused(block, &refused))?;
-    spans.named(block, opened);
-    let outcome = deduped(&mut framed, key, bound, block, spans);
-    match outcome {
-        Ok(id) => {
-            let closed = framed
-                .commit()
-                .map_err(|refused| insert_refused(block, &refused))?;
-            spans.named(block, closed);
-            Ok(id)
-        }
-        Err(failed) => {
-            // Best effort, and the enqueue's own refusal is what the caller hears: a rollback that
-            // fails has poisoned the connection in `nvs-db` already, and a second message about it
-            // would replace the one that says what the caller did wrong.
-            let _undone = framed.roll_back();
-            Err(failed)
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let opened = framed.begin(None, false).map_err(PushRefused::Refused)?;
+        spans.named(block, opened);
+        let read = if attempt > 1 && in_callers_transaction {
+            REREAD_MYSQL
+        } else {
+            INSERT_MYSQL.first
+        };
+        match deduped(&mut framed, read, key, bound, block, spans) {
+            Ok(found) => {
+                let closed = framed.commit().map_err(PushRefused::Refused)?;
+                spans.named(block, closed);
+                return Ok(found);
+            }
+            Err(failed) => {
+                // Best effort, and the enqueue's own refusal is what the caller hears: a rollback
+                // that fails has poisoned the connection in `nvs-db` already, and a second message
+                // about it would replace the one that says what went wrong.
+                let _undone = framed.roll_back();
+                retry_after(failed, Some(key), in_callers_transaction, true, attempt)?;
+            }
         }
     }
 }
@@ -4771,9 +5007,8 @@ fn push_in_two(
 ///
 /// **A common table expression cannot modify data here**, so there is no transcription of
 /// [`INSERT_POSTGRES`]'s single statement at all and the dedupe read is its own round trip —
-/// [`INSERT_SQLSERVER`] owns that, and owns why the read takes `updlock, holdlock` rather than the
-/// row lock a `for update` would have nothing to take. The transaction is therefore what the pair
-/// *means*, exactly as on the framed dialect.
+/// [`INSERT_SQLSERVER`] owns that. The transaction is therefore what the pair *means*, exactly as
+/// on the framed dialect, and a race is decided by the unique key and retried as it is there.
 ///
 /// **The id comes off the insert's own row.** `output inserted.id` answers what a `RETURNING` does,
 /// which is why nothing here reads a `last_id`: `nvs_db::tds::TdsRows` has none, and
@@ -4784,42 +5019,41 @@ fn push_in_two(
 ///
 /// # Errors
 ///
-/// [`insert_refused`] for anything the server refused, including the transaction commands, and a
-/// [`Fault::fatal`] for an insert whose `output` clause answered no row.
+/// As [`push_row`].
 fn push_in_tds(
     tds: &mut nvs_db::TdsConn,
-    dedupe: Option<&[u8]>,
+    key: Option<&[u8]>,
     bound: &[Option<&[u8]>],
+    in_callers_transaction: bool,
     block: &str,
     spans: &mut Spans,
-) -> Result<(u64, Option<String>), Fault> {
-    let Some(key) = dedupe else {
+) -> Result<(u64, Option<String>), PushRefused> {
+    let Some(key) = key else {
         return tds_inserted(tds, bound, block, spans);
     };
-    let opened = tds
-        .begin(None, false)
-        .map_err(|refused| insert_refused(block, &refused))?;
-    spans.named(block, opened);
-    let outcome = match tds_id(tds, INSERT_SQLSERVER.first, &[Some(key)], block, spans) {
-        // [`INSERT_POSTGRES`]'s trailing `union all` moved into the caller, as [`deduped`] moves
-        // it: a pending job under this key is the answer, and the insert stands down.
-        Ok(Some(pending)) => Ok(pending),
-        Ok(None) => tds_inserted(tds, bound, block, spans),
-        Err(failed) => Err(failed),
-    };
-    match outcome {
-        Ok(id) => {
-            let closed = tds
-                .commit()
-                .map_err(|refused| insert_refused(block, &refused))?;
-            spans.named(block, closed);
-            Ok(id)
-        }
-        Err(failed) => {
-            // Best effort, and the enqueue's own refusal is what the caller hears, for
-            // [`push_in_two`]'s reason.
-            let _undone = tds.roll_back();
-            Err(failed)
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let opened = tds.begin(None, false).map_err(PushRefused::Refused)?;
+        spans.named(block, opened);
+        let outcome = match tds_id(tds, INSERT_SQLSERVER.first, &[Some(key)], block, spans) {
+            // [`INSERT_POSTGRES`]'s trailing `union all` moved into the caller, as [`deduped`]
+            // moves it: a pending job under this key is the answer, and the insert stands down.
+            Ok(Some(pending)) => Ok(pending),
+            Ok(None) => tds_inserted(tds, bound, block, spans),
+            Err(failed) => Err(failed),
+        };
+        match outcome {
+            Ok(id) => {
+                let closed = tds.commit().map_err(PushRefused::Refused)?;
+                spans.named(block, closed);
+                return Ok(id);
+            }
+            Err(failed) => {
+                // Best effort, for [`push_in_two`]'s reason.
+                let _undone = tds.roll_back();
+                retry_after(failed, Some(key), in_callers_transaction, true, attempt)?;
+            }
         }
     }
 }
@@ -4829,16 +5063,17 @@ fn push_in_tds(
 ///
 /// # Errors
 ///
-/// [`insert_refused`] for anything the server refused, and a [`Fault::fatal`] for an insert that
-/// answered no row — [`schema`] declares the identity column that makes that impossible.
+/// [`PushRefused::Refused`] for anything the server refused, and [`PushRefused::Malformed`] for an
+/// insert that answered no row — [`schema`] declares the identity column that makes that
+/// impossible.
 fn tds_inserted(
     tds: &mut nvs_db::TdsConn,
     bound: &[Option<&[u8]>],
     block: &str,
     spans: &mut Spans,
-) -> Result<(u64, Option<String>), Fault> {
+) -> Result<(u64, Option<String>), PushRefused> {
     tds_id(tds, INSERT_SQLSERVER.then, bound, block, spans)?.ok_or_else(|| {
-        Fault::fatal(format!(
+        PushRefused::Malformed(format!(
             "{PUSH}: the insert into `{JOBS_TABLE}` answered no `output inserted.id` row at all"
         ))
     })
@@ -4853,60 +5088,52 @@ fn tds_inserted(
 ///
 /// # Errors
 ///
-/// [`insert_refused`] for anything the server refused, and a [`Fault::fatal`] for an `id` that came
-/// back as anything but an integer, which is a table some other writer created.
+/// [`PushRefused::Refused`] for anything the server refused, and [`PushRefused::Malformed`] for an
+/// `id` that came back as anything but an integer, which is a table some other writer created.
 fn tds_id(
     tds: &mut nvs_db::TdsConn,
     sql: &str,
     bound: &[Option<&[u8]>],
     block: &str,
     spans: &mut Spans,
-) -> Result<Option<(u64, Option<String>)>, Fault> {
-    let mut answered = tds
-        .query(sql, bound)
-        .map_err(|refused| insert_refused(block, &refused))?;
+) -> Result<Option<(u64, Option<String>)>, PushRefused> {
+    let mut answered = tds.query(sql, bound).map_err(PushRefused::Refused)?;
     crate::db::name_span(&mut answered, Some(block));
     // Described before the first row, for [`deduped`]'s reason: this driver measures a value by the
     // column it arrived under, and the definitions are lent out of a shared borrow while the rows
     // are read out of a mutable one.
     let described: Vec<nvs_db::tds::TdsColumn> = answered.columns().to_vec();
     let mut first: Option<(u64, Option<String>)> = None;
-    while let Some(row) = answered
-        .next_row()
-        .map_err(|refused| insert_refused(block, &refused))?
-    {
+    while let Some(row) = answered.next_row().map_err(PushRefused::Refused)? {
         // Every row is read whatever the first one said: the connection owes the transaction around
         // it a message boundary, and each of these statements answers at most one row anyway.
         if first.is_some() {
             continue;
         }
         let Some(column) = described.first() else {
-            return Err(Fault::fatal(format!(
+            return Err(PushRefused::Malformed(format!(
                 "{PUSH}: the row read back from `{JOBS_TABLE}` has no first column"
             )));
         };
         // Unreachable from source: `nvs-db` decodes one value per described column, so a row is
         // exactly as wide as the result set said.
         let body = row.column(0).ok_or_else(|| {
-            Fault::fatal(format!(
+            PushRefused::Malformed(format!(
                 "{PUSH}: the row read back from `{JOBS_TABLE}` has no first column"
             ))
         })?;
-        let scalar =
-            nvs_db::tds::scalar(column, body).map_err(|refused| insert_refused(block, &refused))?;
+        let scalar = nvs_db::tds::scalar(column, body).map_err(PushRefused::Refused)?;
         let id = match scalar {
             nvs_db::tds::TdsScalar::Int(id) => u64::try_from(id).ok(),
             other => {
-                return Err(Fault::fatal(format!(
+                return Err(PushRefused::Malformed(format!(
                     "{PUSH}: `{JOBS_TABLE}`.`id` read back as {other:?}, not an integer"
                 )));
             }
         };
         let token = match (described.get(1), row.column(1)) {
             (Some(column), Some(body)) => {
-                match nvs_db::tds::scalar(column, body)
-                    .map_err(|refused| insert_refused(block, &refused))?
-                {
+                match nvs_db::tds::scalar(column, body).map_err(PushRefused::Refused)? {
                     nvs_db::tds::TdsScalar::Text(text) => Some(text.into_owned()),
                     _ => Some(String::new()),
                 }
@@ -5137,51 +5364,47 @@ fn sqlite_inserted(
     })
 }
 
-/// [`Split::first`] and then [`Split::then`], inside the transaction [`push_in_two`] opened.
+/// `read` — [`Split::first`] or [`REREAD_MYSQL`] — and then [`Split::then`], inside the
+/// transaction [`push_in_two`] opened.
 ///
 /// # Errors
 ///
-/// [`insert_refused`]'s, and a [`Fault::fatal`] for a `first` whose row answered no integer id —
-/// which is the column [`schema`] declares as its identity, so anything else is
-/// a table some other writer created.
+/// [`PushRefused::Refused`] for anything the server refused, and [`PushRefused::Malformed`] for a
+/// read whose row answered no integer id — which is the column [`schema`] declares as its
+/// identity, so anything else is a table some other writer created.
 fn deduped(
     framed: &mut crate::db::Framed<'_>,
+    read: &str,
     key: &[u8],
     bound: &[Option<&[u8]>],
     block: &str,
     spans: &mut Spans,
-) -> Result<(u64, Option<String>), Fault> {
+) -> Result<(u64, Option<String>), PushRefused> {
     let reading: [Option<&[u8]>; 1] = [Some(key)];
-    let mut answered = framed
-        .query(INSERT_MYSQL.first, &reading)
-        .map_err(|refused| insert_refused(block, &refused))?;
+    let mut answered = framed.query(read, &reading).map_err(PushRefused::Refused)?;
     crate::db::name_span(&mut answered, Some(block));
     // Described before the first row, for `Core\Db`'s reason: a value is read against the
     // definition it arrived under, and the definitions are lent out of a shared borrow while the
     // rows are read out of a mutable one.
     let columns = answered.columns().to_vec();
     let mut pending: Option<(u64, Option<String>)> = None;
-    while let Some(row) = answered
-        .next_row()
-        .map_err(|refused| insert_refused(block, &refused))?
-    {
+    while let Some(row) = answered.next_row().map_err(PushRefused::Refused)? {
         // `limit 1`, so the guard is about the shape of the loop and not about a second row —
         // every row is still read, because draining is what ends the statement on this driver.
         if pending.is_some() {
             continue;
         }
         let body = row.value(0).ok_or_else(|| {
-            Fault::fatal(format!(
+            PushRefused::Malformed(format!(
                 "{PUSH}: the row read back from `{JOBS_TABLE}` has no first column"
             ))
         })?;
-        let scalar = nvs_db::mysql::scalar(&columns[0], body)
-            .map_err(|refused| insert_refused(block, &refused))?;
+        let scalar = nvs_db::mysql::scalar(&columns[0], body).map_err(PushRefused::Refused)?;
         let id = match scalar {
             nvs_db::MySqlScalar::Int(id) => u64::try_from(id).ok(),
             nvs_db::MySqlScalar::UInt(id) => Some(id),
             other => {
-                return Err(Fault::fatal(format!(
+                return Err(PushRefused::Malformed(format!(
                     "{PUSH}: `{JOBS_TABLE}`.`id` read back as {other:?}, not an integer"
                 )));
             }
@@ -5190,9 +5413,7 @@ fn deduped(
         // nothing.
         let token = match (columns.get(1), row.value(1)) {
             (Some(column), Some(body)) => {
-                match nvs_db::mysql::scalar(column, body)
-                    .map_err(|refused| insert_refused(block, &refused))?
-                {
+                match nvs_db::mysql::scalar(column, body).map_err(PushRefused::Refused)? {
                     nvs_db::MySqlScalar::Text(text) => text.to_owned(),
                     nvs_db::MySqlScalar::Bytes(raw) => String::from_utf8_lossy(raw).into_owned(),
                     _ => String::new(),
@@ -5217,31 +5438,27 @@ fn deduped(
 ///
 /// # Errors
 ///
-/// [`insert_refused`] for anything the server refused, and a [`Fault::fatal`] for an insert that
-/// generated no `AUTO_INCREMENT` value — [`MySqlRows::last_id`](nvs_db::MySqlRows::last_id) answers
+/// [`PushRefused::Refused`] for anything the server refused, and [`PushRefused::Malformed`] for an
+/// insert that generated no `AUTO_INCREMENT` value — [`MySqlRows::last_id`](nvs_db::MySqlRows::last_id) answers
 /// `None` for none, and [`schema`] declares the column that makes it impossible.
 fn inserted(
     framed: &mut crate::db::Framed<'_>,
     bound: &[Option<&[u8]>],
     block: &str,
     spans: &mut Spans,
-) -> Result<u64, Fault> {
+) -> Result<u64, PushRefused> {
     let mut answered = framed
         .query(INSERT_MYSQL.then, bound)
-        .map_err(|refused| insert_refused(block, &refused))?;
+        .map_err(PushRefused::Refused)?;
     crate::db::name_span(&mut answered, Some(block));
     // An insert answers no result set, but draining is what ends the statement on this driver and
     // what lets `last_id` be read at all — `Core\Db\Connection::execute` does the same.
-    while answered
-        .next_row()
-        .map_err(|refused| insert_refused(block, &refused))?
-        .is_some()
-    {}
+    while answered.next_row().map_err(PushRefused::Refused)?.is_some() {}
     let last = answered.last_id();
     spans.note(answered.span());
     drop(answered);
     last.ok_or_else(|| {
-        Fault::fatal(format!(
+        PushRefused::Malformed(format!(
             "{PUSH}: the insert into `{JOBS_TABLE}` answered no id at all"
         ))
     })
@@ -5256,7 +5473,10 @@ fn inserted(
 /// files its own event. The two fields travel together everywhere because neither is usable without
 /// the other: a span nothing is reading is never taken, and a taken span cannot be filed until the
 /// rows have let go of `ctx`.
-struct Spans {
+///
+/// `pub` with its fields private, so `crates/nvs-stdlib/tests/queue.rs` can hand [`push_row`] the
+/// [`Spans::unwatched`] one and nothing else.
+pub struct Spans {
     /// What the `query` event and `rule:observability/trace-events-carry-a-kind`'s trace are asking
     /// for, read before the first statement goes out — [`crate::db::QueryWatch`] owns why it cannot
     /// be read at the point the event is filed.
@@ -5265,11 +5485,27 @@ struct Spans {
     taken: Vec<crate::db::Taken>,
 }
 
+impl std::fmt::Debug for Spans {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Spans({} taken)", self.taken.len())
+    }
+}
+
 impl Spans {
     /// What the context and the queue's block say, before the first statement goes out.
     fn of(ctx: &nvs_runtime::Ctx, block: &str) -> Spans {
         Spans {
             watch: crate::db::QueryWatch::named(ctx, Some(block)),
+            taken: Vec::new(),
+        }
+    }
+
+    /// Spans that take nothing, for a caller with no context: a test running [`push_row`] on a
+    /// connection of its own.
+    #[must_use]
+    pub fn unwatched() -> Spans {
+        Spans {
+            watch: crate::db::QueryWatch::unwatched(),
             taken: Vec::new(),
         }
     }

@@ -37,7 +37,8 @@
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::ops::Deref;
-use std::sync::{Mutex, MutexGuard, Once};
+use std::sync::{Barrier, Mutex, MutexGuard, Once};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use nvs_db::matrix::{self, Location, Server};
@@ -2612,6 +2613,213 @@ fn a_framed_exhausted_job_moves_to_the_dead_letter_table_in_one_transaction() {
         ]],
         "it is in the other table, carrying its own columns and the `errors` array"
     );
+}
+
+/// How many connections push one key at once in the two race cases.
+///
+/// Enough that several of them meet on the unique key in every round, and few
+/// enough that a framed server's default connection limit is far away.
+const PUSHERS: usize = 8;
+
+/// How many rounds each race case runs, each on a new key.
+///
+/// A round is a race only when two pushes reach the insert before either
+/// commits, and the barrier makes that likely but not certain. Several rounds
+/// make it certain enough that a push which lost and threw is seen.
+const RACE_ROUNDS: usize = 6;
+
+/// `Core\Queue::push`'s own statements and retry for one keyed job on `conn`,
+/// through [`queue::push_row`], answering the id it returned.
+///
+/// The values are [`push_keyed`]'s, in [`queue::INSERT_MYSQL`]'s order, which
+/// is the order [`queue::push_row`] takes on every dialect.
+fn push_row(
+    conn: &mut Conn,
+    queue: &str,
+    key: &str,
+    in_transaction: bool,
+) -> Result<u64, queue::PushRefused> {
+    let at = millis(1_000);
+    let row: [Option<&[u8]>; 15] = [
+        Some(queue.as_bytes()),
+        Some(&b"scripts/receipt.nvs"[..]),
+        Some(&br#"{"order":7}"#[..]),
+        Some(PENDING),
+        Some(&b"3"[..]),
+        Some(&b"1000"[..]),
+        Some(at.as_slice()),
+        Some(key.as_bytes()),
+        Some(key.as_bytes()),
+        Some(at.as_slice()),
+        None,
+        None,
+        None,
+        None,
+        Some(TOKEN),
+    ];
+    let pushing = match conn {
+        Conn::Postgres(postgres) => queue::PushConn::Postgres(postgres),
+        Conn::MySql(mysql) => queue::PushConn::MySql(mysql),
+        Conn::MariaDb(maria) => queue::PushConn::MariaDb(maria),
+        Conn::SqlServer(tds) => queue::PushConn::SqlServer(tds),
+    };
+    let mut spans = queue::Spans::unwatched();
+    queue::push_row(pushing, &row, in_transaction, "queue", &mut spans).map(|(id, _)| id)
+}
+
+/// [`PUSHERS`] connections pushing `key` on `queue` at once, each answering
+/// what its push returned.
+///
+/// Every connection is open before the barrier, so the pushes start together
+/// and not one handshake apart. With `in_transaction`, each push runs inside a
+/// transaction of the pusher's own, which commits after a push that returned
+/// and rolls back after one that threw.
+fn race(
+    leg: &Leg,
+    queue: &str,
+    key: &str,
+    in_transaction: bool,
+) -> Vec<Result<u64, queue::PushRefused>> {
+    let start = Barrier::new(PUSHERS);
+    thread::scope(|scope| {
+        let pushers: Vec<_> = (0..PUSHERS)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut conn = open(leg);
+                    start.wait();
+                    if in_transaction {
+                        conn.begin(None, false)
+                            .expect("the server opens a transaction");
+                    }
+                    let pushed = push_row(&mut conn, queue, key, in_transaction);
+                    if in_transaction {
+                        if pushed.is_ok() {
+                            conn.commit()
+                                .expect("a transaction whose push returned commits");
+                        } else {
+                            let _undone = conn.roll_back();
+                        }
+                    }
+                    pushed
+                })
+            })
+            .collect();
+        pushers
+            .into_iter()
+            .map(|pusher| pusher.join().expect("a pusher thread does not panic"))
+            .collect()
+    })
+}
+
+/// How many pending rows hold `key`, which is at most one by the unique key.
+fn pending_count(conn: &mut Conn, key: &str) -> String {
+    let sql = format!(
+        "select count(*) from nvs_jobs where dedupe_pending = {}",
+        conn.text()
+    );
+    one(conn, &sql, &[Some(key.as_bytes())])
+}
+
+/// Many pushes of one new key at the same moment all return the one pending
+/// job, and none of them throws.
+///
+/// `rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`'s race: every
+/// push reads the key before any has inserted, so all of them insert, and the
+/// unique key admits one. The others lose with a unique violation or a
+/// deadlock, and [`queue::push_row`] reads the key again and returns the job
+/// that won. It runs on the run's leg, whichever server that is.
+#[test]
+fn concurrent_pushes_of_a_new_key_return_one_job() {
+    const QUEUE: &str = "nvs-stdlib-tests-key-race";
+
+    let Some(leg) = endpoint() else {
+        return;
+    };
+    // The framed cases' lock, for [`FRAMED_WRITES`]'s reason.
+    let _serial = matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| {
+        FRAMED_WRITES
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
+    });
+    schema(&leg);
+    let mut conn = open(&leg);
+    clear(&mut conn, QUEUE);
+
+    for round in 0..RACE_ROUNDS {
+        let key = format!("{QUEUE}:{round}");
+        let pushed = race(&leg, QUEUE, &key, false);
+        let ids: Vec<u64> = pushed
+            .into_iter()
+            .map(|one| {
+                one.unwrap_or_else(|refused| panic!("round {round}: a push threw: {refused:?}"))
+            })
+            .collect();
+        assert!(
+            ids.iter().all(|id| *id == ids[0]),
+            "round {round}: every push returned the one pending job: {ids:?}"
+        );
+        assert_eq!(
+            pending_count(&mut conn, &key),
+            "1",
+            "round {round}: the table has one pending row for the key"
+        );
+    }
+}
+
+/// The same race, each push inside a transaction of the pusher's own: a push
+/// returns the one pending job, or throws an error that says the transaction
+/// can be run again.
+///
+/// A unique violation inside the caller's transaction undoes only the push's
+/// own savepoint, so the push reads the key again as it does outside one. A
+/// deadlock there ends the caller's whole transaction, so the push cannot
+/// repeat it, and [`queue::PushRefused::RolledBack`] is what the caller hears.
+#[test]
+fn concurrent_pushes_of_a_new_key_inside_transactions_throw_a_repeatable_error_or_return_one_job() {
+    const QUEUE: &str = "nvs-stdlib-tests-key-race-in-transaction";
+
+    let Some(leg) = endpoint() else {
+        return;
+    };
+    let _serial = matches!(leg.driver, Driver::MySql | Driver::MariaDb).then(|| {
+        FRAMED_WRITES
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
+    });
+    schema(&leg);
+    let mut conn = open(&leg);
+    clear(&mut conn, QUEUE);
+
+    for round in 0..RACE_ROUNDS {
+        let key = format!("{QUEUE}:{round}");
+        let pushed = race(&leg, QUEUE, &key, true);
+        let mut ids: Vec<u64> = Vec::new();
+        for one in pushed {
+            match one {
+                Ok(id) => ids.push(id),
+                Err(queue::PushRefused::RolledBack(refused)) => {
+                    let kind = ServerError::of(&refused).map(|server| server.kind);
+                    assert!(
+                        kind.is_some_and(DbErrorKind::is_retryable),
+                        "round {round}: a push that threw names a kind a transaction retries: \
+                         {refused}"
+                    );
+                }
+                Err(other) => panic!(
+                    "round {round}: a push threw an error that cannot be repeated: {other:?}"
+                ),
+            }
+        }
+        assert!(
+            !ids.is_empty() && ids.iter().all(|id| *id == ids[0]),
+            "round {round}: the pushes that returned returned the one pending job: {ids:?}"
+        );
+        assert_eq!(
+            pending_count(&mut conn, &key),
+            "1",
+            "round {round}: the table has one pending row for the key"
+        );
+    }
 }
 
 /// `rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`'s dedupe on the

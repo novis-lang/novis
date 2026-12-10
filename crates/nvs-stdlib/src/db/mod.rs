@@ -321,6 +321,9 @@ mod transaction;
 // the rows and the two types this crate reads elsewhere, and plain `use` where
 // everything is `pub(super)` and the name is wanted only inside `db`.
 use self::bind::*;
+// `crate::queue` throws a `Core\Db\DbError` of its own, for a push that lost a deadlock inside
+// the caller's transaction, and writes its `kind` the way `Core\Db` does.
+pub(crate) use self::bind::error_kind_value;
 pub use self::check::*;
 use self::column::*;
 pub use self::execute::*;
