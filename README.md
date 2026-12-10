@@ -131,13 +131,14 @@ This section shows what comes next for Novis. There are no dates. The
 The work is in the order it is planned. The order can change.
 
 1. **Work spreads over every worker.** *Working on it now.* New connections spread over all `[server] workers`. A worker that is busy takes no more than its share. The `[queue]` workers run on every worker, not only the first.
-2. **Keyed jobs that are pushed at the same time.** Two pushes of a job with the same key at the same time return the same pending job. A job that a test pushes stays in the queue, so the test can check it.
-3. **One program for a test folder.** `nvs check` on one file, the editor and `nvs code` see the same program that `nvs test` builds for the folder of that test.
-4. **Case options on every text search, and retry times for jobs.** Every `Core\Str` method that searches text takes the options `ignoreCase` and `ignoreCaseByLetter`. A job that fails with a database deadlock waits before it runs again, and `Core\Http\Response` returns the wait a `Retry-After` header gives. A job that used all its attempts can be listed and started again.
-5. **Reflection reads every attribute value.** `Core\Reflect\AttributeInfo::field` and `Core\Reflect\ClassInfo::constant` return arrays, objects, class references such as `Foo::class`, and enum cases. They return the same values as `Core\Attributes::get`.
-6. **Lists with null values in derived codecs.** A class with `#[Core\Json\Derive]` or `#[Core\Db\Derive]` can have a property of type `array<?T>`. A class that writes its own `fromJson` method does not need a constructor parameter for each property.
-7. **The raw query string, and named mounts.** `Core\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\Request::mount()->name()` returns it.
-8. **Time values and schemas in Core\Db.** A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
+2. **A first compile does not stop a worker.** The first request to a program that is not compiled yet waits for its own compile. The other requests of that worker keep running.
+3. **Keyed jobs that are pushed at the same time.** Two pushes of a job with the same key at the same time return the same pending job. A job that a test pushes stays in the queue, so the test can check it.
+4. **One program for a test folder.** `nvs check` on one file, the editor and `nvs code` see the same program that `nvs test` builds for the folder of that test.
+5. **Case options on every text search, and retry times for jobs.** Every `Core\Str` method that searches text takes the options `ignoreCase` and `ignoreCaseByLetter`. A job that fails with a database deadlock waits before it runs again, and `Core\Http\Response` returns the wait a `Retry-After` header gives. A job that used all its attempts can be listed and started again.
+6. **Reflection reads every attribute value.** `Core\Reflect\AttributeInfo::field` and `Core\Reflect\ClassInfo::constant` return arrays, objects, class references such as `Foo::class`, and enum cases. They return the same values as `Core\Attributes::get`.
+7. **Lists with null values in derived codecs.** A class with `#[Core\Json\Derive]` or `#[Core\Db\Derive]` can have a property of type `array<?T>`. A class that writes its own `fromJson` method does not need a constructor parameter for each property.
+8. **The raw query string, and named mounts.** `Core\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\Request::mount()->name()` returns it.
+9. **Time values and schemas in Core\Db.** A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
 <!-- roadmap:end -->
 
 ## Contributing
