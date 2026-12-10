@@ -143,6 +143,19 @@ test's list exactly as against the table. A test that wants a job's effect runs 
 - **Every attempt losing to a job already gone throws `IOError`.** That is `PushRefused::Contended`,
   and it needs the winner's job claimed three times between a loser's insert and its read.
 
+**Settled while building stage 2.**
+
+- **The member is `arguments()`, not `args()`.** `names --check` refuses the truncation, and
+  `arguments` is `push`'s own option name. It returns the arguments after their JSON round trip, the
+  value a worker's script reads, or `null` for none.
+- **A kept job's id counts from 1 within the test.** It is a `Core\Queue\Id` with a fresh token, so
+  `pushedJobs()[0]->id()` equals what `push` returned.
+- **`status`, `cancel`, `delete`, `stats` and `purge` still read the table under `nvs test`.**
+  Answering them from the test's list would make a fake queue with its own rules, and the table's
+  behaviour is tested in Rust against real servers. Declined in the rule.
+- **A `.nvst` conformance case is not a test's run.** The `nvs-test` harness arms no test records, so
+  its pushes reach the table, and the 27 cases that read the queue back are unchanged.
+
 **The rules.** Stage 1 adds the race to `rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them` and
 the statement shapes to `rule:core-classes/queue-storage-is-a-table`. Stage 2 adds the queue to
 `rule:testing/a-test-reads-its-logs-and-mail`. Each fragment states the trade-offs above and its
@@ -185,15 +198,24 @@ them on the chain, and stage 1 touches only the server dialects' push.
 **Split:** an `Explore` subagent lists every `.nvst`, `.nvs` example and Rust test that pushes under
 `nvs test` and reads the queue back, as `file:line` and one line each.
 
-- [ ] `crates/nvs-stdlib/src/test.rs:884`: `pushedJobs` beside `sentMail`, and `Core\Test\PushedJob` in
+- [x] `crates/nvs-stdlib/src/test.rs:884`: `pushedJobs` beside `sentMail`, and `Core\Test\PushedJob` in
   `crates/nvs-stdlib/src/test/records.rs:627`, with the member names `bun nv names --check` accepts.
-- [ ] `crates/nvs-stdlib/src/queue.rs:4403`: `push` keeps the job in the test's list under `nvs test`
+- [x] `crates/nvs-stdlib/src/queue.rs:4403`: `push` keeps the job in the test's list under `nvs test`
   and dedupes by key there, and the two tests of the `kept` check.
-- [ ] Every test the subagent listed, changed as § *Standing decisions* says.
-- [ ] `docs/rules/testing/a-test-reads-its-logs-and-mail.md:1`: the queue, then `bun nv rules --render`.
-- [ ] `website/src/data/changes.json:1`: the two entries of § *Website*.
+- [x] Every test the subagent listed, changed as § *Standing decisions* says.
+- [x] `docs/rules/testing/a-test-reads-its-logs-and-mail.md:1`: the queue, then `bun nv rules --render`.
+- [x] `website/src/data/changes.json:1`: the two entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal keyed-push-races`, and every proof it names is written.
+  - [ ] `docs/examples/core/Test/pushedJobs/`: `about.md`, three examples with `.out`, `nvs.toml`,
+    and the `intro`, after `docs/examples/core/Test/sentMail/`.
+  - [ ] `docs/examples/core/Test-PushedJob/<member>/` for the seven members: `about.md` and three
+    examples each, after `docs/examples/core/Test-SentMail/to/`.
+  - [ ] A `.nvst` case under `tests/conformance/core/` that pushes in a `#[Test]` and reads
+    `pushedJobs`, after `test-sent-mail-keeps-every-part-of-a-message-and-sends-nothing.nvst`.
+  - [ ] One attack each under `tests/hostile/core/Test/pushedJobs/` and `Test-PushedJob/<member>/`.
+  - [ ] Benches under `benches/members/core/`, and `bun nv proofs --record-perf --group 'Core\Test'`
+    and `--group 'Core\Test\PushedJob'`, then `reviewed` stamped.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -204,30 +226,38 @@ them on the chain, and stage 1 touches only the server dialects' push.
 
 ### State
 
-Stage 1 is done, in commit `fix(queue): a keyed push that loses the race …`.
+Stage 2's code, rule and website entries are done, in `feat(test): under nvs test a push stores
+nothing …` and `docs(rules): a push under nvs test is kept …`. Only its proofs item is left.
 
-- **Before the fix**, run by name with one attempt and the old statement texts: on PostgreSQL both race
-  tests failed in round 0 with `23505` on `nvs_jobs_dedupe`. On MariaDB the outside-a-transaction test
-  failed in round 0 with `1213` (deadlock), and the inside-a-transaction one passed.
-- **After the fix**, `bun nv db-matrix` was green on the PostgreSQL, MariaDB and SQL Server legs, both
-  sockets included, with both race tests in the `queue` suite. The MySQL leg was not run. It sends
-  MariaDB's texts unchanged, and stage 3 can run it with `bun nv db-matrix --driver mysql`.
-- The retry is `queue::push_row` (`crates/nvs-stdlib/src/queue.rs`, `PushConn`, `PushRefused`,
-  `retry_after`), and § *Standing decisions* § *Settled while building stage 1* records its choices.
-- No tests are expected to go red. `INSERT_MYSQL.first` lost `for update` and `INSERT_SQLSERVER.first`
-  lost `updlock, holdlock`, and no test pinned either text.
-- The sweep's six nightly failures (run 48341303290) were already fixed at HEAD before this session:
-  serde 1.0.230 in every lockfile, `Expand-Archive` for wit-bindgen, the Miri test's 500 rounds, and the
-  U+FFFD example, whose 3 examples and 2 attacks pass locally.
+- **The test branch** is at the top of `queue::push`, after `fresh_token` and before `open_named`. It
+  checks every argument, the `[queue]` block and the grants first, then
+  `nvs_runtime::test_records::TestRecords::push_job` keeps a `KeptJob`. Ids count from 1 per test.
+- **`Core\Test\PushedJob`** reads `id`, `queue`, `script`, `arguments`, `key`, `tag` and `runAt`.
+  `names --check` refused `args`, so the member is `arguments`, the name of `push`'s own option.
+- **No existing test changed.** The subagent's 27 `.nvst` cases that push and read the queue back run
+  through the `nvs-test` harness, which arms no test records, so they still reach the table. No
+  `#[Test]` program pushes. The rule says a `.nvst` case is not a test's run.
+- **Tests run once by name, green:** `a_push_under_nvs_test_is_kept_for_the_test`,
+  `a_keyed_push_under_nvs_test_dedupes_within_the_test` (both `queue.rs`) and
+  `pushed_job_members_read_each_parameter_and_an_absent_one_is_null` (`test/records.rs`).
+- **`site --check changes` is green.** The eight `Core\Test\SentMail` members whose test file moved
+  are recorded `unseen`. A later edit of `crates/nvs-stdlib/src/test/records.rs`'s tests moves their
+  hash again and needs `site --changes --unseen` once more.
+- **Stage 1 is done.** `db-matrix` was green on PostgreSQL, MariaDB and SQL Server. MySQL was not run.
+- The sweep's six nightly failures (run 48341303290, at `8e91f6267e`, 160 commits back) were fixed
+  at HEAD before stage 1. No tests are expected to go red.
 
 ### Next
 
-- Stage 2, after its `**Split:**` line: an `Explore` subagent lists every test that pushes under
-  `nvs test` and reads the queue back. Then `pushedJobs` beside `sentMail` at
-  `crates/nvs-stdlib/src/test.rs:884`, and `Core\Test\PushedJob` in
-  `crates/nvs-stdlib/src/test/records.rs:627`. Then `push`'s test branch at the top of
-  `crates/nvs-stdlib/src/queue.rs`'s `push` body, before `open_named`.
-- The `changes.json` `fixed` entry for `Core\Queue::push` needs a `// covers:` marker on the two race
-  tests first (playbook: a fix proved by new Rust tests).
+- Stage 2's last item, by its checkpoints. `bun nv proofs --owed --goal keyed-push-races` lists 71
+  features: `Core\Test::pushedJobs` and the seven `Core\Test\PushedJob` members owe `about`,
+  `examples`, `hostile`, `perf`, `reviewed` and `tests` (`pushedJobs` also `intro`). The other 63 are
+  `Core\Test` members that owe `perf` alone. `bun nv proofs --id '<feature>'` prints each path.
+- The examples and attacks are wide work: the session lands the `pushedJobs` folder itself, then
+  hands the seven member folders to writing subagents with disjoint folders. Every comment follows
+  AGENTS.md § *Text an end user reads*.
+- `--record-perf` needs no Docker for `Core\Test`. Check no `rustc` is running first (playbook).
+- Then stage 3: `bun nv close --goal keyed-push-races`, and `bun nv db-matrix --driver mysql` for
+  the MySQL leg stage 1 did not run.
 
 ### Backlog
