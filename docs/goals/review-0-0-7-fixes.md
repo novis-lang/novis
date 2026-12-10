@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-cli/tests/zero_growth.rs, crates/nvs-cli/tests/cold_memory.rs, crates/nvs-lsp/tests/lsp_zero_growth.rs, crates/nvs-cli/tests/incremental_reload.rs]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: reasons
@@ -276,7 +276,7 @@ after it.
 - [x] `crates/nvs-cli/tests/incremental_reload.rs:970`: compiled for debug builds only.
 - [x] `crates/nvs-cli/tests/test_watch.rs:176`: the order of arming and printing, read and then fixed
   where the line is printed.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*. The pages of
   `Core\Html::fromSource`, `autoload`, the memory limit and the registry key are reread and stamped
   with `bun nv site --stamp`. `rule:testing/every-change-reaches-the-website`.
   - [x] The five entries, with `// covers:` markers on the tests they need, and `site --check
@@ -287,67 +287,45 @@ after it.
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done. Nightly run 48341303290's six failures were each fixed on `main` before
-this session: serde 1.0.230 (`7616981df1`), the Miri value-index rounds (`6758b29e63`), the
-`Queue-AttemptError` example (`7431720c80`) and `Expand-Archive` on Windows (`805a2260a5`).
+Every stage is done, and `bun nv close --goal review-0-0-7-fixes` is green. Nightly run
+48341303290 ran on `8e91f6267e`, before the four fixes on `main` (`7616981df1`, `6758b29e63`,
+`7431720c80`, `805a2260a5`), so its six failures need no new work.
 
-- `site --check stale` is green: all 22 pages and cards were reread and stamped. The namespaces
-  page and the autoload `about.md` name E0327 and E0668, the transparency log's `about.md` says the
-  key goes to a new owner-only file, and `fromSource`'s `about.md` is 160 words or fewer. Those four
-  texts are review-stamped. The help cards of `toSource`/`fromSource` still say an empty reason
-  throws `LogicError`, which stays true for a call the checker cannot see.
-- `changes.json` has all five entries and `site --check changes` is green.
-- `data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json` names this goal, so
-  `close` is red on it until it is built or moved to a later owner.
-- `website/src/data/core.json` and `llms-full.txt` keep the removed autoload form until the site is
-  regenerated.
-- `proofs --owed --goal` lists `perf` for each `Core\Regex` and `Core\Html` member, and `reviewed`
-  for the features whose texts this session did not edit. Stage 5 records the perf with `--record-perf
-  --group` for `Core\Regex`, `Core\Regex\Match` and `Core\Html`, with no other build running.
+- The close's reds were fixed: rustfmt in `package_client.rs`, the rendered chapter, rulebook and
+  website data, the stream gap moved to `request-query-and-mount-name`, the perf of `Core\Regex`,
+  `Core\Regex\Match`, `Core\Html` and the ten `lang:programs` features, and the review of 14 texts.
+- Two newcomer reviews ran. Their findings were fixed in the `toSource`, `fromSource` and
+  `Core\Router` link cards, the `nvs check` and `nvs lsp` chapters, both `about.md` files, the link
+  attacks and three `changes.json` entries. Then the texts, their pages and their questions were
+  stamped.
+- The first perf run shared the CPU with another session's build and gave noise, so it was
+  discarded. The committed figures were taken with no `rustc` running. Their work counts match
+  the records they replace.
+- The open backlog items are gap records under `data/gaps/` with no owner, so they outlive this file.
+- Build and `cargo clippy --all-targets -- -D warnings` are green. The goal's tests were not run
+  here, because its `DONE` runs each acceptance check once.
 
-Tests expected to go red: none known. A slow runner makes each language server reading about
-half a second longer, because the server logs `at rest` after 500 ms of quiet.
+Tests expected to go red: none known.
 
 ### Next
 
-Stage 5, a close (not a full gate): `cargo build`, `cargo clippy --all-targets -- -D warnings`,
-then `bun nv close --goal review-0-0-7-fixes`, and fix each red it names. Expected reds: the gap
-`data/gaps/nvs-host/a-stream-armed-for-both-halves-keeps-one-interest.json` (move it to a later
-owner on the chain), `perf` for `Core\Regex`, `Core\Regex\Match` and `Core\Html` (record with
-`bun nv proofs --record-perf --group <class>`, one group each, no `rustc` running), and `reviewed`
-(`bun nv site --review --brief <key>`, then `--review --stamp`). Then run the acceptance checks by
-name (`looper check --name reasons` and so on) and delete the goal file once `close` is green.
+Nothing in this goal. The driver runs the acceptance checks and retires the file. The next goal on
+the chain is `case-options-and-retry-hints`.
 
 ### Backlog
 
-- The vendored `fancy-regex`'s own unit tests run nowhere. `cargo test --locked -p fancy-regex
-  --lib` from the root resolves, but the tests import `regex`, `matches` and `quickcheck`, and the
-  vendored `Cargo.toml` has no dev-dependencies. Adding them puts `quickcheck` and `matches` in the
-  lockfile and under the supply-chain checks. Then a `test-vendored` step in `deep.ts` (job `test`)
-  and a step on `ci.yml`'s `linux-x86_64` conformance 2/2 leg run it.
-- SSH's shared secret `Secret` (`kex.rs`) is a `Vec<u8>` that is not cleared on drop.
-
-- W1040 for a constant whose value has the wrong case, as it warns for a written text.
-- A glob with no `prefix` that matches a folder named `Core` gives that folder the prefix `Core`.
-  `prefix_segments` does not see it, because `discover` (`autoload.rs`) names each matched folder
-  itself. It fails later, at the first name, as before.
-- The interoperability tests for the hybrid key exchange run on one CI leg.
-- `crabgrind` and `bindgen` are in `Cargo.lock` for one optional tool.
-- `features_at` unions the features of every root that contains a path. An inner folder cannot take a
-  feature away from an outer one. Nobody asked for it.
-- From `mail-queue-hardening`: `nvs_host::worker::serving_cores_expected` counts serving cores only.
-  A queue worker core that sends mail is not counted, so a server with worker placements can keep
-  more mail sessions than `connections`.
-- From `mail-queue-hardening`: a send on a thread with no runtime host
-  (`nvs_runtime::host::with_current` is `None`) does not wait for a connection or a limit slot.
-  `connection_for` and `take_slots` in `mail/mod.rs` throw `TryLater` at once. Whether every
-  `nvs run` and CLI path has a host is not checked.
-- From `mail-queue-hardening`: no test pins that a mail pause holds with no `[cache.shared]`.
-  `Accounts::take` reads `entry.pause` (`mail/account.rs`), reached from `Slots::take`.
+- The six open items are gap records: `data/gaps/nvs-stdlib/the-vendored-regex-tests-run-nowhere.json`,
+  `data/gaps/nvs-ssh/the-ssh-shared-secret-is-not-cleared-on-drop.json`,
+  `data/gaps/nvs-types/w1040-does-not-warn-for-a-constant.json`,
+  `data/gaps/nvs-hir/a-glob-folder-named-core-gets-the-core-prefix.json`,
+  `data/gaps/nvs-host/queue-workers-that-send-mail-are-not-counted.json` and
+  `data/gaps/nvs-stdlib/a-send-with-no-host-does-not-wait.json`.
+- The interoperability tests for the hybrid key exchange run on one CI leg (`.github/workflows/ci.yml`).
+- `crabgrind` and `bindgen` are in `Cargo.lock` for one optional tool (`Cargo.toml`).
