@@ -25,6 +25,10 @@ are the `Core` classes and the classes in the folders that your program's
 `Shop` namespace does not get the classes of the `Blog` namespace. To use them, add an `autoload`
 line with `code: true` for the folder of `Blog`. A file that no program loads gets every class.
 
+`nvs test <folder>` loads all files of the folder together. So in a test file that has no `require`
+and no `autoload`, the editor suggests the classes that the other files of the folder declare. It
+shows no error for them.
+
 In a string that is converted with `as property<User>`, the editor suggests the names of the public
 properties of `User`. Here it suggests `email` and `name`. The private property `$passwordHash` is not
 in the list.

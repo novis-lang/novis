@@ -4,6 +4,23 @@
       "kind": "fixed",
       "breaking": false,
       "features": [
+        "tools:cli/nvs-check"
+      ],
+      "text": "`nvs check` of one test file now finds a class that another file in the same test folder declares. It also finds a class from a file that another test file requires. Before, it reported that the class is not declared, although `nvs test` of the folder passed."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
+        "tools:editor/nvs-lsp",
+        "tools:cli/nvs-code"
+      ],
+      "text": "The editor and `nvs code` now find a class that another file in the same test folder declares. Before, the editor showed an error in a test file that `nvs test` of the folder passed."
+    },
+    {
+      "kind": "fixed",
+      "breaking": false,
+      "features": [
         "Core\\Queue::push"
       ],
       "text": "Two pushes with the same `key` at the same moment now both return the one pending job. Before, one of them could throw an `IOError`, and its job was lost."

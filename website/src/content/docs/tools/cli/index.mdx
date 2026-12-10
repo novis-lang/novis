@@ -56,6 +56,11 @@ When no program loads the class file, each class that the file uses from another
 the folder it searched. [Which files the editor reads](/tools/editor/#which-files-the-editor-reads)
 has the details.
 
+`nvs test <folder>` loads all files of the folder together. So `nvs check` of a test file that has no
+`require` and no `autoload` also reads the other files of its folder. A class that another file of the
+folder declares is not an error. A class from a file that another test file requires is not an error
+either.
+
 ### Diagnostics as JSON
 
 `--json` prints the same errors as one JSON document. Use it when a program reads the result, such as

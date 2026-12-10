@@ -9,7 +9,7 @@ stages:
     status: done
   - id: 2
     title: "the language server and nvs code see the same set, and the website says what was fixed"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/server.rs, crates/nvs-lsp/src/index.rs, crates/nvs-cli/src/code.rs, crates/nvs-lsp/tests/autoload.rs]
   - id: 3
     title: "the goal is verified once, and every failure is fixed"
@@ -139,6 +139,11 @@ file reads is reread and stamped.
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
+**The editor gathers the table only after a miss, and keeps it per file.** Gathering on every analysis
+would parse a folder once per class file in it on a cold index, since every class file under an
+`autoload` root is plain. A table shared per folder would need the file's own path left out by every
+reader. The rule's Declined list records both.
+
 **Lanes.** Stage 2 edits `crates/nvs-lsp/src/server.rs` and `index.rs`, which
 `editor-server-hardening` also edits, so this goal runs after it on the chain.
 
@@ -168,16 +173,16 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### 2. the language server and nvs code see the same set, and the website says what was fixed
 
-- [ ] `crates/nvs-lsp/tests/autoload.rs:1`: `a_plain_test_file_resolves_a_sibling_class`, written
+- [x] `crates/nvs-lsp/tests/autoload.rs:1`: `a_plain_test_file_resolves_a_sibling_class`, written
   first and run once by name.
-- [ ] `crates/nvs-lsp/src/server.rs:3885`: the workspace's borrowing analysis adds the same siblings
+- [x] `crates/nvs-lsp/src/server.rs:3885`: the workspace's borrowing analysis adds the same siblings
   through the `lenders.rs` function of stage 1, and an edit to a sibling re-analyses the files that
   borrowed from it.
-- [ ] `crates/nvs-cli/tests/code.rs:1`: `a_test_folder_that_passes_nvs_test_has_no_erring_file`.
-- [ ] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:1`: the editor's half.
-- [ ] `website/src/data/changes.json:1`: the entry of § *Website*.
+- [x] `crates/nvs-cli/tests/code.rs:1`: `a_test_folder_that_passes_nvs_test_has_no_erring_file`.
+- [x] `docs/rules/ide/an-autoloaded-file-borrows-its-programs-map.md:1`: the editor's half.
+- [x] `website/src/data/changes.json:1`: the entry of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal test-folder-check`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal test-folder-check`, and every proof it names is written.
 
 ### 3. the goal is verified once, and every failure is fixed
 
@@ -188,36 +193,30 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### State
 
-Stage 1 is done. Its check passes: `cargo test --test check_borrow` runs all 21 cases green.
+Stages 1 and 2 are done.
 
-- **Before the fix**, three of the six new tests failed with the errors of § *Why*:
-  `a_plain_file_sees_a_class_of_a_plain_sibling` and
-  `a_plain_file_under_a_bootstrap_sees_a_class_of_a_plain_sibling` (`E0303` `Helper`), and
-  `a_plain_file_sees_a_class_its_bootstrap_requires` (`E0306` `Support\Fixture`). The other three
-  passed.
-- **The reached-file case did not reproduce.** The layout tried: `index.nvs` maps `Shop` to `src/`, and
-  `admin/index.nvs` maps `Shop` to `admin/src/`, whose `Item` lacks the `price()` that `src/Cart.nvs`
-  calls. `tests/bootstrap.nvs` requires `index.nvs`, and `tests/CartTest.nvs` uses `Shop\Cart`. A check
-  of `CartTest.nvs` reports nothing in `Cart.nvs`, as a check of `Cart.nvs` alone does. The test stays
-  as the guard.
-- **How it works.** `nvs_hir::lenders::Lent` maps each name a plain sibling, or a plain file the
-  lender's walk read, declares to its path. `resolve_program_linted` takes it as a new `lent` argument
-  after `borrowed`. The walk's probe loads a `Lent` file as a root only after the `autoload` map misses.
-  `front_end_in` (`main.rs`, the search block after `Phase::Check`) gathers it once, only for a plain
-  file still reporting a non-`Core` `E0303` or `E0306`. The editor passes `Lent::default()` for now
-  (`crates/nvs-lsp/src/document.rs:1650`).
-- The rules have the `nvs check` half and its Declined list.
+- **Stage 1.** `cargo test --test check_borrow` runs all 21 cases green. The reached-file case did not
+  reproduce (see `### Backlog`), and `a_reached_file_reports_what_its_own_check_reports` stays as the guard.
+- **Stage 2.** `a_plain_test_file_resolves_a_sibling_class` failed first with `E0303` twice and passes
+  now. `a_test_folder_that_passes_nvs_test_has_no_erring_file` passes. `proofs --gate --goal
+  test-folder-check`, `site --check stale changes` and clippy are green. The newcomer review of the four
+  changed texts is done and stamped.
+- **How the server does it.** `analyse_through` (`crates/nvs-lsp/src/document.rs`, search
+  `fn analyse_through`) runs `analyse_lent` once. When the plain entry reports a name a sibling could
+  declare (`Analysed::wants_siblings`), it gathers `Lent::gather_in` over the open buffers, keeps it in
+  `Documents::siblings` under the file's key, and analyses again. `Lent::read` goes into
+  `Analysed::lent`, so `to_republish` reaches the file on a sibling's edit. `Documents::resurvey` frees
+  each table `Lent::touches` names. The survey frees all of them. An edit preview (`refactor.rs`,
+  `Overlaid`) keeps no table.
+- The nightly CI failures the sweep named came from run `48341303290`, which tested `8e91f6267e`, 175
+  commits behind. Each one is fixed in the tree already: serde 1.0.230 in every lockfile, Expand-Archive
+  in `ci.yml`, Miri at 500 rounds, and the queue example cut at U+FFFD.
 
 ### Next
 
-- Stage 2's first item: `crates/nvs-lsp/tests/autoload.rs`, `a_plain_test_file_resolves_a_sibling_class`,
-  written first.
-- Then the server: `crates/nvs-lsp/src/document.rs:1650` passes a `Lent` built from the survey's files
-  in place of `Lent::default()`. Its owner is the borrowing analysis at `crates/nvs-lsp/src/server.rs:3885`.
-  An edit to a sibling re-analyses the files that borrowed from it. `Lent::gather` lists and parses
-  from disk, so the server should build the table from its index rather than call it per analysis.
-- Then `nvs code` (`crates/nvs-cli/tests/code.rs`), the editor's half of the rule, `changes.json` and
-  the proofs.
+- Stage 3: the close. Build, clippy, the goal's tests by name (`cargo test --test check_borrow`,
+  `--test autoload a_plain_test_file_resolves_a_sibling_class`, `--test code
+  a_test_folder_that_passes_nvs_test_has_no_erring_file`), then `bun nv close --goal test-folder-check`.
 - No existing test is expected to go red.
 
 ### Backlog
