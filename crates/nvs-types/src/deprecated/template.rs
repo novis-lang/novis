@@ -652,14 +652,34 @@ fn named(mark: usize, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
 /// as its member. A parameter is never in it: which arguments a call passed
 /// is [`super::warn_uses`]' question alone.
 pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Visibility)> {
+    resolved_where(info, env, &|_| true)
+}
+
+/// [`resolved`]'s declarations whose class `keep` accepts. A member's name is
+/// copied only for a kept one, and nothing is allocated when none is kept.
+pub(crate) fn resolved_where(
+    info: &ExprInfo,
+    env: &Env<'_>,
+    keep: &dyn Fn(&QName) -> bool,
+) -> Vec<(QName, Member, Visibility)> {
     let mut out = Vec::new();
+    let add = |out: &mut Vec<_>, owner: &QName, member: &dyn Fn() -> Member, level| {
+        if keep(owner) {
+            out.push((owner.clone(), member(), level));
+        }
+    };
     let method = |class: &QName, name: &str, out: &mut Vec<_>| {
         if let Some((owner, sig)) = resolve_method(class, name, env.signatures, env.graph) {
-            out.push((owner, Member::Method(name.to_owned()), sig.visibility));
+            add(
+                out,
+                &owner,
+                &|| Member::Method(name.to_owned()),
+                sig.visibility,
+            );
         }
     };
     let construct = |class: &QName, ctor: Option<&ResolvedCall>, out: &mut Vec<_>| {
-        out.push((class.clone(), Member::Type, Visibility::Public));
+        add(out, class, &|| Member::Type, Visibility::Public);
         if let Some(ctor) = ctor {
             method(&ctor.class, "constructor", out);
         }
@@ -671,7 +691,7 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
         match info {
             ExprInfo::Call(call) | ExprInfo::CallableRef(call) | ExprInfo::ClassRefCall(call) => {
                 if call.is_static {
-                    out.push((call.class.clone(), Member::Type, Visibility::Public));
+                    add(&mut out, &call.class, &|| Member::Type, Visibility::Public);
                 }
                 method(&call.class, &call.method, &mut out);
             }
@@ -679,7 +699,7 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
             // span, so the call is still a use of the method it names.
             ExprInfo::RouteLink { call, .. } | ExprInfo::RouteIs { call, .. } => {
                 if call.is_static {
-                    out.push((call.class.clone(), Member::Type, Visibility::Public));
+                    add(&mut out, &call.class, &|| Member::Type, Visibility::Public);
                 }
                 method(&call.class, &call.method, &mut out);
             }
@@ -687,7 +707,7 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
             // of the union, and each arm is the record that class alone makes.
             ExprInfo::UnionMember { arms } => {
                 for (_, arm) in arms {
-                    out.extend(resolved(arm, env));
+                    out.extend(resolved_where(arm, env, keep));
                 }
             }
             // The enumeration is an array literal of `new` expressions, so it
@@ -702,12 +722,13 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
             // `static::NAME` reads the constant the declaring class has; a
             // redeclaration below it is reached only at run time.
             ExprInfo::ClassConstLate { class, name, .. } => {
-                out.push((class.clone(), Member::Type, Visibility::Public));
-                out.push((
-                    class.clone(),
-                    Member::Const(name.clone()),
+                add(&mut out, class, &|| Member::Type, Visibility::Public);
+                add(
+                    &mut out,
+                    class,
+                    &|| Member::Const(name.clone()),
                     Visibility::Public,
-                ));
+                );
             }
             // The receiver's class is known only at run time: `record_acts`
             // lists these sites and the lowering checks them when they run.
@@ -752,32 +773,38 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
                 bound: class, ctor, ..
             } => construct(class, ctor.as_deref(), &mut out),
             ExprInfo::StaticProperty { class, name, .. } => {
-                out.push((class.clone(), Member::Type, Visibility::Public));
+                add(&mut out, class, &|| Member::Type, Visibility::Public);
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
-                out.push((owner, Member::Property(name.clone()), level));
+                add(&mut out, &owner, &|| Member::Property(name.clone()), level);
             }
             ExprInfo::Property { class, name, .. }
             | ExprInfo::HookedProperty { class, name, .. } => {
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
                 let level = property_visibility(&owner, name, env.signatures);
-                out.push((owner, Member::Property(name.clone()), level));
+                add(&mut out, &owner, &|| Member::Property(name.clone()), level);
             }
             ExprInfo::ClassConst { class, name, .. } => {
-                out.push((class.clone(), Member::Type, Visibility::Public));
+                add(&mut out, class, &|| Member::Type, Visibility::Public);
                 let owner = resolve_const_owned(class, name, env.signatures, env.graph)
                     .map_or_else(|| class.clone(), |(owner, _)| owner);
-                out.push((owner, Member::Const(name.clone()), Visibility::Public));
+                add(
+                    &mut out,
+                    &owner,
+                    &|| Member::Const(name.clone()),
+                    Visibility::Public,
+                );
             }
             ExprInfo::EnumCase { enum_, case, .. } => {
-                out.push((enum_.clone(), Member::Type, Visibility::Public));
-                out.push((
-                    enum_.clone(),
-                    Member::Case(case.clone()),
+                add(&mut out, enum_, &|| Member::Type, Visibility::Public);
+                add(
+                    &mut out,
+                    enum_,
+                    &|| Member::Case(case.clone()),
                     Visibility::Public,
-                ));
+                );
             }
         }
     }

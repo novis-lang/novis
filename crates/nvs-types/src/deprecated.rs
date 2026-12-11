@@ -488,10 +488,9 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
     let mut found = Vec::new();
     for (span, info) in env.exprs.since_at(mark) {
         let at_new = matches!(info, ExprInfo::New { .. } | ExprInfo::NewDynamic { .. });
-        for (owner, member, _) in template::resolved(info, env) {
-            if !table.names_owner(&owner) {
-                continue;
-            }
+        for (owner, member, _) in
+            template::resolved_where(info, env, &|owner| table.names_owner(owner))
+        {
             let at_new = at_new && member == Member::Type;
             found.push((span, owner, member, at_new));
         }
