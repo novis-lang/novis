@@ -621,40 +621,47 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. Its sixth session landed one
-commit:
+Stages 1 to 8 are done. Stage 9's first two items are done. Its seventh session took a new
+DHAT profile of `check` and landed three commits, each from its top allocation sites:
 
-- `d2983c462a`: the lowering's `Env` is `FxHashMap<Rc<str>, (ValueId, Ty)>`
-  (`crates/nvs-ir/src/lower/mod.rs:153`). `Bind::bind` rebinds a bound local in place, so an
-  assignment to a known local makes no key, and a clone copies no name. `LoopFrame::carried`
-  holds `Rc<str>` too. One boundary still copies: `seed_generator_loop_carried`
-  (`control.rs:2301`) pushes `String`s, because `open_loop_header`'s `seen` and `reassigned`
-  are `String` collections.
+- `0f7d5521e9`: ten sites that printed a `QName` into a `String` only to compare it read
+  `QName::as_str`, and `release_all_locals` (`crates/nvs-ir/src/lower/mod.rs:5306`) sorts only
+  its refcounted locals, into a list the lowering keeps (`release_order`).
+- `43a9a31040`: `deprecated::warn_uses` returns at once when the program declares no
+  deprecation, and skips a use whose owner declares none before it builds a member.
+- `5dc06fc2a4`: fourteen sites compared a name with `QName::parse(CONSTANT)`. They compare
+  `as_str()`, and the graph walks call `nvs_hir::implements_interface_named`.
 - Measured on `large_program`, debug, cold, each test by name:
-  - the check: 15.56 allocations per token (bound 17.3 lowered to 17.1), 94.5 bytes per
-    source byte. The `Env` change saved only about 4k allocations.
-  - `code refs`: 16.25 allocations per token at one worker (bound 21 lowered to 17.9) and 97.2
-    bytes per source byte. At every core (15 workers) it makes 27.6 (bound 34 lowered to 30.4)
-    and peaks at 207.2 (bound 236 lowered to 228). 1 parse and 1 load per file at both.
-- The nightly failures the sweep named are run 48605834825 again, which an earlier session read
-  (`### Backlog`). No newer nightly has run.
+  - the check: 15.03 allocations per token (bound 16.6), 94.5 bytes per source byte.
+  - `code refs`: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte. At every core
+    (15 workers) 27.21 (bound 30.0), and a peak of 190 to 207 between runs (bound 228). 1 parse
+    and 1 load per file at both.
+- The sweep named nightly run 48605834825 again. A newer push run, 48703480598 at
+  `e3a5a4e8ea`, failed too. Its cost guards stopped on a release compile error in
+  `crates/nvs-cli/src/script.rs:6003`. `zero_growth` failed on linux-aarch64 and macOS, and
+  `walk`'s `no_request_waits_for_the_whole_queue` on macOS. Each has a fix in local `main`, not
+  pushed yet: `ea5665beec`, `e459bcad95` and `2cfdcc93bc`. Local `main` is 102 commits ahead of
+  `origin/main`.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A DHAT
-profile of `check` taken this session (`.agent-tmp/start-cost/profile-check.txt`, before the
-last two commits) ranks by blocks: `Vec<Inst>` growth 5.7% (callers: `emit_release` 38%, the
-`ownership::rebuild` now fixed 31%, `emit` 18%; it is also 39% of bytes allocated), `QName`'s
-`Display` 3.7% (mostly `to_string`, then `routes::note_call` `routes.rs:2521`,
-`lower_static_call` `expr.rs:5626`, `member_symbol` `signatures.rs:1905`), the `Env` clones
-3.7%, `deprecated::warn_uses` 1.8% (`deprecated.rs:494`), `QName::parse` 1.8%, `ArgSlot`
-lists 1.6%, `Lowering::source` 3% (it clones the file name and member into a `Source` per
-call; `nvs_render::Source` holds `String`s), and the `(&str, walk::Field)` and `walk::Node`
-lists. By bytes live at the peak: `ExprInfo` 13.9%, `Box<ResolvedCall>` 7.5%, `Box<Expr>` 6.3%,
-the `Stmt` and `Arg` lists 5.4% and 5.3%, `Inst` 4.9%.
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. The DHAT
+profile of `check` taken this session, before its three commits, ranks by blocks:
+`Vec<Inst>` growth 4.7% (callers `emit_release` 55%, `emit` 26%, `emit_stmt_marker` 12%; it
+is 30% of bytes allocated), `QName`'s `Display` 4.5% (its `to_string` callers are now fixed
+where the string was only read; left are `routes::note_call` `routes.rs:2521`,
+`lower_static_call` `expr.rs:5626`, `member_symbol` `signatures.rs:1905` and
+`check_method` `check.rs:1628`, which build `owner::member` keys), the `walk::Node` and
+`(&str, walk::Field)` lists 2.3% and 1.3%, `ArgSlot` lists 2.0%, `Box<Expr>` 1.8%,
+`merge_envs`' name list `control.rs:2101` 0.3%, and `QName::join`'s `shared_concat` 1.5%.
+`QName::parse`'s callers left are `file_key::Surfaces::ancestors`, `hierarchy::resolve_ref`
+and `resolve::qname_segments`. By bytes live at the peak: `ExprInfo` 13.9%,
+`Box<ResolvedCall>` 7.5%, `Box<Expr>` 6.3%, the `Stmt` and `Arg` lists 5.4% and 5.3%, `Inst`
+4.8%. `start-cost --callers` ranks only the first frame. A scratch script that ranks the frame
+after any matching one was written and deleted this session; a second use makes it a
+`start-cost` flag (`--callers-of <frame>`).
 
-- Take a new DHAT profile first (`bun nv start-cost --profile check`). The ranking above
-  is from before the last five commits, and the `Env` clones and `ownership::rebuild` are gone.
+- Take a new DHAT profile first (`bun nv start-cost --profile check`).
 - `Lowering::source` (`crates/nvs-ir/src/lower/mod.rs:4417`) copies the file name and member
   into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
   `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
