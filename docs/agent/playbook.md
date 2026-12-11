@@ -792,6 +792,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **In a stage, run one conformance case with `target/debug/nvs.exe test <case>` after `cargo
+  build`, not `bun nv suite --case`.** In `derive-gaps`' stage 1, `suite --case` after a compiler
+  change rebuilt the coverage tree and swept all 4451 cases. It ran over ten minutes beside another
+  session's verify, and one chunk was killed as a `HANG` with 129 cases counted red. The debug binary
+  ran the one case in seconds. See `tools/nv/cmd/suite.ts`, the case selection.
 - **A goal that adds a fallback to an editor test file runs that whole test file once by name, not
   only the case it wrote.** In `test-folder-check`'s stage 2, only `a_plain_test_file_resolves_a_sibling_class`
   ran. Its new disk read under a missing workspace broke two older cases in `crates/nvs-lsp/tests/autoload.rs`,

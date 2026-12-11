@@ -6,7 +6,7 @@ context: [crates/nvs-types/src/derive.rs, docs/rules/core-classes/derive-propert
 stages:
   - id: 1
     title: "an array<?T> property is reachable for both derives, null travels per element, and E0756's help names exactly what compiles"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/db/row.rs, crates/nvs-diagnostics/src/code/types_e07.rs]
   - id: 2
     title: "a class that writes its own fromJson needs no constructor parameters, and the union decline gives its real reason"
@@ -88,7 +88,9 @@ element is not the same as a nullable list, and both are written.
   under the element's path, as today.
 - **Db.** A PostgreSQL array column with a `NULL` element reads as `null` in an `array<?T>` field
   (`crates/nvs-stdlib/src/db/row.rs:322`). An `array<T>` field without `?` throws for a `NULL` element,
-  naming the column, as today.
+  naming the column and the element's position. Before this goal such an element was admitted
+  against the declared type; the throw closes that hole, which security outranks the callers it
+  breaks, and `array<?T>` is their fix.
 - **Cost.** One flag check per element, and no allocation. The rule says so in its `**Memory:**`
   text.
 
@@ -136,16 +138,16 @@ attempt is written to `### Backlog` with what blocked it.
   - [x] a list built in code encodes its `null` elements
   - [x] a `null` in `array<int>` is one issue at `plain.1`
   - [x] a wrong non-`null` value in a nullable element is still an issue at its path
-- [ ] `crates/nvs-types/src/derive.rs:2647` and `:2768`: strip `null` from the element before the
+- [x] `crates/nvs-types/src/derive.rs:2647` and `:2768`: strip `null` from the element before the
   test. `derive.rs:1566`: `list_erasure` sets the flag.
-- [ ] `crates/nvs-runtime/src/object.rs:1622`: `CodecElement::nullable`, its doc and its cost line.
-- [ ] `crates/nvs-stdlib/src/json.rs:3434` and `:6490`: encode and decode `null` per element.
-- [ ] `crates/nvs-stdlib/src/db/row.rs:322`: a `NULL` element reads as `null`, with
+- [x] `crates/nvs-runtime/src/object.rs:1622`: `CodecElement::nullable`, its doc and its cost line.
+- [x] `crates/nvs-stdlib/src/json.rs:3434` and `:6490`: encode and decode `null` per element.
+- [x] `crates/nvs-stdlib/src/db/row.rs:322`: a `NULL` element reads as `null`, with
   `a_row_list_field_reads_a_null_element` in its test block.
-- [ ] `crates/nvs-types/src/derive.rs:1184` and `crates/nvs-diagnostics/src/code/types_e07.rs:1052`:
+- [x] `crates/nvs-types/src/derive.rs:1184` and `crates/nvs-diagnostics/src/code/types_e07.rs:1052`:
   the help and the card, with `every_form_the_e0756_help_names_is_reachable`. Run the two Rust tests
   once by name.
-- [ ] `docs/rules/core-classes/derive-property-list.md:26` to `:28`: the `array<?T>` line and its
+- [x] `docs/rules/core-classes/derive-property-list.md:26` to `:28`: the `array<?T>` line and its
   cost.
 
 ### 2. a class that writes its own fromJson needs no constructor parameters, and the union decline gives its real reason
@@ -184,32 +186,32 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### State
 
-Stage 1's first item is done: the conformance case
-`tests/conformance/core/json-derive-a-list-of-nullable-elements-carries-null.nvst` is committed and
-is **expected red** until the stage's compiler and runtime items land (today `array<?T>` is `E0756`).
-Nothing in `derive.rs`, `object.rs`, `json.rs` or `row.rs` has changed yet.
+Stage 1 is done (`2bb559a4cd`). `array<?T>` is reachable for both derives (`element_reachable` in
+`derive.rs`), `list_erasure` sets `CodecElement::nullable`, the JSON position decoder keeps a `null`
+element (`Positions::resume` in `json.rs`; the encoder already wrote one), and `row.rs`'s `hydrated`
+reads a `NULL` element into `array<?T>` and now refuses one in `array<T>` (it was admitted before;
+see the Db decision). E0756's helps, its card and the rule name `?T`, `array<T>` and `array<?T>`. The
+check record's `FORMAT` moved to 8. Green, run once each: build, clippy, the conformance case,
+`every_form_the_e0756_help_names_is_reachable` and `a_row_list_field_reads_a_null_element`.
 
-This session first fixed the nightly CI sweep (run 48605834825 and push run 48703480598). Clippy,
-the miri partial test, Chromium, the extension timeout and the accept-share test were already fixed
-on HEAD by earlier commits. Three fixes landed here:
-- `ea5665beec`: the cost guards' release build compiles again (`script.rs` read the debug-only
-  `nvs_host::counts`).
-- `e459bcad95`: `skip_idle` waits for each core's next wait, so an `idle 1 0` line no longer
-  reports a busy core as resting (`crates/nvs-host/src/worker.rs`). The zero-growth failures on
-  aarch64 and macOS came from this. The cause was shown on Windows; aarch64 itself was not run.
-- `2cfdcc93bc`: `no_request_waits_for_the_whole_queue` uses a gated client. This removes a real
-  race, but the macOS log showed +1 `resolved` per loaded file, which that race did not reproduce.
-  If it fails again, the next suspect is the server's own FSEvents watcher: make the test client
-  declare `workspace.didChangeWatchedFiles.dynamicRegistration`, so the server starts no OS watcher.
+The conformance case from last session did not compile (`===`, `->` on a nullable); it is fixed.
 
-The ASAN job's log ended mid-run with no report; the next push run's ASAN was green.
+The acceptance sweep named nightly run 48605834825 again. It was already fixed last session
+(`ea5665beec`, `e459bcad95`, `2cfdcc93bc`), and no newer nightly existed. Check the next nightly for
+`no_request_waits_for_the_whole_queue` on macOS and for ASAN. If the walk test fails again, make the
+test client declare `workspace.didChangeWatchedFiles.dynamicRegistration`.
+
+Tests that may go red at the gate: a test or `.out` that pins E0756's old help or card text, and
+any row test that read a `NULL` element into an `array<T>` field and expected it to pass.
 
 ### Next
 
-Stage 1 from its second item: `crates/nvs-types/src/derive.rs` (`db_reachable` at `:2647`,
-`json_reachable` at `:2732`, `list_erasure` at `:1566`), then `crates/nvs-runtime/src/object.rs:1622`,
-`crates/nvs-stdlib/src/json.rs:3434` and `:6490`, `crates/nvs-stdlib/src/db/row.rs:322`, the help at
-`derive.rs:1184` and the card at `crates/nvs-diagnostics/src/code/types_e07.rs:1052`. Recheck each
-anchor with `bun nv peek --locate` first. Check the next nightly for the walk test and ASAN.
+Stage 2: write the conformance case
+`tests/conformance/core/json-derive-a-class-with-its-own-fromjson-needs-no-constructor-parameters.nvst`
+first. Then `crates/nvs-types/src/derive.rs`: the `E_DERIVE_BOTH_HALVES` and
+`E_DERIVE_FIELD_NOT_A_PARAMETER` checks near `:2959` to `:2976`, and `check_constructor_parameter`
+at `:3447`. The union comment is at `derive.rs:2819`. In
+`docs/rules/core-classes/derive-property-list.md`, the requirement is at `:13` and the union bullets
+at `:89` to `:92`. Then `bun nv rules --render`. Recheck each anchor with `bun nv peek --locate`.
 
 ### Backlog
