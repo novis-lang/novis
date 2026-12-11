@@ -2710,8 +2710,9 @@ mod tests {
     /// shapes, so this asserts the agreement rather than the presence of a word: a `tag` added to
     /// the insert list and not to the `select` beside it shifts every value after it into the wrong
     /// column, and the server takes it — the columns on either side of it are text as well. The
-    /// pair before the last column is what the move itself adds, and it is named, so a list that
-    /// grew another value fails here too. The last column is the token, carried as it is.
+    /// pair before the last three columns is what the move itself adds, and it is named, so a list that
+    /// grew another value fails here too. The last three columns are the token, the grants and the
+    /// limits, carried as they are.
     #[test]
     fn a_dead_letter_move_carries_the_tag_across_with_the_rest_of_the_row() {
         for (dialect, statement, from) in [
@@ -2734,12 +2735,15 @@ mod tests {
                     .expect("the read names where the row is coming from")
                     .0,
             );
-            // The token is the last column on both sides, so a dead-lettered job's Id still finds it.
-            assert_eq!(
-                (columns.pop(), carried.pop()),
-                (Some("token"), Some("token")),
-                "{dialect}: the move does not carry the token across as its last column"
-            );
+            // The token, the grants and the limits end both lists, so a dead-lettered job's Id still
+            // finds it and a retried job runs no wider than it was pushed.
+            for last in ["limits", "grants", "token"] {
+                assert_eq!(
+                    (columns.pop(), carried.pop()),
+                    (Some(last), Some(last)),
+                    "{dialect}: the move does not carry `{last}` across in its place at the end"
+                );
+            }
             assert_eq!(
                 columns.len(),
                 carried.len(),
@@ -2771,11 +2775,13 @@ mod tests {
                         .expect("the delete's list ends where the insert begins")
                         .0,
                 );
-                assert_eq!(
-                    removed.pop(),
-                    Some("token"),
-                    "the delete does not answer the token last"
-                );
+                for last in ["limits", "grants", "token"] {
+                    assert_eq!(
+                        removed.pop(),
+                        Some(last),
+                        "the delete does not answer `{last}` in its place at the end"
+                    );
+                }
                 assert_eq!(
                     removed,
                     carried[..copied],

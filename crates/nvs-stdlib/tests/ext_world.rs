@@ -125,6 +125,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("Core\\Test\\RunResult", TEST_READBACK),
     ("Core\\Test\\LogRecord", TEST_READBACK),
     ("Core\\Test\\SentMail", TEST_READBACK),
+    ("Core\\Test\\PushedJob", TEST_READBACK),
     (
         "Core\\Task\\Channel",
         "It is shared between the host's tasks, and a guest has no tasks.",

@@ -2966,6 +2966,7 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     ),
     (r"Core\Test\LogRecord", "reads a log line the test recorded"),
     (r"Core\Test\SentMail", "reads a mail the test kept unsent"),
+    (r"Core\Test\PushedJob", "reads a job the test recorded"),
     (r"Core\Mail\Address", "computes over its arguments"),
     (
         r"Core\Mail\Preview",

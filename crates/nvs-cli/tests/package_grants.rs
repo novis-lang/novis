@@ -193,7 +193,7 @@ fn a_require_path_that_leaves_the_package_does_not_compile() {
 #[test]
 fn an_autoload_path_that_leaves_the_package_does_not_compile() {
     let (stderr, ok) = boot(
-        "<?nvs\nnamespace Acme\\Http;\n\nautoload('src', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
+        "<?nvs\nnamespace Acme\\Http;\n\nautoload('src', {prefix: 'Acme\\Http', code: true, links: true});\n",
     );
     assert!(
         ok,
@@ -201,7 +201,7 @@ fn an_autoload_path_that_leaves_the_package_does_not_compile() {
     );
 
     let (stderr, ok) = boot(
-        "<?nvs\nnamespace Acme\\Http;\n\nautoload('../../../lib', {prefix: 'Acme\\Http', code: true, routes: true, commands: true, tests: true, discoverable: true, links: true});\n",
+        "<?nvs\nnamespace Acme\\Http;\n\nautoload('../../../lib', {prefix: 'Acme\\Http', code: true, links: true});\n",
     );
     assert!(
         !ok && stderr.contains("E0661"),

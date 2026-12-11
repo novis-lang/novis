@@ -822,7 +822,14 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
         TextRow::Keeps {
             subject: "abc,d",
             room: 0,
-            args: || vec![text(","), Value::bool(false)],
+            args: || {
+                vec![
+                    text(","),
+                    Value::bool(false),
+                    Value::bool(false),
+                    Value::bool(false),
+                ]
+            },
             result: "abc",
         },
     ),
@@ -832,7 +839,14 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
         TextRow::Keeps {
             subject: "a,bcd",
             room: 0,
-            args: || vec![text(","), Value::bool(false)],
+            args: || {
+                vec![
+                    text(","),
+                    Value::bool(false),
+                    Value::bool(false),
+                    Value::bool(false),
+                ]
+            },
             result: "bcd",
         },
     ),
@@ -842,7 +856,7 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
         TextRow::Keeps {
             subject: "id-bcd",
             room: 0,
-            args: || vec![text("id-")],
+            args: || vec![text("id-"), Value::bool(false), Value::bool(false)],
             result: "bcd",
         },
     ),
@@ -852,7 +866,7 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
         TextRow::Keeps {
             subject: "abc.gz",
             room: 0,
-            args: || vec![text(".gz")],
+            args: || vec![text(".gz"), Value::bool(false), Value::bool(false)],
             result: "abc",
         },
     ),
@@ -1064,7 +1078,14 @@ const TEXT_ROWS: &[(&str, &str, TextRow)] = &[
         "split",
         TextRow::LastPiece {
             subject: "ab,cd,ef",
-            args: || vec![text(","), Value::int(2)],
+            args: || {
+                vec![
+                    text(","),
+                    Value::int(2),
+                    Value::bool(false),
+                    Value::bool(false),
+                ]
+            },
             pieces: &["ab", "cd,ef"],
         },
     ),

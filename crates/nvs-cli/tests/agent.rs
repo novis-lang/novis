@@ -83,7 +83,7 @@ fn the_primer_carries_the_lookup_protocol_the_worked_program_and_the_chapter_map
     let primer = primer();
     for wanted in [
         "nvs agent find <query>",
-        "So the loop is three calls and a check",
+        "An agent works in four steps",
         "```nvs",
         "## The chapters",
         "- **programs** —",
@@ -2777,7 +2777,11 @@ fn the_hook_gives_back_the_first_five_errors_in_each_agents_shape() {
 
 /// A class file a program autoloads is checked through that program's
 /// `autoload` map, as `nvs check` checks it from the payload's directory, so
-/// it is clean. With no program to lend the map, the same file has errors.
+/// it is clean. With no program to lend the map and no `Mailer.nvs`, the same
+/// file has errors. The class file alone is not enough to show the map is
+/// read: a one-file check also sees the plain files of its test folder
+/// (`rule:ide/an-autoloaded-file-borrows-its-programs-map`), so `Mailer.nvs`
+/// beside it would resolve with no program at all.
 // covers: tools:agents/nvs-agent-init
 #[test]
 fn the_hook_checks_an_autoloaded_class_file_through_its_programs_map() {
@@ -2791,9 +2795,9 @@ fn the_hook_checks_an_autoloaded_class_file_through_its_programs_map() {
         std::fs::create_dir_all(dir.join("site/app")).expect("the class directory");
         if lent {
             std::fs::write(dir.join("site/main.nvs"), main).expect("the program");
+            std::fs::write(dir.join("site/app/Mailer.nvs"), mailer).expect("a class");
         }
         std::fs::write(dir.join("site/app/User.nvs"), user).expect("a class");
-        std::fs::write(dir.join("site/app/Mailer.nvs"), mailer).expect("a class");
 
         let (out, err, ok) = hook_in(
             &dir,

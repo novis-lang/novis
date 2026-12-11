@@ -254,6 +254,7 @@ const KEYS_FROM: &[(&str, &str, KeysFrom)] = {
         (r"Core\Db\Rows", "column", Positions),
         (r"Core\Ldap\Entry", "strings", Positions),
         (r"Core\Ldap\Entry", "sids", Positions),
+        (r"Core\Queue", "jobs", Positions),
     ]
 };
 
