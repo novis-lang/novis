@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-hir/src/hierarchy.rs, crates/nvs-hir/src/requires.rs, crates/nvs-hir/src/resolve.rs, crates/nvs-hir/src/aliases.rs, crates/nvs-types/src/deprecated.rs]
   - id: 5
     title: "the autoload survey's parses are the analysis's parses, so a cold index parses each file once"
-    status: open
+    status: done
     context: [crates/nvs-hir/src/lenders.rs, crates/nvs-lsp/src/parse_cache.rs, crates/nvs-lsp/src/document.rs]
   - id: 6
     title: "a worker keeps no session between jobs, so the index's peak does not grow with its workers"
@@ -232,10 +232,15 @@ namespace becomes text too. Names still sort segment by segment (`QName::cmp_seg
 declined: it needs a table that lives as long as the process, and the language server would grow it
 with every name it ever saw. **Cost:** none in memory; a segment walk is a scan of a short string.
 
-**The survey hands its parses to the index.** `Survey`'s parses (`crates/nvs-hir/src/lenders.rs:47`)
-are `Arc<Vec<Stmt>>` already, so `Documents::survey_tree` (`crates/nvs-lsp/src/document.rs:795`) gives
-them to the `ParseCache` under each file's stamp. The index then parses only a file the survey did not
-reach or one that changed since.
+**The survey parses through the index's cache.** An editor's survey (`Documents::surveyed`,
+`crates/nvs-lsp/src/document.rs`) reads through the map the session's `ParseCache` pins
+(`Survey::over`), so each file loads at the id the analysis gives it, and parses each file through
+that cache (`Lender::walk_through`). The cache keeps the parse with its trivia and index, as the
+analysis would. A handover after the walks was declined: the survey's map gives its own ids and
+its parses have no trivia, so the cache could not have used them. Only the cache's parses are read:
+a survey's walk keeps no class graph in it (`ParsesOnly`). The index then parses only a file the
+survey did not reach or one that changed since. **Cost:** none. A file the survey reads and no
+analysis reads keeps its parse until the next settle frees it.
 
 **A worker keeps no session between jobs.** Each job starts with an empty `Session` that adopts the
 server's shared parses and outputs, as `session.parses.adopt` and `session.adopt` do today
@@ -368,10 +373,11 @@ builds, and the session builds once they all end.
 
 ### 5. the autoload survey's parses are the analysis's parses, so a cold index parses each file once
 
-- [ ] `crates/nvs-hir/src/lenders.rs:82`: the survey's parses can be taken whole after its walks.
-- [ ] `crates/nvs-lsp/src/document.rs:795` and `crates/nvs-lsp/src/parse_cache.rs:534`: `survey_tree`
+- [x] `crates/nvs-hir/src/lenders.rs:82`: the survey's parses can be taken whole after its walks.
+  Built as a survey that parses through the cache (§ *Standing decisions*).
+- [x] `crates/nvs-lsp/src/document.rs:795` and `crates/nvs-lsp/src/parse_cache.rs:534`: `survey_tree`
   puts them in the `ParseCache` under each file's stamp (`parse_cache.rs:118`).
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_parses_each_file_once`
+- [x] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_parses_each_file_once`
   (`parsed=` equals the files under the root). Lower the bounds.
 
 ### 6. a worker keeps no session between jobs, so the index's peak does not grow with its workers
@@ -433,53 +439,56 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 4 are done. Stage 4 landed in `d0ab305343`, `8ca17b3434` and `3357d7ad73`:
+Stages 1 to 5 are done. Stage 5 landed in `88c11b3b67`:
 
-- `QName` borrows as `str` (`qname.rs`), so `SymbolTable::by_name` is keyed by `QName` and a
-  lookup reads the text. About 130 `qname.to_string() == ...` and `&qname.to_string()` sites in
-  `nvs-types`, `nvs-ir`, `nvs-lsp` and `nvs-codegen` read `as_str`. That was the largest site:
-  `QName`'s `Display` made 24% of a check's allocations.
-- `nvs_hir::resolves_to` (`hierarchy.rs`, after `resolve_ref`) compares a written name with a
-  known one and allocates nothing. `is_program_scan`, `method_ref_index`, `link_targets`,
-  `derive::resolves_to` and `test_code::names_one_of` read it.
-- `nvs_hir::qname::with_joined` joins up to 256 bytes on the stack. `owned_enum`, the uses set
-  (`uses.rs`'s `insert_member`), `note_lookup` and `record_member_owner` join their keys with it.
-  `QName::join` and `QName::member` make one allocation, not two.
-- `members::check_stmts` borrows its namespace and imports (`Cow`) until a `namespace` or `use`
-  changes them. It cloned both for every nested block, which was the top site of `code refs`.
-- `aliases::Imports` is an `Arc` table that every alias of a file shares.
-- Measured now: a whole-program check makes 18.0 allocations per token (was 21.5). A cold `code
-  refs` makes 31.8 at one worker (was 38.9) and 137.2 at every core (was 161.8). The peaks did not
-  move: 178.5, 144.3 and 721.7 bytes per source byte. The allocation bounds are the new figures plus
-  10%, and the three `start_cost` cases on the large program pass.
-
-What is left in the `code refs` top ten by blocks is a name that is kept: `record_name`'s
-harvest, `resolve_class_name`'s result and `member_symbol`'s key.
+- `Survey::over(map)` and `Survey::into_map` (`crates/nvs-hir/src/lenders.rs`) let a survey read
+  through a pinned map. `Lender::walk_through(survey, path, cache)` parses each file the survey
+  has not parsed yet through `cache`. `Lender::walk` is unchanged for `nvs check` and `audit`.
+- `Documents::surveyed` (`crates/nvs-lsp/src/document.rs`, after `survey_of`'s old place) is the
+  one search: `survey_tree`, `survey_around` and `resurvey` all call it. It takes
+  `session.parses.map()`, overlays the buffers, walks through `ParsesOnly` (the cache's `parse`
+  alone, no `kept_links`), and gives the pins back with `keep_pins`.
+- Measured: a cold `code refs` makes 1 parse per file at one worker and at every core (was 2 and
+  2.48). Allocations moved little: 31.4 per token at one worker, 135.7 at every core. Peaks 144.7
+  and 685.1 bytes per source byte. `parses_per_file` is 1.1 in both cold code bounds; the other
+  bounds stay. `a_cold_index_parses_each_file_once` passes, and so do both cold code cases.
 
 ### Next
 
-Stage 5: the autoload survey's parses are the analysis's parses, so a cold index parses each file
-once. It runs alone, in `nvs-lsp`.
+Stage 6: a worker keeps no session between jobs, so the index's peak does not grow with its
+workers. It runs alone, in `nvs-lsp`.
 
-- `crates/nvs-hir/src/lenders.rs:47` `Survey`'s parses are `Arc<Vec<Stmt>>`. Give the survey a
-  way to hand them over whole once its walks end (`lenders.rs:82`).
-- `crates/nvs-lsp/src/document.rs:795` `survey_tree`: put each parse into the `ParseCache` under
-  the file's stamp (`parse_cache.rs:118`, `:534`).
-- `crates/nvs-cli/tests/start_cost.rs:550`: add `a_cold_index_parses_each_file_once`, where
-  `parsed=` equals the files under the root. Then lower `parses_per_file` in `CODE_ONE_WORKER` and
-  `CODE_EVERY_CORE`, and the allocation bounds it moved. To read the figures, change
-  `over_ratios`' filter to print every ratio for one run, then restore it.
-- To see who calls a DHAT site, add `--callers <site>` to `bun nv start-cost` (`start-cost.ts:316`
-  `rankDhat`): stage 4 ranked each site's callers by blocks with a scratch script, and this is the
-  second time.
+- First add `--callers <site>` to `bun nv start-cost` (`tools/nv/cmd/start-cost.ts:316`
+  `rankDhat`), to rank one DHAT site's callers by blocks. Stage 4 did this with a scratch script,
+  and stage 6 needs it to see who holds the every-core peak.
+- `crates/nvs-lsp/src/workers.rs:615`: an empty `Session` per job that adopts the server's shared
+  parses and outputs (`session.parses.adopt`, `session.adopt`, `workers.rs:625`), and hands its new
+  ones back with the result.
+- `crates/nvs-lsp/src/index.rs:3788` and `:3892`: the server keeps the one copy (`session.rs:147`,
+  `graph.rs:120`).
+- `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`, the
+  peak with `NOVIS_INDEX_WORKERS=1` against every core, within 1.25 times. Reuse `cold_refs`. Then
+  lower `CODE_EVERY_CORE`.
+- `docs/rules/ide/the-index-is-incremental-and-persistent.md:215`, then `bun nv rules --render`.
 
-Expect no test to go red. Stage 4 changed only how names are compared and stored. The full gate has
-not run on stages 3 and 4.
+Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache misses or parses
+after a survey, because the survey's parses now land in the session's cache. None ran here
+besides the start-cost cases. The full gate has not run on stages 3 to 5.
 
 ### Backlog
 
-- Nightly run 48605834825, open at local `main`. None is this goal's, and each needs a CI log to
-  settle:
+- Nightly run 48605834825 ran at `4232997af4`, 184 commits behind local `main`. Its code failures
+  are fixed and pushed since: the `crash.rs` clippy lint (`e17d1c282c`, the `lint` and
+  `extension sandbox probes` jobs), the miri partial delegation test (`4957422bac`), the lsp
+  newer-edit walk test on linux-aarch64 (`6e3ad12d75`) and `zero_growth` on macOS
+  (`2808001340`). What is left needs a later nightly to settle:
+  - `test / windows-x86_64 (tests 3/3)`: `accept_share`'s
+    `a_burst_of_concurrent_connections_spreads_over_every_core` saw `[6, 5, 0, 5]` over four
+    cores. It looks like a loaded runner. If it repeats, read the test for a time-based wait.
+  - `test / windows-x86_64 (tests 2/3)`: cancelled at the job's two-hour limit, test unknown.
+  - `extension / macos-aarch64`: `a watch on the source fires once after the source becomes a new
+    build` (`editors/vscode/src/test/client/shadow.test.ts`) passed mocha's 2000 ms timeout.
+    If it repeats, it waits on time, not an event.
   - `cost guards / macos-aarch64` and `/ windows-x86_64`: the release-allocator soak step timed
     out after 15 minutes. `the_release_allocator_serves_the_corpus_while_cores_rest`
     (`crates/nvs-cli/tests/release_soak.rs:670`) was still running.
