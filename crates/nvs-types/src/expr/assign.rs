@@ -958,7 +958,7 @@ fn missing_required_keys(expected: TypeId, actual: TypeId, env: &mut Env<'_>) ->
     let Ty::Shape(to_fields) = env.interner.get(expected).clone() else {
         return Vec::new();
     };
-    let required = to_fields.into_iter().filter(|field| field.required);
+    let required = to_fields.iter().filter(|field| field.required);
     match env.interner.get(actual).clone() {
         Ty::Shape(from_fields) => required
             .filter(|to| {
@@ -966,11 +966,11 @@ fn missing_required_keys(expected: TypeId, actual: TypeId, env: &mut Env<'_>) ->
                     .iter()
                     .any(|from| from.name == to.name && from.required)
             })
-            .map(|to| to.name)
+            .map(|to| to.name.clone())
             .collect(),
         Ty::Class(qname, _) => required
             .filter(|to| resolve_property(&qname, &to.name, signatures, graph).is_none())
-            .map(|to| to.name)
+            .map(|to| to.name.clone())
             .collect(),
         _ => Vec::new(),
     }
@@ -993,8 +993,8 @@ fn unconverted_field(
     };
     let from_fields: Vec<(String, TypeId)> = match env.interner.get(actual).clone() {
         Ty::Shape(from_fields) => from_fields
-            .into_iter()
-            .map(|field| (field.name, field.ty))
+            .iter()
+            .map(|field| (field.name.clone(), field.ty))
             .collect(),
         Ty::Class(qname, _) => to_fields
             .iter()
@@ -1005,12 +1005,12 @@ fn unconverted_field(
             .collect(),
         _ => return None,
     };
-    to_fields.into_iter().find_map(|to| {
+    to_fields.iter().find_map(|to| {
         let (_, from_ty) = from_fields.iter().find(|(name, _)| *name == to.name)?;
         let scalar = matches!(env.interner.get(*from_ty), Ty::Int | Ty::Uint);
         let converts = scalar && is_assignable(*from_ty, to.ty, env.interner, graph, signatures);
         let fits = field_fits(*from_ty, to.ty, env.interner, graph, signatures);
-        (converts && !fits).then_some((to.name, *from_ty, to.ty))
+        (converts && !fits).then(|| (to.name.clone(), *from_ty, to.ty))
     })
 }
 

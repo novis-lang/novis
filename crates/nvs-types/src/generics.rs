@@ -214,7 +214,7 @@ pub(crate) fn bind(
             return;
         };
         let mut results = Vec::with_capacity(fields.len());
-        for field in &fields {
+        for field in fields.iter() {
             let declared_ret = match interner.get(field.ty) {
                 Ty::CallableSig { ret, .. } => Some(*ret),
                 _ => None,

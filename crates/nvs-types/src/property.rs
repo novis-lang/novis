@@ -577,14 +577,14 @@ impl Deriver {
             }
             Ty::Shape(fields) => {
                 let mut gens = Vec::with_capacity(fields.len());
-                for field in fields {
+                for field in fields.iter() {
                     let generator = if field.required {
                         self.gen_of(field.ty, env)?
                     } else {
                         self.escaping(|this| this.gen_of(field.ty, env))?
                     };
                     gens.push(ShapeGen {
-                        name: field.name,
+                        name: field.name.clone(),
                         generator,
                         required: field.required,
                     });

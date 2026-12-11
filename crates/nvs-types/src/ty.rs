@@ -373,7 +373,10 @@ pub enum Ty {
     /// [`ShapeField::required`] carries the written `?`, and it is part of what
     /// the type *is*: `{ a?: int }` and `{ a: int }` intern apart, and so do
     /// `{ a?: int }` and `{ a: ?int }`, which ask different questions of a value.
-    Shape(Vec<ShapeField>),
+    ///
+    /// The fields are shared, so a clone of the type copies no field and no
+    /// field name.
+    Shape(Arc<[ShapeField]>),
     /// A `Core` parameter whose keys are fixed — `rule:core-api/shape-rules` R2's trailing options
     /// bag (`{ step?: int }`) and `rule:core-api/shape-parameter`'s fixed-key shape parameter, which are
     /// **one** checked type because they differ in call-site rules rather than
@@ -1323,7 +1326,7 @@ impl TypeInterner {
     #[must_use]
     pub fn shape(&mut self, mut fields: Vec<ShapeField>) -> TypeId {
         fields.sort_by(|a, b| a.name.cmp(&b.name));
-        self.intern(Ty::Shape(fields))
+        self.intern(Ty::Shape(shared_list(fields)))
     }
 
     /// Interns `rule:core-api/shape-rules` R2's options bag — every option optional, which is what

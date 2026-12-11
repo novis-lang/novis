@@ -6333,11 +6333,14 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
             Ty::Enum(EnumRepr::Int),
         ),
         (
-            CheckedTy::Shape(vec![nvs_types::ty::ShapeField {
-                name: "a".to_owned(),
-                ty: int,
-                required: true,
-            }]),
+            CheckedTy::Shape(
+                [nvs_types::ty::ShapeField {
+                    name: "a".to_owned(),
+                    ty: int,
+                    required: true,
+                }]
+                .into(),
+            ),
             Ty::Object,
         ),
         (CheckedTy::Union([int, string].into()), Ty::Tagged),

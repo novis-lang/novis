@@ -143,14 +143,15 @@ fn joined_shape(
     let [first, rest @ ..] = shapes.as_slice() else {
         return want;
     };
-    let Ty::Shape(mut fields) = env.interner.get(*first).clone() else {
+    let Ty::Shape(fields) = env.interner.get(*first) else {
         return want;
     };
+    let mut fields = fields.to_vec();
     for other in rest {
         let Ty::Shape(other) = env.interner.get(*other).clone() else {
             return want;
         };
-        for (field, theirs) in fields.iter_mut().zip(&other) {
+        for (field, theirs) in fields.iter_mut().zip(other.iter()) {
             field.ty = env.interner.make_union([field.ty, theirs.ty]);
         }
     }

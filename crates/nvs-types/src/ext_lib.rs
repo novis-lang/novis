@@ -445,10 +445,10 @@ fn tainted_output(returns: TypeId, interner: &mut TypeInterner) -> TypeId {
     match interner.get(returns).clone() {
         Ty::Shape(fields) => {
             let fields = fields
-                .into_iter()
+                .iter()
                 .map(|field| ShapeField {
                     ty: tainted_output(field.ty, interner),
-                    ..field
+                    ..field.clone()
                 })
                 .collect();
             interner.shape(fields)

@@ -824,13 +824,16 @@ pub(crate) fn untainted_toward(
         }
         (Ty::Shape(fields), Ty::Shape(want)) => {
             let fields = fields
-                .into_iter()
+                .iter()
                 .map(|field| {
                     let ty = match want.iter().find(|wanted| wanted.name == field.name) {
                         Some(wanted) => untainted_toward(field.ty, wanted.ty, interner),
                         None => field.ty,
                     };
-                    crate::ty::ShapeField { ty, ..field }
+                    crate::ty::ShapeField {
+                        ty,
+                        ..field.clone()
+                    }
                 })
                 .collect();
             interner.shape(fields)
@@ -941,8 +944,9 @@ pub(crate) fn mixed_without_secret(ty: TypeId, interner: &mut TypeInterner) -> T
         }
         Ty::Shape(fields) => {
             let fields = fields
-                .into_iter()
-                .map(|mut field| {
+                .iter()
+                .map(|field| {
+                    let mut field = field.clone();
                     field.ty = mixed_without_secret(field.ty, interner);
                     field
                 })
@@ -987,8 +991,9 @@ pub(crate) fn mixed_admitting_secret(ty: TypeId, interner: &mut TypeInterner) ->
         }
         Ty::Shape(fields) => {
             let fields = fields
-                .into_iter()
-                .map(|mut field| {
+                .iter()
+                .map(|field| {
+                    let mut field = field.clone();
                     field.ty = mixed_admitting_secret(field.ty, interner);
                     field
                 })

@@ -685,6 +685,7 @@ codec_shared_list!(
     crate::expr_table::ArgSlot,
     crate::ty::CoreShapeField,
     std::sync::Arc<[crate::ty::CoreShapeField]>,
+    crate::ty::ShapeField,
 );
 
 impl<T: Codec> Codec for Option<T> {

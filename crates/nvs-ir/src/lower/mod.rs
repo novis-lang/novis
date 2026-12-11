@@ -3852,7 +3852,7 @@ impl<'a> Lowering<'a> {
                 let names: Vec<String> = fields.iter().map(|field| field.name.clone()).collect();
                 let reprs = vec![Ty::Tagged; names.len()];
                 self.record_shape_class(shape_class_label(&names), names, reprs);
-                for field in fields {
+                for field in fields.iter() {
                     self.record_extension_result_shapes(field.ty);
                 }
             }

@@ -367,7 +367,7 @@ fn reject_secret_property_in_shape(
         })
         .collect();
     for (qname, args) in classes {
-        for field in &fields {
+        for field in fields.iter() {
             let Some(declared) =
                 crate::signatures::resolve_property(&qname, &field.name, env.signatures, env.graph)
             else {

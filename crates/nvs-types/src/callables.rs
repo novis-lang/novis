@@ -128,7 +128,7 @@ fn collect_signatures(tested: TypeId, interner: &TypeInterner, out: &mut Vec<Typ
         }
         Ty::Array(element, _) => collect_signatures(*element, interner, out),
         Ty::Shape(fields) => {
-            for field in fields {
+            for field in fields.iter() {
                 collect_signatures(field.ty, interner, out);
             }
         }

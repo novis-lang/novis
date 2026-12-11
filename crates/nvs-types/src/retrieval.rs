@@ -639,9 +639,10 @@ pub(crate) fn with_requested_literals(
     let Ty::Shape(requested) = env.interner.get(want).clone() else {
         return actual;
     };
-    let Ty::Shape(mut inferred) = env.interner.get(actual).clone() else {
+    let Ty::Shape(inferred) = env.interner.get(actual) else {
         return actual;
     };
+    let mut inferred = inferred.to_vec();
     let before = env.diags.len();
     let mut retyped = false;
     for field in fields {
