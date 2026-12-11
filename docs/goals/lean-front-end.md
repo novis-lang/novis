@@ -695,18 +695,11 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has fifteen
-checkpoints ticked; its lowering checkpoint has seven of eight sub-steps. The eighteenth
-session took a new DHAT profile of `check` (kept at `.agent-tmp/start-cost/dhat.json`) and
-landed: `e9f251ab90` (`start-cost --callers <frame>` matches any frame, and skips an `alloc`
-or `std` trait's glue for an `nvs_` type), `0b73c73be1` (`ir::Site`: `Inst::raise_site` and
-`InstKind::SourceConst` carry a line and one `Arc<SitePart>` per function; `nvs-codegen`
-encodes it with `nvs_runtime::source::encode_parts`), `70be423fa7` (a call's temporaries
-need no list), `4803edb12a` (`rereads::stmt_parts` takes a `Parts` visitor, `Each`) and
-`7bc7ded9a6` (`assignable` and `note_float_widening_at` copy a union's members only when
-needed). The check is at 12.03 allocations per token and 82.28 bytes per source byte, bound
-13.3 (`a82e8dcb3a`); the peak bound stays 90.5. Only the new tests and the check's cost test
-ran. The `code refs` figures were not run again.
+Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
+checkpoint has seven of eight sub-steps, ticked above. The check is at 12.03 allocations per
+token and 82.28 bytes per source byte, bound 13.3 (`a82e8dcb3a`); the peak bound stays 90.5.
+A new DHAT profile of `check` is kept at `.agent-tmp/start-cost/dhat.json`. Only the new
+tests and the check's cost test ran; the `code refs` figures were not run again.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
