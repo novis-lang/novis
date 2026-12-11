@@ -699,7 +699,8 @@ pub(crate) fn infer_static_call(
             MemberName::Ident(name_span) => resolve_class_expr(class, ctx, env)
                 .or(class_ref)
                 .and_then(|qname| {
-                    let name = span_text(env.src, *name_span).to_owned();
+                    // Borrowed from the source: only a resolved target copies it.
+                    let name = span_text(env.src, *name_span);
                     // `E::constructor` names a constructor an enum does
                     // not have (`rule:enums/no-class-machinery`), the same
                     // mistake `new E()` makes.
@@ -711,11 +712,11 @@ pub(crate) fn infer_static_call(
                     // so a private handler may be linked from anywhere.
                     let link_target = matches!(args, CallArgs::MethodRef)
                         && env.link_target_args.contains(&expr.span);
-                    let found = resolve_method(&qname, &name, env.signatures, env.graph)
+                    let found = resolve_method(&qname, name, env.signatures, env.graph)
                         .or_else(|| {
                             crate::extend::added_method(
                                 &qname,
-                                &name,
+                                name,
                                 ctx.imports,
                                 env.signatures,
                                 env.graph,
@@ -724,11 +725,11 @@ pub(crate) fn infer_static_call(
                         })
                         .map(|(owner, sig)| {
                             if !link_target {
-                                check_method_visibility(&owner, &name, &sig, *name_span, ctx, env);
+                                check_method_visibility(&owner, name, &sig, *name_span, ctx, env);
                             }
                             // The declaring class — see [`infer_method_call`] for why
                             // the receiver's own is the wrong label.
-                            (owner, name.clone(), sig)
+                            (owner, name.to_owned(), sig)
                         });
                     // `rule:classes/constructor-is-a-method-named-constructor`:
                     // `parent::constructor(...)` written in a constructor's own
@@ -758,15 +759,15 @@ pub(crate) fn infer_static_call(
                     // reaches `nvs-ir` as a static call with no resolved target
                     // recorded, which panics.
                     if found.is_none() && qname.is_core() {
-                        report_unknown_member(expr.span, &qname, &name, "member", env);
+                        report_unknown_member(expr.span, &qname, name, "member", env);
                     }
-                    reject_engine_call(&qname, &name, expr.span, env);
+                    reject_engine_call(&qname, name, expr.span, env);
                     // `rule:security/response-body-is-one-typed-member`'s sixth row, noted here because this is the
                     // one site where a `Core\Response::…` call has a resolved
                     // class name to be recognized by — `crate::response` owns
                     // the roster and the refusal.
-                    crate::response::note_body_member(&qname, &name, expr.span, env);
-                    crate::response::reject_response_change(&qname, &name, expr.span, env);
+                    crate::response::note_body_member(&qname, name, expr.span, env);
+                    crate::response::reject_response_change(&qname, name, expr.span, env);
                     // `rule:core-api/shape-rules` R20's one genuinely reachable two-spellings case — see
                     // `report_core_instance_member`. Its user-class sibling asks the
                     // narrower question `report_instance_method_called_statically`
@@ -793,7 +794,7 @@ pub(crate) fn infer_static_call(
                         && !sig.is_static
                     {
                         if owner.is_core() {
-                            report_core_instance_member(expr.span, owner, &name, env);
+                            report_core_instance_member(expr.span, owner, name, env);
                         } else if through_class_ref || (!scope.holds_receiver() && !folded) {
                             // A `class<T>` class side takes the refusal
                             // unconditionally, and that is the same rule rather
@@ -809,7 +810,7 @@ pub(crate) fn infer_static_call(
                             report_instance_method_called_statically(
                                 expr.span,
                                 owner,
-                                &name,
+                                name,
                                 matches!(args, CallArgs::MethodRef),
                                 env,
                             );
