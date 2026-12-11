@@ -866,11 +866,18 @@ fn main() -> ExitCode {
         Command::Code(args) => args.run(),
         Command::Agent(args) => args.run(),
     };
-    // A debug build counts what the whole command did, on every thread (`COUNT_WORK`).
+    // A debug build counts what the whole command did, on every thread (`COUNT_WORK`): its file
+    // work, then every allocation and the highest heap the process reached.
     if std::env::var_os(COUNT_WORK).is_some()
         && let Some(work) = nvs_diagnostics::work::totals()
     {
-        eprintln!("{work}");
+        match nvs_runtime::budget::process_heap() {
+            Some(heap) => eprintln!(
+                "{work} allocations={} peak_heap={}",
+                heap.allocations, heap.peak
+            ),
+            None => eprintln!("{work}"),
+        }
     }
     status
 }

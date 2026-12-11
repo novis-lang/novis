@@ -14,6 +14,12 @@
 //! parsed and walked by the type check), and for the commands that have it, `--count`'s
 //! `compile:` line. A server's start and reload are bounded by `warm_start.rs` and `whole_hit.rs`
 //! from its `program loaded` record, and the language server's start by `bun nv lsp-start`.
+//!
+//! Two more cases bound a cold run on the large program by the size of the program itself: a
+//! cold `nvs code outline` and a whole-program `nvs check`, each by its highest live heap per
+//! source byte, its allocations per token, and its parses and loads per file. The heap and the
+//! allocations are the `work:` line's `peak_heap=` and `allocations=`, which count every thread
+//! of the process (`docs/goals/lean-front-end.md` § *Standing decisions*).
 
 mod large;
 
@@ -405,6 +411,179 @@ fn every_command_on_a_large_program_stays_within_its_counted_work() {
         let out = counted(&dir, &data, &args);
         over_bound.extend(over(swept, &out, &swept.warm, swept.hit));
     }
+    assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
+}
+
+/// The bounds of one cold command on the large program, each a ratio of the program's own size
+/// (`docs/goals/lean-front-end.md` § *Standing decisions*): its highest live heap per source
+/// byte, its allocations per token, and its parses and loads per file. Each is the figure measured
+/// on Windows, plus 10%. A change that does less work lowers it in the same commit.
+struct Ratios {
+    peak_per_byte: f64,
+    allocations_per_token: f64,
+    parses_per_file: f64,
+    loads_per_file: f64,
+}
+
+/// A cold `nvs code outline` at one worker measured 163.5 bytes per source byte, 153.1
+/// allocations per token, 2 parses and 8.04 loads per file.
+const CODE_ONE_WORKER: Ratios = Ratios {
+    peak_per_byte: 180.0,
+    allocations_per_token: 169.0,
+    parses_per_file: 2.2,
+    loads_per_file: 8.9,
+};
+
+/// The same call at every core measured, at 15 workers, 380.8 bytes per source byte, 320.5
+/// allocations per token, 2.18 parses and 15.9 loads per file. Every figure grows with the
+/// workers today, so a machine with more than 16 cores can go over these bounds until the index's
+/// peak stops growing with them (the goal's stage 6). A CI runner has four.
+const CODE_EVERY_CORE: Ratios = Ratios {
+    peak_per_byte: 419.0,
+    allocations_per_token: 353.0,
+    parses_per_file: 2.4,
+    loads_per_file: 17.5,
+};
+
+/// A cold whole-program `nvs check` measured 204.3 bytes per source byte, 32.7 allocations per
+/// token, 1 parse and 1 load per file.
+const CHECK: Ratios = Ratios {
+    peak_per_byte: 225.0,
+    allocations_per_token: 36.0,
+    parses_per_file: 1.1,
+    loads_per_file: 1.1,
+};
+
+/// The bytes of every `.nvs` file under `dir`, the large program's source size.
+fn source_bytes(dir: &Path) -> u64 {
+    let mut bytes = 0;
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(&folder).expect("the program's folder lists") {
+            let entry = entry.expect("an entry of the program's folder");
+            let path = entry.path();
+            let meta = entry.metadata().expect("an entry's metadata");
+            if meta.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "nvs") {
+                bytes += meta.len();
+            }
+        }
+    }
+    bytes
+}
+
+/// One count of `out`'s `work:` or `compile:` line, as a number.
+fn count_of(out: &Output, name: &str) -> f64 {
+    counts(out)
+        .iter()
+        .find(|(n, _)| n == name)
+        .and_then(|(_, value)| value.parse::<u64>().ok())
+        .map(|value| value as f64)
+        .unwrap_or_else(|| {
+            panic!(
+                "the run printed `{name}`: {}",
+                String::from_utf8_lossy(&out.stderr)
+            )
+        })
+}
+
+/// Each ratio of `out` over its bound in `ratios`, as one line each. `what` names the run.
+fn over_ratios(what: &str, out: &Output, ratios: &Ratios, size: (f64, f64, f64)) -> Vec<String> {
+    let (bytes, tokens, files) = size;
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{what} runs: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let measured = [
+        (
+            "peak heap per source byte",
+            count_of(out, "peak_heap") / bytes,
+            ratios.peak_per_byte,
+        ),
+        (
+            "allocations per token",
+            count_of(out, "allocations") / tokens,
+            ratios.allocations_per_token,
+        ),
+        (
+            "parses per file",
+            count_of(out, "parsed") / files,
+            ratios.parses_per_file,
+        ),
+        (
+            "loads per file",
+            count_of(out, "loaded") / files,
+            ratios.loads_per_file,
+        ),
+    ];
+    measured
+        .iter()
+        .filter(|(_, figure, bound)| figure > bound)
+        .map(|(name, figure, bound)| format!("{what}: {name} is {figure:.2}, over {bound}"))
+        .collect()
+}
+
+/// The large program's size for the ratios: its source bytes, the tokens a cold whole-program
+/// check counts on its `compile:` line, and its files. The check runs on a data folder of its
+/// own, so the caller's stays cold.
+fn sized(dir: &Path, n: usize, case: &str) -> ((f64, f64, f64), Output) {
+    let data = nvs_repo::scratch_private(&format!("cost-{case}-size"));
+    let check = counted(dir, &data, &["check", "--count", "app.nvs"]);
+    let tokens = count_of(&check, "compile.tokens");
+    ((source_bytes(dir) as f64, tokens, n as f64), check)
+}
+
+/// A cold `nvs code outline` on the large program, at one worker and at every core, stays within
+/// its counted peak heap, allocations, parses and loads, each a ratio of the program's size.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn a_cold_code_call_on_a_large_program_stays_within_its_counted_work() {
+    let (dir, _, n) = large_program("cold-code");
+    let (size, _) = sized(&dir, n, "cold-code");
+    let mut over_bound = Vec::new();
+    for (workers, ratios) in [(Some("1"), &CODE_ONE_WORKER), (None, &CODE_EVERY_CORE)] {
+        let data = nvs_repo::scratch_private("cost-cold-code-index");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+        command
+            .arg("--data")
+            .arg(&*data)
+            .args(["code", "outline", "Shop3/Book.nvs"])
+            .current_dir(&*dir)
+            .env("NOVIS_COUNT_WORK", "1")
+            .stdin(Stdio::null());
+        match workers {
+            Some(count) => command.env("NOVIS_INDEX_WORKERS", count),
+            None => command.env_remove("NOVIS_INDEX_WORKERS"),
+        };
+        let out = command
+            .output()
+            .expect("the `nvs` binary this test was built beside runs");
+        let what = format!(
+            "`code outline` at {} worker(s)",
+            workers.unwrap_or("every core's")
+        );
+        over_bound.extend(over_ratios(&what, &out, ratios, size));
+    }
+    assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
+}
+
+/// A cold whole-program `nvs check` on the large program stays within its counted peak heap,
+/// allocations, parses and loads, each a ratio of the program's size.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn a_whole_program_check_on_a_large_program_stays_within_its_counted_work() {
+    let (dir, _, n) = large_program("cold-check");
+    let (size, check) = sized(&dir, n, "cold-check");
+    let over_bound = over_ratios("`check app.nvs`", &check, &CHECK, size);
     assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
 }
 

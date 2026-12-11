@@ -268,7 +268,20 @@ impl Pool {
 
     /// `available_parallelism() - 1` workers, and at least one: the server's
     /// own thread keeps a core for the client.
+    ///
+    /// A debug build takes the count from `NOVIS_INDEX_WORKERS` when it is set
+    /// to a number, so `crates/nvs-cli/tests/start_cost.rs` can count a cold
+    /// index at one worker and at every core on any machine. A release build
+    /// never reads it: users get no setting, because the fix for a peak that
+    /// grows with the workers is a peak that does not, never a cap on them.
     pub(crate) fn sized_to_the_machine() -> Self {
+        #[cfg(debug_assertions)]
+        if let Some(size) = std::env::var("NOVIS_INDEX_WORKERS")
+            .ok()
+            .and_then(|count| count.trim().parse::<usize>().ok())
+        {
+            return Self::new(size);
+        }
         let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
         Self::new(cores.saturating_sub(1))
     }

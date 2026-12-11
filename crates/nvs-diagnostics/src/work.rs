@@ -121,7 +121,9 @@ pub fn count(kind: Kind) {
 ///
 /// `NOVIS_COUNT_WORK` makes a debug `nvs` print them as one `work:` line on standard error when
 /// any command ends, so a command with no `--count` is counted too
-/// (`crates/nvs-cli/tests/start_cost.rs` bounds them). Cost, in a debug build alone: one atomic
+/// (`crates/nvs-cli/tests/start_cost.rs` bounds them). `nvs` ends the line with two figures this
+/// crate cannot see, `allocations=` and `peak_heap=`, the process's allocations and highest live
+/// heap in bytes (`nvs_runtime::budget::process_heap`). Cost, in a debug build alone: one atomic
 /// add per counted call.
 #[must_use]
 pub fn totals() -> Option<String> {

@@ -2357,10 +2357,80 @@ pub(crate) fn add(bytes: isize) {
 /// ceiling — is one the bytes are not the request's to answer.
 #[inline]
 fn add_to(counters: &Counters, bytes: isize) {
+    #[cfg(debug_assertions)]
+    process::add(bytes);
     if bytes > 0 {
         record(counters, bytes);
     }
     shift(counters, bytes);
+}
+
+/// The whole process's heap in a debug build: how many allocations every thread made, and the
+/// highest number of bytes live at once. See [`ProcessHeap`].
+///
+/// A release build keeps no process counts and returns `None`.
+#[must_use]
+pub fn process_heap() -> Option<ProcessHeap> {
+    #[cfg(debug_assertions)]
+    {
+        Some(process::read())
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
+}
+
+/// What [`process_heap`] returns: the process's counts across every thread, from its start.
+///
+/// The per-thread counters above are what a request is charged and capped by. These are for a
+/// command's whole run, whose work spreads over worker threads that end before it does, so no
+/// sum of thread counters could give them. A debug `nvs` prints them as `allocations=` and
+/// `peak_heap=` on its `work:` line under `NOVIS_COUNT_WORK`, and
+/// `crates/nvs-cli/tests/start_cost.rs` bounds them per token and per source byte
+/// (`rule:programs/less-work-is-taken`).
+///
+/// **Cost, in a debug build alone:** one relaxed atomic add per allocation and per free, one
+/// more per allocation for the count, and a relaxed load of the peak, which is written only
+/// when it rises. A release build compiles none of it (`rule:programs/memory-priority`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessHeap {
+    /// Every `alloc`, `alloc_zeroed` and `realloc` of every thread, as [`allocations`] counts
+    /// them for one.
+    pub allocations: u64,
+    /// The highest number of bytes the process had allocated and not yet freed, at any moment.
+    /// Exact for the order the allocations happened in, which moves a little with thread timing.
+    pub peak: isize,
+}
+
+#[cfg(debug_assertions)]
+mod process {
+    use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
+
+    static LIVE: AtomicIsize = AtomicIsize::new(0);
+    static PEAK: AtomicIsize = AtomicIsize::new(0);
+    static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+
+    /// Charges `bytes` to the process, negative for a free. Every update of [`LIVE`] is one
+    /// atomic add, so each value it returns is the balance at one moment, and the peak is the
+    /// highest of them.
+    #[inline]
+    pub(super) fn add(bytes: isize) {
+        let now = LIVE.fetch_add(bytes, Ordering::Relaxed).wrapping_add(bytes);
+        if bytes > 0 {
+            ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+            if now > PEAK.load(Ordering::Relaxed) {
+                PEAK.fetch_max(now, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub(super) fn read() -> super::ProcessHeap {
+        super::ProcessHeap {
+            allocations: ALLOCATIONS.load(Ordering::Relaxed),
+            peak: PEAK.load(Ordering::Relaxed),
+        }
+    }
 }
 
 /// Runs `f` on the calling thread's [`Counters`].
