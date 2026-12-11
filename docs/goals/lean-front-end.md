@@ -391,18 +391,19 @@ which defers them) turns on `Session::keep_records`. `CheckCache::keep_walked`
 (`crates/nvs-types/src/partial.rs`) then encodes each walked output into its record as the
 walk ends (own file first, else every file of the program, as `records::prepare` chose), keeps
 the output without its expression facts, and moves the facts into the program's table, which
-took a clone before. `records::prepare_each` takes each kept record out of the session
-(`Session::take_kept_record`) and gives it on as it is, and the CLI writes it to the store at
-once (`cache::record::write_each`), so it is freed before the next is encoded. The outputs are
-freed after (`Session::forget_kept_records`). A server collects its records with
-`records::prepare`, which takes them the same way. A later check
+took a clone before. The CLI gives `Graph::check_wanting` a `RecordWriter`, and the walk
+hands each record to its sink as the file's walk ends (`check_program_partial`'s `sink`): it
+hashes the file's reads, encodes the payload and writes it to the store
+(`cache::record::write`), so one record is live at a time. The stamps take the reads the sink
+hashed. The outputs are freed after (`Session::forget_kept_records`). A server keeps its
+records and collects them with `records::prepare` (`Session::take_kept_record`). A later check
 that reads such an output decodes its facts once (`CheckCache::current`). The other way out,
 the program's table reading the cache's per-file tables, was declined: it rewrites every
 reader of `ExprTypeTable`, and the record is work the run did anyway, now done once instead of
 after the check. **Cost:** the record's bytes per walked file, from its walk until it is
 written, against a second copy of its facts. Measured on `large_program`: 94.5 to 87.19
-bytes per source byte, 15.03 to 14.76 allocations per token, and 85.92 once each record is
-written as it is encoded. A record that names files in an
+bytes per source byte, 15.03 to 14.76 allocations per token, 85.92 once each record was
+written as it was taken after the check, and 84.04 once each is written as its walk ends. A record that names files in an
 order `records::prepare` would not use (a program file with no path) is not written, and the
 next run checks that file.
 
@@ -620,6 +621,8 @@ builds, and the session builds once they all end.
     from 94.5.
   - [x] A one-shot check writes each kept record to the store as it is encoded, so the
     payloads and the kept parts are not live at once (`records::prepare_each`): 85.92.
+  - [x] A one-shot check writes each file's record as its walk ends, so one record is live
+    at a time (`nvs_types::partial::RecordSink`, `nvs_lsp::graph::RecordWriter`): 84.04.
   - [x] `ResolvedCall`'s rare fields behind one `Option<Box<_>>` (`WrittenTypeArg`): 264 bytes,
     down from about 380.
   - [ ] The lowering's allocations, toward 4 per token.
@@ -646,55 +649,49 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has four
-checkpoints ticked. Its ninth session landed:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has five
+checkpoints ticked. Its tenth session landed:
 
-- `9c1882572d`: a one-shot check writes each kept record to the store as it is encoded
-  (`records::prepare_each`, `Session::take_kept_record`, `CheckCache::take_kept_record` and
-  `kept_without_facts`, `cache::record::write_each`). Before, `records::prepare` built every
-  payload while every kept part was live. A server still collects its records.
-- Measured on `large_program`, debug, cold, the test by name: the check peaks at 85.92 bytes
-  per source byte (bound now 94.6) and makes 14.76 allocations per token (bound 16.3).
+- `091c941e6d`: a one-shot check writes each file's record to the store as its walk ends.
+  `check_program_partial` takes a sink (`nvs_types::partial::RecordSink`), `keep_walked`
+  hands each record to it, and `Graph::check_wanting` builds it from the CLI's
+  `RecordWriter`. The stamps take the reads the sink hashed. `cache::record::write_each` is
+  gone, and a server still collects its records with `records::prepare`.
+- Measured on `large_program`, debug, cold, the test by name: the check peaks at 84.04 bytes
+  per source byte (bound now 92.5) and makes 14.77 allocations per token (bound 16.3).
   `code refs` was not moved: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte;
-  at 15 workers 27.21 (bound 30.0) and 190 to 207 (bound 228).
-- Measured and reverted, so no later session tries them again:
-  - `Inst::raise_site` as `Option<Box<Source>>`: an `Inst` is 128 bytes, down from 176, but
-    the check's allocations rose from 14.76 to 14.82 per token and the peak did not move. The
-    check's peak is not in the lowering. Boxing pays only once `Source` costs no allocation
-    of its own (its `file` and `member` as `Arc<str>`, § *Next*).
-  - `ExprTypeTable::trim` before `after_walk` as well as after it: 85.83, within the peak's
-    noise.
-- The sweep named nightly run 48605834825 again. It ran at `4232997af4`, before every fix in
-  § *Backlog*. Local `main` is far ahead of `origin/main`, so no newer CI run exists to read;
-  the fixes reach CI with the next push.
+  at 15 workers 27.21 (bound 30.0) and 190 to 207 (bound 228). `cargo test --test
+  start_cost` is green, with the workers test still ignored.
+- The CI sweep: the newest run is push run 48703480598 at `e3a5a4e8ea` (`origin/main`), newer
+  than nightly 48605834825. There, asan, every miri unit, lint, browser, both extension jobs
+  and every Windows test job passed. Its five failures are all fixed in local commits not yet
+  pushed: the cost guards' release build of `script.rs`'s blocking-job count (`ea5665beec`),
+  the zero-growth cases on linux-aarch64 and macOS (`e459bcad95`), and
+  `no_request_waits_for_the_whole_queue` on macOS (`2cfdcc93bc`). No code fix was left.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A profile
-of `check` on 2 copies after `9c1882572d` ranks by bytes live at the peak: the program's
-`ExprInfo` list 12.3% (all from `ExprTypeTable::absorb_facts`'s `extend`, which doubles as
-each file's facts arrive; the total is not known before the walk), `Box<ResolvedCall>` 8.8%,
-the kept records' facts part 8.7% (`encode_parts` closure 2), `Box<Expr>` 7.4%, the `Stmt`
-and `Arg` lists 6.4% and 6.1%, `SourceMap::read` 3.5%, and the `MethodSig` tables 4.6%. A
-record written to the store as soon as its file is walked would free its facts part during
-the walk, but needs the front key and each file's path inside the check. The peak at 2
-copies is not the peak at 20: `--profile` takes no `--copies`, and adding it is the first
-step before the next lever is chosen. By blocks, the earlier profile's ranking still stands:
-`Vec<Inst>` growth 4.7% (callers `emit_release` 55%, `emit` 26%, `emit_stmt_marker` 12%; it
-is 30% of bytes allocated), `QName`'s `Display` 4.5% (its `to_string` callers are now fixed
-where the string was only read; left are `routes::note_call` `routes.rs:2521`,
-`lower_static_call` `expr.rs:5626`, `member_symbol` `signatures.rs:1905` and
-`check_method` `check.rs:1628`, which build `owner::member` keys), the `walk::Node` and
-`(&str, walk::Field)` lists 2.3% and 1.3%, `ArgSlot` lists 2.0%, `Box<Expr>` 1.8%,
-`merge_envs`' name list `control.rs:2101` 0.3%, and `QName::join`'s `shared_concat` 1.5%.
-`QName::parse`'s callers left are `file_key::Surfaces::ancestors`, `hierarchy::resolve_ref`
-and `resolve::qname_segments`. By bytes live at the peak: `ExprInfo` 13.9%,
-`Box<ResolvedCall>` 7.5%, `Box<Expr>` 6.3%, the `Stmt` and `Arg` lists 5.4% and 5.3%, `Inst`
-4.8%. `start-cost --callers` ranks only the first frame. A scratch script that ranks the frame
-after any matching one was written and deleted this session; a second use makes it a
-`start-cost` flag (`--callers-of <frame>`).
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A DHAT
+profile of `check` on 20 copies of the registry, taken before `091c941e6d`, ranks by bytes live
+at the peak: the program's `ExprInfo` list 10.7% (`reserve` in `ExprTypeTable::absorb_facts`'s
+`extend`; the list doubles as files arrive), `Box<ResolvedCall>` 9.5% (every call ever
+resolved is live, so the peak is at the walk's end), the kept records' facts 9.5% (now freed
+per file), `Box<Expr>` 8.0%, the `Stmt` and `Arg` lists 6.9% and 6.7%, `SourceMap::read` 3.8%,
+`ClassMember` lists 3.0% (`decl.rs:2271` keeps their doubling room), the `MethodSig` tables
+4.3%, and the cache's `FileOutput` map 1.8%. By blocks: `Vec<Inst>` growth 5.5% (33% of bytes
+allocated), `QName`'s `Display` 3.2%, `walk::Node` lists 2.7%, `Box<Expr>` 2.1%,
+`QName::join`'s `shared_concat` 1.7%, `ArgSlot` lists 1.6%. The next levers, in order:
 
-- Take a new DHAT profile first (`bun nv start-cost --profile check`).
+- `ClassMember` lists through `take_exact`, as the other parser lists: small and settled.
+- The program's `ExprInfo` list: each file's facts arrive in order, so its doubling room is up
+  to half the list at the walk's end. Its readers index by `ExprId`, so a list of per-file
+  chunks changes `lookup`'s index. Measure the list's length against its capacity at the
+  peak first.
+- `keep_walked` keeps the output without facts in the cache and gives the program a clone of
+  it (`partial.rs`, `let program = output.clone()`). A one-shot run frees the cache's outputs
+  after the check, so the program could take the output and the cache keep only what the
+  next check reads.
+- Take a new DHAT profile after each lever (`bun nv start-cost --profile check --copies 20`).
 - `Lowering::source` (`crates/nvs-ir/src/lower/mod.rs:4417`) copies the file name and member
   into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
   `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
@@ -718,11 +715,10 @@ after any matching one was written and deleted this session; a second use makes 
 - `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d. The
   counted-work test's figures put every core at 194 to 206 bytes per source byte against 97.2
   at one worker, about 2 times. Stage 9 owns it.
-- `ClassMember` and `MatchArm` lists still keep their doubling room
-  (`crates/nvs-syntax/src/parser/decl.rs:2271`, `expr.rs:305`). Each is small in the profile.
+- `MatchArm` lists still keep their doubling room (`crates/nvs-syntax/src/parser/expr.rs:305`).
 Tests that may go red at the full gate: an `nvs-cli` test that reads a session's checked
-output or `recorded()` after a one-shot run with a store (the output is freed once its record
-is prepared); an `nvs-lsp` index test that expects an edited lent
+output, `recorded()` or `kept_record()` after a one-shot run with a store (the record is written
+during the walk and the output freed after); an `nvs-lsp` index test that expects an edited lent
 file to stay the lender's record, or counts the lender's partial turn after such an edit; an
 `nvs-ir` lower test that pins a `Propagate` label as a `String`; an `nvs-hir` `lenders` test or an `nvs-lsp` test that
 expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
@@ -746,23 +742,8 @@ The full gate has not run on stages 3 to 8.
 - `bun nv rules --check` names `docs/goals/this-method.md:163`, which cites
   `rule:classes/this-method-names-the-method-that-contains-it` before that goal writes it. The
   goal `this-method` owns it.
-- Nightly run 48605834825 ran at `4232997af4`, 184 commits behind local `main`. Its code failures
-  are fixed and pushed since: the `crash.rs` clippy lint (`e17d1c282c`, the `lint` and
-  `extension sandbox probes` jobs), the miri partial delegation test (`4957422bac`), the lsp
-  newer-edit walk test on linux-aarch64 (`6e3ad12d75`) and `zero_growth` on macOS
-  (`2808001340`). What is left needs a later nightly to settle:
-  - `test / windows-x86_64 (tests 3/3)`: `accept_share`'s
-    `a_burst_of_concurrent_connections_spreads_over_every_core` saw `[6, 5, 0, 5]` over four
-    cores. It looks like a loaded runner. If it repeats, read the test for a time-based wait.
-  - `test / windows-x86_64 (tests 2/3)`: cancelled at the job's two-hour limit, test unknown.
-  - `extension / macos-aarch64`: `a watch on the source fires once after the source becomes a new
-    build` (`editors/vscode/src/test/client/shadow.test.ts`) passed mocha's 2000 ms timeout.
-    If it repeats, it waits on time, not an event.
-  - `cost guards / macos-aarch64` and `/ windows-x86_64`: the release-allocator soak step timed
-    out after 15 minutes. `the_release_allocator_serves_the_corpus_while_cores_rest`
-    (`crates/nvs-cli/tests/release_soak.rs:670`) was still running.
-  - `asan`: the `nvs-runtime` unit tests stop after "running 695 tests" with no failure line,
-    which looks like a hang.
-  - `browser`: the Playwright install fails on the `ubuntu-26.04` runner. apt finds no
-    `xfonts-cyrillic`, `fonts-ipafont-gothic` or `fonts-wqy-zenhei`. This is the runner image, and
-    no code change fixes it.
+- The cost guards' release-allocator soak and the asan hang of nightly 48605834825 are not
+  settled: push run 48703480598 passed asan, and its cost guards stopped earlier, at the
+  release build `ea5665beec` fixes. The next nightly after a push settles both. If the soak
+  times out again, `the_release_allocator_serves_the_corpus_while_cores_rest`
+  (`crates/nvs-cli/tests/release_soak.rs:670`) is the test to read.

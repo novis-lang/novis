@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **When a WSL command says the distro `novis-test` did not start, start it once with
+  `wsl.exe -d novis-test -- echo up` before `bun nv wsl --reset`.** In `lean-front-end`'s
+  stage 9, `start-cost --profile` failed this way on a distro that was only stopped. The same
+  call then started it, and the profile ran. A reset rebuilds the distro, which costs far more.
+  See `tools/nv/cmd/start-cost.ts`, `wslRegistry`.
 - **Run `bun nv owners --closes <slug>` when a goal's first stage starts, because a gap can be
   handed to a goal with no word in its handoff.** In `request-query-and-mount-name`'s close,
   `owners` named a reactor gap in `nvs-host/src/net.rs` that a bare `docs(gaps)` commit had given
