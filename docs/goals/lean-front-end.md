@@ -679,8 +679,10 @@ builds, and the session builds once they all end.
       parameters into a map sized for them with no copy of a name: 11.71, bound 12.9.
     - [x] The hierarchy, member, alias and constant passes read the resolver's `use` maps
       (`UseMaps::shared_before`): 11.68.
-    - [ ] A one-shot check with a sink keeps no copy of a walked output
-      (`CheckCache::keep_walked`).
+    - [x] A one-shot check with a sink keeps no copy of a walked output
+      (`CheckCache::keep_walked`): 11.43, bound 12.6.
+    - [x] A parser checkpoint reuses the last one's buffers and copies no lexer
+      (`lexer::LexerMark`): the registry check 427,427 to 420,670 allocations.
     - [ ] `Env`'s clones and `QName`'s `to_string` in the lowering.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -706,13 +708,15 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
-checkpoint has ten of twelve sub-steps, ticked above. The check is at 11.68 allocations per
-token and 82.22 bytes per source byte, bound 12.9; the peak bound stays 90.5. This session's
-slices are `154dc2a683` (one block list, `lower_method_of`'s parameters) and `271c895c17`
-(the `nvs-hir` collect passes read `UseMaps`). The DHAT profile at
-`.agent-tmp/start-cost/dhat.json` (tables in `profile-run.log`, the one before in
-`profile-check-prev.txt`) follows `acf0421c19`. Only the check's cost test ran. The registry
-profile moves more than `large_program` does, so rank a lever on the large tree's split too.
+checkpoint has twelve of thirteen sub-steps, ticked above. The check is at 11.43 allocations
+per token and 82.32 bytes per source byte, bound 12.6; the peak bound stays 90.5. This
+session's slices are `920c807829` (with a sink, `keep_walked` keeps a stub output of the
+counts, stamps and moved `uses`, and the program takes the walked output with no copy) and
+`c80ba383fa` (a parser checkpoint writes a `LexerMark` into reused buffers; `restore` and the
+new `commit` give them back). The checkpoint does not move `large_program`, which has no
+ambiguous statement; a cold debug `check public/index.nvs` of `apps/registry` with a fresh
+`--data` fell from 427,427 to 420,670 allocations. The DHAT profile at
+`.agent-tmp/start-cost/dhat.json` still follows `acf0421c19`. Only the check's cost test ran.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -720,29 +724,29 @@ On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count`
 Each phase alone is at or above the final bound of 4, so the bound needs structural work in
 all three, not more sites of the size this session took. A block's instructions on that tree:
 47,510 blocks, 192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list
-were exact; 58% of blocks hold 0 to 3.
+were exact.
 
-Every failed job of nightly 48605834825, still the latest nightly, and of push 48703480598 is
-fixed in the tree: `zero_growth` on aarch64 by `e459bcad95`, the `walk.rs` tests by
-`6e3ad12d75` and `2cfdcc93bc`, the cost guards' `nvs_host::counts` by `ea5665beec`, and the
-rest by commits the push already had. `e459bcad95`, `2cfdcc93bc` and `ea5665beec` are not
-pushed yet. `browser` failed in `playwright install`'s apt step, a runner flake.
+Every failed job of nightly 48605834825, still the latest, is fixed in the tree by commits not
+yet pushed (`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner flake.
 
 ### Next
 
-Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. The next
-lever, read and not built:
+Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. The
+clone sites the profile still ranks (`start-cost --callers "Clone>::clone"`), by blocks of all
+clones: `CoreShapeField`'s `to_vec` 6.5%, `generics::substitute` (`generics.rs:432`) 3.3%,
+`ExprTypeTable::clone` (`expr_table.rs:2510`) 3.0%, `parse_written_modifiers`
+(`decl.rs:362`) 2.7%, `check_files` (`check.rs:462`, `resolved.clone()` into `uses`) 2.4%,
+`lower_if`'s `then_env` (`control.rs:88`) 2.3%, `assignable` (`assign.rs:342`) 2.1%, the two
+`conformance` closures (`:822`, `:1139`) 2.0% each and `SignatureTable::absorb`
+(`signatures.rs:1084`) 2.0%. `RouteTable::clone` (7.0%) and `keep_walked` (10.4%) were the
+copy `920c807829` removed, so a new profile reranks these.
 
-- **`CheckCache::keep_walked` clones every walked output** (`crates/nvs-types/src/partial.rs:423`,
-  `output.clone()`): 16.4k blocks, 1.9% of the check's, and `Uses::clone` 1% inside it. With a
-  sink, the record is already written, and the cache's copy is useless: `current` deletes an
-  output whose kept record has no parts, and the CLI drops it with `forget_kept_records`
-  (`crates/nvs-cli/src/main.rs:1675`). So with a sink, return `output` itself and keep no
-  output in the cache. What reads the cache between: `check_with`'s loop after `check(...)`
-  (`crates/nvs-lsp/src/graph.rs:742`) stamps `reads` and pushes `fresh` only for a file with
-  an output; read `fresh`'s readers (`graph.rs:877`, `:1099`) and the CLI's `--count` lines
-  first. `check.rs:490`'s comment about a clone having no spare room is about the program's
-  bytes, so the peak test decides whether the walked output's room costs more than the copy.
+`Env`'s clones were read and not built: 40 sites across `control.rs`, `exception.rs`,
+`expr.rs` and `operator.rs`, each a real copy that a merge reads later. The try edge
+(`mod.rs:4357`) clones the whole map per fallible instruction in a `try`; consecutive edges
+with no rebinding between them carry equal maps, so a frame could share one `Rc<Env>` until
+the env changes. That needs a cheap "changed since" signal on `Env`, which a plain
+`FxHashMap` has not.
 
 The profile after `acf0421c19`, by blocks: `Vec<Inst>` growth 3.7% (`emit` 17% of all
 `grow_one`s, `new_block`'s three lists 6.4% each, two of which `154dc2a683` removed), the
@@ -821,7 +825,10 @@ in the lowering, whose passes lower most files twice. One
   counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
 
-Tests that may go red at the full gate: an `nvs-hir` alias, hierarchy, member or `require`
+Tests that may go red at the full gate: an `nvs-types` or `nvs-cli` test that reads a
+cached output's rows, diagnostics or table after a check with a record sink (the cache keeps a
+stub with only the counts, stamps and reads); an `nvs-syntax` test that relied on `Lexer`
+being cloned by a checkpoint; an `nvs-hir` alias, hierarchy, member or `require`
 constant test whose file's `use` maps differ from what the pass built itself (an unbraced
 `namespace` between `use` lines, or a `use` after a class); an `nvs-ir` or `nvs-codegen` test that builds an
 `Inst::raise_site` or a `SourceConst` from an `nvs_render::Source` (it is an `ir::Site` now);
