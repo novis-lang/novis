@@ -792,6 +792,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **A Windows process left with one waiting thread at 0 CPU is stuck in `ExitProcess`, so look for
+  a lock that a thread-local destructor takes.** In `request-query-and-mount-name`'s stage 1, a
+  nightly Windows shard hung for two hours on a DAP test. `Get-Process -Id N` showed one thread in
+  `Wait`. Windows ends every other thread first, then runs the main thread's thread-local
+  destructors, and a lock a killed thread held stays locked. Repeat the suite in a loop to reproduce
+  it, and skip the lock when `RtlDllShutdownInProgress` is set. See
+  `crates/nvs-runtime/src/budget/registry.rs`, `process_is_ending`.
 - **In a stage, run one conformance case with `target/debug/nvs.exe test <case>` after `cargo
   build`, not `bun nv suite --case`.** In `derive-gaps`' stage 1, `suite --case` after a compiler
   change rebuilt the coverage tree and swept all 4451 cases. It ran over ten minutes beside another
