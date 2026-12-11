@@ -443,6 +443,15 @@ refs`, which still builds the whole index, so stages 5 to 7 keep measuring it. M
 every figure matched `outline`'s, so the bounds stayed. `bun nv start-cost --code` and `--profile
 code` drive `refs Registry1\App` too.
 
+**Each file's `use` maps are built once, by the resolver.** `nvs_hir::UseMaps` holds the map in
+force at each top-level statement, one `Arc` per run of `use` lines, on `Module::use_maps`. A
+pass reads `UseMaps::before(stmt)` and skips the `use` lines. A file the resolver did not collect
+builds its maps when a pass reads it (`Module::use_maps`), so a stale or absent entry never
+changes a result. The maps keep every pass's own scoping, including a later `use` of a short
+name replacing the earlier one. The resolver's own walk keeps its first-wins map for the
+duplicate-import error. **Cost:** one map per run of `use` lines per file, as long as the
+`Module` lives: about the size of the file's `Import` entries again.
+
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -646,6 +655,8 @@ builds, and the session builds once they all end.
   - [x] Every `nvs-types` reference with the symbol table in reach shares the declared name, an
     alias lookup builds none, and a test-code, grant, namespace or ancestor lookup builds no
     key: 13.26, bound 14.6.
+  - [x] The signature, check, enum and declaration passes read each file's `use` maps, built
+    once by the resolver (`nvs_hir::UseMaps`): 13.25.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -670,33 +681,27 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has thirteen
-checkpoints ticked. Its fifteenth session landed five slices:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has fourteen
+checkpoints ticked. The sixteenth session landed `616764262c`: `nvs_hir::UseMaps`
+(`crates/nvs-hir/src/use_maps.rs`), each file's `use` map at each top-level statement, built
+when the resolver collects the file and kept on `Module::use_maps`. The signature pass, the
+body walk, the enum table and every pass through `deprecated::each_declaration` read it and
+parse no `use` line. `large_program` has few `use` lines, so the check moved only to 13.25
+allocations per token and 82.37 bytes per source byte, and the bounds stay at 14.6 and 90.5. The
+`code refs` figures were not run again.
 
-- `e467a85ffc`: `lower.rs:708`, `:777`, `:1078` and `expr/calls.rs:3199` take
-  `resolve_ref_in`, and `lower.rs:751`'s alias lookup builds no name (`nvs_hir::with_resolved`).
-- `557742f6a3`: `TestCode` (`crates/nvs-types/src/test_code.rs:76`) keys its methods by
-  owner, so `contains` builds no `(QName, String)` per call. It was 1.0% of blocks.
-- `691090a596`: `authority_of` joins the namespace on the stack. `83931861fc`:
-  `qname_segments` (`crates/nvs-hir/src/resolve.rs:466`) splits the text.
-- `8507ad7fb7`: `Surfaces::ancestors` (`crates/nvs-lsp/src/file_key.rs:412`) reads
-  `ClassGraph::get_text` and copies each ancestor once. It was 8.8% of `QName::parse`.
-- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.25 bytes
-  per source byte and makes 13.26 allocations per token, down from 13.53. The bounds moved to
-  90.5 and 14.6. The `code refs` figures were not run again.
-- Every failed job of nightly 48605834825 and push 48703480598 is fixed in the tree:
-  `zero_growth` on aarch64 by `e459bcad95`, the `walk.rs` tests by `6e3ad12d75` and
-  `2cfdcc93bc`, the cost guards' `nvs_host::counts` by `ea5665beec`, and miri, lint, the
-  sandbox probes, accept-share and the extension by commits the push already had. `e459bcad95`,
-  `2cfdcc93bc` and `ea5665beec` are not pushed yet. `browser` failed in `playwright install`'s
-  apt step, a runner flake.
+Every failed job of nightly 48605834825, still the latest nightly, and of push 48703480598 is
+fixed in the tree: `zero_growth` on aarch64 by `e459bcad95`, the `walk.rs` tests by
+`6e3ad12d75` and `2cfdcc93bc`, the cost guards' `nvs_host::counts` by `ea5665beec`, and the
+rest by commits the push already had. `e459bcad95`, `2cfdcc93bc` and `ea5665beec` are not
+pushed yet. `browser` failed in `playwright install`'s apt step, a runner flake.
 
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
 profile of `check` on 2 copies of the registry (`bun nv start-cost --profile check`, the
 default), taken after `2b7673730e`, is at `.agent-tmp/start-cost/dhat.json` until it is
-cleaned. It predates this session's five slices. `--callers <site>` ranks a site's first
+cleaned. It predates the last six slices, so take a new one first. `--callers <site>` ranks a site's first
 `nvs_` caller only, and it matches allocation sites alone. So a `Vec<TypeId>` clone (33% of
 the `TypeId` lists, the frame `ConvertVec>::to_vec`) cannot be traced to its caller with it.
 `--callers` should take a frame name too and print the `nvs_` frame below it; that is a
@@ -709,9 +714,11 @@ the `ValueId` and `BlockId` lists 1.7% and 1.4%, `Walk::releases_after` 1.4%, `Q
 bytes live at the peak: the program's `ExprInfo` table 14.0%, `Box<ResolvedCall>` 9.7%,
 `Box<Expr>` 8.4%, the `Stmt` and `Arg` lists 7.2% and 7.0%. The next levers, in order:
 
-- **A `use` declaration resolved once per file.** Each of 13 passes parses every `use`
-  target into a `QName` again. One import map per file, built once and read by each pass,
-  removes about 1% of blocks.
+- **The `nvs-hir` passes that still parse each `use` line**: `aliases.rs:310`,
+  `hierarchy.rs:459`, `members.rs:325` and `:604`, `requires.rs:2199`, `link_targets.rs:246`.
+  The resolver builds `UseMaps` in the same per-file loop that runs them
+  (`requires.rs:538`, `resolve.rs:496`), so each can take the file's maps as an argument. On
+  `large_program` this moves little. Take it only beside other `nvs-hir` work.
 
 - **What is live at the check's peak, in the lowering.** Every file's AST and facts, plus the
   survey's per-function `Own` and `forms::Body` (`crates/nvs-ir/src/lower/by_file.rs:105`),
