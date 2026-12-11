@@ -92,7 +92,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Object,
             InstKind::New {
-                class: "RuntimeError".to_owned(),
+                class: "RuntimeError".into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
                 args: vec![message, absent],
             },
@@ -268,7 +268,7 @@ impl<'a> Lowering<'a> {
             block,
             Ty::Object,
             InstKind::New {
-                class: class.to_owned(),
+                class: class.into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
                 args: vec![message, absent],
             },
@@ -311,7 +311,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Object,
             InstKind::New {
-                class: nvs_types::CORE_SCRIPT_FINISH_CLASS.to_owned(),
+                class: nvs_types::CORE_SCRIPT_FINISH_CLASS.into(),
                 ctor: None,
                 args: Vec::new(),
             },

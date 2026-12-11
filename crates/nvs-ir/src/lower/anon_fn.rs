@@ -532,7 +532,7 @@ fn check_param_class(
         refused,
         Ty::Object,
         InstKind::New {
-            class: "LogicError".to_owned(),
+            class: "LogicError".into(),
             ctor: Some(THROWABLE_CTOR.to_owned()),
             args: vec![message, absent],
         },
@@ -1070,7 +1070,7 @@ pub(crate) fn lower_callable(
                 let called = call
                     .static_class
                     .as_ref()
-                    .map_or_else(|| call.class.to_string(), ToString::to_string);
+                    .map_or_else(|| call.class.shared(), |class| class.shared());
                 let (desc, _) = low.emit(
                     cur,
                     Ty::ClassDesc,
@@ -1232,7 +1232,7 @@ fn build_thunk_body(
         *cur,
         Ty::Object,
         InstKind::New {
-            class: built.to_owned(),
+            class: built.into(),
             ctor: ctor.map(|call| call.label()),
             args: values,
         },

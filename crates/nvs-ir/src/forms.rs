@@ -1907,7 +1907,7 @@ impl Retarget {
                 let result = inst.result;
                 match &mut inst.kind {
                     InstKind::New { class, .. } if result == Some(twin.object) => {
-                        class.clone_from(&twin.class);
+                        *class = twin.class.as_str().into();
                     }
                     InstKind::FieldSet { object, class, .. } if *object == twin.object => {
                         class.clone_from(&twin.class);

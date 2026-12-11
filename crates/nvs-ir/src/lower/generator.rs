@@ -767,7 +767,7 @@ pub(crate) fn lower_generator_factory(
         entry,
         Ty::Object,
         InstKind::New {
-            class: class.to_owned(),
+            class: class.into(),
             ctor: None,
             args: Vec::new(),
         },
@@ -1105,7 +1105,7 @@ pub(crate) fn lower_generator_current(
         outside,
         Ty::Object,
         InstKind::New {
-            class: LOGIC_ERROR.to_owned(),
+            class: LOGIC_ERROR.into(),
             ctor: Some(THROWABLE_CTOR.to_owned()),
             args: vec![message, previous],
         },

@@ -819,7 +819,7 @@ impl<'a> Lowering<'a> {
             nvs_types::ConstArg::ClassRef(class) => (
                 Ty::ClassDesc,
                 InstKind::ClassDescConst {
-                    class: class.to_string(),
+                    class: class.shared(),
                 },
             ),
             // The same instruction a written `[]` lowers to — an empty
@@ -918,7 +918,7 @@ impl<'a> Lowering<'a> {
             cur,
             Ty::Object,
             InstKind::New {
-                class: class.clone(),
+                class: class.as_str().into(),
                 ctor: None,
                 args: Vec::new(),
             },

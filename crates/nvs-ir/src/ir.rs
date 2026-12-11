@@ -1477,8 +1477,9 @@ pub enum InstKind {
     /// two halves apart.
     New {
         /// The constructed class, rendered the same way `Call::target` is —
-        /// the key into [`crate::ir::Program::classes`].
-        class: String,
+        /// the key into [`crate::ir::Program::classes`]. It is the resolved
+        /// name's own shared string, so the instruction copies no text.
+        class: std::sync::Arc<str>,
         /// The resolved `Class::constructor` label to invoke on the fresh
         /// instance, or `None` for a class that declares none anywhere in its
         /// chain.
@@ -1503,8 +1504,9 @@ pub enum InstKind {
     /// which is PHP's own rule and the reason `self::`/`static::`/`parent::`
     /// forward the caller's instead of producing one of these.
     ClassDescConst {
-        /// The class, rendered the same way [`InstKind::New::class`] is.
-        class: String,
+        /// The class, rendered the same way [`InstKind::New::class`] is, and
+        /// shared with the resolved name as that one is.
+        class: std::sync::Arc<str>,
     },
     /// The `nvs_runtime::ShapeCodec` address a call on
     /// `nvs_stdlib::registry::WRITTEN_CLASS_MEMBERS`' roster carries beside the

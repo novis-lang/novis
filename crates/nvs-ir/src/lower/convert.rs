@@ -1112,11 +1112,11 @@ impl<'a> Lowering<'a> {
                 value: nvs_types::ConstArg::Str(name),
             }) = self.exprs.lookup(inner.span)
         {
-            let class = name.clone();
+            let class = name.as_str().into();
             return self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescConst { class });
         }
         if let ExprKind::Str(text) = inner.unparenthesized().kind {
-            let class = cook_str_literal(self.src, text);
+            let class = cook_str_literal(self.src, text).into();
             return self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescConst { class });
         }
         let (subject, subject_ty) = self.lower_expr(inner, None, env, cur);
@@ -1166,7 +1166,7 @@ impl<'a> Lowering<'a> {
             refused,
             Ty::Object,
             InstKind::New {
-                class: "RuntimeError".to_owned(),
+                class: "RuntimeError".into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
                 args: vec![message, absent],
             },
@@ -1567,7 +1567,7 @@ impl<'a> Lowering<'a> {
             refused,
             Ty::Object,
             InstKind::New {
-                class: "RuntimeError".to_owned(),
+                class: "RuntimeError".into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
                 args: vec![message, absent],
             },

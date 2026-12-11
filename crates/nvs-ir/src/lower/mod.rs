@@ -3929,7 +3929,7 @@ impl<'a> Lowering<'a> {
         let desc = if call.written().written_called_class {
             self.lsb()
         } else {
-            self.emit(b, Ty::ClassDesc, InstKind::ClassDescConst { class })
+            self.emit(b, Ty::ClassDesc, InstKind::ClassDescConst { class: class.into() })
                 .0
         };
         let (list, _) = self.emit(

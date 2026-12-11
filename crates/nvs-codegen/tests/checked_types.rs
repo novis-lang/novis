@@ -91,9 +91,9 @@ fn the_switch_stops_a_confused_read_and_adds_nothing_when_off() {
     let mut rewritten = 0;
     for inst in make.blocks.iter_mut().flat_map(|block| &mut block.insts) {
         if let InstKind::New { class, .. } = &mut inst.kind
-            && class == "Animal"
+            && &**class == "Animal"
         {
-            "Rock".clone_into(class);
+            *class = "Rock".into();
             rewritten += 1;
         }
     }

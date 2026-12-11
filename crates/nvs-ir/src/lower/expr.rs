@@ -644,7 +644,7 @@ impl<'a> Lowering<'a> {
                 // class against `T`, so nothing is tested here and no name
                 // string is built.
                 Some(ExprInfo::ClassRefConst { class }) => {
-                    let class = class.to_string();
+                    let class = class.shared();
                     self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescConst { class })
                 }
                 Some(ExprInfo::ClassRefOf) => {
@@ -2316,7 +2316,7 @@ impl<'a> Lowering<'a> {
                     test_cur,
                     Ty::Object,
                     InstKind::New {
-                        class: "LogicError".to_owned(),
+                        class: "LogicError".into(),
                         ctor: Some(THROWABLE_CTOR.to_owned()),
                         args: vec![message, absent],
                     },
@@ -3608,7 +3608,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Object,
             InstKind::New {
-                class: class.clone(),
+                class: class.as_str().into(),
                 ctor: None,
                 args: Vec::new(),
             },
@@ -3847,7 +3847,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Object,
             InstKind::New {
-                class: class.to_owned(),
+                class: class.into(),
                 ctor: None,
                 args: Vec::new(),
             },
@@ -3922,7 +3922,7 @@ impl<'a> Lowering<'a> {
                 expr.span
             );
         };
-        let target_label = class.to_string();
+        let target_label = class.shared();
         // The declaring class, not the constructed one: `new Dog(...)`
         // on a `Dog` with no `constructor` of its own invokes
         // `Animal::constructor`. Only `nvs_types` resolved that, so
@@ -4201,7 +4201,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Object,
             InstKind::New {
-                class: class.to_owned(),
+                class: class.into(),
                 ctor,
                 args,
             },
@@ -4255,7 +4255,7 @@ impl<'a> Lowering<'a> {
                 *cur,
                 Ty::Object,
                 InstKind::New {
-                    class: label.clone(),
+                    class: label.as_str().into(),
                     ctor: None,
                     args: Vec::new(),
                 },
@@ -4328,7 +4328,7 @@ impl<'a> Lowering<'a> {
                 *cur,
                 Ty::Object,
                 InstKind::New {
-                    class: label.clone(),
+                    class: label.as_str().into(),
                     ctor: None,
                     args: Vec::new(),
                 },
@@ -5671,7 +5671,7 @@ impl<'a> Lowering<'a> {
                         *cur,
                         Ty::ClassDesc,
                         InstKind::ClassDescConst {
-                            class: label.to_string(),
+                            class: label.shared(),
                         },
                     );
                     v
@@ -7203,7 +7203,7 @@ impl<'a> Lowering<'a> {
             unset,
             Ty::Object,
             InstKind::New {
-                class: "LogicError".to_owned(),
+                class: "LogicError".into(),
                 ctor: Some(THROWABLE_CTOR.to_owned()),
                 args: vec![message, absent],
             },
@@ -7289,7 +7289,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Object,
             InstKind::New {
-                class: class.clone(),
+                class: class.as_str().into(),
                 ctor: None,
                 args: Vec::new(),
             },

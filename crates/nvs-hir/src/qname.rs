@@ -142,6 +142,13 @@ impl QName {
         &self.text
     }
 
+    /// The whole name as the shared string the name holds, so a reader that
+    /// keeps the text takes one reference-count increment and no copy.
+    #[must_use]
+    pub fn shared(&self) -> Arc<str> {
+        Arc::clone(&self.text)
+    }
+
     /// The path's segments, root to leaf, as slices of the name.
     pub fn segments(&self) -> std::str::Split<'_, char> {
         self.text.split('\\')
