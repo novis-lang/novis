@@ -558,6 +558,10 @@
     }
   ],
   "unseen": {
+    "Core\\Db\\Connection::execute": {
+      "hash": "5b140d5e4d8b7ebb",
+      "why": "Only the tests changed. They now read the tree as it is, and no behaviour moved."
+    },
     "Core\\Queue\\AttemptError::errorClass": {
       "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
@@ -669,6 +673,14 @@
     "lang:errors/the-throwable-tree": {
       "hash": "844528dffa3392a9",
       "why": "its tests and examples were rewritten for an option renamed elsewhere, such as maximumDepth or maximumAge; what it does is unchanged"
+    },
+    "tools:agents/nvs-agent-init": {
+      "hash": "57f978c6553ba337",
+      "why": "Only the tests changed. They now read the tree as it is, and no behaviour moved."
+    },
+    "tools:agents/nvs-agent-primer": {
+      "hash": "6ea7787b630e0ab1",
+      "why": "Only the tests changed. They now read the tree as it is, and no behaviour moved."
     },
     "tools:cli/profiling": {
       "hash": "b0deb177d6d13726",

@@ -1246,6 +1246,19 @@
     },
     {
       "area": "cli",
+      "slug": "nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry",
+      "url": "/reference/cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry/",
+      "title": "nvs queue migrate, nvs queue list and nvs queue retry",
+      "group": "Commands",
+      "intro": {
+        "id": "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry",
+        "title": "nvs queue migrate, nvs queue list and nvs queue retry",
+        "examples": "tools/cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry"
+      },
+      "keys": []
+    },
+    {
+      "area": "cli",
       "slug": "nvs-ext-new-and-nvs-ext-build",
       "url": "/reference/cli/nvs-ext-new-and-nvs-ext-build/",
       "title": "nvs ext new and nvs ext build",

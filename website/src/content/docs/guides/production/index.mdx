@@ -4,10 +4,10 @@ covers: []
 description: Run a Novis application as a service, in Docker or behind a reverse proxy, with limits, logs and a security checklist.
 ---
 
-`nvs serve` is the development server and the production server. The same command runs in both
-places. In production it runs as a service, behind a reverse proxy that handles TLS. A
-reverse proxy is a web server, such as nginx or Caddy, that receives the requests from the internet
-and passes them on to your server.
+You use the same command, `nvs serve`, during development and in production. In production, the
+server runs as a service: the operating system starts it at boot and keeps it running. It also runs
+behind a reverse proxy. A reverse proxy is a web server, such as nginx or Caddy. It receives the
+requests from the internet, handles HTTPS, and passes the requests on to your server.
 
 - [Run as a service](/guides/production/run-as-a-service/) starts the server at boot on Linux and
   Windows, and restarts it after a failure.
@@ -17,9 +17,10 @@ and passes them on to your server.
 - [Behind a reverse proxy](/guides/production/reverse-proxy/) shows nginx and Caddy with HTTPS,
   HTTP/2 and HTTP/3, and passes the real address of the client to your program.
 - [Limits and logs](/guides/production/limits-and-logs/) sets the limits for each request and
-  where the log goes, and lists every idle time.
-- [Encrypted connections](/guides/production/encrypted-connections/) explains the key exchange
-  that protects every TLS and SSH connection against quantum computers.
+  where the log goes. It also lists how long the server waits for a quiet connection before it
+  closes it.
+- [Encrypted connections](/guides/production/encrypted-connections/) explains how Novis protects
+  its encrypted connections against quantum computers. It needs no setting.
 - [Security checklist](/guides/production/security-checklist/) lists what to check before the
   first request.
 

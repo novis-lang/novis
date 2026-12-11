@@ -774,7 +774,7 @@
     "Core\\Db\\Connection::driver": "c3b762a98e29d434"
   },
   "docs/examples/core/Db-Connection/execute/about.md": {
-    "Core\\Db\\Connection::execute": "ab5eeceadc656d99"
+    "Core\\Db\\Connection::execute": "6a429de2dbfd26a5"
   },
   "docs/examples/core/Db-Connection/executeMany/about.md": {
     "Core\\Db\\Connection::executeMany": "9f5b451897988b34"
@@ -1164,7 +1164,7 @@
     "Core\\Html::sanitize": "ec4cdd7bd125b19a"
   },
   "docs/examples/core/Html/toSource/about.md": {
-    "Core\\Html::toSource": "45672043e46c7fd9"
+    "Core\\Html::toSource": "1bab0e4c3ab8af3c"
   },
   "docs/examples/core/Http/allowUrl/about.md": {
     "Core\\Http::allowUrl": "85e1fc0131804421"
@@ -1230,7 +1230,7 @@
     "Core\\Http\\Response::jsonAs": "0f148094560ce116"
   },
   "docs/examples/core/Http-Response/retryAfter/about.md": {
-    "Core\\Http\\Response::retryAfter": "5d5d482ad1e207f2"
+    "Core\\Http\\Response::retryAfter": "ba4de7ffd84b2fce"
   },
   "docs/examples/core/Http-Response/status/about.md": {
     "Core\\Http\\Response::status": "cf86c1a401aedc26"
@@ -1479,7 +1479,7 @@
     "Core\\IO\\Metadata::size": "ef74cc93cb87a56e"
   },
   "docs/examples/core/Json/decode/about.md": {
-    "Core\\Json::decode": "3ae2797ff02ddc07"
+    "Core\\Json::decode": "77c5f2f26e675315"
   },
   "docs/examples/core/Json/decodeAs/about.md": {
     "Core\\Json::decodeAs": "7db1aff33a738e1a"
@@ -2379,7 +2379,7 @@
     "Core\\Queue::delete": "e090a67c1dea4ff3"
   },
   "docs/examples/core/Queue/jobs/about.md": {
-    "Core\\Queue::jobs": "9e1bad1378314e22"
+    "Core\\Queue::jobs": "288b6dc0405daf08"
   },
   "docs/examples/core/Queue/purge/about.md": {
     "Core\\Queue::purge": "0bdedda03938454f"
@@ -2388,7 +2388,7 @@
     "Core\\Queue::push": "a85162f64599040a"
   },
   "docs/examples/core/Queue/retry/about.md": {
-    "Core\\Queue::retry": "579d7822a4f67226"
+    "Core\\Queue::retry": "028b5371ade5d657"
   },
   "docs/examples/core/Queue/stats/about.md": {
     "Core\\Queue::stats": "ec7c1b58794aae41"
@@ -2427,7 +2427,7 @@
     "Core\\Queue\\JobStatus::failedAt": "6882984fe3f7132d"
   },
   "docs/examples/core/Queue-JobStatus/id/about.md": {
-    "Core\\Queue\\JobStatus::id": "07f4df928589953b"
+    "Core\\Queue\\JobStatus::id": "53a436b842b488c2"
   },
   "docs/examples/core/Queue-JobStatus/lastError/about.md": {
     "Core\\Queue\\JobStatus::lastError": "6b871b4f2a945087"
@@ -3237,7 +3237,7 @@
     "Core\\Test::partial": "edb088b81317aafe"
   },
   "docs/examples/core/Test/pushedJobs/about.md": {
-    "Core\\Test::pushedJobs": "30efb4464319572b"
+    "Core\\Test::pushedJobs": "e5b284f3affcb921"
   },
   "docs/examples/core/Test/request/about.md": {
     "Core\\Test::request": "69568ee4e6bf089b"
@@ -3285,25 +3285,25 @@
     "Core\\Test\\Outcome::name": "da1191f08543e43c"
   },
   "docs/examples/core/Test-PushedJob/arguments/about.md": {
-    "Core\\Test\\PushedJob::arguments": "08c02afb21346d00"
+    "Core\\Test\\PushedJob::arguments": "b9fcde3a83ab2312"
   },
   "docs/examples/core/Test-PushedJob/id/about.md": {
-    "Core\\Test\\PushedJob::id": "fabdd58fa684817c"
+    "Core\\Test\\PushedJob::id": "efcdc43e96f09241"
   },
   "docs/examples/core/Test-PushedJob/key/about.md": {
-    "Core\\Test\\PushedJob::key": "c911ade1b2998896"
+    "Core\\Test\\PushedJob::key": "08bff58847e3bbe0"
   },
   "docs/examples/core/Test-PushedJob/queue/about.md": {
-    "Core\\Test\\PushedJob::queue": "5758e0772192033c"
+    "Core\\Test\\PushedJob::queue": "b78c5f485b42d6da"
   },
   "docs/examples/core/Test-PushedJob/runAt/about.md": {
-    "Core\\Test\\PushedJob::runAt": "d54161d7771ec1a7"
+    "Core\\Test\\PushedJob::runAt": "36729f0841ecd998"
   },
   "docs/examples/core/Test-PushedJob/script/about.md": {
-    "Core\\Test\\PushedJob::script": "8838d5f88aa96534"
+    "Core\\Test\\PushedJob::script": "a9adb8b6b69fb1c2"
   },
   "docs/examples/core/Test-PushedJob/tag/about.md": {
-    "Core\\Test\\PushedJob::tag": "20f924ae8f03b16e"
+    "Core\\Test\\PushedJob::tag": "226c74dc45cf115a"
   },
   "docs/examples/core/Test-Response/body/about.md": {
     "Core\\Test\\Response::body": "c0f9c4bfcb561f71"
@@ -4860,10 +4860,10 @@
     "tools:agents/nvs-agent-changes": "8611a6fd729be0d4"
   },
   "docs/examples/tools/agents/nvs-agent-init/about.md": {
-    "tools:agents/nvs-agent-init": "87e076c7cee75ab6"
+    "tools:agents/nvs-agent-init": "97fac4ca124f29a9"
   },
   "docs/examples/tools/agents/nvs-agent-primer/about.md": {
-    "tools:agents/nvs-agent-primer": "e0ac272bb4cd0079"
+    "tools:agents/nvs-agent-primer": "d0f6022907dbec98"
   },
   "docs/examples/tools/cli/files-extensions-and-tags/about.md": {
     "tools:cli/files-extensions-and-tags": "3302c392dedd8d1d"
@@ -4920,7 +4920,7 @@
     "tools:cli/nvs-meta-json": "2f1223fd64441397"
   },
   "docs/examples/tools/cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry/about.md": {
-    "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry": "62f9b50e4a67312b"
+    "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry": "4104e51ffc5f330f"
   },
   "docs/examples/tools/cli/nvs-run/about.md": {
     "tools:cli/nvs-run": "a6a4de813e919512"
@@ -4992,7 +4992,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "b7de0baa61c8b468"
+    "tools:editor/nvs-lsp": "90f986d918b691fe"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -5382,7 +5382,7 @@
     "Core\\Queue\\State": "fe415797cf9ccfd2"
   },
   "docs/examples/types/Queue-TryLater/about.md": {
-    "Core\\Queue\\TryLater": "afffdac8ff35f311"
+    "Core\\Queue\\TryLater": "4883e1f97ff53f99"
   },
   "docs/examples/types/RecursionError/about.md": {
     "RecursionError": "b38d26b8fffef569"
@@ -6134,7 +6134,7 @@
     "Core\\Db\\Connection::driver": "1e7acc56cbd5e0f5"
   },
   "help:Core\\Db\\Connection::execute": {
-    "Core\\Db\\Connection::execute": "d071e53abbaa44bf"
+    "Core\\Db\\Connection::execute": "856d0d0c14af63f1"
   },
   "help:Core\\Db\\Connection::executeMany": {
     "Core\\Db\\Connection::executeMany": "2e1a5a643a0aafed"
@@ -6557,7 +6557,7 @@
     "Core\\Html::sanitize": "ac50d664d90c0fbb"
   },
   "help:Core\\Html::toSource": {
-    "Core\\Html::toSource": "cb239a5de3212653"
+    "Core\\Html::toSource": "8dce1f0455ee49ee"
   },
   "help:Core\\Http::allowUrl": {
     "Core\\Http::allowUrl": "77b6195faab0e269"
@@ -6626,7 +6626,7 @@
     "Core\\Http\\Response::jsonAs": "6e6c661481e05e79"
   },
   "help:Core\\Http\\Response::retryAfter": {
-    "Core\\Http\\Response::retryAfter": "6551a65e9a997926"
+    "Core\\Http\\Response::retryAfter": "426de0ec2ead3519"
   },
   "help:Core\\Http\\Response::status": {
     "Core\\Http\\Response::status": "8cf089a90075ff95"
@@ -6878,7 +6878,7 @@
     "Core\\IO\\Metadata::size": "f44e6d0aa61b04c7"
   },
   "help:Core\\Json::decode": {
-    "Core\\Json::decode": "463fb5786c109c55"
+    "Core\\Json::decode": "cf227c34d66949d2"
   },
   "help:Core\\Json::decodeAs": {
     "Core\\Json::decodeAs": "c96a8d93d257bf3d"
@@ -7814,7 +7814,7 @@
     "Core\\Queue::delete": "fec2a7b0ab0390a2"
   },
   "help:Core\\Queue::jobs": {
-    "Core\\Queue::jobs": "3503f83e5af07aad"
+    "Core\\Queue::jobs": "134c621089f71e87"
   },
   "help:Core\\Queue::purge": {
     "Core\\Queue::purge": "aae8599c05ccdbd6"
@@ -7823,7 +7823,7 @@
     "Core\\Queue::push": "2b41ed8893e17336"
   },
   "help:Core\\Queue::retry": {
-    "Core\\Queue::retry": "6e4ce983d10be5dc"
+    "Core\\Queue::retry": "b0b70669412e028a"
   },
   "help:Core\\Queue::stats": {
     "Core\\Queue::stats": "82ad226d79f90e15"
@@ -7865,7 +7865,7 @@
     "Core\\Queue\\JobStatus::failedAt": "ce0929c8c5d2e873"
   },
   "help:Core\\Queue\\JobStatus::id": {
-    "Core\\Queue\\JobStatus::id": "863627c19e38cc7e"
+    "Core\\Queue\\JobStatus::id": "b98d113f2845f68a"
   },
   "help:Core\\Queue\\JobStatus::lastError": {
     "Core\\Queue\\JobStatus::lastError": "3db5b25e90c71734"
@@ -7901,7 +7901,7 @@
     "Core\\Queue\\Stats::pending": "105528ad14086dff"
   },
   "help:Core\\Queue\\TryLater": {
-    "Core\\Queue\\TryLater": "16c35ba6a62a56ca"
+    "Core\\Queue\\TryLater": "1fe74d42451ee351"
   },
   "help:Core\\Random::bytes": {
     "Core\\Random::bytes": "dab9e33cf9870a5b"
@@ -8711,7 +8711,7 @@
     "Core\\Test::partial": "40ab387072447e7b"
   },
   "help:Core\\Test::pushedJobs": {
-    "Core\\Test::pushedJobs": "e9f4e5dc0c58ac80"
+    "Core\\Test::pushedJobs": "317035c4ba223ebc"
   },
   "help:Core\\Test::request": {
     "Core\\Test::request": "d6cfbf6ba1b083c9"
@@ -8762,25 +8762,25 @@
     "Core\\Test\\Outcome::name": "270c8a0301c59fc7"
   },
   "help:Core\\Test\\PushedJob::arguments": {
-    "Core\\Test\\PushedJob::arguments": "67cae341faeda5fd"
+    "Core\\Test\\PushedJob::arguments": "95820164e972cccf"
   },
   "help:Core\\Test\\PushedJob::id": {
-    "Core\\Test\\PushedJob::id": "265c3fafa4ac81cd"
+    "Core\\Test\\PushedJob::id": "d392d38aa791a560"
   },
   "help:Core\\Test\\PushedJob::key": {
-    "Core\\Test\\PushedJob::key": "f43efd8f77cae3f2"
+    "Core\\Test\\PushedJob::key": "3f69d87c241ede5c"
   },
   "help:Core\\Test\\PushedJob::queue": {
-    "Core\\Test\\PushedJob::queue": "05598c2df472ee52"
+    "Core\\Test\\PushedJob::queue": "ea8ad92aa2eeb0bc"
   },
   "help:Core\\Test\\PushedJob::runAt": {
-    "Core\\Test\\PushedJob::runAt": "ee8bd84b09bd1bdf"
+    "Core\\Test\\PushedJob::runAt": "2fa44caa06eedeb6"
   },
   "help:Core\\Test\\PushedJob::script": {
-    "Core\\Test\\PushedJob::script": "2b71c45f3a7a92c6"
+    "Core\\Test\\PushedJob::script": "843b9e5379cd927e"
   },
   "help:Core\\Test\\PushedJob::tag": {
-    "Core\\Test\\PushedJob::tag": "ad5d3c9e78b9fcef"
+    "Core\\Test\\PushedJob::tag": "9b5d7f4b03a67a59"
   },
   "help:Core\\Test\\Response::body": {
     "Core\\Test\\Response::body": "8beea6f20a2e5b6f"
@@ -10283,10 +10283,10 @@
     "tools:agents/nvs-agent-changes": "e21977ed01940ac6"
   },
   "help:tools:agents/nvs-agent-init": {
-    "tools:agents/nvs-agent-init": "70465bb816ae759f"
+    "tools:agents/nvs-agent-init": "3dcb19993e29acaf"
   },
   "help:tools:agents/nvs-agent-primer": {
-    "tools:agents/nvs-agent-primer": "611e997a8a99cbad"
+    "tools:agents/nvs-agent-primer": "18da2c0f24fe0449"
   },
   "help:tools:cli/files-extensions-and-tags": {
     "tools:cli/files-extensions-and-tags": "3326096e903c4030"
@@ -10343,7 +10343,7 @@
     "tools:cli/nvs-meta-json": "6cbdb292df901afd"
   },
   "help:tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry": {
-    "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry": "1f302871262932d6"
+    "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry": "a66bf11d9181c501"
   },
   "help:tools:cli/nvs-run": {
     "tools:cli/nvs-run": "7de1488f57b1c1bb"
@@ -10415,7 +10415,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "d46877fbff6daebb"
+    "tools:editor/nvs-lsp": "0c5ccacc679035a4"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10702,7 +10702,7 @@
     "Core\\Mail\\SendError": "524ce459cd6fd19c",
     "Core\\Mail\\SendError::Kind": "7e57938d36304910",
     "Core\\Queue\\GiveUp": "f52f656c621ac0e0",
-    "Core\\Queue\\TryLater": "7c9fef157adc04ba",
+    "Core\\Queue\\TryLater": "83211de9d2a56eef",
     "Core\\Script\\Finished": "65c6645029a4c605",
     "ExtensionError": "bd74754e37d48a28",
     "IOError": "ed4eb8be56c6aa15",
@@ -10938,7 +10938,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "175643057f202002",
+    "tools:editor/nvs-lsp": "be5b0ec3ed578173",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

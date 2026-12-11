@@ -3,7 +3,7 @@
   "attacks": 1900,
   "languageTests": 4400,
   "rustTests": 10000,
-  "examples": 5200,
+  "examples": 5300,
   "benchmarks": 1900,
   "editorTests": 810,
   "crates": 23,

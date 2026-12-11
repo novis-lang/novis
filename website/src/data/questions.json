@@ -404,7 +404,7 @@
   },
   "/guides/production/": {
     "feature": "guides/production/index.mdx",
-    "hash": "d99b8485ddbd1cde",
+    "hash": "fbfeafcbe74fcd0d",
     "questions": [
       "How do I deploy a Novis application to production?",
       "Host a Novis web app on my own server",
@@ -437,9 +437,21 @@
       "Check that a Novis image was built from the official repository"
     ]
   },
+  "/guides/production/encrypted-connections/": {
+    "feature": "guides/production/encrypted-connections.mdx",
+    "hash": "c777965e65a3375d",
+    "questions": [
+      "Does Novis protect TLS connections against quantum computers?",
+      "Which key exchange does Novis use for TLS and SSH?",
+      "How do I turn on post-quantum encryption for my connections?",
+      "What happens when a server does not support ML-KEM?",
+      "How much larger is a TLS handshake with the hybrid key exchange?",
+      "Can someone decrypt recorded traffic later with a quantum computer?"
+    ]
+  },
   "/guides/production/limits-and-logs/": {
     "feature": "guides/production/limits-and-logs.mdx",
-    "hash": "7d6516eb191a1552",
+    "hash": "0dbac9ba86231090",
     "questions": [
       "Is CPU time counted for the whole life of an event stream?",
       "How do I stop log files from growing too large?",
@@ -1219,7 +1231,7 @@
   },
   "/reference/cli/nvs-agent/": {
     "feature": "tools:agents/nvs-agent",
-    "hash": "cfc9743f78003b54",
+    "hash": "b557ed687bb74bec",
     "questions": [
       "How can an AI assistant look up the language from the command line?",
       "Search the standard library by keyword in the terminal",
@@ -1493,6 +1505,17 @@
       "Show which properties are readonly or lateinit in the API JSON"
     ]
   },
+  "/reference/cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry/": {
+    "feature": "tools:cli/nvs-queue-migrate-nvs-queue-list-and-nvs-queue-retry",
+    "hash": "baa6566ea4e44113",
+    "questions": [
+      "How do I create the database tables for the job queue?",
+      "List the dead jobs of a queue from the terminal",
+      "Run a failed job again from the command line",
+      "Which command updates the queue tables after a Novis update?",
+      "Print the SQL of a queue table change without running it"
+    ]
+  },
   "/reference/cli/nvs-reload/": {
     "feature": "tools:server/nvs-reload",
     "hash": "ff66b8a7e27ef2d6",
@@ -1579,7 +1602,7 @@
   },
   "/reference/cli/one-binary/": {
     "feature": "tools:cli/one-binary",
-    "hash": "1b8c65a463746230",
+    "hash": "77b54cda5cc9e517",
     "questions": [
       "What commands does the Novis command-line tool have?",
       "Which command makes a running server use my changed code?",
@@ -4250,7 +4273,7 @@
   },
   "/reference/core/db/open/": {
     "feature": "Core\\Db::open",
-    "hash": "7867f57b225ce0d0",
+    "hash": "d362e8cab509c6e0",
     "questions": [
       "How do I connect to a database with host and password?",
       "Open a SQLite database file",
@@ -5965,7 +5988,7 @@
   },
   "/reference/core/html/tosource/": {
     "feature": "Core\\Html::toSource",
-    "hash": "eb8d70211b2f29db",
+    "hash": "f841fea194088aea",
     "questions": [
       "Get safe HTML back as a plain string",
       "How do I store rendered HTML in a database?",
@@ -6040,7 +6063,7 @@
   },
   "/reference/core/http-client/delete/": {
     "feature": "Core\\Http\\Client::delete",
-    "hash": "493473a1bc0953e0",
+    "hash": "6ab545f559fc7d23",
     "questions": [
       "How do I send a DELETE request?",
       "Remove a record through a REST API",
@@ -6050,7 +6073,7 @@
   },
   "/reference/core/http-client/get/": {
     "feature": "Core\\Http\\Client::get",
-    "hash": "0a6c1fad4453c05a",
+    "hash": "b92c081821994e47",
     "questions": [
       "How do I fetch a URL?",
       "Download data from an API",
@@ -6062,7 +6085,7 @@
   },
   "/reference/core/http-client/head/": {
     "feature": "Core\\Http\\Client::head",
-    "hash": "660e19184cad205c",
+    "hash": "8401a58ae931230c",
     "questions": [
       "Check if a URL exists without downloading it",
       "How do I get the size of a remote file?",
@@ -6073,7 +6096,7 @@
   },
   "/reference/core/http-client/opensocket/": {
     "feature": "Core\\Http\\Client::openSocket",
-    "hash": "e2d8f224a74f08f5",
+    "hash": "1091423c3b3e916c",
     "questions": [
       "How do I connect to a WebSocket server?",
       "Receive live messages from another server",
@@ -6084,7 +6107,7 @@
   },
   "/reference/core/http-client/openstream/": {
     "feature": "Core\\Http\\Client::openStream",
-    "hash": "de9a85fbd0909d9e",
+    "hash": "8db5863661ec28f9",
     "questions": [
       "Read a large response while it is still downloading",
       "How do I receive server-sent events?",
@@ -6095,7 +6118,7 @@
   },
   "/reference/core/http-client/patch/": {
     "feature": "Core\\Http\\Client::patch",
-    "hash": "c0dd6a1bee25dbe8",
+    "hash": "2a8ecab3e16f04a5",
     "questions": [
       "How do I update only some fields of a record?",
       "Send a PATCH request with JSON",
@@ -6105,7 +6128,7 @@
   },
   "/reference/core/http-client/post/": {
     "feature": "Core\\Http\\Client::post",
-    "hash": "b6d7fe40e4d260ad",
+    "hash": "38315942c86fde4e",
     "questions": [
       "How do I send JSON to an API?",
       "Submit form data to another server",
@@ -6117,7 +6140,7 @@
   },
   "/reference/core/http-client/put/": {
     "feature": "Core\\Http\\Client::put",
-    "hash": "c4a62bf7ee774dd5",
+    "hash": "f5e409e830296785",
     "questions": [
       "How do I replace a whole record with an API call?",
       "Send a PUT request",
@@ -6127,7 +6150,7 @@
   },
   "/reference/core/http-client/request/": {
     "feature": "Core\\Http\\Client::request",
-    "hash": "b1c65d789e0af18b",
+    "hash": "f21071c78844442a",
     "questions": [
       "Send a request with a method chosen at runtime",
       "How do I send an OPTIONS request?",
@@ -6203,7 +6226,7 @@
   },
   "/reference/core/http-identity/read/": {
     "feature": "Core\\Http\\Identity::read",
-    "hash": "4bc233cd3bc39108",
+    "hash": "41373eb05b5d30c3",
     "questions": [
       "How do I load a client certificate and key from PEM?",
       "Check that a certificate matches its private key",
@@ -6257,7 +6280,7 @@
   },
   "/reference/core/http-response/": {
     "feature": "Core\\Http\\Response",
-    "hash": "c91314fed9e2a4dd",
+    "hash": "87d45c5abbfd513f",
     "questions": [
       "How do I read the reply of an HTTP request?",
       "What does an HTTP client call return?",
@@ -6301,13 +6324,24 @@
   },
   "/reference/core/http-response/jsonas/": {
     "feature": "Core\\Http\\Response::jsonAs",
-    "hash": "5e870cc447fb6e2f",
+    "hash": "2ad856a4784aef1e",
     "questions": [
       "How do I decode a JSON API reply into a class?",
       "Turn a JSON response into typed objects",
       "Read a JSON array reply as a list of objects",
       "What happens when the JSON reply does not fit my type?",
       "Limit how deeply nested a JSON reply may be"
+    ]
+  },
+  "/reference/core/http-response/retryafter/": {
+    "feature": "Core\\Http\\Response::retryAfter",
+    "hash": "ae4f8841f8a2cc1e",
+    "questions": [
+      "How long does a server want me to wait before the next call?",
+      "Read the Retry-After header of an HTTP reply",
+      "Handle a 429 Too Many Requests reply from an API",
+      "Make a queued job wait as long as a busy server says",
+      "What happens when Retry-After is a date in the past?"
     ]
   },
   "/reference/core/http-response/status/": {
@@ -6378,7 +6412,7 @@
   },
   "/reference/core/http-socket/receive/": {
     "feature": "Core\\Http\\Socket::receive",
-    "hash": "2badfa0a4cc12c0d",
+    "hash": "9d7133f0926698c6",
     "questions": [
       "How do I read messages from a WebSocket?",
       "Wait for the next message from the server",
@@ -6389,7 +6423,7 @@
   },
   "/reference/core/http-socket/send/": {
     "feature": "Core\\Http\\Socket::send",
-    "hash": "d16e4ea945d41106",
+    "hash": "9ca45a3cea07583c",
     "questions": [
       "How do I send a text message over a WebSocket?",
       "Send a JSON request to a WebSocket server",
@@ -6400,7 +6434,7 @@
   },
   "/reference/core/http-socket/sendbytes/": {
     "feature": "Core\\Http\\Socket::sendBytes",
-    "hash": "e86f1bb507b1258c",
+    "hash": "1b012a765504b7e9",
     "questions": [
       "How do I send binary data over a WebSocket?",
       "Send a binary WebSocket message",
@@ -6422,7 +6456,7 @@
   },
   "/reference/core/http-stream/chunks/": {
     "feature": "Core\\Http\\Stream::chunks",
-    "hash": "2c34cc87e90bd21c",
+    "hash": "a54bc6c640a83a86",
     "questions": [
       "How do I read a streamed reply as raw bytes?",
       "Read a download in chunks as they arrive",
@@ -6433,7 +6467,7 @@
   },
   "/reference/core/http-stream/events/": {
     "feature": "Core\\Http\\Stream::events",
-    "hash": "ccd8db73f391f730",
+    "hash": "a3f2f9bd1fb857e5",
     "questions": [
       "How do I parse a text/event-stream reply?",
       "Read server-sent events one at a time",
@@ -6466,7 +6500,7 @@
   },
   "/reference/core/http-stream/lines/": {
     "feature": "Core\\Http\\Stream::lines",
-    "hash": "a885f6bb70c711db",
+    "hash": "2bb1ea875be0ac00",
     "questions": [
       "How do I read a reply one line at a time?",
       "Process a JSON Lines response as it arrives",
@@ -7364,7 +7398,7 @@
   },
   "/reference/core/json/decode/": {
     "feature": "Core\\Json::decode",
-    "hash": "7bcaf58fe4f43971",
+    "hash": "ba1510828a720c61",
     "questions": [
       "How do I parse a JSON string into an array?",
       "Read the fields of a JSON object",
@@ -7376,7 +7410,7 @@
   },
   "/reference/core/json/decodeas/": {
     "feature": "Core\\Json::decodeAs",
-    "hash": "d382671c80b6eedc",
+    "hash": "cb4fbfb20665e7a6",
     "questions": [
       "How do I read JSON straight into my own class?",
       "Fill an object from a JSON document",
@@ -7388,7 +7422,7 @@
   },
   "/reference/core/json/decodeeach/": {
     "feature": "Core\\Json::decodeEach",
-    "hash": "d1888b1df9c3038a",
+    "hash": "ae0e7e28d81a42e1",
     "questions": [
       "How do I read a JSON file larger than memory?",
       "Read one element of a JSON array at a time",
@@ -7581,7 +7615,7 @@
   },
   "/reference/core/jwt/verifyissued/": {
     "feature": "Core\\Jwt::verifyIssued",
-    "hash": "14e29624276f02cc",
+    "hash": "792106954c521f95",
     "questions": [
       "How do I check a token from a login provider?",
       "Validate an access token from another service",
@@ -7634,7 +7668,7 @@
   },
   "/reference/core/ldap/open/": {
     "feature": "Core\\Ldap::open",
-    "hash": "a1b3cf8d310961fd",
+    "hash": "9f4b982cd992c7db",
     "questions": [
       "How do I connect to an LDAP server at a given URL?",
       "Connect to a directory that each customer sets up",
@@ -12854,18 +12888,19 @@
   },
   "/reference/core/queue/": {
     "feature": "Core\\Queue",
-    "hash": "812496119f735c38",
+    "hash": "bc85627413b9a0be",
     "questions": [
       "How do I run slow work in the background?",
       "Background jobs stored in the database",
       "Set up a job queue with workers",
       "Send emails later without making the request wait",
-      "How does a job queue work with transactions?"
+      "How does a job queue work with transactions?",
+      "Find the failed jobs of a queue and run them again"
     ]
   },
   "/reference/core/queue/cancel/": {
     "feature": "Core\\Queue::cancel",
-    "hash": "42638da523af1626",
+    "hash": "64df4aaf7c0a8c69",
     "questions": [
       "How do I cancel a background job before it runs?",
       "Stop a scheduled job that has not started",
@@ -12876,7 +12911,7 @@
   },
   "/reference/core/queue/delete/": {
     "feature": "Core\\Queue::delete",
-    "hash": "8810fcfa5ea19d15",
+    "hash": "bf7d252d01b116d7",
     "questions": [
       "How do I remove one job row from the database?",
       "Delete the jobs of a user who deleted their account",
@@ -12885,9 +12920,20 @@
       "Which capability do I need to delete a job?"
     ]
   },
+  "/reference/core/queue/jobs/": {
+    "feature": "Core\\Queue::jobs",
+    "hash": "474bdaf9c58d7221",
+    "questions": [
+      "How do I list the failed jobs of a queue?",
+      "Show the waiting background jobs on an admin page",
+      "Get every job of one queue that is in one state",
+      "See why each dead job in a queue failed",
+      "Read a long list of queued jobs in batches"
+    ]
+  },
   "/reference/core/queue/purge/": {
     "feature": "Core\\Queue::purge",
-    "hash": "cb64a8e70cff27ff",
+    "hash": "60f47b457a9df7df",
     "questions": [
       "How do I clean up old finished jobs?",
       "Delete many jobs from a queue at once",
@@ -12898,7 +12944,7 @@
   },
   "/reference/core/queue/push/": {
     "feature": "Core\\Queue::push",
-    "hash": "81e4ac202239d0d0",
+    "hash": "91a40b17bca71277",
     "questions": [
       "How do I add a job to a background queue?",
       "Send an email after the order is saved",
@@ -12908,9 +12954,20 @@
       "Why does push throw an error when the arguments contain a class?"
     ]
   },
+  "/reference/core/queue/retry/": {
+    "feature": "Core\\Queue::retry",
+    "hash": "c7e0520e3983e9dc",
+    "questions": [
+      "How do I run a failed background job again?",
+      "Move a dead job back to the queue",
+      "Add a Try again button for a failed export",
+      "Run every dead job of a queue again",
+      "Does a job that runs again start its attempts from zero?"
+    ]
+  },
   "/reference/core/queue/stats/": {
     "feature": "Core\\Queue::stats",
-    "hash": "fa4b7a4ab75d0c63",
+    "hash": "5c5186de4fc48812",
     "questions": [
       "How many jobs are in my queue?",
       "Check the health of a background queue",
@@ -12920,7 +12977,7 @@
   },
   "/reference/core/queue/status/": {
     "feature": "Core\\Queue::status",
-    "hash": "b17450a30ee5f258",
+    "hash": "8e0fcd6ff962fd2d",
     "questions": [
       "How do I check if a background job has finished?",
       "Is my job still waiting or running?",
@@ -13036,17 +13093,18 @@
   },
   "/reference/core/queue-jobstatus/": {
     "feature": "Core\\Queue\\JobStatus",
-    "hash": "5374047f3b3b7671",
+    "hash": "b66a0d056fa741aa",
     "questions": [
       "Get the full status of one queued job",
       "Show the attempts and the next run of a job",
       "What can I read about a job after I push it?",
-      "Read the state, the attempts and the last error together"
+      "Read the state, the attempts and the last error together",
+      "What do I get for each job in a list of queued jobs?"
     ]
   },
   "/reference/core/queue-jobstatus/attempts/": {
     "feature": "Core\\Queue\\JobStatus::attempts",
-    "hash": "420d43aab974447a",
+    "hash": "6622b699a9d6e82b",
     "questions": [
       "How many times did a background job run already?",
       "Count the failed tries of a queued job",
@@ -13056,7 +13114,7 @@
   },
   "/reference/core/queue-jobstatus/failedat/": {
     "feature": "Core\\Queue\\JobStatus::failedAt",
-    "hash": "a4ed5e16c90f6635",
+    "hash": "a00fae65d769ad90",
     "questions": [
       "When did a job fail for the last time?",
       "Find the time a job moved to the dead-letter table",
@@ -13064,9 +13122,20 @@
       "Show when a background job stopped trying"
     ]
   },
+  "/reference/core/queue-jobstatus/id/": {
+    "feature": "Core\\Queue\\JobStatus::id",
+    "hash": "6be081b70c80ede1",
+    "questions": [
+      "How do I get the id of a job from a list of jobs?",
+      "Cancel a job that another request added to the queue",
+      "Is the id of a job status the same one push returned?",
+      "Does the id of a job change when its state changes?",
+      "Pass a listed job to cancel, delete or retry"
+    ]
+  },
   "/reference/core/queue-jobstatus/lasterror/": {
     "feature": "Core\\Queue\\JobStatus::lastError",
-    "hash": "60823c2f51d6ac35",
+    "hash": "0e9d39cddd741d41",
     "questions": [
       "Why did my background job fail?",
       "Read the error a job threw in its last try",
@@ -13076,7 +13145,7 @@
   },
   "/reference/core/queue-jobstatus/maximumattempts/": {
     "feature": "Core\\Queue\\JobStatus::maximumAttempts",
-    "hash": "27f0db9a0cd34e0d",
+    "hash": "fee35522505684c9",
     "questions": [
       "How many tries does a queued job get in total?",
       "How many retries are left for a job?",
@@ -13086,7 +13155,7 @@
   },
   "/reference/core/queue-jobstatus/nextrunat/": {
     "feature": "Core\\Queue\\JobStatus::nextRunAt",
-    "hash": "be61cf7c952942a2",
+    "hash": "7b8d4afdef791390",
     "questions": [
       "When will a waiting job run next?",
       "Show the time of the next retry of a job",
@@ -13096,7 +13165,7 @@
   },
   "/reference/core/queue-jobstatus/state/": {
     "feature": "Core\\Queue\\JobStatus::state",
-    "hash": "792fb7fd3c570442",
+    "hash": "0b58abdfd2adeb20",
     "questions": [
       "Is a queued job pending, running, done or dead?",
       "Check if a job finished with one comparison",
@@ -14247,7 +14316,7 @@
   },
   "/reference/core/request/json/": {
     "feature": "Core\\Request::json",
-    "hash": "be39010fd548f267",
+    "hash": "9293525e7a032f16",
     "questions": [
       "How do I read JSON sent in a POST request?",
       "Decode the request body as JSON",
@@ -14258,7 +14327,7 @@
   },
   "/reference/core/request/jsonas/": {
     "feature": "Core\\Request::jsonAs",
-    "hash": "d96a1c3229245fd7",
+    "hash": "5bd7ecee98174033",
     "questions": [
       "How do I turn a JSON body into an object of my class?",
       "Validate incoming JSON fields and types",
@@ -14529,7 +14598,7 @@
   },
   "/reference/core/response/addcookie/": {
     "feature": "Core\\Response::addCookie",
-    "hash": "b7d7cfc3e0ecd7a3",
+    "hash": "485974ed0df0aa67",
     "questions": [
       "How do I set a cookie in the browser?",
       "Create a secure HttpOnly session cookie",
@@ -15575,7 +15644,7 @@
   },
   "/reference/core/str/after/": {
     "feature": "Core\\Str::after",
-    "hash": "797dfd114fdea9b5",
+    "hash": "0636bd49f599cb2d",
     "questions": [
       "How do I get the text after a separator?",
       "Take the part of a string after a character",
@@ -15586,7 +15655,7 @@
   },
   "/reference/core/str/afterprefix/": {
     "feature": "Core\\Str::afterPrefix",
-    "hash": "4b6027764ed86ea3",
+    "hash": "5b7da6306727b560",
     "questions": [
       "How do I remove a prefix from a string?",
       "Check a string's start and get the rest in one call",
@@ -15608,7 +15677,7 @@
   },
   "/reference/core/str/before/": {
     "feature": "Core\\Str::before",
-    "hash": "b993c3aed7a788f4",
+    "hash": "7dc77829ba0a5dc9",
     "questions": [
       "How do I get the text before a separator?",
       "Take the part of a string before a character",
@@ -15619,7 +15688,7 @@
   },
   "/reference/core/str/beforesuffix/": {
     "feature": "Core\\Str::beforeSuffix",
-    "hash": "958305ecbe6a8c5a",
+    "hash": "e338ba31d9c313bf",
     "questions": [
       "How do I remove a suffix from a string?",
       "Get a file name without its extension",
@@ -15651,51 +15720,52 @@
   },
   "/reference/core/str/compare/": {
     "feature": "Core\\Str::compare",
-    "hash": "e29b16ba5e0e052b",
+    "hash": "fc241642a53adba3",
     "questions": [
       "How do I compare two strings for sorting?",
       "Which string comes first in alphabetical order?",
       "Sort a list of strings without caring about upper and lower case",
       "Natural sort so file2 comes before file10",
-      "Compare text alphabetically"
+      "Compare text alphabetically",
+      "Why does Zebra come before apple when I sort strings?"
     ]
   },
   "/reference/core/str/contains/": {
     "feature": "Core\\Str::contains",
-    "hash": "23040985b539df90",
+    "hash": "36282a18c50a8288",
     "questions": [
       "How do I check if a string contains a word?",
       "Does a text include another text?",
       "Search for a substring in a string",
       "Find out if a string has a certain piece of text",
-      "Check if text appears inside a string"
+      "Does a string contain a word in upper or lower case?"
     ]
   },
   "/reference/core/str/countof/": {
     "feature": "Core\\Str::countOf",
-    "hash": "2f1b58ba84330db3",
+    "hash": "ca559488c01f36be",
     "questions": [
       "How do I count how many times a word appears in a string?",
       "Count the occurrences of a substring",
       "How many times does a character appear in a text?",
-      "Number of matches of a text in a string",
+      "Count a word in a text without caring about case",
       "Count the commas in a line"
     ]
   },
   "/reference/core/str/endswith/": {
     "feature": "Core\\Str::endsWith",
-    "hash": "5581ad376a6ddb41",
+    "hash": "8ef2f852feedec62",
     "questions": [
       "How do I check if a string ends with some text?",
       "Does a text end with a suffix?",
       "Check the file extension at the end of a name",
-      "Test the ending of a string",
+      "Check a file extension in upper or lower case",
       "Why does endsWith not find \\n at the end of a Windows line?"
     ]
   },
   "/reference/core/str/equals/": {
     "feature": "Core\\Str::equals",
-    "hash": "415f90cd4a1bce5c",
+    "hash": "565b09890709270c",
     "questions": [
       "How do I compare two strings ignoring case?",
       "Check if two words are equal without caring about upper and lower case",
@@ -15760,7 +15830,7 @@
   },
   "/reference/core/str/indexof/": {
     "feature": "Core\\Str::indexOf",
-    "hash": "961ece34a10d7853",
+    "hash": "c209a406063d5e7f",
     "questions": [
       "How do I find the position of a word in a string?",
       "Where does a substring first appear in a text?",
@@ -15792,7 +15862,7 @@
   },
   "/reference/core/str/lastindexof/": {
     "feature": "Core\\Str::lastIndexOf",
-    "hash": "cd2686ab35ed2c30",
+    "hash": "118a9439e044577d",
     "questions": [
       "How do I find the last position of a word in a string?",
       "Where does a substring appear for the last time?",
@@ -15897,7 +15967,7 @@
   },
   "/reference/core/str/replace/": {
     "feature": "Core\\Str::replace",
-    "hash": "c849649b14fd7893",
+    "hash": "ccb58a197669faaf",
     "questions": [
       "How do I replace text in a string?",
       "Find and replace a word in a text",
@@ -15908,13 +15978,13 @@
   },
   "/reference/core/str/replaceall/": {
     "feature": "Core\\Str::replaceAll",
-    "hash": "93907f4202e1ce33",
+    "hash": "87bc3294faad23a0",
     "questions": [
       "How do I replace several different words at once?",
       "Replace many texts in one call with a map",
       "Fill placeholders like {name} in a template",
       "Swap two words in a string",
-      "Find and replace with a list of pairs",
+      "Replace several words at once ignoring upper and lower case",
       "Change Windows line endings to \\n"
     ]
   },
@@ -15951,7 +16021,7 @@
   },
   "/reference/core/str/split/": {
     "feature": "Core\\Str::split",
-    "hash": "23a68c8b56180484",
+    "hash": "9c7a54aa0b7e002f",
     "questions": [
       "How do I split a string by a separator?",
       "Break a text into an array at every comma",
@@ -15962,11 +16032,11 @@
   },
   "/reference/core/str/startswith/": {
     "feature": "Core\\Str::startsWith",
-    "hash": "c6367a71a8a27bf0",
+    "hash": "cb2b1fb355b2fc47",
     "questions": [
       "How do I check if a string starts with some text?",
       "Does a text begin with a prefix?",
-      "Check the beginning of a string",
+      "Find a command word at the start of a message in any case",
       "Test if a URL starts with https",
       "Check a prefix and get the rest of the string"
     ]
@@ -16684,7 +16754,7 @@
   },
   "/reference/core/test-response/cookies/": {
     "feature": "Core\\Test\\Response::cookies",
-    "hash": "6017be0159dc62bb",
+    "hash": "8f1adf7f5341b19c",
     "questions": [
       "How do I check the cookies my app set in a test?",
       "Test that login sets a session cookie",
@@ -16724,7 +16794,7 @@
   },
   "/reference/core/test-response/json/": {
     "feature": "Core\\Test\\Response::json",
-    "hash": "c93caf6c7462f27c",
+    "hash": "50edfe7ac0076176",
     "questions": [
       "How do I decode the JSON my endpoint returned in a test?",
       "Check values in an API reply during a test",
@@ -16734,7 +16804,7 @@
   },
   "/reference/core/test-response/jsonas/": {
     "feature": "Core\\Test\\Response::jsonAs",
-    "hash": "fa085f43e51a67fd",
+    "hash": "0f9f78fff4c7dfaa",
     "questions": [
       "How do I turn an API reply into a class in a test?",
       "Read a JSON list from my endpoint into objects",
@@ -19418,13 +19488,14 @@
   },
   "/reference/types/db-dberror/": {
     "feature": "Core\\Db\\DbError",
-    "hash": "b5038f0bf7c3cbe2",
+    "hash": "93f279e38641453d",
     "questions": [
       "Catch an error when a database query fails",
       "Log the SQL statement of a failed query",
       "Get the SQLSTATE and driver code of an error",
       "Read the database server's own error message",
-      "One database error type for MySQL, PostgreSQL and SQLite"
+      "One database error type for MySQL, PostgreSQL and SQLite",
+      "Does a queued job run again after a database deadlock?"
     ]
   },
   "/reference/types/db-dberror-kind/": {
@@ -19703,7 +19774,7 @@
   },
   "/reference/types/logicerror/": {
     "feature": "LogicError",
-    "hash": "7fd5f6eb24be31da",
+    "hash": "a9b8179b057d6915",
     "questions": [
       "Which error should I throw for a bug in my own code?",
       "How do I tell a programming mistake from an outside failure?",
@@ -20130,7 +20201,7 @@
   },
   "/reference/types/parseerror/": {
     "feature": "ParseError",
-    "hash": "78769613a34889aa",
+    "hash": "2017b6d34e419780",
     "questions": [
       "What error is thrown for invalid JSON?",
       "How do I show all bad form fields at once?",
@@ -20248,7 +20319,7 @@
   },
   "/reference/types/response-samesite/": {
     "feature": "Core\\Response::SameSite",
-    "hash": "657bb7d24f2d8beb",
+    "hash": "c87f0de0d2f2fab6",
     "questions": [
       "How do I set SameSite on a cookie?",
       "Send a cookie with requests from other sites",
