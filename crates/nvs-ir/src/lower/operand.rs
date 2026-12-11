@@ -27,6 +27,76 @@ use crate::Ty;
 use crate::ids::{BlockId, ValueId};
 use crate::{span_text, strip_sigil};
 
+/// The expressions lowered after an operand and before its consumer reads it:
+/// a list of expressions, the values of written arguments, and the holes of a
+/// string's parts, read in that order.
+///
+/// It borrows each from the tree it came from, so a call's arguments or a
+/// string's holes are judged with no list of their own. **Cost:** none; it is
+/// six words on the stack.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Later<'a> {
+    exprs: &'a [&'a Expr],
+    args: &'a [Arg],
+    holes: &'a [StringPart],
+}
+
+impl<'a> Later<'a> {
+    /// Nothing is lowered after the operand.
+    pub(crate) const NONE: Later<'static> = Later {
+        exprs: &[],
+        args: &[],
+        holes: &[],
+    };
+
+    /// The expressions of `exprs`.
+    pub(crate) fn exprs(exprs: &'a [&'a Expr]) -> Self {
+        Self {
+            exprs,
+            ..Self::default()
+        }
+    }
+
+    /// The values of the written arguments `args`.
+    pub(crate) fn args(args: &'a [Arg]) -> Self {
+        Self {
+            args,
+            ..Self::default()
+        }
+    }
+
+    /// The holes of `parts`; a text part lowers nothing.
+    pub(crate) fn holes(holes: &'a [StringPart]) -> Self {
+        Self {
+            holes,
+            ..Self::default()
+        }
+    }
+
+    /// Whether nothing is lowered after the operand.
+    pub(crate) fn is_empty(self) -> bool {
+        self.iter().next().is_none()
+    }
+
+    /// Each expression, in the order it lowers.
+    pub(crate) fn iter(self) -> impl Iterator<Item = &'a Expr> {
+        self.exprs
+            .iter()
+            .copied()
+            .chain(self.args.iter().map(|arg| &arg.value))
+            .chain(self.holes.iter().filter_map(|part| match part {
+                StringPart::Expr(e) => Some(e),
+                StringPart::Text(_) => None,
+            }))
+    }
+}
+
+impl<'a> From<&'a Vec<&'a Expr>> for Later<'a> {
+    fn from(exprs: &'a Vec<&'a Expr>) -> Self {
+        Self::exprs(exprs)
+    }
+}
+
 /// Every consumer that lowers operands and reads them only after the later
 /// ones have run. Each passes its own variant to [`Lowering::hold_borrowed`],
 /// and `nvs-codegen`'s `borrowed_reads` test builds one program per entry of
@@ -260,7 +330,7 @@ impl Lowering<'_> {
         site: OperandSite,
         e: &Expr,
         (v, ty): (ValueId, Ty),
-        later: &[&Expr],
+        later: Later<'_>,
         cur: BlockId,
     ) -> OperandOwner {
         if !self.aliasing_read(e) {
@@ -287,7 +357,7 @@ impl Lowering<'_> {
         site: OperandSite,
         e: &Expr,
         v: ValueId,
-        later: &[&Expr],
+        later: Later<'_>,
         cur: BlockId,
     ) -> bool {
         if later.is_empty() || !self.site_can_free(site, e, later) {
@@ -305,7 +375,7 @@ impl Lowering<'_> {
     /// writes the local. A move cannot free it: the store reads the receiver
     /// after `later` runs, so the ownership pass keeps it live across them.
     /// So `$this->o = $this->o . $x` holds no extra reference to `$this`.
-    fn site_can_free(&self, site: OperandSite, e: &Expr, later: &[&Expr]) -> bool {
+    fn site_can_free(&self, site: OperandSite, e: &Expr, later: Later<'_>) -> bool {
         match (site, self.read_root(e)) {
             (OperandSite::StoreReceiver | OperandSite::StoreBase, ReadRoot::Local(name)) => {
                 later.iter().any(|x| self.writes_local(x, &name))
@@ -326,7 +396,7 @@ impl Lowering<'_> {
         e: &Expr,
         (v, ty): (ValueId, Ty),
         ownership: ArgOwnership,
-        later: &[&Expr],
+        later: Later<'_>,
         cur: BlockId,
     ) -> bool {
         if !self.aliasing_read(e) {
@@ -351,7 +421,7 @@ impl Lowering<'_> {
         &mut self,
         site: OperandSite,
         target: &Expr,
-        later: &[&Expr],
+        later: Later<'_>,
         env: &mut super::Env,
         cur: &mut BlockId,
     ) {
@@ -391,7 +461,7 @@ impl Lowering<'_> {
         &mut self,
         e: &Expr,
         (v, ty, aliasing): (ValueId, Ty, bool),
-        later: &[&Expr],
+        later: Later<'_>,
         cur: BlockId,
     ) {
         if aliasing
@@ -410,7 +480,7 @@ impl Lowering<'_> {
     /// held base is released. Every index base is an array or a tag, so it is
     /// always refcounted and the two never disagree.
     pub(crate) fn index_base_held(&self, base: &Expr, key: &Expr) -> bool {
-        self.later_can_free(base, &[key])
+        self.later_can_free(base, Later::exprs(&[key]))
     }
 
     /// Whether converting `e`, lowered to `ty`, to a `string` can run program
@@ -470,7 +540,7 @@ impl Lowering<'_> {
     /// the ownership pass moves a local passed by value, spread, joined or
     /// handed to a `Core` member when nothing reads it again, and the callee
     /// may free the array the earlier read borrowed from.
-    fn later_can_free(&self, e: &Expr, later: &[&Expr]) -> bool {
+    fn later_can_free(&self, e: &Expr, later: Later<'_>) -> bool {
         match self.read_root(e) {
             ReadRoot::Shared => later.iter().any(|x| !self.is_inert(x)),
             ReadRoot::Local(name) => later.iter().any(|x| {
@@ -633,24 +703,16 @@ impl Lowering<'_> {
 
     /// The expressions of `parts` from index `from` on: the holes a string's
     /// earlier hole is read after.
-    pub(crate) fn later_holes(parts: &[StringPart], from: usize) -> Vec<&Expr> {
-        parts
-            .get(from..)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|p| match p {
-                StringPart::Expr(e) => Some(e),
-                StringPart::Text(_) => None,
-            })
-            .collect()
+    pub(crate) fn later_holes(parts: &[StringPart], from: usize) -> Later<'_> {
+        Later::holes(parts.get(from..).unwrap_or_default())
     }
 
     /// The written arguments of `args`, in the order they lower: what a
     /// receiver is read after. A method reference writes none.
-    pub(crate) fn call_arg_exprs(args: &CallArgs) -> Vec<&Expr> {
+    pub(crate) fn call_arg_exprs(args: &CallArgs) -> Later<'_> {
         match args {
-            CallArgs::List(list) => list.iter().map(|arg| &arg.value).collect(),
-            CallArgs::MethodRef => Vec::new(),
+            CallArgs::List(list) => Later::args(list),
+            CallArgs::MethodRef => Later::NONE,
         }
     }
 }

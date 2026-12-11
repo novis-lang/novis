@@ -6,5 +6,9 @@ use nvs_ir::ir::{Inst, Site};
 #[test]
 fn an_instruction_costs_a_bounded_number_of_bytes() {
     assert_eq!(size_of::<Option<Site>>(), 16);
-    assert!(size_of::<Inst>() <= 144, "an instruction is {} bytes", size_of::<Inst>());
+    assert!(
+        size_of::<Inst>() <= 144,
+        "an instruction is {} bytes",
+        size_of::<Inst>()
+    );
 }

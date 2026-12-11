@@ -116,7 +116,6 @@ impl<'a> Lowering<'a> {
         // One entry per fixed parameter, at its own ABI position — `None` until
         // some argument fills it, and a `Vec` rather than a value because
         // `rule:core-api/options-bag`'s bag flattens into one value per declared option.
-        let values: Vec<&Expr> = list.iter().map(|arg| &arg.value).collect();
         // Each argument written at its own parameter's place, the common call: the arguments
         // are lowered in the order of their parameters, so each goes straight into the list,
         // with no list per argument.
@@ -134,7 +133,7 @@ impl<'a> Lowering<'a> {
             for (i, arg) in list.iter().enumerate() {
                 let before = out.values.len();
                 self.lower_fixed_arg(
-                    (arg, &values[i + 1..]),
+                    (arg, Later::args(&list[i + 1..])),
                     i,
                     sig,
                     checked_types,
@@ -181,7 +180,7 @@ impl<'a> Lowering<'a> {
             }
             let mut one = LoweredArgs::default();
             self.lower_fixed_arg(
-                (arg, &values[i + 1..]),
+                (arg, Later::args(&list[i + 1..])),
                 index,
                 sig,
                 checked_types,
@@ -248,7 +247,7 @@ impl<'a> Lowering<'a> {
     )]
     fn lower_fixed_arg(
         &mut self,
-        (arg, later): (&nvs_syntax::ast::Arg, &[&Expr]),
+        (arg, later): (&nvs_syntax::ast::Arg, Later<'_>),
         index: usize,
         sig: &ArgSig,
         checked_types: &TypeInterner,
@@ -630,7 +629,7 @@ impl<'a> Lowering<'a> {
     )]
     pub(crate) fn lower_options_arg(
         &mut self,
-        written: Option<(&Expr, &[&Expr])>,
+        written: Option<(&Expr, Later<'_>)>,
         options: &[nvs_types::CoreShapeField],
         defaults: &[(String, nvs_types::ConstArg)],
         checked_types: &TypeInterner,
@@ -639,7 +638,7 @@ impl<'a> Lowering<'a> {
         cur: &mut BlockId,
         out: &mut LoweredArgs,
     ) {
-        let later_args = written.map_or(&[][..], |(_, later)| later);
+        let later_args = written.map_or(Later::NONE, |(_, later)| later);
         let fields: Vec<(String, &Expr)> = match written.map(|(expr, _)| expr) {
             Some(expr) => match &expr.kind {
                 ExprKind::AnonObject(fields) => fields
@@ -661,7 +660,7 @@ impl<'a> Lowering<'a> {
             .iter()
             .filter_map(|option| fields.iter().find(|(field, _)| *field == option.name))
             .map(|(_, value)| *value)
-            .chain(later_args.iter().copied())
+            .chain(later_args.iter())
             .collect();
         let mut next = 0;
         for option in options {
@@ -677,7 +676,7 @@ impl<'a> Lowering<'a> {
             if let Some((_, value)) = fields.iter().find(|(field, _)| field == name) {
                 let (v, ty) = self.lower_expr(value, Some(expected), env, cur);
                 next += 1;
-                let later = &lowered[next..];
+                let later = Later::exprs(&lowered[next..]);
                 let site = OperandSite::Argument;
                 let aliasing = self.borrowed_arg(site, value, (v, ty), ownership, later, *cur);
                 self.account_for_arg(v, ty, ownership, aliasing, *cur);
@@ -1023,7 +1022,6 @@ impl<'a> Lowering<'a> {
         let mark = self.temporaries_mark();
         // The callable and each argument are judged against the arguments
         // written after them, which can replace the slot they were read from.
-        let written: Vec<&Expr> = list.iter().map(|arg| &arg.value).collect();
         let site = OperandSite::CallableArgument;
         let borrowed = ArgOwnership::Borrowed;
         let (anon_fn, callable_ty) = self.lower_expr(callee, None, env, cur);
@@ -1032,7 +1030,7 @@ impl<'a> Lowering<'a> {
             callee,
             (anon_fn, callable_ty),
             borrowed,
-            &written,
+            Later::args(list),
             *cur,
         );
         self.account_for_arg(anon_fn, callable_ty, borrowed, aliasing, *cur);
@@ -1070,7 +1068,7 @@ impl<'a> Lowering<'a> {
                     );
                     for (i, (arg, param)) in list.iter().zip(params).enumerate() {
                         let (v, ty) = self.lower_expr(&arg.value, None, env, cur);
-                        let later = &written[i + 1..];
+                        let later = Later::args(&list[i + 1..]);
                         let aliasing =
                             self.borrowed_arg(site, &arg.value, (v, ty), borrowed, later, *cur);
                         let want = erase_checked_ty(*param, self.checked_types);
@@ -1083,7 +1081,7 @@ impl<'a> Lowering<'a> {
                 None => {
                     for (i, arg) in list.iter().enumerate() {
                         let (v, ty) = self.lower_expr(&arg.value, None, env, cur);
-                        let later = &written[i + 1..];
+                        let later = Later::args(&list[i + 1..]);
                         let aliasing =
                             self.borrowed_arg(site, &arg.value, (v, ty), borrowed, later, *cur);
                         self.account_for_arg(v, ty, borrowed, aliasing, *cur);
@@ -1195,7 +1193,6 @@ impl<'a> Lowering<'a> {
         let (object_v, receiver_ty, guard) =
             self.open_nullsafe(object, nullsafe, ReceiverProof::Erased, env, cur);
         // The arguments can replace the slot the receiver was read from.
-        let written: Vec<&Expr> = list.iter().map(|arg| &arg.value).collect();
         let borrowed = ArgOwnership::Borrowed;
         let receiver = (object_v, receiver_ty);
         let aliasing = self.borrowed_arg(
@@ -1203,7 +1200,7 @@ impl<'a> Lowering<'a> {
             object,
             receiver,
             borrowed,
-            &written,
+            Later::args(list),
             *cur,
         );
         self.account_for_arg(object_v, receiver_ty, borrowed, aliasing, *cur);
@@ -1276,10 +1273,15 @@ impl<'a> Lowering<'a> {
         // later argument by the call, after the ones written after it.
         let site = OperandSite::CallableArgument;
         let borrowed = ArgOwnership::Borrowed;
-        let written: Vec<&Expr> = rest.iter().map(|arg| &arg.value).collect();
         let first = [&this_arg.value];
-        let aliasing =
-            self.borrowed_arg(site, object, (anon_fn, callable_ty), borrowed, &first, *cur);
+        let aliasing = self.borrowed_arg(
+            site,
+            object,
+            (anon_fn, callable_ty),
+            borrowed,
+            Later::exprs(&first),
+            *cur,
+        );
         self.account_for_arg(anon_fn, callable_ty, borrowed, aliasing, *cur);
         let (this_v, this_ty) = self.lower_expr(&this_arg.value, None, env, cur);
         let aliasing = self.sole_operand_borrowed(&this_arg.value);
@@ -1308,7 +1310,7 @@ impl<'a> Lowering<'a> {
         } else {
             for (i, arg) in rest.iter().enumerate() {
                 let (v, ty) = self.lower_expr(&arg.value, None, env, cur);
-                let later = &written[i + 1..];
+                let later = Later::args(&rest[i + 1..]);
                 let aliasing = self.borrowed_arg(site, &arg.value, (v, ty), borrowed, later, *cur);
                 self.account_for_arg(v, ty, borrowed, aliasing, *cur);
                 values.push(v);

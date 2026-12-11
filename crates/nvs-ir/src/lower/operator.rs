@@ -155,7 +155,13 @@ impl<'a> Lowering<'a> {
         // while the right one runs, and is fresh from then on. `lb`/`rb` are
         // `true` while the slot owns the operand.
         let (lv, lty) = self.lower_expr(lhs, None, env, cur);
-        let l_owner = self.borrowed_operand(OperandSite::Ordering, lhs, (lv, lty), &[rhs], *cur);
+        let l_owner = self.borrowed_operand(
+            OperandSite::Ordering,
+            lhs,
+            (lv, lty),
+            Later::exprs(&[rhs]),
+            *cur,
+        );
         let l_held = l_owner == OperandOwner::Held;
         let slot = self.temporaries_mark();
         if l_held {
@@ -937,8 +943,13 @@ impl<'a> Lowering<'a> {
         let swapped = matches!(lhs.kind, ExprKind::Int(_)) && !matches!(rhs.kind, ExprKind::Int(_));
         let (first, second) = if swapped { (rhs, lhs) } else { (lhs, rhs) };
         let (fv, fty) = self.lower_expr(first, expected, env, cur);
-        let first_owner =
-            self.borrowed_operand(OperandSite::Binary, first, (fv, fty), &[&**second], *cur);
+        let first_owner = self.borrowed_operand(
+            OperandSite::Binary,
+            first,
+            (fv, fty),
+            Later::exprs(&[&**second]),
+            *cur,
+        );
         let held = first_owner == OperandOwner::Held;
         let first_borrowed = first_owner == OperandOwner::Slot;
         let slot = self.temporaries_mark();

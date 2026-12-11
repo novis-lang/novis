@@ -947,7 +947,8 @@ impl<'a> Lowering<'a> {
                     // Each piece is written before the next one is lowered, so
                     // no piece is read after a later one runs.
                     let earlier = (&mut [][..], &mut None);
-                    let (part, fresh) = self.lower_html_template_hole(e, &[], earlier, env, cur);
+                    let (part, fresh) =
+                        self.lower_html_template_hole(e, Later::NONE, earlier, env, cur);
                     if part.kind != PartKind::Str && fresh {
                         self.own_temporary(part.value);
                     }
@@ -2174,7 +2175,7 @@ impl<'a> Lowering<'a> {
             .collect();
         let site = OperandSite::MatchSubject;
         let owed = subj_ty.is_refcounted()
-            && self.borrowed_operand(site, subject, (subj_v, subj_ty), &labels, *cur)
+            && self.borrowed_operand(site, subject, (subj_v, subj_ty), (&labels).into(), *cur)
                 != OperandOwner::Slot;
         // It is in flight for the whole label chain, and every comparison in
         // that chain can throw — a label is an arbitrary expression, and a
@@ -2489,7 +2490,7 @@ impl<'a> Lowering<'a> {
                 StringPart::Expr(e) => {
                     let later = Self::later_holes(parts, i + 1);
                     let earlier = (&mut pieces[..], &mut leading);
-                    self.interpolated_hole(e, joined, &later, earlier, env, cur)
+                    self.interpolated_hole(e, joined, later, earlier, env, cur)
                 }
             };
             if !piece.1 {
@@ -2521,7 +2522,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         e: &Expr,
         joined: bool,
-        later: &[&Expr],
+        later: Later<'_>,
         (earlier, leading): (&mut [(ConcatPart, bool)], &mut Option<usize>),
         env: &mut Env,
         cur: &mut BlockId,
@@ -2633,7 +2634,7 @@ impl<'a> Lowering<'a> {
                     // join writes its digits and no string of digits is made.
                     let later = Self::later_format_arguments(&pieces[k + 1..], args);
                     let earlier = (&mut lowered[..], &mut leading);
-                    self.interpolated_hole(&arg.value, true, &later, earlier, env, cur)
+                    self.interpolated_hole(&arg.value, true, (&later).into(), earlier, env, cur)
                 }
                 nvs_types::expr_table::FormatPiece::Integer { argument, kind } => {
                     let arg = args.get(*argument).unwrap_or_else(|| {
@@ -2708,13 +2709,13 @@ impl<'a> Lowering<'a> {
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
         let arguments = self.temporaries_mark();
-        let written: Vec<&Expr> = args.iter().skip(1).map(|arg| &arg.value).collect();
+        let written = args.get(1..).unwrap_or_default();
         let mut values = Vec::with_capacity(args.len());
         let mut borrowed = Vec::with_capacity(args.len());
         let mut renders_code = false;
-        for (i, e) in written.iter().enumerate() {
+        for (i, e) in written.iter().map(|arg| &arg.value).enumerate() {
             let (v, ty) = self.lower_expr(e, None, env, cur);
-            let later = written.get(i + 1..).unwrap_or_default();
+            let later = Later::args(&written[i + 1..]);
             let site = OperandSite::Argument;
             let borrowed_ownership = ArgOwnership::Borrowed;
             let aliasing = self.borrowed_arg(site, e, (v, ty), borrowed_ownership, later, *cur);
@@ -2892,7 +2893,7 @@ impl<'a> Lowering<'a> {
                 StringPart::Expr(e) => {
                     let later = Self::later_holes(parts, i + 1);
                     let earlier = (&mut held[..], &mut leading);
-                    self.lower_html_template_hole(e, &later, earlier, env, cur)
+                    self.lower_html_template_hole(e, later, earlier, env, cur)
                 }
             };
             if staged {
@@ -2973,7 +2974,7 @@ impl<'a> Lowering<'a> {
     fn lower_html_template_hole(
         &mut self,
         e: &Expr,
-        later: &[&Expr],
+        later: Later<'_>,
         (earlier, leading): (&mut [(ConcatPart, bool)], &mut Option<usize>),
         env: &mut Env,
         cur: &mut BlockId,
@@ -3481,7 +3482,13 @@ impl<'a> Lowering<'a> {
             }
             let (v, aliasing) = self.convert_operand(operand, v, ty, env, cur);
             let aliasing = aliasing
-                && self.hold_borrowed(OperandSite::Concat, operand, v, &operands[i + 1..], *cur);
+                && self.hold_borrowed(
+                    OperandSite::Concat,
+                    operand,
+                    v,
+                    Later::exprs(&operands[i + 1..]),
+                    *cur,
+                );
             if !aliasing {
                 if pieces.is_empty() {
                     leading = Some(self.temporaries_mark());
@@ -4449,7 +4456,7 @@ impl<'a> Lowering<'a> {
                 path,
                 (path_v, path_ty),
                 ArgOwnership::Borrowed,
-                &lowered_options,
+                Later::exprs(&lowered_options),
                 *cur,
             );
         self.account_for_arg(path_v, path_ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4463,7 +4470,7 @@ impl<'a> Lowering<'a> {
                     &opt.value,
                     (v, ty),
                     ArgOwnership::Transferred,
-                    &[],
+                    Later::NONE,
                     *cur,
                 );
                 let v = self.coerce(*cur, v, ty, Ty::Tagged, env);
@@ -4491,7 +4498,7 @@ impl<'a> Lowering<'a> {
                     &opt.value,
                     (v, ty),
                     ArgOwnership::Borrowed,
-                    &later,
+                    Later::exprs(&later),
                     *cur,
                 );
                 self.account_for_arg(v, ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4520,7 +4527,7 @@ impl<'a> Lowering<'a> {
                     &opt.value,
                     (v, ty),
                     ArgOwnership::Borrowed,
-                    &later,
+                    Later::exprs(&later),
                     *cur,
                 );
                 self.account_for_arg(v, ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4543,9 +4550,14 @@ impl<'a> Lowering<'a> {
         // also why they are lowered here rather than folded to constants, since
         // a sub-cap may be any expression of the shape's type.
         let limits_later = after(SpawnOptionKey::Limits);
-        let limits_v =
-            self.lower_spawn_narrowing(written(SpawnOptionKey::Limits), &limits_later, env, cur);
-        let grants_v = self.lower_spawn_narrowing(written(SpawnOptionKey::Grants), &[], env, cur);
+        let limits_v = self.lower_spawn_narrowing(
+            written(SpawnOptionKey::Limits),
+            Later::exprs(&limits_later),
+            env,
+            cur,
+        );
+        let grants_v =
+            self.lower_spawn_narrowing(written(SpawnOptionKey::Grants), Later::NONE, env, cur);
 
         // `rule:security/isolate-shares-nothing` binds `arguments:`'s entries to the entry's own
         // parameters **by name**, which is a question only the declaration
@@ -4609,7 +4621,7 @@ impl<'a> Lowering<'a> {
     fn lower_spawn_narrowing(
         &mut self,
         written: Option<&SpawnOption>,
-        later: &[&Expr],
+        later: Later<'_>,
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
@@ -4769,7 +4781,13 @@ impl<'a> Lowering<'a> {
         let params_expr = params_at.map(|at| &list[at].value);
         if let Some(at) = settings_first {
             let after: Vec<&Expr> = params_expr.into_iter().collect();
-            self.lower_signing_settings(&list[at].value, &after, env, cur, &mut settings);
+            self.lower_signing_settings(
+                &list[at].value,
+                Later::exprs(&after),
+                env,
+                cur,
+                &mut settings,
+            );
         }
         let params = match params_expr {
             Some(written) => {
@@ -4782,7 +4800,7 @@ impl<'a> Lowering<'a> {
                     written,
                     (params, params_ty),
                     ArgOwnership::Borrowed,
-                    &later,
+                    Later::exprs(&later),
                     *cur,
                 );
                 self.account_for_arg(params, params_ty, ArgOwnership::Borrowed, aliasing, *cur);
@@ -4804,7 +4822,7 @@ impl<'a> Lowering<'a> {
         };
         lowered.push(params);
         if let Some(at) = settings_last {
-            self.lower_signing_settings(&list[at].value, &[], env, cur, &mut settings);
+            self.lower_signing_settings(&list[at].value, Later::NONE, env, cur, &mut settings);
         }
         lowered.extend(settings);
         let symbol = match (signed.is_some(), handler.is_some(), absolute) {
@@ -4851,7 +4869,7 @@ impl<'a> Lowering<'a> {
     fn lower_signing_settings(
         &mut self,
         written: &Expr,
-        after: &[&Expr],
+        after: Later<'_>,
         env: &mut Env,
         cur: &mut BlockId,
         out: &mut Vec<ValueId>,
@@ -4859,10 +4877,8 @@ impl<'a> Lowering<'a> {
         let [keys, until] = Self::signing_fields(self.src, written);
         // Each field is read after the fields that follow it and after the
         // arguments lowered once the settings are done.
-        let keys_later: Vec<&Expr> = std::iter::once(until)
-            .chain(after.iter().copied())
-            .collect();
-        for (value, later) in [(keys, keys_later.as_slice()), (until, after)] {
+        let keys_later: Vec<&Expr> = std::iter::once(until).chain(after.iter()).collect();
+        for (value, later) in [(keys, Later::exprs(&keys_later)), (until, after)] {
             let (v, ty) = self.lower_expr(value, None, env, cur);
             let aliasing = self.borrowed_arg(
                 OperandSite::Argument,
@@ -5119,7 +5135,7 @@ impl<'a> Lowering<'a> {
                     object,
                     (object_v, receiver_ty),
                     ArgOwnership::Borrowed,
-                    &later,
+                    later,
                     *cur,
                 )
             {
@@ -7413,7 +7429,7 @@ impl<'a> Lowering<'a> {
                 object,
                 (object_v, receiver_ty),
                 ArgOwnership::Borrowed,
-                &name,
+                Later::exprs(&name),
                 *cur,
             );
         if staged {
@@ -7509,7 +7525,7 @@ impl<'a> Lowering<'a> {
             OperandSite::StoreReceiver,
             object,
             (object_v, receiver_ty),
-            &later,
+            Later::exprs(&later),
             *cur,
         );
         if receiver_ty.is_refcounted() && owner != OperandOwner::Slot {
@@ -7521,7 +7537,12 @@ impl<'a> Lowering<'a> {
             && !staged
         {
             let aliasing = self.sole_operand_borrowed(name);
-            self.hold_store_key(name, (key_v, Ty::Str, aliasing), value.later(), *cur);
+            self.hold_store_key(
+                name,
+                (key_v, Ty::Str, aliasing),
+                Later::exprs(value.later()),
+                *cur,
+            );
         }
         let (v, vty, aliasing) = self.lower_stored(value, Some(field_ty), env, cur);
         let v = self.coerce(*cur, v, vty, field_ty, env);
@@ -7585,7 +7606,7 @@ impl<'a> Lowering<'a> {
             OperandSite::StoreReceiver,
             object,
             (object_v, receiver_ty),
-            value.later(),
+            Later::exprs(value.later()),
             *cur,
         );
         if receiver_ty.is_refcounted() && owner != OperandOwner::Slot {
@@ -7928,7 +7949,7 @@ impl<'a> Lowering<'a> {
         let (array_v, base_ty) = self.lower_expr(base, None, env, cur);
         let site = OperandSite::IndexBase;
         let base_is_temporary = base_ty.is_refcounted()
-            && self.borrowed_operand(site, base, (array_v, base_ty), &[index], *cur)
+            && self.borrowed_operand(site, base, (array_v, base_ty), Later::exprs(&[index]), *cur)
                 != OperandOwner::Slot;
         if base_is_temporary {
             self.own_temporary(array_v);

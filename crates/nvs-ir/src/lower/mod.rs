@@ -145,8 +145,8 @@ pub use self::checked::{check_types, is_checking_types};
 pub use self::mutate::{
     Mutant, Mutated, Operator, lower_fixed, lower_mutant, lower_schema, mutants,
 };
-pub(crate) use self::operand::OperandOwner;
 pub use self::operand::OperandSite;
+pub(crate) use self::operand::{Later, OperandOwner};
 use self::{anon_fn::*, call::delegation_forward, exception::*, generator::*};
 
 /// A local's current SSA binding: which value it holds, and at what

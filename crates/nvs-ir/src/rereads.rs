@@ -661,7 +661,6 @@ pub(crate) trait Parts<'a> {
     }
 }
 
-
 impl<'a, F: FnMut(Part<'a>)> Parts<'a> for Each<F> {
     fn push(&mut self, part: Part<'a>) {
         (self.0)(part);

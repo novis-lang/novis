@@ -662,7 +662,7 @@ impl<'a> Lowering<'a> {
                     OperandSite::StoreReceiver,
                     object,
                     (object_v, receiver_ty),
-                    &[value],
+                    Later::exprs(&[value]),
                     *cur,
                 );
                 if receiver_ty.is_refcounted() && owner != OperandOwner::Slot {
@@ -809,11 +809,16 @@ impl<'a> Lowering<'a> {
         self.stage_target_address(root, env, cur);
         let mut later = key_exprs.clone();
         later.push(value);
-        self.hold_store_receiver(OperandSite::StoreBase, root, &later, env, cur);
+        self.hold_store_receiver(OperandSite::StoreBase, root, Later::exprs(&later), env, cur);
         let mut keys = Vec::with_capacity(key_exprs.len());
         for (i, key) in key_exprs.iter().enumerate() {
             let (key_v, key_ty, key_aliasing) = self.lower_array_key(key, env, cur);
-            self.hold_store_key(key, (key_v, key_ty, key_aliasing), &later[i + 1..], *cur);
+            self.hold_store_key(
+                key,
+                (key_v, key_ty, key_aliasing),
+                Later::exprs(&later[i + 1..]),
+                *cur,
+            );
             keys.push((key_v, key_ty, key_aliasing));
         }
         let suffix = self.append_suffix(value, env, cur);
@@ -1015,7 +1020,13 @@ impl<'a> Lowering<'a> {
         // A receiver the right-hand side can replace is held, so the target is
         // read from and written to the same object.
         let later: Vec<&Expr> = rhs.into_iter().collect();
-        self.hold_store_receiver(OperandSite::StoreBase, target, &later, env, cur);
+        self.hold_store_receiver(
+            OperandSite::StoreBase,
+            target,
+            Later::exprs(&later),
+            env,
+            cur,
+        );
         assert!(
             self.reevaluable_target(target),
             "nvs-ir stages a compound assignment's target address before rewriting it to \
@@ -1995,7 +2006,7 @@ impl<'a> Lowering<'a> {
                         OperandSite::StoreReceiver,
                         object,
                         (object_v, receiver_ty),
-                        stored.later(),
+                        Later::exprs(stored.later()),
                         *cur,
                     );
                     let fresh_receiver = receiver_ty.is_refcounted() && owner != OperandOwner::Slot;
@@ -2228,7 +2239,13 @@ impl<'a> Lowering<'a> {
                     .chain(index.as_deref())
                     .collect();
                 later.extend_from_slice(stored.later());
-                self.hold_store_receiver(OperandSite::StoreBase, root, &later, env, cur);
+                self.hold_store_receiver(
+                    OperandSite::StoreBase,
+                    root,
+                    Later::exprs(&later),
+                    env,
+                    cur,
+                );
                 // Every key, then the value, then the array: left to right,
                 // each exactly once, and every retain deferred until nothing
                 // that can throw is left to lower. The array is read last, so
@@ -2254,7 +2271,7 @@ impl<'a> Lowering<'a> {
                             self.hold_store_key(
                                 key,
                                 (key_v, key_ty, key_aliasing),
-                                &later[keys_lowered..],
+                                Later::exprs(&later[keys_lowered..]),
                                 *cur,
                             );
                             guard_keys.push(Some((key_v, key_ty)));
@@ -2274,7 +2291,7 @@ impl<'a> Lowering<'a> {
                         self.hold_store_key(
                             index,
                             (key_v, key_ty, key_aliasing),
-                            &later[keys_lowered..],
+                            Later::exprs(&later[keys_lowered..]),
                             *cur,
                         );
                         guard_keys.push(Some((key_v, key_ty)));
