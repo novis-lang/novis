@@ -45539,7 +45539,7 @@ final class CartTest
 | [`Core\Test::advance`](#core-core-test-advance) | `advance(Core\Time\Duration $by): void` |
 | [`Core\Test::serverUrl`](#core-core-test-serverurl) | `serverUrl(): ?string` |
 | [`Core\Test::answerCli`](#core-core-test-answercli) | `answerCli(array<string> $answers): void` |
-| [`Core\Test::request`](#core-core-test-request) | `request(Core\Http\Method $method, string $path, { headers?: array<string>, body?: string\|bytes\|Core\Http\Part, mount?: string, captures?: array<string>, cookies?: array<string>, clientIp?: string, scheme?: string, json?: mixed, form?: array<string>, contentType?: string, multipart?: array<string\|Core\Http\Part> }): Core\Test\Response` |
+| [`Core\Test::request`](#core-core-test-request) | `request(Core\Http\Method $method, string $path, { headers?: array<string>, body?: string\|bytes\|Core\Http\Part, mount?: string, captures?: array<string>, cookies?: array<string>, clientIp?: string, scheme?: string, json?: mixed, form?: array<string>, contentType?: string, multipart?: array<string\|Core\Http\Part>, mountName?: string }): Core\Test\Response` |
 | [`Core\Test::run`](#core-core-test-run) | `run(array<string> $arguments, { stdin?: string\|bytes }): Core\Test\RunResult` |
 | [`Core\Test::logs`](#core-core-test-logs) | `logs(): array<Core\Test\LogRecord>` |
 | [`Core\Test::sentMail`](#core-core-test-sentmail) | `sentMail(): array<Core\Test\SentMail>` |
@@ -45809,7 +45809,7 @@ Gives the answers for the next questions your program asks with `Core\Cli`, such
 #### `Core\Test::request`
 
 ```nvs skip
-Core\Test::request(Core\Http\Method $method, string $path, { headers?: array<string>, body?: string|bytes|Core\Http\Part, mount?: string, captures?: array<string>, cookies?: array<string>, clientIp?: string, scheme?: string, json?: mixed, form?: array<string>, contentType?: string, multipart?: array<string|Core\Http\Part> }): Core\Test\Response
+Core\Test::request(Core\Http\Method $method, string $path, { headers?: array<string>, body?: string|bytes|Core\Http\Part, mount?: string, captures?: array<string>, cookies?: array<string>, clientIp?: string, scheme?: string, json?: mixed, form?: array<string>, contentType?: string, multipart?: array<string|Core\Http\Part>, mountName?: string }): Core\Test\Response
 ```
 
 Sends one request to your own program and returns the response. It opens no network connection. The request goes through the same route table and the same code as a real request.
@@ -45829,10 +45829,11 @@ Sends one request to your own program and returns the response. It opens no netw
 | `{ form: … }` | `array<string>` (default `null`, neutral) | The fields to send as `application/x-www-form-urlencoded`, with the field name as the key. `Core\Request::formField()` reads them. |
 | `{ contentType: … }` | `string` (default `null`, neutral) | The media type of `body`, sent as the `Content-Type` header. Giving it without `body` does not compile. |
 | `{ multipart: … }` | `array<string\|Core\Http\Part>` (default `null`, neutral) | The parts to send as `multipart/form-data`, with the field name as the key. A `string` is a form field, and a `Core\Http\Part` is a file. `Core\Request::files()` reads the files. |
+| `{ mountName: … }` | `string` (default `null`, neutral) | The `name` of the mount the request came through, such as `"shop"`. `Core\Request::mount()->name()` returns it. The default is `null`, which is a mount with no name. You need `mount` to give `mountName`. |
 
 **Returns** `Core\Test\Response` — A `Core\Test\Response`. `status()` returns the status the program set, or `200` if it set none. `body()` returns the text the program wrote, and `json()` and `jsonAs()` decode it. `header()`, `headers()` and `cookies()` return the headers and cookies the program set. A path that no route matches still returns a response, because your program decides what to do with it. A body that is not text, such as a PDF file, also returns a response. For such a body, `body()`, `json()` and `jsonAs()` throw an error. A `HEAD` request gets no body, the same as from the server. If the program starts work with `Core\Task::runAfterResponse`, `request` returns only when that work has ended.
 
-**Throws** `LogicError` — `captures` is not empty and `mount` is `""`. The root has no pattern, so it has no captures. `captures` is also an error when it is not a list.; `RuntimeError` — There is no program to answer, because the call is not in `nvs test` or `nvs run`. The call is also an error inside a request that `request` sent, because a request cannot send another request.
+**Throws** `LogicError` — `captures` is not empty and `mount` is `""`. The root has no pattern, so it has no captures. `captures` is also an error when it is not a list. `mountName` is given and `mount` is `""`.; `RuntimeError` — There is no program to answer, because the call is not in `nvs test` or `nvs run`. The call is also an error inside a request that `request` sent, because a request cannot send another request.
 
 <a id="core-core-test-run"></a>
 #### `Core\Test::run`
@@ -48259,14 +48260,15 @@ Returns the memory limit that `memoryHeld()` and `memoryPeak()` are measured aga
 <a id="core-core-request"></a>
 ### `Core\Request`
 
-Keywords: request, query string, query parameters, form fields, POST data, cookies, headers, request body, JSON body, multipart, upload, HEAD, request method, path, tainted input, method, isHead, path, queryParameter, queryParameters, queryParametersAs, header, headers, cookie, body, bytes, json, jsonAs, bodyStream, files, formField, formFields, formFieldsAs, clientIp, scheme, host, route, mount
+Keywords: request, query string, query parameters, form fields, POST data, cookies, headers, request body, JSON body, multipart, upload, HEAD, request method, path, tainted input, method, isHead, path, queryParameter, queryString, queryParameters, queryParametersAs, header, headers, cookie, body, bytes, json, jsonAs, bodyStream, files, formField, formFields, formFieldsAs, clientIp, scheme, host, route, mount
 
-`Core\Request` is the whole of what arrived: `method`, `isHead`, `path`, `queryParameter`, `header`, `headers`,
+`Core\Request` is the whole of what arrived: `method`, `isHead`, `path`, `queryParameter`, `queryString`, `header`, `headers`,
 `cookie` and the body readers, plus `route` and `mount` for where the router put it. The host never
 fills a variable for the program. No lookup merges the query, the form fields and the cookies into
 one. Every member throws `LogicError` in a program that is
 not answering a request, so a CLI run, a scheduled script and a job worker say "no request arrived"
-rather than answering empty.
+rather than answering empty. `queryString()` returns the text after the `?` exactly as it arrived,
+without decoding it.
 
 **The body is read once, and every reader is one of two kinds.** `body()`, `formField()`, `formFieldsAs<T>()`,
 `json()` and `jsonAs<T>()` **buffer**: the first of them fills the request's hold, bounded by
@@ -48340,6 +48342,7 @@ no request here
 | [`Core\Request::isHead`](#core-core-request-ishead) | `isHead(): bool` |
 | [`Core\Request::path`](#core-core-request-path) | `path(): tainted string` |
 | [`Core\Request::queryParameter`](#core-core-request-queryparameter) | `queryParameter(string $name): ?tainted string` |
+| [`Core\Request::queryString`](#core-core-request-querystring) | `queryString(): tainted string` |
 | [`Core\Request::queryParameters`](#core-core-request-queryparameters) | `queryParameters(string $name): array<tainted string>` |
 | [`Core\Request::queryParametersAs`](#core-core-request-queryparametersas) | `queryParametersAs<T>({ name?: string }): T` |
 | [`Core\Request::header`](#core-core-request-header) | `header(string $name): ?tainted string` |
@@ -48415,6 +48418,19 @@ Returns one query-string parameter by its name, as text. The query is read the s
 **Returns** `?tainted string` — The parameter's value as a `tainted string`, or `null` when the query has no parameter with this name. A name with square brackets, such as `tag[]=a`, also gives `null`. Read those values with `queryParameters`. Use `as` to convert the text, for example `as ?int`.
 
 **Throws** `LogicError` — This program is not handling a request.; `RuntimeError` — The query string has a percent escape that decodes to bytes that are not UTF-8.
+
+<a id="core-core-request-querystring"></a>
+#### `Core\Request::queryString`
+
+```nvs skip
+Core\Request::queryString(): tainted string
+```
+
+Returns the query string of the request: the text after the first `?`, exactly as it arrived.
+
+**Returns** `tainted string` — The query string as a `tainted string`. It is not decoded, so `%20` and `+` stay as they are. A request with no `?`, or with nothing after it, gives `""`. A name that is sent twice is in it twice, such as `tag=a&tag=b`.
+
+**Throws** `LogicError` — This program is not handling a request.
 
 <a id="core-core-request-queryparameters"></a>
 #### `Core\Request::queryParameters`
@@ -48702,13 +48718,16 @@ Returns the mount that is serving this request. It gives the prefix the server r
 <a id="core-core-request-mount"></a>
 ### `Core\Request\Mount`
 
-Keywords: SCRIPT_NAME, PATH_INFO, base path, base URL, mount prefix, RewriteBase, subdirectory install, sub-folder deployment, virtual host, multi-tenant, subdomain routing, request URI, prefix, captures
+Keywords: SCRIPT_NAME, PATH_INFO, base path, base URL, mount prefix, RewriteBase, subdirectory install, sub-folder deployment, virtual host, multi-tenant, subdomain routing, request URI, prefix, captures, name
 
 `Core\Request\Mount` is what `Core\Request::mount()` answers with, and it holds two facts about the door
 this request arrived at: `prefix()` is what the server took off the front of the path before
 `Core\Request::path()` answered it, and `captures()` are the glob captures of the mount row that took the
 request, in order — `{1}` is `captures[0]`. One member answers the pair because a request holding one
 mount's prefix and another mount's captures is a bug the shape rules out.
+
+`name()` returns the `name` that the server configuration gives the mount, or `null` when the mount
+has no name.
 
 **It is never `null`**, where `Core\Request::route()` is. Every request that reached a program reached it
 *through* a mount, so a door that strips nothing and holds no glob answers `""` and an empty array rather
@@ -48763,6 +48782,7 @@ nothing was mounted here
 |---|---|
 | [`Core\Request\Mount->prefix`](#core-core-request-mount-prefix) | `prefix(): string` |
 | [`Core\Request\Mount->captures`](#core-core-request-mount-captures) | `captures(): array<tainted string>` |
+| [`Core\Request\Mount->name`](#core-core-request-mount-name) | `name(): ?string` |
 
 <a id="core-core-request-mount-prefix"></a>
 #### `Core\Request\Mount->prefix`
@@ -48785,6 +48805,17 @@ $mount->captures(): array<tainted string>
 Returns the glob captures of the mount serving this request, in order. `{1}` is `captures[0]`. One program that runs at many prefixes uses them to learn which customer the request is for.
 
 **Returns** `array<tainted string>` — The captures as `tainted string` values. The array is empty for a mount whose prefix has no glob. They are `tainted` because the client chose which mount serves the request. Before you use one in a query or a path, check it as you check any other value from a request.
+
+<a id="core-core-request-mount-name"></a>
+#### `Core\Request\Mount->name`
+
+```nvs skip
+$mount->name(): ?string
+```
+
+Returns the `name` of the `[[server.mount]]` block that serves this request. One program that is served through two mounts uses it to know which one a request came through.
+
+**Returns** `?string` — The name, such as `"shop"`. If the block uses `{1}` in its `name`, the result has the captured part in it. The result is `null` when the block has no `name`. It is not `tainted`, because the server configuration sets it.
 
 <a id="core-core-request-bodystream"></a>
 ### `Core\Request\BodyStream`

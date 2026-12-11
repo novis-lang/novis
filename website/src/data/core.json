@@ -43487,6 +43487,30 @@
           "examples": "core/Request/queryParameter"
         },
         {
+          "id": "Request.queryString",
+          "name": "queryString",
+          "static": true,
+          "receiver": null,
+          "generics": null,
+          "signature": "queryString(): tainted string",
+          "params": [],
+          "options": [],
+          "returnType": "tainted string",
+          "doc": {
+            "shortHtml": "Returns the query string of the request: the text after the first <code>?</code>, exactly as it arrived.",
+            "returnHtml": "The query string as a <code>tainted string</code>. It is not decoded, so <code>%20</code> and <code>+</code> stay as they are. A request with no <code>?</code>, or with nothing after it, gives <code>&quot;&quot;</code>. A name that is sent twice is in it twice, such as <code>tag=a&amp;tag=b</code>.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "This program is not handling a request."
+              }
+            ]
+          },
+          "slug": "querystring",
+          "url": "/reference/core/request/querystring/",
+          "examples": "core/Request/queryString"
+        },
+        {
           "id": "Request.queryParameters",
           "name": "queryParameters",
           "static": true,
@@ -44186,7 +44210,7 @@
       "url": "/reference/core/request/",
       "summaryBlocks": [
         {
-          "html": "<p>The request your program is handling: its method, path, query, headers, cookies and body. Text the client sent, such as a header or the body, is <code>tainted</code>. A program that answers no request, such as a command-line program, gets a <code>LogicError</code> from every method.</p>\n<p><code>Core\\Request</code> is the whole of what arrived: <code>method</code>, <code>isHead</code>, <code>path</code>, <code>queryParameter</code>, <code>header</code>, <code>headers</code>, <code>cookie</code> and the body readers, plus <code>route</code> and <code>mount</code> for where the router put it. The host never fills a variable for the program. No lookup merges the query, the form fields and the cookies into one. Every member throws <code>LogicError</code> in a program that is not answering a request, so a CLI run, a scheduled script and a job worker say &quot;no request arrived&quot; rather than answering empty.</p>\n<p><strong>The body is read once, and every reader is one of two kinds.</strong> <code>body()</code>, <code>formField()</code>, <code>formFieldsAs&lt;T&gt;()</code>, <code>json()</code> and <code>jsonAs&lt;T&gt;()</code> <strong>buffer</strong>: the first of them fills the request's hold, bounded by <code>[limits] request_body</code>, and any of the five may follow any other in any order and answer the same octets. <code>bodyStream()</code> and <code>files()</code> <strong>stream</strong>: they hand the octets over as they arrive, keep none, and so consume the body — a reader after one of those is refused, naming the member that consumed it. That refusal is a defect in the program, never something a peer can provoke.</p>\n<p><code>json()</code> decodes the body as one JSON document and answers <code>mixed</code>; <code>jsonAs&lt;T&gt;()</code> hydrates it straight into a class carrying <code>#[Core\\Json\\Derive]</code>, exactly as <code>Core\\Json::decodeAs</code> does, so a handler names the shape it expects instead of walking an array. Neither consults the <code>Content-Type</code> the peer declared — a header is what a peer wrote, not what a body is — and both throw <code>ParseError</code> on a document that is malformed, too deep, or absent altogether. <code>json()</code> keeps what it decoded and <code>jsonAs&lt;T&gt;()</code> hydrates per call, so writing to what a second call answered leaves the first alone.</p>\n<p><code>queryParametersAs&lt;T&gt;()</code> and <code>formFieldsAs&lt;T&gt;()</code> do the same for the query string and the form. Each reads what <code>queryParameter()</code> and <code>formField()</code> read as the type <code>T</code> that you write at the call. <code>T</code> is an inline shape, such as <code>{ page: uint }</code>, or a class with <code>#[Core\\Json\\Derive]</code>. Each field that <code>T</code> names is converted with <code>as</code>, and the other keys are left out. Without arguments, the method reads every parameter. This is the only way to read all of them at once. With <code>{ name: &quot;filter&quot; }</code>, it reads the nested values under that one name. A field that is missing, or that <code>as</code> cannot convert, gives a <code>ParseError</code>. The error lists every wrong field at its own path, so a form can show all of them.</p>\n<p>Everything a peer chose is <code>tainted</code>, including the path, every header and the body, so it reaches a sink only through a launderer named for that sink — <code>echo</code> escapes for HTML on its own. A class hydrated from a body declares that on the fields receiving it: an unqualified <code>string</code> property is a compile error at the <code>jsonAs&lt;T&gt;()</code> call rather than a silent laundering.</p>"
+          "html": "<p>The request your program is handling: its method, path, query, headers, cookies and body. Text the client sent, such as a header or the body, is <code>tainted</code>. A program that answers no request, such as a command-line program, gets a <code>LogicError</code> from every method.</p>\n<p><code>Core\\Request</code> is the whole of what arrived: <code>method</code>, <code>isHead</code>, <code>path</code>, <code>queryParameter</code>, <code>queryString</code>, <code>header</code>, <code>headers</code>, <code>cookie</code> and the body readers, plus <code>route</code> and <code>mount</code> for where the router put it. The host never fills a variable for the program. No lookup merges the query, the form fields and the cookies into one. Every member throws <code>LogicError</code> in a program that is not answering a request, so a CLI run, a scheduled script and a job worker say &quot;no request arrived&quot; rather than answering empty. <code>queryString()</code> returns the text after the <code>?</code> exactly as it arrived, without decoding it.</p>\n<p><strong>The body is read once, and every reader is one of two kinds.</strong> <code>body()</code>, <code>formField()</code>, <code>formFieldsAs&lt;T&gt;()</code>, <code>json()</code> and <code>jsonAs&lt;T&gt;()</code> <strong>buffer</strong>: the first of them fills the request's hold, bounded by <code>[limits] request_body</code>, and any of the five may follow any other in any order and answer the same octets. <code>bodyStream()</code> and <code>files()</code> <strong>stream</strong>: they hand the octets over as they arrive, keep none, and so consume the body — a reader after one of those is refused, naming the member that consumed it. That refusal is a defect in the program, never something a peer can provoke.</p>\n<p><code>json()</code> decodes the body as one JSON document and answers <code>mixed</code>; <code>jsonAs&lt;T&gt;()</code> hydrates it straight into a class carrying <code>#[Core\\Json\\Derive]</code>, exactly as <code>Core\\Json::decodeAs</code> does, so a handler names the shape it expects instead of walking an array. Neither consults the <code>Content-Type</code> the peer declared — a header is what a peer wrote, not what a body is — and both throw <code>ParseError</code> on a document that is malformed, too deep, or absent altogether. <code>json()</code> keeps what it decoded and <code>jsonAs&lt;T&gt;()</code> hydrates per call, so writing to what a second call answered leaves the first alone.</p>\n<p><code>queryParametersAs&lt;T&gt;()</code> and <code>formFieldsAs&lt;T&gt;()</code> do the same for the query string and the form. Each reads what <code>queryParameter()</code> and <code>formField()</code> read as the type <code>T</code> that you write at the call. <code>T</code> is an inline shape, such as <code>{ page: uint }</code>, or a class with <code>#[Core\\Json\\Derive]</code>. Each field that <code>T</code> names is converted with <code>as</code>, and the other keys are left out. Without arguments, the method reads every parameter. This is the only way to read all of them at once. With <code>{ name: &quot;filter&quot; }</code>, it reads the nested values under that one name. A field that is missing, or that <code>as</code> cannot convert, gives a <code>ParseError</code>. The error lists every wrong field at its own path, so a form can show all of them.</p>\n<p>Everything a peer chose is <code>tainted</code>, including the path, every header and the body, so it reaches a sink only through a launderer named for that sink — <code>echo</code> escapes for HTML on its own. A class hydrated from a body declares that on the fields receiving it: an unqualified <code>string</code> property is a compile error at the <code>jsonAs&lt;T&gt;()</code> call rather than a silent laundering.</p>"
         },
         {
           "code": "<?nvs\n#[Core\\Json\\Derive]\nclass Author\n{\n    public tainted string $name;\n    public int $tags;\n\n    public function constructor(tainted string $name, int $tags)\n    {\n        $this->name = $name;\n        $this->tags = $tags;\n    }\n}\n\nif (Core\\Request::method() == Core\\Http\\Method::Post) {\n    Author $author = Core\\Request::jsonAs<Author>();\n    echo 'hello ', $author->name, \"\\n\";\n}",
@@ -44336,7 +44360,7 @@
     {
       "id": "Request.Mount",
       "name": "Core\\Request\\Mount",
-      "summary": "The mount that is serving this request, as `Core\\Request::mount()` returns it. `prefix()` returns the part of the path that the server removed, such as `/shop`. `captures()` returns the parts of that prefix that a pattern matched, such as a customer name. The captures are `tainted`, because the client chose the address.",
+      "summary": "The mount that is serving this request, as `Core\\Request::mount()` returns it. `prefix()` returns the part of the path that the server removed, such as `/shop`. `captures()` returns the parts of that prefix that a pattern matched, such as a customer name. The captures are `tainted`, because the client chose the address. `name()` returns the name the server configuration gave the mount.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -44377,13 +44401,31 @@
           "slug": "captures",
           "url": "/reference/core/request-mount/captures/",
           "examples": "core/Request-Mount/captures"
+        },
+        {
+          "id": "Request.Mount.name",
+          "name": "name",
+          "static": false,
+          "receiver": "mount",
+          "generics": null,
+          "signature": "name(): ?string",
+          "params": [],
+          "options": [],
+          "returnType": "?string",
+          "doc": {
+            "shortHtml": "Returns the <code>name</code> of the <code>[[server.mount]]</code> block that serves this request. One program that is served through two mounts uses it to know which one a request came through.",
+            "returnHtml": "The name, such as <code>&quot;shop&quot;</code>. If the block uses <code>{1}</code> in its <code>name</code>, the result has the captured part in it. The result is <code>null</code> when the block has no <code>name</code>. It is not <code>tainted</code>, because the server configuration sets it."
+          },
+          "slug": "name",
+          "url": "/reference/core/request-mount/name/",
+          "examples": "core/Request-Mount/name"
         }
       ],
       "slug": "request-mount",
       "url": "/reference/core/request-mount/",
       "summaryBlocks": [
         {
-          "html": "<p>The mount that is serving this request, as <code>Core\\Request::mount()</code> returns it. <code>prefix()</code> returns the part of the path that the server removed, such as <code>/shop</code>. <code>captures()</code> returns the parts of that prefix that a pattern matched, such as a customer name. The captures are <code>tainted</code>, because the client chose the address.</p>\n<p><code>Core\\Request\\Mount</code> is what <code>Core\\Request::mount()</code> answers with, and it holds two facts about the door this request arrived at: <code>prefix()</code> is what the server took off the front of the path before <code>Core\\Request::path()</code> answered it, and <code>captures()</code> are the glob captures of the mount row that took the request, in order — <code>{1}</code> is <code>captures[0]</code>. One member answers the pair because a request holding one mount's prefix and another mount's captures is a bug the shape rules out.</p>\n<p>**It is never <code>null</code>**, where <code>Core\\Request::route()</code> is. Every request that reached a program reached it <em>through</em> a mount, so a door that strips nothing and holds no glob answers <code>&quot;&quot;</code> and an empty array rather than an absence — there is no case to write for &quot;served without a mount&quot;. With no request in front of it at all, naming it refuses the way every reader of <code>Core\\Request</code> does.</p>\n<p><strong>A mount says where a request arrives and which file answers it, and nothing else.</strong> Its key set is closed — <code>prefix</code>, <code>host</code>, <code>scan</code>, <code>entry</code>, <code>origin</code> — and carries no mode, no limits and no capabilities; what the code answering the request <em>may do</em> is the <code>[[app]]</code> block's, keyed on the entry file path. The two usually cover the same tree, and reading one for the other is the mistake this split exists to prevent: what you learn here is routing, never policy.</p>\n<p><strong>The table expands at boot, not per request.</strong> A <code>scan</code> glob is resolved against the disk once at startup — and again at each configuration reload, in development also under hot reload's revalidation — into ordinary mounts whose paths were each checked to lie inside <code>[server] root</code>. So a prefix reaching a program is a row an operator wrote, and no path is ever derived from a URL at request time.</p>\n<p>That is why the prefix is plain text and **the captures are <code>tainted</code>**: which row answers is the peer's choice, and a capture is exactly what a multi-tenant program keys its data by. A capture reaching a query or a path launders the way anything else off a request does. Nothing here is cached — both facts live on the inbound request and this class is a reading of them — so a read costs one instance and one array of the mount's own captures, a handful of values against a glob's one or two.</p>"
+          "html": "<p>The mount that is serving this request, as <code>Core\\Request::mount()</code> returns it. <code>prefix()</code> returns the part of the path that the server removed, such as <code>/shop</code>. <code>captures()</code> returns the parts of that prefix that a pattern matched, such as a customer name. The captures are <code>tainted</code>, because the client chose the address. <code>name()</code> returns the name the server configuration gave the mount.</p>\n<p><code>Core\\Request\\Mount</code> is what <code>Core\\Request::mount()</code> answers with, and it holds two facts about the door this request arrived at: <code>prefix()</code> is what the server took off the front of the path before <code>Core\\Request::path()</code> answered it, and <code>captures()</code> are the glob captures of the mount row that took the request, in order — <code>{1}</code> is <code>captures[0]</code>. One member answers the pair because a request holding one mount's prefix and another mount's captures is a bug the shape rules out.</p>\n<p><code>name()</code> returns the <code>name</code> that the server configuration gives the mount, or <code>null</code> when the mount has no name.</p>\n<p>**It is never <code>null</code>**, where <code>Core\\Request::route()</code> is. Every request that reached a program reached it <em>through</em> a mount, so a door that strips nothing and holds no glob answers <code>&quot;&quot;</code> and an empty array rather than an absence — there is no case to write for &quot;served without a mount&quot;. With no request in front of it at all, naming it refuses the way every reader of <code>Core\\Request</code> does.</p>\n<p><strong>A mount says where a request arrives and which file answers it, and nothing else.</strong> Its key set is closed — <code>prefix</code>, <code>host</code>, <code>scan</code>, <code>entry</code>, <code>origin</code> — and carries no mode, no limits and no capabilities; what the code answering the request <em>may do</em> is the <code>[[app]]</code> block's, keyed on the entry file path. The two usually cover the same tree, and reading one for the other is the mistake this split exists to prevent: what you learn here is routing, never policy.</p>\n<p><strong>The table expands at boot, not per request.</strong> A <code>scan</code> glob is resolved against the disk once at startup — and again at each configuration reload, in development also under hot reload's revalidation — into ordinary mounts whose paths were each checked to lie inside <code>[server] root</code>. So a prefix reaching a program is a row an operator wrote, and no path is ever derived from a URL at request time.</p>\n<p>That is why the prefix is plain text and **the captures are <code>tainted</code>**: which row answers is the peer's choice, and a capture is exactly what a multi-tenant program keys its data by. A capture reaching a query or a path launders the way anything else off a request does. Nothing here is cached — both facts live on the inbound request and this class is a reading of them — so a read costs one instance and one array of the mount's own captures, a handful of values against a glob's one or two.</p>"
         },
         {
           "code": "<?nvs\n// Served by a mount that scans `*/public/index.nvs` under `[server] root` and\n// mounts each match at `/{1}`, so `/acme/orders` arrives here as `/orders`.\nCore\\Request\\Mount $mount = Core\\Request::mount();\ntainted string $tenant = $mount->captures()[0];\n\necho 'serving ', $tenant, ' under ', $mount->prefix(), \"\\n\";",
@@ -51980,7 +52022,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "request(Core\\Http\\Method $method, string $path, { headers?: array<string>, body?: string|bytes|Core\\Http\\Part, mount?: string, captures?: array<string>, cookies?: array<string>, clientIp?: string, scheme?: string, json?: mixed, form?: array<string>, contentType?: string, multipart?: array<string|Core\\Http\\Part> }): Core\\Test\\Response",
+          "signature": "request(Core\\Http\\Method $method, string $path, { headers?: array<string>, body?: string|bytes|Core\\Http\\Part, mount?: string, captures?: array<string>, cookies?: array<string>, clientIp?: string, scheme?: string, json?: mixed, form?: array<string>, contentType?: string, multipart?: array<string|Core\\Http\\Part>, mountName?: string }): Core\\Test\\Response",
           "params": [
             {
               "kind": "param",
@@ -52043,6 +52085,10 @@
             {
               "name": "multipart",
               "type": "array<string|Core\\Http\\Part>"
+            },
+            {
+              "name": "mountName",
+              "type": "string"
             }
           ],
           "returnType": "Core\\Test\\Response",
@@ -52100,13 +52146,17 @@
               {
                 "name": "multipart",
                 "descHtml": "The parts to send as <code>multipart/form-data</code>, with the field name as the key. A <code>string</code> is a form field, and a <code>Core\\Http\\Part</code> is a file. <code>Core\\Request::files()</code> reads the files."
+              },
+              {
+                "name": "mountName",
+                "descHtml": "The <code>name</code> of the mount the request came through, such as <code>&quot;shop&quot;</code>. <code>Core\\Request::mount()-&gt;name()</code> returns it. The default is <code>null</code>, which is a mount with no name. You need <code>mount</code> to give <code>mountName</code>."
               }
             ],
             "returnHtml": "A <code>Core\\Test\\Response</code>. <code>status()</code> returns the status the program set, or <code>200</code> if it set none. <code>body()</code> returns the text the program wrote, and <code>json()</code> and <code>jsonAs()</code> decode it. <code>header()</code>, <code>headers()</code> and <code>cookies()</code> return the headers and cookies the program set. A path that no route matches still returns a response, because your program decides what to do with it. A body that is not text, such as a PDF file, also returns a response. For such a body, <code>body()</code>, <code>json()</code> and <code>jsonAs()</code> throw an error. A <code>HEAD</code> request gets no body, the same as from the server. If the program starts work with <code>Core\\Task::runAfterResponse</code>, <code>request</code> returns only when that work has ended.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>captures</code> is not empty and <code>mount</code> is <code>&quot;&quot;</code>. The root has no pattern, so it has no captures. <code>captures</code> is also an error when it is not a list."
+                "descHtml": "<code>captures</code> is not empty and <code>mount</code> is <code>&quot;&quot;</code>. The root has no pattern, so it has no captures. <code>captures</code> is also an error when it is not a list. <code>mountName</code> is given and <code>mount</code> is <code>&quot;&quot;</code>."
               },
               {
                 "error": "RuntimeError",

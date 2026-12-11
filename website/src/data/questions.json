@@ -14171,13 +14171,14 @@
   },
   "/reference/core/request/": {
     "feature": "Core\\Request",
-    "hash": "ec5469c50e568228",
+    "hash": "c53dd267234c077e",
     "questions": [
       "How do I read the incoming HTTP request?",
       "Get the method, path, headers and body of a web request",
       "Where do I find data a browser sent to my server?",
-      "Read query parameters, cookies and form data",
-      "How do I handle a web request?"
+      "Read query parameters, the raw query string, cookies and form data",
+      "How do I handle a web request?",
+      "Which mount and prefix did this request come through?"
     ]
   },
   "/reference/core/request/body/": {
@@ -14352,12 +14353,13 @@
   },
   "/reference/core/request/mount/": {
     "feature": "Core\\Request::mount",
-    "hash": "f6d4846c5169bb82",
+    "hash": "5ec2f63b6e3227e4",
     "questions": [
       "How do I find the URL prefix my app is served under?",
       "Build links that work under any base path",
       "Find which customer a request is for in a multi-tenant setup",
-      "Read the folder names captured by the server configuration"
+      "Read the folder names captured by the server configuration",
+      "Which named mount did this request come through?"
     ]
   },
   "/reference/core/request/path/": {
@@ -14402,6 +14404,17 @@
       "Read nested URL parameters like price[min]",
       "Return an error for a wrong page number in the URL",
       "Why does a class inside my query shape give error E0810?"
+    ]
+  },
+  "/reference/core/request/querystring/": {
+    "feature": "Core\\Request::queryString",
+    "hash": "d89b7e4dd386ef7b",
+    "questions": [
+      "How do I get the whole query string of a request?",
+      "Read the raw text after the question mark in the URL",
+      "Get every value of a URL parameter that is sent twice",
+      "Why is a plus sign not turned into a space?",
+      "What do I get when the URL has no question mark?"
     ]
   },
   "/reference/core/request/route/": {
@@ -14460,12 +14473,13 @@
   },
   "/reference/core/request-mount/": {
     "feature": "Core\\Request\\Mount",
-    "hash": "a9fc64551db2ddc0",
+    "hash": "5fdd92fe6fa81813",
     "questions": [
       "How do I run one program under several URL prefixes?",
       "What does the mount object tell me about the current request?",
       "Serve many customers from one app at different folder addresses",
-      "How does my program know where the server mounted it?"
+      "How does my program know where the server mounted it?",
+      "Read the name the server configuration gave a mount"
     ]
   },
   "/reference/core/request-mount/captures/": {
@@ -14477,6 +14491,17 @@
       "Get the values a mount pattern matched in the address",
       "How do I pick the page language from the first part of the URL?",
       "Why is the tenant name from the URL untrusted?"
+    ]
+  },
+  "/reference/core/request-mount/name/": {
+    "feature": "Core\\Request\\Mount::name",
+    "hash": "90cf75dc221963ae",
+    "questions": [
+      "How do I give a server mount a name?",
+      "Act differently when one program is served at two addresses",
+      "Tell the admin address apart from the public one in my code",
+      "Put the customer from a mount pattern into the mount name",
+      "Is the mount name safe to use without checking it?"
     ]
   },
   "/reference/core/request-mount/prefix/": {
@@ -16466,13 +16491,13 @@
   },
   "/reference/core/test/request/": {
     "feature": "Core\\Test::request",
-    "hash": "f5559d733e06cabb",
+    "hash": "9ea8d033cba5a726",
     "questions": [
       "How do I test a route of my web app?",
       "Send a fake HTTP request to my own program",
       "Test a POST endpoint with a JSON body or a form",
       "Test a page without starting a server",
-      "Test an app that is served under a path prefix",
+      "Test an app that is served under a path prefix or a named mount",
       "Does a test request wait for work that runs after the response?"
     ]
   },
