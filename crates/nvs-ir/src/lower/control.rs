@@ -239,7 +239,7 @@ impl<'a> Lowering<'a> {
                          collect_reassigned_locals"
                     )
                 });
-                let inst = &mut self.block_insts[header_block.index() as usize][*inst_index];
+                let inst = &mut self.blocks[header_block.index() as usize].insts[*inst_index];
                 let InstKind::Phi { incoming } = &mut inst.kind else {
                     unreachable!("phi_slots only ever indexes a Phi instruction");
                 };
@@ -383,7 +383,7 @@ impl<'a> Lowering<'a> {
                      in collect_reassigned_locals"
                 )
             });
-            let inst = &mut self.block_insts[header_block.index() as usize][*inst_index];
+            let inst = &mut self.blocks[header_block.index() as usize].insts[*inst_index];
             let InstKind::Phi { incoming } = &mut inst.kind else {
                 unreachable!("phi_slots only ever indexes a Phi instruction");
             };
@@ -572,7 +572,7 @@ impl<'a> Lowering<'a> {
                          collect_reassigned_locals"
                     )
                 });
-                let inst = &mut self.block_insts[header_block.index() as usize][*inst_index];
+                let inst = &mut self.blocks[header_block.index() as usize].insts[*inst_index];
                 let InstKind::Phi { incoming } = &mut inst.kind else {
                     unreachable!("phi_slots only ever indexes a Phi instruction");
                 };
@@ -2201,8 +2201,8 @@ impl<'a> Lowering<'a> {
                 continue;
             }
             let phi_v = self.ids.next_value();
-            let inst_index = self.block_insts[header_block.index() as usize].len();
-            self.block_insts[header_block.index() as usize].push(Inst {
+            let inst_index = self.blocks[header_block.index() as usize].insts.len();
+            self.blocks[header_block.index() as usize].insts.push(Inst {
                 result: Some(phi_v),
                 ty: Some(ty),
                 kind: InstKind::Phi {
@@ -2252,7 +2252,7 @@ impl<'a> Lowering<'a> {
                          collect_reassigned_locals"
                     )
                 });
-                let inst = &mut self.block_insts[header_block.index() as usize][*inst_index];
+                let inst = &mut self.blocks[header_block.index() as usize].insts[*inst_index];
                 let InstKind::Phi { incoming } = &mut inst.kind else {
                     unreachable!("phi_slots only ever indexes a Phi instruction");
                 };

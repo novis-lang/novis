@@ -2021,7 +2021,7 @@ impl<'a> Lowering<'a> {
             self.seal(fail, Terminator::Jump(block));
         } else {
             let landing = self.landing_block(env);
-            self.block_insts[fail.index() as usize].push(Inst {
+            self.blocks[fail.index() as usize].insts.push(Inst {
                 result: None,
                 ty: None,
                 kind: InstKind::HelperCall {
@@ -2462,7 +2462,7 @@ impl<'a> Lowering<'a> {
         }
         let (listed, _) = self.emit(*cur, Ty::Str, InstKind::ConstStr(accepted.rendered.clone()));
         let landing = self.landing_block(env);
-        self.block_insts[cur.index() as usize].push(Inst {
+        self.blocks[cur.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::HelperCall {

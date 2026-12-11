@@ -175,6 +175,14 @@ impl Bind for Env {
     }
 }
 
+/// One block while its function is lowered: its id, its instructions so far,
+/// and its terminator once it is sealed.
+struct Building {
+    id: BlockId,
+    insts: Vec<Inst>,
+    term: Option<Terminator>,
+}
+
 /// One loop's exit points, gathered while its body is lowered.
 /// [`Lowering::lower_while`]/[`Lowering::lower_foreach`] push one of these
 /// onto [`Lowering::loop_stack`] before lowering the body and pop it back off
@@ -2115,8 +2123,10 @@ pub(crate) fn lower_method_of(
     let mut low = Lowering::new(name, Some(name), src, ret_ty, exprs, checked_types, enums);
     let entry = low.new_block();
     let mut cur = entry;
-    let mut env = Env::default();
-    let mut param_tys = Vec::new();
+    // Room for the receiver and every parameter, so binding them grows nothing.
+    let bound = m.params.len() + 1;
+    let mut env = Env::with_capacity_and_hasher(bound, Default::default());
+    let mut param_tys = Vec::with_capacity(bound);
 
     // The implicit receiver, always parameter index 0 — seeded
     // unconditionally, the same way `nvs_types::check.rs`'s `check_method`
@@ -2182,7 +2192,7 @@ pub(crate) fn lower_method_of(
         };
         // +1: index 0 is always the implicit receiver seeded above.
         let index = u32::try_from(i + 1).expect("far more parameters than a call could ever take");
-        let pname = strip_sigil(span_text(src, p.name)).to_owned();
+        let pname = strip_sigil(span_text(src, p.name));
         // `inout $x` — the incoming slot holds the address of one caller-staged
         // `Value` cell rather than a value of the declared type, so the
         // binding is a `Ty::Ref` and the declared type is remembered as the
@@ -2194,7 +2204,7 @@ pub(crate) fn lower_method_of(
         // through the parent wrote the parent's wider type there, and every
         // argument slot carries its tag. The entry test untags it once it passed.
         let bound_ty = if p.inout {
-            low.ref_locals.insert(pname.clone(), ty);
+            low.ref_locals.insert(pname.to_owned(), ty);
             Ty::Ref
         } else if covariant.is_some() && !p.variadic {
             Ty::Tagged
@@ -2204,7 +2214,7 @@ pub(crate) fn lower_method_of(
         let (v, _) = low.emit(entry, bound_ty, InstKind::Param(index));
         if let Some(declared) = covariant {
             covariant_checks.push(CovariantParam {
-                name: pname.clone(),
+                name: pname.to_owned(),
                 declared,
                 narrow: ty,
                 value: v,
@@ -2226,7 +2236,7 @@ pub(crate) fn lower_method_of(
                 p.name,
             ));
         }
-        env.bind(&pname, (v, bound_ty));
+        env.bind(pname, (v, bound_ty));
         param_tys.push(bound_ty);
     }
     // The entry poll and its stack check, once every parameter is bound, so a
@@ -2813,7 +2823,7 @@ pub fn lower_added_accessors(
         low.emit_safepoint(entry, &env);
         let (index_v, _) = low.emit(entry, Ty::Int, InstKind::ConstInt(index));
         let landing = low.landing_block(&env);
-        low.block_insts[entry.index() as usize].push(Inst {
+        low.blocks[entry.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::HelperCall {
@@ -2945,15 +2955,12 @@ pub(crate) struct Lowering<'a> {
     /// only for a case written as an *expression*; a case named in a **type**
     /// has no expression to record one against.
     enums: &'a EnumTable,
-    /// Parallel to `block_insts`/`block_terms`: the [`BlockId`] each was
-    /// created with, in creation order. [`IdGen::next_block`] hands out ids
-    /// sequentially from zero, so a block's id and its position in these
-    /// vectors always coincide — that equality is what lets
-    /// `is_terminated`/`seal`/`emit` index straight off `BlockId::index`
-    /// rather than carrying a separate lookup table.
-    block_ids: Vec<BlockId>,
-    block_insts: Vec<Vec<Inst>>,
-    block_terms: Vec<Option<Terminator>>,
+    /// Every block of the function, in creation order. [`IdGen::next_block`]
+    /// numbers blocks sequentially from zero, so a block's id is its position
+    /// here, and `is_terminated`, `seal` and `emit` index by
+    /// `BlockId::index`. One list per function, not one per part of a block,
+    /// so a function's blocks grow one list.
+    blocks: Vec<Building>,
     /// The refcounted locals [`Self::release_all_locals`] releases, sorted by
     /// name. It is empty between calls and keeps its room, so a frame with
     /// many exits allocates this list once. **Cost:** one pointer and one id
@@ -3455,9 +3462,7 @@ impl<'a> Lowering<'a> {
             enums,
             src,
             ret_ty,
-            block_ids: Vec::new(),
-            block_insts: Vec::new(),
-            block_terms: Vec::new(),
+            blocks: Vec::new(),
             release_order: Vec::new(),
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
@@ -3505,7 +3510,7 @@ impl<'a> Lowering<'a> {
     /// class descriptor get none either, because neither is a value the slot
     /// could show.
     pub(crate) fn emit_stmt_marker(&mut self, b: BlockId, stmt_id: crate::ids::StmtId, env: &Env) {
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::StmtMarker(stmt_id),
@@ -3540,7 +3545,7 @@ impl<'a> Lowering<'a> {
             .collect();
         stores.sort_unstable_by_key(|&(slot, _)| slot);
         let landing = self.landing_block(env);
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::DebugLocals(stores),
@@ -3689,9 +3694,11 @@ impl<'a> Lowering<'a> {
     }
     pub(crate) fn new_block(&mut self) -> BlockId {
         let id = self.ids.next_block();
-        self.block_ids.push(id);
-        self.block_insts.push(Vec::new());
-        self.block_terms.push(None);
+        self.blocks.push(Building {
+            id,
+            insts: Vec::new(),
+            term: None,
+        });
         if self.entry.is_none() {
             self.entry = Some(id);
         }
@@ -3782,7 +3789,7 @@ impl<'a> Lowering<'a> {
         let entry = self
             .entry
             .expect("a frame asking for its called class has at least one block");
-        let insts = &mut self.block_insts[entry.index() as usize];
+        let insts = &mut self.blocks[entry.index() as usize].insts;
         let at = insts
             .iter()
             .position(|inst| inst.result == Some(after))
@@ -3803,7 +3810,7 @@ impl<'a> Lowering<'a> {
         v
     }
     pub(crate) fn is_terminated(&self, b: BlockId) -> bool {
-        self.block_terms[b.index() as usize].is_some()
+        self.blocks[b.index() as usize].term.is_some()
     }
     /// Gives `b` its terminator, exactly once.
     ///
@@ -3812,7 +3819,7 @@ impl<'a> Lowering<'a> {
     /// Panics if `b` already has one — every call site only ever seals a
     /// block it just confirmed (via [`Self::is_terminated`]) is still open.
     pub(crate) fn seal(&mut self, b: BlockId, term: Terminator) {
-        let slot = &mut self.block_terms[b.index() as usize];
+        let slot = &mut self.blocks[b.index() as usize].term;
         assert!(
             slot.is_none(),
             "nvs-ir: bb{} sealed twice — bug in control-flow lowering",
@@ -4163,7 +4170,7 @@ impl<'a> Lowering<'a> {
         let raise_site = (cfg!(debug_assertions)
             && matches!(kind, InstKind::FieldGet { .. } | InstKind::StaticGet { .. }))
         .then(|| self.source());
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: Some(v),
             ty: Some(ty),
             kind,
@@ -4187,7 +4194,7 @@ impl<'a> Lowering<'a> {
     ) -> (ValueId, Ty) {
         let landing = self.landing_block(env);
         let v = self.ids.next_value();
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: Some(v),
             ty: Some(ty),
             kind,
@@ -4216,7 +4223,7 @@ impl<'a> Lowering<'a> {
         let landing = self.landing_block(env);
         let site = self.source();
         let v = self.ids.next_value();
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: Some(v),
             ty: Some(ty),
             kind,
@@ -4294,7 +4301,8 @@ impl<'a> Lowering<'a> {
             true => 0,
             false => env.values().filter(|(_, ty)| ty.is_refcounted()).count(),
         };
-        self.block_insts[b.index() as usize]
+        self.blocks[b.index() as usize]
+            .insts
             .reserve(self.owned_temporaries.len() + 2 * refs + locals);
         for at in 0..self.owned_temporaries.len() {
             let (v, _) = self.owned_temporaries[at];
@@ -4338,7 +4346,7 @@ impl<'a> Lowering<'a> {
                 // instruction writes only where nothing else already did —
                 // `InstKind::SeedRaiseSite` owns the rest.
                 let site = self.source();
-                self.block_insts[caught.index() as usize].push(Inst {
+                self.blocks[caught.index() as usize].insts.push(Inst {
                     result: None,
                     ty: None,
                     kind: InstKind::SeedRaiseSite,
@@ -4461,7 +4469,7 @@ impl<'a> Lowering<'a> {
     /// (`rule:errors/stack-depth`).
     pub(crate) fn emit_safepoint(&mut self, b: BlockId, env: &Env) {
         let landing = self.landing_block(env);
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::Safepoint,
@@ -4505,7 +4513,7 @@ impl<'a> Lowering<'a> {
         );
         let landing = self.landing_block(env);
         let raise_site = self.source();
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::CheckRevoked { object, site },
@@ -4524,7 +4532,7 @@ impl<'a> Lowering<'a> {
     ) {
         for check in checks {
             let landing = self.landing_block(env);
-            self.block_insts[b.index() as usize].push(Inst {
+            self.blocks[b.index() as usize].insts.push(Inst {
                 result: None,
                 ty: None,
                 kind: InstKind::DeprecationCheck {
@@ -4541,7 +4549,7 @@ impl<'a> Lowering<'a> {
     /// this just emits the instruction unconditionally, since every caller
     /// has already checked [`Ty::is_refcounted`] itself.
     pub(crate) fn emit_retain(&mut self, b: BlockId, v: ValueId) {
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::Retain { operand: v },
@@ -4551,7 +4559,7 @@ impl<'a> Lowering<'a> {
     }
     /// Appends an [`InstKind::Release`] on `v` to `b` — see [`Self::emit_retain`].
     pub(crate) fn emit_release(&mut self, b: BlockId, v: ValueId) {
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::Release { operand: v },
@@ -4675,7 +4683,7 @@ impl<'a> Lowering<'a> {
     /// comment for the release-the-old half it performs itself, and
     /// [`Ty::Ref`] for the invariant the pair maintains.
     pub(crate) fn emit_ref_store(&mut self, b: BlockId, slot: ValueId, value: ValueId) {
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::RefStore { slot, value },
@@ -4694,7 +4702,7 @@ impl<'a> Lowering<'a> {
         field: String,
         value: ValueId,
     ) {
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::FieldSet {
@@ -4718,7 +4726,7 @@ impl<'a> Lowering<'a> {
         name: String,
         value: ValueId,
     ) {
-        self.block_insts[b.index() as usize].push(Inst {
+        self.blocks[b.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::StaticSet { class, name, value },
@@ -5337,7 +5345,7 @@ impl<'a> Lowering<'a> {
         );
         order.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         // One growth of the block's list for every release, not one per doubling.
-        self.block_insts[cur.index() as usize].reserve(order.len());
+        self.blocks[cur.index() as usize].insts.reserve(order.len());
         for (_, v) in order.drain(..) {
             self.emit_release(cur, v);
         }
@@ -5409,11 +5417,9 @@ impl<'a> Lowering<'a> {
             None => (None, Vec::new()),
         };
         let blocks = self
-            .block_ids
+            .blocks
             .into_iter()
-            .zip(self.block_insts)
-            .zip(self.block_terms)
-            .map(|((id, insts), term)| BasicBlock {
+            .map(|Building { id, insts, term }| BasicBlock {
                 id,
                 insts,
                 term: term.unwrap_or_else(|| {

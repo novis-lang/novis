@@ -906,7 +906,7 @@ impl<'a> Lowering<'a> {
     /// emitted through [`Self::emit`].
     fn emit_write(&mut self, helper: Helper, v: ValueId, env: &mut Env, cur: BlockId) {
         let landing = self.landing_block(env);
-        self.block_insts[cur.index() as usize].push(Inst {
+        self.blocks[cur.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::HelperCall {
@@ -1063,7 +1063,7 @@ impl<'a> Lowering<'a> {
                         self.own_temporary(v);
                     }
                     let landing = self.landing_block(env);
-                    self.block_insts[cur.index() as usize].push(Inst {
+                    self.blocks[cur.index() as usize].insts.push(Inst {
                         result: None,
                         ty: None,
                         kind: InstKind::HelperCall {
@@ -1080,7 +1080,7 @@ impl<'a> Lowering<'a> {
             }
         };
         let landing = self.landing_block(env);
-        self.block_insts[cur.index() as usize].push(Inst {
+        self.blocks[cur.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::HelperCall {
@@ -7702,7 +7702,7 @@ impl<'a> Lowering<'a> {
             // landing block releases it, and the stack forgets it just before
             // `ArrayNew`, which cannot throw, takes the reference.
             let mark = self.temporaries_mark();
-            let start = (*cur, self.block_insts[cur.index() as usize].len());
+            let start = (*cur, self.blocks[cur.index() as usize].insts.len());
             let mut entries = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {
                 let (v, ty) = self.lower_array_element(&item.value, env, cur);
@@ -7810,7 +7810,7 @@ impl<'a> Lowering<'a> {
         if block != cur || entries.is_empty() {
             return None;
         }
-        let insts = &self.block_insts[cur.index() as usize][len..];
+        let insts = &self.blocks[cur.index() as usize].insts[len..];
         if insts.len() != entries.len() {
             return None;
         }
@@ -7844,7 +7844,7 @@ impl<'a> Lowering<'a> {
             };
             recipe.push((key.clone(), entry));
         }
-        self.block_insts[cur.index() as usize].truncate(len);
+        self.blocks[cur.index() as usize].insts.truncate(len);
         Some(FieldDefault::Array(recipe))
     }
 
@@ -8559,8 +8559,8 @@ impl<'a> Lowering<'a> {
         // below, `Self::lower_while`'s way: the value it carries round the loop
         // is defined by the body, which cannot exist yet.
         let cursor = self.ids.next_value();
-        let cursor_phi = self.block_insts[header.index() as usize].len();
-        self.block_insts[header.index() as usize].push(Inst {
+        let cursor_phi = self.blocks[header.index() as usize].insts.len();
+        self.blocks[header.index() as usize].insts.push(Inst {
             result: Some(cursor),
             ty: Some(Ty::Int),
             kind: InstKind::Phi {
@@ -8633,7 +8633,7 @@ impl<'a> Lowering<'a> {
             witnesses.push((body_cur, held));
         }
         self.emit_safepoint(body_cur, env);
-        let inst = &mut self.block_insts[header.index() as usize][cursor_phi];
+        let inst = &mut self.blocks[header.index() as usize].insts[cursor_phi];
         let InstKind::Phi {
             incoming: carried, ..
         } = &mut inst.kind
@@ -8817,7 +8817,7 @@ impl<'a> Lowering<'a> {
         // still refuses to copy it. Asked of every operand, because a generator
         // types as `Iterator<T>` and a program's own classes do too.
         let landing = self.landing_block(env);
-        self.block_insts[cur.index() as usize].push(Inst {
+        self.blocks[cur.index() as usize].insts.push(Inst {
             result: None,
             ty: None,
             kind: InstKind::HelperCall {
@@ -8877,16 +8877,18 @@ impl<'a> Lowering<'a> {
             self.emit_retain(not_an_object, v);
         }
         let landing = self.landing_block(env);
-        self.block_insts[not_an_object.index() as usize].push(Inst {
-            result: None,
-            ty: None,
-            kind: InstKind::HelperCall {
-                helper: Helper::CloneOperandNotAnObject,
-                args: vec![v],
-            },
-            on_error: Some(landing),
-            raise_site: None,
-        });
+        self.blocks[not_an_object.index() as usize]
+            .insts
+            .push(Inst {
+                result: None,
+                ty: None,
+                kind: InstKind::HelperCall {
+                    helper: Helper::CloneOperandNotAnObject,
+                    args: vec![v],
+                },
+                on_error: Some(landing),
+                raise_site: None,
+            });
         // `Helper::CloneOperandNotAnObject` never returns normally, so this jump
         // is unreachable — written anyway because a block still owes a
         // terminator, and the block where the tag held is where control would
