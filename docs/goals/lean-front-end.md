@@ -718,8 +718,15 @@ builds, and the session builds once they all end.
     - [x] `assignable` copies a union's members onto the stack (`Members`), `substitute` reads
       a type variable in place, and `single_value_base` copies no type it leaves unchanged:
       420,885, 10.51, bound 11.6.
-    - [ ] `Ty`'s heap variants are shared slices, so the 67 `get(..).clone()` sites and
+    - [x] `Ty`'s heap variants are shared slices, so the 67 `get(..).clone()` sites and
       `TypeInterner::intern` copy no list.
+      - [x] `Union` and `Intersection` are `Arc<[TypeId]>`, gathered in the interner's
+        kept list: 419,988.
+      - [x] `Class`'s arguments and `CallableSig`'s parameters, an empty list static
+        (`ty::shared_list`): 419,803.
+      - [x] `Shape` is `Arc<[ShapeField]>`: 419,367.
+      - [x] `SingleValueString`, `TypeVar`, `ShapeOfCallables` and `EnumCase`'s case are
+        `Arc<str>`: 419,285, 10.47, peak 82.02.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -743,19 +750,22 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. The profile item has a new
-checkpoint, the clones the profile ranks, with its last sub-step open. The check is at
-420,885 allocations over 40,029 tokens (10.51 per token) and 82.33 bytes per source byte,
-bound 11.6; the peak bound stays 90.5.
+Stages 1 to 8 are done. Stage 9's first two items are done. In the profile item, the
+clones checkpoint has every sub-step ticked, and the item stays open until the final bounds
+hold. The check is at 419,285 allocations over 40,029 tokens (10.47 per token) and 82.02
+bytes per source byte. The bounds stay at 11.6 and 90.5, because 10% over each new figure
+rounds to the same bounds.
 
-This session landed five slices, all from `start-cost --callers "Clone>::clone"` walked up
-to the first frame outside `nvs_syntax::ast`. `ExprKind::Fn` holds an `Arc<FnExpr>`, so
-`lower_anon_fn_expr` keeps a literal for its later body with no deep copy (`PendingAnonFn`).
-`CoreShape::fields` and `arms` are `Arc` slices, written as a `Vec` is, so a record's bytes did
-not change. `parse_with_trivia` sets the parser's `modifiers` to `None`, because only the
-formatter reads them, through `parse`. `assignable` copies a union onto the stack
-(`Members`, up to eight), `substitute` reads a `TypeVar` and a `ShapeOfCallables` in place,
-and `single_value_base` matches by reference.
+This session made every heap variant of `Ty` a shared list or string, in four slices
+(`598fd2e65f`, `83cac13f0b`, `d56a31ed29`, `700c0160b9`). A clone of a `Ty` now copies
+no list and no text. `make_union` and `make_intersection` gather into the interner's
+`gather` list, so a union costs one allocation, its `Arc`. An empty `Class` argument list
+or `CallableSig` parameter list is `Arc::default()`, which allocates nothing on this
+toolchain (`ty::shared_list`). `callable_sig_shared` builds a signature from another's
+list. `ExprInfo::CallThroughSignature` and `StaticCallback` keep the signature's own
+list. The record codec writes each list as a `Vec` is, so the record bytes did not change.
+A reader that edits a list in place (`substitute`, `quals.rs`, `program.rs`,
+`retrieval.rs`) copies it once with `to_vec`, as the old clone did.
 
 The profile is on the registry tree and the test on `large_program`, so a site's share in the
 profile does not predict its saving in the test: `assignable`'s 1552 blocks saved 102.
@@ -766,15 +776,13 @@ sweep that names that run again needs no change; the next nightly after a push c
 
 ### Next
 
-**First, `Ty`'s heap variants as shared slices** (`crates/nvs-types/src/ty.rs:400`):
-`Union`, `Intersection`, `Class`'s arguments and `CallableSig`'s parameters as `Arc<[TypeId]>`,
-`Shape` as `Arc<[ShapeField]>`, and `SingleValueString`, `TypeVar` and `EnumCase`'s case as
-`Arc<str>`. Then every `interner.get(id).clone()`, 67 sites in `nvs-types` (`grep -rn
-"get([a-z_.*]*)\.clone()"`), and `TypeInterner::intern`'s stored copy (`ty.rs:705`) copy no
-list. `record.rs`'s `codec_shared_list!` keeps the record bytes. Weigh the constructors first
-(`make_union`, `callable_sig`, `shape`) and whether a `Vec` reader mutates one in place.
-`check_options_arg`'s `Ty` clone (`args.rs:1251`, 2212 blocks) is already free now. Then take
-a new profile (`bun nv start-cost --profile check`, in the background).
+**First, take a new profile** (`bun nv start-cost --profile check`, about 15 minutes, in the
+background), because the `Ty` clones the kept profile ranked are free now. Rank its
+`Clone>::clone` callers again with `start-cost --callers`. Two follow-ups are open from
+the `Ty` work. `TypeInterner::union_members` (`ty.rs`) still returns a `Vec`, and a reader
+that only iterates could borrow the slice. `Bindings` (`generics.rs`) is keyed on `String`,
+so a `TypeVar` bind copies the name (`out.entry(name.to_string())`). An `Arc<str>` key would
+share it, but every `Core` bind writes a `&'static str` name, so weigh that first.
 
 **Still ranked from the kept profile's clones**: `check_files`'s `resolved.clone()` into
 `uses` (`check.rs:462`, 1760 blocks, and `:457`, 566), `lower_if`'s `then_env`
