@@ -367,15 +367,14 @@ impl<'a> Cx<'a> {
     /// Every read in `stmt`, nested statements included, outside an
     /// anonymous function or class.
     fn every_read_of_stmt(&self, stmt: &'a Stmt, out: &mut Vec<Read<'a>>) {
-        let mut parts = Vec::new();
-        stmt_parts(stmt, &mut parts);
-        for part in parts {
-            match part {
+        stmt_parts(
+            stmt,
+            &mut Each(|part: Part<'a>| match part {
                 Part::Expr(e) => self.every_read(e, out),
                 Part::Stmt(s) => self.every_read_of_stmt(s, out),
                 Part::Block(stmts) => stmts.iter().for_each(|s| self.every_read_of_stmt(s, out)),
-            }
-        }
+            }),
+        );
     }
 
     /// Every read in `e`, outside an anonymous function or class.
@@ -471,15 +470,21 @@ impl Guard<'_, '_> {
         if binds {
             return false;
         }
-        let mut parts = Vec::new();
-        if !stmt_parts(stmt, &mut parts) {
-            return false;
-        }
-        parts.into_iter().all(|part| match part {
-            Part::Expr(e) => self.expr(e),
-            Part::Stmt(s) => self.stmt(s),
-            Part::Block(stmts) => stmts.iter().all(|s| self.stmt(s)),
-        })
+        // A statement this walk does not know gives no part, so `all` stays
+        // true for it and `known` decides.
+        let mut all = true;
+        let known = stmt_parts(
+            stmt,
+            &mut Each(|part: Part<'_>| {
+                all = all
+                    && match part {
+                        Part::Expr(e) => self.expr(e),
+                        Part::Stmt(s) => self.stmt(s),
+                        Part::Block(stmts) => stmts.iter().all(|s| self.stmt(s)),
+                    };
+            }),
+        );
+        known && all
     }
 
     /// Whether `e` writes nothing the answer depends on.
@@ -642,10 +647,31 @@ pub(crate) enum Part<'a> {
     Block(&'a [Stmt]),
 }
 
+/// Where [`stmt_parts`] puts each part it finds: a function called on each one
+/// in order ([`Each`]), so a walk that recurses builds no list per statement.
+pub(crate) trait Parts<'a> {
+    /// Takes one part.
+    fn push(&mut self, part: Part<'a>);
+
+    /// Takes each of `parts`, in order.
+    fn extend(&mut self, parts: impl IntoIterator<Item = Part<'a>>) {
+        for part in parts {
+            self.push(part);
+        }
+    }
+}
+
+
+impl<'a, F: FnMut(Part<'a>)> Parts<'a> for Each<F> {
+    fn push(&mut self, part: Part<'a>) {
+        (self.0)(part);
+    }
+}
+
 /// Pushes what `stmt` runs onto `out`. A declaration runs nothing, and its
 /// bodies are reached by [`blocks_of`]. False for a statement this walk does
-/// not know.
-pub(crate) fn stmt_parts<'a>(stmt: &'a Stmt, out: &mut Vec<Part<'a>>) -> bool {
+/// not know, which pushes nothing.
+pub(crate) fn stmt_parts<'a>(stmt: &'a Stmt, out: &mut impl Parts<'a>) -> bool {
     match &stmt.kind {
         StmtKind::Expr(e) => out.push(Part::Expr(e)),
         StmtKind::Return(value) | StmtKind::Break(value) | StmtKind::Continue(value) => {
@@ -727,7 +753,7 @@ pub(crate) fn stmt_parts<'a>(stmt: &'a Stmt, out: &mut Vec<Part<'a>>) -> bool {
 }
 
 /// Pushes the key expressions of a destructuring pattern.
-fn destructure_keys<'a>(target: &'a DestructureTarget, out: &mut Vec<Part<'a>>) {
+fn destructure_keys<'a>(target: &'a DestructureTarget, out: &mut impl Parts<'a>) {
     for element in &target.elements {
         match element {
             DestructureElement::Leaf { key, .. } => out.extend(key.iter().map(Part::Expr)),
@@ -939,15 +965,14 @@ fn blocks_in_stmt<'a>(stmt: &'a Stmt, out: &mut Vec<&'a [Stmt]>) {
             }
         }
         _ => {
-            let mut parts = Vec::new();
-            stmt_parts(stmt, &mut parts);
-            for part in parts {
-                match part {
+            stmt_parts(
+                stmt,
+                &mut Each(|part: Part<'a>| match part {
                     Part::Expr(e) => blocks_in_expr(e, out),
                     Part::Stmt(s) => blocks_in_stmt(s, out),
                     Part::Block(stmts) => blocks_of(stmts, out),
-                }
-            }
+                }),
+            );
         }
     }
 }

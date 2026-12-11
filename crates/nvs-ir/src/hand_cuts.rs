@@ -381,15 +381,14 @@ impl<'a> Cx<'a> {
 
     /// The span of every cut of `test` in `stmt`.
     fn cuts_of_stmt(&self, stmt: &'a Stmt, test: &Test<'_>, out: &mut Vec<Span>) {
-        let mut parts = Vec::new();
-        stmt_parts(stmt, &mut parts);
-        for part in parts {
-            match part {
+        stmt_parts(
+            stmt,
+            &mut Each(|part: Part<'a>| match part {
                 Part::Expr(e) => self.cuts_of_expr(e, test, out),
                 Part::Stmt(s) => self.cuts_of_stmt(s, test, out),
                 Part::Block(stmts) => stmts.iter().for_each(|s| self.cuts_of_stmt(s, test, out)),
-            }
-        }
+            }),
+        );
     }
 
     /// The span of every cut of `test` in `e`, outside an anonymous function.
@@ -416,14 +415,22 @@ impl<'a> Cx<'a> {
             StmtKind::Global(_) | StmtKind::StaticLocal { .. } | StmtKind::Goto(_) => true,
             _ => false,
         };
-        let mut parts = Vec::new();
-        binds
-            || !stmt_parts(stmt, &mut parts)
-            || parts.into_iter().any(|part| match part {
-                Part::Expr(e) => self.expr_writes(e, names),
-                Part::Stmt(s) => self.stmt_writes(s, names),
-                Part::Block(stmts) => stmts.iter().any(|s| self.stmt_writes(s, names)),
-            })
+        if binds {
+            return true;
+        }
+        let mut any = false;
+        let known = stmt_parts(
+            stmt,
+            &mut Each(|part: Part<'_>| {
+                any = any
+                    || match part {
+                        Part::Expr(e) => self.expr_writes(e, names),
+                        Part::Stmt(s) => self.stmt_writes(s, names),
+                        Part::Block(stmts) => stmts.iter().any(|s| self.stmt_writes(s, names)),
+                    };
+            }),
+        );
+        !known || any
     }
 
     /// Whether `target` binds one of `names`.
