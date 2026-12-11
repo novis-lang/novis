@@ -310,10 +310,12 @@ pub struct CheckCache {
 }
 
 /// The record of a walked file's output, encoded when its walk ended, with this process's id
-/// of each file it names, in the record's order.
+/// of each file it names, in the record's order. `parts` is `None` once the caller took them
+/// to write the record ([`CheckCache::take_kept_record`]): the output then has no facts and
+/// no record to take them from.
 #[derive(Clone, Debug)]
 struct KeptRecord {
-    parts: crate::record::Parts,
+    parts: Option<crate::record::Parts>,
     named: Vec<SourceId>,
 }
 
@@ -335,9 +337,27 @@ impl CheckCache {
     /// walked with [`set_keep_records`](Self::set_keep_records) on, or was read since.
     #[must_use]
     pub fn kept_record(&self, id: SourceId) -> Option<(&crate::record::Parts, &[SourceId])> {
-        self.records
-            .get(&id)
-            .map(|kept| (&kept.parts, kept.named.as_slice()))
+        let kept = self.records.get(&id)?;
+        Some((kept.parts.as_ref()?, kept.named.as_slice()))
+    }
+
+    /// Whether the output of the file `id` was kept without its facts, with its record or
+    /// after the caller took it. Such an output writes no record of its own.
+    #[must_use]
+    pub fn kept_without_facts(&self, id: SourceId) -> bool {
+        self.records.contains_key(&id)
+    }
+
+    /// Takes the record the check encoded for the file `id` as its walk ended, as
+    /// [`kept_record`](Self::kept_record) gives it, so the caller frees it once it is written.
+    /// The output stays until [`forget_kept_records`](Self::forget_kept_records), and a check
+    /// that reads it before then walks the file again.
+    pub fn take_kept_record(
+        &mut self,
+        id: SourceId,
+    ) -> Option<(crate::record::Parts, &[SourceId])> {
+        let kept = self.records.get_mut(&id)?;
+        Some((kept.parts.take()?, kept.named.as_slice()))
     }
 
     /// Deletes every kept record and the output it belongs to, once the caller has written
@@ -383,14 +403,20 @@ impl CheckCache {
         let facts = output.exprs.take_facts_out();
         let program = output.clone();
         self.outputs.insert(id, output);
-        self.records.insert(id, KeptRecord { parts, named });
+        self.records.insert(
+            id,
+            KeptRecord {
+                parts: Some(parts),
+                named,
+            },
+        );
         (program, Some(facts))
     }
 
     /// A copy of the kept output of the file `id` when it starts at `start_seq` anonymous
     /// functions. An output kept without its facts takes them from its record first, so the
-    /// copy is whole. `None` where there is no such output, or its facts do not decode, and
-    /// then the output is deleted and the file is walked again.
+    /// copy is whole. `None` where there is no such output, or its facts do not decode or were
+    /// taken with its record, and then the output is deleted and the file is walked again.
     pub(crate) fn current(
         &mut self,
         id: SourceId,
@@ -401,7 +427,11 @@ impl CheckCache {
             return None;
         }
         if let Some(kept) = self.records.remove(&id) {
-            match ExprTypeTable::decode_facts(&kept.parts.facts, interner, &kept.named) {
+            let facts = kept
+                .parts
+                .as_ref()
+                .and_then(|parts| ExprTypeTable::decode_facts(&parts.facts, interner, &kept.named));
+            match facts {
                 Some(facts) => self.outputs.get_mut(&id)?.fold_facts(facts),
                 None => {
                     self.outputs.remove(&id);

@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 
 use nvs_diagnostics::{SourceFile, SourceId};
 use nvs_types::partial::FileOutput;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::Session;
 
@@ -231,17 +231,34 @@ pub fn seed(
 
 /// The record of each file `session`'s last check checked again, among `files`, checked under
 /// the front-end key `front`, with the key each is stored under. A record that does not encode
-/// is left out, and the next process checks that file.
+/// is left out, and the next process checks that file. Each record the check kept is taken
+/// from `session` ([`Session::take_kept_record`]).
 #[must_use]
 pub fn prepare(
-    session: &Session,
+    session: &mut Session,
     files: &[&SourceFile],
     front: &[u8; 32],
 ) -> Vec<([u8; 32], Vec<u8>)> {
-    let rechecked = session.rechecked();
-    if rechecked.is_empty() {
-        return Vec::new();
+    let mut payloads = Vec::new();
+    prepare_each(session, files, front, |key, payload| {
+        payloads.push((key, payload));
+    });
+    payloads
+}
+
+/// Gives `put` each record [`prepare`] returns, one at a time. A record the check kept is taken
+/// from `session` and freed once `put` has it, so a caller that writes each one as it comes
+/// never holds a second copy of every record.
+pub fn prepare_each(
+    session: &mut Session,
+    files: &[&SourceFile],
+    front: &[u8; 32],
+    mut put: impl FnMut([u8; 32], Vec<u8>),
+) {
+    if session.rechecked().is_empty() {
+        return;
     }
+    let rechecked: FxHashSet<SourceId> = session.rechecked().iter().copied().collect();
     let keys: Vec<(SourceId, PathBuf, [u8; 32])> = files
         .iter()
         .filter_map(|src| {
@@ -251,7 +268,6 @@ pub fn prepare(
         .collect();
     let ids: Vec<SourceId> = keys.iter().map(|(id, _, _)| *id).collect();
     let paths: Vec<&Path> = keys.iter().map(|(_, path, _)| path.as_path()).collect();
-    let mut payloads = Vec::new();
     for (at, (id, path, text)) in keys.iter().enumerate() {
         if !rechecked.contains(id) {
             continue;
@@ -259,7 +275,7 @@ pub fn prepare(
         // A record the check encoded as the walk ended is written as it is. It names the
         // files this function would name, unless a file of the program has no path, and then
         // it is left out.
-        if let Some((reads, parts, named)) = session.kept_record(*id) {
+        if let Some((reads, parts, named)) = session.take_kept_record(*id) {
             let payload = if named == [*id] {
                 encode(
                     reads,
@@ -274,7 +290,7 @@ pub fn prepare(
                 None
             };
             if let Some(payload) = payload {
-                payloads.push((key(path, text, front), payload));
+                put(key(path, text, front), payload);
             }
             continue;
         }
@@ -290,10 +306,9 @@ pub fn prepare(
                 .and_then(|all| encode(reads, &paths, &all.uses, &all.output, &all.facts)),
         };
         if let Some(payload) = payload {
-            payloads.push((key(path, text, front), payload));
+            put(key(path, text, front), payload);
         }
     }
-    payloads
 }
 
 /// The record of the file `id`, at the canonical `path`, when its output names no other file,

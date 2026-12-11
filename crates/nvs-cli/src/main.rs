@@ -1650,11 +1650,18 @@ fn front_end_in(
             checked = session.walked() - walked;
             records += session.decoded() - decoded;
             facts += session.facts_decoded() - facts_before;
-            let records = store.as_ref().and_then(|store| {
-                cache::record::prepare(session, store, &sources, base.as_bytes())
-            });
-            // The records the walk kept are in `records` now, so they are not held twice
-            // through the lowering.
+            // A run that keeps its records writes each one as it is encoded, so it frees the
+            // kept record at once. A server collects them for its reload to write.
+            let records = match store.as_ref() {
+                Some(store) if keeps_records => {
+                    cache::record::write_each(session, store, &sources, base.as_bytes());
+                    None
+                }
+                Some(store) => cache::record::prepare(session, store, &sources, base.as_bytes()),
+                None => None,
+            };
+            // The records the walk kept are written now, so their outputs are not held through
+            // the lowering.
             session.forget_kept_records();
             rows = session.rows();
             let interner = session.shared_interner();

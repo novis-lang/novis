@@ -207,6 +207,9 @@ fn fold_pending(
 /// it recorded, its three parts, and this process's id of each file it names, in order.
 pub type KeptRecord<'a> = (&'a [[u8; 32]], &'a nvs_types::record::Parts, &'a [SourceId]);
 
+/// A [`KeptRecord`] the caller took ([`Graph::take_kept_record`]), so its parts are its own.
+pub type TakenRecord<'a> = (&'a [[u8; 32]], nvs_types::record::Parts, &'a [SourceId]);
+
 /// Which files' expression facts a request decodes, given the hash of every row of its
 /// program: `None` for every file, which is what any caller that lowers the whole program,
 /// reports every warning or answers the editor needs.
@@ -986,10 +989,11 @@ impl Graph {
         let output = self.checks.get(id)?;
         // An output without its facts would write a record with an empty third part. One a
         // record decoded has its record in the store still current, and one the check kept
-        // its record of gives it through [`kept_record`](Self::kept_record).
+        // its record of gives it through [`kept_record`](Self::kept_record) until the caller
+        // takes it.
         (self.stamps.get(&id) == Some(&reads.digest())
             && !self.pending.contains_key(&id)
-            && self.checks.kept_record(id).is_none())
+            && !self.checks.kept_without_facts(id))
         .then(|| (reads.hashes(), output, &*self.interner))
     }
 
@@ -1020,6 +1024,19 @@ impl Graph {
         let reads = self.reads.get(&id)?;
         let (parts, named) = self.checks.kept_record(id)?;
         (self.stamps.get(&id) == Some(&reads.digest())).then(|| (reads.hashes(), parts, named))
+    }
+
+    /// Takes the record the last check encoded for the file `id`, as
+    /// [`kept_record`](Self::kept_record) gives it, so the caller frees it once it is written.
+    /// The output is freed with the others at
+    /// [`forget_kept_records`](Self::forget_kept_records).
+    pub fn take_kept_record(&mut self, id: SourceId) -> Option<TakenRecord<'_>> {
+        let reads = self.reads.get(&id)?;
+        if self.stamps.get(&id) != Some(&reads.digest()) {
+            return None;
+        }
+        let (parts, named) = self.checks.take_kept_record(id)?;
+        Some((reads.hashes(), parts, named))
     }
 
     /// How many files' bodies were checked since the graph was made.
