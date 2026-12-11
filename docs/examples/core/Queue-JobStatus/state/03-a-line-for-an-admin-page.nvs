@@ -28,7 +28,8 @@ $db->execute($dead, []);
 
 class AdminPage
 {
-    // `match` needs one case for each of the five states.
+    // A job has five states: `Pending`, `Claimed`, `Succeeded`, `Dead` and `Cancelled`.
+    // `match` needs one case for each state.
     public static function line(string $name, Id $job): string
     {
         var $status = Queue::status($job);

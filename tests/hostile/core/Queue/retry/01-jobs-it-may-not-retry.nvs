@@ -1,5 +1,6 @@
 <?nvs
-// Attack: the program runs again jobs it may not run, guesses ids and changes the dead rows by hand.
+// Attack: the program tries to run dead jobs again that it may not run. A dead job is a job
+// that used all its attempts. The program may only retry the dead jobs of the queue `q`.
 // Each call should return `false` or throw an error. The program must not crash.
 use Core\Queue;
 use Core\Queue\Id;
@@ -25,7 +26,8 @@ $db->execute($dead, []);
 
 class Dead
 {
-    // Moves every job that waits in the queue to the dead jobs, as a worker does after the last attempt.
+    // No worker runs here, so this function makes every waiting job dead with SQL.
+    // It moves each row to the table of dead jobs, as a worker does after the last attempt.
     public static function all(): void
     {
         var $db = Core\Db::connect('jobs');
@@ -51,22 +53,23 @@ SQL, []);
     }
 }
 
-// 1. The dead job is in the queue `other`, and the program may only run jobs of `q` again.
+// 1. The dead job is in the queue `other`, which the program may not retry.
 var $other = Queue::push('jobs/a.nvs', { queue: 'other' });
 Dead::all();
 Dead::retry('1', $other);
 
-// 2. An SQL update changes the queue of the dead row to `q`. The id still names `other`.
+// 2. An SQL update moves the dead job of step 1 to the queue `q`, and the program retries it.
 $db->execute("update nvs_dead_jobs set queue = 'q'", []);
 Dead::retry('2', $other);
 
-// 3. An SQL update changes the token of a dead row, as a guessed id would have it.
+// 3. Each row has a token, the random part of the id of the job.
+// An SQL update changes the token of the dead row, so the id matches no row.
 var $guessed = Queue::push('jobs/a.nvs', { queue: 'q' });
 Dead::all();
 $db->execute("update nvs_dead_jobs set token = 'ffffffffffffffffffffffffffffffff' where queue = 'q'", []);
 Dead::retry('3', $guessed);
 
-// 4. A string that looks like an id, with another job number and a made-up token.
+// 4. The program makes an id from a string, with another job number and a made-up token.
 ?Id $made = Id::tryParse('1.AAAAAAAAAAAAAAAAAAAAAA.cQ');
 if ($made != null) {
     Dead::retry('4', $made);
@@ -75,7 +78,7 @@ if ($made != null) {
 }
 
 // 5. The dead job has a key, and a new job with the same key waits in the queue.
-// The retry should not break the rule of one waiting job per key.
+// Only one waiting job may have a key, so the retried job should wait with no key.
 var $keyed = Queue::push('jobs/a.nvs', { queue: 'q', key: 'sync' });
 Dead::all();
 Queue::push('jobs/a.nvs', { queue: 'q', key: 'sync' });
@@ -94,7 +97,7 @@ try {
     echo "6: error\n";
 }
 
-// 7. 2000 jobs die, and each one is run again twice. Only the first call of each should return `true`.
+// 7. 2000 jobs become dead, and the program retries each one twice. Only the first retry should return `true`.
 int $i = 0;
 array<Id> $saved = [];
 while ($i < 2000) {
@@ -113,7 +116,7 @@ foreach ($saved as Id $job) {
 }
 echo '7: ', $retried, "\n";
 
-// 8. The tables are gone, and the same job is run again 5000 times.
+// 8. The program deletes both tables, then retries the same job 5000 times.
 $db->execute('drop table nvs_jobs', []);
 $db->execute('drop table nvs_dead_jobs', []);
 int $errors = 0;

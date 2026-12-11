@@ -904,7 +904,8 @@ const INDEX_OF_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "needle",
-            desc: "The string to search for. An empty needle matches where the search starts.",
+            desc: "The string to search for. An empty `$needle` is found at the position where \
+                   the search starts.",
             shape: &[],
         },
         ParamDoc {
@@ -939,9 +940,9 @@ const LAST_INDEX_OF_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "before",
-            desc: "Searches only the characters in front of this position, so a match must end \
-                   here or earlier. A negative position counts back from the end. The default \
-                   is the whole string.",
+            desc: "The search ends at this position. A match must end at this position or \
+                   before it. A negative position counts back from the end. The default is the \
+                   whole string.",
             shape: &[],
         },
         IGNORE_CASE_DOC,
@@ -1016,7 +1017,8 @@ const EQUALS_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "a",
-            desc: "The first string. It must not be `secret`. Use `==` to compare secrets.",
+            desc: "The first string. It must not be `secret`, a value the program must keep \
+                   hidden, such as a password. Use `==` to compare two secrets.",
             shape: &[],
         },
         ParamDoc {
@@ -1037,17 +1039,18 @@ const IGNORE_CASE_DOC: ParamDoc = ParamDoc {
     name: "ignoreCase",
     desc: "When `true`, the text is compared without case, using Unicode case folding. Case \
            folding gives each letter one standard form for comparing. So `A` and `a` are \
-           equal, and `ß` (the German sharp s) and `SS` are equal too. The default is `false`.",
+           equal, and `ß` (the German sharp s) and `SS` are equal too. Most programs need \
+           this option. The default is `false`.",
     shape: &[],
 };
 
 /// The `ignoreCaseByLetter` option's text, the same on every card that has it.
 const IGNORE_CASE_BY_LETTER_DOC: ParamDoc = ParamDoc {
     name: "ignoreCaseByLetter",
-    desc: "When `true`, each letter is compared by its lower-case form, one letter at a \
-           time. So `A` and `a` are equal. `SS` becomes `ss`, so `ß` and `SS` are different. \
-           Use it when the result must be the same as comparing the output of \
-           `Core\\Str::lower`. The default is `false`.",
+    desc: "When `true`, both strings are changed to lower case with `Core\\Str::lower`, and \
+           then compared. So `A` and `a` are equal. `SS` becomes `ss`, and `ß` stays `ß`. So \
+           `ß` and `SS` are different. Use it to match a system that compares lower-case \
+           text, such as some databases. The default is `false`.",
     shape: &[],
 };
 
@@ -1317,7 +1320,8 @@ const CODE_POINTS_DOC: MethodDoc = MethodDoc {
 /// `Core\Str::replace`'s reference card — `rule:core-api/reference-card`.
 const REPLACE_DOC: MethodDoc = MethodDoc {
     short: "Replaces every occurrence of `$search` in `$s` with `$replacement`. Matches are \
-              found from left to right and do not overlap. The new text is not searched again.",
+              found from left to right and do not overlap. The search never looks inside text \
+              it has already replaced.",
     params: &[
         ParamDoc {
             name: "s",
@@ -1338,8 +1342,8 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
         IGNORE_CASE_BY_LETTER_DOC,
         ParamDoc {
             name: "limit",
-            desc: "The most matches to replace, counted from the left. `0` replaces nothing. \
-                   The default is every match.",
+            desc: "The largest number of matches to replace, counted from the left. With `0`, \
+                   nothing is replaced. The default is every match.",
             shape: &[],
         },
     ],
@@ -1351,8 +1355,8 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
 const REPLACE_ALL_DOC: MethodDoc = MethodDoc {
     short: "Replaces several texts in `$s` in one call. Each key of `$pairs` is a text to find, \
             and its value is the text that replaces it. The string is read once, from left to \
-            right. Where several keys match at the same place, the longest one is used. The new \
-            text is not searched again.",
+            right. Where several keys match at the same place, the longest one is used. The \
+            search never looks inside text it has already replaced.",
     params: &[
         ParamDoc {
             name: "s",
@@ -1361,11 +1365,12 @@ const REPLACE_ALL_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "pairs",
-            desc: "The replacements. Each key is the text to find, and its value is the text \
-                   that replaces it. An empty key is ignored. A key matches only where it \
-                   does not split a character, so `\"\\r\"` does not match inside `\"\\r\\n\"`. \
-                   If two keys match the same text when case is ignored, the key written \
-                   first is used.",
+            desc: "An array with a string key for each text to find. The value of each key is \
+                   the text that replaces it, such as `['cat' => 'dog']`. An empty key is \
+                   ignored. A key never matches part of a character. `\"\\r\\n\"` is one \
+                   character, so the key `\"\\r\"` does not match inside it. With a case \
+                   option, two keys such as `'a'` and `'A'` find the same text. Then the \
+                   key written first is used.",
             shape: &[],
         },
         IGNORE_CASE_DOC,

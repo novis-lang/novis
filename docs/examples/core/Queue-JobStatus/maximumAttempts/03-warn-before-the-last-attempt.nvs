@@ -28,7 +28,7 @@ $db->execute($dead, []);
 
 class Check
 {
-    // This function returns a warning when the job waits and has one attempt left.
+    // This function returns a warning when the job is waiting (`State::Pending`) and has one attempt left.
     // Otherwise it returns `ok`.
     public static function lastTry(Id $job): string
     {

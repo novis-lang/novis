@@ -363,34 +363,33 @@ pub(crate) const IDENTITY: CoreClass = CoreClass {
 /// `Core\Http\Identity::read`'s reference card — `rule:core-api/reference-card`.
 const IDENTITY_READ_DOC: MethodDoc = MethodDoc {
     short: "Reads a client certificate chain and its private key. A request sends them when a \
-            server asks the client for a certificate. The leaf certificate is checked against \
-            the key here. If they do not match, this throws an error before any connection is \
-            opened.",
+            server asks the client for a certificate. The leaf certificate is the client's own \
+            certificate, the first one in the chain. It is checked against the key here. If \
+            they do not match, this throws an error before any connection is opened.",
     params: &[
         ParamDoc {
             name: "chainPem",
-            desc: "The chain as PEM. The leaf certificate comes first, then the intermediate \
-                   certificates the server needs to check it. Other HTTP clients use the same \
-                   order.",
+            desc: "The chain as PEM. The leaf certificate comes first. Then come the \
+                   intermediate certificates: the certificates between the leaf and the \
+                   authority the server trusts. Other HTTP clients use the same order.",
             shape: &[],
         },
         ParamDoc {
             name: "key",
             desc: "The private key of the leaf certificate. The TLS handshake is signed with \
-                   this key. A key that can only do key agreement, such as `X25519`, throws an \
-                   error.",
+                   this key. A key that cannot sign, such as an `X25519` key, throws an error.",
             shape: &[],
         },
     ],
     ret: "The identity. Pass it as a request's `identity` option. It is sent only when the \
-          server asks for it. The runtime reuses an open connection only for a call with the \
-          same identity.",
+          server asks for it. Each open connection belongs to one identity, so a request \
+          with another identity opens its own connection.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$chainPem` is not a PEM certificate chain, or it contains no certificate. Or \
                `$key` cannot sign a TLS handshake. Or the leaf certificate has a different \
-               public key from `$key`. A client identity is part of the program's own \
-               deployment, so this error always means a mistake in the deployed files.",
+               public key from `$key`. This error means the certificate or key files you \
+               deploy with the program are wrong.",
     }],
 };
 

@@ -34,8 +34,8 @@ foreach ($days as string $day) {
 // Earlier, the user turned off the first reminder, so it is already cancelled.
 Queue::cancel($reminders[0]);
 
-// Now the user unsubscribes. The program cancels every reminder and counts
-// the ones that were still waiting. This prints `2 reminders stopped`.
+// The user unsubscribes. `cancel` returns `true` for each reminder that was still waiting.
+// The program counts these results. This prints `2 reminders stopped`.
 int $stopped = 0;
 foreach ($reminders as Id $job) {
     if (Queue::cancel($job)) {

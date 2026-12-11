@@ -25,7 +25,7 @@ $db->execute($dead, []);
 
 class Rows
 {
-    // Counts the rows in the jobs table.
+    // This function returns the number of rows in the jobs table.
     public static function count(Core\Db\Connection $db): uint
     {
         return $db->query('select id from nvs_jobs', [])->count();

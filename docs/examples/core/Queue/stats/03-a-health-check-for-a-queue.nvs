@@ -29,8 +29,8 @@ while ($n < 4) {
     $n = $n + 1;
 }
 
-// On a real server, workers run the jobs and move a job that failed 5 times
-// to the dead-letter table. No worker runs here, so SQL changes the rows.
+// A job that failed on all 5 of its attempts moves to the dead-letter table, the table of
+// failed jobs. No worker runs here, so SQL changes the rows.
 $db->execute('update nvs_jobs set state = 1, attempts = 1 where id = 1', []);
 $db->execute(<<<'SQL'
 insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms,

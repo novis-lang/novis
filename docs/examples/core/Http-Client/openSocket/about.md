@@ -1,16 +1,13 @@
-Opens a WebSocket connection to another server, so your program can send and receive messages while
-the connection stays open.
+Opens a WebSocket connection to another server.
 
-A normal HTTP request gets one response, and then it is finished. A WebSocket is a connection that
-stays open after it starts, and both sides can send messages on it at any time. `send`
-and `sendBytes` write a message, `receive` returns the next message from the other server, and
-`close` ends the connection. When the other server closes it, `receive` returns `null`.
+A WebSocket is a connection that stays open, and both sides can send messages on it at any time. `send` and `sendBytes` write a message, `receive` returns the next message from the
+other server, and `close` ends the connection. When the other server closes it, `receive` returns
+`null`.
 
-The URL must start with `ws://` or `wss://`. The `net.connect` setting in `nvs.toml` is a list of
-allowed hosts, under `[capabilities.net]`. Without that list, any public host is allowed. With it,
-only the hosts in the list are allowed. An address inside your own network throws a `RuntimeError`.
-The loopback address `127.0.0.1` is your own computer. A command-line program can use it. A server
-can use it only in development mode.
+The URL must start with `ws://` or `wss://`. You can list the allowed hosts in the `net.connect`
+setting under `[capabilities.net]` in `nvs.toml`. With a list, a host that is not in it throws a
+`RuntimeError`. With no list, any public host is allowed. An address inside your own network
+throws a `RuntimeError`. Your server program can connect to `127.0.0.1` only in development mode.
 
 `idle` is how long the connection may stay quiet, `maximumDuration` is how long it may stay open, and
 `maximumMessage` is the largest message in bytes.

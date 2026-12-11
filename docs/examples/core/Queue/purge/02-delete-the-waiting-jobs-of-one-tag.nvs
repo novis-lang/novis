@@ -30,7 +30,7 @@ foreach ($readers as string $to) {
 }
 Queue::push('jobs/send-invoice.nvs', { queue: 'mail', tag: 'invoice', arguments: ['to' => 'ana@example.com'] });
 
-// `State::Pending` deletes jobs that have not run yet, and `tag` keeps the invoice.
-// This prints `deleted: 3` and `waiting: 1`.
+// `purge` deletes the waiting jobs with the tag `newsletter-june`. The invoice has another tag,
+// so it stays. This prints `deleted: 3` and `waiting: 1`.
 echo 'deleted: ', Queue::purge('mail', { state: State::Pending, tag: 'newsletter-june' }), "\n";
 echo 'waiting: ', Queue::stats('mail')->pending(), "\n";

@@ -27,7 +27,8 @@ $db->execute($dead, []);
 var $newsletter = Queue::push('jobs/send-newsletter.nvs', { queue: 'mail' });
 var $payment = Queue::push('jobs/charge-card.nvs', { queue: 'payments', maximumAttempts: 1 });
 
-// The newsletter uses the default limit of the `[queue]` block. This prints `newsletter: 5`.
+// The newsletter uses the default limit of 5. The `[queue]` section of `nvs.toml` can change it.
+// This prints `newsletter: 5`.
 echo 'newsletter: ', Queue::status($newsletter)->maximumAttempts(), "\n";
 
 // The payment job is pushed with `maximumAttempts: 1`, so this prints `payment: 1`.

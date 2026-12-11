@@ -27,8 +27,8 @@ $db->execute($dead, []);
 
 class ExportPage
 {
-    // `match` needs one arm for each of the five states.
-    // Each arm returns the text the user sees.
+    // A job has five states: `Pending`, `Claimed`, `Succeeded`, `Dead` and `Cancelled`.
+    // `match` needs one case for each state. Each case returns the text the user sees.
     public static function message(Id $export): string
     {
         return match (Queue::status($export)->state()) {

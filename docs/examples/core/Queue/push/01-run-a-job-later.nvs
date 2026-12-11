@@ -20,8 +20,8 @@ $db->execute($jobs, []);
 // `jobs/send-welcome.nvs` in the folder of this file later, with this data.
 Queue::push('jobs/send-welcome.nvs', { queue: 'mail', arguments: ['user' => 42] });
 
-// The job is a row in the `nvs_jobs` table, with the full path of the file.
-// This prints the last folder and name of that file, and the data the worker receives.
+// The job is a row in the `nvs_jobs` table. This prints the end of the file path in the row,
+// `jobs/send-welcome.nvs`. Then it prints the arguments as JSON.
 foreach ($db->query('select script, args from nvs_jobs', []) as Row $row) {
     tainted string $script = $row->string('script') ?? '';
     echo Core\Path::fileName(Core\Path::parent($script)), '/', Core\Path::fileName($script), "\n";
