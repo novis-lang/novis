@@ -639,6 +639,10 @@ builds, and the session builds once they all end.
   - [x] A terminator's targets, a merge's edges and `effects::types` allocate once or not at
     all; a visible method call builds no member text; a record's types reuse their buffers;
     a call in parameter order lowers into one list, and `arg_slots` is shared: 13.76, bound 15.2.
+  - [x] A callee's label is one exact allocation (`QName::member_text`, `ResolvedCall::label`),
+    a declared class's resolved name is the declaration's own (`resolve_ref_in`), a positional
+    call shares its file's slot list, and the deprecation check copies only kept uses: 13.53,
+    bound 14.9.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -663,44 +667,44 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has eleven
-checkpoints ticked. Its thirteenth session landed five slices:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has twelve
+checkpoints ticked. Its fourteenth session landed four slices:
 
-- `b1d8736a3d`: a lean parse cache (`nvs check`, `run`, `build`, `serve`) parses through
-  `nvs_syntax::parse_with_trivia` and builds no syntax index it would drop
-  (`crates/nvs-lsp/src/parse_cache.rs:578`). This was the `walk::Node` and `(&str, Field)`
-  lists of the last profile, not `Core\Ast`'s tree: 14.43 to 14.11.
-- `cce02526cc` (`Terminator::targets`, `merge_envs`, `effects::types`): 14.01, and
-  `585cb8ed9e` (a visible call's member text, `Writer::type_index`'s buffers): 13.86.
-- `2de92f48d7`: `lower_call_args` (`crates/nvs-ir/src/lower/call.rs:117`) lowers a call whose
-  arguments sit at their own parameter's place straight into one list, and
-  `ResolvedCall::arg_slots` is an `Arc<[ArgSlot]>` (256 bytes a call, pinned): 13.77.
-- `f073fdbda0`: `lower_static_call` keeps the named class as a `QName`: 13.76.
-- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.48 bytes
-  per source byte (bound 90.7) and makes 13.76 allocations per token (bound now 15.2). The
+- `ca1473001b`: a callee's label is one allocation of exactly its length
+  (`QName::member_text`, `crates/nvs-hir/src/qname.rs:116`; `ResolvedCall::label`). The
+  lowering's `format!("{}::{}", call.class, call.method)` sites, `check_method`'s label and
+  `member_symbol` take them. `format!` starts with no room and grew twice.
+- `fe5f5f573d`: `nvs_hir::resolve_ref_in` (`crates/nvs-hir/src/hierarchy.rs:1092`) joins a
+  short name on the stack and clones the symbol table's declared `QName`. A type annotation's
+  name (`lower.rs:1209`), `resolve_class_expr` and `members::resolve_class_name` take it:
+  13.76 to 13.55, bounds 14.9 and 90.6.
+- `4259e7c3b6`: an all-positional call shares one slot list per argument count
+  (`Env::positional_slots`, `expr/args.rs:95`): 13.53.
+- `20ad3b1646`: `warn_uses` reads `template::resolved_where`, which copies a member name only
+  for a class with a deprecation. No change on `large_program`, which has none; it was 1.8%
+  of blocks on the registry.
+- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.27 bytes
+  per source byte (bound 90.6) and makes 13.53 allocations per token (bound 14.9). The
   `code refs` figures were not run again.
-- The acceptance sweep's nightly 48605834825 needs no fix in the tree. Push run 48703480598
-  at `e3a5a4e8` passed `lint`, `asan`, `browser`, `extension`, the miri unit and the Windows
-  tests. Its `zero_growth` failures on aarch64 are fixed by `e459bcad95`, and its cost guards'
-  release build by `ea5665beec`. The next push settles both.
+- Nightly 48605834825 needs no fix in the tree: push run 48703480598 passed those jobs, and
+  `e459bcad95` and `ea5665beec` fix its own two failures. The next push settles both.
 
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
 profile of `check` on 2 copies of the registry (`bun nv start-cost --profile check`, the
 default), taken after `cce02526cc`, is at `.agent-tmp/start-cost/dhat.json` until it is
-cleaned. `--callers <site>` ranks a site's first `nvs_` caller only; a site reached through a
-generic helper (`QName::join`'s `with_joined`) needs the frame below it, so name the helper's
-caller as the site. By blocks: `reserve<Inst>` 3.3% (`landing_block`, `release_all_locals` and
-`ownership::rebuild` `ownership.rs:922`, one each), `Vec<Inst>` growth 2.8% (`emit` 56%,
-`emit_stmt_marker` 26%), `QName`'s `Display` 2.7% (`target_label` `expr.rs:5626` 23%,
-`member_symbol` `signatures.rs:1905` 17%, `check_method`'s label `check.rs:1655` 9%),
-`Box<Expr>` 2.3%, `QName::join` 1.9% (`resolve_ref` `hierarchy.rs:1089`, called from
-`resolve_class_expr` `expr/members.rs:1760`, `requires::record_name` `requires.rs:1177` and
-`members::resolve_class_name` `members.rs:2649`), the `TypeId` list per call
-(`check_arg_list` `expr/args.rs:132`, `check_args_typed` `args.rs:69`) 1.7%, `QName::parse`
-1.6%, `Walk::releases_after` 1.2%, `Touches::clone` 1.1%, `frame_label` 1.0%. The next levers,
-in order:
+cleaned. It predates this session's four slices, so take a new one first (`bun nv start-cost
+--profile check`, in the background). `--callers <site>` ranks a site's first `nvs_` caller
+only; a site reached through a generic helper (`QName::join`'s `with_joined`) needs the frame
+below it, so name the helper's caller as the site. By blocks, before this session:
+`reserve<Inst>` 3.3% (`landing_block`, `release_all_locals` and `ownership::rebuild`
+`ownership.rs:922`, one each), `Vec<Inst>` growth 2.8% (`emit` 56%, `emit_stmt_marker` 26%),
+`QName`'s `Display` 2.7% (now one allocation per label, not two), `Box<Expr>` 2.3%,
+`QName::join` 1.9% (`requires::record_name` `requires.rs:1177` still builds one per name: it
+runs before the symbol table exists), the `TypeId` list per call (`check_arg_list`
+`expr/args.rs:146`) 1.7%, `QName::parse` 1.6%, `Walk::releases_after` 1.2%, `Touches::clone`
+1.1%, `frame_label` 1.0%. The next levers, in order:
 
 - **What is live at the check's peak, in the lowering.** Every file's AST and facts, plus the
   survey's per-function `Own` and `forms::Body` (`crates/nvs-ir/src/lower/by_file.rs:105`),
@@ -710,9 +714,10 @@ in order:
 - `lower_static_call`'s `target_label` and `ResolvedCall::method`: a label per static call
   and a `String` per resolved call. `InstKind::Call`'s `target` is a `String` read in 24
   files, so a shared label is one slice across `nvs-ir` and `nvs-codegen`.
-- `resolve_ref`'s `QName::join` for a short name (`hierarchy.rs:1089`): a namespace's names
-  are built again per reference. A per-file map from short name to its joined `QName` would
-  make one per name; `resolves_to` already compares without building one.
+- The other `resolve_ref` callers in `nvs-types` (`lower.rs:708`, `:751`, `:777`, `:1078`,
+  `attributes.rs`, `calls.rs:3199`) can take `resolve_ref_in` where `env.symbols` is in reach.
+  Each is a name per reference where the class is declared. `lower.rs:751` only looks an
+  alias up, so it needs no name at all.
 - `Box<ResolvedCall>` (256 bytes each, 10.7%): every call ever resolved is live. `method` is a
   `String` (`expr_table.rs:743`) made per call in `resolved_call` (`expr/calls.rs:2144`); as a
   shared string it saves 8 bytes and an allocation per call. The large lever is what the
