@@ -218,6 +218,50 @@ struct Building {
     term: Option<Terminator>,
 }
 
+thread_local! {
+    /// Empty instruction lists that earlier functions built in, with their room kept. A new
+    /// block takes one, so its list does not grow from nothing again, and [`exact_list`] gives
+    /// it back once the block's instructions are copied out.
+    ///
+    /// **What it spends:** at most [`POOL_LISTS`] lists of at most [`POOL_LIST_ROOM`]
+    /// instructions each, per thread that lowers: about 1.2 MB at most, and far less for
+    /// a program of small functions.
+    static INST_LISTS: std::cell::RefCell<Vec<Vec<Inst>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The most empty lists [`INST_LISTS`] keeps.
+const POOL_LISTS: usize = 128;
+/// The most room a list [`INST_LISTS`] keeps may have, in instructions.
+const POOL_LIST_ROOM: usize = 64;
+
+/// An empty list for a new block: one an earlier block gave back, or a new one with no room.
+fn pooled_list() -> Vec<Inst> {
+    INST_LISTS
+        .with(|lists| lists.borrow_mut().pop())
+        .unwrap_or_default()
+}
+
+/// A finished block's instructions in a list of exactly their number. The list the block was
+/// built in goes back to [`INST_LISTS`], unless it is already exact.
+fn exact_list(mut building: Vec<Inst>) -> Vec<Inst> {
+    if building.len() == building.capacity() {
+        return building;
+    }
+    // `append` moves the instructions and keeps the building list's room.
+    let mut exact = Vec::with_capacity(building.len());
+    exact.append(&mut building);
+    if building.capacity() <= POOL_LIST_ROOM {
+        INST_LISTS.with(|lists| {
+            let mut lists = lists.borrow_mut();
+            if lists.len() < POOL_LISTS {
+                lists.push(building);
+            }
+        });
+    }
+    exact
+}
+
 /// One loop's exit points, gathered while its body is lowered.
 /// [`Lowering::lower_while`]/[`Lowering::lower_foreach`] push one of these
 /// onto [`Lowering::loop_stack`] before lowering the body and pop it back off
@@ -3743,7 +3787,7 @@ impl<'a> Lowering<'a> {
         let id = self.ids.next_block();
         self.blocks.push(Building {
             id,
-            insts: Vec::new(),
+            insts: pooled_list(),
             term: None,
         });
         if self.entry.is_none() {
@@ -5484,7 +5528,7 @@ impl<'a> Lowering<'a> {
             .into_iter()
             .map(|Building { id, insts, term }| BasicBlock {
                 id,
-                insts,
+                insts: exact_list(insts),
                 term: term.unwrap_or_else(|| {
                     panic!(
                         "nvs-ir: bb{} was never sealed with a terminator",

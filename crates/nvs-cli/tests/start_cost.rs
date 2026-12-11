@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 82.26 bytes per source byte, 11.01 allocations per
+/// A cold whole-program `nvs check` measured 82.80 bytes per source byte, 10.91 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -466,10 +466,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// reuse a pooled list. A function's blocks grow one list, and the resolver's collect passes
 /// read each file's `use` maps. A `try` region's landing edges share one environment, and a
 /// class constant, a `new` and a property's read or write share the resolved class name, and a
-/// resolved call shares its method's name with the signature that declares it.
+/// resolved call shares its method's name with the signature that declares it. A block builds
+/// its instructions in a list an earlier block gave back, and keeps a copy of exactly its size.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 90.5,
-    allocations_per_token: 12.2,
+    allocations_per_token: 12.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
