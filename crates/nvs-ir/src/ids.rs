@@ -87,10 +87,15 @@ pub struct IdGen {
 }
 
 impl IdGen {
-    /// A fresh generator for one function, numbering from zero.
+    /// A fresh generator for one function, numbering from zero. Its span tables start from
+    /// lists an earlier function gave back ([`Self::into_spans`]).
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            stmt_spans: pooled_spans(),
+            edge_spans: pooled_spans(),
+            ..Self::default()
+        }
     }
 
     /// Allocates the next statement id, recording `span` for later lookup via
@@ -159,8 +164,51 @@ impl IdGen {
     /// every recorded edge span, indexed by the id's own
     /// [`StmtId::index`]/[`EdgeId::index`] — the tables [`crate::ir::Function`]
     /// keeps as `stmt_spans`/`edge_spans`.
+    /// Each table is a list of exactly its length. A list [`Self::new`] took from the pool
+    /// goes back to it.
     #[must_use]
     pub fn into_spans(self) -> (Vec<Span>, Vec<Span>) {
-        (self.stmt_spans, self.edge_spans)
+        (exact_spans(self.stmt_spans), exact_spans(self.edge_spans))
     }
+}
+
+thread_local! {
+    /// Empty span lists that earlier functions recorded in, with their room kept, so a new
+    /// function's tables do not grow from nothing again.
+    ///
+    /// **What it spends:** at most [`POOL_LISTS`] lists of at most [`POOL_LIST_ROOM`] spans
+    /// each, per thread that lowers: about 25 KB at most.
+    static SPAN_LISTS: std::cell::RefCell<Vec<Vec<Span>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The most empty lists [`SPAN_LISTS`] keeps.
+const POOL_LISTS: usize = 8;
+/// The most room a list [`SPAN_LISTS`] keeps may have, in spans.
+const POOL_LIST_ROOM: usize = 256;
+
+/// An empty span list: one an earlier function gave back, or a new one with no room.
+fn pooled_spans() -> Vec<Span> {
+    SPAN_LISTS
+        .with(|lists| lists.borrow_mut().pop())
+        .unwrap_or_default()
+}
+
+/// `building`'s spans in a list of exactly their number. `building` goes back to
+/// [`SPAN_LISTS`], unless it is already exact.
+fn exact_spans(mut building: Vec<Span>) -> Vec<Span> {
+    if building.len() == building.capacity() {
+        return building;
+    }
+    let mut exact = Vec::with_capacity(building.len());
+    exact.append(&mut building);
+    if building.capacity() <= POOL_LIST_ROOM {
+        SPAN_LISTS.with(|lists| {
+            let mut lists = lists.borrow_mut();
+            if lists.len() < POOL_LISTS {
+                lists.push(building);
+            }
+        });
+    }
+    exact
 }
