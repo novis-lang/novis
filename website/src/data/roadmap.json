@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Reflection reads every attribute value",
-      "text": "`Core\\Reflect\\AttributeInfo::field` and `Core\\Reflect\\ClassInfo::constant` return arrays, objects, class references such as `Foo::class`, and enum cases. They return the same values as `Core\\Attributes::get`.",
-      "goals": [
-        "reflect-payload-values"
-      ]
-    },
-    {
       "title": "Lists with null values in derived codecs",
       "text": "A class with `#[Core\\Json\\Derive]` or `#[Core\\Db\\Derive]` can have a property of type `array<?T>`. A class that writes its own `fromJson` method does not need a constructor parameter for each property.",
       "goals": [

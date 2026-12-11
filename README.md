@@ -130,10 +130,9 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **Reflection reads every attribute value.** *Working on it now.* `Core\Reflect\AttributeInfo::field` and `Core\Reflect\ClassInfo::constant` return arrays, objects, class references such as `Foo::class`, and enum cases. They return the same values as `Core\Attributes::get`.
-2. **Lists with null values in derived codecs.** A class with `#[Core\Json\Derive]` or `#[Core\Db\Derive]` can have a property of type `array<?T>`. A class that writes its own `fromJson` method does not need a constructor parameter for each property.
-3. **The raw query string, and named mounts.** `Core\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\Request::mount()->name()` returns it.
-4. **Time values and schemas in Core\Db.** A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
+1. **Lists with null values in derived codecs.** *Working on it now.* A class with `#[Core\Json\Derive]` or `#[Core\Db\Derive]` can have a property of type `array<?T>`. A class that writes its own `fromJson` method does not need a constructor parameter for each property.
+2. **The raw query string, and named mounts.** `Core\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\Request::mount()->name()` returns it.
+3. **Time values and schemas in Core\Db.** A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
 <!-- roadmap:end -->
 
 ## Contributing
