@@ -108,9 +108,10 @@ pub(crate) fn infer_method_call(
     let (signatures, graph) = (env.signatures, env.graph);
     let resolved = match (receiver_class.as_ref(), method) {
         (Some(qname), MemberName::Ident(name_span)) => {
-            let name = span_text(env.src, *name_span).to_owned();
-            let found = resolve_method_ref(qname, &name, signatures, graph).or_else(|| {
-                crate::extend::added_method(qname, &name, ctx.imports, signatures, graph)
+            // Borrowed from the source: only an unknown method copies it.
+            let name = span_text(env.src, *name_span);
+            let found = resolve_method_ref(qname, name, signatures, graph).or_else(|| {
+                crate::extend::added_method(qname, name, ctx.imports, signatures, graph)
             });
             // A `Core` receiver is held to the registry here for the same reason
             // the static path holds one at [`infer_static_call`]: the registry
@@ -122,14 +123,14 @@ pub(crate) fn infer_method_call(
             // `Core` instance is to have been given one by a row that returns it.
             if found.is_none() {
                 if qname.is_reserved_global_class() {
-                    report_exception_accessor(object.span, qname, &name, env);
+                    report_exception_accessor(object.span, qname, name, env);
                 } else {
-                    report_unknown_member(object.span, qname, &name, "method", env);
-                    unknown = Some((qname.clone(), name.clone()));
+                    report_unknown_member(object.span, qname, name, "method", env);
+                    unknown = Some((qname.clone(), name.to_owned()));
                 }
             }
             if let Some((owner, sig)) = &found {
-                check_method_visibility(owner, &name, sig, *name_span, ctx, env);
+                check_method_visibility(owner, name, sig, *name_span, ctx, env);
             }
             // The *declaring* class, not the receiver's: that is what
             // `ResolvedCall::class` promises, and `nvs-ir` renders the call's
@@ -166,12 +167,12 @@ pub(crate) fn infer_method_call(
     });
     let label = resolved
         .as_ref()
-        .map(|(owner, name, _)| (owner, name.as_str()));
+        .map(|(owner, name, _)| (owner, *name));
     let (sig, written) = check_written_type_args(type_args, sig, label, expr.span, ctx, env);
     // `Core\Router\Match::is(Shop::show)` names a route as a link does, so its
     // written target is marked and folded the same way.
     note_link_target(
-        resolved.as_ref().map(|(o, n, _)| (o, n.as_str())),
+        resolved.as_ref().map(|(o, n, _)| (o, *n)),
         args,
         env,
     );
@@ -200,8 +201,7 @@ pub(crate) fn infer_method_call(
     if let Some((qname, name, _)) = &resolved
         && crate::links::is_match_is(qname, name)
     {
-        let name = name.clone();
-        crate::links::record_site(expr, &name, args, &slots, ctx, env);
+        crate::links::record_site(expr, name, args, &slots, ctx, env);
     }
     // `rule:routing/a-route-target-parameter-is-checked-like-a-link`.
     if let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig) {
