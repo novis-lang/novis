@@ -6356,8 +6356,8 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
     }
 
     let bag = types.intern(CheckedTy::CoreShape(nvs_types::ty::CoreShape {
-        fields: Vec::new(),
-        arms: vec![Vec::new()],
+        fields: std::sync::Arc::from([]),
+        arms: std::sync::Arc::from([std::sync::Arc::from([])]),
     }));
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));

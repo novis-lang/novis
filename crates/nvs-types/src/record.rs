@@ -683,6 +683,8 @@ codec_shared_list!(
     Option<crate::defaults::ConstArg>,
     nvs_stdlib::registry::ParamText,
     crate::expr_table::ArgSlot,
+    crate::ty::CoreShapeField,
+    std::sync::Arc<[crate::ty::CoreShapeField]>,
 );
 
 impl<T: Codec> Codec for Option<T> {

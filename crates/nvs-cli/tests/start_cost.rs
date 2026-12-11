@@ -472,10 +472,12 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// statement and edge spans are recorded the same way as its blocks' instructions. A local
 /// bound again, in another branch or function, shares the name an earlier bind made. A function's
 /// block list is one an earlier function gave back, a reread scan reads a statement's heads in
-/// place, and a static call borrows its method's name from the source.
+/// place, and a static call borrows its method's name from the source. An anonymous function's
+/// literal and a `Core` shape parameter's field lists are shared, so keeping or cloning either
+/// copies nothing.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 90.5,
-    allocations_per_token: 11.8,
+    allocations_per_token: 11.7,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

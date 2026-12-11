@@ -22,6 +22,8 @@
 //! it means there, and the compiler finds each one. It prints as `mixed`, and
 //! a union or an intersection with it as a member is the error type itself.
 
+use std::sync::Arc;
+
 use nvs_hir::QName;
 use nvs_stdlib::registry::{Qual, braced};
 use rustc_hash::FxHashMap;
@@ -460,6 +462,11 @@ pub enum Ty {
 /// the worked case: one ABI slot typed `Driver`, and per arm the four cases
 /// that take a host or the one that does not, which is the whole of what
 /// `rule:core-api/shape-arms-are-disjoint` means by *discriminated*.
+///
+/// Both lists are shared slices, so a clone of the type, which every
+/// substitution, intern and lowered shape argument makes, copies no field. A
+/// bag's one arm is the same slice as its merged list. **Cost:** a 16-byte
+/// count header per list per interned shape, and none per clone.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct CoreShape {
     /// The merged list: the arms in declaration order, each arm's fields in
@@ -467,7 +474,7 @@ pub struct CoreShape {
     /// ABI argument per entry, in this order, and
     /// [`required`](CoreShapeField::required) here means *every* arm requires
     /// it.
-    pub fields: Vec<CoreShapeField>,
+    pub fields: Arc<[CoreShapeField]>,
     /// The arms, in declaration order, each arm's own fields in declaration
     /// order and typed as that arm declares them.
     ///
@@ -475,7 +482,7 @@ pub struct CoreShape {
     /// whose single arm is [`Self::fields`] itself, so the selection rule has
     /// no armless case to special-case and a bag takes the same path a
     /// two-armed shape does.
-    pub arms: Vec<Vec<CoreShapeField>>,
+    pub arms: Arc<[Arc<[CoreShapeField]>]>,
 }
 
 impl CoreShape {
@@ -1285,7 +1292,7 @@ impl TypeInterner {
             nvs_stdlib::registry::ParamText,
         )>,
     ) -> TypeId {
-        let fields: Vec<CoreShapeField> = options
+        let fields: Arc<[CoreShapeField]> = options
             .into_iter()
             .map(|(name, ty, qual, text)| CoreShapeField {
                 name,
@@ -1299,7 +1306,7 @@ impl TypeInterner {
         // than an empty list: the selection rule then reaches a bag unchanged,
         // which is [`CoreShape::arms`]' own reason for never being empty.
         self.intern(Ty::CoreShape(CoreShape {
-            arms: vec![fields.clone()],
+            arms: Arc::from([Arc::clone(&fields)]),
             fields,
         }))
     }

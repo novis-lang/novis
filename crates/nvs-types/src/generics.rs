@@ -518,12 +518,12 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
                             qual: field.qual,
                             text: field.text,
                         })
-                        .collect::<Vec<_>>()
+                        .collect::<std::sync::Arc<[_]>>()
                 };
             // Both halves, because both are checked against: an arm left
             // unsubstituted would hold a written literal to a type variable no
             // value can be assignable to.
-            let arms: Vec<Vec<crate::ty::CoreShapeField>> = shape
+            let arms: std::sync::Arc<[std::sync::Arc<[crate::ty::CoreShapeField]>]> = shape
                 .arms
                 .iter()
                 .map(|arm| substitute_fields(arm, interner))

@@ -1267,8 +1267,11 @@ fn lower(ty: &CoreTy, interner: &mut TypeInterner) -> TypeId {
         // already emitted skipped. See [`merge_shape_arms`].
         CoreTy::Shape(arms) => {
             let shape = crate::ty::CoreShape {
-                fields: merge_shape_arms(arms, interner),
-                arms: arms.iter().map(|arm| lower_arm(arm, interner)).collect(),
+                fields: merge_shape_arms(arms, interner).into(),
+                arms: arms
+                    .iter()
+                    .map(|arm| lower_arm(arm, interner).into())
+                    .collect(),
             };
             interner.core_shape(shape)
         }
