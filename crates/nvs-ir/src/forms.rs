@@ -42,6 +42,8 @@ use nvs_syntax::ast::{
 };
 use nvs_types::expr_table::{ExprInfo, ExprTypeTable};
 use nvs_types::ty::{Ty as CheckedTy, TypeInterner};
+use std::borrow::Cow;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::effects::{Summaries, Touches};
@@ -1498,8 +1500,7 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
     let summaries = judging.then(|| Summaries::of(functions));
     let by_name: FxHashMap<&str, &Function> =
         functions.iter().map(|f| (f.name.as_str(), f)).collect();
-    let mut fast: Vec<(usize, Rewrite)> = Vec::new();
-    let mut retargets: Vec<(usize, Retarget)> = Vec::new();
+    let mut decided: Vec<Option<Decided>> = Vec::with_capacity(functions.len());
     for (at, f) in functions.iter().enumerate() {
         let (rows, reads) = &mut ran.by_function[at];
         // A stub's forms were decided by the link that lowered it, and its rows stay in
@@ -1508,13 +1509,63 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
             rows.clone_from(&stub.linked.forms);
             reads.clone_from(&stub.linked.form_reads);
             ran.recorded.extend(stub.linked.forms.iter().cloned());
+            decided.push(None);
             continue;
         }
-        rows.extend(f.form_infos.iter().cloned());
-        let Some(summaries) = &summaries else {
-            ran.recorded.extend(rows.iter().cloned());
-            continue;
+        let one = match &summaries {
+            Some(summaries) => Decided::of(f, |callback| {
+                judge(
+                    callback,
+                    summaries,
+                    Some(&mut *reads),
+                    |name| match by_name.get(name) {
+                        None => Look::Missing,
+                        Some(body) if body.is_stub() => Look::Stub,
+                        Some(body) => Look::Body(Cow::Owned(Body::of(body))),
+                    },
+                )
+            })?,
+            None => Decided::infos(f),
         };
+        rows.extend(one.rows.iter().cloned());
+        ran.recorded.extend(one.rows.iter().cloned());
+        decided.push(Some(one));
+    }
+    for (f, one) in functions.iter_mut().zip(decided) {
+        if let Some(one) = one {
+            one.apply(f);
+        }
+        f.form_candidates.clear();
+        f.form_infos.clear();
+    }
+    Some(ran)
+}
+
+/// One function's forms, decided: its rows in order, and the rewrites that make each form the
+/// compiler runs faster. [`run`] decides every function's before it applies any, and a check
+/// that lowers one file at a time decides each file's from tables it solved before
+/// (`crate::lower::by_file`).
+pub(crate) struct Decided {
+    /// The function's rows: its static rows first, then one per judged candidate.
+    pub(crate) rows: Vec<Recorded>,
+    fast: Vec<Rewrite>,
+    retargets: Vec<Retarget>,
+}
+
+impl Decided {
+    /// `f`'s static rows alone, for a program in which no function recorded a candidate.
+    fn infos(f: &Function) -> Self {
+        Self {
+            rows: f.form_infos.clone(),
+            fast: Vec::new(),
+            retargets: Vec::new(),
+        }
+    }
+
+    /// `f`'s rows, with each candidate's callback judged by `judge`. `None` when a judgement
+    /// is `None`.
+    pub(crate) fn of(f: &Function, mut judge: impl FnMut(&str) -> Option<Outcome>) -> Option<Self> {
+        let mut decided = Self::infos(f);
         for candidate in &f.form_candidates {
             let row = |info| Recorded {
                 span: candidate.span,
@@ -1528,12 +1579,12 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
                     continue;
                 };
                 let by = format!("{}::invoke", twin.class);
-                match judge(&by, &by_name, summaries, reads)? {
+                match judge(&by)? {
                     Outcome::Fast => {
-                        retargets.push((at, retarget));
-                        rows.push(row(true));
+                        decided.retargets.push(retarget);
+                        decided.rows.push(row(true));
                     }
-                    Outcome::Warning => rows.push(row(false)),
+                    Outcome::Warning => decided.rows.push(row(false)),
                     Outcome::AsWritten => {}
                 }
                 continue;
@@ -1541,28 +1592,29 @@ pub(crate) fn run(functions: &mut [Function]) -> Option<Ran> {
             let Some(rewrite) = Rewrite::of(f, candidate) else {
                 continue;
             };
-            match judge(&rewrite.callback, &by_name, summaries, reads)? {
+            match judge(&rewrite.callback)? {
                 Outcome::Fast => {
-                    fast.push((at, rewrite));
-                    rows.push(row(true));
+                    decided.fast.push(rewrite);
+                    decided.rows.push(row(true));
                 }
-                Outcome::Warning => rows.push(row(false)),
+                Outcome::Warning => decided.rows.push(row(false)),
                 Outcome::AsWritten => {}
             }
         }
-        ran.recorded.extend(rows.iter().cloned());
+        Some(decided)
     }
-    for (at, rewrite) in fast {
-        rewrite.apply(&mut functions[at]);
+
+    /// Applies each rewrite to `f`, the function the decision was made from, and gives the
+    /// rows.
+    pub(crate) fn apply(self, f: &mut Function) -> Vec<Recorded> {
+        for rewrite in self.fast {
+            rewrite.apply(f);
+        }
+        for retarget in self.retargets {
+            retarget.apply(f);
+        }
+        self.rows
     }
-    for (at, retarget) in retargets {
-        retarget.apply(&mut functions[at]);
-    }
-    for f in functions.iter_mut() {
-        f.form_candidates.clear();
-        f.form_infos.clear();
-    }
-    Some(ran)
 }
 
 /// What [`run`] decided: every row in function order, and each function's own rows with the
@@ -1880,11 +1932,15 @@ impl Retarget {
 /// callback at one depth for every entry, and the fast member makes that first
 /// call too. A poll that ends a request at its time limit ends it sooner or
 /// not at all in the fast form, as the memory ceiling does.
-fn judge(
+///
+/// `look` finds each body by name. `reads` collects the name of every body read, where the
+/// caller keeps them. `None` when a body is a stub, which has no instructions to read, so the
+/// file it is in is lowered again.
+fn judge<'a>(
     callback: &str,
-    bodies: &FxHashMap<&str, &Function>,
     summaries: &Summaries,
-    reads: &mut Vec<String>,
+    mut reads: Option<&mut Vec<String>>,
+    mut look: impl FnMut(&str) -> Look<'a>,
 ) -> Option<Outcome> {
     let Some(summary) = summaries.get(callback) else {
         return Some(Outcome::AsWritten);
@@ -1896,39 +1952,110 @@ fn judge(
     let mut seen: FxHashSet<String> = FxHashSet::default();
     let mut stack = vec![callback.to_owned()];
     while let Some(name) = stack.pop() {
-        let Some(body) = bodies.get(name.as_str()) else {
-            return Some(Outcome::AsWritten);
-        };
-        // A stub has no instructions to read, so the file it is in is lowered again.
-        if body.is_stub() {
-            return None;
-        }
-        if !seen.insert(name.clone()) {
+        // A body seen once was found and read, so it gives nothing new.
+        if seen.contains(&name) {
             continue;
         }
-        if !reads.contains(&name) {
-            reads.push(name);
+        let body = match look(&name) {
+            Look::Missing => return Some(Outcome::AsWritten),
+            Look::Stub => return None,
+            Look::Body(body) => body,
+        };
+        if let Some(reads) = reads.as_deref_mut()
+            && !reads.contains(&name)
+        {
+            reads.push(name.clone());
         }
-        let tys = crate::effects::types(body);
-        for block in &body.blocks {
-            can_fail |= matches!(block.term, Terminator::Throw { .. });
-            for inst in &block.insts {
-                can_fail |= inst.on_error.is_some()
-                    && !matches!(inst.kind, InstKind::Safepoint)
-                    && !matches!(inst.kind, InstKind::CoreCall { symbol, .. } if throws_nothing(symbol));
-                match quiet(&inst.kind, &tys) {
-                    Quiet::Yes => {}
-                    Quiet::Calls(callee) => stack.push(callee.to_owned()),
-                    Quiet::No => return Some(Outcome::AsWritten),
-                }
-            }
+        seen.insert(name);
+        if body.loud {
+            return Some(Outcome::AsWritten);
         }
+        can_fail |= body.can_fail;
+        stack.extend(body.calls.iter().cloned());
     }
     Some(if can_fail {
         Outcome::Warning
     } else {
         Outcome::Fast
     })
+}
+
+/// [`judge`]'s outcome for `callback`, read from `body`, which gives each function's [`Body`]
+/// by name, with no function's instructions held.
+pub(crate) fn judge_from<'a>(
+    callback: &str,
+    summaries: &Summaries,
+    body: impl Fn(&str) -> Option<&'a Body>,
+) -> Outcome {
+    judge(callback, summaries, None, |name| {
+        body(name).map_or(Look::Missing, |body| Look::Body(Cow::Borrowed(body)))
+    })
+    .unwrap_or(Outcome::AsWritten)
+}
+
+/// What [`judge`] found under one name.
+enum Look<'a> {
+    /// No function has the name.
+    Missing,
+    /// The function is a stub.
+    Stub,
+    /// The function's body.
+    Body(Cow<'a, Body>),
+}
+
+/// What [`judge`] reads of one body: whether an instruction may have an effect a program can
+/// observe, whether it can fail, and the bodies it runs. A check that lowers one file at a time
+/// keeps one per function, so it judges a callback in another file with that file's IR freed.
+///
+/// **What it spends:** per function, two flags and the name of each body it calls, while
+/// checking.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Body {
+    /// An instruction may have an effect ([`Quiet::No`]).
+    loud: bool,
+    /// An instruction or a `throw` can fail.
+    can_fail: bool,
+    /// Each body an instruction runs, once each.
+    calls: Vec<String>,
+}
+
+impl Body {
+    /// `f`'s body as [`judge`] reads it.
+    pub(crate) fn of(f: &Function) -> Self {
+        let mut body = Self::default();
+        // Only a `Core` call reads the types, so they are taken at the first one.
+        let mut tys = None;
+        let untyped = FxHashMap::default();
+        for block in &f.blocks {
+            body.can_fail |= matches!(block.term, Terminator::Throw { .. });
+            for inst in &block.insts {
+                body.can_fail |= inst.on_error.is_some()
+                    && !matches!(inst.kind, InstKind::Safepoint)
+                    && !matches!(inst.kind, InstKind::CoreCall { symbol, .. } if throws_nothing(symbol));
+                let tys = match inst.kind {
+                    InstKind::CoreCall { .. } => {
+                        &*tys.get_or_insert_with(|| crate::effects::types(f))
+                    }
+                    _ => &untyped,
+                };
+                match quiet(&inst.kind, tys) {
+                    Quiet::Yes => {}
+                    Quiet::Calls(callee) => {
+                        if !body.calls.iter().any(|known| known == callee) {
+                            body.calls.push(callee.to_owned());
+                        }
+                    }
+                    Quiet::No => {
+                        return Self {
+                            loud: true,
+                            ..Self::default()
+                        };
+                    }
+                }
+            }
+        }
+        body
+    }
 }
 
 /// Whether the `Core` member at `symbol` throws no error a program can catch:

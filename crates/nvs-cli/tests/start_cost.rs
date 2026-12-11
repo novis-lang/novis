@@ -453,10 +453,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 178.5 bytes per source byte, 18.0 allocations per
-/// token, 1 parse and 1 load per file.
+/// A cold whole-program `nvs check` measured 126.3 bytes per source byte, 19.5 allocations per
+/// token, 1 parse and 1 load per file. Its warnings lower one file at a time, which costs one
+/// more lowering of most files and holds no more than one file's IR.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 197.0,
+    peak_per_byte: 139.0,
     allocations_per_token: 20.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -685,6 +686,151 @@ fn a_whole_program_check_on_a_large_program_stays_within_its_counted_work() {
     let (size, check) = sized(&dir, n, "cold-check");
     let over_bound = over_ratios("`check app.nvs`", &check, &CHECK, size);
     assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
+}
+
+/// A program whose warnings read across its files: a slot lent to a callee in another file
+/// that can fail after its change, a slot read after the change in the same file, and two
+/// filters whose callbacks call a function in another file.
+const WARNED_FILES: [(&str, &str); 5] = [
+    (
+        "app.nvs",
+        "<?nvs\nrequire './lists.nvs';\nrequire './cart.nvs';\nrequire './prices.nvs';\n\
+         require './shop.nvs';\n\nvar $cart = new Cart();\n$cart->put(3);\n$cart->note(4);\n\
+         echo Shop::firstLarge([1, 2, 30]);\necho Shop::firstSmall([1, 2, 30]);\n\
+         echo Shop::firstCheap([1, 2, 30]);\n",
+    ),
+    (
+        "lists.nvs",
+        "<?nvs\nfinal class Lists {\n    public static function add(array<int> $items, int $x): \
+         array<int> {\n        $items[] = $x;\n        Lists::check($x);\n        return $items;\n\
+         \x20   }\n\n    private static function check(int $x): void {\n        if ($x > 5) {\n\
+         \x20           throw new LogicError('too big');\n        }\n    }\n}\n",
+    ),
+    (
+        "cart.nvs",
+        "<?nvs\nfinal class Cart {\n    public array<int> $items = [];\n    public array<int> \
+         $notes = [];\n\n    public function put(int $x): void {\n        $this->items = \
+         Lists::add($this->items, $x);\n    }\n\n    public function note(int $x): void {\n\
+         \x20       $this->notes = $this->noted($this->notes, $x);\n    }\n\n    public function \
+         noted(array<int> $notes, int $x): array<int> {\n        $notes[] = $x;\n        echo \
+         Core\\Arr::count($this->notes);\n        return $notes;\n    }\n}\n",
+    ),
+    (
+        "prices.nvs",
+        "<?nvs\nfinal class Prices {\n    public static function double(int $price): int {\n\
+         \x20       return $price * 2;\n    }\n\n    public static function isSmall(int $price): \
+         bool {\n        return $price < 10;\n    }\n}\n",
+    ),
+    (
+        "shop.nvs",
+        "<?nvs\nfinal class Shop {\n    public static function firstLarge(array<int> $prices): \
+         int {\n        return Core\\Arr::first(Core\\Arr::filter($prices, fn(int $price): bool \
+         => Prices::double($price) > 10)) ?? 0;\n    }\n\n    public static function \
+         firstSmall(array<int> $prices): int {\n        return Core\\Arr::first(Core\\Arr::\
+         filter($prices, fn(int $price): bool => Prices::isSmall($price))) ?? 0;\n    }\n\n\
+         \x20   public static function firstCheap(array<int> $prices): int {\n        return \
+         Core\\Arr::first(Core\\Arr::filter($prices, fn(int $price): bool => $price < 10)) ?? \
+         0;\n    }\n}\n",
+    ),
+];
+
+/// `nvs check app.nvs` in `dir` on a data folder of its own, so no stored warnings are read.
+/// `whole` lowers the whole program at once, as `nvs run` does, in place of one file at a time.
+fn check_lowering(dir: &Path, case: &str, whole: bool) -> Output {
+    let data = nvs_repo::scratch_private(&format!("cost-{case}-data"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+    command
+        .arg("--data")
+        .arg(&*data)
+        .args(["check", "app.nvs"])
+        .current_dir(dir)
+        .env("NOVIS_COUNT_WORK", "1")
+        .stdin(Stdio::null());
+    if whole {
+        command.env("NOVIS_CHECK_LOWERS_WHOLE", "1");
+    } else {
+        command.env_remove("NOVIS_CHECK_LOWERS_WHOLE");
+    }
+    command
+        .output()
+        .expect("the `nvs` binary this test was built beside runs")
+}
+
+/// What a check prints, with the `work:` line left out: its counts differ between the two
+/// lowerings, and its diagnostics must not.
+fn printed(out: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let kept: Vec<&str> = stderr
+        .lines()
+        .filter(|line| !line.starts_with("work: "))
+        .collect();
+    format!(
+        "exit {:?}\n{}\n{}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout),
+        kept.join("\n")
+    )
+}
+
+/// A whole-program check lowers one file at a time, and warns exactly as the lowering of the
+/// whole program at once does: on a program whose warnings read across its files, and on the
+/// large program.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` lowers one file at a time alone"
+)]
+fn a_whole_program_check_warns_as_the_whole_program_lowering_does() {
+    let warned = nvs_repo::scratch_private("cost-warned");
+    for (name, text) in WARNED_FILES {
+        std::fs::write(warned.join(name), text).expect("a file of the warned program is written");
+    }
+    let by_file = printed(&check_lowering(&warned, "warned-by-file", false));
+    for code in ["W1032", "W1033", "W1034"] {
+        assert!(by_file.contains(code), "the check warns {code}: {by_file}");
+    }
+    let whole = printed(&check_lowering(&warned, "warned-whole", true));
+    assert_eq!(by_file, whole, "the two lowerings warn alike");
+
+    let (dir, _, _) = large_program("warns-alike");
+    let by_file = printed(&check_lowering(&dir, "large-by-file", false));
+    let whole = printed(&check_lowering(&dir, "large-whole", true));
+    assert_eq!(
+        by_file, whole,
+        "the two lowerings warn alike on the large program"
+    );
+}
+
+/// A whole-program check holds one file's IR at a time: its peak heap on the large program
+/// is lower than the peak of the lowering of the whole program at once by most of the
+/// whole program's IR. That IR measured 8.4 MB, 44 bytes per source byte. The check peaked
+/// at 178.3 bytes per source byte when it lowered the whole program, and at 126.3 one file at
+/// a time.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn a_whole_program_check_holds_one_files_ir_at_a_time() {
+    let (dir, _, _) = large_program("one-files-ir");
+    let bytes = source_bytes(&dir) as f64;
+    let peak = |whole: bool, case: &str| {
+        let out = check_lowering(&dir, case, whole);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "the check runs: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        count_of(&out, "peak_heap") / bytes
+    };
+    let by_file = peak(false, "ir-by-file");
+    let whole = peak(true, "ir-whole");
+    assert!(
+        whole - by_file >= 30.0,
+        "the check peaks at {by_file:.1} bytes per source byte, and the whole program's \
+         lowering at {whole:.1}: the whole program's IR is live at once"
+    );
 }
 
 /// After a body edit to one file, each command checks that file again and no other.

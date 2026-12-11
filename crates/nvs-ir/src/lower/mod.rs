@@ -120,6 +120,7 @@ macro_rules! guarded_by {
 // there are `pub(crate)`, which reaches exactly as far as `lower/` and no
 // further.
 pub(crate) mod anon_fn;
+pub(crate) mod by_file;
 pub(crate) mod call;
 pub(crate) mod checked;
 pub(crate) mod control;
@@ -133,6 +134,7 @@ pub(crate) mod operator;
 pub(crate) mod reuse;
 pub(crate) mod stmt;
 
+pub use by_file::{Warned, warnings_by_file};
 pub use reuse::{Reusable, lower_program_reusing};
 
 // `call`, `control`, `expr` and `stmt` only add methods to the one
@@ -1828,18 +1830,7 @@ fn link(
         {
             continue;
         }
-        // `rule:classes/an-unwritten-property-read-throws` on the forward's own read: a `lateinit` delegate
-        // field (`rule:classes/lateinit`) is the one E0720 admits that no constructor is
-        // obliged to fill, and dispatching on what it then holds is what
-        // `delegation_forward`'s guard exists to stop.
-        let never_written = exprs.read_may_find_unset(&delegation.class, &delegation.field);
-        // `rule:classes/revocable-objects`: the forward calls a method of the
-        // delegate, so it checks the delegate wherever the program has a
-        // revocable class.
-        let check_revoked = exprs.has_revocable();
-        let Some(function) =
-            delegation_forward(delegation, checked_types, never_written, check_revoked)
-        else {
+        let Some(function) = forward_of(delegation, exprs, checked_types) else {
             continue;
         };
         // Public: `rule:classes/delegation-by-property` synthesizes a forward for an
@@ -1923,6 +1914,27 @@ fn link(
         linked,
         shape,
     })
+}
+
+/// The forward function of one `implements I by $field;` delegation
+/// (`rule:classes/delegation-by-property`), or `None` where none is made. [`link`] and
+/// [`by_file`] both call it, after each has found that the class does not already answer the
+/// method.
+fn forward_of(
+    delegation: &nvs_types::Delegation,
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+) -> Option<Function> {
+    // `rule:classes/an-unwritten-property-read-throws` on the forward's own read: a `lateinit` delegate
+    // field (`rule:classes/lateinit`) is the one E0720 admits that no constructor is
+    // obliged to fill, and dispatching on what it then holds is what
+    // `delegation_forward`'s guard exists to stop.
+    let never_written = exprs.read_may_find_unset(&delegation.class, &delegation.field);
+    // `rule:classes/revocable-objects`: the forward calls a method of the
+    // delegate, so it checks the delegate wherever the program has a
+    // revocable class.
+    let check_revoked = exprs.has_revocable();
+    delegation_forward(delegation, checked_types, never_written, check_revoked)
 }
 
 /// Every enum the checker resolved, as the list `nvs-codegen` hands to

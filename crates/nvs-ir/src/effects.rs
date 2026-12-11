@@ -34,6 +34,8 @@
 //! the rounds are bounded by the depth of the call graph plus its cycles.
 //! Nothing at run time.
 
+use std::cell::Cell;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ids::ValueId;
@@ -133,6 +135,8 @@ impl Summary {
 /// Every function's [`Summary`], by name.
 pub(crate) struct Summaries {
     by_name: FxHashMap<String, Summary>,
+    /// Whether [`Self::get`] has run.
+    read: Cell<bool>,
 }
 
 impl Summaries {
@@ -149,14 +153,23 @@ impl Summaries {
             .map(|f| f.name.as_str())
             .zip(parts)
             .collect();
+        Self::of_named(&bodies)
+    }
+
+    /// [`Self::of`] from each function's name and parts alone, in program order, so it solves
+    /// with no function's instructions held.
+    pub(crate) fn of_named(bodies: &[(&str, &Own)]) -> Self {
         let mut by_name: FxHashMap<String, Summary> = FxHashMap::default();
-        for (name, _) in &bodies {
+        for (name, _) in bodies {
             by_name.insert((*name).to_owned(), Summary::default());
         }
-        let mut summaries = Self { by_name };
+        let mut summaries = Self {
+            by_name,
+            read: Cell::new(false),
+        };
         loop {
             let mut grew = false;
-            for (name, parts) in &bodies {
+            for (name, parts) in bodies {
                 let next = parts.summary(&summaries);
                 let slot = summaries
                     .by_name
@@ -176,7 +189,22 @@ impl Summaries {
     /// The summary of the function named `name`, or `None` when the program
     /// has no such function.
     pub(crate) fn get(&self, name: &str) -> Option<&Summary> {
+        self.read.set(true);
         self.by_name.get(name)
+    }
+
+    /// No summary at all, to run a pass with. Its [`Self::was_read`] then says whether the pass
+    /// read one: a pass that read none gives the same result with any summaries.
+    pub(crate) fn none() -> Self {
+        Self {
+            by_name: FxHashMap::default(),
+            read: Cell::new(false),
+        }
+    }
+
+    /// Whether a summary has been looked up in this table, found or not.
+    pub(crate) fn was_read(&self) -> bool {
+        self.read.get()
     }
 
     /// What `kind` may do, with its callee's summary in place of "any user

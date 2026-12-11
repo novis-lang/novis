@@ -402,14 +402,22 @@ fn stmt_at(f: &Function, (b, c): At) -> Option<(usize, nvs_diagnostics::Span)> {
 
 /// One call that may lend a slot to its known Novis callee: the caller's
 /// index, the call, the callee's index and the lent parameter's index.
-struct Site {
-    caller: usize,
+pub(crate) struct Site {
+    pub(crate) caller: usize,
     call: At,
-    callee: usize,
-    param: usize,
+    pub(crate) callee: usize,
+    pub(crate) param: usize,
     /// The argument it lends.
-    value: ValueId,
+    pub(crate) value: ValueId,
     lent: Lent,
+}
+
+impl Site {
+    /// The slot it lends, which its callee's lent body copies before a read of. `None` for a
+    /// local.
+    pub(crate) fn slot(&self) -> Option<&OwnedSlot> {
+        self.lent.chain.first()
+    }
 }
 
 /// Lends a slot to each call of a known Novis callee where
@@ -442,74 +450,16 @@ fn lend_to_callees(
         if f.is_stub() {
             continue;
         }
-        let tys = types(f);
-        let index: FxHashMap<u32, usize> = f
-            .blocks
-            .iter()
-            .enumerate()
-            .map(|(at, block)| (block.id.index(), at))
-            .collect();
-        let entry = index[&f.entry.index()];
-        let defs: FxHashMap<ValueId, At> = f
-            .blocks
-            .iter()
-            .enumerate()
-            .flat_map(|(b, block)| {
-                block
-                    .insts
-                    .iter()
-                    .enumerate()
-                    .filter_map(move |(i, inst)| Some((inst.result?, (b, i))))
-            })
-            .collect();
-        let removed = FxHashSet::default();
-        let lend = Lend {
+        sites.extend(sites_of(
+            caller,
             f,
-            defs: &defs,
-            tys: &tys,
+            |target| {
+                let callee = *by_name.get(target)?;
+                Some((callee, functions[callee].params.len()))
+            },
             summaries,
-            removed: &removed,
             ignore,
-        };
-        for (b, block) in f.blocks.iter().enumerate() {
-            for (c, inst) in block.insts.iter().enumerate() {
-                let InstKind::Call {
-                    target,
-                    receiver,
-                    args,
-                } = &inst.kind
-                else {
-                    continue;
-                };
-                let (Some(&callee), Some(summary)) =
-                    (by_name.get(target.as_str()), summaries.get(target))
-                else {
-                    continue;
-                };
-                let Some(offset) = functions[callee].params.len().checked_sub(args.len()) else {
-                    continue;
-                };
-                for (k, &arg) in args.iter().enumerate() {
-                    if *receiver == Some(arg) {
-                        continue;
-                    }
-                    let lent = lend
-                        .of_call((b, c), arg, summary)
-                        .or_else(|| lend_local(f, &index, entry, (b, c), arg));
-                    if let Some(lent) = lent {
-                        sites.push(Site {
-                            caller,
-                            call: (b, c),
-                            callee,
-                            param: offset + k,
-                            value: arg,
-                            lent,
-                        });
-                        break;
-                    }
-                }
-            }
-        }
+        ));
     }
     if reusing && !sites.is_empty() {
         return None;
@@ -569,6 +519,103 @@ fn lend_to_callees(
     let from = functions.len();
     functions.extend(built);
     Some((lent_values, copies, (from, callees)))
+}
+
+/// Each call in `f`, the function at position `caller`, that may lend a slot or a local to its
+/// known Novis callee, as [`lend_to_callees`] finds them. `callee_of` gives a call target's
+/// position and parameter count, or `None` when the program has no such function. Reads `f`
+/// after its own moves are decided ([`run_function`]).
+pub(crate) fn sites_of(
+    caller: usize,
+    f: &Function,
+    callee_of: impl Fn(&str) -> Option<(usize, usize)>,
+    summaries: &Summaries,
+    ignore: bool,
+) -> Vec<Site> {
+    let mut sites = Vec::new();
+    let tys = types(f);
+    let index: FxHashMap<u32, usize> = f
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(at, block)| (block.id.index(), at))
+        .collect();
+    let entry = index[&f.entry.index()];
+    let defs: FxHashMap<ValueId, At> = f
+        .blocks
+        .iter()
+        .enumerate()
+        .flat_map(|(b, block)| {
+            block
+                .insts
+                .iter()
+                .enumerate()
+                .filter_map(move |(i, inst)| Some((inst.result?, (b, i))))
+        })
+        .collect();
+    let removed = FxHashSet::default();
+    let lend = Lend {
+        f,
+        defs: &defs,
+        tys: &tys,
+        summaries,
+        removed: &removed,
+        ignore,
+    };
+    for (b, block) in f.blocks.iter().enumerate() {
+        for (c, inst) in block.insts.iter().enumerate() {
+            let InstKind::Call {
+                target,
+                receiver,
+                args,
+            } = &inst.kind
+            else {
+                continue;
+            };
+            let (Some((callee, params)), Some(summary)) =
+                (callee_of(target.as_str()), summaries.get(target))
+            else {
+                continue;
+            };
+            let Some(offset) = params.checked_sub(args.len()) else {
+                continue;
+            };
+            for (k, &arg) in args.iter().enumerate() {
+                if *receiver == Some(arg) {
+                    continue;
+                }
+                let lent = lend
+                    .of_call((b, c), arg, summary)
+                    .or_else(|| lend_local(f, &index, entry, (b, c), arg));
+                if let Some(lent) = lent {
+                    sites.push(Site {
+                        caller,
+                        call: (b, c),
+                        callee,
+                        param: offset + k,
+                        value: arg,
+                        lent,
+                    });
+                    break;
+                }
+            }
+        }
+    }
+    sites
+}
+
+/// The copies the lent body of `callee` for its parameter `param` keeps, or `None` when the
+/// body's shape is not covered and no call lends to it. `slots` are the slots its calls lend
+/// it. Reads `callee` after its own moves are decided ([`run_function`]), as
+/// [`lend_to_callees`] builds the body.
+pub(crate) fn lent_copies(
+    callee: &Function,
+    param: usize,
+    slots: &FxHashSet<OwnedSlot>,
+    summaries: &Summaries,
+) -> Option<Vec<KeptCopy>> {
+    lent::body(callee, param, slots, summaries)
+        .map(|(_, kept)| kept.into_iter().map(|(copy, _)| copy).collect())
 }
 
 /// What [`lend_to_callees`] returns: each caller and argument it lent, each
@@ -642,6 +689,19 @@ enum Move {
     /// ([`InstKind::ArraySpread`]'s `owned`). It leaves the subject with the
     /// caller on an error, as an owning `Core` entry does.
     Spread,
+}
+
+/// [`run_function`] for a check, which counts no copy: each refused value with the copy that
+/// keeps.
+pub(crate) fn decide_function(
+    f: &mut Function,
+    summaries: &Summaries,
+    ignore: bool,
+) -> Vec<(ValueId, KeptCopy)> {
+    run_function(f, summaries, ignore)
+        .into_iter()
+        .map(|(value, copy, _)| (value, copy))
+        .collect()
 }
 
 /// Decides every move in one function. Removed instructions are collected and
@@ -1125,7 +1185,7 @@ struct Poison {
 /// Whether a debug build lends with no regard to effects, so the lend check's
 /// trap can be tested on a lend the pass would refuse. Read once per program
 /// from `NOVIS_LEND_IGNORE_EFFECTS`; a release build never reads it.
-fn ignore_effects() -> bool {
+pub(crate) fn ignore_effects() -> bool {
     cfg!(debug_assertions) && std::env::var_os("NOVIS_LEND_IGNORE_EFFECTS").is_some()
 }
 

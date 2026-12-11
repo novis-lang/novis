@@ -1761,7 +1761,8 @@ fn front_end_in(
     // an edit can make faster and the same value read twice
     // (`rule:expressions/a-cheaper-form-with-the-same-result-is-compiled-or-named`).
     // They come from the ownership pass's, the forms pass's and the rereads' own tables, so
-    // the program is lowered as `nvs run` lowers it, unless the store has them for this program
+    // the program is lowered one file at a time through the passes `nvs run` runs, and gives
+    // the rows `nvs run`'s lowering gives, unless the store has them for this program
     // ([`cache::warnings`]). Before the secret literals are concealed, so a warning's snippet
     // hides them too. `nvs check --fix` takes the forms' infos alone: each fix gives the same
     // result, and the warnings' fixes are a person's choice.
@@ -1778,14 +1779,30 @@ fn front_end_in(
                     stmts: &file.stmts,
                 })
                 .collect();
-            let program = nvs_ir::lower::lower_program(
-                nvs_ir::lower::ENTRY_SCRIPT_LABEL,
-                &files,
-                &exprs,
-                &interner,
-                &enums,
-                layouts,
-            );
+            // One file's IR at a time (`nvs_ir::lower::warnings_by_file`). A debug build under
+            // `NOVIS_CHECK_LOWERS_WHOLE` lowers the whole program instead, so a test can compare
+            // the two.
+            let program = if cfg!(debug_assertions)
+                && std::env::var_os("NOVIS_CHECK_LOWERS_WHOLE").is_some()
+            {
+                nvs_ir::lower::Warned::of_program(&nvs_ir::lower::lower_program(
+                    nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                    &files,
+                    &exprs,
+                    &interner,
+                    &enums,
+                    layouts,
+                ))
+            } else {
+                nvs_ir::lower::warnings_by_file(
+                    nvs_ir::lower::ENTRY_SCRIPT_LABEL,
+                    &files,
+                    &exprs,
+                    &interner,
+                    &enums,
+                    layouts,
+                )
+            };
             drop(files);
             lowered_for_warnings = Some(loaded.len());
             let mut rest = nvs_ir::rereads::warnings(&program.rereads);

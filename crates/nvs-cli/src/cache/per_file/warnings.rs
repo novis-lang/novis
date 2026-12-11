@@ -11,7 +11,8 @@
 //! program, under [`key`]: every file's canonical path and text, in the program's order, the hash
 //! of every row, and the check's configuration digest. A check whose key finds them lowers no
 //! file and needs no file's expression facts. Any edit moves the key, and the check lowers the
-//! whole program once and stores the warnings again. The `nvs-lsp` graph keeps them in memory
+//! whole program again, one file at a time (`nvs_ir::lower::warnings_by_file`), and stores the
+//! warnings again. The `nvs-lsp` graph keeps them in memory
 //! under the same inputs (`Graph::copy_warnings`).
 //!
 //! **What it spends:** on disk, one entry per program and configuration, about the size of its

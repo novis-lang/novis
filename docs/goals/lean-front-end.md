@@ -34,7 +34,7 @@ stages:
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/document.rs, crates/nvs-hir/src/requires.rs]
   - id: 8
     title: "a whole-program check holds one file's IR at a time for its warnings"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache/per_file/warnings.rs, crates/nvs-ir/src/ownership.rs]
   - id: 9
     title: "an expression, a statement and a token cost a bounded number of bytes, and the final bounds hold"
@@ -509,20 +509,20 @@ builds, and the session builds once they all end.
 
 ### 8. a whole-program check holds one file's IR at a time for its warnings
 
-- [ ] `crates/nvs-cli/src/cache/per_file/warnings.rs:9`: the callee summary the ownership pass reads,
+- [x] `crates/nvs-cli/src/cache/per_file/warnings.rs:9`: the callee summary the ownership pass reads,
   collected for every function before lowering.
   - [x] The design: what reads across files, the passes, and the cost (§ *The check lowers one
     file at a time*).
-  - [ ] `crates/nvs-ir/src/lower/mod.rs:1484`: `link`'s synthesized tail (exception constructors,
+  - [x] `crates/nvs-ir/src/lower/mod.rs:1484`: `link`'s synthesized tail (exception constructors,
     delegation forwards) and the per-function `resolve_pending_checks` split into functions both
     paths call.
-  - [ ] `crates/nvs-ir/src/forms.rs:1482`: `run` split so a file's candidates are judged from
+  - [x] `crates/nvs-ir/src/forms.rs:1482`: `run` split so a file's candidates are judged from
     given summaries and a "can fail" table; `judge` (`:1883`) reads the table where it walks bodies.
-  - [ ] `crates/nvs-ir/src/ownership.rs:168` and `:429`: `run` split into the summary, the
+  - [x] `crates/nvs-ir/src/ownership.rs:168` and `:429`: `run` split into the summary, the
     per-function decisions, the lend sites and the lent bodies, each callable per file.
-  - [ ] The new module's survey and passes 2 to 6, returning the four row lists `link` gives.
-- [ ] `crates/nvs-cli/src/main.rs:1774`: lower, warn and free one file at a time.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_whole_program_check_warns_as_the_whole_program_lowering_does`
+  - [x] The new module's survey and passes 2 to 6, returning the four row lists `link` gives.
+- [x] `crates/nvs-cli/src/main.rs:1774`: lower, warn and free one file at a time.
+- [x] `crates/nvs-cli/tests/start_cost.rs:397`: `a_whole_program_check_warns_as_the_whole_program_lowering_does`
   and `a_whole_program_check_holds_one_files_ir_at_a_time`. Lower the check's peak bound.
 
 ### 9. an expression, a statement and a token cost a bounded number of bytes, and the final bounds hold
@@ -561,56 +561,55 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 7 are done. Stage 8's first session designed the stage and built none of it: the
-check's warnings read across files in three places, and the summary they need is only known from
-lowered IR. So "collect it before lowering" cannot hold. The design is the passes in § *The check
-lowers one file at a time*, with what was measured and what it costs. The stage's first item has
-its checkpoints, and the first is ticked.
+Stages 1 to 8 are done. Stage 8 landed in one commit: `nvs check` now builds its copy and
+form warnings one file at a time, in `nvs_ir::lower::warnings_by_file`
+(`crates/nvs-ir/src/lower/by_file.rs`). Its passes follow § *The check lowers one file at a
+time*. A function with no form candidate and no Novis call is decided during the survey when
+its moves read no summary. `Summaries::was_read` (`crates/nvs-ir/src/effects.rs`) detects this
+exactly, so pass 4 skips every file that is fully decided. That was the backlog's option, and
+it is built.
 
-- Measured on `large_program`, debug, cold: the check peaks at 33.4 MB with 702k allocations
-  (175 bytes per source byte, 17.5 per token). Without the warnings it peaks at 23.1 MB with
-  502k. The files' lowering makes 91k allocations and holds 8.4 MB.
-- No code changed. Nightly run 48605834825's failures are the ones `### Backlog` already lists:
-  its code failures are fixed on `main`, and the rest needs a later nightly.
+- Measured on `large_program`, debug, cold: 24.07 MB peak (126.3 bytes per source byte), down
+  from 33.98 MB (178.3), and 767.6k allocations (19.5 per token), up from 706.8k.
+  `CHECK`'s peak bound is 139 now. The allocations bound stays at 20.
+- `forms::Decided` decides one function's forms. `forms::judge` reads a body or a
+  `forms::Body` table, and `judge_from` uses that table. `ownership::sites_of`,
+  `decide_function` and `lent_copies` work on one function at a time. `lower::forward_of` is
+  the delegation forward that `link` and `by_file` share. `resolve_pending_checks` is not
+  called on the check path, because no pass reads `param_checks`, and neither is the debug
+  borrow verifier. In debug, `NOVIS_CHECK_LOWERS_WHOLE` lowers the whole program at once.
+- The two new `start_cost.rs` tests ran once and are green, as is the check's counted-work
+  test at the new bounds. The comparison test covers a five-file W1032/W1033/W1034 program
+  and the large program.
 
 ### Next
 
-Stage 8's second and last session, alone in `nvs-ir` and `nvs-cli`'s check path. Build the
-passes in the order of the first item's checkpoints:
+Stage 9 (`nvs-types` `expr_table.rs`, `nvs-syntax` `ast.rs`): an expression, a statement and a
+token cost a bounded number of bytes, and the final bounds hold. Start by profiling with
+`bun nv start-cost --profile check` and `--profile code`.
 
-- `crates/nvs-ir/src/lower/mod.rs:1484` (`link`): split out the synthesized tail and
-  `resolve_pending_checks`, so the new module and `link` call the same code.
-- `crates/nvs-ir/src/forms.rs:1482` (`run`) and `:1883` (`judge`): judge a file's candidates from
-  given summaries and a transitive "can fail" table.
-- `crates/nvs-ir/src/ownership.rs:168` (`run`), `:429` (`lend_to_callees`), `:653`
-  (`run_function`): callable per file with summaries solved elsewhere.
-  `effects::Summaries::of_parts` (`crates/nvs-ir/src/effects.rs:146`) reads only names and parts,
-  so it solves from the survey's parts as it is.
-- `crates/nvs-cli/src/main.rs:1774`: call the new module in place of `lower_program`.
-- `crates/nvs-cli/tests/start_cost.rs`: write
-  `a_whole_program_check_warns_as_the_whole_program_lowering_does` and
-  `a_whole_program_check_holds_one_files_ir_at_a_time`. Lower `CHECK`'s peak bound (197 now)
-  to the new figure plus 10%. The allocations bound stays 20, and the measured figure should
-  rise to about 19.8. If it goes over 20, finish in the survey every function whose decisions
-  read no summary (`### Backlog`), rather than raise the bound.
-- If the stage cannot land in this session, its unbuilt items go to `### Backlog` with what
-  blocked them, as § *What stops it* says.
-- A finding for stage 9: allocations per part are not linear in its files. One part of 421 files
-  made 889k allocations and two parts of at most 256 made 712k. A record's build
+- The DHAT ranking from stage 6 (bytes live at the peak): `ExprInfo` 13.5%, the AST's `Arg`,
+  `Stmt` and `Expr` vectors 27%, the syntax index 8.5%, and the `MethodSig` tables.
+- The final check bound is 14 bytes per source byte and 4 allocations per token, about 160k
+  on `large_program`. The check now makes 767k, and its passes lower most files twice. One
+  file's lowering and the ownership pass make about 160k, so stage 9 must also make the
+  lowering itself cheaper, or settle more functions during the survey.
+- Allocations per part are not linear in its files. One part of 421 files made 889k
+  allocations, and two parts of at most 256 files made 712k. A record's build
   (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
-- A finding for stage 9: the final bound of 4 allocations per token is 160k on `large_program`.
-  One lowering and the ownership pass already make 162k, so stage 9 must also make the lowering
-  itself cheaper.
+- `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d at 1.72
+  times, and stage 9 owns it.
 
 Tests that may go red at the full gate: an `nvs-hir` `lenders` test or an `nvs-lsp` test that
 expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
 lender's `reads()` to include autoloaded class files; an `nvs-cli` `check` test of a class file
 whose lender search relied on that; an `nvs-lsp` test that pins which entry owns a lent file's
-record, or counts the analyses of a cold settle, because a lender takes its turn first; one that
-counts the parts of a split, because a part has at most 128 files; one that counts parse cache
-misses, parses or loads after a survey; one that counts loads, checks or signature parts
-collected per worker part; and an `nvs-types` test that reads a table's recorded lookups from
-another thread. The full gate has not run on stages 3 to 7.
+record, or counts the analyses of a cold settle; one that counts the parts of a split (at most
+128 files a part); one that counts parse cache misses, parses or loads after a survey; one that
+counts loads, checks or signature parts per worker part; an `nvs-types` test that reads a
+table's recorded lookups from another thread; and an `nvs-ir` lower test that relies on
+`forms::run`'s old order of applying the rewrites (every fast one first, then every retarget).
+The full gate has not run on stages 3 to 8.
 
 ### Backlog
 
@@ -620,10 +619,6 @@ another thread. The full gate has not run on stages 3 to 7.
   programs that each autoload one shared library still resolves the library once per program.
   Building it needs a resolved surface per file that does not depend on the map that reached it,
   and a fixture with several programs over one library to measure it.
-- Stage 8's pass 4 could lower fewer files. A function whose ownership decisions read no summary
-  (no slot lend in it, and no Novis call it could lend to) could be decided in the survey, and
-  pass 4 would lower only the files that still have such a function. It needs a test of "reads
-  no summary" that is exact. Take it if the allocations go over the bound, or in stage 9.
 - `bun nv rules --check` names `docs/goals/this-method.md:163`, which cites
   `rule:classes/this-method-names-the-method-that-contains-it` before that goal writes it. The
   goal `this-method` owns it.
