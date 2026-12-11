@@ -1170,7 +1170,7 @@ impl<'a> Lowering<'a> {
         *cur = store;
         Some(KeptValue {
             keep,
-            env: env.clone(),
+            env: self.fork_env(env),
             temporaries: self.temporaries_mark(),
         })
     }
@@ -1201,7 +1201,7 @@ impl<'a> Lowering<'a> {
         let stored = *cur;
         let merge = self.new_block();
         self.seal(stored, Terminator::Jump(merge));
-        let mut keep_env = kept.env.clone();
+        let mut keep_env = self.fork_env(&kept.env);
         let keep_v = if old_ty == Ty::Tagged && new_ty != Ty::Tagged {
             self.emit(kept.keep, new_ty, InstKind::Untag { operand: old })
                 .0

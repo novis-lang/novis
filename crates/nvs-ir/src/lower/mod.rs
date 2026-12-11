@@ -4578,12 +4578,11 @@ impl<'a> Lowering<'a> {
                 self.seal(caught, Terminator::Jump(handler));
                 // A call after another with no rebinding between them reaches
                 // the handler with the same bindings, so the edges share them.
-                let edges = &mut self.try_stack[at].edges;
-                let shared = match edges.last() {
+                let shared = match self.try_stack[at].edges.last() {
                     Some((_, last)) if **last == *env => Rc::clone(last),
-                    _ => Rc::new(env.clone()),
+                    _ => Rc::new(self.fork_env(env)),
                 };
-                edges.push((caught, shared));
+                self.try_stack[at].edges.push((caught, shared));
                 // The uncatchable-status exit, and the one place this frame's
                 // locals are dropped on a path that neither returns nor enters
                 // a handler — see `Terminator::Catch`'s own doc comment.

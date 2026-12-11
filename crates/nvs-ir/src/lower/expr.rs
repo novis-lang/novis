@@ -1466,7 +1466,7 @@ impl<'a> Lowering<'a> {
             Some(NullsafeGuard {
                 null_block,
                 merge_block,
-                pre_env: env.clone(),
+                pre_env: self.fork_env(env),
             }),
         )
     }
@@ -2226,7 +2226,7 @@ impl<'a> Lowering<'a> {
                     // the subject's value: a case is a constant, and its arm is
                     // entered with no comparison.
                     self.seal(test_cur, Terminator::Jump(arm_blocks[i]));
-                    entry_edges[i].push((test_cur, env.clone()));
+                    entry_edges[i].push((test_cur, self.fork_env(env)));
                     chain_ended = true;
                     break;
                 }
@@ -2281,7 +2281,7 @@ impl<'a> Lowering<'a> {
                         else_edge: miss_edge,
                     },
                 );
-                entry_edges[i].push((test_cur, env.clone()));
+                entry_edges[i].push((test_cur, self.fork_env(env)));
                 test_cur = next;
             }
         }
@@ -2293,7 +2293,7 @@ impl<'a> Lowering<'a> {
             _ if chain_ended => {}
             Some(i) => {
                 self.seal(test_cur, Terminator::Jump(arm_blocks[i]));
-                entry_edges[i].push((test_cur, env.clone()));
+                entry_edges[i].push((test_cur, self.fork_env(env)));
             }
             None => {
                 if owed {
@@ -6513,7 +6513,7 @@ impl<'a> Lowering<'a> {
         UnlessPlain {
             check,
             done,
-            pre_env: env.clone(),
+            pre_env: self.fork_env(env),
         }
     }
 
@@ -6586,7 +6586,7 @@ impl<'a> Lowering<'a> {
         *cur = ordinary;
         PlainSplit {
             plain,
-            pre_env: env.clone(),
+            pre_env: self.fork_env(env),
         }
     }
 
@@ -7056,12 +7056,8 @@ impl<'a> Lowering<'a> {
         }
         self.seal(unset, Terminator::Jump(set));
         self.seal(written, Terminator::Jump(set));
-        let pre_env = std::mem::take(env);
-        *env = self.merge_envs(
-            set,
-            vec![(written, pre_env.clone()), (unset, pre_env)],
-            &Env::default(),
-        );
+        // Both edges carry `env` unchanged, so the join keeps it as it is: no phi and no
+        // release.
         *cur = set;
     }
 

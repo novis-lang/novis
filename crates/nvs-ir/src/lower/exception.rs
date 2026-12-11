@@ -586,7 +586,7 @@ impl<'a> Lowering<'a> {
                 },
             );
 
-            let mut handler_env = join.dispatch_env.clone();
+            let mut handler_env = self.fork_env(&join.dispatch_env);
             let mut handler_cur = handler;
             let bound = clause
                 .var
@@ -650,7 +650,7 @@ impl<'a> Lowering<'a> {
 
         // Nothing matched — run the `finally` and hand the very same reference
         // back to the context, so the exception leaves this frame unchanged.
-        let mut rethrow_env = join.dispatch_env.clone();
+        let mut rethrow_env = self.fork_env(&join.dispatch_env);
         let mut rethrow_cur = test_block;
         if let Some(block) = finally {
             self.lower_finally_in_flight(block, thrown, &mut rethrow_cur, &mut rethrow_env);

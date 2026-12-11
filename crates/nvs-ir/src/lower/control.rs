@@ -262,7 +262,7 @@ impl<'a> Lowering<'a> {
         // With no `break` to fold in, `Self::merge_envs` degenerates to a
         // plain clone with no new phi at all, so the loop exit is simply
         // `header_env`.
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, header_env.clone())];
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, self.fork_env(&header_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &header_env);
         *cur = after_block;
@@ -356,7 +356,7 @@ impl<'a> Lowering<'a> {
             // true on a block nothing can reach. `Self::lower_for` handles an
             // unreachable step block the same way and for the same reason.
             self.seal(cond_block, Terminator::Jump(header_block));
-            (cond_block, env.clone())
+            (cond_block, self.fork_env(env))
         } else {
             let mut cond_env = self.merge_envs(cond_block, cond_incoming, &header_env);
             let mut cond_end = cond_block;
@@ -552,7 +552,7 @@ impl<'a> Lowering<'a> {
             // values are defined before the header, which is the one thing
             // that stays true on a block nothing can reach.
             self.seal(step_block, Terminator::Jump(header_block));
-            vec![(step_block, env.clone())]
+            vec![(step_block, self.fork_env(env))]
         } else {
             let mut step_env = self.merge_envs(step_block, step_incoming, &header_env);
             let mut step_cur = step_block;
@@ -584,7 +584,7 @@ impl<'a> Lowering<'a> {
             }
         }
 
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, header_env.clone())];
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, self.fork_env(&header_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &header_env);
         *cur = after_block;
@@ -753,7 +753,7 @@ impl<'a> Lowering<'a> {
                     else_edge: miss_edge,
                 },
             );
-            entry_edges[i].push((test_cur, entry_env.clone()));
+            entry_edges[i].push((test_cur, self.fork_env(&entry_env)));
             test_cur = next;
         }
         // Nothing matched: the `default` body if there is one, otherwise past
@@ -766,11 +766,11 @@ impl<'a> Lowering<'a> {
         match default_index {
             Some(i) => {
                 self.seal(test_cur, Terminator::Jump(body_blocks[i]));
-                entry_edges[i].push((test_cur, entry_env.clone()));
+                entry_edges[i].push((test_cur, self.fork_env(&entry_env)));
             }
             None => {
                 self.seal(test_cur, Terminator::Jump(after_block));
-                after_incoming.push((test_cur, exit_env.clone()));
+                after_incoming.push((test_cur, self.fork_env(&exit_env)));
             }
         }
 
@@ -1277,7 +1277,7 @@ impl<'a> Lowering<'a> {
         exit_env.remove(cursor_name.as_str());
         exit_env.remove(slot_name.as_str());
         exit_env.remove(array_name.as_str());
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, self.fork_env(&exit_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
         self.emit_release(after_block, array_v);
@@ -1491,7 +1491,7 @@ impl<'a> Lowering<'a> {
         for name in &private {
             exit_env.remove(name.as_str());
         }
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, self.fork_env(&exit_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
         *cur = after_block;
@@ -1776,7 +1776,7 @@ impl<'a> Lowering<'a> {
 
         let mut exit_env = self.fork_env(&header_env);
         exit_env.remove(cursor_name.as_str());
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
+        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, self.fork_env(&exit_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
         self.emit_release(after_block, cursor_v);
