@@ -1512,6 +1512,16 @@ record of another job. The dead-letter table keeps `grants` and `limits` for thi
 job whose row records no narrowing runs at the worker's ceiling and a retried job must not run wider
 than it was pushed ([`concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue`](concurrency.md#concurrency-a-jobs-budget-and-grants-are-recorded-at-enqueue)).
 
+**`nvs queue list` and `nvs queue retry` are the same two acts for the operator.** `nvs queue list
+--state <state> [--queue <name>] [--limit N]` prints one line per job, newest first: its id, its
+attempts as `used/ceiling`, and the first line of its last error. `--queue` defaults to `default` and
+`--limit` to `50`, within `jobs`' bounds. `nvs queue retry <id> [--queue <name>]` moves one dead job
+back and exits `1` when the queue has no dead job with that id. Both run on the connection `nvs queue
+migrate` opens, as the operator, so neither asks `queue.purge`, and the retry names the job by its id
+and queue with no token: it reads the token, then sends `retry`'s own move. They send `jobs`' and
+`retry`'s own statements, so a command and a member act on the same rows. The error text is the
+program's, so every control, line-separator and `Bidi_Control` character in it prints as its escape.
+
 **A `Queue\Id` is the row number, the queue and a random token.** `push` draws 16 bytes from the
 operating system's secure generator for each job and writes them into the row, and the Id carries
 them. `status`, `cancel`, `delete` and `retry` match the row on all three in one statement, so a
