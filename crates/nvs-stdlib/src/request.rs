@@ -169,6 +169,12 @@
 //! the same way. The array is copy-on-write, so handing a reader a reference
 //! to part of it is safe — `json()`'s own argument for its document.
 //!
+//! **`queryString` parses nothing.** It copies the raw text the parse above
+//! reads, once per call, percent-encoded as it arrived, so a request that never
+//! calls it pays nothing and one that does pays one string. It is the reader
+//! for every value a name was sent with, which `queryParameter`'s last-wins
+//! lookup keeps one of.
+//!
 //! **Each reader is typed by how many values it reads.** PHP's bracket
 //! convention makes a parameter a `string` *or* a nested array, so the reading
 //! is split by shape rather than answered as `mixed`: `queryParameter` and `formField` answer
@@ -264,6 +270,16 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_request_query_parameter",
             doc: Some(&QUERY_DOC),
+        },
+        CoreMethod {
+            name: "queryString",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::TaintedStr,
+            text: TextOrigin::Unmarked,
+            symbol: "nvs_core_request_query_string",
+            doc: Some(&QUERY_STRING_DOC),
         },
         CoreMethod {
             name: "queryParameters",
@@ -540,6 +556,20 @@ const QUERY_DOC: MethodDoc = MethodDoc {
                    UTF-8.",
         },
     ],
+};
+
+/// `Core\Request::queryString`'s reference card — `rule:core-api/reference-card`.
+const QUERY_STRING_DOC: MethodDoc = MethodDoc {
+    short: "Returns the query string of the request: the text after the first `?`, exactly as it \
+            arrived.",
+    params: &[],
+    ret: "The query string as a `tainted string`. It is not decoded, so `%20` and `+` stay as they \
+          are. A request with no `?`, or with nothing after it, gives `\"\"`. Use \
+          `Core\\Uri::parseQuery` to read every value, including a name that is sent twice.",
+    errors: &[ErrorDoc {
+        error: "LogicError",
+        desc: "This program is not handling a request.",
+    }],
 };
 
 /// `Core\Request::queryParameters`'s reference card — `rule:core-api/reference-card`.
@@ -1830,6 +1860,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_request_query_parameter" => {
             return Some(nvs_core_request_query_parameter::entry());
         }
+        "nvs_core_request_query_string" => (nvs_core_request_query_string as *const ()).cast(),
         "nvs_core_request_query_parameters_as" => {
             (nvs_core_request_query_parameters_as as *const ()).cast()
         }
@@ -2566,6 +2597,22 @@ nvs_runtime::nvs_helper! {
         Ok(single_field(parsed.get(name.as_bytes())))
     } apply(result, _subject) {
         result
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Request::queryString(): tainted string` — the text after the
+    /// first `?` of the request target, exactly as it arrived: percent-encoded,
+    /// with `+` left as itself, and `""` when the target has no `?` or ends in
+    /// one.
+    ///
+    /// **What it spends:** one string copy per call, and no parse. A request
+    /// that never calls it pays nothing. It reads the raw text
+    /// [`query_fields_of`] parses, so a name sent twice, which
+    /// `queryParameter` reads last-wins, is here in full.
+    fn nvs_core_request_query_string(ctx, _args: [0]) {
+        let query = inbound_of(ctx, "queryString")?.query();
+        Ok(Value::text(query))
     }
 }
 

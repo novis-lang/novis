@@ -1,0 +1,31 @@
+--TEST--
+`Core\Request::queryString` returns the text after the `?` exactly as it arrived, and `""` when there is none; `queryParameter` keeps the last value of a name sent twice `rule:security/tainted-sources`
+--FILE--
+<?nvs
+// covers: Core\Request::queryString
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // The text is not decoded: `%C3%A9` and `+` stay as they arrived.
+    // The text is tainted, so `echo` escapes it for HTML and `&` prints as `&amp;`.
+    echo "[", Core\Request::queryString(), "]\n";
+    // A name sent twice gives its last value here. `queryString` has both.
+    echo "tag ", Core\Request::queryParameter("tag") ?? "none", "\n";
+} else {
+    array<string> $targets = [
+        "/search?name=caf%C3%A9&q=red+shoes",
+        "/search?tag=one&tag=two",
+        "/search?",
+        "/search",
+    ];
+    foreach ($targets as string $target) {
+        echo $target, " -> ", Core\Test::request(Core\Http\Method::Get, $target)->body();
+    }
+}
+--EXPECT--
+/search?name=caf%C3%A9&q=red+shoes -> [name=caf%C3%A9&amp;q=red+shoes]
+tag none
+/search?tag=one&tag=two -> [tag=one&amp;tag=two]
+tag two
+/search? -> []
+tag none
+/search -> []
+tag none

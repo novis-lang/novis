@@ -6,7 +6,7 @@ context: [crates/nvs-stdlib/src/request.rs, docs/rules/routing/a-request-reads-i
 stages:
   - id: 1
     title: "Core\\Request::queryString returns the raw text after the question mark"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/uri.rs, docs/rules/security/tainted-sources.md]
   - id: 2
     title: "a [[server.mount]] block takes an optional name, checked at boot, and a request reads it"
@@ -143,14 +143,14 @@ any of them.
 
 ### 1. Core\Request::queryString returns the raw text after the question mark
 
-- [ ] `tests/conformance/core/a-request-reads-its-raw-query-string.nvst:1`: through
+- [x] `tests/conformance/core/a-request-reads-its-raw-query-string.nvst:1`: through
   `Core\Test::request`, a query with a percent-encoded byte, a `+`, a name sent twice, an empty query
   after `?` and no `?` at all. It shows that `queryParameter` keeps the last value of the name sent
   twice. Written first.
-- [ ] `crates/nvs-stdlib/src/request.rs:259` and `:2554`: the row, the reference card, the body and
+- [x] `crates/nvs-stdlib/src/request.rs:259` and `:2554`: the row, the reference card, the body and
   the `address()` arm. `rule:security/tainted-sources`.
-- [ ] `crates/nvs-stdlib/src/request.rs:157`: the module doc's cost section names `queryString`.
-- [ ] `docs/rules/security/tainted-sources.md:29`: `queryString` beside `queryParameter`. Then
+- [x] `crates/nvs-stdlib/src/request.rs:157`: the module doc's cost section names `queryString`.
+- [x] `docs/rules/security/tainted-sources.md:29`: `queryString` beside `queryParameter`. Then
   `bun nv rules --render`.
 
 ### 2. a [[server.mount]] block takes an optional name, checked at boot, and a request reads it
@@ -161,7 +161,7 @@ any of them.
   `mount.rs`'s test block, run once by name.
   `rule:http-server/a-mount-carries-no-policy`.
 - [ ] `crates/nvs-config/src/default.toml:767`: `#name = "shop"` with one comment line.
-- [ ] `crates/nvs-stdlib/src/request.rs:1150`: `Core\Request\Mount::name` beside `prefix`, with its
+- [ ] `crates/nvs-stdlib/src/request.rs:1189`: `Core\Request\Mount::name` beside `prefix`, with its
   card. The option `mountName` on `Core\Test::request`, with its card.
   `tests/conformance/core/a-request-reads-the-name-of-its-mount.nvst:1`.
   `rule:routing/a-request-reads-its-mount`.
@@ -199,13 +199,28 @@ they both end. The session writes the rest.
 
 ### State
 
-Written by an interactive session on 2026-12-09. Nothing of this goal is built. Every anchor was read
-on that day.
+Stage 1 is done. `Core\Request::queryString` has its row (`request.rs:268`), its card
+(`QUERY_STRING_DOC`), its body (`nvs_core_request_query_string`), its `address()` arm, a paragraph in
+the module doc's cost section, and a sentence in `rule:security/tainted-sources`. The conformance case
+`a-request-reads-its-raw-query-string.nvst` is green. In a request, `echo` HTML-escapes the tainted
+text, so the case expects `&amp;` between parameters.
+
+The same session fixed the nightly CI failures that were still open in the tree, each in its own commit:
+the registry's thread-exit unlink deadlocked inside Windows `ExitProcess`, which hung `nvs dap`
+(`crates/nvs-runtime/src/budget/registry.rs`, `process_is_ending`). `crates/nvs-cli/build.rs`
+wrote git's index through `git status` and rebuilt `nvs-cli` on the next cargo call, which took the
+release soak past its time limit. And nextest's `ci` profile now stops a test after 30 minutes. The
+other failures in that nightly were fixed by earlier commits.
+
+No new test should go red. Stage 2's `bun nv names --check` may name `queryString` if the naming
+index needs it.
 
 ### Next
 
-Stage 1 from its first item, in `crates/nvs-stdlib/src/request.rs` (`queryParameter`'s row at
-`:259`, its body at `:2554`). It shares no file with the goals before it, so it may start as a side
-goal.
+Stage 2 from its first item: the two `Option<String>` fields at `crates/nvs-config/src/tree.rs:1744`
+(`Mount`) and `crates/nvs-config/src/mount.rs:57` (`Mounted`), then the expansion, grammar and
+uniqueness checks at `mount.rs:163` and `:240`–`:275`. After that, `Core\Request\Mount::name` beside
+`prefix` at `request.rs:1189`. Stage 3's `Core\Request::queryString` proofs may be written beside it
+by a subagent, because they touch only the feature's own folder.
 
 ### Backlog

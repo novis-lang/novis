@@ -31,7 +31,8 @@ answer one field as `?tainted string` — `null` for a name that is absent and f
 brackets — and `::queryParameters` and `::formFields` answer a bracketed name's one level of values as
 `array<tainted string>`, keyed as the brackets keyed them — so a `foreach` key over one is `tainted
 string` as well (`rule:security/taint-propagation`) — refusing a second level with a `ParseError`
-that names `queryParametersAs`/`formFieldsAs`. A deeper shape is those two members' to validate into a written type,
+that names `queryParametersAs`/`formFieldsAs`. `::queryString` answers the raw text after the `?` as
+`tainted string`, percent-encoded as it arrived, and `""` where there is none. A deeper shape is those two members' to validate into a written type,
 so no request accessor answers a field as `mixed`. A value that is `mixed` by nature — a decoded
 document such as `json()`, a session or cache entry, a row's `get` — carries the qualifier the moment
 text is pulled out of it, because text out of `mixed` is `tainted` (`rule:security/taint-propagation`).
