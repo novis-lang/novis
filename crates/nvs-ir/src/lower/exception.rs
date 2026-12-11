@@ -426,7 +426,7 @@ impl<'a> Lowering<'a> {
 
         // The phis first, then the binding: `nvs-codegen` requires a block's
         // phis to be its leading run, and `merge_envs` appends.
-        let dispatch_env = self.merge_envs(handler_block, &frame.edges, env);
+        let dispatch_env = self.merge_envs(handler_block, frame.edges, env);
         let (thrown_v, _) = self.emit(handler_block, Ty::Object, InstKind::TakeThrown);
         let mut join = CatchJoin {
             after_block,
@@ -435,7 +435,7 @@ impl<'a> Lowering<'a> {
         };
         self.lower_catch_clauses(handler_block, thrown_v, catches, finally, &mut join);
 
-        *env = self.merge_envs(after_block, &after_incoming, env);
+        *env = self.merge_envs(after_block, after_incoming, env);
         *cur = after_block;
     }
     /// Rows `caught-conversion` and `caught-parse` of `crate::forms`: a `try`
@@ -625,7 +625,7 @@ impl<'a> Lowering<'a> {
                 self.lower_finally_and_reraise(
                     reraise,
                     block,
-                    &clause_frame.edges,
+                    clause_frame.edges,
                     bound.as_deref(),
                     &join.dispatch_env,
                 );
@@ -694,7 +694,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         reraise: BlockId,
         finally: &'a Block,
-        edges: &[(BlockId, Env)],
+        edges: Vec<(BlockId, Env)>,
         bound: Option<&str>,
         dispatch_env: &Env,
     ) {
@@ -757,7 +757,7 @@ impl<'a> Lowering<'a> {
 
         // The phis first, then the take, for `lower_finally_and_reraise`'s
         // reason.
-        let mut chain_env = self.merge_envs(chain, &frame.edges, &before);
+        let mut chain_env = self.merge_envs(chain, frame.edges, &before);
         let (raised, _) = self.emit(chain, Ty::Object, InstKind::TakeThrown);
         let (previous, _) = self.emit(
             chain,
@@ -963,7 +963,7 @@ impl<'a> Lowering<'a> {
 
         // The phis first, then the take: `nvs-codegen` requires a block's phis
         // to be its leading run, and `merge_envs` appends.
-        let dispatch_env = self.merge_envs(handler_block, &frame.edges, &pre_env);
+        let dispatch_env = self.merge_envs(handler_block, frame.edges, &pre_env);
         let (thrown_v, _) = self.emit(handler_block, Ty::Object, InstKind::TakeThrown);
         let mut test_block = handler_block;
         for arm in arms {
@@ -1044,7 +1044,7 @@ impl<'a> Lowering<'a> {
         for &(block, _, _) in &branches {
             self.seal(block, Terminator::Jump(merge_block));
         }
-        *env = self.merge_envs(merge_block, &incoming, &pre_env);
+        *env = self.merge_envs(merge_block, incoming, &pre_env);
         let (result, _) = self.emit(
             merge_block,
             ty,

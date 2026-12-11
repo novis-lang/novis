@@ -375,16 +375,16 @@ impl<'a> Lowering<'a> {
         // `rhs` runs on one edge only, so it rebinds into its own copy and the
         // two edges are reconciled at the merge — `$a && $x++` writes `$x`
         // exactly where PHP does. See `Self::merge_envs`.
-        let pre_env = env.clone();
-        let mut rhs_env = pre_env.clone();
+        let mut rhs_env = env.clone();
         let mut rhs_cur = rhs_block;
         let rhs_v = self.lower_truthy_cond(rhs, &mut rhs_env, &mut rhs_cur);
         let rhs_end = rhs_cur;
         self.seal(rhs_end, Terminator::Jump(merge_block));
+        let pre_env = std::mem::take(env);
         *env = self.merge_envs(
             merge_block,
-            &[(lhs_end, pre_env.clone()), (rhs_end, rhs_env)],
-            &pre_env,
+            vec![(lhs_end, pre_env), (rhs_end, rhs_env)],
+            &Env::default(),
         );
 
         let (result, _) = self.emit(
@@ -428,16 +428,16 @@ impl<'a> Lowering<'a> {
         );
 
         // `Self::lower_and`'s own one-edge rebinding, mirrored.
-        let pre_env = env.clone();
-        let mut rhs_env = pre_env.clone();
+        let mut rhs_env = env.clone();
         let mut rhs_cur = rhs_block;
         let rhs_v = self.lower_truthy_cond(rhs, &mut rhs_env, &mut rhs_cur);
         let rhs_end = rhs_cur;
         self.seal(rhs_end, Terminator::Jump(merge_block));
+        let pre_env = std::mem::take(env);
         *env = self.merge_envs(
             merge_block,
-            &[(lhs_end, pre_env.clone()), (rhs_end, rhs_env)],
-            &pre_env,
+            vec![(lhs_end, pre_env), (rhs_end, rhs_env)],
+            &Env::default(),
         );
 
         let (result, _) = self.emit(

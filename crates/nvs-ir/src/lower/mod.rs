@@ -4243,7 +4243,8 @@ impl<'a> Lowering<'a> {
     /// `rule:statements/inout-is-the-by-reference-spelling` states.
     pub(crate) fn landing_block(&mut self, env: &Env) -> BlockId {
         let b = self.new_block();
-        for (v, _) in self.owned_temporaries.clone() {
+        for at in 0..self.owned_temporaries.len() {
+            let (v, _) = self.owned_temporaries[at];
             self.emit_release(b, v);
         }
         let staged: Vec<(ValueId, Ty)> = self

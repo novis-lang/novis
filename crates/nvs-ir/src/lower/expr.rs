@@ -1575,8 +1575,8 @@ impl<'a> Lowering<'a> {
             self.seal(null_block, Terminator::Jump(merge_block));
             *env = self.merge_envs(
                 merge_block,
-                &[(member_end, env.clone()), (null_block, pre_env.clone())],
-                &pre_env,
+                vec![(member_end, std::mem::take(env)), (null_block, pre_env)],
+                &Env::default(),
             );
             *cur = merge_block;
             return (value, ty);
@@ -1589,8 +1589,8 @@ impl<'a> Lowering<'a> {
         self.seal(null_block, Terminator::Jump(merge_block));
         *env = self.merge_envs(
             merge_block,
-            &[(member_end, env.clone()), (null_block, pre_env.clone())],
-            &pre_env,
+            vec![(member_end, std::mem::take(env)), (null_block, pre_env)],
+            &Env::default(),
         );
         let (merged, _) = self.emit(
             merge_block,
@@ -1666,8 +1666,7 @@ impl<'a> Lowering<'a> {
             let value_v = self.coerce(value_block, lhs_v, lhs_ty, result_repr, env);
             self.seal(value_block, Terminator::Jump(merge_block));
 
-            let pre_env = env.clone();
-            let mut null_env = pre_env.clone();
+            let mut null_env = env.clone();
             let mut rhs_cur = null_block;
             let (rv, rty) = self.lower_expr(rhs, Some(result_repr), &mut null_env, &mut rhs_cur);
             if rty.is_refcounted() && self.sole_operand_borrowed(rhs) {
@@ -1675,10 +1674,11 @@ impl<'a> Lowering<'a> {
             }
             let null_v = self.coerce(rhs_cur, rv, rty, result_repr, &mut null_env);
             self.seal(rhs_cur, Terminator::Jump(merge_block));
+            let pre_env = std::mem::take(env);
             *env = self.merge_envs(
                 merge_block,
-                &[(value_block, pre_env.clone()), (rhs_cur, null_env)],
-                &pre_env,
+                vec![(value_block, pre_env), (rhs_cur, null_env)],
+                &Env::default(),
             );
             let (value, _) = self.emit(
                 merge_block,
@@ -1743,8 +1743,7 @@ impl<'a> Lowering<'a> {
 
         // The default runs only on the `null` edge, so it rebinds into its own
         // copy — `$a ?? $x++` — and the two edges meet at `Self::merge_envs`.
-        let pre_env = env.clone();
-        let mut null_env = pre_env.clone();
+        let mut null_env = env.clone();
         let mut rhs_cur = null_block;
         let (rv, rty) = self.lower_expr(rhs, Some(result_repr), &mut null_env, &mut rhs_cur);
         if rty.is_refcounted() && self.sole_operand_borrowed(rhs) {
@@ -1752,10 +1751,11 @@ impl<'a> Lowering<'a> {
         }
         let null_v = self.coerce(rhs_cur, rv, rty, result_repr, &mut null_env);
         self.seal(rhs_cur, Terminator::Jump(merge_block));
+        let pre_env = std::mem::take(env);
         *env = self.merge_envs(
             merge_block,
-            &[(value_block, pre_env.clone()), (rhs_cur, null_env)],
-            &pre_env,
+            vec![(value_block, pre_env), (rhs_cur, null_env)],
+            &Env::default(),
         );
 
         let (value, _) = self.emit(
@@ -1815,16 +1815,16 @@ impl<'a> Lowering<'a> {
         // the two edges are reconciled at the merge — [`Self::lower_and`]'s own
         // rule, and what `isset($a, $b[$i++])` needs to write `$i` exactly
         // where PHP writes it.
-        let pre_env = env.clone();
-        let mut rest_env = pre_env.clone();
+        let mut rest_env = env.clone();
         let mut rest_cur = rest_block;
         let rest_v = self.lower_isset(rest, &mut rest_env, &mut rest_cur);
         let rest_end = rest_cur;
         self.seal(rest_end, Terminator::Jump(merge_block));
+        let pre_env = std::mem::take(env);
         *env = self.merge_envs(
             merge_block,
-            &[(first_end, pre_env.clone()), (rest_end, rest_env)],
-            &pre_env,
+            vec![(first_end, pre_env), (rest_end, rest_env)],
+            &Env::default(),
         );
 
         let (result, _) = self.emit(
@@ -1977,8 +1977,7 @@ impl<'a> Lowering<'a> {
         // Each branch rebinds into its own copy — `$c ? $x++ : $y` writes `$x`
         // on one edge only — and the two are reconciled at the merge below by
         // the same `Self::merge_envs` an `if` uses. See `Self::branch_env`.
-        let pre_env = env.clone();
-        let mut then_env = pre_env.clone();
+        let mut then_env = env.clone();
         let (then_v, then_ty, then_end) = match then {
             Some(then_expr) => {
                 let mut then_cur = then_block;
@@ -1996,7 +1995,7 @@ impl<'a> Lowering<'a> {
             }
         };
 
-        let mut else_env = pre_env.clone();
+        let mut else_env = env.clone();
         let mut else_cur = else_block;
         let (else_v, else_ty) = self.lower_expr(else_, expected, &mut else_env, &mut else_cur);
         if else_ty.is_refcounted() && self.sole_operand_borrowed(else_) {
@@ -2013,8 +2012,8 @@ impl<'a> Lowering<'a> {
         self.seal(else_cur, Terminator::Jump(merge_block));
         *env = self.merge_envs(
             merge_block,
-            &[(then_end, then_env), (else_cur, else_env)],
-            &pre_env,
+            vec![(then_end, then_env), (else_cur, else_env)],
+            &Env::default(),
         );
 
         let (result, _) = self.emit(
@@ -2342,7 +2341,8 @@ impl<'a> Lowering<'a> {
         let mut arm_envs: Vec<(BlockId, Env)> = Vec::with_capacity(arms.len());
         for (i, arm) in arms.iter().enumerate() {
             let mut arm_cur = arm_blocks[i];
-            let mut arm_env = self.merge_envs(arm_cur, &entry_edges[i], &pre_env);
+            let mut arm_env =
+                self.merge_envs(arm_cur, std::mem::take(&mut entry_edges[i]), &pre_env);
             if owed {
                 self.emit_release(arm_cur, subj_v);
             }
@@ -2363,7 +2363,7 @@ impl<'a> Lowering<'a> {
         for &(block, _, _) in &branches {
             self.seal(block, Terminator::Jump(merge_block));
         }
-        *env = self.merge_envs(merge_block, &arm_envs, &pre_env);
+        *env = self.merge_envs(merge_block, arm_envs, &pre_env);
         let (result, _) = self.emit(
             merge_block,
             ty,
@@ -6507,8 +6507,8 @@ impl<'a> Lowering<'a> {
         self.seal(*cur, Terminator::Jump(open.done));
         *env = self.merge_envs(
             open.done,
-            &[(open.check, open.pre_env.clone()), (*cur, env.clone())],
-            &open.pre_env,
+            vec![(open.check, open.pre_env), (*cur, std::mem::take(env))],
+            &Env::default(),
         );
         *cur = open.done;
     }
@@ -6583,8 +6583,8 @@ impl<'a> Lowering<'a> {
         self.seal(split.plain, Terminator::Jump(done));
         *env = self.merge_envs(
             done,
-            &[(split.plain, split.pre_env.clone()), (*cur, env.clone())],
-            &split.pre_env,
+            vec![(split.plain, split.pre_env), (*cur, std::mem::take(env))],
+            &Env::default(),
         );
         *cur = done;
     }
@@ -6686,7 +6686,7 @@ impl<'a> Lowering<'a> {
             result_ty = ty;
         }
         self.unstage_to(staged);
-        *env = self.merge_envs(done, &ends, &pre_env);
+        *env = self.merge_envs(done, ends, &pre_env);
         *cur = done;
         let v = if result_ty == Ty::Void {
             values[0].1
@@ -7035,11 +7035,11 @@ impl<'a> Lowering<'a> {
         }
         self.seal(unset, Terminator::Jump(set));
         self.seal(written, Terminator::Jump(set));
-        let pre_env = env.clone();
+        let pre_env = std::mem::take(env);
         *env = self.merge_envs(
             set,
-            &[(written, pre_env.clone()), (unset, pre_env.clone())],
-            &pre_env,
+            vec![(written, pre_env.clone()), (unset, pre_env)],
+            &Env::default(),
         );
         *cur = set;
     }

@@ -115,9 +115,9 @@ impl<'a> Lowering<'a> {
             let mut incoming = Vec::new();
             incoming.extend(then_side);
             if rest_reaches_merge {
-                incoming.push((*cur, env.clone()));
+                incoming.push((*cur, std::mem::take(env)));
             }
-            *env = self.merge_envs(merge_block, &incoming, &entry_env);
+            *env = self.merge_envs(merge_block, incoming, &entry_env);
             *cur = merge_block;
             owns_its_block = true;
         }
@@ -254,7 +254,7 @@ impl<'a> Lowering<'a> {
         // `header_env`.
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, header_env.clone())];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &header_env);
+        *env = self.merge_envs(after_block, after_incoming, &header_env);
         *cur = after_block;
     }
     /// `do body while (cond);` — [`Self::lower_while`] with the condition
@@ -335,7 +335,8 @@ impl<'a> Lowering<'a> {
         }
         cond_incoming.extend(frame.continue_edges);
 
-        let (cond_end, cond_env) = if cond_incoming.is_empty() {
+        let cond_reached = !cond_incoming.is_empty();
+        let (cond_end, cond_env) = if !cond_reached {
             // Nothing reaches the condition — the body always `return`s,
             // throws or `break`s, so it is never tested. `Self::finish`
             // insists every block carries a terminator, and the header phis
@@ -347,7 +348,7 @@ impl<'a> Lowering<'a> {
             self.seal(cond_block, Terminator::Jump(header_block));
             (cond_block, env.clone())
         } else {
-            let mut cond_env = self.merge_envs(cond_block, &cond_incoming, &header_env);
+            let mut cond_env = self.merge_envs(cond_block, cond_incoming, &header_env);
             let mut cond_end = cond_block;
             let cond_v = self.lower_branch_cond(cond, &mut cond_env, &mut cond_end);
             // Reserved safepoint poll site (loop back edge) — see
@@ -388,11 +389,11 @@ impl<'a> Lowering<'a> {
         // contributes no edge at all, and `Self::merge_envs` then degenerates
         // to the pre-loop environment on a block nothing can reach either.
         let mut after_incoming: Vec<(BlockId, Env)> = Vec::new();
-        if !cond_incoming.is_empty() {
+        if cond_reached {
             after_incoming.push((cond_end, cond_env));
         }
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &header_env);
+        *env = self.merge_envs(after_block, after_incoming, &header_env);
         *cur = after_block;
     }
     /// `for (init; cond; step) body` — [`Self::lower_while`]'s exact shape
@@ -543,7 +544,7 @@ impl<'a> Lowering<'a> {
             self.seal(step_block, Terminator::Jump(header_block));
             vec![(step_block, env.clone())]
         } else {
-            let mut step_env = self.merge_envs(step_block, &step_incoming, &header_env);
+            let mut step_env = self.merge_envs(step_block, step_incoming, &header_env);
             let mut step_cur = step_block;
             for e in step {
                 self.lower_expr_stmt(e, &mut step_env, &mut step_cur);
@@ -575,7 +576,7 @@ impl<'a> Lowering<'a> {
 
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(cond_end, header_env.clone())];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &header_env);
+        *env = self.merge_envs(after_block, after_incoming, &header_env);
         *cur = after_block;
     }
     /// `switch (subject) { case a: … default: … }` — one subject, an equality
@@ -784,7 +785,7 @@ impl<'a> Lowering<'a> {
             let block = body_blocks[i];
             let mut incoming = entry_edges[i].clone();
             incoming.extend(fall_in.take());
-            let mut body_env = self.merge_envs(block, &incoming, &entry_env);
+            let mut body_env = self.merge_envs(block, incoming, &entry_env);
             let mut body_cur = block;
             self.lower_stmts(&case.body, &mut body_cur, &mut body_env);
             if self.is_terminated(body_cur) {
@@ -809,7 +810,7 @@ impl<'a> Lowering<'a> {
             .pop()
             .expect("just pushed this switch's own frame above");
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &exit_env);
+        *env = self.merge_envs(after_block, after_incoming, &exit_env);
         if owns_subject {
             self.emit_release(after_block, subj_v);
         }
@@ -1268,7 +1269,7 @@ impl<'a> Lowering<'a> {
         exit_env.remove(&array_name);
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &exit_env);
+        *env = self.merge_envs(after_block, after_incoming, &exit_env);
         self.emit_release(after_block, array_v);
         *cur = after_block;
     }
@@ -1365,7 +1366,7 @@ impl<'a> Lowering<'a> {
         self.seal(down_block, Terminator::Jump(delta_block));
         *env = self.merge_envs(
             delta_block,
-            &[(up_block, up_env), (down_block, down_env)],
+            vec![(up_block, up_env), (down_block, down_env)],
             env,
         );
         *cur = delta_block;
@@ -1465,7 +1466,7 @@ impl<'a> Lowering<'a> {
         self.seal(step_block, Terminator::Jump(join_block));
         let mut body_env = self.merge_envs(
             join_block,
-            &[(stop_block, stop_env), (step_block, step_env)],
+            vec![(stop_block, stop_env), (step_block, step_env)],
             &header_env,
         );
         let mut body_cur = join_block;
@@ -1482,7 +1483,7 @@ impl<'a> Lowering<'a> {
         }
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &exit_env);
+        *env = self.merge_envs(after_block, after_incoming, &exit_env);
         *cur = after_block;
     }
 
@@ -1767,7 +1768,7 @@ impl<'a> Lowering<'a> {
         exit_env.remove(&cursor_name);
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
-        *env = self.merge_envs(after_block, &after_incoming, &exit_env);
+        *env = self.merge_envs(after_block, after_incoming, &exit_env);
         self.emit_release(after_block, cursor_v);
         *cur = after_block;
     }
@@ -2058,13 +2059,20 @@ impl<'a> Lowering<'a> {
     /// [`InstKind::Phi`] for any local whose value differs across incoming
     /// edges. See the module docs for why a name missing from some incoming
     /// environment can be silently dropped rather than treated as an error.
+    ///
+    /// It takes the incoming environments, so a join with one edge returns
+    /// that edge's environment and copies nothing, and a join of several
+    /// copies each name it keeps once.
     pub(crate) fn merge_envs(
         &mut self,
         merge_block: BlockId,
-        incoming: &[(BlockId, Env)],
+        mut incoming: Vec<(BlockId, Env)>,
         pre_branch_env: &Env,
     ) -> Env {
-        match incoming {
+        if incoming.len() == 1 {
+            return incoming.pop().map(|(_, only)| only).unwrap_or_default();
+        }
+        match incoming.as_slice() {
             [] => {
                 // Every incoming edge terminated (e.g. both an `if`'s
                 // branches always `return`) — control never reaches
@@ -2074,7 +2082,6 @@ impl<'a> Lowering<'a> {
                 // for what is, structurally, still a well-typed block.
                 pre_branch_env.clone()
             }
-            [(_, only)] => only.clone(),
             _ => {
                 let mut merged = Env::default();
                 // The *union* of every edge's names, not the first edge's:
@@ -2090,14 +2097,14 @@ impl<'a> Lowering<'a> {
                 // Sorted rather than left in `FxHashMap`'s bucket order: a
                 // phi's id must depend only on source order (see the crate's
                 // `ids` module docs on why), never on hash-table internals.
-                let mut names: Vec<String> = incoming
+                let mut names: Vec<&str> = incoming
                     .iter()
-                    .flat_map(|(_, e)| e.keys().cloned())
+                    .flat_map(|(_, e)| e.keys().map(String::as_str))
                     .collect();
                 names.sort_unstable();
                 names.dedup();
                 for name in names {
-                    if !incoming.iter().all(|(_, e)| e.contains_key(&name)) {
+                    if !incoming.iter().all(|(_, e)| e.contains_key(name)) {
                         // Not bound on every incoming edge — per the module
                         // docs, checked input never uses such a name past
                         // this point, so it needs no entry in the merged env.
@@ -2105,20 +2112,20 @@ impl<'a> Lowering<'a> {
                         // bind it: nothing downstream can reach the value, so
                         // this is the last point that could free it. See
                         // `Self::release_merged_away`.
-                        self.release_merged_away(incoming, &name);
+                        self.release_merged_away(&incoming, name);
                         continue;
                     }
                     let values: Vec<(BlockId, ValueId, Ty)> = incoming
                         .iter()
                         .map(|(b, e)| {
-                            let &(v, t) = &e[&name];
+                            let &(v, t) = &e[name];
                             (*b, v, t)
                         })
                         .collect();
                     let ty = values[0].2;
                     let first_v = values[0].1;
                     if values.iter().all(|&(_, v, _)| v == first_v) {
-                        merged.insert(name, (first_v, ty));
+                        merged.insert(name.to_owned(), (first_v, ty));
                     } else {
                         let (phi_v, _) = self.emit(
                             merge_block,
@@ -2127,7 +2134,7 @@ impl<'a> Lowering<'a> {
                                 incoming: values.iter().map(|&(b, v, _)| (b, v)).collect(),
                             },
                         );
-                        merged.insert(name, (phi_v, ty));
+                        merged.insert(name.to_owned(), (phi_v, ty));
                     }
                 }
                 merged
