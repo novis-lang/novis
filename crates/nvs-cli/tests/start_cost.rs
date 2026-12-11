@@ -695,6 +695,7 @@ fn a_cold_index_peak_does_not_grow_with_its_workers() {
 fn a_whole_program_check_on_a_large_program_stays_within_its_counted_work() {
     let (dir, _, n) = large_program("cold-check");
     let (size, check) = sized(&dir, n, "cold-check");
+    eprintln!("{size:?}\n{}", String::from_utf8_lossy(&check.stderr));
     let over_bound = over_ratios("`check app.nvs`", &check, &CHECK, size);
     assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
 }

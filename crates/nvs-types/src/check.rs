@@ -565,7 +565,14 @@ fn check_files(
     {
         crate::partial::keep_fold(cache, files, module, extensions, signatures);
     }
+    if std::env::var_os("NVS_PROBE_TRIM").is_some() {
+        let h = nvs_runtime::budget::process_heap();
+        eprintln!("PROBE before trim {h:?} len={}", exprs.probe_len());
+    }
     exprs.trim();
+    if std::env::var_os("NVS_PROBE_TRIM").is_some() {
+        eprintln!("PROBE after trim {:?}", nvs_runtime::budget::process_heap());
+    }
     enums
 }
 
