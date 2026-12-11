@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-lsp/src/server.rs",
+  "title": "Opening a file of a settled tree can resolve more than the test's count on a loaded runner.",
+  "text": "`opening_a_file_of_a_settled_tree_checks_nothing` (`crates/nvs-lsp/tests/walk.rs`) failed on `macos-aarch64` in a push run with `resolved=9` against 6. It may be a race with the index settle, which the server runs between messages. `Client::start_gated` in the same file gives a server that waits at each message it sends until the client reads it, which is how `a_newer_edit_stops_the_open_files_check` now queues both edits before the server takes the first. The same seam may hold the settle back here. Not reproduced.",
+  "goal": "db-time-and-schema"
+}

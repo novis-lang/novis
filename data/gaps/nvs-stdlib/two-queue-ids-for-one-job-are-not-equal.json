@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-stdlib/src/queue.rs",
+  "title": "`==` on two `Core\\Queue\\Id` values for the same job is `false`.",
+  "text": "`==` compares the two objects, so `$listed->id() == $pushed` is `false` for the same job, and the proofs compare `toString()`. Whether `Id` gets value equality is a design call.",
+  "goal": "db-time-and-schema"
+}

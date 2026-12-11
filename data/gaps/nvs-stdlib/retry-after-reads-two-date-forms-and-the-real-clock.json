@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-stdlib/src/http.rs",
+  "title": "`Core\\Http\\Response::retryAfter` returns `null` for the RFC 850 and asctime date forms, and counts a date from the real clock.",
+  "text": "RFC 9110 says a recipient must accept all three HTTP date forms in `Retry-After`. `retryAfter` reads the seconds form and the IMF-fixdate form only. It also counts a date against the real clock, not against a test's `#[Test(at:)]` clock, so a test cannot pin a date-form wait. Both fixes edit `http.rs`, so `Core\\Http` perf is recorded after them.",
+  "goal": "db-time-and-schema"
+}

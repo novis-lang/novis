@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-stdlib/src/queue.rs",
+  "title": "`REQUEUE_SQLSERVER` has not run against a real SQL Server.",
+  "text": "The retry of a dead job on SQL Server sends a multi-statement text with `identity_insert` through the driver's prepared call. No test has run it against a server. `bun nv db-matrix` with the SQL Server leg runs it.",
+  "goal": "db-time-and-schema"
+}

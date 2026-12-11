@@ -22,7 +22,7 @@ stages:
     context: [crates/nvs-config/src/default.toml, docs/rules/security/every-key-exchange-is-hybrid-post-quantum-first.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: case-options
@@ -315,72 +315,42 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### 5. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 4 are done. Stage 5 is the full gate, and `looper verify` has run four times. Each
-red run stopped at its first failing step, and every failure it named is fixed and committed:
+Every stage is done. The sixth `looper verify` is green, and so are `close`, `verify --doc` and
+`ci --check`. The six runs fixed rustfmt, the gap owners, the rules render, tests that read an
+older tree, accept_share and the statement timeout test. `close` then named stale perf, stamps,
+questions and one long sentence, all fixed in 7cff43f2be.
 
-- **fmt and owners** (6e215ea12e, 65ebfa29f2). rustfmt rewrote seven files. Nine gap records
-  named no owner, and each now names `db-time-and-schema`, the chain's last goal.
-- **rules-render** (87ddde0750). The concurrency and core-classes chapters were rendered.
-- **Tests** (9717607b96, 9c3a5bec4a, 3c9d9fb29d). The suites read the tree as it is now: the
-  dead-letter move's last three columns, the five `Core\Str` cutting members' option arguments,
-  `jobs` in `KEYS_FROM`, `Core\Test\PushedJob`'s capability and extension rows, the primer marker,
-  a package `autoload` line with `code` and `links` alone, the Router stub's line, and the regex
-  tier record. A one-file check now sees its test folder's plain files (268abb1410), so the agent
-  hook test's unlent case has no `Mailer.nvs`. Six corpus files were formatted. Six conformance
-  cases bring `Core\Queue::retry`, `retryAfter` and `Core\Test::pushedJobs` to three each. The two
-  `Core\Html` reason throws say `E0805` reaches them first.
-- **accept_share** (1afccb9d7a). A burst sent before every core took its seat loaded three cores
-  past the bound. `Serving::seated` gives the count, and the fleet waits on it. Its gap record is
-  deleted.
+The nightly CI reds of run 48605834825 (commit 4232997af4) are fixed on HEAD, except one:
 
-- **The statement timeout test** (940902e8e5). The fifth run's one red was
-  `db::execute::tests::a_statement_timeout_reaches_the_socket_and_throws_on_expiry`, which
-  failed under load. It judged the read against a clock started after the deadline was set, and
-  now checks the read against the deadline itself.
+- Fixed by later commits: clippy (e17d1c282c), the Miri delegation test (4957422bac), the release
+  soak (2609b0ffd7), the ASAN leak (46aed79531), the extension watch (8c7ba43c27), the browser
+  leg (137841f223), accept_share (1afccb9d7a) and zero_growth (2808001340).
+- `a_newer_edit_stops_the_open_files_check` raced. It now queues both edits before the server
+  takes the first (6e3ad12d75).
+- The Windows DAP hang did not reproduce in 20 local runs. Its gap record stays open.
 
 ### Next
 
-Run `looper verify` for the sixth time. The fifth run's only red is fixed. Fix every red it
-names in one pass, then run it once more. Once it is green: `bun nv close --goal
-case-options-and-retry-hints`, `bun nv verify --doc`, `bun nv ci --check`, and DONE.
-
-`close` may name:
-
-- stale perf for `Core\Html` (the `html.rs` comment), and perhaps for `Core\Queue`, `Core\Json`
-  and `Core\Http` (rustfmt touched `queue.rs`, `json.rs` and `http/transport.rs`). Record each
-  group with `proofs --record-perf --group`, with no `rustc` running.
-- stale page and question stamps for the six reformatted examples and attacks. `bun nv render &&
-  bun nv render --website` first, then one `site --stamp` call and one `site --questions --stamp`
-  call.
-
-Do not edit `str.rs` or `http.rs` without recording `Core\Str` or `Core\Http` perf afterwards.
+Nothing. The goal is reached. The next nightly should show every red above fixed, except the DAP
+hang (`data/gaps/nvs-cli/a-dap-launch-of-a-broken-program-can-hang-on-windows.json`).
 
 ### Backlog
 
-- **`Core\Http\Response::retryAfter` returns `null` for the RFC 850 and asctime date forms**, which
-  RFC 9110 says a recipient must accept. It also counts a date from the real clock, not from a
-  test's `#[Test(at:)]` clock. Both edit `http.rs`, so `Core\Http` perf is recorded after.
+Each open item is a gap record that `db-time-and-schema` owns:
 
-- **`==` on two `Core\Queue\Id` values for the same job is `false`.** It compares the objects, so
-  `$listed->id() == $pushed` is `false`, and the proofs compare `toString()`. Whether `Id` gets
-  value equality is a design call for a later goal.
-- **`Core\Queue::jobs` throws for the whole list when one row cannot be read**, such as a text
-  `id` or an `attempts` of `'many'`. Skipping the row is the other choice.
-- A page or a card for W1040 on the website. The card exists in the binary
-  (`crates/nvs-diagnostics/src/code/warnings.rs:429`). Whether the website builds a page from every
-  card was not checked.
-- `REQUEUE_SQLSERVER` against a real SQL Server: the multi-statement `identity_insert` text through
-  the driver's prepared call is unproven. `bun nv db-matrix` with the SQL Server leg runs it.
-- `Core\Test::sentCli`, a test that reads the commands a program ran. Nothing records them:
-  `Core\Process` (`crates/nvs-stdlib/src/process.rs`) spawns for real under a test, and
-  `AnswerTable` (`crates/nvs-runtime/src/ctx/answers.rs`) records HTTP and socket traffic alone. A
-  member needs a scripted-process table there first: an `answerProcess` that gives a command its
-  output and exit code, and `Core\Process` reading it under a test before it spawns. Then
-  `sentCli` returns the recorded commands in the shape `sentHttp` gives.
+- `data/gaps/nvs-stdlib/retry-after-reads-two-date-forms-and-the-real-clock.json`
+- `data/gaps/nvs-stdlib/two-queue-ids-for-one-job-are-not-equal.json`
+- `data/gaps/nvs-stdlib/one-unreadable-row-fails-the-whole-job-list.json`
+- `data/gaps/nvs-stdlib/the-sql-server-requeue-is-unproven.json`
+- `data/gaps/nvs-stdlib/a-test-cannot-read-the-commands-a-program-ran.json`
+- `data/gaps/nvs-lsp/opening-a-settled-file-can-resolve-more-than-counted.json`
+
+Whether the website builds a page for every diagnostic card, W1040's included
+(`crates/nvs-diagnostics/src/code/warnings.rs:429`), was not checked.

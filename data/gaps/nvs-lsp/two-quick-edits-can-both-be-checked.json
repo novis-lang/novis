@@ -1,6 +1,0 @@
-{
-  "module": "crates/nvs-lsp/src/server.rs",
-  "title": "With a debounce of zero, two edits sent back to back are both checked when the second arrives after the first's check began.",
-  "text": "`a_newer_edit_stops_the_open_files_check` (`crates/nvs-lsp/tests/walk.rs`) failed on `linux-aarch64` in a nightly run: both edits ran a full check, and only version 3 was published. `outdated` drains the channel only before an analysis starts and before it publishes, so the bound of one check holds only when the second edit is queued before the first one starts, which the test cannot arrange: the server never waits on the client. A deterministic test needs a seam that holds the server until the client has sent both edits. `opening_a_file_of_a_settled_tree_checks_nothing` failed on `macos-aarch64` in the push run of the same commit with `resolved=9` against 6, which may be the same kind of race with the index settle.",
-  "goal": "db-time-and-schema"
-}

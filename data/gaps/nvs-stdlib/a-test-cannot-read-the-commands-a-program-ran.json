@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-stdlib/src/process.rs",
+  "title": "A test cannot read the commands a program ran, so `Core\\Test::sentCli` does not exist.",
+  "text": "`Core\\Process` spawns for real under a test, and `AnswerTable` (`crates/nvs-runtime/src/ctx/answers.rs`) records HTTP and socket traffic only. A `sentCli` member needs a scripted-process table first: an `answerProcess` that gives a command its output and exit code, and `Core\\Process` reading it under a test before it spawns. Then `sentCli` returns the recorded commands in the shape `sentHttp` gives.",
+  "goal": "db-time-and-schema"
+}

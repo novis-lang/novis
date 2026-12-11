@@ -1,0 +1,6 @@
+{
+  "module": "crates/nvs-stdlib/src/queue.rs",
+  "title": "`Core\\Queue::jobs` throws for the whole list when one row cannot be read.",
+  "text": "A row written by hand with a text `id` or an `attempts` of `'many'` makes `jobs` throw, and no row of the list is returned. Skipping the row and returning the others is the other choice.",
+  "goal": "db-time-and-schema"
+}
