@@ -58,6 +58,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   `extensions/{image,intl,pdf,spreadsheet}`, `fuzz` and `website/guides/highlight-extension`. Run
   `cargo update --manifest-path <dir>/Cargo.toml -p <crate>` in each, then `bun nv
   gen-attribution`. See `tools/nv/cmd/ci.ts`, the advisories step.
+- **Build once after a yanked crate's patch update, because a patch release can break the crate
+  that depends on it.** In `lean-front-end`'s stage 9, owned_ttf_parser 0.25.3 made a field
+  private, and ab_glyph 0.2.32 failed inside `nvs-ext`'s build script, which builds the image
+  extension for `wasm32-wasip2`. Update the dependent too (`cargo update -p ab_glyph`), in every
+  lockfile that has it. See `crates/nvs-ext/build.rs`.
 - **A change to what `nvs meta --json` prints moves the text hash of every `Novis\` package member,
   so their question lists go stale with no text changed.** In `editor-server-hardening`'s stage 4,
   `close` named 119 stale pages after `nvs meta --json` gained `params` and `returns`, and

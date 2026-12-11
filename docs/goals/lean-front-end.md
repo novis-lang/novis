@@ -724,27 +724,39 @@ builds, and the session builds once they all end.
 Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
 checkpoint's last sub-step has five of six steps, ticked above. The check is at 11.11
 allocations per token and 82.33 bytes per source byte, bound 12.3; the peak bound stays 90.5.
-This session's slice: `5468138b5c`, the eight field and static-property instructions' class
-as the resolved `QName::shared()`; the rare synthesized sites copy their `&str` once, as their
-`String` did. The DHAT profile still follows `9ba47c08c9`. Only the check's cost test ran.
+The last stage-9 slice is `5468138b5c`, the eight field and static-property instructions' class
+as the resolved `QName::shared()`. The DHAT profile still follows `9ba47c08c9`.
+
+Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 180 commits behind `main`. Its
+`supply chain` (yanked owned_ttf_parser) is fixed in `fefd14707b`, its three `cost guards`
+in `ea5665beec`, and the linux-x86_64 gate-test race in `7ff4351194`. The macOS
+`a_cores_first_request_grows_nothing` (256 bytes) is the mid-request reading `e459bcad95`
+fixed. linux-aarch64's `a_disk_change_grows_nothing` is **still open**: `### Next`'s first item.
+
+### Next
+
+**First, the open nightly failure: `a_disk_change_grows_nothing`
+(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** It fails three runs in four under
+`bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing`, by -145 to -167
+bytes. CI saw +155. Windows passes. A trace of each rest showed the second run's reading 145
+bytes above a level that holds to the byte from the third run to the tenth. So this is no
+leak: some state's size depends on the order of the second run's turns. In the trace, the
+watcher's two events per write (truncate, then write) were counted as separate
+`didChangeWatchedFiles` turns. The second run's re-index also overlapped the first run's.
+Look for a capacity that depends on turn order, as `SymbolIndex::fit_postings` already
+handles for the postings: a set or list of the index, the watcher or `Counting` that keeps
+the room its largest turn needed. Trace with `eprintln!` of each `at_rest` in `growth` and of
+each message in `wait_for`. Per the playbook, a `blocks` build moves the timing and hides it.
+Fix the cause. Do not move the baseline to the third run.
+
+Stage 9 goes on after it: the profile loop toward the final bounds, then the workers' peak.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
 `check` 989k (5.7: the type check) and about 780k after it (4.5: the warnings' lowering).
 Each phase alone is at or above the final bound of 4, so the bound needs structural work in
-all three, not more sites of the size this session took. A block's instructions on that tree:
-47,510 blocks, 192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list
-were exact.
-
-Every failed job of nightly 48605834825 is fixed in the tree by commits not yet pushed
-(`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner flake. The acceptance
-sweep at this session's start named that same run again. `main` is 177 commits ahead of
-`origin/main`, so no nightly has run on those fixes yet, and a sweep that names 48605834825
-says nothing new.
-
-### Next
-
-Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak.
+all three, not more small sites. A block's instructions on that tree: 47,510 blocks,
+192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list were exact.
 
 The profile after `9ba47c08c9`, by blocks: `Vec<Inst>` growth 4.0% (`emit` 56%,
 `emit_stmt_marker` 26%), `Box<Expr>` 3.3%, the landing block's `reserve` 2.6%, the
