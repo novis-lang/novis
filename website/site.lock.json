@@ -2532,19 +2532,19 @@
     "Core\\Reflect::typeOf": "b4d8257e49e2d855"
   },
   "docs/examples/core/Reflect-AttributeInfo/field/about.md": {
-    "Core\\Reflect\\AttributeInfo::field": "f600b4a847efb1c2"
+    "Core\\Reflect\\AttributeInfo::field": "b97766e116a86da4"
   },
   "docs/examples/core/Reflect-AttributeInfo/fields/about.md": {
-    "Core\\Reflect\\AttributeInfo::fields": "03c1f0b860e1043d"
+    "Core\\Reflect\\AttributeInfo::fields": "864eb14e02aae26f"
   },
   "docs/examples/core/Reflect-AttributeInfo/name/about.md": {
-    "Core\\Reflect\\AttributeInfo::name": "8429c3e2a8f69eed"
+    "Core\\Reflect\\AttributeInfo::name": "e656f20e64b8198d"
   },
   "docs/examples/core/Reflect-AttributeInfo/parameter/about.md": {
-    "Core\\Reflect\\AttributeInfo::parameter": "3fbdeb6adb5edb6b"
+    "Core\\Reflect\\AttributeInfo::parameter": "8d810ba4ee405665"
   },
   "docs/examples/core/Reflect-AttributeInfo/target/about.md": {
-    "Core\\Reflect\\AttributeInfo::target": "e30c0c21907d27c4"
+    "Core\\Reflect\\AttributeInfo::target": "c53e5cdac32662bb"
   },
   "docs/examples/core/Reflect-ClassInfo/attributes/about.md": {
     "Core\\Reflect\\ClassInfo::attributes": "9d6f51ae21a08112"
@@ -2553,7 +2553,7 @@
     "Core\\Reflect\\ClassInfo::call": "e3dd7ad567de92ee"
   },
   "docs/examples/core/Reflect-ClassInfo/constant/about.md": {
-    "Core\\Reflect\\ClassInfo::constant": "f884e4c22edbd888"
+    "Core\\Reflect\\ClassInfo::constant": "c429996cd3a3f587"
   },
   "docs/examples/core/Reflect-ClassInfo/constants/about.md": {
     "Core\\Reflect\\ClassInfo::constants": "755426d8641e22e4"
@@ -7979,19 +7979,19 @@
     "Core\\Reflect::typeOf": "ee739ac4ef053b93"
   },
   "help:Core\\Reflect\\AttributeInfo::field": {
-    "Core\\Reflect\\AttributeInfo::field": "c217c5ba8ba73469"
+    "Core\\Reflect\\AttributeInfo::field": "309694f8b40923ee"
   },
   "help:Core\\Reflect\\AttributeInfo::fields": {
-    "Core\\Reflect\\AttributeInfo::fields": "5917ae299afd7986"
+    "Core\\Reflect\\AttributeInfo::fields": "7c12c745db081195"
   },
   "help:Core\\Reflect\\AttributeInfo::name": {
-    "Core\\Reflect\\AttributeInfo::name": "8fca4be71217ec11"
+    "Core\\Reflect\\AttributeInfo::name": "15148c12bd09c85c"
   },
   "help:Core\\Reflect\\AttributeInfo::parameter": {
-    "Core\\Reflect\\AttributeInfo::parameter": "12f9f7ee951f3110"
+    "Core\\Reflect\\AttributeInfo::parameter": "ba54085e61abf846"
   },
   "help:Core\\Reflect\\AttributeInfo::target": {
-    "Core\\Reflect\\AttributeInfo::target": "f702fd8a06e75336"
+    "Core\\Reflect\\AttributeInfo::target": "ba480cf4dc053db6"
   },
   "help:Core\\Reflect\\ClassInfo::attributes": {
     "Core\\Reflect\\ClassInfo::attributes": "a35505069b6414a8"
@@ -8000,7 +8000,7 @@
     "Core\\Reflect\\ClassInfo::call": "f3c22cc7f15d028d"
   },
   "help:Core\\Reflect\\ClassInfo::constant": {
-    "Core\\Reflect\\ClassInfo::constant": "a638fb1619ed8f5e"
+    "Core\\Reflect\\ClassInfo::constant": "ed57ddb6adcdee0c"
   },
   "help:Core\\Reflect\\ClassInfo::constants": {
     "Core\\Reflect\\ClassInfo::constants": "66d6f5030f128b25"

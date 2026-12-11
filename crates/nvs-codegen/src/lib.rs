@@ -2990,9 +2990,7 @@ fn names_class(value: &nvs_ir::ConstArg) -> bool {
     use nvs_ir::ConstArg;
     match value {
         ConstArg::ClassRef(_) | ConstArg::Shape(_) => true,
-        ConstArg::Array(entries) => {
-            entries.iter().any(|(_, value)| names_class(value))
-        }
+        ConstArg::Array(entries) => entries.iter().any(|(_, value)| names_class(value)),
         _ => false,
     }
 }
@@ -3038,7 +3036,6 @@ fn layout_digest(class: &nvs_ir::ir::Class) -> [u8; 32] {
     }
     *sink.0.finalize().as_bytes()
 }
-
 
 /// The signatures the runtime exports, beyond the helper ABI itself.
 ///
@@ -4958,8 +4955,12 @@ class Job {}
             &pieces::Layouts::default(),
         );
         let table = &classes.table;
-        let holder = table.desc_of("App\\Holder").expect("Holder has a descriptor");
-        let target = table.desc_of("App\\Target").expect("Target has a descriptor");
+        let holder = table
+            .desc_of("App\\Holder")
+            .expect("Holder has a descriptor");
+        let target = table
+            .desc_of("App\\Target")
+            .expect("Target has a descriptor");
         let value = |name: &str| {
             holder
                 .constants()
@@ -4974,7 +4975,10 @@ class Job {}
         assert_eq!(value("MODE"), V::EnumInt(2));
         assert_eq!(
             value("TABLE"),
-            V::Array(vec![("0".to_owned(), V::Int(1)), ("1".to_owned(), V::Int(2))])
+            V::Array(vec![
+                ("0".to_owned(), V::Int(1)),
+                ("1".to_owned(), V::Int(2))
+            ])
         );
         assert_eq!(value("BIG"), V::Uint(3));
         assert!(matches!(value("VAT"), V::Decimal(_)), "VAT is a decimal");

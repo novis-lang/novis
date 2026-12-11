@@ -41665,13 +41665,19 @@
           "static": false,
           "receiver": "attributeInfo",
           "generics": null,
-          "signature": "fields(): array<string>",
+          "signature": "fields(): array<mixed>",
           "params": [],
           "options": [],
-          "returnType": "array<string>",
+          "returnType": "array<mixed>",
           "doc": {
-            "shortHtml": "The payload's field names, in the order the attribute writes them.",
-            "returnHtml": "One string for each field. This includes a field whose value Novis does not compute here. <code>field</code> throws an error for such a field."
+            "shortHtml": "Returns every field of the attribute as an array. Each key is a field name, in the order the fields are written.",
+            "returnHtml": "An array with one entry for each field. Each value is the value <code>Core\\Attributes::get</code> gives for that field. Use <code>Core\\Arr::keys</code> to get the field names.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "A field has no value at compile time. <code>field</code> throws the same error for that field."
+              }
+            ]
           },
           "slug": "fields",
           "url": "/reference/core/reflect-attributeinfo/fields/",
@@ -41697,18 +41703,18 @@
           "options": [],
           "returnType": "mixed",
           "doc": {
-            "shortHtml": "Returns one payload field's value, computed at compile time.",
+            "shortHtml": "Returns the value of one field of the attribute, by the field's name.",
             "params": [
               {
                 "name": "name",
                 "descHtml": "The field's name, as <code>fields</code> returns it. The text cannot be <code>tainted</code>. Check text from a request with <code>Core\\Taint::assertTrusted</code> first."
               }
             ],
-            "returnHtml": "The value as a <code>string</code>, <code>int</code>, <code>bool</code> or <code>float</code>. These are the four types a payload field can have here.",
+            "returnHtml": "The value that <code>Core\\Attributes::get</code> gives for the field. An array, an anonymous object, an enum case and a class constant are returned as they are. <code>Foo::class</code> is returned as the class name, a <code>string</code>.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The attribute's payload has no field of that name. This is a mistake in the program, so the method throws an error and does not return an empty value. <code>fields</code> returns the names that exist. Or Novis does not compute the field's value here. That is a class constant, an enum case or <code>Foo::class</code>, which depend on the namespace the attribute is <em>written</em> in. It is also any value that <code>Core\\Reflect\\ConstantInfo</code> cannot read. <code>Core\\Attributes::get</code> reads all of these values at compile time, by shape."
+                "descHtml": "The attribute has no field of that name. This is a mistake in the program, so the method throws an error and does not return an empty value. The keys of <code>fields</code> are the names that exist. This error is also thrown when the field has no value at compile time."
               }
             ]
           },
@@ -41878,14 +41884,14 @@
           "options": [],
           "returnType": "mixed",
           "doc": {
-            "shortHtml": "Returns the value of the class constant <code>$name</code>. The visibility rules are the same as for ordinary code at this call site, and nothing can turn them off.",
+            "shortHtml": "Returns the value of the class constant <code>$name</code>. It has the same visibility rules as ordinary code at this call site, and no option turns them off.",
             "params": [
               {
                 "name": "name",
                 "descHtml": "The constant's name, as the declaration writes it, with no class name and no <code>::</code>. The text cannot be <code>tainted</code>. Check text from a request with <code>Core\\Taint::assertTrusted</code> first."
               }
             ],
-            "returnHtml": "The value, computed at compile time. It is a <code>string</code>, <code>int</code>, <code>bool</code> or <code>float</code>, the same type as the value in the declaration.",
+            "returnHtml": "The same value as a normal read such as <code>Foo::LIMIT</code>. An array, an enum case and a class reference such as <code>Bar::class</code> are returned as they are.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -41893,7 +41899,7 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "The class declares and inherits no constant of that name. Or the constant's value is not a <code>string</code>, <code>int</code>, <code>bool</code> or <code>float</code> written directly in the code. <code>hasValue</code> checks this before the call. Both are mistakes in the program, not permission problems. That is how they differ from the <code>RuntimeError</code> above."
+                "descHtml": "The class declares and inherits no constant of that name. This error is also thrown when the value is a calculation, such as <code>20 * 1024</code>. <code>hasValue</code> checks for that before the call. Both are mistakes in the program. A <code>RuntimeError</code> means the code may not read the constant."
               }
             ]
           },

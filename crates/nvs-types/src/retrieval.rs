@@ -890,7 +890,10 @@ var $plan = Core\\Attributes::get<Plan>(Job::constructor);
     fn a_payload_row_folds_with_the_retrievals_folder() {
         let call = "Core\\Attributes::get<Plan>(Job::constructor)";
         let (exprs, layouts, call) = checked(FIXTURE, call);
-        let row = &layouts.get("App\\Job").expect("Job has a layout").attributes[0];
+        let row = &layouts
+            .get("App\\Job")
+            .expect("Job has a layout")
+            .attributes[0];
         assert!(
             row.fields.iter().all(|(_, value)| value.is_none()),
             "the layout pass leaves each value to the checker"
@@ -901,7 +904,10 @@ var $plan = Core\\Attributes::get<Plan>(Job::constructor);
         let Some(ExprInfo::CoreConst { value: retrieved }) = exprs.lookup(call) else {
             panic!("the retrieval folded to a constant");
         };
-        assert_eq!(reflected, retrieved, "the two readers fold the same payload");
+        assert_eq!(
+            reflected, retrieved,
+            "the two readers fold the same payload"
+        );
         let ConstArg::Shape(fields) = reflected else {
             panic!("a payload folds to an object, not {reflected:?}");
         };

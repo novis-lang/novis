@@ -2164,7 +2164,10 @@ fn class_rows(
             [
                 name,
                 Value::bool(constant.public),
-                Value::bool(!matches!(constant.value, nvs_runtime::ConstantValue::Opaque)),
+                Value::bool(!matches!(
+                    constant.value,
+                    nvs_runtime::ConstantValue::Opaque
+                )),
             ],
         ));
     }
@@ -5445,7 +5448,10 @@ mod tests {
             "`fields` returns every value, and `cap` has none"
         );
         let said = ctx.take_pending().unwrap_or_default();
-        assert!(said.contains("`cap`") && said.contains("does not fold"), "{said:?}");
+        assert!(
+            said.contains("`cap`") && said.contains("does not fold"),
+            "{said:?}"
+        );
 
         let mut read = Vec::new();
         for field in ["path", "limit", "cap"] {

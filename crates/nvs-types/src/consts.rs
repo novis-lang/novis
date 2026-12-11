@@ -490,8 +490,13 @@ mod tests {
                 .iter()
                 .find(|c| c.name == name)
                 .unwrap_or_else(|| panic!("Holder declares {name}"));
-            assert!(constant.value.is_none(), "the layout pass leaves {name} to the checker");
-            let span = constant.name_span.expect("a declared constant has a name span");
+            assert!(
+                constant.value.is_none(),
+                "the layout pass leaves {name} to the checker"
+            );
+            let span = constant
+                .name_span
+                .expect("a declared constant has a name span");
             exprs
                 .reflected_value(span)
                 .unwrap_or_else(|| panic!("the checker folded {name}"))

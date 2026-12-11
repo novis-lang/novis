@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Run `cargo fmt --all` before stamping a goal's website texts, because a whitespace-only rewrap
+  moves the behaviour hash of every feature whose source it touches.** In `reflect-payload-values`'
+  close, `close` named rustfmt red, and the fix staled six stamps and three `unseen` records that
+  were green before it. Refresh them with `site --stamp KEY...` and `site --changes --unseen --why
+  TEXT ID...`, and rerun `close`. See `tools/nv/cmd/site.ts`.
 - **After a toolchain bump, run `bun nv disk --clean -n` and check it frees something.** The bump
   to 1.100.1 moved every cargo unit to `build/<pkg>/<hash>/`, and the sweep read only `deps/`, so it
   reported `0B` for three days while `target/` grew to 288G and the drive filled. A `0B` report

@@ -13555,24 +13555,24 @@
   },
   "/reference/core/reflect-attributeinfo/field/": {
     "feature": "Core\\Reflect\\AttributeInfo::field",
-    "hash": "4579e52ed72109f9",
+    "hash": "46e498f7a324fa55",
     "questions": [
       "How do I read one value from an attribute?",
       "Get the value of a named attribute argument",
       "Read seconds from #[Cache(seconds: 600)]",
       "Why does reading an attribute value throw a LogicError?",
-      "Can I read an attribute field that is a class constant or enum case?"
+      "Can an attribute field be a list, an enum case or a class constant?"
     ]
   },
   "/reference/core/reflect-attributeinfo/fields/": {
     "feature": "Core\\Reflect\\AttributeInfo::fields",
-    "hash": "902e29631df38f37",
+    "hash": "9b5d43040d16841f",
     "questions": [
+      "Get every value of an attribute as an array",
       "List the argument names of an attribute",
-      "Which fields does an annotation have?",
       "Check if an optional attribute field is present",
       "Find a typo in attribute settings",
-      "Does the list include a field whose value cannot be read?"
+      "Print the settings of an attribute as JSON"
     ]
   },
   "/reference/core/reflect-attributeinfo/name/": {
@@ -13597,7 +13597,7 @@
   },
   "/reference/core/reflect-attributeinfo/target/": {
     "feature": "Core\\Reflect\\AttributeInfo::target",
-    "hash": "132256166e62e111",
+    "hash": "6d7c342f63a3003f",
     "questions": [
       "Which property or method has this attribute?",
       "Find the attributes of one property",
@@ -13640,10 +13640,10 @@
   },
   "/reference/core/reflect-classinfo/constant/": {
     "feature": "Core\\Reflect\\ClassInfo::constant",
-    "hash": "f198466d880d4f6e",
+    "hash": "2d107932ccfb63a0",
     "questions": [
       "How do I read a class constant by its name?",
-      "Get a constant value from a string name",
+      "Read an array constant or a class reference by name",
       "Read a plan limit from a constant named in the database",
       "Error when reading a private constant dynamically",
       "Why does reading a secret constant by name throw an error?"
@@ -13651,12 +13651,13 @@
   },
   "/reference/core/reflect-classinfo/constants/": {
     "feature": "Core\\Reflect\\ClassInfo::constants",
-    "hash": "65fce543381bbb6b",
+    "hash": "6d475f390a310b9b",
     "questions": [
       "How do I list all constants of a class?",
       "Get every constant a class has, including inherited ones",
       "Print every public setting of a class",
-      "Which constants does a subclass inherit?"
+      "Which constants does a subclass inherit?",
+      "Which constants have a value I can read?"
     ]
   },
   "/reference/core/reflect-classinfo/construct/": {
@@ -13775,12 +13776,12 @@
   },
   "/reference/core/reflect-constantinfo/hasvalue/": {
     "feature": "Core\\Reflect\\ConstantInfo::hasValue",
-    "hash": "372c82273602c93b",
+    "hash": "e5f97a9dbbf238c3",
     "questions": [
       "Can this class constant be read by name?",
-      "Why does reading an array constant throw an error?",
-      "Skip list constants when printing class settings",
-      "Check if a constant has a simple value"
+      "Why does reading a calculated constant throw an error?",
+      "Skip calculated constants when printing class settings",
+      "Check if ClassInfo::constant can return a value"
     ]
   },
   "/reference/core/reflect-constantinfo/ispublic/": {

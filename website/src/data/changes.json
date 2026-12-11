@@ -608,16 +608,16 @@
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
     },
     "Core\\Reflect\\AttributeInfo::name": {
-      "hash": "e630293c8cae9642",
-      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+      "hash": "384ff09b27383f72",
+      "why": "rustfmt rewrapped the shared row builder; no behaviour changed"
     },
     "Core\\Reflect\\AttributeInfo::parameter": {
-      "hash": "732d8e7c9b661784",
-      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+      "hash": "d4b4234e56eeebdc",
+      "why": "rustfmt rewrapped the shared row builder; no behaviour changed"
     },
     "Core\\Reflect\\AttributeInfo::target": {
-      "hash": "d45922a9b7149e6c",
-      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+      "hash": "d95824d597a8c57a",
+      "why": "rustfmt rewrapped the shared row builder; no behaviour changed"
     },
     "Core\\Reflect\\ClassInfo::attributes": {
       "hash": "e6cc2017501c6203",

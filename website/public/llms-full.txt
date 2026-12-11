@@ -56423,15 +56423,15 @@ Returns the constants of the described class, its own and every inherited one. E
 $classInfo->constant(string $name): mixed
 ```
 
-Returns the value of the class constant `$name`. The visibility rules are the same as for ordinary code at this call site, and nothing can turn them off.
+Returns the value of the class constant `$name`. It has the same visibility rules as ordinary code at this call site, and no option turns them off.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$name` | `string` (sink) | The constant's name, as the declaration writes it, with no class name and no `::`. The text cannot be `tainted`. Check text from a request with `Core\Taint::assertTrusted` first. |
 
-**Returns** `mixed` — The value, computed at compile time. It is a `string`, `int`, `bool` or `float`, the same type as the value in the declaration.
+**Returns** `mixed` — The same value as a normal read such as `Foo::LIMIT`. An array, an enum case and a class reference such as `Bar::class` are returned as they are.
 
-**Throws** `RuntimeError` — Code at this call site may not read the constant `$name`. Reflection has the same visibility rules as ordinary code. This error is also thrown everywhere for a constant whose declared type is `secret`. The `mixed` result cannot be `secret`, so the value would lose that protection.; `LogicError` — The class declares and inherits no constant of that name. Or the constant's value is not a `string`, `int`, `bool` or `float` written directly in the code. `hasValue` checks this before the call. Both are mistakes in the program, not permission problems. That is how they differ from the `RuntimeError` above.
+**Throws** `RuntimeError` — Code at this call site may not read the constant `$name`. Reflection has the same visibility rules as ordinary code. This error is also thrown everywhere for a constant whose declared type is `secret`. The `mixed` result cannot be `secret`, so the value would lose that protection.; `LogicError` — The class declares and inherits no constant of that name. This error is also thrown when the value is a calculation, such as `20 * 1024`. `hasValue` checks for that before the call. Both are mistakes in the program. A `RuntimeError` means the code may not read the constant.
 
 <a id="core-core-reflect-classinfo-hasmethod"></a>
 #### `Core\Reflect\ClassInfo->hasMethod`
@@ -56753,7 +56753,7 @@ Keywords: name, target, parameter, fields, field
 | [`Core\Reflect\AttributeInfo->name`](#core-core-reflect-attributeinfo-name) | `name(): string` |
 | [`Core\Reflect\AttributeInfo->target`](#core-core-reflect-attributeinfo-target) | `target(): string` |
 | [`Core\Reflect\AttributeInfo->parameter`](#core-core-reflect-attributeinfo-parameter) | `parameter(): string` |
-| [`Core\Reflect\AttributeInfo->fields`](#core-core-reflect-attributeinfo-fields) | `fields(): array<string>` |
+| [`Core\Reflect\AttributeInfo->fields`](#core-core-reflect-attributeinfo-fields) | `fields(): array<mixed>` |
 | [`Core\Reflect\AttributeInfo->field`](#core-core-reflect-attributeinfo-field) | `field(string $name): mixed` |
 
 <a id="core-core-reflect-attributeinfo-name"></a>
@@ -56793,12 +56793,14 @@ The parameter of `target` the attribute is written on.
 #### `Core\Reflect\AttributeInfo->fields`
 
 ```nvs skip
-$attributeInfo->fields(): array<string>
+$attributeInfo->fields(): array<mixed>
 ```
 
-The payload's field names, in the order the attribute writes them.
+Returns every field of the attribute as an array. Each key is a field name, in the order the fields are written.
 
-**Returns** `array<string>` — One string for each field. This includes a field whose value Novis does not compute here. `field` throws an error for such a field.
+**Returns** `array<mixed>` — An array with one entry for each field. Each value is the value `Core\Attributes::get` gives for that field. Use `Core\Arr::keys` to get the field names.
+
+**Throws** `LogicError` — A field has no value at compile time. `field` throws the same error for that field.
 
 <a id="core-core-reflect-attributeinfo-field"></a>
 #### `Core\Reflect\AttributeInfo->field`
@@ -56807,15 +56809,15 @@ The payload's field names, in the order the attribute writes them.
 $attributeInfo->field(string $name): mixed
 ```
 
-Returns one payload field's value, computed at compile time.
+Returns the value of one field of the attribute, by the field's name.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$name` | `string` (sink) | The field's name, as `fields` returns it. The text cannot be `tainted`. Check text from a request with `Core\Taint::assertTrusted` first. |
 
-**Returns** `mixed` — The value as a `string`, `int`, `bool` or `float`. These are the four types a payload field can have here.
+**Returns** `mixed` — The value that `Core\Attributes::get` gives for the field. An array, an anonymous object, an enum case and a class constant are returned as they are. `Foo::class` is returned as the class name, a `string`.
 
-**Throws** `LogicError` — The attribute's payload has no field of that name. This is a mistake in the program, so the method throws an error and does not return an empty value. `fields` returns the names that exist. Or Novis does not compute the field's value here. That is a class constant, an enum case or `Foo::class`, which depend on the namespace the attribute is *written* in. It is also any value that `Core\Reflect\ConstantInfo` cannot read. `Core\Attributes::get` reads all of these values at compile time, by shape.
+**Throws** `LogicError` — The attribute has no field of that name. This is a mistake in the program, so the method throws an error and does not return an empty value. The keys of `fields` are the names that exist. This error is also thrown when the field has no value at compile time.
 
 <a id="core-core-reflect-enuminfo"></a>
 ### `Core\Reflect\EnumInfo`
