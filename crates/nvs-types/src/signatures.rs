@@ -128,7 +128,8 @@ pub struct MethodSig {
     /// [`Self::params`] entry from `nvs_stdlib::registry::CoreTy::classification`,
     /// `None` where the parameter's type carries no mark.
     ///
-    /// A parallel `Vec` for [`Self::inout`]'s reason, and read through
+    /// A parallel list for [`Self::inout`]'s reason, shared as [`Self::params`]
+    /// is so a clone of the signature copies none of it, and read through
     /// [`Self::qual_at`] so the variadic rule stays in one place. The checker
     /// asks this question of a whole argument, so an options bag's entry is
     /// `None`, and one on an `array<…>` element is carried only when it is
@@ -136,7 +137,7 @@ pub struct MethodSig {
     /// owns why. Each option's own mark is on its
     /// [`CoreShapeField::qual`](crate::ty::CoreShapeField::qual), and
     /// `crate::expr::args::check_options_arg` reads it.
-    pub param_quals: Vec<Option<Qual>>,
+    pub param_quals: Arc<[Option<Qual>]>,
     /// What each parameter's text names, positionally — `rule:programs/relative-paths-resolve-from-their-file`'s
     /// mark, read through [`Self::text_at`]. **Empty** means every parameter is
     /// [`ParamText::Plain`], which is the answer for every signature that
@@ -2130,7 +2131,7 @@ fn collect_member(
                     // `rule:security/unclassified-parameter-refuses-tainted` classifies a registry row's parameters,
                     // and nothing classifies a user-declared one — see
                     // `MethodSig::param_quals`.
-                    param_quals: Vec::new(),
+                    param_quals: Vec::new().into(),
                     param_text: param_text.into(),
                     route_slots,
                     core_class: None,

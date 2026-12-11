@@ -375,7 +375,7 @@ pub(crate) fn bodiless(names: &[&str], params: Vec<TypeId>, return_ty: TypeId) -
         covariant: Vec::new().into(),
         // A reserved interface is declared by its own rule, not by a registry
         // row, so nothing classified it — see `MethodSig::param_quals`.
-        param_quals: Vec::new(),
+        param_quals: Vec::new().into(),
         param_text: Vec::new().into(),
         route_slots: None,
         core_class: None,

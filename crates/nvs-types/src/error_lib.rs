@@ -370,7 +370,7 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
             covariant: Vec::new().into(),
             // Synthesized here rather than registered, so there is no row to
             // carry a classification — see `MethodSig::param_quals`.
-            param_quals: Vec::new(),
+            param_quals: Vec::new().into(),
             param_text: Vec::new().into(),
             route_slots: None,
             core_class: None,

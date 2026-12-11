@@ -56,9 +56,9 @@ pub(crate) fn check_args_typed(
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) -> (Vec<TypeId>, Arc<[ArgSlot]>, Option<MethodSig>) {
+) -> (ArgTypes, Arc<[ArgSlot]>, Option<MethodSig>) {
     let CallArgs::List(list) = args else {
-        return (Vec::new(), positional_slots(0, env), sig);
+        return (ArgTypes(Vec::new()), positional_slots(0, env), sig);
     };
     // `rule:security/secret-qualifier`'s container refusal steps aside for the
     // whole of an argument list, nested literals included — see
@@ -68,7 +68,7 @@ pub(crate) fn check_args_typed(
     let outer_keys = std::mem::take(&mut env.key_options);
     let outer_note = std::mem::replace(&mut env.secret_in_arguments, false);
     let checked = check_arg_list(list, sig, call_span, live, scope, ctx, env);
-    for (arg, ty) in list.iter().zip(&checked.0) {
+    for (arg, ty) in list.iter().zip(checked.0.iter()) {
         if super::members::is_plain_array(*ty, env.interner) {
             env.exprs.record_plain_array(arg.value.span);
         }
@@ -88,6 +88,72 @@ pub(crate) fn check_args_typed(
     env.key_options = outer_keys;
     env.in_call_argument = outer;
     checked
+}
+
+/// A checked call's argument types, in call order.
+///
+/// Its list comes from a pool of the checking thread and goes back to it when
+/// this is dropped, so a call checked after the first takes no allocation for
+/// its types. Calls nest inside arguments, so the pool keeps a few lists.
+/// **Cost:** at most [`ArgTypes::POOLED`] lists of at most
+/// [`ArgTypes::ROOM`] types per checking thread, about 1 KB.
+pub(crate) struct ArgTypes(Vec<TypeId>);
+
+thread_local! {
+    static ARG_TYPE_LISTS: std::cell::RefCell<Vec<Vec<TypeId>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+impl ArgTypes {
+    /// How many free lists a thread keeps.
+    const POOLED: usize = 16;
+    /// The most room a list may have to go back to the pool.
+    const ROOM: usize = 16;
+
+    /// An empty list with room for `len` types.
+    pub(crate) fn with_capacity(len: usize) -> Self {
+        let mut list = ARG_TYPE_LISTS
+            .with(|lists| lists.borrow_mut().pop())
+            .unwrap_or_default();
+        list.reserve(len);
+        Self(list)
+    }
+
+    /// Appends the type of the next argument.
+    pub(crate) fn push(&mut self, ty: TypeId) {
+        self.0.push(ty);
+    }
+}
+
+impl std::ops::Deref for ArgTypes {
+    type Target = [TypeId];
+
+    fn deref(&self) -> &[TypeId] {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for ArgTypes {
+    fn deref_mut(&mut self) -> &mut [TypeId] {
+        &mut self.0
+    }
+}
+
+impl Drop for ArgTypes {
+    fn drop(&mut self) {
+        let mut list = std::mem::take(&mut self.0);
+        if list.capacity() == 0 || list.capacity() > Self::ROOM {
+            return;
+        }
+        list.clear();
+        // A thread that is ending has no pool to give the list back to.
+        let _ = ARG_TYPE_LISTS.try_with(|lists| {
+            let mut lists = lists.borrow_mut();
+            if lists.len() < Self::POOLED {
+                lists.push(list);
+            }
+        });
+    }
 }
 
 /// The slots `Param(0)` to `Param(len - 1)` of an all-positional list of
@@ -112,12 +178,12 @@ fn check_arg_list(
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) -> (Vec<TypeId>, Arc<[ArgSlot]>, Option<MethodSig>) {
+) -> (ArgTypes, Arc<[ArgSlot]>, Option<MethodSig>) {
     let Some(sig) = sig else {
-        let types = list
-            .iter()
-            .map(|Arg { value, .. }| check_expr(value, None, live, scope, ctx, env))
-            .collect();
+        let mut types = ArgTypes::with_capacity(list.len());
+        for Arg { value, .. } in list {
+            types.push(check_expr(value, None, live, scope, ctx, env));
+        }
         return (types, positional_slots(0, env), None);
     };
     let slots: Arc<[ArgSlot]> = if list.iter().any(|a| a.name.is_some() || a.spread) {
@@ -142,7 +208,7 @@ fn check_arg_list(
         }
         return (types, slots, sig);
     }
-    let mut arg_types = Vec::with_capacity(list.len());
+    let mut arg_types = ArgTypes::with_capacity(list.len());
     for (arg, &slot) in list.iter().zip(slots.iter()) {
         let expected = declared_for(slot, &sig, env.interner);
         // A string literal at a `property<T>|string` parameter is where the
@@ -2174,11 +2240,11 @@ pub(crate) fn check_generic_args(
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) -> (Vec<TypeId>, Option<MethodSig>) {
+) -> (ArgTypes, Option<MethodSig>) {
     // The bag is identified by the *parameter* it fills, not by where it was
     // written: with a `name:` or a `...` in the list those two differ.
     let deferred = options_param(&sig, env.interner).map(ArgSlot::Param);
-    let mut arg_types: Vec<TypeId> = Vec::with_capacity(list.len());
+    let mut arg_types = ArgTypes::with_capacity(list.len());
     // The literals still waiting for a position, by argument index. Their
     // entry in `arg_types` is the type they take with nothing to be placed
     // against, which is what the second round of binding may fall back on;
