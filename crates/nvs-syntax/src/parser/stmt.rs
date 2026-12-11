@@ -397,14 +397,14 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// and never reaches `MAX_RECURSION_DEPTH`. Only a branch's own statement
     /// goes through `parse_statement` and its guard.
     pub(super) fn finish_if(&mut self, start: Span) -> Stmt {
-        let mut arms = Vec::new();
+        let base = self.open_arms.len();
         let mut arm_start = start;
         let else_ = loop {
             self.expect(TokenKind::LParen, "`(`");
             let cond = self.parse_expr();
             self.expect(TokenKind::RParen, "`)`");
             let then = self.parse_statement();
-            arms.push(IfArm {
+            self.open_arms.push(IfArm {
                 cond,
                 then,
                 span: arm_start,
@@ -421,6 +421,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             }
         };
         let span = start.to(self.last_span);
+        let mut arms = super::take_exact(&mut self.open_arms, base);
         for arm in &mut arms {
             arm.span = arm.span.to(span);
         }

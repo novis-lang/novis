@@ -183,6 +183,12 @@ pub struct Parser<'src, 'd> {
     open_args: Vec<Arg>,
     /// The statements of every block and `case` body still open, as [`Self::open_args`].
     open_stmts: Vec<Stmt>,
+    /// The arms of every `if` chain still open, as [`Self::open_args`].
+    open_arms: Vec<IfArm>,
+    /// The items of every array literal still open, as [`Self::open_args`].
+    open_items: Vec<ArrayItem>,
+    /// The parameters of every parameter list still open, as [`Self::open_args`].
+    open_params: Vec<Param>,
 }
 
 /// The items a list pushed onto `open` since it started at `base`, moved into a `Vec` of
@@ -289,6 +295,9 @@ impl<'src, 'd> Parser<'src, 'd> {
             stopped: false,
             open_args: Vec::new(),
             open_stmts: Vec::new(),
+            open_arms: Vec::new(),
+            open_items: Vec::new(),
+            open_params: Vec::new(),
         }
     }
 

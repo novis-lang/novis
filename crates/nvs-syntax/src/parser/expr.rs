@@ -1660,14 +1660,15 @@ impl<'src, 'd> Parser<'src, 'd> {
     }
 
     pub(super) fn parse_array_items(&mut self, closer: TokenKind) -> Vec<ArrayItem> {
-        let mut items = Vec::new();
+        let base = self.open_items.len();
         while !self.at(closer) && !self.at(TokenKind::Eof) {
-            items.push(self.parse_array_item());
+            let item = self.parse_array_item();
+            self.open_items.push(item);
             if self.eat(TokenKind::Comma).is_none() {
                 break;
             }
         }
-        items
+        super::take_exact(&mut self.open_items, base)
     }
 
     pub(super) fn parse_array_item(&mut self) -> ArrayItem {
@@ -2071,11 +2072,11 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// parameter is kept, so the list still has its arity.
     fn parse_param_list(&mut self, ty_required: bool) -> Vec<Param> {
         self.expect(TokenKind::LParen, "`(`");
-        let mut params: Vec<Param> = Vec::new();
+        let base = self.open_params.len();
         while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
             let param = self.parse_param(ty_required);
             let name = self.file.span_text(param.name).unwrap_or_default();
-            if let Some(first) = params
+            if let Some(first) = self.open_params[base..]
                 .iter()
                 .find(|p| !name.is_empty() && self.file.span_text(p.name) == Some(name))
             {
@@ -2088,11 +2089,12 @@ impl<'src, 'd> Parser<'src, 'd> {
                     .with_secondary(first.name, "the first one is here"),
                 );
             }
-            params.push(param);
+            self.open_params.push(param);
             if self.eat(TokenKind::Comma).is_none() {
                 break;
             }
         }
+        let params = super::take_exact(&mut self.open_params, base);
         self.expect(TokenKind::RParen, "`)`");
         if let Some((_, before_last)) = params.split_last() {
             for p in before_last.iter().filter(|p| p.variadic) {
