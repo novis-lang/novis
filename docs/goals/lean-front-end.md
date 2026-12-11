@@ -391,14 +391,18 @@ which defers them) turns on `Session::keep_records`. `CheckCache::keep_walked`
 (`crates/nvs-types/src/partial.rs`) then encodes each walked output into its record as the
 walk ends (own file first, else every file of the program, as `records::prepare` chose), keeps
 the output without its expression facts, and moves the facts into the program's table, which
-took a clone before. `records::prepare` writes a kept record as it is, and the CLI frees the
-kept records with their outputs once prepared (`Session::forget_kept_records`). A later check
+took a clone before. `records::prepare_each` takes each kept record out of the session
+(`Session::take_kept_record`) and gives it on as it is, and the CLI writes it to the store at
+once (`cache::record::write_each`), so it is freed before the next is encoded. The outputs are
+freed after (`Session::forget_kept_records`). A server collects its records with
+`records::prepare`, which takes them the same way. A later check
 that reads such an output decodes its facts once (`CheckCache::current`). The other way out,
 the program's table reading the cache's per-file tables, was declined: it rewrites every
 reader of `ExprTypeTable`, and the record is work the run did anyway, now done once instead of
-after the check. **Cost:** the record's bytes per walked file, from its walk until the records
-are prepared, against a second copy of its facts. Measured on `large_program`: 94.5 to 87.19
-bytes per source byte, 15.03 to 14.76 allocations per token. A record that names files in an
+after the check. **Cost:** the record's bytes per walked file, from its walk until it is
+written, against a second copy of its facts. Measured on `large_program`: 94.5 to 87.19
+bytes per source byte, 15.03 to 14.76 allocations per token, and 85.92 once each record is
+written as it is encoded. A record that names files in an
 order `records::prepare` would not use (a program file with no path) is not written, and the
 next run checks that file.
 
@@ -614,6 +618,8 @@ builds, and the session builds once they all end.
     walked file beside the program's table. A one-shot check with a store keeps each walked
     file's record instead (`CheckCache::keep_walked`): 87.19 bytes per source byte, down
     from 94.5.
+  - [x] A one-shot check writes each kept record to the store as it is encoded, so the
+    payloads and the kept parts are not live at once (`records::prepare_each`): 85.92.
   - [x] `ResolvedCall`'s rare fields behind one `Option<Box<_>>` (`WrittenTypeArg`): 264 bytes,
     down from about 380.
   - [ ] The lowering's allocations, toward 4 per token.
@@ -640,35 +646,40 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item's third
-checkpoint (what the check keeps live across files) is ticked. Its eighth session landed:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has four
+checkpoints ticked. Its ninth session landed:
 
-- `0b16067683`: a one-shot check with a store keeps each walked file's record, not a second
-  copy of its facts (§ *Standing decisions*, *A one-shot check keeps each walked file's
-  record*). `CheckCache::keep_walked` and `current` (`crates/nvs-types/src/partial.rs`),
-  `Session::keep_records`, `kept_record` and `forget_kept_records`
-  (`crates/nvs-lsp/src/graph.rs`), `records::prepare` and `of_file` write a kept record as it
-  is, and the CLI turns it on where a store exists and records are not deferred
-  (`crates/nvs-cli/src/main.rs`, before `check_wanting`). `warm_start` passes whole (13 tests).
-- `033e4ce19c`: rustfmt over seven files earlier stage 9 commits left unformatted.
-- Measured on `large_program`, debug, cold, the test by name: the check makes 14.76
-  allocations per token (bound now 16.3) and peaks at 87.19 bytes per source byte (bound now
-  96). `code refs` was not moved: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte;
+- `9c1882572d`: a one-shot check writes each kept record to the store as it is encoded
+  (`records::prepare_each`, `Session::take_kept_record`, `CheckCache::take_kept_record` and
+  `kept_without_facts`, `cache::record::write_each`). Before, `records::prepare` built every
+  payload while every kept part was live. A server still collects its records.
+- Measured on `large_program`, debug, cold, the test by name: the check peaks at 85.92 bytes
+  per source byte (bound now 94.6) and makes 14.76 allocations per token (bound 16.3).
+  `code refs` was not moved: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte;
   at 15 workers 27.21 (bound 30.0) and 190 to 207 (bound 228).
+- Measured and reverted, so no later session tries them again:
+  - `Inst::raise_site` as `Option<Box<Source>>`: an `Inst` is 128 bytes, down from 176, but
+    the check's allocations rose from 14.76 to 14.82 per token and the peak did not move. The
+    check's peak is not in the lowering. Boxing pays only once `Source` costs no allocation
+    of its own (its `file` and `member` as `Arc<str>`, § *Next*).
+  - `ExprTypeTable::trim` before `after_walk` as well as after it: 85.83, within the peak's
+    noise.
 - The sweep named nightly run 48605834825 again. It ran at `4232997af4`, before every fix in
-  § *Backlog*. Local `main` is 105 commits ahead of `origin/main`, so no newer CI run exists to
-  read; the fixes reach CI with the next push.
+  § *Backlog*. Local `main` is far ahead of `origin/main`, so no newer CI run exists to read;
+  the fixes reach CI with the next push.
 
 ### Next
 
 Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A profile
-of `check` on 2 copies after `0b16067683` ranks by bytes live at the peak: `Box<ResolvedCall>`
-8.6%, the kept records' facts part 8.5% (`encode_parts` closure 2; the encoded facts are about
-as large as the boxed calls), `Box<Expr>` 7.2%, the program's `ExprInfo` list 6.6%, the `Stmt`
-and `Arg` lists 6.2% and 6.0%, `Inst` 5.5%, `SourceMap::read` 3.4%, and the `MethodSig` tables
-4.6%. The record's facts part is the next lever of this kind: a record written to the store as
-soon as its file is walked would free it during the walk, but needs the front key and each
-file's path inside the check. By blocks, the earlier profile's ranking still stands:
+of `check` on 2 copies after `9c1882572d` ranks by bytes live at the peak: the program's
+`ExprInfo` list 12.3% (all from `ExprTypeTable::absorb_facts`'s `extend`, which doubles as
+each file's facts arrive; the total is not known before the walk), `Box<ResolvedCall>` 8.8%,
+the kept records' facts part 8.7% (`encode_parts` closure 2), `Box<Expr>` 7.4%, the `Stmt`
+and `Arg` lists 6.4% and 6.1%, `SourceMap::read` 3.5%, and the `MethodSig` tables 4.6%. A
+record written to the store as soon as its file is walked would free its facts part during
+the walk, but needs the front key and each file's path inside the check. The peak at 2
+copies is not the peak at 20: `--profile` takes no `--copies`, and adding it is the first
+step before the next lever is chosen. By blocks, the earlier profile's ranking still stands:
 `Vec<Inst>` growth 4.7% (callers `emit_release` 55%, `emit` 26%, `emit_stmt_marker` 12%; it
 is 30% of bytes allocated), `QName`'s `Display` 4.5% (its `to_string` callers are now fixed
 where the string was only read; left are `routes::note_call` `routes.rs:2521`,
