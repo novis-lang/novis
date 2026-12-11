@@ -320,7 +320,7 @@ impl Diagnostic {
 /// a signature's types are lowered for the signature and again for the body
 /// that binds them, and the second copy of one mistake at one span tells a
 /// reader nothing while doubling every error count.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Diagnostics {
     items: Vec<Diagnostic>,
     errors: usize,

@@ -6,8 +6,8 @@
 //! entry off it. A worker takes a [`Job`], analyses the entry through the
 //! job's [`Snapshot`] with a session and a configuration cache of its own, and
 //! sends back what it found, which owns everything it holds. It never sends
-//! the `Analysed`, which shares its interner through an `Rc`. The index files
-//! each result on the server's thread in entry path order
+//! the `Analysed`, whose type ids belong to its worker's interner. The index
+//! files each result on the server's thread in entry path order
 //! ([`crate::SymbolIndex::advance`]), so the index is the one the serial loop
 //! builds.
 //!
@@ -15,8 +15,12 @@
 //!
 //! A job is one of two [`Task`]s. A **plan** resolves an entry's graph, which
 //! parses its files and reads their declarations and checks no body, and
-//! returns the graph's files. A **part** analyses the entry and checks the
-//! bodies of the files it names alone. The index plans the entry whose graph
+//! returns the graph's files and its resolution
+//! ([`Resolution`]). A **part** checks the bodies of the files it names
+//! alone, against the plan's resolution, and resolves nothing. A part of a
+//! graph the index knew before, which no plan resolved since, or one sent
+//! after the index's change counter moved past its plan, resolves the graph
+//! itself. The index plans the entry whose graph
 //! it does not know, then splits the graph's files that no entry indexed and
 //! no part in flight claims into one part per worker, in path order. An entry
 //! is split only once every entry before it in path order was, so the first
@@ -58,7 +62,15 @@
 //! One session and one configuration cache per worker, for as long as
 //! entries wait, freed when the queue empties. A worker keeps its session
 //! between jobs, so the workers together hold about one copy of the checked
-//! output of the files they checked. A worker reads the server's parses
+//! output of the files they checked. Each part shares its plan's resolution
+//! through an `Arc`, which the server keeps from the plan's return to the
+//! split and the parts free with their jobs: one resolution per graph that
+//! waits or is in flight, and a copy of the entry's trivia, syntax index and
+//! resolution diagnostics per part. Measured on `large_program` with 15
+//! workers, a cold `nvs code refs` loads each file 4.52 times, as at one
+//! worker, where each part resolving the graph again loaded it 41.6 times.
+//! Each worker still collects the graph's signatures into its own interner,
+//! so the peak is 4.09 times the one-worker peak. A worker reads the server's parses
 //! (`crate::parse_cache`), so the parses are kept once, on the server's
 //! thread. Each job copies the open buffers' text, and each part one set of
 //! the paths it checks. A plan is one extra resolve
@@ -105,9 +117,9 @@ use std::thread::JoinHandle;
 use crossbeam_channel::{Receiver, Sender};
 use rustc_hash::FxHashSet;
 
-use crate::document::{Entry, Snapshot, Work};
+use crate::document::{Entry, Resolution, Snapshot, Work};
 use crate::graph::Carried;
-use crate::index::{Analysis, analyse_entry, plan_entry};
+use crate::index::{Analysis, Planned, analyse_entry, analyse_part, plan_entry};
 use crate::parse_cache::{Made, Shared};
 use crate::session::Session;
 use crate::tree_cache::TreeCache;
@@ -117,8 +129,10 @@ pub(crate) enum Task {
     /// Resolve the entry's graph, check no body, and return the graph's files.
     Plan,
     /// Analyse the entry, check the bodies of these files alone, and build
-    /// their records.
-    Part(Arc<FxHashSet<PathBuf>>),
+    /// their records. The resolution is the plan's, which the part checks
+    /// against and resolves nothing, or `None` when the part resolves the
+    /// graph itself.
+    Part(Arc<FxHashSet<PathBuf>>, Option<Arc<Resolution>>),
 }
 
 /// One entry for a worker to plan or analyse.
@@ -144,9 +158,9 @@ pub(crate) struct Job {
 
 /// What a worker found for one [`Job`].
 pub(crate) enum Found {
-    /// The graph's files in the order it loaded them, and the work of
-    /// resolving it. `None` when the entry could not be loaded.
-    Plan(Option<(Vec<PathBuf>, Work)>),
+    /// The graph's files in the order it loaded them, the work of resolving
+    /// it, and its resolution. `None` when the entry could not be loaded.
+    Plan(Option<Planned>),
     /// The part's analysis, or `None` when the entry could not be loaded.
     Part(Option<Analysis>),
     /// The job panicked. The server skips the entry until its file changes,
@@ -214,6 +228,9 @@ pub(crate) struct Pool {
     claimed: FxHashSet<PathBuf>,
     /// The graph each plan returned, for an entry not split yet.
     graphs: BTreeMap<PathBuf, Vec<PathBuf>>,
+    /// The resolution each plan returned, with the change counter its job
+    /// carried, for an entry not split yet.
+    resolutions: BTreeMap<PathBuf, (u64, Arc<Resolution>)>,
     /// The work of the plans that arrived, for the index to count.
     work: Work,
     /// The parses the workers made, for the server to file.
@@ -256,6 +273,7 @@ impl Pool {
             in_flight: BTreeMap::new(),
             claimed: FxHashSet::default(),
             graphs: BTreeMap::new(),
+            resolutions: BTreeMap::new(),
             work: Work::default(),
             parses: Vec::new(),
             reads: Vec::new(),
@@ -360,6 +378,7 @@ impl Pool {
         let entry = first.entry.clone();
         let change = first.change;
         self.graphs.remove(&entry);
+        self.resolutions.remove(&entry);
         self.in_flight.insert(
             entry.clone(),
             Flight::Split {
@@ -440,8 +459,11 @@ impl Pool {
                 // its own file, so its turn analyses it and finds that out.
                 let graph = graph.map_or_else(
                     || vec![entry.clone()],
-                    |(graph, work)| {
+                    |(graph, work, resolution)| {
                         self.work += work;
+                        if let Some(resolution) = resolution {
+                            self.resolutions.insert(entry.clone(), (sent, resolution));
+                        }
                         graph
                     },
                 );
@@ -538,6 +560,14 @@ impl Pool {
         self.graphs.get(entry).map(Vec::as_slice)
     }
 
+    /// Takes the resolution a plan returned for `entry`, where the plan's job
+    /// carried the change counter `change`. One planned at another counter
+    /// may have read a file that changed since, and is dropped.
+    pub(crate) fn take_resolution(&mut self, entry: &Path, change: u64) -> Option<Arc<Resolution>> {
+        let (planned, resolution) = self.resolutions.remove(entry)?;
+        (planned == change).then_some(resolution)
+    }
+
     /// Forgets every entry `keep` does not keep: its flight, its claims and
     /// its plan. A result that arrives for it later is dropped.
     pub(crate) fn retain(&mut self, keep: impl Fn(&Path) -> bool) {
@@ -555,6 +585,7 @@ impl Pool {
             }
         }
         self.graphs.retain(|entry, _| keep(entry));
+        self.resolutions.retain(|entry, _| keep(entry));
     }
 
     /// The work of the plans that arrived since the last call.
@@ -650,7 +681,21 @@ fn run_jobs(jobs: &Receiver<Job>, done: &Sender<Done>) {
                     at,
                     job.version,
                 )),
-                Task::Part(files) => Found::Part(
+                Task::Part(files, Some(resolution)) => Found::Part(
+                    analyse_part(
+                        &job.snapshot,
+                        &mut session,
+                        &mut trees,
+                        resolution,
+                        at,
+                        job.version,
+                        |key| !files.contains(key),
+                        files.contains(&job.entry),
+                        job.part == 0,
+                    )
+                    .map(|(_, analysis)| analysis),
+                ),
+                Task::Part(files, None) => Found::Part(
                     analyse_entry(
                         &job.snapshot,
                         &mut session,

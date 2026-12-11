@@ -448,7 +448,8 @@ pub fn relocated(
         let mut names: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
         for entry in index.readers(file) {
             let map = maps.entry(entry.clone()).or_insert_with(|| {
-                analyse_file(documents, &entry, 0).map(|analysed| analysed.autoload.clone())
+                analyse_file(documents, &entry, 0)
+                    .map(|analysed| nvs_hir::AutoloadMap::clone(&analysed.autoload))
             });
             let Some(map) = map.as_ref().filter(|map| map.claims(file)) else {
                 continue;
@@ -790,7 +791,7 @@ pub fn moved(
         let Some(analysed) = analyse_file(documents, &entry, 0) else {
             continue;
         };
-        for loaded in &analysed.loaded {
+        for loaded in analysed.loaded.iter() {
             let file = analysed.map.file(loaded.id);
             let Some(here) = file.path().map(canonical_key) else {
                 continue;

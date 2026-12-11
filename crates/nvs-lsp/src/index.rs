@@ -127,7 +127,7 @@ use crate::definition::{
     target_in, text_of, written_types_in,
 };
 use crate::disk_index::{self, Input, Stamp};
-use crate::document::{Analysed, Documents, Entry, Reads, Work, analyse_through};
+use crate::document::{Analysed, Documents, Entry, Reads, Resolution, Work, analyse_through};
 use crate::graph::Carried;
 use crate::session::Session;
 
@@ -2165,10 +2165,10 @@ impl SymbolIndex {
                 reads,
             }
         };
-        let graph = match self.reads.get(entry) {
-            Some(reads) => reads.as_slice(),
+        let (graph, planned) = match self.reads.get(entry) {
+            Some(reads) => (reads.as_slice(), false),
             None => match pool.graph(entry) {
-                Some(graph) => graph,
+                Some(graph) => (graph, true),
                 None => {
                     let plan = job(crate::workers::Task::Plan, 0, Carried::default());
                     return if pool.send_plan(plan) {
@@ -2194,13 +2194,21 @@ impl SymbolIndex {
             .collect();
         free.sort();
         free.dedup();
+        let held = graph.iter().all(|file| parses.holds(file));
+        // The plan's resolution, which every part shares, where the graph is
+        // the plan's and nothing changed since it ran.
+        let resolution = if planned {
+            pool.take_resolution(entry, self.change)
+        } else {
+            None
+        };
         if free.is_empty() {
             return Sent::Nothing;
         }
         // A graph the server has not parsed all of, as on a warm start, goes
         // as one part: every part loads the whole graph, so two parts would
         // parse each missing file twice.
-        let size = if graph.iter().all(|file| parses.holds(file)) {
+        let size = if held {
             free.len().div_ceil(pool.size().min(free.len()))
         } else {
             free.len()
@@ -2211,7 +2219,11 @@ impl SymbolIndex {
             .map(|(part, files)| {
                 let reads = documents.carry_reads(files.iter().map(PathBuf::as_path));
                 let files: FxHashSet<PathBuf> = files.iter().cloned().collect();
-                job(crate::workers::Task::Part(Arc::new(files)), part, reads)
+                job(
+                    crate::workers::Task::Part(Arc::new(files), resolution.clone()),
+                    part,
+                    reads,
+                )
             })
             .collect();
         if pool.send_parts(jobs, free) {
@@ -3828,6 +3840,27 @@ pub(crate) fn analyse_entry(
         &absent,
         checks_carried,
     )?;
+    Some(build_analysis(
+        reads,
+        session,
+        entry,
+        &indexed,
+        analysed,
+        (before, started),
+    ))
+}
+
+/// The records of every file `analysed` reached that `indexed` does not
+/// name, with what the analysis read. `before` is the file work counted when
+/// the analysis started.
+fn build_analysis(
+    reads: &impl Reads,
+    session: &Session,
+    entry: Entry<'_>,
+    indexed: &impl Fn(&Path) -> bool,
+    analysed: Analysed,
+    (before, started): (nvs_diagnostics::work::FileWork, SystemTime),
+) -> (Analysed, Analysis) {
     let open = reads.open_keys();
     // The entry was loaded by the path the caller gave, and every other file
     // by the key the walk resolved.
@@ -3839,7 +3872,7 @@ pub(crate) fn analyse_entry(
     };
     let mut records = Vec::new();
     let mut skipped = Vec::new();
-    for loaded in &analysed.loaded {
+    for loaded in analysed.loaded.iter() {
         let Some(key) = key_of(loaded) else {
             continue;
         };
@@ -3896,22 +3929,27 @@ pub(crate) fn analyse_entry(
         skipped,
         work,
     };
-    Some((analysed, analysis))
+    (analysed, analysis)
 }
 
+/// What a worker's plan returns: the files of the entry's graph, the work of
+/// resolving it, and the resolution its parts check against.
+pub(crate) type Planned = (Vec<PathBuf>, Work, Option<Arc<Resolution>>);
+
 /// The files of `entry`'s graph, under `canonical_key`, in the order the walk
-/// loaded them, and the work of resolving it. It parses the graph and reads
-/// its declarations, and checks no body. `None` when the entry could not be
-/// loaded.
+/// loaded them, the work of resolving it, and its resolution. It parses the
+/// graph and reads its declarations, and checks no body. `None` when the
+/// entry could not be loaded.
 pub(crate) fn plan_entry(
     reads: &impl Reads,
     session: &mut Session,
     trees: &mut crate::tree_cache::TreeCache,
     entry: Entry<'_>,
     version: i32,
-) -> Option<(Vec<PathBuf>, Work)> {
+) -> Option<Planned> {
     let before = nvs_diagnostics::work::so_far();
-    let analysed = analyse_through(
+    let mut kept = None;
+    let analysed = crate::document::analyse_through_kept(
         reads,
         session,
         trees,
@@ -3920,6 +3958,7 @@ pub(crate) fn plan_entry(
         None,
         &|_| true,
         false,
+        Some(&mut kept),
     )?;
     let graph = analysed
         .loaded
@@ -3933,7 +3972,64 @@ pub(crate) fn plan_entry(
         .collect();
     let mut work = analysed.work;
     work.files = nvs_diagnostics::work::so_far() - before;
-    Some((graph, work))
+    Some((graph, work, kept.map(Arc::new)))
+}
+
+/// [`analyse_entry`] for one part of a graph a plan resolved: the bodies are
+/// checked against `resolution`, and no file is loaded or resolved again. An
+/// entry that needs its test folder's table, which the plan did not gather,
+/// is analysed whole.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn analyse_part(
+    reads: &impl Reads,
+    session: &mut Session,
+    trees: &mut crate::tree_cache::TreeCache,
+    resolution: &Resolution,
+    entry: Entry<'_>,
+    version: i32,
+    indexed: impl Fn(&Path) -> bool,
+    checks_entry: bool,
+    checks_carried: bool,
+) -> Option<(Analysed, Analysis)> {
+    let before = nvs_diagnostics::work::so_far();
+    let started = SystemTime::now();
+    let absent = |key: &Path| {
+        if key == entry.key {
+            !checks_entry
+        } else {
+            indexed(key)
+        }
+    };
+    let analysed = crate::document::check_resolved(
+        reads,
+        session,
+        resolution.for_part(),
+        entry.key,
+        version,
+        &absent,
+        checks_carried,
+        before,
+    );
+    if resolution.wants_siblings(&analysed) {
+        return analyse_entry(
+            reads,
+            session,
+            trees,
+            entry,
+            version,
+            indexed,
+            checks_entry,
+            checks_carried,
+        );
+    }
+    Some(build_analysis(
+        reads,
+        session,
+        entry,
+        &indexed,
+        analysed,
+        (before, started),
+    ))
 }
 
 /// The record of one file `analysed` loaded, under `key`, with its surface

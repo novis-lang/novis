@@ -428,26 +428,27 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 144.7 bytes per source byte, 31.4
-/// allocations per token, 1 parse and 8.04 loads per file. `refs` builds the whole index, and
+/// A cold `nvs code refs` at one worker measured 144.8 bytes per source byte, 26.95
+/// allocations per token, 1 parse and 4.52 loads per file. `refs` builds the whole index, and
 /// `outline` reads one parse of one file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 159.0,
-    allocations_per_token: 35.0,
+    allocations_per_token: 30.0,
     parses_per_file: 1.1,
-    loads_per_file: 8.9,
+    loads_per_file: 5.0,
 };
 
-/// The same call at every core measured, at 15 workers, 685.1 bytes per source byte, 135.7
-/// allocations per token, 1 parse and 41.6 loads per file. The peak, the allocations and the
-/// loads grow with the workers today, so a machine with more than 16 cores can go over these
-/// bounds until the index's peak stops growing with them (the goal's stage 6). A CI runner has
-/// four.
+/// The same call at every core measured, at 15 workers, 587.4 bytes per source byte, 86.7
+/// allocations per token, 1 parse and 4.52 loads per file. A part checks against its plan's
+/// resolution, so the loads no longer grow with the workers. The peak and the allocations
+/// still do, because each worker collects the graph's signatures again, so a machine with more
+/// than 16 cores can go over these bounds until that stops (the goal's stage 6). A CI runner
+/// has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 772.0,
-    allocations_per_token: 151.0,
+    peak_per_byte: 647.0,
+    allocations_per_token: 96.0,
     parses_per_file: 1.1,
-    loads_per_file: 46.0,
+    loads_per_file: 5.0,
 };
 
 /// A cold whole-program `nvs check` measured 178.5 bytes per source byte, 18.0 allocations per
@@ -611,12 +612,13 @@ fn a_cold_index_parses_each_file_once() {
     }
 }
 
-/// A cold index's peak heap at every core stays within 1.25 times its peak at one worker: a
-/// worker keeps no session between jobs, so what the workers hold together is the graphs of
-/// the jobs in flight, never a copy of the tree each. It measured 4.44 times at 15 workers,
-/// because each part resolves its entry's whole graph again.
+/// A cold index's peak heap at every core stays within 1.25 times its peak at one worker, so
+/// what the workers hold together is the graphs of the jobs in flight, never a copy of the
+/// tree each. It measured 4.44 times at 15 workers when each part resolved its entry's whole
+/// graph again, and 4.09 times once a part checks against its plan's resolution, because each
+/// worker still collects the graph's signatures into an interner of its own.
 #[test]
-#[ignore = "red until a part reads its plan's resolved graph (docs/goals/lean-front-end.md stage 6)"]
+#[ignore = "red until a part starts from its plan's signatures and interner (docs/goals/lean-front-end.md stage 6)"]
 fn a_cold_index_peak_does_not_grow_with_its_workers() {
     let (dir, _, _) = large_program("flat-in-workers");
     let peaks: Vec<f64> = [Some("1"), None]

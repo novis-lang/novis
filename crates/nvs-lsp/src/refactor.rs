@@ -261,7 +261,7 @@ pub fn checked_creating(
             index.count(after.work);
             if rows.len() < changed.len() {
                 let (session, _) = documents.caches();
-                for loaded in &after.loaded {
+                for loaded in after.loaded.iter() {
                     let src = after.map.file(loaded.id);
                     let Some(key) = src.path().map(Path::to_path_buf) else {
                         continue;

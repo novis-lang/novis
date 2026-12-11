@@ -1356,17 +1356,17 @@ impl std::ops::AddAssign for Work {
 pub struct Analysed {
     /// Every file the walk read, with the open buffers overlaid — so the text
     /// here is not necessarily the text on disk.
-    pub map: SourceMap,
+    pub map: Arc<SourceMap>,
     /// The entry document, as [`map`](Self::map) knows it.
     pub entry: SourceId,
     /// The version of the entry document this walk read, which is what says
     /// whether the answer is still wanted — see [`Documents::is_current`].
     pub version: i32,
     /// The names the whole graph declares, resolved.
-    pub module: Module,
+    pub module: Arc<Module>,
     /// Each file the graph reached, entry first, with the statements the walk
     /// parsed once and every later phase needs again.
-    pub loaded: Vec<Loaded>,
+    pub loaded: Arc<Vec<Loaded>>,
     /// The files whose `autoload` declarations this walk borrowed, and empty
     /// for an entry no other program autoloads. They are not in
     /// [`loaded`](Self::loaded) — the walk never opened them — and an edit to
@@ -1393,7 +1393,7 @@ pub struct Analysed {
     /// [`crate::completion`] lists every class it can load from it, because
     /// the operand of `as class<T>` may name a class nothing else loads
     /// (`rule:types/class-reference`).
-    pub autoload: AutoloadMap,
+    pub autoload: Arc<AutoloadMap>,
     /// Every whitespace run and every comment of the **entry** document, in
     /// source order — the other two thirds of the one parse that produced
     /// `loaded`'s first entry (`rule:ide/one-grammar-one-tree`).
@@ -1700,6 +1700,34 @@ pub(crate) fn analyse_through(
     absent: &dyn Fn(&Path) -> bool,
     checks_carried: bool,
 ) -> Option<Analysed> {
+    analyse_through_kept(
+        reads,
+        session,
+        trees,
+        entry_at,
+        version,
+        entry_text,
+        absent,
+        checks_carried,
+        None,
+    )
+}
+
+/// [`analyse_through`], which also keeps the [`Resolution`] its result was
+/// checked against in `keep`, where one is given. A worker's plan keeps it,
+/// so the graph's parts check against it and resolve nothing.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn analyse_through_kept(
+    reads: &impl Reads,
+    session: &mut Session,
+    trees: &mut crate::tree_cache::TreeCache,
+    entry_at: Entry<'_>,
+    version: i32,
+    entry_text: Option<String>,
+    absent: &dyn Fn(&Path) -> bool,
+    checks_carried: bool,
+    mut keep: Option<&mut Option<Resolution>>,
+) -> Option<Analysed> {
     let kept = reads.siblings().and_then(|siblings| {
         siblings
             .lock()
@@ -1717,6 +1745,7 @@ pub(crate) fn analyse_through(
         absent,
         checks_carried,
         kept.as_deref(),
+        keep.as_deref_mut(),
     )?;
     if kept.is_some() || !first.wants_siblings() {
         return Some(first);
@@ -1759,11 +1788,69 @@ pub(crate) fn analyse_through(
         absent,
         checks_carried,
         Some(&lent),
+        keep,
     )
 }
 
+/// An entry's graph, resolved and not yet checked: everything an analysis
+/// reads before its type phase. A worker's plan keeps it in an [`Arc`], and
+/// each part of the graph checks its own bodies against it
+/// ([`check_resolved`]) and resolves nothing (`crate::workers`). Its files
+/// are named by the ids of its own map, which every part reads.
+///
+/// **Cost:** the module, the map, the loaded files and the `autoload` map are
+/// shared, so a copy costs four reference counts, the entry's trivia and
+/// syntax index, and the diagnostics of the resolution.
+#[derive(Clone)]
+pub(crate) struct Resolution {
+    map: Arc<SourceMap>,
+    entry: SourceId,
+    module: Arc<Module>,
+    loaded: Arc<Vec<Loaded>>,
+    lent: Vec<PathBuf>,
+    program: Option<PathBuf>,
+    autoloads: Vec<nvs_hir::autoload::Site>,
+    autoload: Arc<AutoloadMap>,
+    trivia: Vec<Trivia>,
+    index: SyntaxIndex,
+    extensions: crate::tree_cache::Extensions,
+    restricting: nvs_config::grants::Grants,
+    packages: Arc<nvs_types::package::Packages>,
+    manifests: Vec<PathBuf>,
+    /// What the parses, the declarations and the graph reported.
+    diags: Diagnostics,
+    /// The files the walk parsed.
+    parsed: usize,
+    /// Whether the walk was lent the table of the entry's test folder.
+    siblings: bool,
+}
+
+/// A plan's resolution is read by the parts on every worker.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<Resolution>();
+};
+
+impl Resolution {
+    /// A copy for one part of the graph, which parsed nothing.
+    pub(crate) fn for_part(&self) -> Self {
+        Self {
+            parsed: 0,
+            ..self.clone()
+        }
+    }
+
+    /// Whether a part that checked against this resolution and reports
+    /// `analysed` must analyse its entry again with the test folder's table
+    /// lent, as [`analyse_through`] does.
+    pub(crate) fn wants_siblings(&self, analysed: &Analysed) -> bool {
+        !self.siblings && analysed.wants_siblings()
+    }
+}
+
 /// [`analyse_through`] with `siblings`, the table of the entry's test folder,
-/// lent to the walk when the entry is plain.
+/// lent to the walk when the entry is plain. The resolution is kept in `keep`
+/// where one is given.
 #[allow(clippy::too_many_arguments)]
 fn analyse_lent(
     reads: &impl Reads,
@@ -1775,9 +1862,37 @@ fn analyse_lent(
     absent: &dyn Fn(&Path) -> bool,
     checks_carried: bool,
     siblings: Option<&nvs_hir::lenders::Lent>,
+    keep: Option<&mut Option<Resolution>>,
 ) -> Option<Analysed> {
-    let Entry { path, key } = entry_at;
     let before = nvs_diagnostics::work::so_far();
+    let resolution = resolve_lent(reads, session, trees, entry_at, entry_text, siblings)?;
+    if let Some(keep) = keep {
+        *keep = Some(resolution.clone());
+    }
+    Some(check_resolved(
+        reads,
+        session,
+        resolution,
+        entry_at.key,
+        version,
+        absent,
+        checks_carried,
+        before,
+    ))
+}
+
+/// The walk of [`analyse_lent`] up to its type phase: the entry's graph
+/// parsed, its names resolved, and the restrictions and packages read.
+fn resolve_lent(
+    reads: &impl Reads,
+    session: &mut Session,
+    trees: &mut crate::tree_cache::TreeCache,
+    entry_at: Entry<'_>,
+    entry_text: Option<String>,
+    siblings: Option<&nvs_hir::lenders::Lent>,
+) -> Option<Resolution> {
+    let Entry { path, key } = entry_at;
+    let lent_siblings = siblings.is_some();
     let parses = &mut session.parses;
     let misses = parses.misses();
     // A file not marked since it was read, whose stamp did not move, is taken
@@ -1884,7 +1999,61 @@ fn analyse_lent(
         // compares a changed file with.
         .map(|manifest| canonical_key(&manifest))
         .collect();
+    Some(Resolution {
+        map: Arc::new(map),
+        entry,
+        module: Arc::new(module),
+        loaded: Arc::new(loaded),
+        lent,
+        program,
+        autoloads,
+        autoload: Arc::new(autoload),
+        trivia,
+        index,
+        extensions,
+        restricting,
+        packages: Arc::new(packages),
+        manifests,
+        diags,
+        parsed,
+        siblings: lent_siblings,
+    })
+}
 
+/// The type phase of [`analyse_lent`], over `resolution`: the bodies of every
+/// file `absent` does not name are checked, by `key` for the entry, and the
+/// result is the analysis. `before` is the file work counted when the
+/// analysis started.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_resolved(
+    reads: &impl Reads,
+    session: &mut Session,
+    resolution: Resolution,
+    key: &Path,
+    version: i32,
+    absent: &dyn Fn(&Path) -> bool,
+    checks_carried: bool,
+    before: nvs_diagnostics::work::FileWork,
+) -> Analysed {
+    let Resolution {
+        map,
+        entry,
+        module,
+        loaded,
+        lent,
+        program,
+        autoloads,
+        autoload,
+        trivia,
+        index,
+        extensions,
+        restricting,
+        packages,
+        manifests,
+        mut diags,
+        parsed,
+        siblings: _,
+    } = resolution;
     // Every diagnostic so far is a parse's, a declaration's or the graph's,
     // and the same whatever the check leaves out.
     let mut erring: rustc_hash::FxHashSet<SourceId> = diags
@@ -1972,7 +2141,7 @@ fn analyse_lent(
                     // the editor shows no `E0658`. `nvs check` and every run
                     // still refuse the call.
                     &restricting,
-                    Some(&packages),
+                    Some(&*packages),
                     &extensions.manifests,
                     bodies,
                     &left_out,
@@ -2028,7 +2197,7 @@ fn analyse_lent(
     work.files = nvs_diagnostics::work::so_far() - before;
     crate::counting::analysed(work);
 
-    Some(Analysed {
+    Analysed {
         map,
         entry,
         version,
@@ -2050,7 +2219,7 @@ fn analyse_lent(
         manifests,
         erring,
         work,
-    })
+    }
 }
 
 /// The `W1032` and `W1033` warnings of the entry file

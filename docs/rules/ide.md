@@ -2347,6 +2347,11 @@ leaves the tree. `crates/nvs-lsp/src/session.rs` gives the measured bytes per fi
 - **Worker sessions kept between settles, with an entry pinned to its worker.** It spends one copy of the
   tree's outputs for the whole session, and an edit still checks a file twice when its entry moves. A
   queued entry checks the reached files it owns instead.
+- **An empty worker session per job.** On `large_program` at one worker it lowered a cold `nvs code refs`
+  peak from 27.7 MB to 23.9 MB, but raised its allocations from 31.4 to 36.45 per token, because each job
+  collected every signature again. At every core the peak stayed near 5 times the one-worker peak, since
+  the growth came from each part resolving its entry's whole graph again. A part checks against its plan's
+  resolution instead (`crates/nvs-lsp/src/workers.rs`).
 - **The uses as interned ids in `Indexed` and the index file.** It buys memory alone, and needs a table
   beside the postings, which keep one string per distinct name already. Reopen only if `bun nv
   lsp-start` shows the uses over a tenth of the index's bytes.

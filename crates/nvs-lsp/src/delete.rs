@@ -261,7 +261,7 @@ fn refuse_required(documents: &Documents, index: &SymbolIndex, path: &Path) -> R
         let Some(analysed) = analyse_file(documents, &entry, 0) else {
             continue;
         };
-        for loaded in &analysed.loaded {
+        for loaded in analysed.loaded.iter() {
             for (span, target) in &loaded.requires {
                 if analysed.map.file(*target).path().map(canonical_key) != Some(key.clone()) {
                     continue;
