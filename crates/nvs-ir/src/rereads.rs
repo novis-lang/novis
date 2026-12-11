@@ -235,7 +235,7 @@ impl<'a> Cx<'a> {
             } => {
                 let var = self.variable(object)?;
                 let call = self.resolved(e)?;
-                let class = call.class.to_string();
+                let class = call.class.as_str();
                 if class == Row::Cache.class() && call.method == "get" {
                     let [arg] = args.as_slice() else {
                         return None;

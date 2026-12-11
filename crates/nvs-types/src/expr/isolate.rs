@@ -479,14 +479,14 @@ pub(crate) fn check_core_isolate_call(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    let owner = qname.to_string();
-    let Some(index) = nvs_stdlib::registry::entry_parameter(&owner, member) else {
+    let owner = qname.as_str();
+    let Some(index) = nvs_stdlib::registry::entry_parameter(owner, member) else {
         return;
     };
     let CallArgs::List(list) = args else {
         return;
     };
-    let names = nvs_stdlib::registry::class(&owner)
+    let names = nvs_stdlib::registry::class(owner)
         .and_then(|class| class.members().find(|row| row.name == member))
         .map_or(&[][..], |row| row.names);
     let form = format!("`{owner}::{member}`");

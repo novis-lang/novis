@@ -2414,7 +2414,7 @@ pub(crate) fn record_encode_site(
     arg_types: &[TypeId],
     sites: &mut Vec<EncodeSite>,
 ) {
-    let owner = qname.to_string();
+    let owner = qname.as_str();
     let Some(&(_, _, at)) = ENCODERS
         .iter()
         .find(|(class, name, _)| *class == owner && *name == member)

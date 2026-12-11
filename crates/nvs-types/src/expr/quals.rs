@@ -277,14 +277,14 @@ pub fn text_class(ty: TypeId, interner: &TypeInterner) -> TextClass {
         }
         Ty::Union(members) | Ty::Intersection(members) => TextClass::Holds(members.clone()),
         Ty::Class(qname, args) if qname.is_core() => {
-            let name = qname.to_string();
-            if nvs_stdlib::registry::carries_tainted_bytes(&name)
-                || nvs_stdlib::registry::renders_tainted_text(&name)
+            let name = qname.as_str();
+            if nvs_stdlib::registry::carries_tainted_bytes(name)
+                || nvs_stdlib::registry::renders_tainted_text(name)
             {
                 TextClass::Tainted
-            } else if nvs_stdlib::registry::holds_cells_of_its_source(&name) {
+            } else if nvs_stdlib::registry::holds_cells_of_its_source(name) {
                 TextClass::Holds(args.clone())
-            } else if nvs_stdlib::registry::instance_carries_no_text(&name) {
+            } else if nvs_stdlib::registry::instance_carries_no_text(name) {
                 TextClass::NoText
             } else {
                 TextClass::Tainted
@@ -1965,7 +1965,7 @@ pub(crate) fn encodes_outside_text(
     // The parameters whose values the member writes into its result: the first
     // of an encoder, and every argument after the template of a formatter,
     // which a positional call places at its own index.
-    let walked: fn(usize) -> bool = match (qname.to_string().as_str(), member) {
+    let walked: fn(usize) -> bool = match (qname.as_str(), member) {
         (r"Core\Json" | r"Core\Serialize", "encode") | (r"Core\Json", "encodeEach") => |at| at == 0,
         (r"Core\Str", "format") | (r"Core\Bytes", "pack") => |at| at >= 1,
         _ => return false,

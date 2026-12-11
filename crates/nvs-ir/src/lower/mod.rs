@@ -2955,6 +2955,11 @@ pub(crate) struct Lowering<'a> {
     block_ids: Vec<BlockId>,
     block_insts: Vec<Vec<Inst>>,
     block_terms: Vec<Option<Terminator>>,
+    /// The refcounted locals [`Self::release_all_locals`] releases, sorted by
+    /// name. It is empty between calls and keeps its room, so a frame with
+    /// many exits allocates this list once. **Cost:** one pointer and one id
+    /// per refcounted local of the frame's largest exit.
+    release_order: Vec<(Rc<str>, ValueId)>,
     /// The stack of enclosing `while` loops currently being lowered,
     /// innermost last — see [`LoopFrame`]'s own doc comment for how
     /// [`Self::lower_while`]/[`Self::lower_break`]/[`Self::lower_continue`]
@@ -3454,6 +3459,7 @@ impl<'a> Lowering<'a> {
             block_ids: Vec::new(),
             block_insts: Vec::new(),
             block_terms: Vec::new(),
+            release_order: Vec::new(),
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
             owned_temporaries: Vec::new(),
@@ -5304,17 +5310,17 @@ impl<'a> Lowering<'a> {
     /// [`Ty::ClassDesc`], which is not refcounted and never enters `env` at
     /// all (see [`lower_method`]).
     pub(crate) fn release_all_locals(&mut self, cur: BlockId, env: &Env, except: Option<&str>) {
-        let mut names: Vec<&Rc<str>> = env.keys().collect();
-        names.sort();
-        for name in names {
-            if Some(&**name) == except {
-                continue;
-            }
-            let &(v, ty) = env.get(name).expect("just listed from env.keys()");
-            if ty.is_refcounted() {
-                self.emit_release(cur, v);
-            }
+        let mut order = std::mem::take(&mut self.release_order);
+        order.extend(
+            env.iter()
+                .filter(|(name, (_, ty))| ty.is_refcounted() && Some(&***name) != except)
+                .map(|(name, &(v, _))| (Rc::clone(name), v)),
+        );
+        order.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        for (_, v) in order.drain(..) {
+            self.emit_release(cur, v);
         }
+        self.release_order = order;
     }
     /// Consumes the builder of a method, a hook or a script frame whose blocks
     /// are all sealed, and lowers the anonymous functions, callables and shapes

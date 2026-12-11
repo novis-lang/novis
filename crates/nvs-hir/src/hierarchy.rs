@@ -199,12 +199,12 @@ impl CoreRoster<'_> {
         match self {
             Self::Trusted => true,
             Self::Names { imports, .. } => {
-                let written = qname.to_string();
+                let written = qname.as_str();
                 imports.iter().any(|name| {
-                    name.eq_ignore_ascii_case(&written)
+                    name.eq_ignore_ascii_case(written)
                         || name.len() > written.len()
                             && name.as_bytes()[written.len()] == b'\\'
-                            && name[..written.len()].eq_ignore_ascii_case(&written)
+                            && name[..written.len()].eq_ignore_ascii_case(written)
                 })
             }
         }

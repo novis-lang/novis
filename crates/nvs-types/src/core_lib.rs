@@ -430,11 +430,11 @@ pub fn importable() -> Vec<&'static str> {
 /// `Core` type is checked against it. The list is built once per process.
 #[must_use]
 pub fn is_importable(qname: &QName) -> bool {
-    let written = qname.to_string();
-    nvs_footprint::class(&written);
+    let written = qname.as_str();
+    nvs_footprint::class(written);
     importable_names()
         .iter()
-        .any(|name| name.eq_ignore_ascii_case(&written))
+        .any(|name| name.eq_ignore_ascii_case(written))
 }
 
 /// [`importable`]'s names, built on the first call.

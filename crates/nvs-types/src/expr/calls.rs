@@ -1493,7 +1493,7 @@ fn keying_of(target_ty: TypeId, env: &Env<'_>) -> nvs_stdlib::registry::Keying {
     let Ty::Class(qname, args) = env.interner.get(target_ty) else {
         return Keying::Chain;
     };
-    let class = qname.to_string();
+    let class = qname.as_str();
     if !nvs_stdlib::registry::KEYED_CONSTRUCTORS
         .iter()
         .any(|(name, _, _)| *name == class)

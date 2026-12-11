@@ -5250,8 +5250,8 @@ impl<'a> Lowering<'a> {
         let intrinsic = call.class.as_str() == "Revocable"
             && matches!(call.method.as_str(), "revoke" | "isRevoked");
         if !is_static && !intrinsic {
-            let class = call.receiver_class().to_string();
-            self.emit_revoked_check(*cur, object_v, receiver_ty, &class, env);
+            let class = call.receiver_class().as_str();
+            self.emit_revoked_check(*cur, object_v, receiver_ty, class, env);
         }
         // Every `inout $x` this call stages is written back below, in the block the
         // call returns into — inside the `?->` guard when there is one, since
@@ -5816,7 +5816,7 @@ impl<'a> Lowering<'a> {
             ),
             None => (call.method.as_str(), symbol, args),
         };
-        let class = call.class.to_string();
+        let class = call.class.as_str();
         let sig = ArgSig::of_helper(call);
         let return_ty = form
             .and_then(|form| form.returns)
@@ -5833,33 +5833,33 @@ impl<'a> Lowering<'a> {
         // handed what its call site wrote as a type argument, as arguments
         // 0 to 2 — that roster owns the ABI and
         // `Lowering::written_type_constants` emits it.
-        let written_class = nvs_types::core_takes_written_class(&class, method)
+        let written_class = nvs_types::core_takes_written_class(class, method)
             .then(|| self.written_type_constants(*cur, call));
         // A member on `nvs_stdlib::registry::SOURCE_MEMBERS` is handed
         // where it was called, as argument 0 — `Lowering::producer_source`
         // owns the position.
         let source =
-            nvs_types::core_takes_source(&class, method).then(|| self.producer_source(*cur));
+            nvs_types::core_takes_source(class, method).then(|| self.producer_source(*cur));
         // `nvs_stdlib::registry::CALL_SITE_MEMBERS`' trailing constant,
         // which that roster owns — the same ABI a static member gets as an
         // instance one, so a member joining the roster needs nothing
         // decided about which of the two paths reached it.
         let site =
-            nvs_types::core_takes_call_site(&class, method).then(|| self.call_site(*cur, span));
+            nvs_types::core_takes_call_site(class, method).then(|| self.call_site(*cur, span));
         // `nvs_stdlib::registry::QUERY_SITE_MEMBERS`' trailing id, which
         // that roster owns, emitted the way the instance path emits it, and
         // `RECORDED_SITE_MEMBERS`' the same way.
-        let query_site = nvs_types::core_records_site(&class, method)
+        let query_site = nvs_types::core_records_site(class, method)
             .then(|| self.query_site_constant(*cur, span));
         // `nvs_stdlib::registry::PREPARED_MEMBERS`' leading constant, which
         // that roster owns — `Core\Regex::compile("…")` is the shape it is
         // here for, and `Lowering::prepared_constant` owns the lookup.
-        let prepared = nvs_types::core_takes_prepared(&class, method)
+        let prepared = nvs_types::core_takes_prepared(class, method)
             .then(|| self.prepared_constant(*cur, span));
         let mark = self.temporaries_mark();
         // `nvs_stdlib::registry::WRITTEN_ENUM_MEMBERS`' leading `string`,
         // staged after the mark — `Lowering::written_enum_constant` owns it.
-        let written_enum = nvs_types::core_takes_written_enum(&class, method)
+        let written_enum = nvs_types::core_takes_written_enum(class, method)
             .then(|| self.written_enum_constant(*cur, call));
         let mut lowered =
             self.lower_call_args(args, &sig, checked_types, ArgOwnership::Borrowed, env, cur);
@@ -5870,7 +5870,7 @@ impl<'a> Lowering<'a> {
         }
         // `nvs_stdlib::registry::PATH_GRAPH_MEMBERS`' trailing string —
         // `Lowering::path_graph_constant` owns it.
-        let path_graph = nvs_types::core_takes_path_graph(&class, method)
+        let path_graph = nvs_types::core_takes_path_graph(class, method)
             .then(|| self.path_graph_constant(*cur, call.written().path_graph.as_deref()));
         let leading: Vec<ValueId> = prepared
             .into_iter()
