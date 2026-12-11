@@ -340,12 +340,15 @@ red run stopped at its first failing step, and every failure it named is fixed a
   past the bound. `Serving::seated` gives the count, and the fleet waits on it. Its gap record is
   deleted.
 
-The fifth `looper verify` was started after 1afccb9d7a, and this session ended before its report.
+- **The statement timeout test** (940902e8e5). The fifth run's one red was
+  `db::execute::tests::a_statement_timeout_reaches_the_socket_and_throws_on_expiry`, which
+  failed under load. It judged the read against a clock started after the deadline was set, and
+  now checks the read against the deadline itself.
 
 ### Next
 
-Read the fifth run's report (`.agent-tmp/verify-*.log`), or run `looper verify` again. Fix every
-red it names in one pass, then run it once more. Once it is green: `bun nv close --goal
+Run `looper verify` for the sixth time. The fifth run's only red is fixed. Fix every red it
+names in one pass, then run it once more. Once it is green: `bun nv close --goal
 case-options-and-retry-hints`, `bun nv verify --doc`, `bun nv ci --check`, and DONE.
 
 `close` may name:
