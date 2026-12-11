@@ -1,7 +1,9 @@
 //! The large program every count test measures with: `tests/fixtures/large/`'s template, copied K
 //! times under the namespaces `Shop1` to `ShopK`, beside an entry script that reaches every class
-//! and runs none of them. The template folder is the one home of the program; this module only
-//! copies it (`tests/fixtures/large/README.md`).
+//! and runs none of them. Each class of copy `k` names its counterpart in copy `k + 1` through the
+//! template's `Onward`, and copy K names copy 1, so a file of any copy reaches the whole program.
+//! The template folder is the one home of the program; this module only copies it
+//! (`tests/fixtures/large/README.md`).
 
 #![allow(dead_code)]
 
@@ -36,10 +38,17 @@ pub(crate) fn files() -> Vec<(String, String)> {
     files
 }
 
-/// The text of template file `name` as copy `k` has it: every `Shop` is `Shop{k}`.
+/// The text of template file `name` as copy `k` of a [`COPIES`]-copy program has it.
 pub(crate) fn copied(name: &str, k: usize) -> String {
     let text = fs::read_to_string(template().join(name)).expect("the template file is read");
+    copy(&text, k, COPIES)
+}
+
+/// `text` as copy `k` of a program of `copies` copies has it: every `Shop` is `Shop{k}`, and every
+/// `Onward` is the next copy's name, `Shop1` for the last copy.
+fn copy(text: &str, k: usize, copies: usize) -> String {
     text.replace("Shop", &format!("Shop{k}"))
+        .replace("Onward", &format!("Shop{}", k % copies + 1))
 }
 
 /// The entry script of a program of `copies` copies: an autoload root per copy, and one method
@@ -70,7 +79,7 @@ pub(crate) fn write(dir: &Path, copies: usize) -> usize {
         let folder = dir.join(format!("Shop{k}"));
         fs::create_dir_all(&folder).expect("the copy's folder is made");
         for (name, text) in &files {
-            fs::write(folder.join(name), text.replace("Shop", &format!("Shop{k}")))
+            fs::write(folder.join(name), copy(text, k, copies))
                 .expect("the copy's file is written");
         }
     }

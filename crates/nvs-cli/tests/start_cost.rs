@@ -157,9 +157,10 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
         bounds
     };
     // The files the check of the edited `Book` reads: `Book`, `Product`, `Item`, `Priced` and
-    // `Sku`. The editor's index analyses the edited file again, and its check parses each file
-    // its declarations reach.
-    let reach = 5;
+    // `Sku`, in its own copy and, through each copy's `Book` naming the next copy's, in every
+    // copy. The editor's index analyses the edited file again, and its check parses each file its
+    // declarations reach.
+    let reach = 5 * large::COPIES;
     // After an edit, a `code` command hashes the edited file to find it moved, then analyses it.
     // The index file keeps the lenders, so no program is walked again.
     let analysed = vec![("read", 1 + reach), ("parsed", reach), ("walked", 1)];
@@ -182,9 +183,11 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
             // check`'s copy and form warnings are one store entry per program*).
             edited: with(whole(1), &[("compile.checked", 1), ("compile.lowered", n)]),
         },
+        // A folder is one program with no lender, so one copy's folder does not check alone: its
+        // classes name the next copy's. The program's own folder does, with the entry's map.
         Swept {
             name: "check <folder>",
-            args: args(&["check", "Shop3"]),
+            args: args(&["check", "."]),
             exits: &[0],
             hit: false,
             warm: vec![("walked", 0)],
@@ -425,31 +428,31 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code outline` at one worker measured 163.5 bytes per source byte, 153.1
+/// A cold `nvs code outline` at one worker measured 149.6 bytes per source byte, 58.9
 /// allocations per token, 2 parses and 8.04 loads per file.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 180.0,
-    allocations_per_token: 169.0,
+    peak_per_byte: 165.0,
+    allocations_per_token: 65.0,
     parses_per_file: 2.2,
     loads_per_file: 8.9,
 };
 
-/// The same call at every core measured, at 15 workers, 380.8 bytes per source byte, 320.5
-/// allocations per token, 2.18 parses and 15.9 loads per file. Every figure grows with the
+/// The same call at every core measured, at 15 workers, 753.8 bytes per source byte, 254.6
+/// allocations per token, 2.48 parses and 41.6 loads per file. Every figure grows with the
 /// workers today, so a machine with more than 16 cores can go over these bounds until the index's
 /// peak stops growing with them (the goal's stage 6). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 419.0,
-    allocations_per_token: 353.0,
-    parses_per_file: 2.4,
-    loads_per_file: 17.5,
+    peak_per_byte: 830.0,
+    allocations_per_token: 281.0,
+    parses_per_file: 2.8,
+    loads_per_file: 46.0,
 };
 
-/// A cold whole-program `nvs check` measured 204.3 bytes per source byte, 32.7 allocations per
+/// A cold whole-program `nvs check` measured 186.2 bytes per source byte, 30.5 allocations per
 /// token, 1 parse and 1 load per file.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 225.0,
-    allocations_per_token: 36.0,
+    peak_per_byte: 205.0,
+    allocations_per_token: 34.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

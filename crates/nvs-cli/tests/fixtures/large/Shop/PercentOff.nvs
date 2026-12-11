@@ -14,4 +14,9 @@ class PercentOff implements Discount
     {
         return $cents - Core\Math::quotient($cents * $this->percent, 100);
     }
+
+    public function onwardPercentOff(): ?Onward\PercentOff
+    {
+        return null;
+    }
 }

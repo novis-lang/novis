@@ -390,7 +390,11 @@ function writeLarge(dir: string, copies: number): number {
   for (let k = 1; k <= copies; k++) {
     const folder = join(dir, `Shop${k}`);
     mkdirSync(folder, { recursive: true });
-    for (const [name, text] of files) writeFileSync(join(folder, name), text.replaceAll("Shop", `Shop${k}`));
+    // Each class names its counterpart in the next copy as `Onward`, and the last copy names the first.
+    const onward = `Shop${(k % copies) + 1}`;
+    for (const [name, text] of files) {
+      writeFileSync(join(folder, name), text.replaceAll("Shop", `Shop${k}`).replaceAll("Onward", onward));
+    }
   }
   writeFileSync(join(dir, "app.nvs"), largeEntry(copies));
   writeFileSync(join(dir, "nvs.toml"), "");
@@ -406,7 +410,7 @@ export function sweepCommands(dir: string): [string, string[]][] {
   return [
     ["run", ["run", "app.nvs"]],
     ["check <file>", ["check", "app.nvs"]],
-    ["check <folder>", ["check", "Shop3"]],
+    ["check <folder>", ["check", "."]],
     ["test", ["test", "app.nvs"]],
     ["build --openapi", ["build", "--openapi", "app.nvs"]],
     ["build --compile", ["build", "--compile", "-o", join(dir, "out", "exe"), "app.nvs"]],

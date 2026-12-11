@@ -13,4 +13,9 @@ class Money
     {
         return Core\Arr::reduce($amounts, fn(int $carry, int $amount): int => $carry + $amount, 0);
     }
+
+    public function onwardMoney(): ?Onward\Money
+    {
+        return null;
+    }
 }

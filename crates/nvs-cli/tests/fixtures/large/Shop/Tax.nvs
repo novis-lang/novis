@@ -8,4 +8,9 @@ class Tax
         int $cents = $priced->cents();
         return $cents + Core\Math::quotient($cents * $percent, 100);
     }
+
+    public function onwardTax(): ?Onward\Tax
+    {
+        return null;
+    }
 }

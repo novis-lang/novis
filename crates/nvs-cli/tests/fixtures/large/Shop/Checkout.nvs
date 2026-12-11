@@ -24,4 +24,9 @@ class Checkout
         $this->next = $this->next + 1;
         return new Order($this->next - 1, $cart);
     }
+
+    public function onwardCheckout(): ?Onward\Checkout
+    {
+        return null;
+    }
 }

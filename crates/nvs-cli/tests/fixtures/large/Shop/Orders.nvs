@@ -13,4 +13,9 @@ class Orders
             echo $title, "\n";
         }
     }
+
+    public function onwardOrders(): ?Onward\Orders
+    {
+        return null;
+    }
 }

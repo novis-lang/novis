@@ -14,4 +14,9 @@ class Sku
     {
         return $this->code == $other->code;
     }
+
+    public function onwardSku(): ?Onward\Sku
+    {
+        return null;
+    }
 }

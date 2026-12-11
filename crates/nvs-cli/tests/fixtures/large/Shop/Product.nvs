@@ -30,4 +30,9 @@ abstract class Product implements Item
     }
 
     abstract public function kind(): string;
+
+    public function onwardProduct(): ?Onward\Product
+    {
+        return null;
+    }
 }

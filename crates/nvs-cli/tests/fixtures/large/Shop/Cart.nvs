@@ -22,4 +22,9 @@ class Cart implements Priced
         return Core\Arr::reduce($this->discounts, fn(int $carry, Discount $discount): int
             => $discount->apply($carry), $sum);
     }
+
+    public function onwardCart(): ?Onward\Cart
+    {
+        return null;
+    }
 }

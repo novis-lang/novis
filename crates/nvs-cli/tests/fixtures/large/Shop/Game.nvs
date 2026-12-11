@@ -12,4 +12,9 @@ class Game extends Product
     {
         return parent::cents() + 100;
     }
+
+    public function onwardGame(): ?Onward\Game
+    {
+        return null;
+    }
 }

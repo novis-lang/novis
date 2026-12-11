@@ -25,4 +25,9 @@ class Hub
         int $lines = Core\Arr::count(Receipt::lines($order)) as int;
         return $lines + $failed;
     }
+
+    public function onwardHub(): ?Onward\Hub
+    {
+        return null;
+    }
 }

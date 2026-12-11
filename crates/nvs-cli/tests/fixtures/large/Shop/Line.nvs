@@ -16,4 +16,9 @@ class Line implements Priced
     {
         return $this->item->cents() * $this->count;
     }
+
+    public function onwardLine(): ?Onward\Line
+    {
+        return null;
+    }
 }

@@ -7,4 +7,9 @@ class Book extends Product
     {
         return 'book';
     }
+
+    public function onwardBook(): ?Onward\Book
+    {
+        return null;
+    }
 }

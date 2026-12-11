@@ -13,4 +13,9 @@ class Report
         echo $item->title(), ' ', Money::format($item->cents()), "\n";
         return 0;
     }
+
+    public function onwardReport(): ?Onward\Report
+    {
+        return null;
+    }
 }

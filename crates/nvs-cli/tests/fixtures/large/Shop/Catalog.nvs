@@ -25,4 +25,9 @@ class Catalog
     {
         return Core\Arr::map(self::items(), fn(Item $item): string => $item->title());
     }
+
+    public function onwardCatalog(): ?Onward\Catalog
+    {
+        return null;
+    }
 }

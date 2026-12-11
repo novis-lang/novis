@@ -22,4 +22,9 @@ class Order
     {
         $this->status = 'closed';
     }
+
+    public function onwardOrder(): ?Onward\Order
+    {
+        return null;
+    }
 }

@@ -14,4 +14,9 @@ class FixedOff implements Discount
     {
         return $cents > $this->amount ? $cents - $this->amount : 0;
     }
+
+    public function onwardFixedOff(): ?Onward\FixedOff
+    {
+        return null;
+    }
 }

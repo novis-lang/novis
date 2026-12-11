@@ -19,4 +19,9 @@ class Inventory
     {
         return Core\Arr::keys(Core\Arr::filter($this->stock, fn(int $count): bool => $count == 0));
     }
+
+    public function onwardInventory(): ?Onward\Inventory
+    {
+        return null;
+    }
 }
