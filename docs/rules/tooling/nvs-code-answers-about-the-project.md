@@ -162,6 +162,17 @@ that may not compile.
   are. Every answer's JSON lists all of them as `filesWithErrors`, each a `path`, `line` and `code`.
   A file is flagged only where `nvs check` reports an error in it. An empty answer is exit status 0
   too.
+- **`outline <file>`** reads and parses the one file it names and lists what the parse declares,
+  members under their owner, in source order (`nvs_lsp::query::outline_of`). Its rows are the ones
+  the index keeps for the file: each type under the file's `namespace`, its members, a body's own
+  enums with their cases, and each field of an `attribute` declaration. It loads and saves no index
+  file and runs no survey, so a cold call reads one file and parses one. A file with a syntax error
+  lists what the parser recovered, and `filesWithErrors` names that file alone. Any `.nvs` file under
+  the root is outlined, in whatever folder. A file that is not there fails with the nearest `.nvs`
+  files from a walk of the root, which reads no file.
+  `outline_reads_one_file_and_builds_no_index` in `crates/nvs-cli/tests/code.rs` counts the read and
+  the parse, and `an_outline_from_one_parse_lists_what_the_index_lists` in
+  `crates/nvs-lsp/tests/query.rs` compares the rows with the index's.
 - **Text from the project** — a source line, a doc comment, a signature, a type, a path — is printed
   with every control character but tab written as `\u{..}`, in the text and the JSON. A file's bytes
   reach a terminal or an agent's context here, and must reach it as text and nothing else.
@@ -247,11 +258,25 @@ that may not compile.
   name alone keeps the one-name failure. `show`, `refs` and `impls` keep one name, since each answer is
   long and a second name is a second call.
 
-**A call answers from the editor's index file, and never from a stale entry.** `nvs code` loads the
-file the editor keeps for the same root (`index_file` in `crates/nvs-lsp/src/server.rs`, under
-`nvs_config::data::Folder::lsp_index()`), settles every stale entry on the workers, answers, and saves
-the file through `SymbolIndex::save_to` when it analysed anything. A loaded entry is trusted only where
-all five guarantees hold:
+**A call answers from the editor's index file, and never from a stale entry.** Every verb but
+`outline` loads the file the editor keeps for the same root, settles every stale entry on the
+workers, answers, and saves the file through `SymbolIndex::save_to` when it analysed anything.
+`index_home_of` in `crates/nvs-lsp/src/server.rs` picks where the file lives, and the editor and
+every call ask it:
+
+- **In the data folder**, under `nvs_config::data::Folder::lsp_index()`, where that folder can be
+  written.
+- **Otherwise in the user's cache folder**, `nvs_config::data::user_cache`: `%LOCALAPPDATA%\nvs` on
+  Windows, `~/Library/Caches/nvs` on macOS, and `$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` elsewhere,
+  created privately (`create_private_root`). The call prints one line on standard error naming the
+  folder it could not write and the folder it used.
+- **Nowhere**, where neither can be written. The call runs cold, saves nothing, and its one line says
+  so.
+
+Only the index file moves; the compiled-code cache keeps its own rule.
+`nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written` in `crates/nvs-cli/tests/code.rs`
+runs a call with a data folder that is a file. A loaded entry is trusted only where all five
+guarantees hold:
 
 1. **A stamp, then content.** A file whose size and modification time match the stamp the index
    recorded is not read. Every other file's BLAKE3 content hash is compared with its bytes, on one
@@ -278,9 +303,13 @@ counts what a load reads and parses.
 
 The workers are `use_workers(0)`, the cores minus one, and they are stopped before the answer prints.
 Two writers, an editor and a call or two calls, each rename a whole file over the index file, and the
-last rename wins. A failed save prints nothing and changes no answer. A call with no data folder or a
-build with no stamp runs cold, on the workers. The tests pass `--data <scratch>`, so no index file
-reaches the binary's own data folder. `nvs check`, compiling and running never read the file. The walk
+last rename wins. A failed save prints one line naming the index file and the reason, and changes no
+answer. A path that is not UTF-8 is saved by its bytes, so it never fails the save
+(`an_index_with_a_path_that_is_not_utf8_is_saved`). A file with errors keeps its entry and its stamp
+as a clean file does, so a warm call on an unchanged tree analyses nothing whatever the errors
+(`a_warm_code_call_analyses_no_file_with_errors`). A build with no stamp runs cold, on the workers.
+The tests pass `--data <scratch>` and put the user's cache folder under the scratch directory, so no
+index file reaches the binary's own data folder or the user's. `nvs check`, compiling and running never read the file. The walk
 reads each ignore file once and keeps its parsed patterns, a few KiB, until it ends.
 
 - **Performance:** nothing on the request path; this is tooling. A call on an unchanged tree costs
@@ -288,8 +317,9 @@ reads each ignore file once and keeps its parsed patterns, a few KiB, until it e
   checks only their owners and the files their moved rows reach. A rename's check parses and checks
   each file it reaches once (`rule:ide/a-refactoring-checks-its-edit-before-it-writes`).
 - **Memory:** one index over the project for the length of one call, and nothing per request. The peak
-  is a cold index's, and a loaded index holds less while it settles. On disk, one index file per
-  project root, the one the editor already writes, so it grows with projects and never with calls.
+  is a cold index's, and a loaded index holds less while it settles. `outline` holds one file's text
+  twice and its parse. On disk, one index file per project root, the one the editor already writes,
+  in the data folder or the user's cache folder, so it grows with projects and never with calls.
 - **Usability:** an agent finds a method's callers, an interface's classes and a variable's type in
   one call, without the wrong answers `grep` gives for a method name two classes share or a class
   reached through `autoload`.
@@ -313,6 +343,12 @@ reads each ignore file once and keeps its parsed patterns, a few KiB, until it e
   read of every file where one `metadata` call each answers. A stamp is recorded only where it
   identifies the text (guarantee 1), and a rename still refuses a file that changed after its
   analysis read it.
+- **`outline` from the index.** A cold call built the whole index to list one file, about 150 bytes
+  of heap per source byte of the project. The editor's document symbols already read one parse, and
+  the index's rows for one file come from that file's statements alone.
+- **Running cold, with no index file, where the data folder cannot be written.** Every call would
+  analyse the whole project again. The user's cache folder is the place for files a user's `nvs`
+  can rebuild.
 - **A background daemon.** It is a copy of the project kept in memory between calls, with a process
   to manage, and the index file already makes a call on a settled tree cheap.
 - **A fifth `nvs agent` verb.** `nvs agent` answers about the installed language with no project, and
