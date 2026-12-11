@@ -2167,6 +2167,15 @@ pub(crate) fn check_inout_arg(
     }
 }
 
+/// The array key's variable name ([`nvs_stdlib::registry::KEY_VAR`]), made once per
+/// process and shared, so each generic call binds it with no copy. It costs one
+/// allocation of a few bytes for the process's life.
+fn key_var() -> std::sync::Arc<str> {
+    static KEY: std::sync::LazyLock<std::sync::Arc<str>> =
+        std::sync::LazyLock::new(|| std::sync::Arc::from(nvs_stdlib::registry::KEY_VAR));
+    KEY.clone()
+}
+
 /// [`check_args_typed`] for a signature that mentions a type variable, which
 /// today means a `Core` member and nothing else ([`crate::generics`] owns
 /// why).
@@ -2329,7 +2338,7 @@ pub(crate) fn check_generic_args(
     // names stay themselves: they are the body's types, not a call's unknowns.
     for param in env.extend_type_params.clone() {
         let var = env.interner.type_var(param.as_str());
-        bindings.insert(param, var);
+        bindings.insert(param.into(), var);
     }
     // An array key a member answers or hands its callback is bound first, so
     // a callback is checked against it and no callback's own `string $k` binds
@@ -2358,7 +2367,7 @@ pub(crate) fn check_generic_args(
     } else {
         env.interner.string()
     };
-    bindings.insert(nvs_stdlib::registry::KEY_VAR.to_owned(), key);
+    bindings.insert(key_var(), key);
     // Two rounds, the literals second — this function's docs own why. One
     // iterator over indexes rather than a nested loop, so the body below is
     // the single pass it reads as, and `or_insert` is what makes the second
@@ -3048,8 +3057,12 @@ pub(crate) fn substitute_receiver_args(
         && !block.added_params.is_empty()
         && block.added_params.len() == args.len()
     {
-        let bindings: crate::generics::Bindings =
-            block.added_params.iter().cloned().zip(args.iter().copied()).collect();
+        let bindings: crate::generics::Bindings = block
+            .added_params
+            .iter()
+            .map(|name| std::sync::Arc::from(name.as_str()))
+            .zip(args.iter().copied())
+            .collect();
         return sig.clone().substituted(&bindings, env.interner);
     }
     if args.is_empty() || &qname != owner {
@@ -3067,7 +3080,7 @@ pub(crate) fn substitute_receiver_args(
     };
     let bindings: crate::generics::Bindings = params
         .iter()
-        .map(|name| (*name).to_owned())
+        .map(|name| std::sync::Arc::from(*name))
         .zip(args.iter().copied())
         .collect();
     sig.clone().substituted(&bindings, env.interner)

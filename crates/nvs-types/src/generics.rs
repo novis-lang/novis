@@ -92,7 +92,9 @@ use crate::signatures::SignatureTable;
 use crate::ty::{ShapeField, Ty, TypeId, TypeInterner};
 
 /// Which concrete type each named variable was bound to.
-pub(crate) type Bindings = FxHashMap<String, TypeId>;
+///
+/// A key is the type variable's own shared name, so binding one copies no text.
+pub(crate) type Bindings = FxHashMap<std::sync::Arc<str>, TypeId>;
 
 /// Whether `id` mentions a type variable anywhere inside it — the test that
 /// decides whether a call site needs any of this machinery at all. A
@@ -169,7 +171,7 @@ pub(crate) fn with_class_args(
     };
     let bindings: Bindings = params
         .iter()
-        .map(|name| (*name).to_owned())
+        .map(|name| std::sync::Arc::from(*name))
         .zip(args.iter().copied())
         .collect();
     substitute(id, &bindings, interner)
@@ -203,7 +205,7 @@ pub(crate) fn bind(
     // a shape assembled rather than found. Handled ahead of the pair table
     // because assembling one interns, and the table reads both types at once.
     let shape_of_callables = match interner.get(declared) {
-        Ty::ShapeOfCallables(name) => Some(name.to_string()),
+        Ty::ShapeOfCallables(name) => Some(name.clone()),
         _ => None,
     };
     if let Some(name) = shape_of_callables {
@@ -241,7 +243,7 @@ pub(crate) fn bind(
     let mut through_interface: Option<(ClassArgs, ClassArgs)> = None;
     let pairs: Vec<(TypeId, TypeId)> = match (interner.get(declared), interner.get(actual)) {
         (Ty::TypeVar(name), _) => {
-            out.entry(name.to_string()).or_insert(actual);
+            out.entry(name.clone()).or_insert(actual);
             Vec::new()
         }
         // The keys pair only when both are written: a string-keyed argument
@@ -770,7 +772,7 @@ mod tests {
         let expected = interner.array(string);
 
         let mut bindings = Bindings::default();
-        bindings.insert("U".to_owned(), string);
+        bindings.insert("U".into(), string);
         assert_eq!(substitute(declared, &bindings, &mut interner), expected);
     }
 

@@ -1509,7 +1509,7 @@ fn bind_interface_args(
         .unwrap_or_default();
     let bindings: crate::generics::Bindings = params
         .iter()
-        .map(|name| (*name).to_owned())
+        .map(|name| std::sync::Arc::from(*name))
         .zip(args)
         .collect();
     sig.clone().substituted(&bindings, env.interner)

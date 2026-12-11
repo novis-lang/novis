@@ -174,12 +174,13 @@ pub struct MethodSig {
     /// ([`nvs_stdlib::registry::CoreTy::Var`]) is bound from an argument's
     /// type and is deliberately not writable, so the two kinds are separated
     /// at the registry and stay separated here.
-    pub type_params: Vec<String>,
+    /// Each name is shared, so a call's bindings copy no text.
+    pub type_params: Vec<std::sync::Arc<str>>,
     /// Each bounded inferred variable and the type it must fit — `("T",
     /// int|float|decimal)` for `Core\Math::abs`, and empty for everything
     /// else. `nvs_stdlib::registry::CoreTy::Bounded` owns the rule;
     /// `crate::expr::args`' `check_generic_args` applies it after binding.
-    pub type_bounds: Vec<(String, TypeId)>,
+    pub type_bounds: Vec<(std::sync::Arc<str>, TypeId)>,
     /// The declared return type (`mixed` if omitted).
     pub return_ty: TypeId,
     /// What a call answers when an argument at a [`Qual::Contagious`]

@@ -537,7 +537,7 @@ fn case_keys(
     params: &mut [TypeId],
     return_ty: &mut TypeId,
     interner: &mut TypeInterner,
-) -> Vec<(String, TypeId)> {
+) -> Vec<(std::sync::Arc<str>, TypeId)> {
     use nvs_stdlib::registry::{ARRAY_KEY_VAR, CASE_KEY_VAR};
     if !nvs_stdlib::arr::CASE_KEYS.contains(&method.symbol) {
         return Vec::new();
@@ -551,17 +551,17 @@ fn case_keys(
             .and_then(|first| interner.array_element(*first))
         {
             params[0] = interner.array(case_key);
-            bounds.push((CASE_KEY_VAR.to_owned(), elem));
+            bounds.push((CASE_KEY_VAR.into(), elem));
         }
     } else if let Some(callback) = params.get(1).copied()
         && let crate::ty::Ty::CallableSig { params: taken, ret } = interner.get(callback).clone()
     {
         params[1] = interner.callable_sig_shared(taken, case_key);
-        bounds.push((CASE_KEY_VAR.to_owned(), ret));
+        bounds.push((CASE_KEY_VAR.into(), ret));
     }
     if let Some(elem) = interner.array_element(*return_ty) {
         let elem = if flip {
-            bounds.push((ARRAY_KEY_VAR.to_owned(), elem));
+            bounds.push((ARRAY_KEY_VAR.into(), elem));
             interner.type_var(ARRAY_KEY_VAR)
         } else {
             elem
@@ -648,11 +648,15 @@ fn method_sig(
         defaults: defaults_of(method).into(),
         // The registry's own first-appearance order, never
         // recomputed here — see `CoreMethod::written`.
-        type_params: method.written().into_iter().map(str::to_owned).collect(),
+        type_params: method
+            .written()
+            .into_iter()
+            .map(std::sync::Arc::from)
+            .collect(),
         type_bounds: method
             .bounded()
             .into_iter()
-            .map(|(name, bound)| (name.to_owned(), lower(bound, interner)))
+            .map(|(name, bound)| (std::sync::Arc::from(name), lower(bound, interner)))
             .chain(case_bounds)
             .collect(),
         return_ty,
@@ -3380,7 +3384,7 @@ mod tests {
         // `mixed`, exactly as they would anywhere else in the signature.
         let user = interner.class(QName::parse(r"App\User"));
         let mut bindings = crate::generics::Bindings::default();
-        bindings.insert("T".to_owned(), user);
+        bindings.insert("T".into(), user);
         let substituted = crate::generics::substitute(lowered, &bindings, &mut interner);
         let mixed = interner.mixed();
         let expected = interner.callable_sig(vec![user, string], mixed);
