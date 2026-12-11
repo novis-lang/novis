@@ -1665,10 +1665,52 @@ impl SymbolIndex {
                 }
             }
         }
+        self.unlend_parts(documents);
         if took_marks && self.pending.is_empty() {
             self.unmarked = true;
         }
         !self.pending.is_empty()
+    }
+
+    /// Takes out of each lender's partial turn the files it lends its
+    /// `autoload` map to, and queues each such file as its own entry.
+    ///
+    /// A lender's partial turn resolves its whole program again to check a
+    /// few files: on the large program, one edited class file read every
+    /// file of the tree. The file borrows the lender's map, so its own
+    /// analysis resolves only what it reaches, and it owns its record from
+    /// then on, as the lender's sites still reach it. A file whose turn
+    /// waits for its rows to move waits on its own turn now
+    /// ([`reach_moved`](Self::reach_moved)).
+    fn unlend_parts(&mut self, documents: &Documents) {
+        let mut lent = Vec::new();
+        for (entry, files) in &mut self.partial {
+            let (own, taken): (BTreeSet<PathBuf>, BTreeSet<PathBuf>) =
+                std::mem::take(files).into_iter().partition(|key| {
+                    key == entry
+                        || Reads::lender_for(documents, key)
+                            .is_none_or(|lender| lender.entry() != entry.as_path())
+                });
+            *files = own;
+            lent.extend(taken.into_iter().map(|key| (entry.clone(), key)));
+        }
+        for (entry, key) in lent {
+            if self.partial.get(&entry).is_some_and(BTreeSet::is_empty) {
+                self.unqueue(&entry);
+            }
+            if self
+                .files
+                .get(&key)
+                .is_some_and(|indexed| indexed.entry == entry)
+                && let Some(indexed) = self.files.remove(&key)
+            {
+                self.unpost(&key, &indexed);
+            }
+            if let Some((owner, _)) = self.rows_before.get_mut(&key) {
+                key.clone_into(owner);
+            }
+            self.queue_whole(key);
+        }
     }
 
     /// Whether the file at `key` has the text its record was built from: a
