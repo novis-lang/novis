@@ -643,6 +643,9 @@ builds, and the session builds once they all end.
     a declared class's resolved name is the declaration's own (`resolve_ref_in`), a positional
     call shares its file's slot list, and the deprecation check copies only kept uses: 13.53,
     bound 14.9.
+  - [x] Every `nvs-types` reference with the symbol table in reach shares the declared name, an
+    alias lookup builds none, and a test-code, grant, namespace or ancestor lookup builds no
+    key: 13.26, bound 14.6.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -667,44 +670,48 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has twelve
-checkpoints ticked. Its fourteenth session landed four slices:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has thirteen
+checkpoints ticked. Its fifteenth session landed five slices:
 
-- `ca1473001b`: a callee's label is one allocation of exactly its length
-  (`QName::member_text`, `crates/nvs-hir/src/qname.rs:116`; `ResolvedCall::label`). The
-  lowering's `format!("{}::{}", call.class, call.method)` sites, `check_method`'s label and
-  `member_symbol` take them. `format!` starts with no room and grew twice.
-- `fe5f5f573d`: `nvs_hir::resolve_ref_in` (`crates/nvs-hir/src/hierarchy.rs:1092`) joins a
-  short name on the stack and clones the symbol table's declared `QName`. A type annotation's
-  name (`lower.rs:1209`), `resolve_class_expr` and `members::resolve_class_name` take it:
-  13.76 to 13.55, bounds 14.9 and 90.6.
-- `4259e7c3b6`: an all-positional call shares one slot list per argument count
-  (`Env::positional_slots`, `expr/args.rs:95`): 13.53.
-- `20ad3b1646`: `warn_uses` reads `template::resolved_where`, which copies a member name only
-  for a class with a deprecation. No change on `large_program`, which has none; it was 1.8%
-  of blocks on the registry.
-- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.27 bytes
-  per source byte (bound 90.6) and makes 13.53 allocations per token (bound 14.9). The
-  `code refs` figures were not run again.
-- Nightly 48605834825 needs no fix in the tree: push run 48703480598 passed those jobs, and
-  `e459bcad95` and `ea5665beec` fix its own two failures. The next push settles both.
+- `e467a85ffc`: `lower.rs:708`, `:777`, `:1078` and `expr/calls.rs:3199` take
+  `resolve_ref_in`, and `lower.rs:751`'s alias lookup builds no name (`nvs_hir::with_resolved`).
+- `557742f6a3`: `TestCode` (`crates/nvs-types/src/test_code.rs:76`) keys its methods by
+  owner, so `contains` builds no `(QName, String)` per call. It was 1.0% of blocks.
+- `691090a596`: `authority_of` joins the namespace on the stack. `83931861fc`:
+  `qname_segments` (`crates/nvs-hir/src/resolve.rs:466`) splits the text.
+- `8507ad7fb7`: `Surfaces::ancestors` (`crates/nvs-lsp/src/file_key.rs:412`) reads
+  `ClassGraph::get_text` and copies each ancestor once. It was 8.8% of `QName::parse`.
+- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.25 bytes
+  per source byte and makes 13.26 allocations per token, down from 13.53. The bounds moved to
+  90.5 and 14.6. The `code refs` figures were not run again.
+- Every failed job of nightly 48605834825 and push 48703480598 is fixed in the tree:
+  `zero_growth` on aarch64 by `e459bcad95`, the `walk.rs` tests by `6e3ad12d75` and
+  `2cfdcc93bc`, the cost guards' `nvs_host::counts` by `ea5665beec`, and miri, lint, the
+  sandbox probes, accept-share and the extension by commits the push already had. `e459bcad95`,
+  `2cfdcc93bc` and `ea5665beec` are not pushed yet. `browser` failed in `playwright install`'s
+  apt step, a runner flake.
 
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
 profile of `check` on 2 copies of the registry (`bun nv start-cost --profile check`, the
-default), taken after `cce02526cc`, is at `.agent-tmp/start-cost/dhat.json` until it is
-cleaned. It predates this session's four slices, so take a new one first (`bun nv start-cost
---profile check`, in the background). `--callers <site>` ranks a site's first `nvs_` caller
-only; a site reached through a generic helper (`QName::join`'s `with_joined`) needs the frame
-below it, so name the helper's caller as the site. By blocks, before this session:
-`reserve<Inst>` 3.3% (`landing_block`, `release_all_locals` and `ownership::rebuild`
-`ownership.rs:922`, one each), `Vec<Inst>` growth 2.8% (`emit` 56%, `emit_stmt_marker` 26%),
-`QName`'s `Display` 2.7% (now one allocation per label, not two), `Box<Expr>` 2.3%,
-`QName::join` 1.9% (`requires::record_name` `requires.rs:1177` still builds one per name: it
-runs before the symbol table exists), the `TypeId` list per call (`check_arg_list`
-`expr/args.rs:146`) 1.7%, `QName::parse` 1.6%, `Walk::releases_after` 1.2%, `Touches::clone`
-1.1%, `frame_label` 1.0%. The next levers, in order:
+default), taken after `2b7673730e`, is at `.agent-tmp/start-cost/dhat.json` until it is
+cleaned. It predates this session's five slices. `--callers <site>` ranks a site's first
+`nvs_` caller only, and it matches allocation sites alone. So a `Vec<TypeId>` clone (33% of
+the `TypeId` lists, the frame `ConvertVec>::to_vec`) cannot be traced to its caller with it.
+`--callers` should take a frame name too and print the `nvs_` frame below it; that is a
+`tools/nv/cmd/start-cost.ts` slice. By blocks, from that profile: `Vec<Inst>` growth 3.1%,
+`Box<Expr>` 2.5%, the `TypeId` lists 1.8% (`check_arg_list` `expr/args.rs:145` 42%, a clone
+33%), `QName::parse` 1.8% (now mostly a `use` declaration parsed once per pass: 13 passes,
+`resolve.rs:146`, `deprecated.rs:572`, `signatures.rs:1704` and the rest, 826 blocks each),
+the `ValueId` and `BlockId` lists 1.7% and 1.4%, `Walk::releases_after` 1.4%, `QName`'s
+`Display` 1.4%, `Touches::clone` 1.3%, `frame_label` 1.1%, `Box<ResolvedCall>` 1.1%. By
+bytes live at the peak: the program's `ExprInfo` table 14.0%, `Box<ResolvedCall>` 9.7%,
+`Box<Expr>` 8.4%, the `Stmt` and `Arg` lists 7.2% and 7.0%. The next levers, in order:
+
+- **A `use` declaration resolved once per file.** Each of 13 passes parses every `use`
+  target into a `QName` again. One import map per file, built once and read by each pass,
+  removes about 1% of blocks.
 
 - **What is live at the check's peak, in the lowering.** Every file's AST and facts, plus the
   survey's per-function `Own` and `forms::Body` (`crates/nvs-ir/src/lower/by_file.rs:105`),
@@ -714,16 +721,15 @@ runs before the symbol table exists), the `TypeId` list per call (`check_arg_lis
 - `lower_static_call`'s `target_label` and `ResolvedCall::method`: a label per static call
   and a `String` per resolved call. `InstKind::Call`'s `target` is a `String` read in 24
   files, so a shared label is one slice across `nvs-ir` and `nvs-codegen`.
-- The other `resolve_ref` callers in `nvs-types` (`lower.rs:708`, `:751`, `:777`, `:1078`,
-  `attributes.rs`, `calls.rs:3199`) can take `resolve_ref_in` where `env.symbols` is in reach.
-  Each is a name per reference where the class is declared. `lower.rs:751` only looks an
-  alias up, so it needs no name at all.
+- The `resolve_ref` callers left in `nvs-types` (`attributes.rs:461`, `:488`, `:860`,
+  `check.rs:1435`, `extend.rs`, `deprecated/`) run where `env.symbols` may not be in reach.
+  Each that has it can take `resolve_ref_in`, and a lookup alone `with_resolved`.
 - `Box<ResolvedCall>` (256 bytes each, 10.7%): every call ever resolved is live. `method` is a
   `String` (`expr_table.rs:743`) made per call in `resolved_call` (`expr/calls.rs:2144`); as a
   shared string it saves 8 bytes and an allocation per call. The large lever is what the
   lowering reads from a call, and whether it could read the signature instead.
-- Take a new DHAT profile after each lever (`bun nv start-cost --profile check --copies 20`,
-  about 12 minutes, so run it in the background).
+- Take a new DHAT profile after each lever (`bun nv start-cost --profile check`, about 15
+  minutes on 2 copies, so run it in the background).
 - `Lowering::source` (`crates/nvs-ir/src/lower/mod.rs:4417`) copies the file name and member
   into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
   `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
