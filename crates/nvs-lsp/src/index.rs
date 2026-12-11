@@ -1866,6 +1866,7 @@ impl SymbolIndex {
         documents.analysed_whole(entry);
         let (mut session, mut trees) = documents.caches();
         let files = &self.files;
+        let (rows_before, pending) = (&self.rows_before, &self.pending);
         let at = Entry {
             path: entry,
             key: entry,
@@ -1876,7 +1877,9 @@ impl SymbolIndex {
             &mut trees,
             at,
             version,
-            |key| files.contains_key(key),
+            |key| {
+                files.contains_key(key) || waits_for_its_owner(rows_before, pending, key, entry)
+            },
             true,
             true,
         );
@@ -2276,7 +2279,9 @@ impl SymbolIndex {
         let mut free: Vec<PathBuf> = graph
             .iter()
             .filter(|file| {
-                (!self.files.contains_key(*file) || owned.contains(file)) && !pool.is_claimed(file)
+                (!self.files.contains_key(*file) || owned.contains(file))
+                    && !pool.is_claimed(file)
+                    && !waits_for_its_owner(&self.rows_before, &self.pending, file, entry)
             })
             .cloned()
             .collect();
@@ -2386,7 +2391,11 @@ impl SymbolIndex {
         let lost: BTreeSet<PathBuf> = skipped
             .iter()
             .chain(moved.iter().map(|(key, _)| key))
-            .filter(|key| !recorded.contains(key) && !self.files.contains_key(*key))
+            .filter(|key| {
+                !recorded.contains(key)
+                    && !self.files.contains_key(*key)
+                    && !waits_for_its_owner(&self.rows_before, &self.pending, key, entry)
+            })
             .cloned()
             .collect();
         if lost
@@ -2417,6 +2426,7 @@ impl SymbolIndex {
             reads,
             folders,
             skipped: Vec::new(),
+            skipped_rows: FxHashMap::default(),
             work: Work::default(),
         });
         self.after_turn(entry, before);
@@ -2428,10 +2438,17 @@ impl SymbolIndex {
     /// what it read then, and is kept: a moved row it read reaches it once the
     /// changed file is indexed again ([`requeue_moved`](Self::requeue_moved)).
     ///
+    /// A changed file the result read and did not record is reached from its
+    /// owner's turn, which compares the rows the file had before it changed
+    /// with its rows after. That reach covers this result only where it read
+    /// those rows before. A write and a write back can come between the
+    /// job's send and its read: the result then read rows the reach never
+    /// compares, and the reach, which sees no move, would leave its records
+    /// stale for good.
+    ///
     /// `None` when a result is not kept: no record is left once the changed
-    /// files' are taken out, or it read a changed file it did not record and
-    /// whose reach this index no longer waits on, so the rows it read are not
-    /// known.
+    /// files' are taken out, or it read a changed file it did not record in
+    /// rows that no waiting reach compares, so its next turn sends it again.
     fn keep_green(
         &self,
         entry: &Path,
@@ -2461,16 +2478,29 @@ impl SymbolIndex {
             .any(|analysis| !analysis.records.is_empty());
         // A changed file another entry owns is reached from its owner's turn,
         // which reads this entry's reads once it is filed. Where that turn is
-        // over, the rows this result read are lost.
+        // over, or compares other rows than this result read, the rows it
+        // read are lost.
         let unrecorded_reach_is_waiting = parts.iter().flatten().all(|analysis| {
             analysis.reads.iter().all(|read| {
                 !moved(read)
                     || taken.iter().any(|(key, _)| key == read)
-                    || self.marked.contains_key(read)
-                    || self.rows_before.contains_key(read)
+                    || self.waiting_reach(read).is_some_and(|before| {
+                        analysis.skipped_rows.get(read) == Some(&before.digest())
+                    })
             })
         });
         (left && unrecorded_reach_is_waiting).then_some((parts, taken))
+    }
+
+    /// The rows the waiting reach of the changed file `key` compares with its
+    /// rows after: those its owner's turn started from, else those a mark
+    /// kept until [`revalidate`](Self::revalidate) hands them to that turn.
+    /// `None` when no reach of `key` waits.
+    fn waiting_reach(&self, key: &Path) -> Option<&crate::surface::Rows> {
+        self.rows_before
+            .get(key)
+            .map(|(_, rows)| rows)
+            .or_else(|| self.marked.get(key))
     }
 
     /// Before `entry`'s result is filed without the records in `moved`, of
@@ -3870,6 +3900,23 @@ enum Sent {
 /// result recorded, with the rows the record had.
 type Moved = Vec<(PathBuf, crate::surface::Rows)>;
 
+/// Whether `key` changed and waits for its owner's turn, an entry other than
+/// `entry`, in `rows_before`. Until that turn is over the file is its owner's,
+/// indexed or not, so `entry`'s turn leaves it out. Without this, a lender's
+/// whole turn that came first took back a file it lent and that waits on its
+/// own turn ([`SymbolIndex::unlend_parts`]). Which entry owned the file at
+/// rest then depended on the order the turns were sent in.
+fn waits_for_its_owner(
+    rows_before: &BTreeMap<PathBuf, (PathBuf, crate::surface::Rows)>,
+    pending: &BTreeSet<PathBuf>,
+    key: &Path,
+    entry: &Path,
+) -> bool {
+    rows_before
+        .get(key)
+        .is_some_and(|(owner, _)| owner != entry && pending.contains(owner))
+}
+
 /// What one analysis of an entry point found, before it is filed into the
 /// index. It owns everything it holds, so the analysis that built it and the
 /// [`SymbolIndex::merge`] that files it are apart.
@@ -3890,6 +3937,13 @@ pub(crate) struct Analysis {
     /// A worker's result is analysed again if one of them was dropped before
     /// its turn.
     skipped: Vec<PathBuf>,
+    /// The digest of the surface rows each file in
+    /// [`skipped`](Self::skipped) had in the text this analysis read, where
+    /// its parse cache held them. A worker's result that read such a file
+    /// after it changed is kept only if these are the rows the file's
+    /// waiting reach compares ([`SymbolIndex::keep_green`]). One path and 32
+    /// bytes per skipped file, for as long as the result is in flight.
+    skipped_rows: FxHashMap<PathBuf, Digest>,
     /// The front-end work the analysis did, and all the file-system work of
     /// building its records.
     work: Work,
@@ -3971,11 +4025,15 @@ fn build_analysis(
     };
     let mut records = Vec::new();
     let mut skipped = Vec::new();
+    let mut skipped_rows = FxHashMap::default();
     for loaded in analysed.loaded.iter() {
         let Some(key) = key_of(loaded) else {
             continue;
         };
         if indexed(&key) {
+            if let Some((_, rows)) = session.parses.hashes(analysed.map.file(loaded.id)) {
+                skipped_rows.insert(key.clone(), rows.digest());
+            }
             skipped.push(key);
             continue;
         }
@@ -4026,6 +4084,7 @@ fn build_analysis(
         reads,
         folders,
         skipped,
+        skipped_rows,
         work,
     };
     (analysed, analysis)
