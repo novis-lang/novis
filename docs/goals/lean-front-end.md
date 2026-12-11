@@ -6,7 +6,7 @@ context: [crates/nvs-cli/tests/start_cost.rs, docs/rules/programs/memory-priorit
 stages:
   - id: 1
     title: "the debug build counts the process's peak heap and allocations, and two tests pin a cold nvs code call and a whole-program check at today's figures"
-    status: open
+    status: done
     context: [crates/nvs-runtime/src/budget.rs, crates/nvs-diagnostics/src/work.rs, crates/nvs-cli/src/main.rs, tools/nv/cmd/start-cost.ts]
   - id: 2
     title: "nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file"
@@ -289,22 +289,22 @@ is done.
 - [x] `crates/nvs-diagnostics/src/work.rs:122` and `crates/nvs-cli/src/main.rs:871`: `allocations=` and
   `peak_heap=` on the `work:` line.
 - [x] `crates/nvs-lsp/src/workers.rs:272`: `NOVIS_INDEX_WORKERS` in a debug build alone.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:128`: `large_program` links each copy's classes to the next
+- [x] `crates/nvs-cli/tests/start_cost.rs:128`: `large_program` links each copy's classes to the next
   copy's, as § *Standing decisions* says, and the existing bounds of `every_command_on_a_large_program_stays_within_its_counted_work`
   are measured again on it.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
+- [x] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
   and `a_whole_program_check_on_a_large_program_stays_within_its_counted_work`, each with the ratios of
   § *Standing decisions* at today's figures plus 10%. Run both once by name.
   - [x] both tests, with the ratios, written and green on the island fixture
-  - [ ] bounds measured again once `large_program` links its copies (the item above)
-- [ ] `tools/nv/cmd/start-cost.ts:1`: `--profile <command>` runs the recipe in `novis-test` and prints
+  - [x] bounds measured again once `large_program` links its copies (the item above)
+- [x] `tools/nv/cmd/start-cost.ts:1`: `--profile <command>` runs the recipe in `novis-test` and prints
   the three tables, and `--code` prints cold and warm wall, CPU and peak memory of `nvs code outline`
   and `nvs check` on 18 copies of the registry library, at one worker and at every core. Its header
   says both.
   - [x] `--code` written and run once: cold `code outline` 1,270 MB at one core and 2,319 MB at every
     core, cold `check` 1,136 MB, warm `outline` 0.4 s
   - [x] `--profile` written, with unit tests of its ranking
-  - [ ] `--profile check` run once in WSL, and its three tables read
+  - [x] `--profile check` run once in WSL, and its three tables read
 
 ### 2. nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file
 
@@ -417,35 +417,47 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 1 is mostly built. A debug `nvs` ends its `work:` line with `allocations=` and `peak_heap=`
-(`nvs_runtime::budget::process_heap`), and a debug build reads `NOVIS_INDEX_WORKERS`. The two counted
-tests are in `crates/nvs-cli/tests/start_cost.rs:430` (`CODE_ONE_WORKER`, `CODE_EVERY_CORE`, `CHECK`)
-and pass. Their bounds were measured on the island fixture, on a 16-thread machine:
+Stage 1's code is built. A debug `nvs` ends its `work:` line with `allocations=` and `peak_heap=`
+(`nvs_runtime::budget::process_heap`), and a debug build reads `NOVIS_INDEX_WORKERS`.
+
+The large program now links its copies: each class of the template names `Onward\<Class>` in one
+method's return type (`onward<Class>()`), and both copiers (`crates/nvs-cli/tests/large/mod.rs`,
+`copy`, and `start-cost.ts`'s `writeLarge`) write the next copy's name there, the last naming the
+first. Two sweep cases moved with it: the edit case's `reach` is
+`5 * large::COPIES` (`start_cost.rs:162`), and `check <folder>` checks `.`, since a folder is one
+program with no lender and one copy's folder no longer checks alone.
+
+The counted bounds (`start_cost.rs:430`, `CODE_ONE_WORKER`, `CODE_EVERY_CORE`, `CHECK`) are the
+linked program's figures plus 10%, measured on a 16-thread machine. All four large-program tests and
+the four `warm_start` large-tree tests pass:
 
 | Run | peak B / source B | allocations / token | parses / file | loads / file |
 |---|---|---|---|---|
-| cold `code outline`, 1 worker | 163.5 | 153.1 | 2.00 | 8.04 |
-| cold `code outline`, 15 workers | 380.8 | 320.5 | 2.18 | 15.87 |
-| cold whole-program `check` | 204.3 | 32.7 | 1.00 | 1.00 |
+| cold `code outline`, 1 worker | 149.6 | 58.9 | 2.00 | 8.04 |
+| cold `code outline`, 15 workers | 753.8 | 254.6 | 2.48 | 41.6 |
+| cold whole-program `check` | 186.2 | 30.5 | 1.00 | 1.00 |
 
-Every `code outline` figure grows with the workers today, so `CODE_EVERY_CORE` has its own full set.
-`bun nv start-cost --code` and `--profile <check|code>` are in `tools/nv/cmd/start-cost.ts`. Both run in
-WSL: Windows's process affinity does not reach `available_parallelism`, and a release `nvs` reads no
-worker count, so one worker is `taskset -c 0` on Linux.
+Linking doubled the every-core peak and loads, the cost of reach the island fixture hid.
 
-The nightly sweep's failures (run 48605834825, at `4232997af4`) were all fixed on `main` already,
-except `asan`. Its log ends mid-run with no error line and exit 1, and the nightly before it passed.
-Read the next nightly's `asan` job before chasing it.
+The nightly sweep's failures (run 48605834825, at `4232997af4`) are all fixed on `main`. `asan` was a
+LeakSanitizer report from `nvs-stdlib`'s `db::transaction` tests, fixed by `46aed79531` after that
+nightly ran. No newer nightly exists yet.
 
 ### Next
 
-Stage 1's linking item, `crates/nvs-cli/tests/large/mod.rs:67` (`write`) and the template under
-`crates/nvs-cli/tests/fixtures/large/Shop`: each class of copy `k` names its counterpart in copy
-`k + 1` in one method's return type, the last naming the first. Then measure again, by name:
-`every_command_on_a_large_program_stays_within_its_counted_work`, `an_edit_to_a_large_program_stays_within_its_counted_work`
-(its `reach = 5` at `start_cost.rs:162` will grow) and the two counted tests, and set each bound to the
-new figure plus 10%. To measure, flip `over_ratios`' filter to `*figure >= 0.0` for one run, then put
-it back. Then stage 1's checkpoint for `--profile`: run `bun nv start-cost --profile check` once and
-check that the three tables print. Then set stage 1 done. Stage 2 may start beside stage 3.
+Stage 1 is done. Stage 2 is next, and it may run beside stage 3: `crates/nvs-cli/src/code.rs`,
+`crates/nvs-config/src/data.rs:778` (`create_private_root`) and `crates/nvs-lsp/src/server.rs:4136`.
+Its tests are `nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written`,
+`outline_reads_one_file_and_builds_no_index` and `a_warm_code_call_analyses_no_file_with_errors` in
+`crates/nvs-cli/tests/code.rs`, and `an_index_with_a_path_that_is_not_utf8_is_saved` (`--lib`).
+`outline` reading one parse moves `CODE_ONE_WORKER` and `CODE_EVERY_CORE` (`start_cost.rs:430`):
+lower them in the same slice, and the sweep's `code outline` edited bound (`start_cost.rs:253`) too.
+
+`bun nv start-cost --profile check` on 2 registry copies confirms stage 3's target. By blocks,
+`QName`'s `Display` (26.2%) and `Clone` (20.8%) and `qname::split` (9.3%) are the top three sites. By
+bytes live at the peak, `RawVec<nvs_ir::ir::Inst>` (27.5%) and `ExprInfo` (23.8%) lead, which are
+stages 8 and 9. DHAT's file is `.agent-tmp/start-cost/dhat.json`.
+
+Expect no test to go red.
 
 ### Backlog
