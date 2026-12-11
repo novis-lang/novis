@@ -768,6 +768,14 @@ builds, and the session builds once they all end.
         on shared names: 405,043.
       - [x] The `require` walk shares a declared class's name (`requires::record_name`
         through `resolve_ref_in`): 404,508, 10.11, bound 11.2.
+    - [x] A new profile after `2f223b7568`, and its largest sites.
+      - [x] A `use` line's target shares its declared name (`SymbolTable::name_of`), and the
+        resolver's `use` maps take the targets it parsed (`UseMaps::of_imports`): 404,301.
+      - [x] A member or constant lookup builds no visited set (`member_declared`,
+        `resolve_const_owned`), and `warn_override` walks nothing with no deprecation:
+        400,254, 10.00, bound 11.0.
+      - [x] An anonymous object's fields take exactly their room (`open_fields`): peak
+        72.31; `code refs` at one worker 84.85 and 13.93, bounds 93.4 and 15.4.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -792,24 +800,41 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 404,508 allocations over 40,029 tokens (10.11
-per token, bound 11.2) and 72.41 bytes per source byte (bound 79.7). A cold `code refs` at
-one worker is at 84.94 bytes per source byte (bound 93.5) and 14.18 allocations per token
-(bound 15.6). At every core it measured 185.35 and 24.47 once; its bounds stay at 228 and 30
+until the final bounds hold. The check is at 400,311 allocations over 40,029 tokens (10.00
+per token, bound 11.0) and 72.31 bytes per source byte (bound 79.7). A cold `code refs` at
+one worker is at 84.85 bytes per source byte (bound 93.4) and 13.93 allocations per token
+(bound 15.4). At every core it measured 175.04 and 23.87; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-Six slices since the profile after `0beb0f235d` saved 5,547 allocations. The last three:
-a body's callee is the resolved call's `QName` and method name (`MethodCalls::callees`,
-record format 11), and `check_helper_reads` builds a label only while it walks a handler
-(`routes::reading_callee`); `generics::Bindings` and `MethodSig::type_params` and
-`type_bounds` share their names; `requires::Harvest` resolves through the symbol table.
-A profile's share on the registry tree does not predict a site's saving on `large_program`.
+This session declined the shared landing block (§ *Standing decisions*: the ownership pass's
+rewrites need one error edge per landing block), took a new profile (`2f223b7568`, the
+registry tree, kept at `.agent-tmp/start-cost/dhat.json`), and landed three slices from it:
+`use` targets shared (`35f6f1b7d8`), no visited set per member or constant lookup
+(`45e56887a3`, 4,047 allocations), and exact anonymous-object field lists (`e86fe731dd`).
 
 Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
 is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
 sweep that names that run again needs no change; the next nightly after a push confirms it.
 
 ### Next
+
+**The profile after `2f223b7568`**, by blocks: `Vec<Inst>` 5.5% (`exact_list`, one per block),
+`Box<Expr>` 4.1%, the `ValueId` lists 2.8%, `Box<ResolvedCall>` 1.7%, `QName::parse` 1.5%,
+the `Arg` lists 1.4%, `QName::member_text` 1.4%, `cook_single_quoted` 1.4%,
+`uses::insert_member` 1.2%, the `QName` set's rehash 1.2% (now mostly taken), `Live::insert`
+1.0%, `record::Writer::raw` 0.9%, `Surface::write_piece` and `members` 0.9% each. By bytes
+live at the peak: `Box<ResolvedCall>` 10.0%, `Box<Expr>` 9.0%, the `ExprInfo` table 8.2%, the
+`Stmt` lists 7.7%, the `Arg` lists 7.5%, `SourceMap::read` 4.2%, the `MethodSig` map 3.1%.
+
+**Next, in order.** `QName::parse`'s largest caller left is `resolve_ref_in`'s fallback
+(`crates/nvs-hir/src/hierarchy.rs:1120`, 25%: a name nothing declares, most likely a `Core`
+class; a shared `Core` roster name would serve it), then `CoreRoster::seals`
+(`hierarchy.rs:158`, 10%). `member_text`'s callers: `ResolvedCall::label`
+(`expr_table.rs:994`, 47%), `routes::reading_callee` (24%), `check_method`'s closure
+(`check.rs:1655`, 15%), `lower_method_call` (`expr.rs:5210`, 14%). Then the parser's
+`Box<Expr>`: `Binary` and `Assign` box each operand, and one box per pair would touch 131
+match sites, so take a `--callers "new<nvs_syntax::ast::Expr>"` count by variant first. Then
+the workers' peak.
 
 **The profile after `0beb0f235d`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
 by blocks: `Vec<Inst>` 5.3% (99.9% is `lower::exact_list`, one exact list per block, so
@@ -821,16 +846,10 @@ fewer blocks is the lever), `Box<Expr>` 4.0%, the `ValueId` lists 2.8%,
 9.0%, the `ExprInfo` table 8.2%, the `Stmt` lists 7.7%, the `Arg` lists 7.4%,
 `SourceMap::read` 4.2%, the `MethodSig` map 3.1%, `FileOutput`'s map 2.6%.
 
-**Next, in order.** A landing block (`Lowering::landing_block`, `crates/nvs-ir/src/lower/mod.rs`)
-is a fresh block, with its own list and label, per fallible instruction. Two sites under the
-same try frames with the same temporaries, pending refs and locals could share one. It changes
-the IR's shape, so the lower snapshots and codegen read it, and each site's raise position must
-stay its own (`SeedRaiseSite`), so weigh first whether the block carries a per-site position.
-Then a new profile (`bun nv start-cost --profile check`, in the background), since
-`note_call`, `Bindings` and `record_name` are taken. Then the parser's `Box<Expr>`, then the
-workers' peak.
-
-Tests that may go red at the full gate, from this group: an `nvs-types` test that builds a
+Tests that may go red at the full gate, from this session: an `nvs-hir` `use_maps` test that
+relied on a target parsed apart from the resolver's import, and a `members` or `signatures`
+test of a cyclic hierarchy whose diagnostics counted a repeat visit. From the group before: an
+`nvs-types` test that builds a
 `MethodCalls` or `MethodSig::type_params` from `String`s, or pins the record format at 10.
 
 **The clones the profile after `2856c7bbcd` ranked, now all taken** (`start-cost --callers
@@ -966,9 +985,6 @@ a landing block, fixed in `c3dc221afa`), `Box<Expr>` 2.9%, the `ValueId` lists 2
   into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
   `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
   them `Arc<str>` is one crate-wide slice of its own.
-- A landing block is a fresh block per fallible instruction. Sharing one between two sites with
-  the same locals and try frames would save its list, its releases and its label. It changes the
-  IR's shape, so the lower snapshots and codegen read it.
 - The check holds every file's AST and every file's facts at once. Boxing and trimming alone
   will not reach 14 bytes per source byte. The next large lever is what the check keeps live
   across files, not the width of a node.
