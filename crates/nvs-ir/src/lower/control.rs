@@ -2093,7 +2093,6 @@ impl<'a> Lowering<'a> {
                 pre_branch_env.clone()
             }
             _ => {
-                let mut merged = Env::default();
                 // The *union* of every edge's names, not the first edge's:
                 // the two directions are not symmetric to look at but are to
                 // account for. A name bound on the first edge and missing
@@ -2107,11 +2106,17 @@ impl<'a> Lowering<'a> {
                 // Sorted rather than left in `FxHashMap`'s bucket order: a
                 // phi's id must depend only on source order (see the crate's
                 // `ids` module docs on why), never on hash-table internals.
-                let mut names: Vec<&Rc<str>> =
-                    incoming.iter().flat_map(|(_, e)| e.env().keys()).collect();
-                names.sort_unstable();
-                names.dedup();
-                for name in names {
+                // Each name then takes its merged value, or `None` when it is
+                // dropped.
+                type Joined = Option<(ValueId, Ty)>;
+                let mut names: Vec<(Rc<str>, Joined)> = incoming
+                    .iter()
+                    .flat_map(|(_, e)| e.env().keys())
+                    .map(|name| (Rc::clone(name), None))
+                    .collect();
+                names.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                names.dedup_by(|a, b| a.0 == b.0);
+                for (name, joined) in &mut names {
                     if !incoming.iter().all(|(_, e)| e.env().contains_key(name)) {
                         // Not bound on every incoming edge — per the module
                         // docs, checked input never uses such a name past
@@ -2126,7 +2131,7 @@ impl<'a> Lowering<'a> {
                     // The edges are read in place: only a phi makes a list.
                     let (first_v, ty) = incoming[0].1.env()[name];
                     if incoming.iter().all(|(_, e)| e.env()[name].0 == first_v) {
-                        merged.insert(name.clone(), (first_v, ty));
+                        *joined = Some((first_v, ty));
                     } else {
                         let (phi_v, _) = self.emit(
                             merge_block,
@@ -2138,10 +2143,42 @@ impl<'a> Lowering<'a> {
                                     .collect(),
                             },
                         );
-                        merged.insert(name.clone(), (phi_v, ty));
+                        *joined = Some((phi_v, ty));
                     }
                 }
-                merged
+                // An edge that owns its map gives the merged map, edited in
+                // place: it already binds every kept name, so only a dropped
+                // name and a phi change it. Only edges that all share their
+                // maps leave a fresh map to build.
+                match incoming.iter().position(|(_, e)| e.owns_its_map()) {
+                    Some(owner) => {
+                        let mut merged = incoming.swap_remove(owner).1.into_env();
+                        for (name, joined) in names {
+                            match joined {
+                                Some(value) => {
+                                    if let Some(slot) = merged.get_mut(&name) {
+                                        *slot = value;
+                                    }
+                                }
+                                None => {
+                                    merged.remove(&name);
+                                }
+                            }
+                        }
+                        merged
+                    }
+                    None => {
+                        let kept = names.iter().filter(|(_, j)| j.is_some()).count();
+                        let mut merged =
+                            Env::with_capacity_and_hasher(kept, Default::default());
+                        merged.extend(
+                            names
+                                .into_iter()
+                                .filter_map(|(name, joined)| joined.map(|v| (name, v))),
+                        );
+                        merged
+                    }
+                }
             }
         }
     }

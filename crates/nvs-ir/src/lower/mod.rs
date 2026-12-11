@@ -182,6 +182,8 @@ pub(crate) trait EdgeEnv {
     fn env(&self) -> &Env;
     /// The bindings as an owned map, copied only while another edge shares them.
     fn into_env(self) -> Env;
+    /// Whether [`Self::into_env`] returns the map with no copy.
+    fn owns_its_map(&self) -> bool;
 }
 
 impl EdgeEnv for Env {
@@ -191,6 +193,9 @@ impl EdgeEnv for Env {
     fn into_env(self) -> Env {
         self
     }
+    fn owns_its_map(&self) -> bool {
+        true
+    }
 }
 
 impl EdgeEnv for Rc<Env> {
@@ -199,6 +204,9 @@ impl EdgeEnv for Rc<Env> {
     }
     fn into_env(self) -> Env {
         Rc::unwrap_or_clone(self)
+    }
+    fn owns_its_map(&self) -> bool {
+        Rc::strong_count(self) == 1
     }
 }
 
