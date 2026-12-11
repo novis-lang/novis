@@ -658,6 +658,14 @@ builds, and the session builds once they all end.
   - [x] The signature, check, enum and declaration passes read each file's `use` maps, built
     once by the resolver (`nvs_hir::UseMaps`): 13.25.
   - [ ] The lowering's allocations, toward 4 per token.
+    - [x] A function's effect parts build their type and definition maps only for a callable
+      it runs, and a listed callee builds no name: 13.16.
+    - [x] The ownership pass rebuilds only the blocks it changes, the effect summaries grow in
+      place, and a join copies only the slots it adds: 12.39.
+    - [x] The ownership pass's walks share one function's lists: 12.35.
+    - [x] A landing block's backtrace label shares its function's part (`ir::FrameLabel`):
+      12.24, bound 13.5.
+    - [ ] A block's instruction list, `Env`'s clones and `QName`'s `to_string` in the lowering.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -681,13 +689,19 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has fourteen
-checkpoints ticked. The sixteenth session landed `616764262c`: `nvs_hir::UseMaps`
-(`crates/nvs-hir/src/use_maps.rs`), each file's `use` map at each top-level statement, built
-when the resolver collects the file and kept on `Module::use_maps`. The signature pass, the
-body walk, the enum table and every pass through `deprecated::each_declaration` read it and
-parse no `use` line. `large_program` has few `use` lines, so the check moved only to 13.25
-allocations per token and 82.37 bytes per source byte, and the bounds stay at 14.6 and 90.5. The
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has fifteen
+checkpoints ticked; its lowering checkpoint has four of five sub-steps. The seventeenth session
+took a new DHAT profile of `check` and landed five slices in `nvs-ir`: `790e137c65`
+(`Own::of` builds its maps lazily), `8dfd99b140` (`ownership::rebuild` rebuilds only touched
+blocks, each in one allocation), `37aef6e386` (`Summaries::of_named` grows each summary in
+place; `Touches::join` copies only new slots and returns whether it grew), `106afb392b`
+(`ownership::Scratch`, one pair of walk lists per function; `reachable_avoiding` collects no
+successors) and `844473d979` (`ir::FrameLabel`: `Terminator::Propagate` carries the
+function's shared `Class::method() at <file>` and the line apart; `nvs-codegen` renders it
+into the data object with `emit_owned_bytes`). The check is at 12.24 allocations per token and
+82.32 bytes per source byte, and its bound moved to 13.5 (`31e2f605ee`); the peak bound stays
+90.5. The comparison test `a_whole_program_check_warns_as_the_whole_program_lowering_does`
+passed after each slice, and a thrown error's backtrace still names each frame's line. The
 `code refs` figures were not run again.
 
 Every failed job of nightly 48605834825, still the latest nightly, and of push 48703480598 is
@@ -699,20 +713,30 @@ pushed yet. `browser` failed in `playwright install`'s apt step, a runner flake.
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
-profile of `check` on 2 copies of the registry (`bun nv start-cost --profile check`, the
-default), taken after `2b7673730e`, is at `.agent-tmp/start-cost/dhat.json` until it is
-cleaned. It predates the last six slices, so take a new one first. `--callers <site>` ranks a site's first
-`nvs_` caller only, and it matches allocation sites alone. So a `Vec<TypeId>` clone (33% of
-the `TypeId` lists, the frame `ConvertVec>::to_vec`) cannot be traced to its caller with it.
-`--callers` should take a frame name too and print the `nvs_` frame below it; that is a
-`tools/nv/cmd/start-cost.ts` slice. By blocks, from that profile: `Vec<Inst>` growth 3.1%,
-`Box<Expr>` 2.5%, the `TypeId` lists 1.8% (`check_arg_list` `expr/args.rs:145` 42%, a clone
-33%), `QName::parse` 1.8% (now mostly a `use` declaration parsed once per pass: 13 passes,
-`resolve.rs:146`, `deprecated.rs:572`, `signatures.rs:1704` and the rest, 826 blocks each),
-the `ValueId` and `BlockId` lists 1.7% and 1.4%, `Walk::releases_after` 1.4%, `QName`'s
-`Display` 1.4%, `Touches::clone` 1.3%, `frame_label` 1.1%, `Box<ResolvedCall>` 1.1%. By
-bytes live at the peak: the program's `ExprInfo` table 14.0%, `Box<ResolvedCall>` 9.7%,
-`Box<Expr>` 8.4%, the `Stmt` and `Arg` lists 7.2% and 7.0%. The next levers, in order:
+profile of `check` on 2 copies of the registry, taken after `2de06a12e4` (before this
+session's five slices), is at `.agent-tmp/start-cost/dhat.json` until it is cleaned. By
+blocks: `Vec<Inst>` growth 7.0% (`Lowering::emit` 56% and `emit_stmt_marker` 26% of the
+`grow_one`s; `landing_block`'s and `release_all_locals`' one `reserve` each), `Box<Expr>`
+2.6%, the `TypeId` lists 1.9%, the `ValueId` and `BlockId` lists 1.8% and 1.4%, `QName`'s
+`Display` 1.4% (77% through `to_string`, whose caller `--callers` cannot name), `Env`'s map
+(`FxHashMap<Rc<str>, (ValueId, Ty)>`) about 3% in all: a clone per branch in `lower_if`
+(`control.rs:88`, `:95`), `landing_block` (`mod.rs:4342`), `open_loop_header`, `lower_foreach`
+and the rest, and its growth in `bind_local_value` (`mod.rs:4832`) and `lower_method_of`
+(`mod.rs:2230`, `:2159`), `QName::parse` 1.2%, `Box<ResolvedCall>` 1.1%,
+`cook_single_quoted` 0.9%, `Live::insert` 0.9%. `Walk::releases_after`, `Touches::clone` and
+`frame_label` are fixed. By bytes live at the peak: the `ExprInfo` table 13.9%,
+`Box<ResolvedCall>` 9.7%, `Box<Expr>` 8.4%, the `Stmt` and `Arg` lists 7.2% and 7.0%,
+`SourceMap::read` 4.0%. `--callers <site>` matches allocation sites alone, so a frame such as
+`Summary::clone` or `QName`'s `to_string` cannot be traced with it. `--callers` should take a
+frame name too and print the `nvs_` frame below it; that is a `tools/nv/cmd/start-cost.ts`
+slice worth taking first. The next levers, in order:
+
+- **`Env`'s clones in the lowering**: a fresh `FxHashMap` per branch arm, landing block and
+  loop header. `lower_method_of` can size the parameters' map once (`mod.rs:2159`, `:2230`).
+  A clone that is only read could be a borrow; one that is merged needs its own map.
+- **A block's instruction list**: `emit` pushes onto a list that doubles from 4. A function's
+  blocks could share one list and split at `into_lowered`, or a block could take its room
+  from the statement count; each changes how `block_insts` is read in `nvs-ir`.
 
 - **The `nvs-hir` passes that still parse each `use` line**: `aliases.rs:310`,
   `hierarchy.rs:459`, `members.rs:325` and `:604`, `requires.rs:2199`, `link_targets.rs:246`.
@@ -759,7 +783,9 @@ in the lowering, whose passes lower most files twice. One
   counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
 
-Tests that may go red at the full gate: an `nvs-cli` test that reads a session's checked
+Tests that may go red at the full gate: an `nvs-ir` test that compares a `Propagate`
+terminator's `frame` with a string, or relies on `Summaries` rounds replacing a summary
+rather than growing it; an `nvs-cli` test that reads a session's checked
 output, `recorded()` or `kept_record()` after a one-shot run with a store (the record is written
 during the walk and the output freed after); an `nvs-lsp` index test that expects an edited lent
 file to stay the lender's record, or counts the lender's partial turn after such an edit; an
