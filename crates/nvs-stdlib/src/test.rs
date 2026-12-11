@@ -7292,6 +7292,7 @@ mod tests {
                 captures: Vec::new(),
                 block,
                 canonical,
+                name: None,
                 links: None,
             }
         }

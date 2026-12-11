@@ -84,6 +84,12 @@ pub struct Mounted {
     /// The block's `canonical`, `false` where it is not written
     /// (`rule:http-server/a-canonical-mount-breaks-a-tie`).
     pub canonical: bool,
+    /// The block's `name` with its captures substituted, an identifier no other row of the table
+    /// has, or `None` where the block writes none. `Core\Request::mount()->name()` returns it as
+    /// plain text, because the operator wrote it (`rule:http-server/a-mount-carries-no-policy`).
+    ///
+    /// Cost: one string per named row per expansion. Nothing per request.
+    pub name: Option<String>,
     /// Where each link of this row's unit to another module goes
     /// (`rule:routing/a-link-reaches-another-module`). The server fills it in after every row has
     /// compiled, with [`links_of`]. It is `None` for a row whose unit links to no other module, and
@@ -109,6 +115,7 @@ impl Mounted {
             captures,
             block,
             canonical,
+            name,
             links: _,
         } = self;
         *prefix == other.prefix
@@ -119,6 +126,7 @@ impl Mounted {
             && *captures == other.captures
             && *block == other.block
             && *canonical == other.canonical
+            && *name == other.name
     }
 }
 
@@ -147,8 +155,9 @@ const UNREACHABLE: &str = "a brace is `{n}` or `{n:lower}` and nothing else. A h
 ///
 /// `E0621` for a mount table with no `[server] root` written, for a block naming both `entry` and
 /// `scan` or neither, for one matching on neither `prefix` nor `host`, for a prefix that does not
-/// begin with `/`, for a `{n}` naming a capture the block's glob cannot produce, and for a brace
-/// that is not a capture reference at all.
+/// begin with `/`, for a `{n}` naming a capture the block's glob cannot produce, for a brace
+/// that is not a capture reference at all, for a literal `name` that is not an identifier, and for
+/// two `entry` blocks with one `name`.
 pub fn check(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(), Diagnostic> {
     let Some(server) = config.server.as_ref() else {
         return Ok(());
@@ -171,8 +180,104 @@ pub fn check(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(), 
             let entry = PathBuf::from(block.entry.as_deref().unwrap_or_default());
             return Err(two_canonical(first, index, &entry, origins));
         }
+        // An `entry` block has no captures, so its name is the name of its one row. Two that
+        // meet only through a `scan` are refused by [`expand`].
+        if let Some(name) = literal_name(block)
+            && let Some(first) = server.mount[..index]
+                .iter()
+                .position(|earlier| literal_name(earlier) == Some(name))
+        {
+            return Err(two_named(first, index, name, false, origins));
+        }
     }
     Ok(())
+}
+
+/// Two rows of the table with one `name`. `first == second` is one `scan` block that gave two of
+/// its entries the same name, and `literal` says its `name` has no capture reference.
+fn two_named(
+    first: usize,
+    second: usize,
+    name: &str,
+    literal: bool,
+    origins: &BTreeMap<String, Origin>,
+) -> Diagnostic {
+    let written_in = origins.get(&format!("server.mount.{second}.name"));
+    if first != second {
+        return refuse(
+            format!(
+                "{} and {} both have the name `{name}`",
+                ordinal(first),
+                ordinal(second)
+            ),
+            "a program reads the name to know which mount a request came through, so each \
+             name belongs to one mount",
+            "rename one of the two blocks",
+            written_in,
+        );
+    }
+    let (why, help) = if literal {
+        (
+            "its `scan` matches more than one entry, and its `name` has no capture, so every \
+             entry gets the same name",
+            "add a capture to the name, as `name = \"shop_{1:lower}\"`",
+        )
+    } else {
+        (
+            "two entries its `scan` matches give the same name once the captures are written \
+             in",
+            "use `{1}` in the name, not `{1:lower}`, or rename one of the two directories",
+        )
+    };
+    refuse(
+        format!(
+            "{} gives the name `{name}` to more than one entry",
+            ordinal(first)
+        ),
+        why,
+        help,
+        written_in,
+    )
+}
+
+/// The `name` of an `entry` block, which is the name of its one row because it has no captures.
+fn literal_name(block: &Mount) -> Option<&str> {
+    block.entry.as_ref().and(block.name.as_deref())
+}
+
+/// A mount name a program can use: ASCII letters, digits and `_`, not starting with a digit.
+fn is_identifier(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|first| !first.is_ascii_digit())
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+/// A `name` that is not an identifier, as written or with its captures substituted.
+fn bad_name(index: usize, name: &str, expanded: bool, written_in: Option<&Origin>) -> Diagnostic {
+    let (what, help) = if expanded {
+        (
+            format!(
+                "{}'s `name` becomes `{name}` after its captures are written in, which is not \
+                 a valid name",
+                ordinal(index)
+            ),
+            "rename the directory the capture comes from, or write the name without that capture",
+        )
+    } else {
+        (
+            format!("{}'s `name` `{name}` is not a valid name", ordinal(index)),
+            "write the name with letters, digits and `_` only, as `shop_admin`",
+        )
+    };
+    refuse(
+        what,
+        "a mount name has only ASCII letters, digits and `_`, and does not start with a digit",
+        help,
+        written_in,
+    )
 }
 
 /// Two `canonical = true` blocks that mount one entry
@@ -257,6 +362,7 @@ fn shape(
         ("prefix", block.prefix.as_deref()),
         ("host", block.host.as_deref()),
         ("origin", block.origin.as_deref()),
+        ("name", block.name.as_deref()),
     ] {
         let Some(template) = template else { continue };
         let (what, why, help) = match pieces(template, captures) {
@@ -291,10 +397,27 @@ fn shape(
         };
         return Err(refuse(what, why, help, key(field)));
     }
+    // A name with no capture is the name of every row, so it is judged here, without the disk.
+    // One with a capture is judged once [`mounted`] has written the capture in.
+    if let Some(name) = block.name.as_deref()
+        && !has_capture(name)
+        && !is_identifier(name)
+    {
+        return Err(bad_name(index, name, false, key("name")));
+    }
     Ok(())
 }
 
-/// One piece of a `prefix`, a `host` or an `origin`, as it is written.
+/// Whether `template` has a `{n}` in it. [`shape`] has already refused one that does not read.
+fn has_capture(template: &str) -> bool {
+    pieces(template, usize::MAX).is_ok_and(|pieces| {
+        pieces
+            .iter()
+            .any(|piece| matches!(piece, Piece::Capture { .. }))
+    })
+}
+
+/// One piece of a `prefix`, a `host`, an `origin` or a `name`, as it is written.
 #[derive(Debug, PartialEq, Eq)]
 enum Piece<'a> {
     /// Text that means itself.
@@ -372,7 +495,8 @@ fn pieces(template: &str, captures: usize) -> Result<Vec<Piece<'_>>, Malformed<'
 ///
 /// `E0621` for everything [`check`] refuses, plus what only a disk can answer: a `[server] root`
 /// that is not there, an entry that resolves outside it, a capture the rule's charset forbids, an
-/// explicit `entry` naming a file that does not exist, and two mounts answering at one key.
+/// explicit `entry` naming a file that does not exist, two mounts answering at one key, a `name`
+/// that is not an identifier once its captures are written in, and two rows with one `name`.
 pub fn expand(
     config: &Config,
     origins: &BTreeMap<String, Origin>,
@@ -638,7 +762,8 @@ fn expanding(
         }
     }
     // Two canonical blocks for one entry name two main doors, and a link could take either. That
-    // is refused whether or not a link needs it, because `canonical` says nothing else.
+    // is refused whether or not a link needs it, because `canonical` says nothing else. Two rows
+    // with one name are refused for the same reason: a program could not tell them apart.
     let mut kept: Vec<Mounted> = Vec::with_capacity(table.len());
     for (_, one) in table {
         let first = kept.iter().find(|held| {
@@ -646,6 +771,16 @@ fn expanding(
         });
         if let Some(first) = first {
             refused(two_canonical(first.block, one.block, &one.entry, origins))?;
+            continue;
+        }
+        if let Some(name) = one.name.as_deref()
+            && let Some(first) = kept.iter().find(|held| held.name.as_deref() == Some(name))
+        {
+            let literal = blocks
+                .get(one.block)
+                .and_then(|block| block.name.as_deref())
+                .is_some_and(|template| !has_capture(template));
+            refused(two_named(first.block, one.block, name, literal, origins))?;
             continue;
         }
         kept.push(one);
@@ -821,6 +956,20 @@ fn mounted(
         ));
     }
     let root_of_mount = entry.parent().unwrap_or(root).to_path_buf();
+    let name = block
+        .name
+        .as_deref()
+        .map(|name| substitute(name, &captures));
+    if let Some(name) = name.as_deref()
+        && !is_identifier(name)
+    {
+        return Err(bad_name(
+            index,
+            name,
+            true,
+            origins.get(&format!("server.mount.{index}.name")),
+        ));
+    }
     Ok(Mounted {
         prefix: prefix_of(block.prefix.as_deref().unwrap_or("/"), &captures),
         // `rule:http-server/host-matching-is-on-the-host-part-only` folds ASCII case when a request
@@ -840,6 +989,7 @@ fn mounted(
         captures,
         block: index,
         canonical: block.canonical.unwrap_or(false),
+        name,
         links: None,
     })
 }

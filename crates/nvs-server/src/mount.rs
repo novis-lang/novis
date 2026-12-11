@@ -1142,6 +1142,7 @@ mod tests {
             captures: Vec::new(),
             block: 0,
             canonical: false,
+            name: None,
             links: None,
         }
     }

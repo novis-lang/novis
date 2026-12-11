@@ -2618,12 +2618,15 @@ dump --origin` names which block set each effective value
 
 `[[server.mount]]` carries no `mode` key, and one written there is refused as an unknown key
 (`E0601`). A mount **routes** — where requests arrive — and an `[[app]]` block **sets policy** — what
-the code that serves them may do:
+the code that serves them may do. A mount's keys are `prefix`, `host`, `scan`, `entry`, `origin`,
+`canonical` and `name`, and each one says where a request arrives, which file answers it, or what the
+program calls that door:
 
 ```toml
 [[server.mount]]
-path = "/shop"
-root = "/srv/www/shop"                     # routing
+prefix = "/shop"                           # routing
+entry  = "shop/public/index.nvs"
+name   = "shop"
 
 [[app]]
 root = "/srv/www/shop"                     # policy

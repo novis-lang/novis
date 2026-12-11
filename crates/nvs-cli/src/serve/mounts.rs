@@ -920,6 +920,7 @@ mod tests {
             captures: Vec::new(),
             block: 0,
             canonical: false,
+            name: None,
             links: None,
         }];
         let tree = |file: &str| {
@@ -985,6 +986,7 @@ mod tests {
             captures: Vec::new(),
             block: 0,
             canonical: false,
+            name: None,
             links: None,
         }]));
         let publish = published(snapshot(""));

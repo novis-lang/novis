@@ -2710,6 +2710,7 @@ fn one_mount(path: &Path) -> Result<Mounted, String> {
         captures: Vec::new(),
         block: 0,
         canonical: false,
+        name: None,
         links: None,
     })
 }
@@ -6096,6 +6097,7 @@ mod tests {
             captures: Vec::new(),
             block: 0,
             canonical: false,
+            name: None,
             links: None,
         };
         let tables = Rc::new({

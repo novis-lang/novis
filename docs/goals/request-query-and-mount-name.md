@@ -28,7 +28,7 @@ checks:
   - id: mount-name-config
     stage: 2
     name: "a mount name is expanded from its captures, two rows with one name are refused at boot, and a name that is not an identifier is refused naming the block"
-    run: [cargo, test, --lib]
+    run: [cargo, test, --test, mount]
     tests: [a_mount_name_is_expanded_from_its_capture, two_mount_rows_with_one_name_are_refused, a_mount_name_that_is_not_an_identifier_is_refused, a_scan_name_without_a_capture_is_refused_for_two_entries]
     timeout: 1800
   - id: mount-name-request
@@ -155,12 +155,16 @@ any of them.
 
 ### 2. a [[server.mount]] block takes an optional name, checked at boot, and a request reads it
 
-- [ ] `crates/nvs-config/src/tree.rs:1744` and `crates/nvs-config/src/mount.rs:57`: the two fields.
+- [x] `crates/nvs-config/src/tree.rs:1744` and `crates/nvs-config/src/mount.rs:57`: the two fields.
   `crates/nvs-config/src/mount.rs:256`: expansion and the grammar check. The uniqueness check beside
   the `canonical` check at `mount.rs:163`. The four tests of the `mount-name-config` check in
-  `mount.rs`'s test block, run once by name.
+  `crates/nvs-config/tests/mount.rs`, beside every other mount test, run once by name.
   `rule:http-server/a-mount-carries-no-policy`.
-- [ ] `crates/nvs-config/src/default.toml:767`: `#name = "shop"` with one comment line.
+  - [x] `Mount::name` and `Mounted::name`, every `Mounted` literal in the tree given `name: None`.
+  - [x] `shape` reads `name` as a template and judges a literal name; `mounted` judges the expanded one.
+  - [x] `check` refuses two `entry` blocks with one name; `expanding` refuses two rows with one name.
+  - [x] The four tests, green with `cargo test --test mount`.
+- [x] `crates/nvs-config/src/default.toml:767`: `#name = "shop"` with one comment line.
 - [ ] `crates/nvs-stdlib/src/request.rs:1189`: `Core\Request\Mount::name` beside `prefix`, with its
   card. The option `mountName` on `Core\Test::request`, with its card.
   `tests/conformance/core/a-request-reads-the-name-of-its-mount.nvst:1`.

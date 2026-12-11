@@ -1758,6 +1758,10 @@ pub struct Mount {
     /// that two mounts could serve equally well takes the canonical one
     /// (`rule:http-server/a-canonical-mount-breaks-a-tie`).
     pub canonical: Option<bool>,
+    /// Optional — the name a program reads with `Core\Request::mount()->name()`, on the same
+    /// capture rule as `prefix`. Once expanded it is an identifier and no two rows share it
+    /// (`rule:http-server/a-mount-carries-no-policy`).
+    pub name: Option<String>,
 }
 
 /// `[cache]` — `Core\Cache`'s two tiers, and nothing else: `rule:packaging/an-artifact-is-one-immutable-content-addressed-file`'s compiled

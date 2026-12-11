@@ -782,6 +782,8 @@
 # `canonical` marks the main mount of an entry. When two mounts could serve a link to another
 # module, the link takes the canonical one.
 #canonical = true                     # example
+# `name` is what `Core\Request::mount()->name()` returns. It may use `{1}`, like `prefix`.
+#name = "shop"                        # example
 
 
 # ----------------------------------------------------------------------------------------------

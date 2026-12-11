@@ -303,6 +303,7 @@ fn a_tree_with_no_mount_block_has_one_implicit_mount_at_the_root() {
                 captures: Vec::new(),
                 block: 0,
                 canonical: false,
+                name: None,
                 links: None,
             }]
         );
@@ -641,6 +642,113 @@ fn two_canonical_mounts_for_one_entry_are_refused() {
     assert_eq!(table(&fs, &one).len(), 2);
 }
 
+/// `rule:http-server/a-mount-carries-no-policy`'s `name`: a scanned block writes its capture into
+/// the name of each row, and a block with no `name` has none.
+#[test]
+fn a_mount_name_is_expanded_from_its_capture() {
+    let fs = Fake::with(&["/www/Blog/public/index.nvs", "/www/Shop/public/index.nvs"]);
+    let mounts = table(
+        &fs,
+        "[server]\nroot = \"/www\"\n\n[[server.mount]]\nscan = \"*/public/index.nvs\"\n\
+         prefix = \"/{1:lower}\"\nname = \"site_{1:lower}\"\n\n[[server.mount]]\n\
+         prefix = \"/main\"\nentry = \"Shop/public/index.nvs\"\n",
+    );
+    let names: Vec<(&str, Option<&str>)> = mounts
+        .iter()
+        .map(|one| (one.prefix.as_str(), one.name.as_deref()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("/blog", Some("site_blog")),
+            ("/main", None),
+            ("/shop", Some("site_shop")),
+        ]
+    );
+}
+
+/// Two rows with one name are refused at boot, by `nvs config check` where both blocks are
+/// literal, and by the expansion where a `scan` gives an entry the name another block has.
+#[test]
+fn two_mount_rows_with_one_name_are_refused() {
+    let literal = "[server]\nroot = \"/www\"\n\n[[server.mount]]\nprefix = \"/a\"\n\
+                   entry = \"Shop/public/index.nvs\"\nname = \"shop\"\n\n[[server.mount]]\n\
+                   prefix = \"/b\"\nentry = \"Blog/public/index.nvs\"\nname = \"shop\"\n";
+    let refused = checked(literal);
+    assert_eq!(refused.code, Some(code::E_BAD_MOUNT));
+    assert!(
+        refused.message.contains("first") && refused.message.contains("second"),
+        "{}",
+        refused.message
+    );
+
+    let fs = Fake::with(&["/www/Blog/public/index.nvs", "/www/Shop/public/index.nvs"]);
+    let scanned = "[server]\nroot = \"/www\"\n\n[[server.mount]]\nscan = \"*/public/index.nvs\"\n\
+                   prefix = \"/{1}\"\nname = \"{1}\"\n\n[[server.mount]]\nprefix = \"/main\"\n\
+                   entry = \"Blog/public/index.nvs\"\nname = \"Shop\"\n";
+    let refused = refusal(&fs, scanned);
+    assert_eq!(refused.code, Some(code::E_BAD_MOUNT));
+    assert!(refused.message.contains("`Shop`"), "{}", refused.message);
+
+    // A later expansion keeps the first row with the name and leaves the second out.
+    let (mounts, left_out) =
+        expand_again(&tree(scanned), &BTreeMap::new(), &fs).expect("the table expands");
+    assert_eq!(mounts.len(), 2);
+    assert_eq!(left_out.len(), 1);
+}
+
+/// A name is ASCII letters, digits and `_`, not starting with a digit: as written without the
+/// disk, and after a capture is written in.
+#[test]
+fn a_mount_name_that_is_not_an_identifier_is_refused() {
+    for bad in ["shop-admin", "9shop", "", "shop admin"] {
+        let text = format!(
+            "[server]\nroot = \"/www\"\n\n[[server.mount]]\nprefix = \"/a\"\n\
+             entry = \"Shop/public/index.nvs\"\nname = \"{bad}\"\n"
+        );
+        let refused = checked(&text);
+        assert_eq!(refused.code, Some(code::E_BAD_MOUNT), "{bad}");
+        assert!(
+            refused.message.contains("first") && refused.message.contains("`name`"),
+            "{}",
+            refused.message
+        );
+    }
+
+    let fs = Fake::with(&["/www/my-shop/public/index.nvs"]);
+    let refused = refusal(
+        &fs,
+        "[server]\nroot = \"/www\"\n\n[[server.mount]]\nscan = \"*/public/index.nvs\"\n\
+         prefix = \"/{1}\"\nname = \"{1}\"\n",
+    );
+    assert_eq!(refused.code, Some(code::E_BAD_MOUNT));
+    assert!(refused.message.contains("`my-shop`"), "{}", refused.message);
+}
+
+/// A `scan` block whose `name` has no capture gives every entry it matches that name. One entry
+/// is a valid table, and two are refused.
+#[test]
+fn a_scan_name_without_a_capture_is_refused_for_two_entries() {
+    let text = "[server]\nroot = \"/www\"\n\n[[server.mount]]\nscan = \"*/public/index.nvs\"\n\
+                prefix = \"/{1}\"\nname = \"site\"\n";
+    let one = Fake::with(&["/www/Shop/public/index.nvs"]);
+    assert_eq!(table(&one, text)[0].name.as_deref(), Some("site"));
+
+    let two = Fake::with(&["/www/Blog/public/index.nvs", "/www/Shop/public/index.nvs"]);
+    let refused = refusal(&two, text);
+    assert_eq!(refused.code, Some(code::E_BAD_MOUNT));
+    assert!(
+        refused.message.contains("more than one entry"),
+        "{}",
+        refused.message
+    );
+    assert!(
+        refused.notes.iter().any(|note| note.contains("no capture")),
+        "{:?}",
+        refused.notes
+    );
+}
+
 /// `rule:http-server/a-canonical-mount-breaks-a-tie`'s three steps: the linking row's own block,
 /// then its host, then another host with an origin, and `canonical` breaking a tie at one step.
 #[test]
@@ -654,6 +762,7 @@ fn a_link_takes_the_first_step_with_a_candidate() {
         captures: Vec::new(),
         block,
         canonical: false,
+        name: None,
         links: None,
     };
     let mut rows = vec![
