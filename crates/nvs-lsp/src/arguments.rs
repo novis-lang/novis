@@ -397,7 +397,7 @@ fn names_a_zone(analysed: &Analysed, call: &ResolvedCall, index: usize) -> bool 
     };
     let interner = &analysed.interner;
     let members = match interner.get(*ty) {
-        Ty::Union(members) => members.as_slice(),
+        Ty::Union(members) => &**members,
         _ => std::slice::from_ref(ty),
     };
     let mut kept = members
@@ -438,7 +438,7 @@ pub(crate) fn hole_kind(analysed: &Analysed, ty: TypeId) -> Option<nvs_types::Ho
 fn key_classes(analysed: &Analysed, ty: TypeId, path: bool) -> Vec<String> {
     let interner = &analysed.interner;
     let members = match interner.get(ty) {
-        Ty::Union(members) => members.as_slice(),
+        Ty::Union(members) => &**members,
         _ => std::slice::from_ref(&ty),
     };
     let is_key = |member: &TypeId| {
@@ -478,12 +478,12 @@ fn key_classes(analysed: &Analysed, ty: TypeId, path: bool) -> Vec<String> {
 /// empty.
 pub(crate) fn string_members(analysed: &Analysed, ty: TypeId) -> Vec<String> {
     let interner = &analysed.interner;
-    let members = match interner.get(ty) {
-        Ty::Union(members) => members.clone(),
-        _ => vec![ty],
+    let members: &[TypeId] = match interner.get(ty) {
+        Ty::Union(members) => members,
+        _ => std::slice::from_ref(&ty),
     };
     let mut found = Vec::new();
-    for member in members {
+    for &member in members {
         match interner.get(member) {
             Ty::SingleValueString(text) => found.push(text.clone()),
             Ty::Null => {}
@@ -692,13 +692,13 @@ fn field_key<'a>(analysed: &'a Analysed, object: &Holder, value: Span) -> Option
 /// both.
 fn shape_field(analysed: &Analysed, ty: TypeId, key: &str) -> Option<ParamText> {
     let interner = &analysed.interner;
-    let members = match interner.get(ty) {
-        Ty::Union(members) => members.clone(),
-        _ => vec![ty],
+    let members: &[TypeId] = match interner.get(ty) {
+        Ty::Union(members) => members,
+        _ => std::slice::from_ref(&ty),
     };
     members
-        .into_iter()
-        .find_map(|member| match interner.get(member) {
+        .iter()
+        .find_map(|&member| match interner.get(member) {
             Ty::CoreShape(shape) => shape
                 .fields
                 .iter()

@@ -72,7 +72,7 @@ fn enum_of(analysed: &Analysed, ty: TypeId) -> Option<(QName, bool)> {
         Ty::Union(members) => {
             let mut found = None;
             let mut nullable = false;
-            for &member in members {
+            for &member in members.iter() {
                 match interner.get(member) {
                     Ty::Null => nullable = true,
                     Ty::Enum(qname, _) if found.is_none() => found = Some(qname.clone()),

@@ -1620,7 +1620,7 @@ pub(crate) fn written_property_key(analysed: &Analysed, offset: BytePos) -> Opti
         .or_else(|| crate::completion::payload_value_type(analysed, offset))?;
     let interner = &analysed.interner;
     let mut keys = match interner.get(declared) {
-        Ty::Union(members) => members.clone(),
+        Ty::Union(members) => members.to_vec(),
         _ => vec![declared],
     };
     keys.retain(|member| !matches!(interner.get(*member), Ty::Null));

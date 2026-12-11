@@ -122,7 +122,7 @@ fn collect_signatures(tested: TypeId, interner: &TypeInterner, out: &mut Vec<Typ
             }
         }
         Ty::Union(members) | Ty::Intersection(members) => {
-            for member in members {
+            for member in members.iter() {
                 collect_signatures(*member, interner, out);
             }
         }

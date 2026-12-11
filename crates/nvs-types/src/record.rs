@@ -281,8 +281,8 @@ pub fn decode_with<T>(
     r.types.reserve(r.capacity(count));
     for _ in 0..count {
         let id = match Ty::take(&mut r)? {
-            Ty::Union(members) => r.interner.make_union(members),
-            Ty::Intersection(members) => r.interner.make_intersection(members),
+            Ty::Union(members) => r.interner.make_union(members.iter().copied()),
+            Ty::Intersection(members) => r.interner.make_intersection(members.iter().copied()),
             ty => r.interner.intern(ty),
         };
         r.types.push(id);

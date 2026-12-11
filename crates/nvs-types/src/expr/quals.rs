@@ -275,7 +275,7 @@ pub fn text_class(ty: TypeId, interner: &TypeInterner) -> TextClass {
         Ty::CoreShape(shape) => {
             TextClass::Holds(shape.fields.iter().map(|field| field.ty).collect())
         }
-        Ty::Union(members) | Ty::Intersection(members) => TextClass::Holds(members.clone()),
+        Ty::Union(members) | Ty::Intersection(members) => TextClass::Holds(members.to_vec()),
         Ty::Class(qname, args) if qname.is_core() => {
             let name = qname.as_str();
             if nvs_stdlib::registry::carries_tainted_bytes(name)

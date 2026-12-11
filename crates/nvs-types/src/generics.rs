@@ -402,7 +402,7 @@ fn narrowed_pair(
         return None;
     };
     let mut variable = None;
-    for member in declared_members {
+    for member in declared_members.iter() {
         match interner.get(*member) {
             Ty::TypeVar(_) if variable.is_none() => variable = Some(*member),
             _ if mentions_type_var(*member, interner) => return None,
@@ -481,16 +481,18 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
             let ret = substitute(ret, bindings, interner);
             interner.callable_sig(params, ret)
         }
-        Ty::Union(mut members) => {
-            for member in &mut members {
-                *member = substitute(*member, bindings, interner);
-            }
+        Ty::Union(members) => {
+            let members: Vec<TypeId> = members
+                .iter()
+                .map(|&member| substitute(member, bindings, interner))
+                .collect();
             interner.make_union(members)
         }
-        Ty::Intersection(mut members) => {
-            for member in &mut members {
-                *member = substitute(*member, bindings, interner);
-            }
+        Ty::Intersection(members) => {
+            let members: Vec<TypeId> = members
+                .iter()
+                .map(|&member| substitute(member, bindings, interner))
+                .collect();
             interner.make_intersection(members)
         }
         Ty::Shape(fields) => {

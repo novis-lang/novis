@@ -607,7 +607,7 @@ impl Deriver {
             }
             Ty::Union(members) => {
                 let mut arms = Vec::with_capacity(members.len());
-                for member in members {
+                for &member in members.iter() {
                     arms.push(self.escaping(|this| this.gen_of(member, env))?);
                 }
                 Gen::OneOf(arms)

@@ -405,8 +405,8 @@ fn assignable(
     if let Ty::Union(from_members) = interner.get(from) {
         let from_members = from_members.clone();
         return from_members
-            .into_iter()
-            .all(|member| assignable(member, to, widen, interner, graph, signatures));
+            .iter()
+            .all(|&member| assignable(member, to, widen, interner, graph, signatures));
     }
     if widen == Widening::Converts
         && matches!(interner.get(to), Ty::Float)
@@ -764,8 +764,8 @@ pub(crate) fn built_fits(
             && matches!(interner.get(from), Ty::Shape(_))
         {
             return members
-                .into_iter()
-                .any(|member| built_fits(from, member, interner, graph, signatures));
+                .iter()
+                .any(|&member| built_fits(from, member, interner, graph, signatures));
         }
         return field_fits(from, to, interner, graph, signatures);
     };

@@ -53,8 +53,8 @@ fn widened(interner: &mut TypeInterner, id: TypeId, depth: u32) -> Option<TypeId
         }
         Ty::Union(members) => {
             let members = members
-                .into_iter()
-                .map(|member| widened(interner, member, depth))
+                .iter()
+                .map(|&member| widened(interner, member, depth))
                 .collect::<Option<Vec<_>>>()?;
             Some(interner.make_union(members))
         }
@@ -128,7 +128,7 @@ pub fn written(interner: &TypeInterner, id: TypeId) -> String {
             written(interner, *elem)
         ),
         Ty::Union(members) => {
-            if let [a, b] = members.as_slice() {
+            if let [a, b] = &**members {
                 match (interner.get(*a), interner.get(*b)) {
                     (Ty::Null, Ty::Union(_)) | (Ty::Union(_), Ty::Null) => {}
                     (Ty::Null, _) => return format!("?{}", written(interner, *b)),

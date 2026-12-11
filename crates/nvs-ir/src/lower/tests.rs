@@ -6340,8 +6340,8 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
             }]),
             Ty::Object,
         ),
-        (CheckedTy::Union(vec![int, string]), Ty::Tagged),
-        (CheckedTy::Intersection(vec![class, other]), Ty::Object),
+        (CheckedTy::Union([int, string].into()), Ty::Tagged),
+        (CheckedTy::Intersection([class, other].into()), Ty::Object),
         (CheckedTy::TypeVar("T".to_owned()), Ty::Tagged),
     ];
     assert_eq!(

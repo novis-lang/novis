@@ -997,7 +997,7 @@ fn admitted_classes(
     checked_types: &TypeInterner,
 ) -> Option<Vec<String>> {
     let members = match checked_types.get(id) {
-        CheckedTy::Union(members) => members.as_slice(),
+        CheckedTy::Union(members) => &**members,
         _ => std::slice::from_ref(&id),
     };
     let mut labels = Vec::new();
@@ -3858,7 +3858,7 @@ impl<'a> Lowering<'a> {
             }
             CheckedTy::Array(element, _) => self.record_extension_result_shapes(*element),
             CheckedTy::Union(members) => {
-                for member in members {
+                for member in members.iter() {
                     self.record_extension_result_shapes(*member);
                 }
             }

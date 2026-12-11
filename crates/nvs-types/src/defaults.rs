@@ -835,7 +835,7 @@ pub(crate) fn literal_default(
         return None;
     };
     for widen in [false, true] {
-        for member in &members {
+        for member in members.iter() {
             if let Some(value) = atom_default(expr, *member, env, widen) {
                 return Some(value);
             }

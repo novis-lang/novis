@@ -2638,7 +2638,7 @@ fn conversion_kind(id: TypeId, interner: &TypeInterner) -> ConvKind {
         }
         Ty::Union(members) => {
             let mut shared: Option<ConvKind> = None;
-            for member in members {
+            for member in members.iter() {
                 let kind = conversion_kind(*member, interner);
                 match shared {
                     None => shared = Some(kind),
@@ -3037,7 +3037,7 @@ fn int_literal_reaches_a_case(operand: TypeId, accepted: &[TypeId], env: &Env<'_
 /// [`reject_impossible_literal_conversion`] to the one row it can prove.
 fn closed_set_atoms(to: TypeId, interner: &TypeInterner) -> Option<Vec<TypeId>> {
     let atoms: Vec<TypeId> = match interner.get(to) {
-        Ty::Union(members) => members.clone(),
+        Ty::Union(members) => members.to_vec(),
         _ => vec![to],
     };
     atoms

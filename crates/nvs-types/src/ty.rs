@@ -414,10 +414,11 @@ pub enum Ty {
     CoreShape(CoreShape),
     /// `A|B|...` — flattened, deduplicated, and sorted by member `TypeId`.
     /// Always at least two members; a one-member union collapses to that
-    /// member directly (see [`TypeInterner::make_union`]).
-    Union(Vec<TypeId>),
+    /// member directly (see [`TypeInterner::make_union`]). The list is
+    /// shared, so a clone of the type copies no member.
+    Union(Arc<[TypeId]>),
     /// `A&B&...` — same canonicalization as [`Self::Union`].
-    Intersection(Vec<TypeId>),
+    Intersection(Arc<[TypeId]>),
     /// A *type variable*, named — `T` in `Core\Arr::count(array<T> $a): uint`.
     ///
     /// The one type in this enum no source text can spell. `rule:types/declaration` parks
@@ -614,6 +615,11 @@ pub struct TypeInterner {
     /// a few hundred, held for the process in the base. Declined: `QName` made
     /// of shared segments, which touches every crate for the same saving.
     core_names: FxHashMap<CoreName, TypeId>,
+    /// The members [`Self::make_union`] and [`Self::make_intersection`]
+    /// gather before they intern them. It is empty between calls and keeps its
+    /// room, so a new union costs one allocation, its shared list. A few dozen
+    /// ids per interner.
+    gather: Vec<TypeId>,
 }
 
 /// The key of a `Core` row's named type in [`TypeInterner`]'s name table: the
@@ -727,7 +733,16 @@ impl TypeInterner {
     /// the degenerate one-member case a `?T` or `T|T` source expression can
     /// produce.
     pub fn make_union(&mut self, members: impl IntoIterator<Item = TypeId>) -> TypeId {
-        let mut ids: Vec<TypeId> = Vec::new();
+        let mut ids = std::mem::take(&mut self.gather);
+        ids.clear();
+        let id = self.union_of(&mut ids, members);
+        ids.clear();
+        self.gather = ids;
+        id
+    }
+
+    /// [`Self::make_union`], gathering into `ids`.
+    fn union_of(&mut self, ids: &mut Vec<TypeId>, members: impl IntoIterator<Item = TypeId>) -> TypeId {
         for id in members {
             match self.get(id) {
                 Ty::Union(inner) => ids.extend(inner.iter().copied()),
@@ -759,12 +774,25 @@ impl TypeInterner {
         if ids.len() == 1 {
             return ids[0];
         }
-        self.intern(Ty::Union(ids))
+        self.intern(Ty::Union(Arc::from(ids.as_slice())))
     }
 
     /// Same canonicalization as [`Self::make_union`], for `&`.
     pub fn make_intersection(&mut self, members: impl IntoIterator<Item = TypeId>) -> TypeId {
-        let mut ids: Vec<TypeId> = Vec::new();
+        let mut ids = std::mem::take(&mut self.gather);
+        ids.clear();
+        let id = self.intersection_of(&mut ids, members);
+        ids.clear();
+        self.gather = ids;
+        id
+    }
+
+    /// [`Self::make_intersection`], gathering into `ids`.
+    fn intersection_of(
+        &mut self,
+        ids: &mut Vec<TypeId>,
+        members: impl IntoIterator<Item = TypeId>,
+    ) -> TypeId {
         for id in members {
             match self.get(id) {
                 Ty::Intersection(inner) => ids.extend(inner.iter().copied()),
@@ -777,7 +805,7 @@ impl TypeInterner {
         if ids.len() == 1 {
             return ids[0];
         }
-        self.intern(Ty::Intersection(ids))
+        self.intern(Ty::Intersection(Arc::from(ids.as_slice())))
     }
 
     /// Every union member of `id`, or `[id]` itself if it does not name a
@@ -786,7 +814,7 @@ impl TypeInterner {
     #[must_use]
     pub fn union_members(&self, id: TypeId) -> Vec<TypeId> {
         match self.get(id) {
-            Ty::Union(members) => members.clone(),
+            Ty::Union(members) => members.to_vec(),
             _ => vec![id],
         }
     }
@@ -1147,7 +1175,7 @@ impl TypeInterner {
                 self.enum_(q, backing)
             }
             Ty::Union(members) => {
-                let mut widened = members.clone();
+                let mut widened = members.to_vec();
                 for member in &mut widened {
                     *member = self.single_value_base(*member);
                 }

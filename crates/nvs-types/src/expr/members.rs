@@ -892,7 +892,7 @@ fn literal_parameter_member(ty: TypeId, env: &mut Env<'_>) -> TypeId {
         return ty;
     };
     let mut checked = None;
-    for &member in members {
+    for &member in members.iter() {
         match env.interner.get(member) {
             Ty::PropertyKey(_) | Ty::PropertyPath(_) | Ty::StringHoles { .. } => {
                 if checked.replace(member).is_some() {
@@ -982,7 +982,7 @@ pub fn path_step(ty: TypeId, interner: &TypeInterner) -> Option<PathTarget> {
         _ => None,
     };
     match interner.get(ty) {
-        Ty::Union(members) => match members.as_slice() {
+        Ty::Union(members) => match &**members {
             [a, b] if matches!(interner.get(*a), Ty::Null) => direct(*b),
             [a, b] if matches!(interner.get(*b), Ty::Null) => direct(*a),
             _ => None,
@@ -1504,10 +1504,10 @@ pub(crate) fn string_holes_graph(
 /// string literal argument is checked against.
 pub(crate) fn record_parameter_property_keys(ty: TypeId, env: &mut Env<'_>) {
     let members = match env.interner.get(ty) {
-        Ty::Union(members) => members.clone(),
-        _ => vec![ty],
+        Ty::Union(members) => std::sync::Arc::clone(members),
+        _ => std::sync::Arc::from([ty]),
     };
-    for member in members {
+    for &member in members.iter() {
         if let Some(argument) = property_key_argument(member, env.interner)
             && let Ty::Class(qname, _) = env.interner.get(argument).clone()
         {

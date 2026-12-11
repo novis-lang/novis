@@ -3222,7 +3222,7 @@ pub(crate) fn admitted_cases(ty: crate::ty::TypeId, env: &Env<'_>) -> Option<(QN
         crate::ty::Ty::Union(members) => {
             let mut owner: Option<QName> = None;
             let mut cases = Vec::with_capacity(members.len());
-            for member in members {
+            for member in members.iter() {
                 let crate::ty::Ty::EnumCase(name, _, case) = env.interner.get(*member) else {
                     return None;
                 };

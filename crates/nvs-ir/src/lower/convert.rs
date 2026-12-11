@@ -1876,11 +1876,11 @@ impl<'a> Lowering<'a> {
     ///   different enums outright (`reject_enum_to_enum_conversion`).
     fn closed_single_value_set(&self, ty: &Type, inner: &Expr, from: Ty) -> Option<AcceptedSet> {
         let target = self.exprs.declared_ty(ty.span)?;
-        let atoms: Vec<TypeId> = match self.checked_types.get(target) {
-            CheckedTy::Union(members) => members.clone(),
-            _ => vec![target],
+        let atoms: &[TypeId] = match self.checked_types.get(target) {
+            CheckedTy::Union(members) => members,
+            _ => std::slice::from_ref(&target),
         };
-        self.closed_set_of_atoms(&atoms, Some(inner), from)
+        self.closed_set_of_atoms(atoms, Some(inner), from)
     }
 
     /// The set of names a checked `as property<T>` accepts —
