@@ -4455,8 +4455,9 @@ impl<'a> Lowering<'a> {
         let frame = match &self.frame_part {
             Some(frame) => std::sync::Arc::clone(frame),
             None => {
+                // The text at its exact length, so only the shared copy follows it.
                 let frame: std::sync::Arc<str> =
-                    format!("{}() at {}", self.fn_label, self.src.name()).into();
+                    [self.fn_label.as_str(), "() at ", self.src.name()].concat().into();
                 self.frame_part = Some(std::sync::Arc::clone(&frame));
                 frame
             }
