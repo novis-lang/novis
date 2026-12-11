@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "Case options on every text search, and retry times for jobs",
-      "text": "Every `Core\\Str` method that searches text takes the options `ignoreCase` and `ignoreCaseByLetter`. A job that fails with a database deadlock waits before it runs again, and `Core\\Http\\Response` returns the wait a `Retry-After` header gives. A job that used all its attempts can be listed and started again.",
-      "goals": [
-        "case-options-and-retry-hints"
-      ]
-    },
-    {
       "title": "Reflection reads every attribute value",
       "text": "`Core\\Reflect\\AttributeInfo::field` and `Core\\Reflect\\ClassInfo::constant` return arrays, objects, class references such as `Foo::class`, and enum cases. They return the same values as `Core\\Attributes::get`.",
       "goals": [
