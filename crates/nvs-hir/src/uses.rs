@@ -28,7 +28,11 @@
 //! Nothing for a check that does not record: [`Uses::off`] stores nothing,
 //! and every caller checks [`Uses::is_on`] before it builds a name. `nvs check`
 //! and every compile record nothing. A recording check keeps one string per
-//! distinct name per file, for as long as the check's output is kept.
+//! distinct name per file, for as long as the check's output is kept. Each
+//! name is an `Arc<str>`, so a copy of a set shares its names. **What it
+//! spends:** a 16-byte reference-count header per name.
+
+use std::sync::Arc;
 
 use nvs_diagnostics::SourceId;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -39,8 +43,8 @@ use crate::QName;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Uses {
     on: bool,
-    used: FxHashSet<Box<str>>,
-    missed: FxHashSet<Box<str>>,
+    used: FxHashSet<Arc<str>>,
+    missed: FxHashSet<Arc<str>>,
 }
 
 impl Uses {
@@ -69,7 +73,7 @@ impl Uses {
     /// find: every field, which a record of a check output writes
     /// (`nvs_types::record`).
     #[must_use]
-    pub const fn parts(&self) -> (bool, &FxHashSet<Box<str>>, &FxHashSet<Box<str>>) {
+    pub const fn parts(&self) -> (bool, &FxHashSet<Arc<str>>, &FxHashSet<Arc<str>>) {
         let Self { on, used, missed } = self;
         (*on, used, missed)
     }
@@ -78,8 +82,8 @@ impl Uses {
     #[must_use]
     pub const fn from_parts(
         on: bool,
-        used: FxHashSet<Box<str>>,
-        missed: FxHashSet<Box<str>>,
+        used: FxHashSet<Arc<str>>,
+        missed: FxHashSet<Arc<str>>,
     ) -> Self {
         Self { on, used, missed }
     }
@@ -138,13 +142,17 @@ impl Uses {
         self.missed.extend(other.missed);
     }
 
-    /// Adds every name of `other` to this set, copying only the names this
-    /// set does not have yet.
+    /// Adds every name of `other` to this set. A name is shared, never
+    /// copied, and an empty side takes a copy of `other`'s table whole.
     pub fn absorb_from(&mut self, other: &Self) {
         for (mine, theirs) in [
             (&mut self.used, &other.used),
             (&mut self.missed, &other.missed),
         ] {
+            if mine.is_empty() {
+                mine.clone_from(theirs);
+                continue;
+            }
             for name in theirs {
                 if !mine.contains(name) {
                     mine.insert(name.clone());
@@ -182,7 +190,7 @@ impl Uses {
 
 /// Adds `owner::member` to `set` unless it is there. The key is joined on the
 /// stack, so a name already recorded allocates nothing.
-fn insert_member(set: &mut FxHashSet<Box<str>>, owner: &str, member: &str) {
+fn insert_member(set: &mut FxHashSet<Arc<str>>, owner: &str, member: &str) {
     crate::qname::with_joined([owner, "::", member].into_iter(), |key| {
         if !set.contains(key) {
             set.insert(key.into());

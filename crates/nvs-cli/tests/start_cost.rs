@@ -428,14 +428,14 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 84.99 bytes per source byte, 14.52
+/// A cold `nvs code refs` at one worker measured 84.94 bytes per source byte, 14.18
 /// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 93.5,
-    allocations_per_token: 16.0,
+    allocations_per_token: 15.6,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 72.39 bytes per source byte, 10.43 allocations per
+/// A cold whole-program `nvs check` measured 72.37 bytes per source byte, 10.25 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -476,10 +476,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// literal and a `Core` shape parameter's field lists are shared, so keeping or cloning either
 /// copies nothing. A lean parse records no modifier positions, and a substitution reads a
 /// type variable in place. A folded signature table shares each file's class signatures with
-/// the file's part, and keeps the whole program's marks beside them.
+/// the file's part, and keeps the whole program's marks beside them. A walked file's names of
+/// what it used are shared with the sets they came from.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 79.7,
-    allocations_per_token: 11.5,
+    allocations_per_token: 11.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

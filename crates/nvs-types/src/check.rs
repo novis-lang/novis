@@ -454,12 +454,12 @@ fn check_files(
                 if partial.is_some() {
                     output.uses = nvs_hir::Uses::recording();
                     if let Some(declared) = signatures.uses.get(&id) {
-                        output.uses.absorb(declared.clone());
+                        output.uses.absorb_from(declared);
                     }
                     // What `nvs_hir` found resolving the file's links,
                     // member references and doc tags.
                     if let Some(resolved) = module.uses.get(id) {
-                        output.uses.absorb(resolved.clone());
+                        output.uses.absorb_from(resolved);
                     }
                 }
                 let mut file_diags = Diagnostics::new();

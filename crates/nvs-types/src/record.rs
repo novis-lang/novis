@@ -859,8 +859,8 @@ impl Codec for nvs_hir::Uses {
     }
     fn take(r: &mut Reader<'_>) -> Option<Self> {
         let on = bool::take(r)?;
-        let used = <FxHashSet<Box<str>> as Codec>::take(r)?;
-        let missed = <FxHashSet<Box<str>> as Codec>::take(r)?;
+        let used = <FxHashSet<Arc<str>> as Codec>::take(r)?;
+        let missed = <FxHashSet<Arc<str>> as Codec>::take(r)?;
         Some(Self::from_parts(on, used, missed))
     }
 }
