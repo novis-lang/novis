@@ -8156,7 +8156,7 @@ pub(crate) mod tests {
             vec![CodecField {
                 key: "n".to_owned(),
                 slot: 0,
-                param: 0,
+                param: Some(0),
                 ty: CodecTy::Int,
                 element: None,
                 class: None,
@@ -8772,7 +8772,7 @@ pub(crate) mod tests {
             CodecField {
                 key: "n".to_owned(),
                 slot: 0,
-                param: 0,
+                param: Some(0),
                 ty: CodecTy::Int,
                 element: None,
                 class: None,
@@ -8786,7 +8786,7 @@ pub(crate) mod tests {
             CodecField {
                 key: "title".to_owned(),
                 slot: 1,
-                param: 1,
+                param: Some(1),
                 ty: CodecTy::Str,
                 element: None,
                 class: None,

@@ -1,0 +1,60 @@
+--TEST--
+A `#[Json\Derive]` class that writes its own `fromJson` gets the generated `toJson` alone, so its properties, inherited ones included, need no constructor parameter. The same class without `fromJson` is still `E0460`, which `reject/a-json-derive-subclass-needs-a-parameter-for-each-inherited-field.nvst` pins — `rule:core-classes/derive-generates-what-is-missing`, `rule:core-classes/derive-property-list`
+--FILE--
+<?nvs
+// covers: lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec
+class Entity {
+    public int $id;
+    public function constructor(int $id) {
+        $this->id = $id;
+    }
+}
+
+// `Post` has a constructor with no parameters, and it writes its own `fromJson`.
+// The attribute generates `toJson`, which writes every property.
+#[Core\Json\Derive]
+final class Post extends Entity {
+    public string $title = "untitled";
+    public uint $size = 0;
+
+    public function constructor() {
+        parent::constructor(7);
+    }
+
+    public static function fromJson(mixed $value): static {
+        Post $post = new Post();
+        $post->size = Core\Str::length(Core\Json::encode($value));
+        return $post;
+    }
+}
+
+// The generated `toJson` writes the parent's property first.
+echo Core\Json::encode(new Post()), "\n";
+
+// `decodeAs` calls the `fromJson` the class wrote. Here it is given `[1,2]`.
+var $read = Core\Json::decodeAs<Post>("[1,2]");
+echo $read->id, " ", $read->size, "\n";
+echo Core\Json::encode($read), "\n";
+
+// The same happens for each element of a list, and the list encodes back.
+var $posts = Core\Json::decodeAs<array<Post>>("[\"a\",{\"b\":1}]");
+echo Core\Json::encode($posts), "\n";
+
+// A class with a generated decoder may have a `Post` property.
+#[Core\Json\Derive]
+class Feed {
+    public Post $top;
+    public function constructor(Post $top) {
+        $this->top = $top;
+    }
+}
+var $feed = Core\Json::decodeAs<Feed>("{\"top\":true}");
+echo $feed->top->size, "\n";
+echo Core\Json::encode($feed), "\n";
+--EXPECT--
+{"id":7,"title":"untitled","size":0}
+7 5
+{"id":7,"title":"untitled","size":5}
+[{"id":7,"title":"untitled","size":3},{"id":7,"title":"untitled","size":7}]
+4
+{"top":{"id":7,"title":"untitled","size":4}}

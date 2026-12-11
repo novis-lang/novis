@@ -5447,10 +5447,13 @@ impl<'a> Fields<'a> {
         let contract = self.contract;
         let field = &contract.fields()[index];
         match outcome {
-            Ok(value) => match self.args.get_mut(field.param.saturating_add(1)) {
-                Some(slot) => {
-                    *slot = value;
-                    self.filled.set(field.param);
+            Ok(value) => match field
+                .param
+                .filter(|at| at.saturating_add(1) < self.args.len())
+            {
+                Some(at) => {
+                    self.args[at.saturating_add(1)] = value;
+                    self.filled.set(at);
                     Ok(())
                 }
                 None => {
@@ -5469,7 +5472,7 @@ impl<'a> Fields<'a> {
                     // is a generated table disagreeing with itself rather than
                     // anything a program can write.
                     Err(DecodeFailure::Fault(Fault::fatal(format!(
-                        "internal error: `{}`'s `{}` field names position {} of {}",
+                        "internal error: `{}`'s `{}` field names position {:?} of {}",
                         contract.name(),
                         field.key,
                         field.param,
@@ -5923,20 +5926,21 @@ unsafe fn build_shape<'a>(
         // written shape. Checked here rather than left to
         // `nvs_runtime::NvsObj::set_field`, whose answer is a panic and so
         // costs the process rather than the request.
-        if field.param >= values.len() || field.slot >= object.field_count() {
+        let at = field.param.filter(|at| *at < values.len());
+        let Some(at) = at.filter(|_| field.slot < object.field_count()) else {
             release_all(values);
             return Err(DecodeFailure::Fault(Fault::fatal(format!(
-                "internal error: `{}`'s `{}` field names position {} and slot {} of {}",
+                "internal error: `{}`'s `{}` field names position {:?} and slot {} of {}",
                 contract.name(),
                 field.key,
                 field.param,
                 field.slot,
                 object.field_count()
             ))));
-        }
+        };
         // Left `null` behind so the release above frees each value exactly
         // once, whichever field a later failure stops at.
-        let value = std::mem::replace(&mut values[field.param], Value::null());
+        let value = std::mem::replace(&mut values[at], Value::null());
         object.set_field(field.slot, value);
     }
     Ok(Value::object(object))
@@ -7139,7 +7143,7 @@ pub(crate) mod tests {
         let field = CodecField {
             key: String::new(),
             slot: 0,
-            param: 0,
+            param: Some(0),
             ty: if through_a_list {
                 CodecTy::List
             } else {
@@ -7284,7 +7288,7 @@ pub(crate) mod tests {
             .map(|(at, (key, ty))| CodecField {
                 key: (*key).to_owned(),
                 slot: at,
-                param: at,
+                param: Some(at),
                 ty: *ty,
                 element: None,
                 class: None,
@@ -7631,7 +7635,7 @@ pub(crate) mod tests {
         let field = |key: &str, at: usize, ty| CodecField {
             key: key.to_owned(),
             slot: at,
-            param: at,
+            param: Some(at),
             ty,
             element: None,
             class: None,
@@ -7755,7 +7759,7 @@ pub(crate) mod tests {
         let field = |key: &str, at: usize, ty| CodecField {
             key: key.to_owned(),
             slot: at,
-            param: at,
+            param: Some(at),
             ty,
             element: None,
             class: None,
@@ -8101,7 +8105,7 @@ pub(crate) mod tests {
         let field = || CodecField {
             key: "tags".to_owned(),
             slot: 0,
-            param: 0,
+            param: Some(0),
             ty: CodecTy::List,
             element: Some(nvs_runtime::CodecElement::leaf(CodecTy::Int)),
             class: None,
@@ -9032,7 +9036,7 @@ pub(crate) mod tests {
             .map(|(slot, key)| CodecField {
                 key: (*key).to_owned(),
                 slot,
-                param: slot,
+                param: Some(slot),
                 ty: CodecTy::Mixed,
                 element: None,
                 class: None,
@@ -9181,7 +9185,7 @@ pub(crate) mod tests {
         let field = || CodecField {
             key: key.to_owned(),
             slot: 0,
-            param: 0,
+            param: Some(0),
             ty,
             element: None,
             class: class.map(str::to_owned),
@@ -9227,7 +9231,7 @@ pub(crate) mod tests {
         let field = |key: &str, ty, class: Option<&str>, shape: Option<&str>| CodecField {
             key: key.to_owned(),
             slot: 0,
-            param: 0,
+            param: Some(0),
             ty,
             element: None,
             class: class.map(str::to_owned),
@@ -9272,7 +9276,7 @@ pub(crate) mod tests {
             vec![CodecField {
                 key: "n".to_owned(),
                 slot: 0,
-                param: 0,
+                param: Some(0),
                 ty: CodecTy::Int,
                 element: None,
                 class: None,
@@ -9292,7 +9296,7 @@ pub(crate) mod tests {
             vec![CodecField {
                 key: "items".to_owned(),
                 slot: 0,
-                param: 0,
+                param: Some(0),
                 ty: CodecTy::List,
                 element: Some(nvs_runtime::CodecElement::leaf(CodecTy::Shape)),
                 class: Some("$shape{n}".to_owned()),
@@ -10334,7 +10338,7 @@ pub(crate) mod tests {
         CodecField {
             key: key.to_owned(),
             slot,
-            param: slot,
+            param: Some(slot),
             ty,
             element: (ty == CodecTy::List).then(|| nvs_runtime::CodecElement::leaf(CodecTy::Class)),
             class: class.map(str::to_owned),

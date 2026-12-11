@@ -548,7 +548,9 @@ fn codec_fields(
                 Some(nvs_types::CodecField {
                     key: field.key.clone(),
                     slot: layout.slot_of(&field.property)?,
-                    param: field.param?,
+                    // `None` only for a class that writes its own `fromJson`,
+                    // whose fields still reach the generated `toJson`.
+                    param: field.param,
                     ty: field.ty,
                     element: field.element.clone(),
                     // The label rides down untouched; `nvs-codegen` is the
@@ -5775,7 +5777,7 @@ fn shape_codec_fields(codec: &nvs_types::derive::DerivedCodec) -> Vec<nvs_types:
         .map(|(slot, field)| nvs_types::CodecField {
             key: field.key.clone(),
             slot,
-            param: slot,
+            param: Some(slot),
             ty: field.ty,
             element: field.element.clone(),
             // The label and the roster ride down untouched, for

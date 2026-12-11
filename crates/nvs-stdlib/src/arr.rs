@@ -7147,7 +7147,7 @@ mod tests {
             .map(|(slot, (key, ty, required, nullable))| CodecField {
                 key: (*key).to_owned(),
                 slot,
-                param: slot,
+                param: Some(slot),
                 ty: *ty,
                 element: None,
                 class: None,

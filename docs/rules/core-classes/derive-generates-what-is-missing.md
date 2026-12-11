@@ -1,6 +1,8 @@
 The derive generates only what the class does not declare itself. A class writing its own encoder and
 carrying the attribute gets the generated decoder and keeps its encoder — the common real case, since
 a custom representation usually needs a mechanical inverse rather than a second bespoke one. A class
+writing its own `fromJson` gets the generated encoder, and needs no constructor parameter per field
+(`rule:core-classes/derive-property-list`): its decoder builds the object however it likes. A class
 declaring **both** halves is a compile error: the attribute would generate nothing, and an attribute
 with no effect is a mistake rather than a no-op.
 

@@ -116,16 +116,16 @@ class Person {
         "a class carrying no `#[Json\\Derive]` has no JSON mapping"
     );
     // The slot and parameter joins are the whole point of doing this in
-    // `nvs-ir` rather than reading `nvs_types::derive`'s answer: a field is
-    // dropped rather than mis-indexed, so a codec that survives the join at
-    // full length has both.
+    // `nvs-ir` rather than reading `nvs_types::derive`'s answer: a field with
+    // no slot is dropped rather than mis-indexed, so a codec that survives the
+    // join at full length has both.
     assert_eq!(
         person
             .db_codec
             .iter()
             .map(|field| (field.slot, field.param))
             .collect::<Vec<_>>(),
-        [(0, 0), (1, 1)]
+        [(0, Some(0)), (1, Some(1))]
     );
     assert_eq!(
         person.ctor_arity, 2,

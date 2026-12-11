@@ -184,10 +184,10 @@ pub(super) unsafe fn hydrate(
             },
         };
         match outcome {
-            Ok(value) => match ctor_args.get_mut(field.param) {
-                Some(slot) => {
-                    *slot = value;
-                    filled[field.param] = true;
+            Ok(value) => match field.param.filter(|at| *at < ctor_args.len()) {
+                Some(at) => {
+                    ctor_args[at] = value;
+                    filled[at] = true;
                 }
                 None => {
                     release_all(&ctor_args);
@@ -196,7 +196,7 @@ pub(super) unsafe fn hydrate(
                     // one class's own constructor, both written while compiling
                     // that class.
                     return Err(Fault::fatal(format!(
-                        "internal error: `{}`'s `{}` property names constructor parameter {} of {}",
+                        "internal error: `{}`'s `{}` property names constructor parameter {:?} of {}",
                         desc.name(),
                         field.key,
                         field.param,
@@ -2732,7 +2732,7 @@ mod tests {
         nvs_runtime::CodecField {
             key: key.to_owned(),
             slot: param,
-            param,
+            param: Some(param),
             ty,
             element: None,
             class: None,

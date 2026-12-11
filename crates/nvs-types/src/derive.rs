@@ -93,6 +93,7 @@ crate::record::codec_struct!(DerivedCodec {
     ctor_arity,
     unfilled,
     skipped,
+    own_decoder,
 });
 crate::record::codec_struct!(DerivedField {
     property,
@@ -1221,6 +1222,12 @@ pub struct DerivedCodec {
     /// The properties a `Field(skip: true)` leaves out, `$`-sigil stripped.
     /// Read by [`not_constructible_help`] alone.
     pub skipped: Vec<String>,
+    /// Whether the class writes its own decoder, so the derive generates only
+    /// the encoder. No decode then fills the constructor from the field list,
+    /// so [`check_json_sites`] asks nothing about its parameters, and
+    /// [`check_class_format`] reported none of them missing. Always `false`
+    /// for a row, whose one half is the decoder.
+    pub own_decoder: bool,
 }
 
 /// The help of a decode that cannot build `codec`'s class, at the JSON door
@@ -2145,6 +2152,12 @@ pub(crate) fn check_json_sites(
             let Some(codec) = exprs.codec(&class) else {
                 continue;
             };
+            // `rule:core-classes/derive-generates-what-is-missing`: the class's
+            // own `fromJson` reads the document, so no field of it reaches a
+            // generated `new`.
+            if codec.own_decoder {
+                continue;
+            }
             for nested in codec.fields.iter().filter_map(|field| field.class.as_ref()) {
                 pending.push(nested.clone());
             }
@@ -2816,8 +2829,9 @@ fn json_reachable(
         // separate type for that reason), `object`, `callable` and `iterable`
         // name no contract, and any other union of two non-`null` arms gives a
         // decoder nothing to pick between: `string|int` is what `mixed` is
-        // for, and two classes would need a discriminator key —
-        // `rule:core-classes/derive-property-list` lists none of them.
+        // for, and two classes need a key naming the class, which only a
+        // tagged-union feature the language does not have would write and
+        // read — `rule:core-classes/derive-property-list` lists none of them.
         _ => false,
     }
 }
@@ -2965,11 +2979,16 @@ fn check_class_format(
         return;
     }
     let params = constructor_params(decl, env);
-    // `rule:core-classes/derive-property-list`: a decode is an ordinary `new`, so
-    // a class with no written constructor has no parameter for any field to
-    // arrive through. It is one error at the attribute, whatever defaults the
-    // properties declare, and every field is still collected below.
-    if params.is_none() {
+    // `rule:core-classes/derive-generates-what-is-missing`: a class that writes
+    // its own decoder gets the encoder alone, and an encoder reads properties,
+    // not parameters. Neither constructor check below is asked of it.
+    let own_decoder = format == Format::Json && declares_method(decl, DECODE, env);
+    // `rule:core-classes/derive-property-list`: a generated decode is an
+    // ordinary `new`, so a class with no written constructor has no parameter
+    // for any field to arrive through. It is one error at the attribute,
+    // whatever defaults the properties declare, and every field is still
+    // collected below.
+    if params.is_none() && !own_decoder {
         let derive = format.attribute();
         env.diags.report(
             Diagnostic::error(
@@ -2985,6 +3004,7 @@ fn check_class_format(
     }
     let mut codec = DerivedCodec {
         ctor_arity: params.map_or(0, <[Param]>::len),
+        own_decoder,
         ..DerivedCodec::default()
     };
     // Whether any property was *refused* rather than skipped — see the empty
@@ -3002,7 +3022,18 @@ fn check_class_format(
             owner: owner.class.to_string(),
         });
         let before = env.diags.len();
-        let outcome = codec_field(&field, inherited.as_ref(), class, format, params, ctx, env);
+        let outcome = codec_field(
+            &field,
+            inherited.as_ref(),
+            class,
+            format,
+            Parameters {
+                list: params,
+                checked: !own_decoder,
+            },
+            ctx,
+            env,
+        );
         env.src = own_src;
         if let Some(inherited) = &inherited {
             report_at_subclass(before, inherited, env);
@@ -3021,7 +3052,7 @@ fn check_class_format(
             FieldOutcome::Refused => refused = true,
         }
     }
-    if let Some(params) = params {
+    if let Some(params) = params.filter(|_| !own_decoder) {
         codec.unfilled = params
             .iter()
             .enumerate()
@@ -3306,6 +3337,19 @@ impl<'a> FieldDecl<'a> {
     }
 }
 
+/// The deriving class's constructor parameters, as [`codec_field`] matches a
+/// field against them.
+#[derive(Clone, Copy)]
+struct Parameters<'a> {
+    /// The written `constructor`'s parameter list, or `None` when the class
+    /// declares none.
+    list: Option<&'a [Param]>,
+    /// Whether a field with no parameter, or a parameter of another type, is
+    /// reported. `false` when the class writes its own decoder, which reads the
+    /// document without the field list.
+    checked: bool,
+}
+
 /// One declaration's [`DerivedField`], or why it is not one.
 ///
 /// An inherited declaration is read in its parent's file and scope, and its
@@ -3316,7 +3360,7 @@ fn codec_field<'e>(
     inherited: Option<&Inherited>,
     class: &QName,
     format: Format,
-    params: Option<&[Param]>,
+    params: Parameters<'_>,
     ctx: &Ctx<'_>,
     env: &mut Env<'e>,
 ) -> FieldOutcome {
@@ -3444,24 +3488,31 @@ fn codec_field<'e>(
 /// declaration" costing nothing, rather than being a case this pass skips.
 ///
 /// `at` is the declaration's own name span, which both refusals point at.
+/// When `params` is not `checked`, neither refusal is reported: the parameter
+/// is still resolved where one matches, so the field's required flag and
+/// default read the same as for a generated decoder.
 fn check_constructor_parameter(
     at: Span,
     name: &str,
     declared: TypeId,
     format: Format,
-    params: Option<&[Param]>,
+    params: Parameters<'_>,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> Option<FieldParam> {
     // A class with no written constructor has no parameter list to disagree
     // with, and [`check_class_format`] has already reported it once at the
     // attribute — one more diagnostic per field would only bury that one.
-    let params = params?;
+    let checked = params.checked;
+    let params = params.list?;
     let Some((index, param)) = params
         .iter()
         .enumerate()
         .find(|(_, param)| strip_sigil(span_text(env.src, param.name)) == name)
     else {
+        if !checked {
+            return None;
+        }
         let derive = format.attribute();
         let skip = format.skip_hint();
         env.diags.report(
@@ -3494,7 +3545,11 @@ fn check_constructor_parameter(
     };
     // A type that did not resolve has reported already, and the two types
     // cannot be compared (`rule:types/one-mistake-reports-once`).
-    if param_ty == declared || env.interner.is_error(param_ty) || env.interner.is_error(declared) {
+    if !checked
+        || param_ty == declared
+        || env.interner.is_error(param_ty)
+        || env.interner.is_error(declared)
+    {
         return Some(bound);
     }
     let want = env.interner.describe(declared);

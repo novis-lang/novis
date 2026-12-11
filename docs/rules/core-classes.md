@@ -3741,8 +3741,13 @@ constructor, and a key is unique across the whole chain. A refusal of an inherit
 at the subclass's attribute, with a second label on the parent's property, because the subclass is
 the class being derived.
 
-**Every non-skipped field must also be a constructor parameter of the same name and type**, or the
-derive is a compile error at the attribute. For a class written with promoted parameters the two
+**When the derive generates the decoder, every non-skipped field must also be a constructor
+parameter of the same name and type**, or the derive is a compile error at the attribute. A class
+that writes its own `fromJson` gets the generated `toJson` alone, which reads properties and no
+parameter, so neither this requirement nor the missing-constructor `E0460` below applies to it. A
+`#[Db\Derive]` always generates its decoder, so it always checks. **What it spends:** a field's
+constructor position is optional, eight more bytes per field of each derived class, and nothing per
+object. For a class written with promoted parameters the two
 lists are literally the same declaration, so this costs nothing. It is worth its cost because a
 decode is an ordinary `new`: the generated decoder fills locals and calls the constructor, so a
 decoded object is indistinguishable from a hand-built one and every invariant the constructor
@@ -3755,8 +3760,14 @@ is a property of the mechanism rather than of the care taken writing two functio
 property breaks loudly: every reader of the old key gets a missing-field issue with its path.
 
 A field's type must be codec-reachable — a scalar, `mixed`, one of the named `Core` value types, an
-enum, a set of allowed values, an inline shape, an `array<T>` or `?T` of one of those, or another
-class that itself has a codec. The named `Core` value types are `Core\Uuid` and `Core\Time`'s
+enum, a set of allowed values, an inline shape, a `?T`, `array<T>` or `array<?T>` of one of those,
+or another class that itself has a codec. `array<?T>` is reachable exactly when `T` is, for both
+derives: its elements may be `null`, and it is a different type from `?array<T>`, whose list may be.
+An encode writes `null` for a `null` element. A decode keeps a `null` element of an `array<?T>`, and
+a `null` element of an `array<T>` is one issue under the element's path, `plain.1`. A row reads a
+`NULL` element of a PostgreSQL array as `null` into an `array<?T>` field, and an `array<T>` field
+refuses it with the element's position. **What it spends:** one flag check per element, and no
+allocation. The named `Core` value types are `Core\Uuid` and `Core\Time`'s
 `Date`, `TimeOfDay`, `Instant`, `DateTime`, `Duration` and `Zone`, and each crosses JSON as one
 string: the text its own class reads back. The four time classes write their `toIso` text, which
 `fromIso`, a route and a command argument read with one grammar; a `DateTime`'s carries its zone
@@ -3814,7 +3825,9 @@ the decode tells them apart by what the document wrote.
 - **A union of two kinds**, such as `string|int`. A decoder would have to pick a type from the value
   it read, which is what `mixed` already is, so a second way to say "any of these" adds nothing.
 - **A union of two classes.** A decode cannot tell which constructor to run without a key in the
-  document naming the class, and that key is a naming policy, declined below.
+  document naming the class. Writing and reading that key is a tagged-union feature, and the
+  language has none. Until it has one, such a property is `mixed` and a hand-written `fromJson`
+  picks the class.
 - **A whole-class naming policy** such as `snake_case`. It is a mode string
   ([`core-api/shape-rules`](core-api.md#core-api-shape-rules) R11), and it makes a wire format depend on a setting rather than on
   the source being read.
@@ -3909,6 +3922,8 @@ for the same question. `crates/nvs-stdlib/src/db/mod.rs`'s module doc owns why.
 The derive generates only what the class does not declare itself. A class writing its own encoder and
 carrying the attribute gets the generated decoder and keeps its encoder — the common real case, since
 a custom representation usually needs a mechanical inverse rather than a second bespoke one. A class
+writing its own `fromJson` gets the generated encoder, and needs no constructor parameter per field
+([`core-classes/derive-property-list`](core-classes.md#core-classes-derive-property-list)): its decoder builds the object however it likes. A class
 declaring **both** halves is a compile error: the attribute would generate nothing, and an attribute
 with no effect is a mistake rather than a no-op.
 

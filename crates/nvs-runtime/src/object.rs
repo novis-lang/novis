@@ -1825,8 +1825,10 @@ pub struct CodecField {
     /// The field slot an encode reads and a decode's `new` ends up writing.
     pub slot: usize,
     /// This field's position in the constructor's parameter list — `rule:core-classes/derive-property-list`'s "every field is a same-named constructor parameter", resolved to
-    /// an index so a decoder needs no name lookup.
-    pub param: usize,
+    /// an index so a decoder needs no name lookup. `None` for a field of a
+    /// class that writes its own `fromJson`: no generated decode runs for it,
+    /// so the field needs no constructor parameter.
+    pub param: Option<usize>,
     /// What a decode has to produce for this field.
     pub ty: CodecTy,
     /// What each position holds when [`Self::ty`] is [`CodecTy::List`], and
@@ -8371,7 +8373,7 @@ mod tests {
             // A shape lays its slots out in the sorted field order its codec
             // is built in, so one index answers for both — `ShapeCodec`.
             slot: index,
-            param: index,
+            param: Some(index),
             ty,
             element: None,
             class: None,

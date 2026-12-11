@@ -8206,7 +8206,7 @@ mod tests {
         let codec = vec![CodecField {
             key: "name".to_owned(),
             slot: 0,
-            param: 0,
+            param: Some(0),
             ty: CodecTy::Str,
             element: None,
             class: None,

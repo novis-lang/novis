@@ -10,8 +10,13 @@ constructor, and a key is unique across the whole chain. A refusal of an inherit
 at the subclass's attribute, with a second label on the parent's property, because the subclass is
 the class being derived.
 
-**Every non-skipped field must also be a constructor parameter of the same name and type**, or the
-derive is a compile error at the attribute. For a class written with promoted parameters the two
+**When the derive generates the decoder, every non-skipped field must also be a constructor
+parameter of the same name and type**, or the derive is a compile error at the attribute. A class
+that writes its own `fromJson` gets the generated `toJson` alone, which reads properties and no
+parameter, so neither this requirement nor the missing-constructor `E0460` below applies to it. A
+`#[Db\Derive]` always generates its decoder, so it always checks. **What it spends:** a field's
+constructor position is optional, eight more bytes per field of each derived class, and nothing per
+object. For a class written with promoted parameters the two
 lists are literally the same declaration, so this costs nothing. It is worth its cost because a
 decode is an ordinary `new`: the generated decoder fills locals and calls the constructor, so a
 decoded object is indistinguishable from a hand-built one and every invariant the constructor
@@ -89,7 +94,9 @@ the decode tells them apart by what the document wrote.
 - **A union of two kinds**, such as `string|int`. A decoder would have to pick a type from the value
   it read, which is what `mixed` already is, so a second way to say "any of these" adds nothing.
 - **A union of two classes.** A decode cannot tell which constructor to run without a key in the
-  document naming the class, and that key is a naming policy, declined below.
+  document naming the class. Writing and reading that key is a tagged-union feature, and the
+  language has none. Until it has one, such a property is `mixed` and a hand-written `fromJson`
+  picks the class.
 - **A whole-class naming policy** such as `snake_case`. It is a mode string
   (`rule:core-api/shape-rules` R11), and it makes a wire format depend on a setting rather than on
   the source being read.
