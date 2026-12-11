@@ -1942,13 +1942,15 @@ mod tests {
         // 3. A read past it gives up, and this module's own mapping turns that
         //    into an `IOError` — the connection was abandoned part way
         //    through a message and is spent, which is what that class says.
+        // The read is judged against the deadline itself, not against a clock
+        // started after it was set: time spent between the two on a loaded
+        // runner is already behind the deadline.
         let mut buffer = [0_u8; 8];
-        let started = std::time::Instant::now();
         let expired = std::io::Read::read(&mut socket, &mut buffer)
             .expect_err("a read behind a deadline, from a peer that says nothing, answered");
         assert_eq!(expired.kind(), std::io::ErrorKind::TimedOut);
         assert!(
-            started.elapsed() >= std::time::Duration::from_millis(20),
+            std::time::Instant::now() >= expiring,
             "the read gave up before the deadline it was given"
         );
         let thrown = statement_failure(QUERY, &Value::null(), Some("select 1"), false, &expired);
