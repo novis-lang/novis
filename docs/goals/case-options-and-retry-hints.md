@@ -336,6 +336,11 @@ The nightly CI reds of run 48605834825 (commit 4232997af4) are fixed on HEAD, ex
   takes the first (6e3ad12d75).
 - The Windows DAP hang did not reproduce in 20 local runs. Its gap record stays open.
 
+The refused DONE's `floor-debt` red was the `Core\Html::toSource` attack. It passed an empty
+reason, which `E0805` refuses at compile time since 1a529bd7d9. It is now
+`tests/hostile/core/Html/toSource/01-huge-markup-and-control-characters-in-a-reason.nvs`,
+reviewed and stamped (541ef616e6). `floor-debt` and `close` are green.
+
 ### Next
 
 Nothing. The goal is reached. The next nightly should show every red above fixed, except the DAP
