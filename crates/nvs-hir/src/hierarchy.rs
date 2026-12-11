@@ -1080,14 +1080,13 @@ fn raw_ref(src: &SourceFile, name: &Name) -> RawRef {
 /// logic. **Keep it the only place that decides what a name means** — a
 /// second one is the state `rule:statements/one-function-resolves-every-name` exists to prevent.
 pub fn resolve_ref(text: &str, namespace: &[String], imports: &FxHashMap<String, QName>) -> QName {
-    let parsed = QName::parse(text);
-    if parsed.segments().len() > 1 {
-        return parsed;
+    if text.contains('\\') {
+        return QName::parse(text);
     }
-    if let Some(target) = imports.get(parsed.segments()[0].as_str()) {
+    if let Some(target) = imports.get(text) {
         return target.clone();
     }
-    QName::join(namespace, parsed.segments()[0].as_str())
+    QName::join(namespace, text)
 }
 
 /// The name PHP's rule would have reached for a reference [`resolve_ref`] has
@@ -1105,9 +1104,10 @@ pub fn relative_spelling(text: &str, namespace: &[String]) -> Option<QName> {
     if namespace.is_empty() || !text.contains('\\') {
         return None;
     }
-    let mut segments = namespace.to_vec();
-    segments.extend_from_slice(QName::parse(text).segments());
-    Some(QName::from_segments(segments))
+    let mut joined = namespace.join("\\");
+    joined.push('\\');
+    joined.push_str(text);
+    Some(QName::parse(&joined))
 }
 
 /// The diagnostic for a class/interface/enum reference that resolved to
@@ -1624,7 +1624,7 @@ pub fn implementors(target: &QName, graph: &ClassGraph) -> Vec<QName> {
         .filter(|(qname, links)| links.concrete && implements_interface(qname, target, graph))
         .map(|(qname, _)| qname.clone())
         .collect();
-    found.sort_by(|a, b| a.segments().cmp(b.segments()));
+    found.sort_by(QName::cmp_segments);
     found
 }
 
@@ -1638,7 +1638,7 @@ pub fn descendants(target: &QName, graph: &ClassGraph) -> Vec<QName> {
         .filter(|qname| *qname != target && implements_interface(qname, target, graph))
         .cloned()
         .collect();
-    found.sort_by(|a, b| a.segments().cmp(b.segments()));
+    found.sort_by(QName::cmp_segments);
     found
 }
 

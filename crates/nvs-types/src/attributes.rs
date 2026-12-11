@@ -797,8 +797,7 @@ fn report_two_scopes(
         .as_ref()
         .map(|owner| owner.short_name().to_owned())
         .unwrap_or_default();
-    let segments = scoped.segments();
-    let namespace = segments[..segments.len() - 1].join("\\");
+    let namespace = scoped.namespace();
     // A qualified name is already absolute, so only a global declaration
     // needs the leading `\` to differ from the short name.
     let written = if namespace.is_empty() {

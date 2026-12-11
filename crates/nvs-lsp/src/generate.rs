@@ -519,7 +519,7 @@ fn overrides(analysed: &Analysed, documents: &Documents, offset: BytePos) -> Vec
     let offered: Vec<(String, String)> = overridable(analysed, &class, decl, place.at, None)
         .into_iter()
         .map(|method| {
-            let from = method.parent.segments().last().map_or("", String::as_str);
+            let from = method.parent.short_name();
             (
                 format!("Override `{}` from `{from}`", method.name),
                 place.method(&method.signature(), &method.body),

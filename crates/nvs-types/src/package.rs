@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use nvs_config::package::{self, Package};
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, Span, code};
 use nvs_hir::autoload::{Feature, Site, SiteKind};
-use nvs_hir::{AutoloadMap, Loaded, QName};
+use nvs_hir::{AutoloadMap, Loaded};
 use nvs_syntax::ast::{NamespaceDecl, Stmt, StmtKind};
 use rustc_hash::FxHashMap;
 
@@ -286,7 +286,7 @@ fn check_namespaces(stmts: &[Stmt], src: &SourceFile, package: &Package, diags: 
         let (at, namespace) = match name {
             Some(name) => {
                 let text = src.span_text(name.span).unwrap_or_default();
-                (name.span, QName::parse(text).segments().join("\\"))
+                (name.span, text.to_owned())
             }
             None => (*span, String::new()),
         };

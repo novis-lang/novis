@@ -804,16 +804,19 @@ fn carried_source(
 ) -> FxHashMap<QName, (String, std::sync::Arc<str>)> {
     let mut carried = FxHashMap::default();
     for class in extensions {
-        let segments = class.name.segments();
-        let namespace = &segments[..segments.len().saturating_sub(1)];
+        let namespace = class.name.namespace();
         for file in &class.source {
             let Some(stem) = file.path.strip_suffix(".nvs") else {
                 continue;
             };
-            let mut name = namespace.to_vec();
-            name.extend(stem.split('/').map(str::to_owned));
+            let mut name = String::with_capacity(namespace.len() + 1 + stem.len());
+            if !namespace.is_empty() {
+                name.push_str(namespace);
+                name.push('\\');
+            }
+            name.extend(stem.chars().map(|c| if c == '/' { '\\' } else { c }));
             carried.insert(
-                QName::from_segments(name),
+                QName::parse(&name),
                 (format!("{}:{}", class.name, file.path), file.text.clone()),
             );
         }
@@ -823,13 +826,12 @@ fn carried_source(
 
 /// The namespace of each class a built-in component declares, with that
 /// component's name: the class's name minus its last segment.
-fn component_namespaces(extensions: &[ExtensionClass]) -> Vec<(&[String], &str)> {
+fn component_namespaces(extensions: &[ExtensionClass]) -> Vec<(&str, &str)> {
     extensions
         .iter()
         .filter_map(|class| {
             let component = class.component.as_deref()?;
-            let segments = class.name.segments();
-            Some((&segments[..segments.len().saturating_sub(1)], component))
+            Some((class.name.namespace(), component))
         })
         .collect()
 }
@@ -837,12 +839,12 @@ fn component_namespaces(extensions: &[ExtensionClass]) -> Vec<(&[String], &str)>
 /// Records the built-in component whose namespace `name` is under, found or
 /// not: a name its source does not declare today is one a change to that
 /// source can declare.
-fn record_component(name: &QName, components: &[(&[String], &str)]) {
+fn record_component(name: &QName, components: &[(&str, &str)]) {
     if !nvs_footprint::enabled() {
         return;
     }
     for (namespace, component) in components {
-        if !namespace.is_empty() && name.segments().starts_with(namespace) {
+        if !namespace.is_empty() && name.is_under(namespace) {
             nvs_footprint::component(component);
         }
     }
@@ -1530,7 +1532,7 @@ fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest) {
             out.namespace = name
                 .as_ref()
                 .and_then(|n| src.span_text(n.span))
-                .map(|text| QName::parse(text).segments().to_vec())
+                .map(QName::split_segments)
                 .unwrap_or_default();
             // A `namespace Name { ... }` block scopes its own imports and
             // hands the enclosing sequence back what it had; a bare
@@ -2136,7 +2138,7 @@ fn collect_consts_in(
                 *namespace = name
                     .as_ref()
                     .and_then(|n| src.span_text(n.span))
-                    .map(|text| QName::parse(text).segments().to_vec())
+                    .map(QName::split_segments)
                     .unwrap_or_default();
                 // A `namespace Name { ... }` block scopes its own imports and
                 // hands the enclosing sequence back what it had; a bare

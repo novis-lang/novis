@@ -258,7 +258,7 @@ fn collect(
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
                 let new_ns = name.as_ref().map_or_else(Vec::new, |n| {
-                    QName::parse(span_text(src, n.span)).segments().to_vec()
+                    QName::split_segments(span_text(src, n.span))
                 });
                 match body {
                     Some(block) => collect(&block.stmts, src, &new_ns, table, diags),

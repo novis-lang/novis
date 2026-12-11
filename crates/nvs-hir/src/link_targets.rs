@@ -245,9 +245,7 @@ fn read_in(
             }
             StmtKind::UseDecl(decl) => {
                 let path = QName::parse(name_text(src, &decl.path));
-                if let Some(last) = path.segments().last() {
-                    scope.imports.insert(last.clone(), path.clone());
-                }
+                scope.imports.insert(path.short_name().to_owned(), path.clone());
             }
             StmtKind::ClassDecl(decl) => {
                 let name = QName::join(&scope.namespace, name_text(src, &decl.name));

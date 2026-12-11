@@ -472,7 +472,7 @@ pub fn is_plain(text: &str) -> bool {
 pub fn a_map_could_declare(diagnostic: &nvs_diagnostics::Diagnostic) -> bool {
     crate::hierarchy::undeclared_subject(diagnostic)
         .or_else(|| crate::resolve::unresolved_import_subject(diagnostic))
-        .is_some_and(|name| !name.is_core() && name.segments().len() >= 2)
+        .is_some_and(|name| !name.is_core() && !name.is_global())
 }
 
 /// The lender among the `.nvs` files under `root` that lends its map to

@@ -5097,6 +5097,7 @@ dependencies = [
  "nvs-diagnostics",
  "nvs-footprint",
  "nvs-repo",
+ "nvs-runtime",
  "nvs-syntax",
  "rustc-hash",
 ]

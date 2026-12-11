@@ -827,7 +827,7 @@ impl Names<'_, '_> {
             self.imports.push(target.clone());
             return Some(short.to_owned());
         }
-        (target.segments().len() > 1).then(|| target.to_string())
+        (!target.is_global()).then(|| target.to_string())
     }
 }
 
@@ -842,7 +842,7 @@ fn scope_at(stmts: &[Stmt], src: &SourceFile, at: u32) -> Scope {
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
                 let namespace = name.as_ref().map_or_else(Vec::new, |name| {
-                    QName::parse(span_text(src, name.span)).segments().to_vec()
+                    QName::split_segments(span_text(src, name.span))
                 });
                 match body {
                     Some(block) if block.span.start <= at && at < block.span.end => {

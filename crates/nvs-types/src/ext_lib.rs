@@ -144,9 +144,7 @@ pub(crate) fn seed_enums(table: &mut EnumTable, manifests: &[Arc<Manifest>]) {
 /// manifest's class.
 #[must_use]
 pub fn declared_name(manifest: &Manifest, short: &str) -> QName {
-    let class = QName::parse(&manifest.class);
-    let segments = class.segments();
-    QName::join(&segments[..segments.len().saturating_sub(1)], short)
+    QName::parse(&manifest.class).sibling(short)
 }
 
 /// The full name of the enum `declared` that `manifest` declares, under its owner when it has one

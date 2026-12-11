@@ -1555,7 +1555,7 @@ pub(crate) fn reject_unwritten_thrown_class(
 ) {
     if member != "assertThrows"
         || !owner.is_core()
-        || owner.segments().len() != 2
+        || owner.segment_count() != 2
         || owner.short_name() != "Test"
     {
         return;
@@ -1635,7 +1635,7 @@ pub(crate) fn note_inline_snapshot(
 ) {
     if member != "assertMatchesInline"
         || !owner.is_core()
-        || owner.segments().len() != 2
+        || owner.segment_count() != 2
         || owner.short_name() != "Test"
     {
         return;

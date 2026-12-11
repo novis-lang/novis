@@ -1034,14 +1034,13 @@ impl AutoloadMap {
     /// (`rule:ide/a-bare-name-reaches-every-type-and-imports-the-one-accepted`).
     #[must_use]
     pub fn loads_file(&self, name: &QName, path: &Path) -> bool {
-        let segments = name.segments();
-        let Some(entry) = longest_entry(&self.entries, segments, Feature::Code) else {
+        let Some(entry) = longest_entry(&self.entries, name, Feature::Code) else {
             return false;
         };
-        let suffix = &segments[entry.segments.len()..];
+        let suffix = name.segments().skip(entry.segments.len());
         entry
             .roots_with(Feature::Code)
-            .any(|root| candidate_at(root, suffix) == path)
+            .any(|root| candidate_at(root, suffix.clone()) == path)
     }
 
     /// The features of a file at `path`: those of every folder it lies in,
@@ -1158,7 +1157,7 @@ impl AutoloadMap {
             let Some(name) = crate::hierarchy::undeclared_subject(diagnostic) else {
                 continue;
             };
-            if name.is_core() || name.segments().len() < 2 {
+            if name.is_core() || name.is_global() {
                 continue;
             }
             let probe = self.resolve(&name);
@@ -1328,7 +1327,7 @@ impl AutoloadMap {
         // file — `resolve`'s own first-hit-wins rule, arrived at from the
         // other side. `dedup_by` drops the later of each run, which is the
         // same choice.
-        found.sort_by(|a, b| a.0.segments().cmp(b.0.segments()));
+        found.sort_by(|a, b| a.0.cmp_segments(&b.0));
         found.dedup_by(|a, b| a.0 == b.0);
         found
     }
@@ -2026,18 +2025,19 @@ fn is_namespace_segment(name: &str) -> bool {
 /// the one entry a name is ever probed under.
 fn longest_entry<'a>(
     entries: &'a [Entry],
-    segments: &[String],
+    name: &QName,
     feature: Feature,
 ) -> Option<&'a Entry> {
+    let count = name.segment_count();
     let mut best: Option<&Entry> = None;
     for entry in entries {
-        if entry.segments.len() >= segments.len() {
+        if entry.segments.len() >= count {
             continue;
         }
         if entry.roots_with(feature).next().is_none() {
             continue;
         }
-        if !segments.starts_with(&entry.segments) {
+        if !entry.segments.iter().zip(name.segments()).all(|(a, b)| a == b) {
             continue;
         }
         if best.is_none_or(|b| b.segments.len() < entry.segments.len()) {
@@ -2050,12 +2050,16 @@ fn longest_entry<'a>(
 /// The file `suffix` names under `root`: each segment but the last as a
 /// directory, and the last plus `.nvs`. `suffix` is never empty, because
 /// [`longest_entry`] only answers with a prefix shorter than the name.
-fn candidate_at(root: &Path, suffix: &[String]) -> PathBuf {
+fn candidate_at<'a>(root: &Path, suffix: impl Iterator<Item = &'a str>) -> PathBuf {
     let mut candidate = root.to_path_buf();
-    for segment in &suffix[..suffix.len() - 1] {
-        candidate.push(segment);
+    let mut suffix = suffix.peekable();
+    while let Some(segment) = suffix.next() {
+        if suffix.peek().is_some() {
+            candidate.push(segment);
+        } else {
+            candidate.push(format!("{segment}.{SOURCE_EXTENSION}"));
+        }
     }
-    candidate.push(format!("{}.{SOURCE_EXTENSION}", suffix[suffix.len() - 1]));
     candidate
 }
 
@@ -2064,20 +2068,19 @@ fn candidate_at(root: &Path, suffix: &[String]) -> PathBuf {
 /// `feature`.
 fn probe_entries(entries: &[Entry], name: &QName, feature: Feature) -> Probe {
     let mut probe = Probe::default();
-    let segments = name.segments();
-    let Some(entry) = longest_entry(entries, segments, feature) else {
+    let Some(entry) = longest_entry(entries, name, feature) else {
         return probe;
     };
 
-    let suffix = &segments[entry.segments.len()..];
+    let suffix = name.segments().skip(entry.segments.len());
     for root in entry.roots_with(feature) {
-        let candidate = candidate_at(root, suffix);
+        let candidate = candidate_at(root, suffix.clone());
         probe.tried.push(candidate.clone());
 
         let Some(canonical) = crate::requires::canonicalize(&candidate) else {
             continue;
         };
-        if !spelled_exactly(&canonical, root, suffix) {
+        if !spelled_exactly(&canonical, root, suffix.clone()) {
             continue;
         }
         probe.hit = Some(canonical);
@@ -2094,21 +2097,26 @@ fn probe_entries(entries: &[Entry], name: &QName, feature: Feature) -> Probe {
 /// positionally against `suffix` — unless a symlink was crossed, which shows
 /// up as a length mismatch and skips the check rather than guessing, exactly
 /// as [`crate::requires::check_path_case`] does for a `require`.
-fn spelled_exactly(canonical: &Path, root: &Path, suffix: &[String]) -> bool {
+fn spelled_exactly<'a>(
+    canonical: &Path,
+    root: &Path,
+    suffix: impl Iterator<Item = &'a str> + Clone,
+) -> bool {
     let actual: Vec<String> = canonical
         .components()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
     let root_len = root.components().count();
-    if actual.len() != root_len + suffix.len() {
+    let len = suffix.clone().count();
+    if actual.len() != root_len + len {
         return true;
     }
-    let last = suffix.len() - 1;
-    for (i, written) in suffix.iter().enumerate() {
+    let last = len - 1;
+    for (i, written) in suffix.enumerate() {
         let expected = if i == last {
             format!("{written}.{SOURCE_EXTENSION}")
         } else {
-            written.clone()
+            written.to_owned()
         };
         if expected != actual[root_len + i] {
             return false;
@@ -2237,7 +2245,7 @@ fn scan_shape(
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
                 let named = name.as_ref().map_or_else(Vec::new, |name| {
                     let text = src.span_text(name.span).unwrap_or_default();
-                    QName::parse(text).segments().to_vec()
+                    QName::split_segments(text)
                 });
                 match body {
                     Some(block) => scan_shape(&block.stmts, src, &named, declared, stray),

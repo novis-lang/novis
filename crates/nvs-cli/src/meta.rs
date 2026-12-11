@@ -1217,7 +1217,7 @@ impl Scope {
         let namespace = if namespace.is_empty() {
             Vec::new()
         } else {
-            QName::parse(namespace).segments().to_vec()
+            QName::split_segments(namespace)
         };
         Self {
             namespace,

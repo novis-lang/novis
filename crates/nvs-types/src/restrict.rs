@@ -854,9 +854,8 @@ fn relative_to(home: Option<&Path>, file: &str) -> String {
 
 /// The namespace `class` is declared in, or `None` for a class in the global namespace.
 fn namespace_of(class: &QName) -> Option<String> {
-    let segments = class.segments();
-    let (_, namespace) = segments.split_last()?;
-    (!namespace.is_empty()).then(|| namespace.join("\\"))
+    let namespace = class.namespace();
+    (!namespace.is_empty()).then(|| namespace.to_owned())
 }
 
 /// Whether the namespace `name` is `root` or one below it.

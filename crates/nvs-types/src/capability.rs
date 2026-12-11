@@ -182,7 +182,7 @@ pub(crate) fn prepare_config_set(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    if !matches!(member, "set" | "restore") || owner.segments() != ["Core", "Config"] {
+    if !matches!(member, "set" | "restore") || owner.as_str() != "Core\\Config" {
         return;
     }
     if matches!(authority_of(ctx, env), Authority::Application) {
@@ -222,7 +222,7 @@ pub(crate) fn reject_unsettable_name(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    if !matches!(member, "set" | "restore") || owner.segments() != ["Core", "Config"] {
+    if !matches!(member, "set" | "restore") || owner.as_str() != "Core\\Config" {
         return;
     }
     let CallArgs::List(list) = args else {

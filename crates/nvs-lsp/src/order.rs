@@ -250,7 +250,7 @@ fn collect<'a>(stmts: &'a [Stmt], file: &SourceFile, scope: &mut Scope, out: &mu
         match &stmt.kind {
             StmtKind::NamespaceDecl(decl) => {
                 let namespace = decl.name.as_ref().map_or_else(Vec::new, |name| {
-                    QName::parse(text_of(file, name.span)).segments().to_vec()
+                    QName::split_segments(text_of(file, name.span))
                 });
                 match &decl.body {
                     Some(block) => {

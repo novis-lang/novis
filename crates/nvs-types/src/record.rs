@@ -787,9 +787,10 @@ impl Codec for Span {
 
 impl Codec for nvs_hir::QName {
     fn put(&self, w: &mut Writer<'_>) {
-        w.len(self.segments().len());
+        w.len(self.segment_count());
         for segment in self.segments() {
-            segment.put(w);
+            w.len(segment.len());
+            w.raw(segment.as_bytes());
         }
     }
     fn take(r: &mut Reader<'_>) -> Option<Self> {

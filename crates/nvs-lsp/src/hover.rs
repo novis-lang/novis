@@ -1248,16 +1248,17 @@ fn written(
     let text = analysed.map.file(analysed.entry).text();
     let (name, start) = name_around(text, node, offset)?;
     let written = name.split('\\').count();
-    let resolved = class.segments();
-    if written > resolved.len() {
+    let resolved = class.segment_count();
+    if written > resolved {
         return None;
     }
-    let skip = resolved.len() - written;
+    let skip = resolved - written;
     let segment = name
         .get(..usize::try_from(offset - start).ok()?)
         .map_or(0, |before| before.matches('\\').count());
     if segment + 1 < written {
-        return namespace_card(&resolved[..=skip + segment].join("\\"));
+        let prefix: Vec<&str> = class.segments().take(skip + segment + 1).collect();
+        return namespace_card(&prefix.join("\\"));
     }
     if !receiver {
         return None;

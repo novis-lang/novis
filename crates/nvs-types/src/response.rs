@@ -229,7 +229,7 @@ const HEAD_MEMBERS: [(&str, &str); 14] = [
 /// calls, is left to the run-time `LogicError`.
 pub(crate) fn is_later(qname: &QName, member: &str) -> bool {
     qname.is_core()
-        && qname.segments().len() == 2
+        && qname.segment_count() == 2
         && qname.short_name() == "Html"
         && member == "later"
 }
@@ -242,7 +242,7 @@ pub(crate) fn is_later(qname: &QName, member: &str) -> bool {
 /// `LogicError`.
 pub(crate) fn is_after_response(qname: &QName, member: &str) -> bool {
     qname.is_core()
-        && qname.segments().len() == 2
+        && qname.segment_count() == 2
         && qname.short_name() == "Task"
         && member == "runAfterResponse"
 }
@@ -254,7 +254,7 @@ pub(crate) fn reject_response_change(qname: &QName, member: &str, span: Span, en
     let writers = &env.body_writers;
     if !(writers.in_later || writers.in_after_response)
         || !qname.is_core()
-        || qname.segments().len() != 2
+        || qname.segment_count() != 2
     {
         return;
     }
@@ -372,7 +372,7 @@ pub(crate) fn note_body_member(qname: &QName, member: &str, span: Span, env: &mu
 /// `` `Core\Response::sendJson` ``, quoted for a message — `None` where
 /// `qname::member` is not one of [`BODY_MEMBERS`].
 fn body_member_label(qname: &QName, member: &str) -> Option<String> {
-    if !qname.is_core() || qname.segments().len() != 2 {
+    if !qname.is_core() || qname.segment_count() != 2 {
         return None;
     }
     let class = qname.short_name();

@@ -906,7 +906,7 @@ fn segments(namespace: &str) -> Vec<String> {
     if namespace.is_empty() {
         Vec::new()
     } else {
-        QName::parse(namespace).segments().to_vec()
+        QName::split_segments(namespace)
     }
 }
 

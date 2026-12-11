@@ -1924,7 +1924,7 @@ impl<'a> FileScope<'a> {
                 continue;
             };
             let segments = decl.name.as_ref().map_or_else(Vec::new, |name| {
-                QName::parse(text_of(source, name.span)).segments().to_vec()
+                QName::split_segments(text_of(source, name.span))
             });
             match &decl.body {
                 Some(block) => bracketed.push((block.span, segments)),

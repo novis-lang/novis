@@ -1,6 +1,7 @@
 //! Fully-qualified names: `Foo`, `App\Models\User`, `Core\Str`.
 
 use std::fmt;
+use std::sync::Arc;
 
 /// A fully-qualified, backslash-separated name with no leading backslash.
 ///
@@ -16,27 +17,28 @@ use std::fmt;
 /// `rule:programs/autoload` already relies on it to keep an autoloaded file's on-disk name exact.
 /// Do not "fix" it back toward PHP.
 ///
-/// **A walk borrows its names, and the type stays a list of owned segments.**
-/// [`crate::find_in_ancestors`] and the checker's walks over classes compare
-/// borrowed names and clone none. **Declined:** an interned name type, and
-/// checking files on several threads. Each is a change across four crates
-/// with no measured program behind it.
+/// **A name is one shared string.** It holds the whole name, `App\Shop\Cart`,
+/// in one `Arc<str>` and nothing else, so a clone is one reference-count
+/// increment and [`fmt::Display`] writes the string as it is. A segment is a
+/// slice found by searching for `\`, which a name of a few segments makes
+/// cheaper than any stored offset. Equality and hashing are on the text, which
+/// is equality on the segments, since no segment contains `\`. **Cost:** none
+/// in memory, since one allocation of exactly the name's bytes replaces a list
+/// and one string per segment; a segment walk is a scan of a short string.
 ///
-/// **Every constructor sizes the list and each segment exactly**, as a clone
-/// does, so a name holds the same bytes as its clone. The language server's
-/// class graph is either built fresh or cloned from the one it kept, and which
-/// of the two an analysis holds depends on which analysis ran first.
-/// `rule:programs/memory-comes-back-to-its-baseline` compares the live heap to
-/// the byte, and a list collected from a split held four slots for one
-/// segment: 2280 bytes more for the exception tree's names. It is also less
-/// work, since no list grows.
+/// A name holds the same bytes whether it was built or cloned, which
+/// `rule:programs/memory-comes-back-to-its-baseline` needs: the language
+/// server's class graph is either built fresh or cloned from the one it kept.
+///
+/// **Declined:** interning. It needs a table that lives as long as the process,
+/// and the language server would grow it with every name it ever saw.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct QName {
-    segments: Vec<String>,
+    text: Arc<str>,
 }
 
 impl QName {
-    /// Parses raw source text into its segments.
+    /// The name read from raw source text, `App\Models\User`.
     ///
     /// Nothing arrives here with a leading separator, so nothing strips one.
     /// The parser refuses that spelling
@@ -45,20 +47,11 @@ impl QName {
     /// leaves it outside the [`nvs_syntax::ast::Name`]'s span — so a name's
     /// text is the name. Every other caller builds from a string this compiler
     /// wrote, and none of those carries one either.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `text` is empty, which would indicate a bug in the caller —
-    /// every [`nvs_syntax::ast::Name`] span covers at least one identifier
-    /// character.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let segments = split(text);
-        assert!(
-            !segments.is_empty(),
-            "a name must have at least one segment"
-        );
-        Self { segments }
+        Self {
+            text: Arc::from(text),
+        }
     }
 
     /// Builds a name by appending one short (unqualified) segment onto a
@@ -66,10 +59,16 @@ impl QName {
     /// [`nvs_syntax::ast::Name`] at a declaration is never itself qualified.
     #[must_use]
     pub fn join(namespace: &[String], short_name: &str) -> Self {
-        let mut segments = Vec::with_capacity(namespace.len() + 1);
-        segments.extend_from_slice(namespace);
-        segments.push(short_name.to_owned());
-        Self { segments }
+        let len = namespace.iter().map(|s| s.len() + 1).sum::<usize>() + short_name.len();
+        let mut text = String::with_capacity(len);
+        for segment in namespace {
+            text.push_str(segment);
+            text.push('\\');
+        }
+        text.push_str(short_name);
+        Self {
+            text: Arc::from(text),
+        }
     }
 
     /// Builds a name directly from already-split segments — for a resolver
@@ -79,14 +78,13 @@ impl QName {
     ///
     /// # Panics
     ///
-    /// Panics if `segments` is empty, same as [`Self::parse`].
+    /// Panics if `segments` is empty, since a name has at least one segment.
     #[must_use]
     pub fn from_segments(segments: Vec<String>) -> Self {
-        assert!(
-            !segments.is_empty(),
-            "a name must have at least one segment"
-        );
-        Self { segments }
+        let (short, namespace) = segments
+            .split_last()
+            .expect("a name must have at least one segment");
+        Self::join(namespace, short)
     }
 
     /// The class a string literal under `as class<T>` names
@@ -107,11 +105,9 @@ impl QName {
                 .is_some_and(|first| first == '_' || first.is_alphabetic())
                 && chars.all(|c| c == '_' || c.is_alphanumeric())
         };
-        let segments = split(text);
-        segments
-            .iter()
-            .all(|segment| is_identifier(segment))
-            .then_some(Self { segments })
+        text.split('\\')
+            .all(is_identifier)
+            .then(|| Self::parse(text))
     }
 
     /// The key of an enum declared in `owner`'s body (`rule:enums/class-scoped-enum`):
@@ -121,45 +117,93 @@ impl QName {
     /// which is a class `Status` in namespace `Shop\Order`.
     #[must_use]
     pub fn member(owner: &Self, name: &str) -> Self {
-        let (last, path) = owner
-            .segments
-            .split_last()
-            .expect("a QName always has at least one segment");
-        let mut segments = Vec::with_capacity(owner.segments.len());
-        segments.extend_from_slice(path);
-        segments.push([last.as_str(), "::", name].concat());
-        Self { segments }
+        Self {
+            text: Arc::from([owner.as_str(), "::", name].concat()),
+        }
     }
 
     /// The owner and the member name of a key [`Self::member`] built, or `None`
     /// for a name declared at file scope.
     #[must_use]
     pub fn as_member(&self) -> Option<(Self, &str)> {
-        let last = self.short_name();
-        let at = last.find("::")?;
-        let path = &self.segments[..self.segments.len() - 1];
-        Some((Self::join(path, &last[..at]), &last[at + 2..]))
+        let last = self.text.rfind('\\').map_or(0, |at| at + 1);
+        let at = last + self.text[last..].find("::")?;
+        Some((Self::parse(&self.text[..at]), &self.text[at + 2..]))
     }
 
-    /// The path's segments, root to leaf.
+    /// The whole name, `App\Models\User`.
     #[must_use]
-    pub fn segments(&self) -> &[String] {
-        &self.segments
+    pub fn as_str(&self) -> &str {
+        &self.text
     }
 
-    /// The path's segments, root to leaf, moved out of the name with no copy.
+    /// The path's segments, root to leaf, as slices of the name.
+    pub fn segments(&self) -> std::str::Split<'_, char> {
+        self.text.split('\\')
+    }
+
+    /// How many segments the path has: 1 for `Foo`, 3 for `App\Models\User`.
+    #[must_use]
+    pub fn segment_count(&self) -> usize {
+        self.text.bytes().filter(|&b| b == b'\\').count() + 1
+    }
+
+    /// The path's segments, root to leaf, each copied into its own string.
     #[must_use]
     pub fn into_segments(self) -> Vec<String> {
-        self.segments
+        self.segments().map(str::to_owned).collect()
+    }
+
+    /// `text`'s segments, each copied into its own string, with no name built:
+    /// `["App", "Models"]` for `App\Models`.
+    #[must_use]
+    pub fn split_segments(text: &str) -> Vec<String> {
+        text.split('\\').map(str::to_owned).collect()
+    }
+
+    /// The name `short_name` would have in this name's namespace:
+    /// `App\Models\Post` for `App\Models\User` and `Post`.
+    #[must_use]
+    pub fn sibling(&self, short_name: &str) -> Self {
+        let namespace = self.text.rfind('\\').map_or("", |at| &self.text[..=at]);
+        Self {
+            text: Arc::from([namespace, short_name].concat()),
+        }
     }
 
     /// The last segment — the name a bare, unqualified reference resolves
     /// under once imported.
     #[must_use]
     pub fn short_name(&self) -> &str {
-        self.segments
-            .last()
-            .expect("a QName always has at least one segment")
+        self.text.rfind('\\').map_or(&self.text, |at| &self.text[at + 1..])
+    }
+
+    /// Every segment but the last, `App\Models` for `App\Models\User`, and the
+    /// empty string for a global name.
+    #[must_use]
+    pub fn namespace(&self) -> &str {
+        self.text.rfind('\\').map_or("", |at| &self.text[..at])
+    }
+
+    /// Whether `namespace`'s segments start this name, as a list of segments
+    /// would: `App\Models\User` is under `App` and `App\Models`, and not under
+    /// `Ap`. The empty namespace starts every name.
+    #[must_use]
+    pub fn is_under(&self, namespace: &str) -> bool {
+        namespace.is_empty()
+            || self.text.strip_prefix(namespace).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+    }
+
+    /// The first segment, `App` for `App\Models\User`.
+    #[must_use]
+    pub fn root(&self) -> &str {
+        self.text.find('\\').map_or(&self.text, |at| &self.text[..at])
+    }
+
+    /// Whether the name has one segment and no namespace.
+    #[must_use]
+    pub fn is_global(&self) -> bool {
+        !self.text.contains('\\')
     }
 
     /// Whether this name's root segment is `Core`, Novis's reserved namespace
@@ -171,9 +215,7 @@ impl QName {
     /// [`crate::CoreRoster`] the caller passes.
     #[must_use]
     pub fn is_core(&self) -> bool {
-        self.segments
-            .first()
-            .is_some_and(|s| s.eq_ignore_ascii_case("Core"))
+        self.root().eq_ignore_ascii_case("Core")
     }
 
     /// Whether this name is one of the handful of global, reserved
@@ -183,7 +225,7 @@ impl QName {
     /// place a new entry is added.
     #[must_use]
     pub fn is_reserved_global_interface(&self) -> bool {
-        self.segments.len() == 1 && crate::interfaces::is_reserved_interface(&self.segments[0])
+        self.is_global() && crate::interfaces::is_reserved_interface(&self.text)
     }
 
     /// Whether this name is one of the global exception classes
@@ -202,21 +244,20 @@ impl QName {
     /// tests beside it.
     #[must_use]
     pub fn is_reserved_global_class(&self) -> bool {
-        self.segments.len() == 1 && crate::errors::is_exception_class(&self.segments[0])
+        self.is_global() && crate::errors::is_exception_class(&self.text)
     }
-}
 
-/// `text` split on `\`, in a list as long as its segments: a collected split
-/// starts at four slots, where its clone has one per segment.
-fn split(text: &str) -> Vec<String> {
-    let mut segments = Vec::with_capacity(text.bytes().filter(|&b| b == b'\\').count() + 1);
-    segments.extend(text.split('\\').map(str::to_owned));
-    segments
+    /// Orders two names segment by segment, so `A\B` sorts before `AB`, as a
+    /// list of segments does.
+    #[must_use]
+    pub fn cmp_segments(&self, other: &Self) -> std::cmp::Ordering {
+        self.segments().cmp(other.segments())
+    }
 }
 
 impl fmt::Display for QName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.segments.join("\\"))
+        f.write_str(&self.text)
     }
 }
 
@@ -227,8 +268,12 @@ mod tests {
     #[test]
     fn parse_splits_on_backslash() {
         let q = QName::parse("App\\Models\\User");
-        assert_eq!(q.segments(), ["App", "Models", "User"]);
+        assert!(q.segments().eq(["App", "Models", "User"]));
+        assert_eq!(q.segment_count(), 3);
         assert_eq!(q.short_name(), "User");
+        assert_eq!(q.root(), "App");
+        assert_eq!(q.sibling("Post"), QName::parse("App\\Models\\Post"));
+        assert_eq!(QName::parse("Foo").sibling("Bar"), QName::parse("Bar"));
     }
 
     #[test]
@@ -236,6 +281,10 @@ mod tests {
         let ns = vec!["App".to_owned(), "Models".to_owned()];
         let q = QName::join(&ns, "User");
         assert_eq!(q, QName::parse("App\\Models\\User"));
+        assert_eq!(
+            QName::from_segments(vec!["App".to_owned(), "User".to_owned()]),
+            QName::parse("App\\User")
+        );
     }
 
     #[test]
@@ -250,6 +299,13 @@ mod tests {
     }
 
     #[test]
+    fn names_sort_segment_by_segment() {
+        let mut names = [QName::parse("AB"), QName::parse("A\\B")];
+        names.sort_by(QName::cmp_segments);
+        assert_eq!(names[0], QName::parse("A\\B"));
+    }
+
+    #[test]
     fn a_member_key_is_not_the_namespace_path_and_reads_back() {
         let owner = QName::parse("Shop\\Order");
         let key = QName::member(&owner, "Status");
@@ -257,40 +313,59 @@ mod tests {
         assert_ne!(key, QName::parse("Shop\\Order\\Status"));
         assert_eq!(key.as_member(), Some((owner, "Status")));
         assert_eq!(QName::parse("Shop\\Order").as_member(), None);
-    }
-
-    /// Whether `name`'s list and every segment are as long as they hold, which is what a clone
-    /// allocates.
-    fn exact(name: &QName) -> bool {
-        name.segments.capacity() == name.segments.len()
-            && name.segments.iter().all(|s| s.capacity() == s.len())
+        assert_eq!(
+            QName::parse("Order::Status").as_member(),
+            Some((QName::parse("Order"), "Status"))
+        );
     }
 
     #[test]
-    fn every_constructor_sizes_a_name_as_its_clone_is() {
-        let owner = QName::parse("Shop\\Order");
-        let key = QName::member(&owner, "Status");
-        let built = [
-            QName::parse("Throwable"),
-            QName::parse("Core\\Test\\Failure"),
-            QName::parse("A\\B\\C\\D\\E\\F"),
-            QName::join(&["App".to_owned()], "User"),
-            QName::join(&[], "Foo"),
-            QName::from_literal("Shop\\Order").expect("a class name"),
-            key.as_member().expect("a member key").0,
-            key,
-        ];
-        for name in &built {
-            assert!(exact(name), "{name} holds more room than its clone");
-            assert!(exact(&name.clone()), "{name}'s clone is exact");
+    fn a_qname_clone_allocates_nothing() {
+        let name = QName::parse("App\\Shop\\Cart");
+        let before = nvs_runtime::budget::allocations();
+        let copy = name.clone();
+        let made = nvs_runtime::budget::allocations() - before;
+        assert_eq!(made, 0, "a clone made {made} allocations");
+        assert_eq!(copy, name);
+    }
+
+    #[test]
+    fn a_qname_writes_itself_without_allocating() {
+        /// Counts the bytes written to it and keeps none.
+        struct Sink(usize);
+        impl fmt::Write for Sink {
+            fn write_str(&mut self, s: &str) -> fmt::Result {
+                self.0 += s.len();
+                Ok(())
+            }
         }
+        let name = QName::parse("App\\Shop\\Cart");
+        let mut sink = Sink(0);
+        let before = nvs_runtime::budget::allocations();
+        fmt::write(&mut sink, format_args!("{name}")).expect("a sink never fails");
+        let made = nvs_runtime::budget::allocations() - before;
+        assert_eq!(made, 0, "printing a name made {made} allocations");
+        assert_eq!(sink.0, "App\\Shop\\Cart".len());
     }
 
     #[test]
     fn is_core_matches_case_insensitively_on_the_root_segment_only() {
         assert!(QName::parse("Core\\Str").is_core());
         assert!(QName::parse("core\\Str").is_core());
+        assert!(QName::parse("Core").is_core());
         assert!(!QName::parse("App\\Core").is_core());
+    }
+
+    #[test]
+    fn a_literal_names_a_class_only_when_every_segment_is_an_identifier() {
+        assert_eq!(
+            QName::from_literal("Shop\\Order"),
+            Some(QName::parse("Shop\\Order"))
+        );
+        assert_eq!(QName::from_literal(""), None);
+        assert_eq!(QName::from_literal("\\Shop"), None);
+        assert_eq!(QName::from_literal("Shop\\\\Order"), None);
+        assert_eq!(QName::from_literal("Shop\\1Order"), None);
     }
 
     #[test]

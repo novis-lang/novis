@@ -3196,7 +3196,7 @@ fn namespace_written(analysed: &Analysed, offset: BytePos) -> Option<Vec<String>
     if prefix.is_empty() {
         return None;
     }
-    Some(QName::parse(prefix).segments().to_vec())
+    Some(QName::split_segments(prefix))
 }
 
 /// The run of name characters ending at the end of `text`, which is the name
@@ -4651,7 +4651,7 @@ fn taken_among(
 ) -> FxHashSet<String> {
     let mut taken: FxHashSet<String> = imports.keys().cloned().collect();
     taken.extend(types.iter().filter_map(|(symbol, _, _, _)| {
-        let segments = QName::parse(symbol).segments().to_vec();
+        let segments = QName::split_segments(symbol);
         (segments.len() == here.len() + 1 && segments.starts_with(here))
             .then(|| segments[here.len()].clone())
     }));
@@ -4734,7 +4734,7 @@ pub(crate) fn written_as(
     if let Some(name) = short.get(symbol) {
         return name.clone();
     }
-    let segments = QName::parse(symbol).segments().to_vec();
+    let segments = QName::split_segments(symbol);
     if segments.len() == here.len() + 1 && segments.starts_with(here) {
         return segments[here.len()].clone();
     }
