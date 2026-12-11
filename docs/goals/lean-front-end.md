@@ -372,6 +372,19 @@ and would rewrite every reader. Simplicity ranks above memory, so the slices sta
 per element type writes a slice as a `Vec` is, so a stored record's bytes did not change.
 **Cost:** a 16-byte refcount header per list per signature, and none per call.
 
+**A parser list takes exactly its room.** The parser pushes a list's items onto one open list
+per element type and moves them into a `Vec` of exactly their number when the list closes
+(`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`). A list collected straight into a `Vec`
+kept its last doubling's room for as long as the tree lived, and an `if` with one arm kept room
+for four. `shrink_to_fit` at each close was declined: the counting allocator counts a `realloc`
+as an allocation, so it adds one per list, and the open lists make one per non-empty list,
+never more than the doublings did. **Cost:** each item is moved twice, and the open lists live
+as long as one file's parse.
+
+*Measured and declined:* trimming the cache's copy of each walked file's table in a partial
+check (`check_files`). It freed 1% of the check's peak for one `realloc` per file, which spends
+work to buy memory, against the ordering.
+
 **The index file goes to the user's cache folder** when the data folder cannot be written: the
 platform's cache folder and `nvs` in it, `%LOCALAPPDATA%\nvs` on Windows,
 `~/Library/Caches/nvs` on macOS, and `$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` elsewhere. It is created
@@ -559,6 +572,12 @@ builds, and the session builds once they all end.
   `CODE_EVERY_CORE`.
 - [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
   largest site by bytes live at the peak until the final bounds hold.
+  - [x] The parser's call arguments, statements, `if` arms, array items and parameters take
+    exactly their room (`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`).
+  - [ ] What the check keeps live across files during its walk: the cache's `FileOutput` of every
+    walked file beside the program's table.
+  - [ ] `ResolvedCall`'s rare fields behind one `Option<Box<_>>`.
+  - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -582,37 +601,37 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first item is done. Its second session landed two commits:
+Stages 1 to 8 are done. Stage 9's first two items are done. Its third session landed three
+commits:
 
-- `9692fc7412`: `MethodSig`'s six parameter lists are `Arc<[T]>`, and `ResolvedCall` and
-  `nvs-ir`'s `ArgSig` share them, so a call site copies no list (§ *Standing decisions*, *A
-  resolved call shares its signature's parameter lists*). The ratio tests now print every
-  figure under `--nocapture`.
-- `11d1e982a5`: `ExprTypeTable::trim` shrinks the entry and span lists at the end of
-  `check_files` (`crates/nvs-types/src/check.rs`).
-- Measured on `large_program`, debug, cold: the check peaks at 103.9 bytes per source byte
-  (108.2) with 18.9 allocations per token (19.6). `code refs` at one worker reaches 105.3 (106.0)
-  and 18.4 (19.0), and at every core 202 to 217, which varies by run, with 29.9 (30.4). The peak
-  bounds are 115, 116 and 236. The two counted-work tests ran once and are green.
+- `4c7bc981bc`: `start-cost --callers` names the first function of an `nvs_` crate below a site.
+  A generic library frame such as `<Vec<nvs_types::X>>::push_mut` no longer takes the caller's
+  place.
+- `45a41a6f04` and `6631227d0d`: the parser's call arguments, statements, `if` arms, array items
+  and parameters take exactly their room (§ *Standing decisions*, *A parser list takes exactly
+  its room*).
+- Measured on `large_program`, debug, cold: the check peaks at 95.8 bytes per source byte
+  (103.9) with 18.9 allocations per token (unchanged). `code refs` at one worker reaches 97.2
+  (105.3) and 18.4, and at every core 194 to 206, which varies by run, with 29.9. The peak
+  bounds are 106, 107 and 236. The two counted-work tests ran green after each commit.
+- The nightly failures the sweep named are run 48605834825 again, which the last session read
+  (`### Backlog`). No newer nightly has run.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds.
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. Take a new
+DHAT profile first (`bun nv start-cost --profile check`). The kept one predates the parser
+change.
 
-- The check's DHAT ranking after both commits (`bun nv start-cost --profile check`, 2 copies,
-  bytes live at the peak): `Arg` vectors' doubling room 10.1%, `Box<ResolvedCall>` 8.8%, `Stmt`
-  vectors 7.8%, `ExprInfo` vectors 6.7% (`grow_one`) plus 4.8% (`reserve`), boxed `Expr`s 5.2%,
-  IR `Inst` 4.0%, the source text 2.5%, the span map 2.1%, `Param` and `IfArm` vectors about 2%
-  each, and the `MethodSig` tables 3.2%. The profile is `.agent-tmp/start-cost/dhat.json`.
-- The `ExprInfo` vectors are still live at the peak after the trim, so the process peaks before
-  `check_files` ends, during the walk. Find what is live there with `start-cost --callers
-  'RawVec<nvs_types::expr_table::ExprInfo>'`. If it is each file's walk table beside the
-  program's, absorb moves no entry, and the program table could take the first part's vector
-  as its own. A `FileOutput` map (1.5%) is live in a whole check too, which looks wrong.
-- The parser's vectors (`Arg`, `Stmt`, `Param`, `IfArm`, `ClassMember`, `ArrayItem`) keep the
-  room `grow_one` gave them. A parser that shrinks each list when its node closes, or collects
-  into a reused scratch vector and boxes an exact slice, frees about 20% of the peak. That is
-  one copy per list, so it is a count question first (`rule:programs/less-work-is-taken`).
+- The check's peak is during the walk, in a partial check: `nvs check` keeps a session
+  (`crates/nvs-cli/src/main.rs:1621`) so it can write each file's record. So
+  `check_files` (`crates/nvs-types/src/check.rs:484`) keeps every walked file's `FileOutput`
+  in `cache.outputs`, with its walk's spare room, and the program's table absorbs a clone. Every
+  file's expression table is live twice. The program absorbs a clone because a hash map's
+  iteration order follows its capacity. Two ways out: write each file's record as it is walked,
+  so a one-shot check keeps no output; or let the program's table read the cache's per-file
+  tables instead of copying them. Both are large. A trim of the cache's copy was measured and
+  declined (§ *Standing decisions*).
 - `ResolvedCall` is still 400 or so bytes per call, 8.8%. Its rare `written_*`,
   `route_attributes` and `path_graph` fields could move behind one `Option<Box<_>>`.
 - The check holds every file's AST and every file's `ExprTypeTable` at once. Boxing and
@@ -626,8 +645,10 @@ Stage 9 goes on: the workers' peak, then the profile loop toward the final bound
   allocations, and two parts of at most 256 files made 712k. A record's build
   (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
 - `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d. The
-  counted-work test's figures put every core at 202 to 217 bytes per source byte against 105.3
-  at one worker, about 1.9 times. Stage 9 owns it.
+  counted-work test's figures put every core at 194 to 206 bytes per source byte against 97.2
+  at one worker, about 2 times. Stage 9 owns it.
+- `ClassMember` and `MatchArm` lists still keep their doubling room
+  (`crates/nvs-syntax/src/parser/decl.rs:2271`, `expr.rs:305`). Each is small in the profile.
 Tests that may go red at the full gate: an `nvs-hir` `lenders` test or an `nvs-lsp` test that
 expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
 lender's `reads()` to include autoloaded class files; an `nvs-cli` `check` test of a class file
