@@ -3397,7 +3397,8 @@ pub(crate) fn check_method_visibility(
     env: &mut Env<'_>,
 ) {
     check_interface_private_visibility(owner, name, sig, span, ctx, env);
-    if sig.interface_private {
+    // A visible method builds no member text: only the error reads it.
+    if sig.interface_private || crate::signatures::is_visible_here(sig.visibility, owner, ctx, env) {
         return;
     }
     check_member_visibility(span, owner, &format!("{name}()"), sig.visibility, ctx, env);

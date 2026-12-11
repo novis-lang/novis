@@ -122,6 +122,9 @@ pub struct Writer<'a> {
     types: FxHashMap<TypeId, u32>,
     /// The record's type list, written so far.
     table: Vec<u8>,
+    /// Emptied buffers a type's entry is written into, one per level of a type naming a type,
+    /// so a record's types take their room once, not once each.
+    spare: Vec<Vec<u8>>,
     count: u32,
     /// Set when a value cannot be written, such as a span in a file that is
     /// not on the list.
@@ -160,10 +163,13 @@ impl Writer<'_> {
             return index;
         }
         let interner = self.interner;
-        let outer = std::mem::take(&mut self.out);
+        let fresh = self.spare.pop().unwrap_or_default();
+        let outer = std::mem::replace(&mut self.out, fresh);
         interner.get(id).put(self);
-        let entry = std::mem::replace(&mut self.out, outer);
+        let mut entry = std::mem::replace(&mut self.out, outer);
         self.table.extend_from_slice(&entry);
+        entry.clear();
+        self.spare.push(entry);
         let index = self.count;
         self.count += 1;
         self.types.insert(id, index);
@@ -234,6 +240,7 @@ pub fn encode_with(
             .collect(),
         types: FxHashMap::default(),
         table: Vec::new(),
+        spare: Vec::new(),
         count: 0,
         broken: false,
     };
