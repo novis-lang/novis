@@ -621,22 +621,21 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. Its fifth session landed four
-commits:
+Stages 1 to 8 are done. Stage 9's first two items are done. Its sixth session landed one
+commit:
 
-- `a0531173ac`: an edit to a lent file is analysed from that file, not by a partial turn of its
-  lender (§ *Standing decisions*, *An edit to a lent file is analysed from that file*).
-  `an_edit_to_a_large_program_stays_within_its_counted_work` is green again (ran by name).
-- `e6362ad4be`: `merge_envs` takes its incoming environments by value, and the short-circuit
-  operators move the environment before the branch instead of copying it.
-- `82a3143539`: `Terminator::Propagate`'s label is an `Arc<str>`, built once per line.
-- `a1ce16f923`: `rereads::children` takes a `Kids` sink and the warning walks recurse through
-  `Each` with no list per node; `find_in_ancestors` keeps eight visited names in place;
-  `ownership::rebuild` skips a function with no decision.
-- Measured on `large_program`, debug, cold: the check makes 15.66 allocations per token, down
-  from 18.9 (bound lowered from 20 to 17.3), and still peaks at 94.5 bytes per source byte. The
-  three `a_whole_program_check_` tests ran green. `code refs` was not measured again; the
-  `hierarchy.rs` change also reaches it, so its allocation bounds may now lower.
+- `d2983c462a`: the lowering's `Env` is `FxHashMap<Rc<str>, (ValueId, Ty)>`
+  (`crates/nvs-ir/src/lower/mod.rs:153`). `Bind::bind` rebinds a bound local in place, so an
+  assignment to a known local makes no key, and a clone copies no name. `LoopFrame::carried`
+  holds `Rc<str>` too. One boundary still copies: `seed_generator_loop_carried`
+  (`control.rs:2301`) pushes `String`s, because `open_loop_header`'s `seen` and `reassigned`
+  are `String` collections.
+- Measured on `large_program`, debug, cold, each test by name:
+  - the check: 15.56 allocations per token (bound 17.3 lowered to 17.1), 94.5 bytes per
+    source byte. The `Env` change saved only about 4k allocations.
+  - `code refs`: 16.25 allocations per token at one worker (bound 21 lowered to 17.9) and 97.2
+    bytes per source byte. At every core (15 workers) it makes 27.6 (bound 34 lowered to 30.4)
+    and peaks at 207.2 (bound 236 lowered to 228). 1 parse and 1 load per file at both.
 - The nightly failures the sweep named are run 48605834825 again, which an earlier session read
   (`### Backlog`). No newer nightly has run.
 
@@ -654,11 +653,15 @@ call; `nvs_render::Source` holds `String`s), and the `(&str, walk::Field)` and `
 lists. By bytes live at the peak: `ExprInfo` 13.9%, `Box<ResolvedCall>` 7.5%, `Box<Expr>` 6.3%,
 the `Stmt` and `Arg` lists 5.4% and 5.3%, `Inst` 4.9%.
 
-- Measure `code refs` (`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, by
-  name) and lower its bounds where they moved.
-- The lowering's allocations: `Env` is `FxHashMap<String, (ValueId, Ty)>`
-  (`crates/nvs-ir/src/lower/mod.rs:153`); `Rc<str>` keys would make each clone copy no string.
-  A landing block's instruction list is a fresh `Vec` per block.
+- Take a new DHAT profile first (`bun nv start-cost --profile check`). The ranking above
+  is from before the last five commits, and the `Env` clones and `ownership::rebuild` are gone.
+- `Lowering::source` (`crates/nvs-ir/src/lower/mod.rs:4417`) copies the file name and member
+  into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
+  `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
+  them `Arc<str>` is one crate-wide slice of its own. The lowering would then keep one `Arc`
+  per file and per member, and a site would copy nothing.
+- A landing block's instruction list is a fresh `Vec` per block, and `emit_release` is the
+  largest caller of `Vec<Inst>` growth.
 - The check's peak is during the walk, in a partial check: `nvs check` keeps a session
   (`crates/nvs-cli/src/main.rs:1621`) so it can write each file's record. So
   `check_files` (`crates/nvs-types/src/check.rs:484`) keeps every walked file's `FileOutput`
