@@ -747,7 +747,10 @@ fn references_check_only_the_files_that_name_the_symbol() {
 fn no_request_waits_for_the_whole_queue() {
     let counts = |files: usize| -> Vec<(String, Counts)> {
         let dir = tree(files);
-        let mut client = Client::start(dir.root());
+        // Gated: when the server takes the edit, it logs the last message's work and waits
+        // until the client reads that line. The client reads nothing until it has sent every
+        // request below, so all of them are queued behind the edit on every run.
+        let mut client = Client::start_gated(dir.root());
         let helper = dir.root().join("src/Helper.nvs");
         let base = dir.root().join("src/Base.nvs");
         client.open(&helper, HELPER);
