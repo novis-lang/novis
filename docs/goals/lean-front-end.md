@@ -671,6 +671,10 @@ builds, and the session builds once they all end.
       bytes, down from 176 (`crates/nvs-ir/tests/inst_size.rs`).
     - [x] A call's temporaries are released and forgotten in place, and the rereads and
       hand-cut walks visit a statement's parts with no list (`rereads::Parts`): 12.03, bound 13.3.
+    - [x] An operand is judged against the arguments and holes after it with no list
+      (`lower::Later`), a landing block reserves its locals with its releases, a read's root
+      borrows its name, a call's argument types reuse a pooled list (`ArgTypes`), and
+      `MethodSig::param_quals` is shared: 11.97, bound 13.2.
     - [ ] A block's instruction list, `Env`'s clones and `QName`'s `to_string` in the lowering.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -696,10 +700,13 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
-checkpoint has seven of eight sub-steps, ticked above. The check is at 12.03 allocations per
-token and 82.28 bytes per source byte, bound 13.3 (`a82e8dcb3a`); the peak bound stays 90.5.
-A new DHAT profile of `check` is kept at `.agent-tmp/start-cost/dhat.json`. Only the new
-tests and the check's cost test ran; the `code refs` figures were not run again.
+checkpoint has eight of nine sub-steps, ticked above. The check is at 11.97 allocations per
+token and 82.22 bytes per source byte, bound 13.2 (`221e8bc69b`); the peak bound stays 90.5.
+This session's slices are `7e233b7403` (`Later`), `c3dc221afa` (landing block, `read_root`,
+`lower_if`) and `acf0421c19` (`ArgTypes`, `param_quals`). The DHAT profile at
+`.agent-tmp/start-cost/dhat.json` (tables in `profile-check.txt`) follows `7e233b7403`. Only
+the check's cost test ran. The registry profile moves more than `large_program` does, so
+rank a lever on the large tree's split too.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -718,13 +725,14 @@ pushed yet. `browser` failed in `playwright install`'s apt step, a runner flake.
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. The kept
-profile was taken before this session's slices. By blocks: `Vec<Inst>` growth 3.4% and its
-`reserve` 2.8% (34% of all bytes allocated, at 176 bytes an `Inst`), `Box<Expr>` 2.8%, the
-`TypeId` lists 2.0% (`check_arg_list`, `args.rs:145`, 42%), the `ValueId` lists 1.9%
-(`lower_call_args`, `call.rs:131`, 62%), `QName`'s `Display` 1.5%, the `&Expr` lists 1.5%
-(`lower_call_args`' `values`, `call.rs:119`, 74%: the `later: &[&Expr]` slices threaded
-through `operand.rs` and `expr.rs` need it), `Env`'s map 3.3% in all (`Bind::bind`'s key
-1.2%, a clone 1.1%, growth 1.0%), `QName::parse` 1.2%, `Option<Qual>` lists 1.2%,
+profile, by blocks, before `c3dc221afa` and `acf0421c19`: `Vec<Inst>` growth 3.6% (`emit`
+56%, `emit_stmt_marker` 26%) and its `reserve` 2.9% (half was `release_all_locals` regrowing
+a landing block, fixed in `c3dc221afa`), `Box<Expr>` 2.9%, the `ValueId` lists 2.0%
+(`lower_call_args`' `values`, the call's own argument list, so it stays), the `TypeId` lists
+1.9% (now pooled; `assignable`, `assign.rs:342`, is the next copier), `QName`'s `Display`
+1.6%, `Env`'s map 3.4% (`Bind::bind` 1.2%: 34% are `lower_method_of`'s parameters and 12%
+`this`; a clone 1.2%: `lower_if`'s `then_env` and the landing block's try edge), `read_root`
+1.1% (fixed). The rest of the older ranking:
 `Box<ResolvedCall>` 1.2%, `read_root` (`operand.rs:512`) 1.0%, `Uses::clone`
 (`uses.rs:42`) 0.9%. `QName`'s `to_string` is called most by `lower_static_call`
 (`expr.rs:5660`, `ClassDescConst`'s `String`), `lower_method_call`'s `target_label`
