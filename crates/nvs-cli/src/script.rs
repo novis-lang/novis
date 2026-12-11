@@ -6209,8 +6209,11 @@ mod tests {
         let admitted = Arc::new(AtomicBool::new(false));
         let bound = std::time::Duration::from_secs(60);
         let releaser = {
-            let (compiler, go, admitted) =
-                (Arc::clone(&compiler), Arc::clone(&go), Arc::clone(&admitted));
+            let (compiler, go, admitted) = (
+                Arc::clone(&compiler),
+                Arc::clone(&go),
+                Arc::clone(&admitted),
+            );
             std::thread::spawn(move || {
                 let full = first.reached_within(bound) && second.reached_within(bound);
                 // The third request starts only once the first two hold both places. All
