@@ -6,7 +6,7 @@ context: [crates/nvs-types/src/defaults.rs, crates/nvs-runtime/src/object.rs, do
 stages:
   - id: 1
     title: "attribute rows and class constants fold with the scoped folder, and ConstantValue carries every value it folds to"
-    status: open
+    status: done
     context: [crates/nvs-types/src/retrieval.rs, crates/nvs-types/src/layout.rs, crates/nvs-types/src/consts.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-codegen/src/lib.rs]
   - id: 2
     title: "AttributeInfo::field, AttributeInfo::fields and ClassInfo::constant return those values, and the rules say so"
@@ -155,13 +155,13 @@ chain order and neither runs as a side goal beside the other.
   row's field values come from `fold_constant_value` with the attach site's scope, and the descriptor
   carries the `ConstArg`. `rule:attributes/retrieval-folds-while-checking`. Test
   `a_payload_row_folds_with_the_retrievals_folder` in `retrieval.rs`'s test block.
-- [ ] `crates/nvs-types/src/consts.rs:331`: the reflective value of a class constant comes from the
+- [x] `crates/nvs-types/src/consts.rs:331`: the reflective value of a class constant comes from the
   scoped fold in the declaring class's scope, and `fold_const` keeps serving type position alone.
   The module doc at `consts.rs:375` to `:382` says which folder serves which reader. Test
   `a_class_constant_folds_with_its_classs_scope`.
 - [x] `crates/nvs-runtime/src/object.rs:1552`: the new `ConstantValue` variants, and the doc of
   `Opaque` (`:1561` to `:1569`) rewritten for what is still opaque.
-- [ ] `crates/nvs-codegen/src/lib.rs:2891` and `:2912`: `constant_value` and `attribute_desc` convert
+- [x] `crates/nvs-codegen/src/lib.rs:2891` and `:2912`: `constant_value` and `attribute_desc` convert
   every variant and link a class reference to its descriptor. Test
   `every_folded_constant_has_a_constant_value`. Run the three tests once by name.
 
@@ -208,37 +208,37 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 1's code is built and committed; build and `clippy --all-targets -D warnings` are green. Items 1
-and 3 are ticked. Items 2 and 4 have their code and owe only their tests:
+Stage 1 is done: every item is ticked, `clippy --all-targets -D warnings` is green, and
+`looper check --name one-folder` passed. The nightly CI failures of run 48605834825 (sha 4232997)
+were all fixed by commits already on `main`; the push run on `e3a5a4e8ea` has `asan` and `lint`
+green.
 
-- The checker folds every constant payload and every class constant into
-  `ExprTypeTable::reflected_values` (see § *Where each fold runs, as built*).
-- `nvs_runtime::ConstantValue` (`object.rs:1552`) has `Null`, `Uint`, `Decimal`, `EnumInt`,
-  `EnumUint`, `Array`, `Object` and `Class`, and `ConstantValue::scalar` (`object.rs:1603`).
-- `Classes::constant_value` (`crates/nvs-codegen/src/lib.rs:2510`) converts every `ConstArg` with no
-  wildcard, and `Classes::link_reflected` (`:2455`) sets a class's rows again once every descriptor
-  exists, for a class whose rows name a class.
+- Every payload and class constant reaches the descriptor as an `nvs_runtime::ConstantValue`
+  (`object.rs:1552`, with `scalar()`), linked by `Classes::link_reflected` (`lib.rs:2455`).
 - `reflect.rs` takes an interim change only: scalars read through `scalar()`, and an array, an
-  object, a class reference and `null` still give the old throw. `hasValue` is `scalar().is_some()`.
-  Stage 2 replaces it.
-- `a_payload_row_folds_with_the_retrievals_folder` (`retrieval.rs:817`, the test block also holds the
-  shared `FIXTURE` and `checked` helper) passed, run once by name.
+  object, a class reference and `null` still give the old throw (`reflect.rs:3203`, the
+  `ClassInfo::constant` read; `:2195` to `:2210`, the payload field rows read `null` for them).
+  `hasValue` is `scalar().is_some()` (`:2154`). Stage 2 replaces all three.
+- The three stage 1 tests passed, run once by name: `a_payload_row_folds_with_the_retrievals_folder`
+  (`retrieval.rs:890`, whose test block holds the shared `FIXTURE` and `checked`),
+  `a_class_constant_folds_with_its_classs_scope` (`consts.rs`, its `tests` block at the end) and
+  `every_folded_constant_has_a_constant_value` (`crates/nvs-codegen/src/lib.rs`'s `tests`).
 
 Expected red until stage 2: none known. A test that asserted a `uint`, `decimal` or enum constant
 reads as opaque through `ClassInfo::constant` or `static::NAME` would now see the value.
+`reflect.rs:6275`'s `hasValue` agreement test may move once stage 2 lets arrays and class
+references read.
 
 ### Next
 
-1. Item 2's test `a_class_constant_folds_with_its_classs_scope`, in a `#[cfg(test)]` block in
-   `consts.rs`, reusing `crate::retrieval::tests::{FIXTURE, checked}`: for each of `App\Holder`'s
-   constants in `layouts.get("App\\Holder").constants`, `exprs.reflected_value(name_span)` is `LIMIT`
-   `Int(9)`, `MODE` `EnumInt(2)`, `TABLE` an `Array`, `BIG` `Uint(3)`, `VAT` `Decimal{false,19,2}`,
-   `KIND` `ClassRef(App\Target)`. Covers `Core\Reflect\ClassInfo::constant`.
-2. Item 4's test `every_folded_constant_has_a_constant_value` in `crates/nvs-codegen/src/lib.rs`'s
-   test module (it has a `lower` helper): lower the same fixture, `Classes::build`, and check
-   `table.desc_of("App\\Holder").constants()` and `App\Job`'s `attributes()` hold no `Opaque`, with
-   `KIND` a `ConstantValue::Class`. Run both tests once by name, tick items 2 and 4, and set stage 1
-   done.
-3. Stage 2 from its first item.
+1. Stage 2, item 1: the conformance case
+   `tests/conformance/core/reflect-a-payload-field-reads-what-core-attributes-get-gives.nvst`, written
+   first, then item 2's constant case. Run each once by name with `bun nv suite tests/conformance/
+   --case <path>`; both are red until item 3 lands.
+2. Item 3 in `crates/nvs-stdlib/src/reflect.rs`: materialize `Array`, `Object`, `Class` and `Null`
+   at `:3203` and in the payload rows at `:2195`, through the `memoized` cache (`:2505`) for a built
+   array or object, and `attribute_fields` (`:2780`) for `field`. `hasValue` becomes
+   `!matches!(value, Opaque)`. Rewrite the three reference cards (rows near `:664`, `:1818`, `:1828`).
+3. Items 4 to 6, the three rule fragments, then `bun nv rules --render`.
 
 ### Backlog

@@ -4899,6 +4899,93 @@ mod tests {
         );
     }
 
+    /// Every value the checker folds a class constant or a payload field to
+    /// reaches the descriptor as a value, and none of them as `Opaque`. A
+    /// `class<T>` constant is a link to `T`'s own descriptor in the same table.
+    // covers: Core\Reflect\ClassInfo::constant
+    // covers: Core\Reflect\AttributeInfo::fields
+    #[test]
+    fn every_folded_constant_has_a_constant_value() {
+        let program = lower(
+            "<?nvs
+namespace App;
+
+enum Mode: int {
+    Fast = 1,
+    Slow = 2,
+}
+
+class Limits {
+    public const int MAX = 9;
+    public const array<int> ROWS = [1, 2];
+}
+
+class Target {}
+
+class Holder {
+    public const int LIMIT = Limits::MAX;
+    public const Mode MODE = Mode::Slow;
+    public const array<int> TABLE = Limits::ROWS;
+    public const uint BIG = 3;
+    public const decimal VAT = 0.19;
+    public const class<Target> KIND = Target::class;
+}
+
+attribute Plan on class { mode: Mode, limit: int, target: string, steps: array<int>, extra: { on: bool } }
+
+#[Plan(mode: Mode::Fast, limit: Limits::MAX, target: Target::class, steps: [1, 2], extra: { on: true })]
+class Job {}
+",
+        );
+        let classes = Classes::build(
+            &program.classes,
+            &program.shape_codecs,
+            &program.enums,
+            &pieces::Layouts::default(),
+        );
+        let table = &classes.table;
+        let holder = table.desc_of("App\\Holder").expect("Holder has a descriptor");
+        let target = table.desc_of("App\\Target").expect("Target has a descriptor");
+        let value = |name: &str| {
+            holder
+                .constants()
+                .iter()
+                .find(|c| c.name == name)
+                .unwrap_or_else(|| panic!("Holder declares {name}"))
+                .value
+                .clone()
+        };
+        use nvs_runtime::ConstantValue as V;
+        assert_eq!(value("LIMIT"), V::Int(9));
+        assert_eq!(value("MODE"), V::EnumInt(2));
+        assert_eq!(
+            value("TABLE"),
+            V::Array(vec![("0".to_owned(), V::Int(1)), ("1".to_owned(), V::Int(2))])
+        );
+        assert_eq!(value("BIG"), V::Uint(3));
+        assert!(matches!(value("VAT"), V::Decimal(_)), "VAT is a decimal");
+        assert_eq!(
+            value("KIND"),
+            V::Class(nvs_runtime::ClassAddr::of(std::ptr::from_ref(target)))
+        );
+
+        let job = table.desc_of("App\\Job").expect("Job has a descriptor");
+        let [plan] = job.attributes() else {
+            panic!("Job has one attribute");
+        };
+        let fields: Vec<_> = plan.fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(fields, ["mode", "limit", "target", "steps", "extra"]);
+        assert!(
+            plan.fields.iter().all(|(_, value)| *value != V::Opaque),
+            "every payload field has a value: {:?}",
+            plan.fields
+        );
+        assert_eq!(
+            plan.fields[4].1,
+            V::Object(vec![("on".to_owned(), V::Bool(true))])
+        );
+    }
+
     /// `Gate::less` with `op` as its comparison. `before` is written on the
     /// class's own line, ahead of it, so a test can put other functions before
     /// the method and keep its line numbers, which its backtrace data holds.

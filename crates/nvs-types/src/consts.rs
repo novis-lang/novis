@@ -473,3 +473,51 @@ fn negate(magnitude: u64) -> Option<i64> {
     }
     i64::try_from(magnitude).ok().and_then(i64::checked_neg)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::defaults::ConstArg;
+    use crate::retrieval::tests::{FIXTURE, checked};
+
+    // covers: Core\Reflect\ClassInfo::constant
+    #[test]
+    fn a_class_constant_folds_with_its_classs_scope() {
+        let (exprs, layouts, _) = checked(FIXTURE, "class Holder");
+        let holder = layouts.get("App\\Holder").expect("Holder has a layout");
+        let folded = |name: &str| {
+            let constant = holder
+                .constants
+                .iter()
+                .find(|c| c.name == name)
+                .unwrap_or_else(|| panic!("Holder declares {name}"));
+            assert!(constant.value.is_none(), "the layout pass leaves {name} to the checker");
+            let span = constant.name_span.expect("a declared constant has a name span");
+            exprs
+                .reflected_value(span)
+                .unwrap_or_else(|| panic!("the checker folded {name}"))
+                .clone()
+        };
+        assert_eq!(folded("LIMIT"), ConstArg::Int(9));
+        assert_eq!(folded("MODE"), ConstArg::EnumInt(2));
+        assert_eq!(
+            folded("TABLE"),
+            ConstArg::Array(vec![
+                ("0".to_owned(), ConstArg::Int(1)),
+                ("1".to_owned(), ConstArg::Int(2)),
+            ])
+        );
+        assert_eq!(folded("BIG"), ConstArg::Uint(3));
+        assert_eq!(
+            folded("VAT"),
+            ConstArg::Decimal {
+                negative: false,
+                mantissa: 19,
+                scale: 2,
+            }
+        );
+        let ConstArg::ClassRef(target) = folded("KIND") else {
+            panic!("a class<T> constant folds to a class reference");
+        };
+        assert_eq!(target.to_string(), "App\\Target");
+    }
+}
