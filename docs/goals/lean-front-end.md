@@ -394,6 +394,16 @@ a `None`. A `ResolvedCall` is 264 bytes, down from about 380, pinned by
 fell from 95.8 to 94.5 bytes per source byte. **Cost:** one allocation more per call on a roster,
 which is a few calls in a program.
 
+**An edit to a lent file is analysed from that file.** A lender owns every file it lends its map
+to (stage 7's turn order), so an edit to one class file queued a partial turn of the lender,
+which resolved its whole program again: 423 reads for one edit on `large_program`, against a
+bound of 102. `SymbolIndex::unlend_parts` (`crates/nvs-lsp/src/index.rs`, called at the end of
+`revalidate`) takes each file a lender lends to out of the lender's partial turn, drops its
+record, and queues the file as its own entry. It borrows the map and resolves only what it
+reaches: 101 reads. The file owns its record from then on, as before stage 7, and the lender's
+`require` chain still reaches it through the lender's sites. A cold index and a whole turn of
+the lender are unchanged. **Cost:** none. One edited file costs its own reach, not the program.
+
 **The index file goes to the user's cache folder** when the data folder cannot be written: the
 platform's cache folder and `nvs` in it, `%LOCALAPPDATA%\nvs` on Windows,
 `~/Library/Caches/nvs` on macOS, and `$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` elsewhere. It is created
@@ -611,41 +621,44 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. Its fourth session landed one
-commit:
+Stages 1 to 8 are done. Stage 9's first two items are done. Its fifth session landed four
+commits:
 
-- `e421093fea`: `ResolvedCall`'s eight type-argument facts are one boxed `WrittenTypeArg`
-  (§ *Standing decisions*, *A resolved call boxes its type-argument facts*). A call is 264
-  bytes, down from about 380. The record format moved to 10.
-- Measured on `large_program`, debug, cold: the check peaks at 94.5 bytes per source byte
-  (bound lowered from 106 to 104) with 18.9 allocations per token. `code refs` at one worker
-  reaches 97.2 and 18.4, and at every core 197.3 with 29.9, all unchanged. The two counted-work
-  tests ran green.
-- `an_edit_to_a_large_program_stays_within_its_counted_work` is red, and was red before this
-  session's change (checked on a stash of `d804ef8062`): after a one-file body edit, `code show`
-  and `code refs` read 423 and parse 422 files against bounds of 102 and 101. It looks like stage
-  7's turn order, where a lender's one resolution owns every lent file, so an edit to one class
-  file analyses the lender's whole program again. Stage 11's full gate will name it.
+- `a0531173ac`: an edit to a lent file is analysed from that file, not by a partial turn of its
+  lender (§ *Standing decisions*, *An edit to a lent file is analysed from that file*).
+  `an_edit_to_a_large_program_stays_within_its_counted_work` is green again (ran by name).
+- `e6362ad4be`: `merge_envs` takes its incoming environments by value, and the short-circuit
+  operators move the environment before the branch instead of copying it.
+- `82a3143539`: `Terminator::Propagate`'s label is an `Arc<str>`, built once per line.
+- `a1ce16f923`: `rereads::children` takes a `Kids` sink and the warning walks recurse through
+  `Each` with no list per node; `find_in_ancestors` keeps eight visited names in place;
+  `ownership::rebuild` skips a function with no decision.
+- Measured on `large_program`, debug, cold: the check makes 15.66 allocations per token, down
+  from 18.9 (bound lowered from 20 to 17.3), and still peaks at 94.5 bytes per source byte. The
+  three `a_whole_program_check_` tests ran green. `code refs` was not measured again; the
+  `hierarchy.rs` change also reaches it, so its allocation bounds may now lower.
 - The nightly failures the sweep named are run 48605834825 again, which an earlier session read
   (`### Backlog`). No newer nightly has run.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. The DHAT
-profile this session took of `check` (2 copies, `.agent-tmp/start-cost/dhat.json`, taken before
-the `ResolvedCall` change) ranks, by bytes live at the peak: `Box<ResolvedCall>` 10.1%, the
-`ExprInfo` vectors 13% (`grow_one` 7.6%, `reserve` 5.4%), `Box<Expr>` 5.9%, the `Stmt` and `Arg`
-lists 5.1% and 4.9%, the IR's `Inst` list 4.6%, the source text 2.8%, the expression table's span
-map 2.4%, and `ClassMember` lists 2.2%. By blocks it ranks the lowering's `(String, (ValueId,
-Ty))` clones 5.8% with their key clones 2.2%, `Inst` growth 5.4%, `QName`'s `Display` 3.6%,
-`Vec<&Expr>` growth 3.5% and `Lowering::frame_label` 3.5%.
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A DHAT
+profile of `check` taken this session (`.agent-tmp/start-cost/profile-check.txt`, before the
+last two commits) ranks by blocks: `Vec<Inst>` growth 5.7% (callers: `emit_release` 38%, the
+`ownership::rebuild` now fixed 31%, `emit` 18%; it is also 39% of bytes allocated), `QName`'s
+`Display` 3.7% (mostly `to_string`, then `routes::note_call` `routes.rs:2521`,
+`lower_static_call` `expr.rs:5626`, `member_symbol` `signatures.rs:1905`), the `Env` clones
+3.7%, `deprecated::warn_uses` 1.8% (`deprecated.rs:494`), `QName::parse` 1.8%, `ArgSlot`
+lists 1.6%, `Lowering::source` 3% (it clones the file name and member into a `Source` per
+call; `nvs_render::Source` holds `String`s), and the `(&str, walk::Field)` and `walk::Node`
+lists. By bytes live at the peak: `ExprInfo` 13.9%, `Box<ResolvedCall>` 7.5%, `Box<Expr>` 6.3%,
+the `Stmt` and `Arg` lists 5.4% and 5.3%, `Inst` 4.9%.
 
-- First fix `an_edit_to_a_large_program_stays_within_its_counted_work` (`### State`), or move
-  it to stage 11 with its cause if it needs more than one slice. Run it by name.
-- The lowering's allocations, toward 4 per token: the `(String, (ValueId, Ty))` map is cloned
-  whole somewhere in `nvs_ir::lower` (find it with `bun nv start-cost --profile check --callers
-  '<(alloc::string::String, (nvs_ir::ids::ValueId'`). `frame_label` (`crates/nvs-ir/src/lower/
-  mod.rs:4338`) and `Lowering::source` (`:4357`) build a string per call.
+- Measure `code refs` (`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, by
+  name) and lower its bounds where they moved.
+- The lowering's allocations: `Env` is `FxHashMap<String, (ValueId, Ty)>`
+  (`crates/nvs-ir/src/lower/mod.rs:153`); `Rc<str>` keys would make each clone copy no string.
+  A landing block's instruction list is a fresh `Vec` per block.
 - The check's peak is during the walk, in a partial check: `nvs check` keeps a session
   (`crates/nvs-cli/src/main.rs:1621`) so it can write each file's record. So
   `check_files` (`crates/nvs-types/src/check.rs:484`) keeps every walked file's `FileOutput`
@@ -673,7 +686,9 @@ Ty))` clones 5.8% with their key clones 2.2%, `Inst` growth 5.4%, `QName`'s `Dis
   at one worker, about 2 times. Stage 9 owns it.
 - `ClassMember` and `MatchArm` lists still keep their doubling room
   (`crates/nvs-syntax/src/parser/decl.rs:2271`, `expr.rs:305`). Each is small in the profile.
-Tests that may go red at the full gate: an `nvs-hir` `lenders` test or an `nvs-lsp` test that
+Tests that may go red at the full gate: an `nvs-lsp` index test that expects an edited lent
+file to stay the lender's record, or counts the lender's partial turn after such an edit; an
+`nvs-ir` lower test that pins a `Propagate` label as a `String`; an `nvs-hir` `lenders` test or an `nvs-lsp` test that
 expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
 lender's `reads()` to include autoloaded class files; an `nvs-cli` `check` test of a class file
 whose lender search relied on that; an `nvs-lsp` test that pins which entry owns a lent file's
