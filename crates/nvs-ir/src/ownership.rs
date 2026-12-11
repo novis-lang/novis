@@ -543,18 +543,7 @@ pub(crate) fn sites_of(
         .map(|(at, block)| (block.id.index(), at))
         .collect();
     let entry = index[&f.entry.index()];
-    let defs: FxHashMap<ValueId, At> = f
-        .blocks
-        .iter()
-        .enumerate()
-        .flat_map(|(b, block)| {
-            block
-                .insts
-                .iter()
-                .enumerate()
-                .filter_map(move |(i, inst)| Some((inst.result?, (b, i))))
-        })
-        .collect();
+    let defs = defs_of(f);
     let removed = FxHashSet::default();
     let lend = Lend {
         f,
@@ -682,6 +671,26 @@ fn lend_local(
 /// instruction's index in it.
 type At = (usize, usize);
 
+/// Where each value of `f` is defined. The map takes its room once, from a count of the
+/// instructions that define a value, so it never grows while it is filled.
+fn defs_of(f: &Function) -> FxHashMap<ValueId, At> {
+    let count = f
+        .blocks
+        .iter()
+        .flat_map(|block| &block.insts)
+        .filter(|inst| inst.result.is_some())
+        .count();
+    let mut defs = FxHashMap::with_capacity_and_hasher(count, rustc_hash::FxBuildHasher);
+    for (b, block) in f.blocks.iter().enumerate() {
+        for (i, inst) in block.insts.iter().enumerate() {
+            if let Some(v) = inst.result {
+                defs.insert(v, (b, i));
+            }
+        }
+    }
+    defs
+}
+
 /// What a call's move does once the check passes.
 enum Move {
     /// A Novis callee: remove this retain, and the release of it in each
@@ -733,18 +742,7 @@ fn run_function(
     for lp in f.own_entry_loops.clone() {
         drop_loop_reference(f, &index, entry, lp, &mut removed);
     }
-    let defs: FxHashMap<ValueId, At> = f
-        .blocks
-        .iter()
-        .enumerate()
-        .flat_map(|(b, block)| {
-            block
-                .insts
-                .iter()
-                .enumerate()
-                .filter_map(move |(i, inst)| Some((inst.result?, (b, i))))
-        })
-        .collect();
+    let defs = defs_of(f);
     let mut ids =
         crate::ids::IdGen::values_from(defs.keys().map(|v| v.index() + 1).max().unwrap_or(0));
     let mut after: FxHashMap<At, Vec<Inst>> = FxHashMap::default();
