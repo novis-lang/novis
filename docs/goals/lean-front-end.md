@@ -742,7 +742,16 @@ builds, and the session builds once they all end.
       - [x] Every environment copy in the lowering goes through `Lowering::fork_env`, which
         reuses a map a join or a dead arm freed (`recycle_env`, at most 8 kept).
       - [x] A class constant's read moves its name into its entry: 410,055.
-    - [ ] A new profile after this group, and its largest site by blocks.
+    - [x] A new profile after this group (after `0beb0f235d`), and its largest site by blocks.
+    - [ ] The sites that profile ranks, toward 4 per token.
+      - [x] Ending a loop iteration copies none of its frame's sets (`end_iteration_at`):
+        409,591.
+      - [x] A method body copies its label only for a route read or call it keeps
+        (`RouteTable::note_bodies`, `note_calls`): 407,795.
+      - [x] An instance call borrows its method's name from the source
+        (`infer_method_call`): 407,193, 10.17.
+      - [ ] A landing block shared between two fallible sites with the same releases.
+      - [ ] `BodyWriters::note_call`'s label per distinct callee.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -767,14 +776,17 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 410,055 allocations over 40,029 tokens (10.24
+until the final bounds hold. The check is at 407,193 allocations over 40,029 tokens (10.17
 per token, bound 11.3) and 72.44 bytes per source byte (bound 79.7). A cold `code refs` at
 one worker is at 84.94 bytes per source byte (bound 93.5) and 14.18 allocations per token
 (bound 15.6). At every core it measured 185.35 and 24.47 once; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-Every clone the profile after `2856c7bbcd` ranked is taken. The last four slices saved 87
-allocations on `large_program`, which has few branches. `Lowering::fork_env`
+A new profile ran after `0beb0f235d`. Three slices after it saved 2,862 allocations:
+`end_iteration_at` borrows its loop frame beside the block's list (`Lowering::release_inst`),
+a method body's label is copied only when the route table keeps something, and an instance
+call borrows its method name from the source. Every clone the profile after `2856c7bbcd`
+ranked was taken before it. `Lowering::fork_env`
 (`crates/nvs-ir/src/lower/mod.rs`) copies an environment into a map `merge_envs` or a dead
 `if` arm freed (`recycle_env`), and every environment copy in `lower/` goes through it. Every
 reader that emits in a map's order sorts first, so the IR is unchanged. An attribute scope
@@ -787,12 +799,27 @@ sweep that names that run again needs no change; the next nightly after a push c
 
 ### Next
 
-**First, a new profile** (`bun nv start-cost --profile check`, in the background), since
-every clone site the last one ranked is now taken. Rank by blocks and by bytes live at the
-peak, then take the largest structural lever below: the parser's `Box<Expr>` (an arena or a
-per-file node list), `Live::insert` and `BodyWriters::note_call`, `requires::record_name`'s
-join, then the workers' peak. `LoopFrame::carried` is cloned per `break`
-(`control.rs:1938`), and `Bindings` (`generics.rs`) is still keyed on `String`.
+**The profile after `0beb0f235d`** (`.agent-tmp/start-cost/dhat.json`, the registry tree),
+by blocks: `Vec<Inst>` 5.3% (99.9% is `lower::exact_list`, one exact list per block, so
+fewer blocks is the lever), `Box<Expr>` 4.0%, the `ValueId` lists 2.8%,
+`Box<ResolvedCall>` 1.7%, the `Arg` lists 1.4%, `cook_single_quoted` 1.3%, `QName::parse`
+1.3%, `BodyWriters::note_call` 1.2%, `shared_concat` from `QName::join` 1.2%,
+`insert_member` 1.2%, the `QName` set's rehash 1.2%, `QName::member_text` 1.0%,
+`Live::insert` 1.0%. By bytes live at the peak: `Box<ResolvedCall>` 10.0%, `Box<Expr>`
+9.0%, the `ExprInfo` table 8.2%, the `Stmt` lists 7.7%, the `Arg` lists 7.4%,
+`SourceMap::read` 4.2%, the `MethodSig` map 3.1%, `FileOutput`'s map 2.6%.
+
+**Next, in order.** A landing block (`Lowering::landing_block`, `crates/nvs-ir/src/lower/mod.rs`)
+is a fresh block, with its own list and label, per fallible instruction. Two sites under the
+same try frames with the same temporaries, pending refs and locals could share one. It changes
+the IR's shape, so the lower snapshots and codegen read it, and each site's raise position must
+stay its own (`SeedRaiseSite`), so weigh first whether the block carries a per-site position.
+Then `BodyWriters::note_call` (`crates/nvs-types/src/response.rs:172`): a `String` label per
+distinct callee per body. Pairs of the owner's `QName` and a shared method name would need
+`RouteTable::calls` keyed on the same pair, and `check_helper_reads` splits a handler's label
+once per route row. Then `Bindings` (`generics.rs:95`, keyed on `String`, while `Ty::TypeVar`
+is an `Arc<str>`), `requires::record_name`'s join, the parser's `Box<Expr>`, then the
+workers' peak.
 
 **The clones the profile after `2856c7bbcd` ranked, now all taken** (`start-cost --callers
 "Clone>::clone"`, by blocks): `lower_if`'s `then_env`
