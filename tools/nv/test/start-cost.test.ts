@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import {
+  codeLine,
   floorLine,
   largeEntry,
   median,
   parse,
   phases,
+  rankDhat,
+  readCode,
   readFloor,
+  registryLine,
   render,
+  siteTable,
   sweepCommands,
   workLine,
 } from "../cmd/start-cost.ts";
@@ -31,7 +36,72 @@ test("--floor takes --runs beside it, in either order", () => {
 test("--large takes --runs beside it, and never --floor", () => {
   expect(parse(["--large"])).toEqual({ runs: 25, floor: false, large: true });
   expect(parse(["--runs", "3", "--large"])).toEqual({ runs: 3, floor: false, large: true });
-  expect(parse(["--large", "--floor"])).toBe("--floor and --large are two measurements; name one");
+  expect(parse(["--large", "--floor"])).toBe("--floor, --large, --code and --profile are separate measurements; name one");
+});
+
+test("--code takes 3 runs by default and --copies, and --profile takes check or code", () => {
+  expect(parse(["--code"])).toEqual({ runs: 3, floor: false, code: true });
+  expect(parse(["--code", "--copies", "4", "--runs", "2"])).toEqual({ runs: 2, floor: false, code: true, copies: 4 });
+  expect(parse(["--profile", "check"])).toEqual({ runs: 25, floor: false, profile: "check" });
+  expect(parse(["--profile", "code"])).toEqual({ runs: 25, floor: false, profile: "code outline" });
+  expect(parse(["--profile", "run"])).toBe("--profile needs a command: code or check");
+  expect(parse(["--copies", "2"])).toBe("--copies goes with --code or --profile");
+  expect(parse(["--code", "--profile", "check"])).toBe(
+    "--floor, --large, --code and --profile are separate measurements; name one",
+  );
+});
+
+test("the registry copy renames each copy and autoloads every one, with the first copy's routes alone", () => {
+  const line = registryLine("/m", "/var/tmp/r", 18);
+  expect(line).toContain("$(seq 18)");
+  expect(line).toContain('"s/\\bRegistry\\b/Registry$k/g"');
+  expect(line).toContain("prefix: 'Registry$k', code: true,$r tests: true");
+  expect(line).toContain("then r=' routes: true,'");
+  expect(line).toContain("/m/apps/registry/public/index.nvs");
+});
+
+test("the code line times each command at one core and at every core, and its output reads back by shape", () => {
+  const line = codeLine("/t/nvs", "/var/tmp/r", 3);
+  expect(line).toContain("$(seq 3)");
+  expect(line).toContain("taskset -c 0 /usr/bin/time");
+  expect(line).toContain("outline src1/App.nvs");
+  expect(line).toContain("check public/index.nvs");
+  const table = readCode(
+    "run 0 one cold 3.60 10.00 3.50 2400000 0\nrun 0 one cold 3.40 9.00 0.50 2000000 0\nrun 1 all warm 1.10 0.70 0.10 140000 1\nnoise\n",
+  );
+  expect(table.get("code outline one cold")).toEqual({
+    wall: [3.6, 3.4],
+    cpu: [13.5, 9.5],
+    peakKb: [2400000, 2000000],
+    exits: new Set([0]),
+  });
+  expect(table.get("check all warm")?.exits).toEqual(new Set([1]));
+});
+
+test("a DHAT profile sums by the first nvs_ frame past the counting allocator", () => {
+  const sites = rankDhat({
+    ftbl: [
+      "[root]",
+      "0x1: malloc",
+      "0x2: <nvs_runtime::budget::Accounting as core::alloc::global::GlobalAlloc>::alloc (budget.rs:1)",
+      "0x3: alloc::string::String::clone",
+      "0x4: nvs_hir::qname::QName::parse (qname.rs:120)",
+      "0x5: nvs_lsp::index::settle (index.rs:9)",
+    ],
+    pps: [
+      { tb: 100, tbk: 4, gb: 50, fs: [1, 2, 3, 4, 5] },
+      { tb: 20, tbk: 1, gb: 0, fs: [1, 2, 4] },
+      { tb: 7, tbk: 9, fs: [1, 5] },
+      { tb: 1, tbk: 1, fs: [1] },
+    ],
+  });
+  const parse = sites.find((s) => s.name === "nvs_hir::qname::QName::parse (qname.rs:120)");
+  expect(parse).toEqual({ name: "nvs_hir::qname::QName::parse (qname.rs:120)", blocks: 5, bytes: 120, atPeak: 50 });
+  expect(sites.find((s) => s.name === "nvs_lsp::index::settle (index.rs:9)")?.blocks).toBe(9);
+  expect(sites.find((s) => s.name === "(no nvs_ frame)")?.bytes).toBe(1);
+  const byBlocks = siteTable(sites, "blocks");
+  expect(byBlocks[0]).toContain("nvs_lsp::index::settle");
+  expect(byBlocks[0]).toContain("60.0%");
 });
 
 test("the large entry autoloads each copy and names each copy's Hub", () => {

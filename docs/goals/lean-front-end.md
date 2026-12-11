@@ -186,8 +186,9 @@ needs, and nothing here touches the request path or request isolation.
 `NOVIS_COUNT_WORK` prints (`crates/nvs-diagnostics/src/work.rs:122`): `allocations=`, every allocation
 of every thread, and `peak_heap=`, the process's highest live heap in bytes. Both live in the
 `Accounting` allocator (`crates/nvs-runtime/src/budget.rs:1455` has the per-thread peak beside them),
-behind `cfg(debug_assertions)`, so a release build pays nothing. **Cost:** two relaxed atomic operations
-per allocation in a debug build alone. `peak_heap` varies a little with thread timing, so every bound
+behind `cfg(debug_assertions)`, so a release build pays nothing. **Cost**, in a debug build alone: one
+relaxed atomic add per allocation and per free, one more per allocation for the count, and a relaxed
+load of the peak, written only when it rises. `peak_heap` varies a little with thread timing, so every bound
 on it has 10% room. Allocation and parse counts are exact.
 
 **The bounds are ratios of the fixture's own size**, so a change to the fixture does not move them: peak
@@ -283,21 +284,27 @@ is done.
 
 ### 1. the debug build counts the process's peak heap and allocations, and two tests pin a cold nvs code call and a whole-program check at today's figures
 
-- [ ] `crates/nvs-runtime/src/budget.rs:1455`: a process-wide live and peak byte count and an allocation
+- [x] `crates/nvs-runtime/src/budget.rs:1455`: a process-wide live and peak byte count and an allocation
   count in `Accounting`, behind `cfg(debug_assertions)`. `rule:programs/memory-priority`.
-- [ ] `crates/nvs-diagnostics/src/work.rs:122` and `crates/nvs-cli/src/main.rs:871`: `allocations=` and
+- [x] `crates/nvs-diagnostics/src/work.rs:122` and `crates/nvs-cli/src/main.rs:871`: `allocations=` and
   `peak_heap=` on the `work:` line.
-- [ ] `crates/nvs-lsp/src/workers.rs:272`: `NOVIS_INDEX_WORKERS` in a debug build alone.
+- [x] `crates/nvs-lsp/src/workers.rs:272`: `NOVIS_INDEX_WORKERS` in a debug build alone.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:128`: `large_program` links each copy's classes to the next
   copy's, as § *Standing decisions* says, and the existing bounds of `every_command_on_a_large_program_stays_within_its_counted_work`
   are measured again on it.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
   and `a_whole_program_check_on_a_large_program_stays_within_its_counted_work`, each with the ratios of
   § *Standing decisions* at today's figures plus 10%. Run both once by name.
+  - [x] both tests, with the ratios, written and green on the island fixture
+  - [ ] bounds measured again once `large_program` links its copies (the item above)
 - [ ] `tools/nv/cmd/start-cost.ts:1`: `--profile <command>` runs the recipe in `novis-test` and prints
   the three tables, and `--code` prints cold and warm wall, CPU and peak memory of `nvs code outline`
   and `nvs check` on 18 copies of the registry library, at one worker and at every core. Its header
   says both.
+  - [x] `--code` written and run once: cold `code outline` 1,270 MB at one core and 2,319 MB at every
+    core, cold `check` 1,136 MB, warm `outline` 0.4 s
+  - [x] `--profile` written, with unit tests of its ranking
+  - [ ] `--profile check` run once in WSL, and its three tables read
 
 ### 2. nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file
 
@@ -410,14 +417,35 @@ builds, and the session builds once they all end.
 
 ### State
 
-Written by an interactive session on 2026-12-11. Nothing of this goal is built. The figures in § *Why*
-were measured that day, and every anchor was read then.
+Stage 1 is mostly built. A debug `nvs` ends its `work:` line with `allocations=` and `peak_heap=`
+(`nvs_runtime::budget::process_heap`), and a debug build reads `NOVIS_INDEX_WORKERS`. The two counted
+tests are in `crates/nvs-cli/tests/start_cost.rs:430` (`CODE_ONE_WORKER`, `CODE_EVERY_CORE`, `CHECK`)
+and pass. Their bounds were measured on the island fixture, on a 16-thread machine:
+
+| Run | peak B / source B | allocations / token | parses / file | loads / file |
+|---|---|---|---|---|
+| cold `code outline`, 1 worker | 163.5 | 153.1 | 2.00 | 8.04 |
+| cold `code outline`, 15 workers | 380.8 | 320.5 | 2.18 | 15.87 |
+| cold whole-program `check` | 204.3 | 32.7 | 1.00 | 1.00 |
+
+Every `code outline` figure grows with the workers today, so `CODE_EVERY_CORE` has its own full set.
+`bun nv start-cost --code` and `--profile <check|code>` are in `tools/nv/cmd/start-cost.ts`. Both run in
+WSL: Windows's process affinity does not reach `available_parallelism`, and a release `nvs` reads no
+worker count, so one worker is `taskset -c 0` on Linux.
+
+The nightly sweep's failures (run 48605834825, at `4232997af4`) were all fixed on `main` already,
+except `asan`. Its log ends mid-run with no error line and exit 1, and the nightly before it passed.
+Read the next nightly's `asan` job before chasing it.
 
 ### Next
 
-Stage 1 from its first item, in `crates/nvs-runtime/src/budget.rs:1455`, `crates/nvs-diagnostics/src/work.rs:122`
-and `crates/nvs-cli/tests/start_cost.rs:397`. It starts once `request-query-and-mount-name` is reached,
-which `docs/goals/request-query-and-mount-name.md` being deleted shows. Stage 2 may start beside stage 3
-as a side goal.
+Stage 1's linking item, `crates/nvs-cli/tests/large/mod.rs:67` (`write`) and the template under
+`crates/nvs-cli/tests/fixtures/large/Shop`: each class of copy `k` names its counterpart in copy
+`k + 1` in one method's return type, the last naming the first. Then measure again, by name:
+`every_command_on_a_large_program_stays_within_its_counted_work`, `an_edit_to_a_large_program_stays_within_its_counted_work`
+(its `reach = 5` at `start_cost.rs:162` will grow) and the two counted tests, and set each bound to the
+new figure plus 10%. To measure, flip `over_ratios`' filter to `*figure >= 0.0` for one run, then put
+it back. Then stage 1's checkpoint for `--profile`: run `bun nv start-cost --profile check` once and
+check that the three tables print. Then set stage 1 done. Stage 2 may start beside stage 3.
 
 ### Backlog

@@ -40,6 +40,30 @@
 // What it spends: about a minute at 25 runs, on one core at a time. `--floor`'s first build in a cold
 // target directory takes tens of minutes; each one after it relinks the crates that changed.
 // `--large` writes about 2,100 files once, and each cold run fills a data folder it then deletes.
+//
+//     bun nv start-cost --code              a cold and a warm `nvs code outline` and `nvs check`, on Linux in WSL
+//     bun nv start-cost --profile check     where a debug `nvs check` allocates, under DHAT in WSL
+//
+// `--code` syncs the WSL copy of the tree, builds a release `nvs` there as `--floor` does, and writes 18
+// copies of `apps/registry/src` under `/var/tmp/nvs-start-cost/registry`, each with `Registry` renamed
+// to `Registry<k>`, beside an entry `public/index.nvs` that autoloads them all. It times
+// `nvs code outline src1/App.nvs` and the whole-program `nvs check public/index.nvs`, each cold on a
+// fresh data folder and warm on one an earlier run filled, at one core and at every core, interleaved,
+// under `/usr/bin/time`. It prints the median wall clock, CPU and peak memory of each. One core is
+// `taskset -c 0`, which sizes the index's pool to one worker. A release `nvs` reads no worker count of
+// its own, and Windows's affinity does not reach it, which is why this runs on Linux. `--runs` defaults
+// to 3 here, and `--copies N` changes the 18.
+//
+// `--profile <command>` is the goal `lean-front-end`'s profile recipe. It builds a debug `nvs` in WSL,
+// writes 2 copies of the registry the same way, and runs `code outline` or `check` cold under
+// `valgrind --tool=dhat --num-callers=60`. A debug build allocates through the platform heap, so DHAT
+// sees every block. It prints three tables of allocation sites: by blocks, by bytes, and by bytes live
+// at the process's peak. A site is the first frame whose name has `nvs_`, past the counting allocator
+// `nvs_runtime::budget` that every allocation passes through. DHAT's file is kept at
+// `.agent-tmp/start-cost/dhat.json` for a closer look.
+//
+// What they spend: `--code` takes a few minutes past its build, and `--profile` some minutes under
+// valgrind. Both delete their data folders, and leave the registry copy under `/var/tmp` for the next run.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +75,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { wslArgv } from "../lib/wsl.ts";
 
 export const summary =
-  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large]";
+  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large | --code [--copies N] | --profile <check|code>]";
 
 /** `linux-test`'s target directory in the distro, so `--floor` reuses what its builds compiled. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -79,27 +103,268 @@ export interface Args {
   runs: number;
   floor: boolean;
   large?: boolean;
+  code?: boolean;
+  /** `--profile`'s command, one of `CODE_COMMANDS`' names. */
+  profile?: string;
+  copies?: number;
 }
 
 /** The command's arguments, or the message that says what is wrong with them. */
 export function parse(args: string[]): Args | string {
-  let runs = 25;
+  let runs: number | undefined;
+  let copies: number | undefined;
   let floor = false;
   let large = false;
+  let code = false;
+  let profile: string | undefined;
+  const count = (flag: string, next: string | undefined): number | string => {
+    if (next === undefined) return `${flag} needs a number`;
+    const n = Number(next);
+    if (!Number.isInteger(n) || n < 1) return `${flag} needs a whole number of 1 or more, not ${next}`;
+    return n;
+  };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--runs") {
-      const next = args[++i];
-      if (next === undefined) return "--runs needs a number";
-      const n = Number(next);
-      if (!Number.isInteger(n) || n < 1) return `--runs needs a whole number of 1 or more, not ${next}`;
-      runs = n;
+    if (arg === "--runs" || arg === "--copies") {
+      const n = count(arg, args[++i]);
+      if (typeof n === "string") return n;
+      if (arg === "--runs") runs = n;
+      else copies = n;
     } else if (arg === "--floor") floor = true;
     else if (arg === "--large") large = true;
-    else return `unknown argument ${arg}`;
+    else if (arg === "--code") code = true;
+    else if (arg === "--profile") {
+      const next = args[++i];
+      const named = CODE_COMMANDS.find(([name]) => next !== undefined && name.startsWith(next));
+      if (named === undefined) return `--profile needs a command: ${CODE_COMMANDS.map(([n]) => n.split(" ")[0]).join(" or ")}`;
+      profile = named[0];
+    } else return `unknown argument ${arg}`;
   }
-  if (floor && large) return "--floor and --large are two measurements; name one";
-  return large ? { runs, floor, large } : { runs, floor };
+  if ([floor, large, code, profile !== undefined].filter(Boolean).length > 1) {
+    return "--floor, --large, --code and --profile are separate measurements; name one";
+  }
+  if (copies !== undefined && !code && profile === undefined) return "--copies goes with --code or --profile";
+  const out: Args = { runs: runs ?? (code ? 3 : 25), floor };
+  if (large) out.large = true;
+  if (code) out.code = true;
+  if (profile !== undefined) out.profile = profile;
+  if (copies !== undefined) out.copies = copies;
+  return out;
+}
+
+/** Where `--code` and `--profile` write the registry copy in the distro. */
+const REGISTRY_DIR = "/var/tmp/nvs-start-cost/registry";
+/** The copies `--code` times and `--profile` profiles. */
+export const CODE_COPIES = 18;
+export const PROFILE_COPIES = 2;
+/** The two commands `--code` times and `--profile` takes, as they run in the registry copy. */
+export const CODE_COMMANDS: [string, string[]][] = [
+  ["code outline", ["code", "outline", "src1/App.nvs"]],
+  ["check", ["check", "public/index.nvs"]],
+];
+
+/**
+ * The `bash` line that writes `copies` copies of the mirror's `apps/registry` into `dir`: each
+ * `src<k>` with `Registry` renamed to `Registry<k>`, and an entry `public/index.nvs` that autoloads
+ * every copy. Only the first copy's routes are read, so the copies declare no route twice.
+ */
+export function registryLine(mirror: string, dir: string, copies: number): string {
+  const app = `${mirror}/apps/registry`;
+  const d = q(dir);
+  const rename = `"s/\\bRegistry\\b/Registry$k/g"`;
+  // A feature key is only ever `true`, so a copy past the first leaves `routes` out.
+  const autoload = `"autoload('../src$k', { prefix: 'Registry$k', code: true,$r tests: true });"`;
+  return [
+    "set -e",
+    `rm -rf ${d}`,
+    `mkdir -p ${d}/public`,
+    `cp ${q(`${app}/nvs.toml`)} ${q(`${app}/hosting.json`)} ${d}/`,
+    `for k in $(seq ${copies}); do mkdir -p ${d}/src$k; for f in ${q(`${app}/src`)}/*.nvs; do sed -E ${rename} "$f" > ${d}/src$k/$(basename "$f"); done; done`,
+    `{ echo '<?nvs'; for k in $(seq ${copies}); do r=''; if [ $k = 1 ]; then r=' routes: true,'; fi; echo ${autoload}; done; ` +
+      `sed -E '1d; /^autoload\\(/d; s/\\bRegistry\\b/Registry1/g' ${q(`${app}/public/index.nvs`)}; } > ${d}/public/index.nvs`,
+  ].join(" && ");
+}
+
+/** Syncs the WSL copy of the tree and returns its path, or the reason it could not. */
+async function syncedMirror(): Promise<{ mirror: string } | { error: string }> {
+  if (process.platform !== "win32") return { error: "this runs in WSL and this host is not Windows" };
+  const mirror = mirrorPath(WSL_TARGET, wslPath(ROOT));
+  console.log(`start-cost: syncing the WSL copy of the tree at ${mirror}`);
+  const synced = await syncMirror(mirror);
+  return synced === "" ? { mirror } : { error: `the WSL copy of the tree could not be synced: ${synced}` };
+}
+
+/** Syncs the WSL copy, builds its `nvs` in `profile`, and writes the registry copy of `copies` copies. */
+async function wslRegistry(profile: "release" | "debug", copies: number): Promise<{ exe: string } | number> {
+  const synced = await syncedMirror();
+  if ("error" in synced) {
+    console.error(`nv start-cost: ${synced.error}`);
+    return 2;
+  }
+  const flag = profile === "release" ? " --release" : "";
+  const build = `cd ${q(synced.mirror)} && CARGO_TARGET_DIR=${q(WSL_TARGET)} cargo build${flag} --bin nvs`;
+  // cargo prints nothing while thin LTO links one unit, so the watch is off and the timeout bounds it.
+  const built = await passthrough(wslArgv(build), { timeoutMs: 2 * 60 * 60 * 1000, hang: false });
+  if (built !== 0) return built;
+  const written = await runProc(wslArgv(registryLine(synced.mirror, REGISTRY_DIR, copies)), { timeoutMs: 10 * 60 * 1000 });
+  if (written.code !== 0) {
+    console.error(`nv start-cost: the registry copy could not be written: ${written.stderr.trimEnd()}`);
+    return 1;
+  }
+  return { exe: `${WSL_TARGET}/${profile}/nvs` };
+}
+
+/**
+ * The `bash` line that times each of `CODE_COMMANDS` in the registry copy `runs` times: cold on a
+ * fresh data folder and warm on a filled one, at one core and at every core, interleaved. It prints
+ * `run <command> <cores> <cold|warm> <wall s> <user s> <system s> <peak KB> <exit>` per run.
+ */
+export function codeLine(exe: string, dir: string, runs: number): string {
+  const timed = (i: number, cores: string, temp: string, data: string) => {
+    const pin = cores === "one" ? "taskset -c 0 " : "";
+    const argv = CODE_COMMANDS[i]![1].map(q).join(" ");
+    return (
+      `${pin}/usr/bin/time -f '%e %U %S %M %x' -o "$t" ${q(exe)} --data ${q(data)} ${argv} >/dev/null 2>&1 || true; ` +
+      `echo run ${i} ${cores} ${temp} $(tail -n 1 "$t")`
+    );
+  };
+  const prime = CODE_COMMANDS.map((_, i) => `${q(exe)} --data warm-${i} ${CODE_COMMANDS[i]![1].map(q).join(" ")} >/dev/null 2>&1 || true`);
+  const round = CODE_COMMANDS.flatMap((_, i) =>
+    ["one", "all"].flatMap((cores) => [
+      `rm -rf cold && ${timed(i, cores, "cold", "cold")}; rm -rf cold`,
+      timed(i, cores, "warm", `warm-${i}`),
+    ]),
+  );
+  return (
+    `cd ${q(dir)} && t=$(mktemp) && rm -rf cold warm-* && ${prime.join("; ")}; ` +
+    `for r in $(seq ${runs}); do ${round.join("; ")}; done; rm -rf cold warm-* "$t"`
+  );
+}
+
+/** One timed shape's runs from `codeLine`'s output. */
+export interface Timed {
+  wall: number[];
+  cpu: number[];
+  peakKb: number[];
+  exits: Set<number>;
+}
+
+/** `codeLine`'s output by `<command> <cores> <cold|warm>`. A line it does not print is skipped. */
+export function readCode(stdout: string): Map<string, Timed> {
+  const out = new Map<string, Timed>();
+  for (const line of stdout.split(/\r?\n/)) {
+    const m = /^run (\d+) (one|all) (cold|warm) ([\d.]+) ([\d.]+) ([\d.]+) (\d+) (\d+)$/.exec(line);
+    if (m === null) continue;
+    const key = `${CODE_COMMANDS[Number(m[1])]![0]} ${m[2]} ${m[3]}`;
+    const row = out.get(key) ?? { wall: [], cpu: [], peakKb: [], exits: new Set<number>() };
+    row.wall.push(Number(m[4]));
+    row.cpu.push(Number(m[5]) + Number(m[6]));
+    row.peakKb.push(Number(m[7]));
+    row.exits.add(Number(m[8]));
+    out.set(key, row);
+  }
+  return out;
+}
+
+/** `--code`: time a release `nvs code outline` and `nvs check` on the registry copy in WSL. */
+async function code(runs: number, copies: number): Promise<number> {
+  const built = await wslRegistry("release", copies);
+  if (typeof built === "number") return built;
+  const result = await runProc(wslArgv(codeLine(built.exe, REGISTRY_DIR, runs)), { timeoutMs: 60 * 60 * 1000 });
+  const table = readCode(result.stdout);
+  if (result.code !== 0 || table.size === 0) {
+    console.error(`nv start-cost: the timed runs exited ${result.code}`);
+    console.error(result.stderr.trimEnd().split("\n").slice(-10).join("\n"));
+    return 1;
+  }
+  console.log(`\nLinux release \`nvs\` on ${copies} copies of the registry, ${runs} interleaved runs each (median):`);
+  for (const [key, row] of table) {
+    const exits = [...row.exits].join(",");
+    console.log(
+      `  ${key.replace(" one ", " 1 core ").replace(" all ", " every core ").padEnd(32)}` +
+        ` wall ${median(row.wall).toFixed(2).padStart(6)} s  cpu ${median(row.cpu).toFixed(2).padStart(6)} s` +
+        `  peak ${(median(row.peakKb) / 1024).toFixed(0).padStart(5)} MB  exit ${exits}`,
+    );
+  }
+  return 0;
+}
+
+/** One allocation site of a DHAT profile, summed over every stack that reaches it first. */
+export interface Site {
+  name: string;
+  blocks: number;
+  bytes: number;
+  atPeak: number;
+}
+
+/** The part of a DHAT profile `rankDhat` reads. */
+export interface Dhat {
+  pps: { tb: number; tbk: number; gb?: number; fs: number[] }[];
+  ftbl: string[];
+}
+
+/**
+ * A DHAT profile's allocations summed by site: the first frame whose name has `nvs_`, past
+ * `nvs_runtime::budget`, the counting allocator every allocation of a debug build passes through.
+ * A frame `0x1A2B: nvs_hir::qname::QName::parse (qname.rs:120)` names the site
+ * `nvs_hir::qname::QName::parse (qname.rs:120)`.
+ */
+export function rankDhat(dhat: Dhat): Site[] {
+  const sites = new Map<string, Site>();
+  for (const pp of dhat.pps) {
+    const frame = pp.fs
+      .map((i) => dhat.ftbl[i] ?? "")
+      .find((f) => f.includes("nvs_") && !f.includes("nvs_runtime::budget"));
+    const name = frame === undefined ? "(no nvs_ frame)" : frame.replace(/^0x[0-9A-Fa-f]+: /, "");
+    const site = sites.get(name) ?? { name, blocks: 0, bytes: 0, atPeak: 0 };
+    site.blocks += pp.tbk;
+    site.bytes += pp.tb;
+    site.atPeak += pp.gb ?? 0;
+    sites.set(name, site);
+  }
+  return [...sites.values()];
+}
+
+/** The top `limit` sites by `key` as aligned rows, each with its share of the total. */
+export function siteTable(sites: Site[], key: "blocks" | "bytes" | "atPeak", limit = 25): string[] {
+  const total = sites.reduce((sum, s) => sum + s[key], 0);
+  return [...sites]
+    .sort((a, b) => b[key] - a[key])
+    .slice(0, limit)
+    .map((s) => `${String(s[key]).padStart(12)}  ${(total === 0 ? 0 : (s[key] / total) * 100).toFixed(1).padStart(5)}%  ${s.name}`);
+}
+
+/** `--profile`: run a debug `command` cold under DHAT in WSL and print its three tables. */
+async function profileRun(command: string, copies: number): Promise<number> {
+  const built = await wslRegistry("debug", copies);
+  if (typeof built === "number") return built;
+  const argv = CODE_COMMANDS.find(([name]) => name === command)![1];
+  mkdirSync(WORK, { recursive: true });
+  const local = join(WORK, "dhat.json");
+  rmSync(local, { force: true });
+  const line =
+    `cd ${q(REGISTRY_DIR)} && rm -rf profile-data && ` +
+    `valgrind --tool=dhat --num-callers=60 --dhat-out-file=${q(wslPath(local))} ${q(built.exe)} --data profile-data ${argv.map(q).join(" ")} ` +
+    `>/dev/null 2>valgrind.log; echo "exit $?"; rm -rf profile-data; tail -n 4 valgrind.log`;
+  // valgrind runs the debug build some fifty times slower and prints nothing while it does.
+  const result = await runProc(wslArgv(line), { timeoutMs: 2 * 60 * 60 * 1000, hang: false });
+  console.log(result.stdout.trimEnd());
+  if (!existsSync(local)) {
+    console.error(`nv start-cost: valgrind wrote no profile: ${result.stderr.trimEnd()}`);
+    return 1;
+  }
+  const sites = rankDhat(JSON.parse(readFileSync(local, "utf8")) as Dhat);
+  const titles = [
+    ["blocks", "by blocks allocated"],
+    ["bytes", "by bytes allocated"],
+    ["atPeak", "by bytes live at the process's peak"],
+  ] as const;
+  for (const [key, title] of titles) {
+    console.log(`\ndebug \`nvs ${argv.join(" ")}\` on ${copies} copies, sites ${title}:`);
+    for (const row of siteTable(sites, key)) console.log(`  ${row}`);
+  }
+  console.log(`\nthe whole profile: ${rel(local)}`);
+  return 0;
 }
 
 /**
@@ -307,17 +572,12 @@ export function readFloor(stdout: string): Map<string, Floor> {
 
 /** `--floor`: build both binaries in WSL, run each `runs` times, and print the medians. */
 async function floor(runs: number): Promise<number> {
-  if (process.platform !== "win32") {
-    console.error("nv start-cost: --floor runs in WSL and this host is not Windows");
+  const synced = await syncedMirror();
+  if ("error" in synced) {
+    console.error(`nv start-cost: ${synced.error}`);
     return 2;
   }
-  const mirror = mirrorPath(WSL_TARGET, wslPath(ROOT));
-  console.log(`start-cost: syncing the WSL copy of the tree at ${mirror}`);
-  const synced = await syncMirror(mirror);
-  if (synced !== "") {
-    console.error(`nv start-cost: the WSL copy of the tree could not be synced: ${synced}`);
-    return 2;
-  }
+  const mirror = synced.mirror;
   const bins = FLOOR.map(([name]) => `--bin ${name}`).join(" ");
   const build = `cd ${q(mirror)} && CARGO_TARGET_DIR=${q(WSL_TARGET)} cargo build --release ${bins}`;
   // cargo prints nothing while thin LTO links one unit, so the watch is off and the timeout bounds it.
@@ -388,6 +648,8 @@ export async function run(args: string[]): Promise<number> {
     return 2;
   }
   if (parsed.floor) return floor(parsed.runs);
+  if (parsed.code) return code(parsed.runs, parsed.copies ?? CODE_COPIES);
+  if (parsed.profile !== undefined) return profileRun(parsed.profile, parsed.copies ?? PROFILE_COPIES);
   const release = releaseCli();
   if (!existsSync(release)) {
     console.error(`nv start-cost: ${rel(release)} does not exist; run \`bun nv relink --build\` first`);
