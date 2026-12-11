@@ -813,6 +813,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **Print a trace in a zero-growth test only while its variable is set, and read it with
+  `-- --nocapture`, because the test harness keeps captured output in the process's heap.** In
+  `lean-front-end`'s stage 9, an `eprintln!` at each rest in `lsp_zero_growth.rs` moved
+  `a_disk_change_grows_nothing` by 22 bytes and hid the failure under study. Guard the server's
+  trace the same way, so a plain run measures the plain heap. See
+  `crates/nvs-lsp/tests/lsp_zero_growth.rs`, `at_rest`.
 - **Read a command's `allocations=` and `peak_heap=` from a run without `--count`, because the
   `work:` line is printed at exit and `--count` does work of its own first.** In
   `lean-front-end`'s stage 9, the check's counted-work test read them from its `--count` run.

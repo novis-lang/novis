@@ -731,50 +731,48 @@ Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 180 commits behind `mai
 `supply chain` (yanked owned_ttf_parser) is fixed in `fefd14707b`, its three `cost guards`
 in `ea5665beec`, and the linux-x86_64 gate-test race in `7ff4351194`. The macOS
 `a_cores_first_request_grows_nothing` (256 bytes) is the mid-request reading `e459bcad95`
-fixed. linux-aarch64's `a_disk_change_grows_nothing` is half fixed in `e990155cb3`, and
-the server's empty `backlog` now frees its room at rest. It still fails about two runs in
-five in WSL, always by -163 bytes. `### Next`'s first item is the rest.
+fixed. linux-aarch64's `a_disk_change_grows_nothing` is fixed in `e990155cb3`,
+`fc94dae929` and `373390e539`, all but one byte. The -163 bytes were a stale index record:
+a worker result that read `Helper` across a write and a write back was kept. The fix also makes
+a lent file's owner at rest fixed by the queue, not by timing. The case now fails about nine
+runs in ten in WSL by -1 byte, with every record current at both rests. `### Next`'s first
+item is that byte. The full gate will find this test red on Linux until it is fixed.
 
 ### Next
 
-**First, the rest of `a_disk_change_grows_nothing`
-(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** About two runs in five fail in WSL, by
--163 bytes: the rest after run 2 holds more than every later rest, which all agree.
+**First, the last byte of `a_disk_change_grows_nothing`
+(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** About nine runs in ten fail in WSL by -1
+byte: the rest after run 2 holds one byte more than the rest after run 10. `thrice` is one
+byte longer than `twice`, so look for something kept from the renamed text.
 
-*What the last session found.* With `NVS_BLOCKS_TRACE=280,212,144,320` on the blocks build,
-dump 1 against dump 2 by size and first four project frames (an `awk` over the `#<n>` traced
-lines; address matching is useless, as blocks move each run) gave the same set in every run:
-one 144-byte `LookedUp::of` block from `build_analysis`, one 212-byte posting through
-`SymbolIndex::absorb` (`refresh` analysing an open reader), two 280-byte postings through
-`file_parts`, and one more 320-byte `Vec<Occurrence>` doubling in `build_analysis`. So after
-run 2 the index holds a record of some file with one more occurrence and lookup than it holds
-later: most likely a reader of `Helper` (`Part0`, `Part2`, or the open `Part1`) filed with
-`Helper::twice` found, where later rests file it as missed, or the reverse. A `TRACE`
-`eprintln!` in `SymbolIndex::merge` of each key, its entry, `occurrences.len()` and `uses`
-showed `Part0` and `Part2` re-filed at the rename (4 occurrences, `Helper::twice` missed) and
-again at the write-back (5). The next step: print that trace with the run number and a marker
-at each rest, and compare the files' last occurrence counts at rest 1 and rest 2 in a failing
-run against a passing one. The trace only shows with the variable passed straight to
-`wsl.exe -d novis-test -- bash -lc "... NVS_TRACE_MERGE=1 cargo test ... -- --nocapture"`,
-because `bun nv linux-test` passes no environment.
-*Tried and reverted:* moving the change counter in `revalidate` as `refresh` does
-(`changed`, so a job in flight at a disk change is stale). It changed nothing: a disk change
-reaches `refresh` first, which already moves it. Also note that a `bun nv linux-test` run
-syncs the whole tree. A half-built edit elsewhere fails the run with compile errors.
+*What this session found* (`373390e539`). A per-file trace of `post` and `unpost` with a
+marker at each rest gave two end states. In the bad one, `Part0`'s record missed
+`Helper::twice` after the write back. Its job was sent at change 3 and read the renamed text.
+`keep_green` kept it because `Helper` was in `rows_before`, but those rows were from before
+the rename, equal to the final ones, so the reach queued nothing. A result now carries the
+rows digest of each file it skipped (`Analysis::skipped_rows`), and the waiting reach is
+trusted only where it compares those rows (`SymbolIndex::waiting_reach`). The other state
+difference, 333 bytes, was `Helper` owned by the lender or by itself, whichever turn came
+first. `waits_for_its_owner` now leaves a file that waits on its own owner's turn out of
+`analyse_here`, `send` and `file_parts`' lost files, as `absorb` already did.
 
-What `e990155cb3` fixed, found with a `blocks` build in WSL: a write that the system
-reported as two events marked `Helper.nvs` a second time after the server read it. Only a worker
-read it again, from the text its own cache kept, so nothing came back, and the server rested
-with the file marked (a 78-byte path in `Graph::marks`) and no kept text (a 96-byte key and a
-136-byte text in `ParseCache::texts`). The run-to-run difference was those three blocks. Now a
-worker hands back such a text (`ParseCache::entry`), and `ParseCache::file` files every text read
-after the last mark and returns the marked keys, which `Graph::file_parses` unmarks.
-The blocks build reproduced the failure, so use it again.
-In WSL, `cargo test --features nvs-lsp/blocks --test lsp_zero_growth a_disk_change_grows_nothing`
-with `NVS_BLOCKS_DIR` set, run with `bash -l` and `CARGO_TARGET_DIR=/var/tmp/nvs-target-wsl`
-from `/var/tmp/nvs-target-wsl-src/mnt-e-mwl`. It dumps once at the settle, then at each run's rest.
-Dump 1 is the second run. Diff two dumps by size, then rerun with `NVS_BLOCKS_TRACE` set to the
-sizes that moved, and count the traced blocks by size and first project frames.
+*The byte.* In plain runs every record is current at both rests, and `Helper` is always
+its own owner. A blocks build with `NVS_BLOCKS_TRACE=23,24` diffed dump 1 against dump 10:
+the only moved site is one `surface::Row` clone, 24 bytes at rest 1 and 23 at rest 10,
+from `build_analysis`'s `rows` (`session.parses.hashes(src)` clone) on a worker. So some
+record or kept `Rows` holds `Framework\Helper::thrice` at rest 1. The blocks build's
+timing differs from a plain run's, so check first whether that run's `Helper` record was
+stale. Then trace which structure keeps that `Rows` at rest: a record, `rows_before`, or a
+worker's `Analysis`.
+
+*The recipe.* `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` syncs
+the tree to `/var/tmp/nvs-target-wsl-src/mnt-e-mwl` and builds. Repeat runs go through a
+script under `.agent-tmp/` run as `MSYS_NO_PATHCONV=1 wsl.exe -d novis-test -- bash -l
+/mnt/e/mwl/.agent-tmp/<script>.sh`. Without `MSYS_NO_PATHCONV`, Git Bash rewrites the path.
+A trace must print only when its variable is set, and runs need `-- --nocapture`. The test
+harness keeps captured output in the heap, and an unconditional `eprintln!` in the test
+moved the rest by 22 bytes. A blocks dump is `<addr> <size> <thread> #<n>` per block, with
+each trace `#<n>` listed after it.
 
 Stage 9 goes on after it: the profile loop toward the final bounds, then the workers' peak.
 The next lowering lever is `ResolvedCall::method` from the signature's own name. Its first
@@ -900,7 +898,11 @@ in the lowering, whose passes lower most files twice. One
   counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
 
-Tests that may go red at the full gate: an `nvs-types` or `nvs-cli` test that reads a
+Tests that may go red at the full gate: `a_disk_change_grows_nothing` on Linux, by -1 byte
+(above); an `nvs-lsp` `incremental` test that counts the work of a burst where a result read
+a file whose rows moved between its send and its read (that result is now sent again); an
+`nvs-lsp` test that expects a lender's whole turn to file a lent file that waits on its own
+turn; an `nvs-types` or `nvs-cli` test that reads a
 cached output's rows, diagnostics or table after a check with a record sink (the cache keeps a
 stub with only the counts, stamps and reads); an `nvs-syntax` test that relied on `Lexer`
 being cloned by a checkpoint; an `nvs-hir` alias, hierarchy, member or `require`
