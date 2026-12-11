@@ -306,9 +306,10 @@ fn names_one_of(
     groups.iter().flat_map(|g| &g.attributes).any(|attr| {
         attr.member.is_none()
             && attr.name.as_ref().is_some_and(|n| {
-                let written =
-                    nvs_hir::resolve_ref(span_text(src, n.span), current_ns, current_imports);
-                wanted.iter().any(|want| written == QName::parse(want))
+                let text = span_text(src, n.span);
+                wanted
+                    .iter()
+                    .any(|want| nvs_hir::resolves_to(text, current_ns, current_imports, want))
             })
     })
 }
