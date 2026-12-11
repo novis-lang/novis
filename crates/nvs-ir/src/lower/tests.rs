@@ -6307,13 +6307,13 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
         (CheckedTy::Never, Ty::Void),
         (CheckedTy::True, Ty::Bool),
         (CheckedTy::False, Ty::Bool),
-        (CheckedTy::SingleValueString("a".to_owned()), Ty::Str),
+        (CheckedTy::SingleValueString("a".into()), Ty::Str),
         (CheckedTy::SingleValueInt(1), Ty::Int),
         (
             CheckedTy::EnumCase(
                 one.clone(),
                 nvs_types::EnumBacking::Uint,
-                "Silver".to_owned(),
+                "Silver".into(),
             ),
             Ty::Enum(EnumRepr::Uint),
         ),
@@ -6326,7 +6326,7 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
             },
             Ty::Object,
         ),
-        (CheckedTy::ShapeOfCallables("S".to_owned()), Ty::Object),
+        (CheckedTy::ShapeOfCallables("S".into()), Ty::Object),
         (CheckedTy::Class(one.clone(), std::sync::Arc::default()), Ty::Object),
         (
             CheckedTy::Enum(one, nvs_types::EnumBacking::Int),
@@ -6345,7 +6345,7 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
         ),
         (CheckedTy::Union([int, string].into()), Ty::Tagged),
         (CheckedTy::Intersection([class, other].into()), Ty::Object),
-        (CheckedTy::TypeVar("T".to_owned()), Ty::Tagged),
+        (CheckedTy::TypeVar("T".into()), Ty::Tagged),
     ];
     assert_eq!(
         rows.len(),

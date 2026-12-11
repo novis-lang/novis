@@ -1627,7 +1627,7 @@ fn allowed_set(members: Vec<TypeId>, interner: &crate::ty::TypeInterner) -> Opti
     let mut numbers = Vec::new();
     for member in members {
         match interner.get(member) {
-            Ty::SingleValueString(text) => texts.push(text.clone()),
+            Ty::SingleValueString(text) => texts.push(text.to_string()),
             Ty::SingleValueInt(number) => numbers.push(*number),
             _ => return None,
         }

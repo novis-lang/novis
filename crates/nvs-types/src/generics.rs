@@ -203,7 +203,7 @@ pub(crate) fn bind(
     // a shape assembled rather than found. Handled ahead of the pair table
     // because assembling one interns, and the table reads both types at once.
     let shape_of_callables = match interner.get(declared) {
-        Ty::ShapeOfCallables(name) => Some(name.clone()),
+        Ty::ShapeOfCallables(name) => Some(name.to_string()),
         _ => None,
     };
     if let Some(name) = shape_of_callables {
@@ -241,7 +241,7 @@ pub(crate) fn bind(
     let mut through_interface: Option<(ClassArgs, ClassArgs)> = None;
     let pairs: Vec<(TypeId, TypeId)> = match (interner.get(declared), interner.get(actual)) {
         (Ty::TypeVar(name), _) => {
-            out.entry(name.clone()).or_insert(actual);
+            out.entry(name.to_string()).or_insert(actual);
             Vec::new()
         }
         // The keys pair only when both are written: a string-keyed argument
@@ -432,7 +432,7 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
     // is not copied to look up its binding.
     match interner.get(id) {
         Ty::TypeVar(name) => {
-            let bound = bindings.get(name).copied();
+            let bound = bindings.get(&**name).copied();
             return bound.unwrap_or_else(|| interner.mixed());
         }
         // The one arm that rewrites nothing. It is the parameter the argument

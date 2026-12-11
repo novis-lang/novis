@@ -485,7 +485,7 @@ pub(crate) fn string_members(analysed: &Analysed, ty: TypeId) -> Vec<String> {
     let mut found = Vec::new();
     for &member in members {
         match interner.get(member) {
-            Ty::SingleValueString(text) => found.push(text.clone()),
+            Ty::SingleValueString(text) => found.push(text.to_string()),
             Ty::Null => {}
             _ => return Vec::new(),
         }

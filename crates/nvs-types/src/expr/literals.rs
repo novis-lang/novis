@@ -83,7 +83,7 @@ fn placed_string_literal(span: Span, expected: Option<TypeId>, env: &Env<'_>) ->
     placed_literal(
         expected,
         env.interner,
-        |ty| matches!(ty, Ty::SingleValueString(v) if *v == value),
+        |ty| matches!(ty, Ty::SingleValueString(v) if **v == *value),
     )
 }
 

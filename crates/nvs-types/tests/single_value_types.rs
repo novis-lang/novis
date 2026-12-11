@@ -32,7 +32,7 @@ fn a_single_value_type_atom_is_checked() {
     assert!(!diags.has_errors(), "{diags:?}");
     assert_eq!(
         types.interner.get(types.of("\"a\"", "$s")),
-        &Ty::SingleValueString("a".to_owned())
+        &Ty::SingleValueString("a".into())
     );
     assert_eq!(
         types.interner.get(types.of("1", "$one")),
@@ -107,7 +107,7 @@ fn a_class_constant_folds_and_an_enum_case_narrows() {
         &Ty::EnumCase(
             nvs_hir::QName::parse("Mode"),
             nvs_types::EnumBacking::Int,
-            "Read".to_owned()
+            "Read".into()
         )
     );
     let zero = types.interner.single_value_int(0);

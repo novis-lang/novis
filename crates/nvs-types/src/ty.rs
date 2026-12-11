@@ -235,7 +235,7 @@ pub enum Ty {
     /// [`Self::String`] at the `nvs-ir` boundary
     /// (`nvs_ir::lower::erase_checked_ty`), and the singleton-ness is enforced
     /// entirely by the checker wherever the static type is known.
-    SingleValueString(String),
+    SingleValueString(Arc<str>),
     /// `1`, `-1` — `rule:types/single-value-types`'s `int` counterpart of
     /// [`Self::SingleValueString`], erasing to [`Self::Int`] the same way.
     ///
@@ -265,7 +265,7 @@ pub enum Ty {
     /// because the subset mismatch (`E0470`) names `Mode::Read`, and the value is one
     /// [`crate::enums::EnumTable::case`] lookup away for anything that needs
     /// it.
-    EnumCase(QName, crate::enums::EnumBacking, String),
+    EnumCase(QName, crate::enums::EnumBacking, Arc<str>),
     /// `iterable`
     Iterable,
     /// `callable`
@@ -323,7 +323,7 @@ pub enum Ty {
     /// `CoreTy::ShapeOfCallables` through [`crate::core_lib`], and unlike a
     /// [`Self::TypeVar`] it **survives substitution**: it is the parameter the
     /// argument is checked against, so erasing it would erase the check.
-    ShapeOfCallables(String),
+    ShapeOfCallables(Arc<str>),
     /// A resolved class or interface name, plus the type arguments it was
     /// written with — the type grammar does not distinguish a class from an
     /// interface (`rule:types/grammar`); which one `QName` names is a question for
@@ -446,7 +446,7 @@ pub enum Ty {
     /// [`Self::Mixed`]: the honest answer for "this position's type is
     /// unconstrained by the call," and the only one that keeps a later pass
     /// from meeting a variable it has no rule for.
-    TypeVar(String),
+    TypeVar(Arc<str>),
 }
 
 /// `rule:core-api/shape-parameter`'s fixed-key shape parameter, both ways round: the merged field
@@ -869,7 +869,7 @@ impl TypeInterner {
             Ty::Array(elem, Some(key))
                 if matches!(
                     self.get(*key),
-                    Ty::TypeVar(name) if name == nvs_stdlib::registry::ARRAY_KEY_VAR
+                    Ty::TypeVar(name) if &**name == nvs_stdlib::registry::ARRAY_KEY_VAR
                 ) =>
             {
                 format!("array<{}>", self.describe(*elem))
@@ -952,7 +952,7 @@ impl TypeInterner {
                 .map(|m| self.describe(*m))
                 .collect::<Vec<_>>()
                 .join("&"),
-            Ty::TypeVar(name) => name.clone(),
+            Ty::TypeVar(name) => name.to_string(),
         }
     }
 
@@ -993,7 +993,7 @@ impl TypeInterner {
 
     /// The interned type variable named `name` — see [`Ty::TypeVar`], which
     /// owns why nothing outside a `Core` signature ever calls this.
-    pub fn type_var(&mut self, name: impl Into<String>) -> TypeId {
+    pub fn type_var(&mut self, name: impl Into<Arc<str>>) -> TypeId {
         self.intern(Ty::TypeVar(name.into()))
     }
 
@@ -1146,7 +1146,7 @@ impl TypeInterner {
     /// [`Ty::SingleValueString`], which owns why `value` is the cooked string
     /// rather than the source text.
     #[must_use]
-    pub fn single_value_string(&mut self, value: impl Into<String>) -> TypeId {
+    pub fn single_value_string(&mut self, value: impl Into<Arc<str>>) -> TypeId {
         self.intern(Ty::SingleValueString(value.into()))
     }
 
@@ -1164,7 +1164,7 @@ impl TypeInterner {
         &mut self,
         qname: QName,
         backing: crate::enums::EnumBacking,
-        case: impl Into<String>,
+        case: impl Into<Arc<str>>,
     ) -> TypeId {
         self.intern(Ty::EnumCase(qname, backing, case.into()))
     }
@@ -1225,7 +1225,7 @@ impl TypeInterner {
     /// The interned shape-of-callables parameter that binds `name` from the
     /// shape of its fields' results — see [`Ty::ShapeOfCallables`], which owns
     /// why nothing outside a `Core` signature ever calls this.
-    pub fn shape_of_callables(&mut self, name: impl Into<String>) -> TypeId {
+    pub fn shape_of_callables(&mut self, name: impl Into<Arc<str>>) -> TypeId {
         self.intern(Ty::ShapeOfCallables(name.into()))
     }
 

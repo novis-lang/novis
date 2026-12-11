@@ -9314,7 +9314,9 @@ pub(super) fn test_shape(
     // keeps out of the type and which the run's own enum table holds
     // instead.
     let literal = match checked_types.get(tested) {
-        CheckedTy::SingleValueString(text) => Some((Ty::Str, SingleValueAtom::Str(text.clone()))),
+        CheckedTy::SingleValueString(text) => {
+            Some((Ty::Str, SingleValueAtom::Str(text.to_string())))
+        }
         CheckedTy::SingleValueInt(value) => Some((Ty::Int, SingleValueAtom::Int(*value))),
         // `rule:types/grammar`'s two `bool` singletons, which are types here
         // and not values: `$x is true` is this row, `$x == true` is not.

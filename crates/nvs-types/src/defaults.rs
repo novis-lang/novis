@@ -559,7 +559,7 @@ fn const_reference_default(
         let names_it = match env.interner.get(declared) {
             Ty::Enum(declared_enum, _) => *declared_enum == qname,
             Ty::EnumCase(declared_enum, _, declared_case) => {
-                *declared_enum == qname && *declared_case == member
+                *declared_enum == qname && **declared_case == *member
             }
             _ => false,
         };
@@ -913,7 +913,7 @@ fn atom_default(expr: &Expr, declared: TypeId, env: &mut Env<'_>, widen: bool) -
         // has no representation of its own.
         (Ty::SingleValueString(want), ExprKind::Str(span)) if !negated => {
             let value = crate::string_lit::cook_string_literal(env.src, *span);
-            (value == want).then_some(ConstArg::Str(value))
+            (*value == *want).then_some(ConstArg::Str(value))
         }
         (Ty::SingleValueInt(want), ExprKind::Int(span)) => int_magnitude(*span, env)
             .and_then(|m| {

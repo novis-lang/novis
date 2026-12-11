@@ -553,7 +553,7 @@ impl Deriver {
                 len: DEFAULT_LENGTH,
                 tainted: matches!(ty, Ty::TaintedString),
             },
-            Ty::SingleValueString(text) => Gen::Literal(Generated::Str(text)),
+            Ty::SingleValueString(text) => Gen::Literal(Generated::Str(text.to_string())),
             Ty::Bytes | Ty::TaintedBytes => Gen::Bytes {
                 len: DEFAULT_LENGTH,
                 tainted: matches!(ty, Ty::TaintedBytes),
@@ -593,7 +593,7 @@ impl Deriver {
             }
             Ty::Enum(ref name, backing) | Ty::EnumCase(ref name, backing, _) => {
                 let case = match &ty {
-                    Ty::EnumCase(_, _, case) => Some(case.as_str()),
+                    Ty::EnumCase(_, _, case) => Some(&**case),
                     _ => None,
                 };
                 let values = enum_values(name, case, env);

@@ -2091,7 +2091,7 @@ impl<'a> Lowering<'a> {
         let members: Vec<SingleValueAtom> = atoms
             .iter()
             .map(|id| match types.get(*id) {
-                CheckedTy::SingleValueString(text) => Some(SingleValueAtom::Str(text.clone())),
+                CheckedTy::SingleValueString(text) => Some(SingleValueAtom::Str(text.to_string())),
                 CheckedTy::SingleValueInt(value) => Some(SingleValueAtom::Int(*value)),
                 // `rule:types/grammar`'s two `bool` singletons — one value each, so a
                 // closed set of exactly the kind `rule:types/single-value-types`

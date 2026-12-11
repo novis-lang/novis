@@ -3134,7 +3134,7 @@ fn converts_from_query(ty: crate::ty::TypeId, env: &Env<'_>) -> bool {
 ///   answers neither and the difference stays where each rule is stated.
 pub(crate) fn closed_set(ty: crate::ty::TypeId, env: &Env<'_>) -> Option<Vec<String>> {
     let one = |member: crate::ty::TypeId| match env.interner.get(member) {
-        crate::ty::Ty::SingleValueString(text) => Some(text.clone()),
+        crate::ty::Ty::SingleValueString(text) => Some(text.to_string()),
         crate::ty::Ty::SingleValueInt(value) => Some(value.to_string()),
         _ => None,
     };
@@ -3218,7 +3218,7 @@ pub(crate) fn admitted_cases(ty: crate::ty::TypeId, env: &Env<'_>) -> Option<(QN
             cases.sort();
             Some((name.clone(), cases))
         }
-        crate::ty::Ty::EnumCase(name, _, case) => Some((name.clone(), vec![case.clone()])),
+        crate::ty::Ty::EnumCase(name, _, case) => Some((name.clone(), vec![case.to_string()])),
         crate::ty::Ty::Union(members) => {
             let mut owner: Option<QName> = None;
             let mut cases = Vec::with_capacity(members.len());
@@ -3229,7 +3229,7 @@ pub(crate) fn admitted_cases(ty: crate::ty::TypeId, env: &Env<'_>) -> Option<(QN
                 if *owner.get_or_insert_with(|| name.clone()) != *name {
                     return None;
                 }
-                cases.push(case.clone());
+                cases.push(case.to_string());
             }
             Some((owner?, cases))
         }

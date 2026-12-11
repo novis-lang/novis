@@ -198,7 +198,7 @@ pub(crate) fn infer_class_const(
             let placed = placed_literal(
                 expected,
                 env.interner,
-                |ty| matches!(ty, Ty::EnumCase(q, _, c) if *q == qname && *c == case),
+                |ty| matches!(ty, Ty::EnumCase(q, _, c) if *q == qname && **c == *case),
             );
             placed.unwrap_or_else(|| env.interner.enum_(qname, backing))
         }
@@ -1342,13 +1342,13 @@ pub fn hole_kind(key: TypeId, interner: &TypeInterner) -> Option<HoleKind> {
         _ => None,
     };
     let value = |id: TypeId| match interner.get(id) {
-        Ty::SingleValueString(text) => Some(text.clone()),
+        Ty::SingleValueString(text) => Some(text.to_string()),
         _ => None,
     };
     match interner.get(key) {
         Ty::PropertyKey(inner) => class(*inner).map(HoleKind::Name),
         Ty::PropertyPath(inner) => class(*inner).map(HoleKind::Path),
-        Ty::SingleValueString(text) => Some(HoleKind::Values(vec![text.clone()])),
+        Ty::SingleValueString(text) => Some(HoleKind::Values(vec![text.to_string()])),
         Ty::Union(members) => {
             let mut values = members
                 .iter()

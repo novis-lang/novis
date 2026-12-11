@@ -591,7 +591,7 @@ pub(crate) fn enum_key_of_subject(
     let crate::ty::Ty::TypeVar(name) = interner.get(key) else {
         return None;
     };
-    if name != nvs_stdlib::registry::ARRAY_KEY_VAR {
+    if &**name != nvs_stdlib::registry::ARRAY_KEY_VAR {
         return None;
     }
     interner.array_enum_key(actual)
