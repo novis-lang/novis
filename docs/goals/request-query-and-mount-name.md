@@ -17,7 +17,7 @@ stages:
     status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: query-string
@@ -215,39 +215,35 @@ they both end. The session writes the rest.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1, 2 and 3 are done, and every check each named was run once and is green. Stage 3 wrote
-both new methods' folders, a Rust test for each in `request.rs` (run once, green), the four
-`changes.json` entries and every stamp. The mount key's entry names
-`tools:server/mounts-which-file-answers-a-request`: `directive:server`'s behaviour hash does not
-read the mount tests, so the four `name` tests in `crates/nvs-config/tests/mount.rs` carry
-`// covers:` for it. `queryString`'s card no longer points at `Core\Uri::parseQuery` for a name
-sent twice, because `parseQuery` keeps the last value. `Core\Request::mount`, `path` and
-`Mount::captures`/`prefix` have `unseen` records, because only their tests moved. The 72 stale perf
-figures are measured again at unit 3.4 ns. `proofs --gate --goal`, `site --check stale`, `changes`
-and `review` are green, and clippy is clean.
+Every stage is done. The build and clippy are clean. `bun nv close --goal
+request-query-and-mount-name` named three reds, and each is fixed:
 
-The nightly run 48605834825 is the one already triaged: each red job has a fixing commit after it.
-If asan stops again after `deferred::tests::a_throwing_after_response_callable_logs_what_it_printed`,
-look at `crates/nvs-runtime/src/deferred.rs:711`–`:889`.
+- **owners.** The goal owned the gap `nvs-host/a-stream-armed-for-both-halves-keeps-one-interest`.
+  It is built: `NvsStream` keeps `in_flight`, and `arm` registers the union of the interests still
+  pending (`crates/nvs-host/src/net.rs`, `fn arm`, `fn answer`, `fn arm_only`). The new test
+  `net::tests::a_stream_with_both_halves_pending_is_woken_by_the_read` is green. With the union
+  turned off it failed after its 30 s deadline, so it catches the bug. The record is deleted.
+- **website render.** `core.json` and `llms-full.txt` are rendered again.
+- **questions.** The four stale request pages are rewritten, and the two new pages
+  (`querystring`, `request-mount/name`) have questions. All six are stamped.
 
-No test should go red.
+On the rerun, every check is green except `site roadmap`. That red comes from work that is not this
+goal's and is not committed: `docs/goals/README.md` puts `lean-front-end` on the chain, and
+`docs/goals/lean-front-end.md` is untracked. Whoever adds that goal also adds it to a theme in
+`website/src/data/roadmap.json`. The committed tree has no such red.
+
+Every decision in this file has a home: the four rules the standing decisions name, the
+`Inbound::set_mount` doc and `request.rs`'s module doc. No test should go red.
 
 ### Next
 
-Stage 4, the close: this goal is not the chain's full gate, so a build, clippy and
-`bun nv close --goal request-query-and-mount-name`, with each red it names fixed. Then move any
-decision only the goal's prose holds into a rule or module doc, delete the goal file and claim
-`DONE`. The two new `.nvst` cases are
-`tests/conformance/core/a-mounts-name-is-plain-text-from-the-same-mount-as-its-captures.nvst` and
-`tests/conformance/core/a-request-query-string-keeps-a-second-question-mark-and-throws-without-a-request.nvst`.
-`benches/members/core/Request-Mount/name.nvs` measures the `null` path, because a `.nvsr` request
-file cannot set a mount name.
+The driver retires the goal: delete this file and render the chain. `db-time-and-schema` follows.
 
 ### Backlog

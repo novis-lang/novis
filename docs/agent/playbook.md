@@ -27,6 +27,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **Run `bun nv owners --closes <slug>` when a goal's first stage starts, because a gap can be
+  handed to a goal with no word in its handoff.** In `request-query-and-mount-name`'s close,
+  `owners` named a reactor gap in `nvs-host/src/net.rs` that a bare `docs(gaps)` commit had given
+  the goal. Building it took a test and a fix in the close stage. Seen at the start, it is a slice
+  of its own. See `tools/nv/cmd/owners.ts`, `--closes`.
 - **Run `cargo fmt --all` before stamping a goal's website texts, because a whitespace-only rewrap
   moves the behaviour hash of every feature whose source it touches.** In `reflect-payload-values`'
   close, `close` named rustfmt red, and the fix staled six stamps and three `unseen` records that
