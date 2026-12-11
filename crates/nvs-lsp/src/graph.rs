@@ -389,11 +389,15 @@ impl Graph {
         self.marks.insert(key);
     }
 
-    /// Files the parses and texts a worker made into the cache. A text of a
-    /// file marked now is not kept: the next load reads that file anyway, and
-    /// kept, the text stayed only when the mark came before the job was shared.
+    /// Files the parses and texts a worker made into the cache. A worker read
+    /// each text it files after the file's last mark, so the mark of each is
+    /// taken back, as [`unmark`](Self::unmark) does. A load compares hashes
+    /// whatever the mark says, so a mark only makes the next load read the
+    /// disk, and a text read after it is that read.
     pub(crate) fn file_parses(&mut self, made: crate::parse_cache::Made) {
-        self.parses.file(made, &self.marks);
+        for key in self.parses.file(made, &self.marks) {
+            self.marks.remove(&*key);
+        }
     }
 
     /// Takes back the mark of the file at `path`, whose text on disk the

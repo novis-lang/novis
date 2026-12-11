@@ -398,25 +398,37 @@ impl ParseCache {
     /// the file was forgotten after the job was shared. Such a text may be the
     /// one before the change, and kept it would replace the text read after
     /// it, so what stays at rest would depend on the order the jobs ended in.
-    /// Nor is the text of a file in `marked`, which the next load reads.
+    ///
+    /// A text that passes was read after the file's last mark, since the job
+    /// was shared after it. So the text of a file in `marked` is kept too, and
+    /// its key is returned for the caller to take the mark back, as
+    /// [`keep_text`](Self::keep_text)'s caller does. A write the system reports
+    /// as two events marks the file a second time after the server read it,
+    /// and only a worker reads it again. The file is then neither marked nor
+    /// without its text at rest, as after a write reported once. A load still
+    /// takes a kept text only while the file has its stamp.
     pub(crate) fn file<S: std::hash::BuildHasher>(
         &mut self,
         made: Made,
         marked: &std::collections::HashSet<PathBuf, S>,
-    ) {
+    ) -> Vec<Arc<Path>> {
         let Made(parses, texts, shared_at) = made;
+        let mut unmarked = Vec::new();
         let texts: Vec<(Arc<Path>, Kept)> = texts
             .into_iter()
             .filter(|(key, kept)| {
-                !marked.contains(&**key)
-                    && self
-                        .forgotten
-                        .get(&**key)
-                        .is_none_or(|&forgot| forgot <= shared_at)
+                self.forgotten
+                    .get(&**key)
+                    .is_none_or(|&forgot| forgot <= shared_at)
                     && self
                         .texts
                         .get(key)
                         .is_none_or(|own| own.stamp != kept.stamp)
+            })
+            .inspect(|(key, _)| {
+                if marked.contains(&**key) {
+                    unmarked.push(Arc::clone(key));
+                }
             })
             .collect();
         if !texts.is_empty() {
@@ -431,6 +443,7 @@ impl ParseCache {
         if !fresh.is_empty() {
             Arc::make_mut(&mut self.files).extend(fresh);
         }
+        unmarked
     }
 
     /// How many files were parsed since the cache was made.
@@ -558,6 +571,19 @@ impl ParseCache {
             if self.adopted.is_some() {
                 self.made_texts.push(at);
             }
+        } else if let Some(stamp) = src.stamp()
+            && self.adopted.is_some()
+            && self
+                .server_texts
+                .get(key.as_path())
+                .is_none_or(|kept| kept.stamp != stamp)
+            && !self.made_texts.iter().any(|made| **made == *key)
+        {
+            // A worker that kept this text from an earlier job still hands it
+            // back when the server has none at this stamp. The server forgot
+            // its own at a change on disk after it was read, and this job is
+            // the only one that read the file since.
+            self.made_texts.push(Arc::from(key.as_path()));
         }
         // This cache's own parse of an older text goes. Otherwise a parse of
         // the new text found in the server's parses left it here, and
