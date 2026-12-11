@@ -413,7 +413,7 @@ next run checks that file.
 written-type roster needs (`written_class` to `path_graph`) are one `WrittenTypeArg` behind
 `ResolvedCall::written_args`, an `Option<Box<_>>`. A reader calls `written()`, which returns an
 empty static set for every other call, and a writer calls `note_written`, which boxes nothing for
-a `None`. A `ResolvedCall` is 264 bytes, down from about 380, pinned by
+a `None`. A `ResolvedCall` is 256 bytes, down from about 380, pinned by
 `an_entry_costs_a_bounded_number_of_bytes`, and the record format moved to 10. The check's peak
 fell from 95.8 to 94.5 bytes per source byte. **Cost:** one allocation more per call on a roster,
 which is a few calls in a program.
@@ -635,6 +635,10 @@ builds, and the session builds once they all end.
     once (`BodyWriters::note_call`).
   - [x] The check's test counts a run without `--count`, whose own lexing and node tree were
     0.33 allocations per token: 14.43, bound 15.9.
+  - [x] A lean parse cache builds no syntax index (`nvs_syntax::parse_with_trivia`): 14.11.
+  - [x] A terminator's targets, a merge's edges and `effects::types` allocate once or not at
+    all; a visible method call builds no member text; a record's types reuse their buffers;
+    a call in parameter order lowers into one list, and `arg_slots` is shared: 13.76, bound 15.2.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -659,44 +663,44 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has nine
-checkpoints ticked. Its twelfth session took the probe of session 2143's WIP commit
-`166c7ab5e5` out (`6fb6e72c18`) and landed:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has eleven
+checkpoints ticked. Its thirteenth session landed five slices:
 
-- `7029e2905b`: `landing_block` and `release_all_locals` (`crates/nvs-ir/src/lower/mod.rs`)
-  reserve the releases they push, so a block's releases make at most one allocation.
-- `d2cc6b1bfb`: `BodyWriters::note_call` (`crates/nvs-types/src/response.rs`) formats a
-  callee's `Owner::method` label only once per body.
-- `15fcb45fd5`: the check's counted-work test reads its heap and allocations from a cold run
-  without `--count`. `--count` lexes every file again and builds `Core\Ast`'s node tree for the
-  `compile:` line, and the `work:` line is printed at exit, so it counted 0.33 allocations per
-  token of its own. The `code refs` runs never took `--count`.
-- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.45 bytes
-  per source byte (bound 90.7) and makes 14.43 allocations per token (bound now 15.9). The two
-  `perf` commits save 0.01 each there, because its landing blocks are small and its bodies
-  call few helpers twice. The `code refs` figures were not run again.
-- **The check's peak is in the lowering, not at the walk's end.** The probe read 15.49 MB
-  before `exprs.trim()` (`check.rs:568`), with 2600 entries in room for 5120, and the run
-  peaks at 15.72 MB. So the program's entry list as one chunk per file is **not** a lever for
-  the peak, and was not built.
-- Nightly 48605834825 is the run the last handoff settled; the next push settles it. No CI fix.
+- `b1d8736a3d`: a lean parse cache (`nvs check`, `run`, `build`, `serve`) parses through
+  `nvs_syntax::parse_with_trivia` and builds no syntax index it would drop
+  (`crates/nvs-lsp/src/parse_cache.rs:578`). This was the `walk::Node` and `(&str, Field)`
+  lists of the last profile, not `Core\Ast`'s tree: 14.43 to 14.11.
+- `cce02526cc` (`Terminator::targets`, `merge_envs`, `effects::types`): 14.01, and
+  `585cb8ed9e` (a visible call's member text, `Writer::type_index`'s buffers): 13.86.
+- `2de92f48d7`: `lower_call_args` (`crates/nvs-ir/src/lower/call.rs:117`) lowers a call whose
+  arguments sit at their own parameter's place straight into one list, and
+  `ResolvedCall::arg_slots` is an `Arc<[ArgSlot]>` (256 bytes a call, pinned): 13.77.
+- `f073fdbda0`: `lower_static_call` keeps the named class as a `QName`: 13.76.
+- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.48 bytes
+  per source byte (bound 90.7) and makes 13.76 allocations per token (bound now 15.2). The
+  `code refs` figures were not run again.
+- The acceptance sweep's nightly 48605834825 needs no fix in the tree. Push run 48703480598
+  at `e3a5a4e8` passed `lint`, `asan`, `browser`, `extension`, the miri unit and the Windows
+  tests. Its `zero_growth` failures on aarch64 are fixed by `e459bcad95`, and its cost guards'
+  release build by `ea5665beec`. The next push settles both.
 
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
-profile of `check` on 20 copies of the registry, taken this session, is at
-`.agent-tmp/start-cost/dhat.json` until it is cleaned. Its run takes no `--count`
-(`tools/nv/cmd/start-cost.ts:181`). By bytes live at the peak: `reserve<ExprInfo>` 12.0%,
-`Box<ResolvedCall>` 10.7%, `Box<Expr>` 9.0%, the `Stmt` and `Arg` lists 7.8% and 7.5%,
-`SourceMap::read` 4.3%, the `MethodSig` maps 4.7%. By blocks: `Vec<Inst>` growth 5.5%
-(`emit_release` 55% of it, now reserved where it is pushed in bulk; `emit` 26%,
-`emit_stmt_marker` 12%), `walk::Node` lists 2.7% and `(&str, Field)` lists 1.5% (from
-`nvs_syntax::walk::expr` and `stmt`; find which caller in a plain check builds `Core\Ast`'s
-tree, likely a record's encoding through `nvs_lsp::extract`, with `start-cost --callers`),
-`QName`'s `Display` 3.2% (`to_string` 27%, `lower_static_call`'s `target_label`
-`expr.rs:5626` 17.5%, `member_symbol` `signatures.rs:1905` 12.8%, `check_method`'s label
-`check.rs:1653` 7.1%), `Box<Expr>` 2.1%, `QName::join` 1.7%, `ArgSlot` lists 1.6%. The next
-levers, in order:
+profile of `check` on 2 copies of the registry (`bun nv start-cost --profile check`, the
+default), taken after `cce02526cc`, is at `.agent-tmp/start-cost/dhat.json` until it is
+cleaned. `--callers <site>` ranks a site's first `nvs_` caller only; a site reached through a
+generic helper (`QName::join`'s `with_joined`) needs the frame below it, so name the helper's
+caller as the site. By blocks: `reserve<Inst>` 3.3% (`landing_block`, `release_all_locals` and
+`ownership::rebuild` `ownership.rs:922`, one each), `Vec<Inst>` growth 2.8% (`emit` 56%,
+`emit_stmt_marker` 26%), `QName`'s `Display` 2.7% (`target_label` `expr.rs:5626` 23%,
+`member_symbol` `signatures.rs:1905` 17%, `check_method`'s label `check.rs:1655` 9%),
+`Box<Expr>` 2.3%, `QName::join` 1.9% (`resolve_ref` `hierarchy.rs:1089`, called from
+`resolve_class_expr` `expr/members.rs:1760`, `requires::record_name` `requires.rs:1177` and
+`members::resolve_class_name` `members.rs:2649`), the `TypeId` list per call
+(`check_arg_list` `expr/args.rs:132`, `check_args_typed` `args.rs:69`) 1.7%, `QName::parse`
+1.6%, `Walk::releases_after` 1.2%, `Touches::clone` 1.1%, `frame_label` 1.0%. The next levers,
+in order:
 
 - **What is live at the check's peak, in the lowering.** Every file's AST and facts, plus the
   survey's per-function `Own` and `forms::Body` (`crates/nvs-ir/src/lower/by_file.rs:105`),
@@ -704,8 +708,12 @@ levers, in order:
   `forms.rs:2019`). Positions instead of names would save those allocations, and the survey
   already has `by_name`.
 - `lower_static_call`'s `target_label` and `ResolvedCall::method`: a label per static call
-  and a `String` per resolved call.
-- `Box<ResolvedCall>` (264 bytes each, 10.7%): every call ever resolved is live. `method` is a
+  and a `String` per resolved call. `InstKind::Call`'s `target` is a `String` read in 24
+  files, so a shared label is one slice across `nvs-ir` and `nvs-codegen`.
+- `resolve_ref`'s `QName::join` for a short name (`hierarchy.rs:1089`): a namespace's names
+  are built again per reference. A per-file map from short name to its joined `QName` would
+  make one per name; `resolves_to` already compares without building one.
+- `Box<ResolvedCall>` (256 bytes each, 10.7%): every call ever resolved is live. `method` is a
   `String` (`expr_table.rs:743`) made per call in `resolved_call` (`expr/calls.rs:2144`); as a
   shared string it saves 8 bytes and an allocation per call. The large lever is what the
   lowering reads from a call, and whether it could read the signature instead.
