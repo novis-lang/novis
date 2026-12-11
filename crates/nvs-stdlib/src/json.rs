@@ -1006,8 +1006,11 @@ pub(crate) fn max_depth(value: &Value, who: &str) -> Result<u32, Fault> {
     // The `1..=DEPTH_CEILING` refusal above is the boundary and it throws; this
     // is its post-condition and is unreachable from source, since a value that
     // got past it is at most 1024 and every `u64` that small is a `u32`.
-    u32::try_from(asked)
-        .map_err(|_| Fault::fatal(format!("{who}(): a checked `maximumDepth` always fits a `u32`")))
+    u32::try_from(asked).map_err(|_| {
+        Fault::fatal(format!(
+            "{who}(): a checked `maximumDepth` always fits a `u32`"
+        ))
+    })
 }
 
 // ============================================================================
@@ -8302,7 +8305,10 @@ pub(crate) mod tests {
 
         for outside in [0, DEPTH_CEILING + 1] {
             let (answer, why) = ask("1", outside);
-            assert!(answer.is_err(), "a `maximumDepth` of {outside} was accepted");
+            assert!(
+                answer.is_err(),
+                "a `maximumDepth` of {outside} was accepted"
+            );
             assert!(why.contains("outside 1..=1024"), "{why}");
         }
     }

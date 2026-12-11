@@ -6081,7 +6081,9 @@ fn framed_pair(
     refused: &dyn Fn(&dyn std::fmt::Display) -> Fault,
     spans: &mut Spans,
 ) -> Result<Counted, Fault> {
-    let opened = connection.begin(None, false).map_err(|failed| refused(&failed))?;
+    let opened = connection
+        .begin(None, false)
+        .map_err(|failed| refused(&failed))?;
     spans.named(block, opened);
     let both = framed_statement(connection, split.first, first, 0, block, refused, spans).and_then(
         |head| {
@@ -7085,7 +7087,13 @@ fn jobs_counted(
             DEAD_TABLE,
         )
     } else {
-        (JOBS_POSTGRES, JOBS_MYSQL, JOBS_SQLSERVER, JOBS_SQLITE, JOBS_TABLE)
+        (
+            JOBS_POSTGRES,
+            JOBS_MYSQL,
+            JOBS_SQLSERVER,
+            JOBS_SQLITE,
+            JOBS_TABLE,
+        )
     };
     let refused_by_server = |refused: &dyn std::fmt::Display| {
         Fault::thrown_as(
@@ -7970,9 +7978,9 @@ mod tests {
         DEAD_LETTER_SQLSERVER, DEAD_TABLE, DEDUPE_KEY, DEFAULT_PURGE_LIMIT, DELETE_MYSQL,
         DELETE_POSTGRES, DELETE_SQLITE, Fault, INSERT_MYSQL, INSERT_POSTGRES, INSERT_SQLITE,
         INSERT_SQLSERVER, JOBS_DEAD_MYSQL, JOBS_DEAD_POSTGRES, JOBS_MYSQL, JOBS_POSTGRES,
-        JOBS_TABLE, MESSAGE_CAP, REQUEUE_POSTGRES, PENDING, PURGE_DEAD_MYSQL, PURGE_DEAD_POSTGRES,
-        PURGE_DEAD_SQLITE, PURGE_MYSQL, PURGE_POSTGRES, PURGE_SQLITE, PURGE_STATE_ARG,
-        QUEUES_MYSQL, QUEUES_POSTGRES, QUEUES_SQLITE, QUEUES_SQLSERVER, RETRY_CAP_MS, RETRY_MYSQL,
+        JOBS_TABLE, MESSAGE_CAP, PENDING, PURGE_DEAD_MYSQL, PURGE_DEAD_POSTGRES, PURGE_DEAD_SQLITE,
+        PURGE_MYSQL, PURGE_POSTGRES, PURGE_SQLITE, PURGE_STATE_ARG, QUEUES_MYSQL, QUEUES_POSTGRES,
+        QUEUES_SQLITE, QUEUES_SQLSERVER, REQUEUE_POSTGRES, RETRY_CAP_MS, RETRY_MYSQL,
         RETRY_POSTGRES, RETRY_SQLSERVER, STATE, STATS, STATS_ATTEMPTS_AT, STATS_ATTEMPTS_SLOT,
         STATS_CLAIMED_AT, STATS_CLAIMED_SLOT, STATS_DEAD_AT, STATS_DEAD_ATTEMPTS_AT,
         STATS_DEAD_ATTEMPTS_SLOT, STATS_DEAD_SLOT, STATS_NON_TRANSACTIONAL_AT,
@@ -8905,7 +8913,9 @@ mod tests {
         let declared: Vec<&str> = CLASS.methods.iter().map(|member| member.name).collect();
         assert_eq!(
             declared,
-            ["push", "status", "cancel", "stats", "delete", "purge", "jobs", "retry"],
+            [
+                "push", "status", "cancel", "stats", "delete", "purge", "jobs", "retry"
+            ],
             "the operator's four sit beside the four a request asks, and not among them"
         );
         for member in CLASS.methods {

@@ -182,14 +182,7 @@ impl Args {
                 limit,
                 connection,
                 files,
-            } => list(
-                config,
-                &files,
-                connection.as_deref(),
-                &state,
-                &queue,
-                limit,
-            ),
+            } => list(config, &files, connection.as_deref(), &state, &queue, limit),
             Command::Retry {
                 id,
                 queue,
@@ -213,7 +206,10 @@ fn list(
     limit: i64,
 ) -> ExitCode {
     let Some(ordinal) = nvs_stdlib::queue::state_ordinal(state) else {
-        eprintln!("error: `{}` is not a job state", crate::reload_cmd::shown(state));
+        eprintln!(
+            "error: `{}` is not a job state",
+            crate::reload_cmd::shown(state)
+        );
         eprintln!(
             "note: the states are {}",
             nvs_stdlib::queue::state_names()

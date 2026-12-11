@@ -104,7 +104,9 @@ fn queue_list_prints_one_line_per_job_in_the_state() {
 
     let run = nvs(
         &dir,
-        &["queue", "list", "--state", "dead", "--queue", "mail", "nvs.toml"],
+        &[
+            "queue", "list", "--state", "dead", "--queue", "mail", "nvs.toml",
+        ],
     );
     let said = String::from_utf8_lossy(&run.stdout).into_owned();
     assert_eq!(
@@ -125,12 +127,17 @@ fn queue_list_prints_one_line_per_job_in_the_state() {
 
     let pending = nvs(
         &dir,
-        &["queue", "list", "--state", "Pending", "--queue", "mail", "nvs.toml"],
+        &[
+            "queue", "list", "--state", "Pending", "--queue", "mail", "nvs.toml",
+        ],
     );
     let said = String::from_utf8_lossy(&pending.stdout).into_owned();
     assert_eq!(pending.status.code(), Some(0), "{said}");
     assert_eq!(said.lines().count(), 1, "one pending job:\n{said}");
-    assert!(said.ends_with("0/3  \n"), "a job with no error ends its line empty:\n{said}");
+    assert!(
+        said.ends_with("0/3  \n"),
+        "a job with no error ends its line empty:\n{said}"
+    );
 
     let wrong = nvs(&dir, &["queue", "list", "--state", "lost", "nvs.toml"]);
     assert_eq!(wrong.status.code(), Some(1));
@@ -149,7 +156,10 @@ fn queue_retry_moves_a_dead_job_back() {
     let (dir, file) = migrated("queue-cmd-retry");
     let _ = on_sqlite_file(&file, &[&dead_job(4, "the shop API is busy")]);
 
-    let run = nvs(&dir, &["queue", "retry", "4", "--queue", "mail", "nvs.toml"]);
+    let run = nvs(
+        &dir,
+        &["queue", "retry", "4", "--queue", "mail", "nvs.toml"],
+    );
     assert_eq!(
         run.status.code(),
         Some(0),
@@ -160,8 +170,10 @@ fn queue_retry_moves_a_dead_job_back() {
     assert_eq!(
         on_sqlite_file(
             &file,
-            &["select id from nvs_jobs where id = 4 and state = 0 and attempts = 0 \
-               and token = 'token-4'"],
+            &[
+                "select id from nvs_jobs where id = 4 and state = 0 and attempts = 0 \
+               and token = 'token-4'"
+            ],
         ),
         1,
         "the job waits again with its attempts at zero and its token kept"
@@ -172,7 +184,10 @@ fn queue_retry_moves_a_dead_job_back() {
         "the job left the dead-letter table"
     );
 
-    let again = nvs(&dir, &["queue", "retry", "4", "--queue", "mail", "nvs.toml"]);
+    let again = nvs(
+        &dir,
+        &["queue", "retry", "4", "--queue", "mail", "nvs.toml"],
+    );
     assert_eq!(again.status.code(), Some(1));
     assert!(
         String::from_utf8_lossy(&again.stderr).contains("has no dead job with the id 4"),

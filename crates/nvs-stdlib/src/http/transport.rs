@@ -2970,8 +2970,7 @@ fn retry_after(reply: &Streamed) -> Option<Duration> {
     }
     let value = header(&reply.headers, "retry-after")?;
     let seconds = value.trim().bytes().all(|byte| byte.is_ascii_digit());
-    retry_after_wait(value, std::time::SystemTime::now())
-        .filter(|wait| seconds || !wait.is_zero())
+    retry_after_wait(value, std::time::SystemTime::now()).filter(|wait| seconds || !wait.is_zero())
 }
 
 /// The wait one `Retry-After` value gives at `now`, in either of RFC 9110 § 10.2.3's forms: a

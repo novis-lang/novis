@@ -2139,7 +2139,10 @@ fn a_retry_after_response_gives_a_job_its_wait() {
         let hint = u64::try_from(read(value).expect("a wait").as_millis()).expect("millis");
         for id in 1..100 {
             let after = queue::retry_after_hint(NOW, 1, 0, hint, id) - NOW;
-            assert!((wait..=wait + wait / 4).contains(&after), "{value}: {after}");
+            assert!(
+                (wait..=wait + wait / 4).contains(&after),
+                "{value}: {after}"
+            );
         }
     }
 }
@@ -2230,7 +2233,10 @@ fn requeue(conn: &SqliteConn, id: i64, token: &str, now: i64) -> u64 {
     let copied = affected(conn, queue::REQUEUE_SQLITE.first, first);
     let removed = affected(conn, queue::REQUEUE_SQLITE.then, receipt);
     conn.commit().expect("the move's transaction closes");
-    assert_eq!(copied, removed, "the copy and the delete match the same row");
+    assert_eq!(
+        copied, removed,
+        "the copy and the delete match the same row"
+    );
     copied + removed
 }
 
@@ -2247,12 +2253,24 @@ fn a_retried_dead_job_runs_again_with_its_attempts_reset() {
     dead_letter(&worker, pushed, NOW);
     assert_eq!(present(&reader, pushed), (0, 1));
 
-    assert_eq!(requeue(&worker, pushed, &fresh_token(), NOW), 0, "another token moves nothing");
+    assert_eq!(
+        requeue(&worker, pushed, &fresh_token(), NOW),
+        0,
+        "another token moves nothing"
+    );
     assert_eq!(present(&reader, pushed), (0, 1));
 
     let later = NOW + 60_000;
-    assert_eq!(requeue(&worker, pushed, &token, later), 2, "one row copied, one deleted");
-    assert_eq!(present(&reader, pushed), (1, 0), "the job is in the jobs table alone");
+    assert_eq!(
+        requeue(&worker, pushed, &token, later),
+        2,
+        "one row copied, one deleted"
+    );
+    assert_eq!(
+        present(&reader, pushed),
+        (1, 0),
+        "the job is in the jobs table alone"
+    );
     let back = rows(
         &reader,
         "select state, attempts, run_at, claimed_at, token, errors from nvs_jobs where id = ?",
@@ -2260,13 +2278,24 @@ fn a_retried_dead_job_runs_again_with_its_attempts_reset() {
     );
     assert_eq!(int(&back[0][0]), 0, "the job is pending");
     assert_eq!(int(&back[0][1]), 0, "its attempts start again");
-    assert_eq!(int(&back[0][2]), later, "it can run at the time of the retry");
+    assert_eq!(
+        int(&back[0][2]),
+        later,
+        "it can run at the time of the retry"
+    );
     assert_eq!(back[0][3], SqliteValue::Null, "no worker holds it");
     assert_eq!(text(&back[0][4]), token, "the job keeps its token");
-    assert!(text(&back[0][5]).contains("the last attempt threw"), "the job keeps its errors");
+    assert!(
+        text(&back[0][5]).contains("the last attempt threw"),
+        "the job keeps its errors"
+    );
     assert_eq!(status_as(&reader, pushed, &token), Some(0));
 
-    assert_eq!(requeue(&worker, pushed, &token, later), 0, "a second retry moves nothing");
+    assert_eq!(
+        requeue(&worker, pushed, &token, later),
+        0,
+        "a second retry moves nothing"
+    );
     let claimed = claim(&worker, later, later).expect("the retried job is due");
     assert_eq!(int(&claimed[0]), pushed, "the claim takes the retried job");
 }
@@ -2305,13 +2334,25 @@ fn a_retried_dead_job_gets_its_key_back_only_while_it_is_free() {
     let (held, held_token) = bury("held");
     let holder = push(&worker, NOW + 60_000, 0, 0, None);
     keyed(holder, "held");
-    assert_eq!(requeue(&worker, held, &held_token, NOW), 2, "the job is moved anyway");
-    assert_eq!(pending_key(&reader, held), None, "it has no key while another job holds it");
+    assert_eq!(
+        requeue(&worker, held, &held_token, NOW),
+        2,
+        "the job is moved anyway"
+    );
+    assert_eq!(
+        pending_key(&reader, held),
+        None,
+        "it has no key while another job holds it"
+    );
     assert_eq!(pending_key(&reader, holder).as_deref(), Some("held"));
     let kept = rows(
         &reader,
         "select dedupe_key from nvs_jobs where id = ?",
         vec![SqliteValue::Int(held)],
     );
-    assert_eq!(text(&kept[0][0]), "held", "the job still knows the key it was pushed with");
+    assert_eq!(
+        text(&kept[0][0]),
+        "held",
+        "the job still knows the key it was pushed with"
+    );
 }
