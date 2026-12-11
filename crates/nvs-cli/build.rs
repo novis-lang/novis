@@ -259,7 +259,13 @@ fn commit(workspace: &Path) -> String {
         return unknown();
     };
 
+    // `--no-optional-locks` keeps `status` from writing `index` back with
+    // fresh stat data. A write would be newer than this run, so the next
+    // cargo call would re-run this script and rebuild every `nvs-cli` target
+    // the first call built. In CI's cost guards that rebuild took the release
+    // soak step past its time limit.
     let dirty = run(Command::new("git").current_dir(workspace).args([
+        "--no-optional-locks",
         "status",
         "--porcelain",
         "--untracked-files=no",
