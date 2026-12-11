@@ -73,8 +73,8 @@
 //! plan's check left (`crate::graph::SharedSignatures`). A part's session
 //! starts from them and drops the outputs it kept, whose types are in its old
 //! interner, so no worker collects the graph's signatures again. The peak
-//! fell from 4.09 to 1.72 times the one-worker peak. Each part still copies
-//! the plan's interner at its first new type. A worker reads the server's parses
+//! fell from 4.09 to 1.72 times the one-worker peak. Each part copies the
+//! plan's interner at its first new type, one interner per part. A worker reads the server's parses
 //! (`crate::parse_cache`), so the parses are kept once, on the server's
 //! thread. Each job copies the open buffers' text, and each part one set of
 //! the paths it checks. A plan is one extra resolve

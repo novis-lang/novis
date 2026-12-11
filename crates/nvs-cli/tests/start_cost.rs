@@ -441,9 +441,9 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// The same call at every core measured, at 15 workers, between 217.5 and 261.0 bytes per
 /// source byte, 70.3 allocations per token, 1 parse and 4.52 loads per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, so neither the loads
-/// nor the signatures grow with the workers. The peak and the allocations still do, because
-/// each part copies its plan's interner, so a machine with more than 16 cores can go over these
-/// bounds until that stops (the goal's stage 6). A CI runner has four.
+/// nor the signatures grow with the workers. The peak and the allocations still do, so a
+/// machine with more than 16 cores can go over these bounds until that stops (the goal's stage
+/// 6). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 288.0,
     allocations_per_token: 78.0,
@@ -616,10 +616,9 @@ fn a_cold_index_parses_each_file_once() {
 /// what the workers hold together is the graphs of the jobs in flight, never a copy of the
 /// tree each. It measured 4.44 times at 15 workers when each part resolved its entry's whole
 /// graph again, 4.09 times once a part checks against its plan's resolution, and 1.72 times
-/// once a part also starts from its plan's signatures, because each part still copies its
-/// plan's interner.
+/// once a part also starts from its plan's signatures.
 #[test]
-#[ignore = "red until a part reads its plan's interner without a copy (docs/goals/lean-front-end.md stage 6)"]
+#[ignore = "red at 1.72 times until what each worker still holds is found (docs/goals/lean-front-end.md stage 6)"]
 fn a_cold_index_peak_does_not_grow_with_its_workers() {
     let (dir, _, _) = large_program("flat-in-workers");
     let peaks: Vec<f64> = [Some("1"), None]

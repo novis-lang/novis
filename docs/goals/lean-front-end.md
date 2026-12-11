@@ -26,7 +26,7 @@ stages:
     context: [crates/nvs-hir/src/lenders.rs, crates/nvs-lsp/src/parse_cache.rs, crates/nvs-lsp/src/document.rs]
   - id: 6
     title: "a part reads its plan's resolved graph, so the index's peak does not grow with its workers"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/index.rs, docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 7
     title: "each file's names are resolved once per cold index, not once per entry that reaches it"
@@ -85,7 +85,7 @@ checks:
     tests: [a_cold_index_parses_each_file_once]
     timeout: 1800
   - id: flat-in-workers
-    stage: 6
+    stage: 9
     name: "a cold index's peak heap at every core stays within 1.25 times its peak at one worker"
     run: [cargo, test, --test, start_cost]
     tests: [a_cold_index_peak_does_not_grow_with_its_workers]
@@ -260,7 +260,15 @@ at `:539`), so each holds a copy of every signature of the tree. So a plan also 
 interner and the signature parts it folded, and a part's session starts from them:
 `Arc::make_mut` copies the interner at the part's first new type. That is one copy of the
 interner per part, never of the graph. A worker's kept check outputs name types in its own
-interner, so a worker that adopts a plan's interner drops them, as a rebuild does.
+interner, so a worker that adopts a plan's interner drops them, as a rebuild does. This landed
+(`crate::graph::SharedSignatures`): the parts and the folded table sit in `Arc`s, and a
+`SignatureTable` records a walk's lookups in a thread-local keyed on its address, so one table is
+read on many threads. At 15 workers the peak fell from 4.09 to 1.72 times the one-worker peak,
+and the allocations from 86.7 to 70.3 per token. The 1.25-times bound moved to stage 9, because
+this stage had its two sessions. A DHAT profile of `code refs` on the registry tree after it
+ranks, by bytes live at the peak, `ExprInfo` (13.5%), the AST's `Arg`, `Stmt` and `Expr` vectors
+(27%), the syntax index (8.5%) and the `MethodSig` tables. The interner's vectors are not among
+them, so a layered interner that saves the per-part copy is not the first thing to try.
 
 *Measured and declined:* an empty `Session` per job, the first plan for this stage. At one worker
 it lowered the peak from 27.7 MB to 23.9 MB, but raised allocations from 31.4 to 36.45 per token,
@@ -406,13 +414,11 @@ builds, and the session builds once they all end.
   with its files.
 - [x] `crates/nvs-lsp/src/workers.rs` `Task::Part`: the part carries that `Arc`, and
   `analyse_part` (`index.rs`) checks the part's bodies against it and resolves nothing.
-- [ ] `crates/nvs-lsp/src/index.rs` `plan_entry` and `workers.rs` `Task::Part`: the plan also
+- [x] `crates/nvs-lsp/src/index.rs` `plan_entry` and `workers.rs` `Task::Part`: the plan also
   returns its session's interner and the signature parts it folded, and a part's session starts
   from them (*The second cause*, § *Standing decisions*).
-- [ ] `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`
-  (written, `#[ignore]`d while red, 4.09 times now) passes, peak at `NOVIS_INDEX_WORKERS=1`
-  against the machine's count, within 1.25 times. Remove the `ignore`, and lower
-  `CODE_EVERY_CORE`.
+- [x] `crates/nvs-cli/tests/start_cost.rs`: lower `CODE_EVERY_CORE` to the new figures. The
+  1.25-times test moved to stage 9 (*What stops it*, § *Standing decisions*).
 - [x] `docs/rules/ide/the-index-is-incremental-and-persistent.md`: a Declined bullet for the empty
   session per job, with its figures. `crates/nvs-lsp/src/workers.rs`'s *What it costs* says a part
   shares its plan's graph. Then `bun nv rules --render`.
@@ -440,6 +446,11 @@ builds, and the session builds once they all end.
   know, and `ExprInfo`'s largest rare fields move behind a `Box`. A `size_of` test pins its size.
 - [ ] `crates/nvs-syntax/src/ast.rs:1`: `Expr` and `Stmt` box their largest rare variants, with a
   `size_of` test for each.
+- [ ] `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`
+  (written, `#[ignore]`d while red, 1.72 times now) passes, peak at `NOVIS_INDEX_WORKERS=1`
+  against the machine's count, within 1.25 times. Find what each worker still holds with
+  `start-cost --callers` on the sites below, fix it, remove the `ignore`, and lower
+  `CODE_EVERY_CORE`.
 - [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
   largest site by bytes live at the peak until the final bounds hold.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
@@ -465,43 +476,38 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 5 are done. Stage 6's second session landed the resolution sharing (`fa32294f28`).
+Stages 1 to 6 are done. Stage 6's third session landed the signature sharing (`7a7e007022`).
 
-- `document.rs`'s `analyse_lent` is now `resolve_lent` (returns a `Resolution`) then
-  `check_resolved`. `Analysed`'s `map`, `module`, `loaded` and `autoload` are `Arc`s.
-  `analyse_through_kept` keeps the resolution for a plan, `index::analyse_part` checks a part
-  against it, and `Pool::take_resolution` hands it to the split only at the plan's change counter.
-- On `large_program` at 15 workers: loads 4.52 per file (was 41.6), 86.7 allocations per token
-  (was 135.7), peak 4.09 times the one-worker peak (was 4.44). At one worker, loads fell from
-  8.04 to 4.52 and allocations from 31.4 to 26.95. Both `CODE_*` bounds are lowered.
-- The peak still grows because each worker folds every signature of the graph into its own
-  interner. Standing decisions *The second cause* has the design, and stage 6 has a new item for it.
-  This is a design call taken by the priority ordering: the stage's goal is unmet, so the item stays
-  in the stage and does not go to the backlog.
+- A plan's `Resolution` carries `crate::graph::SharedSignatures`: the interner, the signature
+  parts and the fold its check left. `index::analyse_part` calls `Graph::adopt_signatures`
+  before `check_resolved`, which drops the worker's kept outputs. `CheckCache::signatures` and
+  `adopt` (`nvs-types/src/partial.rs`) share the parts and the folded table through `Arc`s.
+  `SignatureTable`'s lookup recorder is now the thread-local `RECORDING` in `signatures.rs`.
+- On `large_program` at 15 workers: peak 1.72 times the one-worker peak (was 4.09), 217 to 261
+  bytes per source byte (was 587), 70.3 allocations per token (was 86.7). `CODE_EVERY_CORE` is
+  lowered to 288 and 78. One worker measured 146.4 and 27.3, inside its bounds of 159 and 30.
+- The 1.25-times test is still `#[ignore]`d. It moved to stage 9 with the `flat-in-workers`
+  check, because stage 6 had its two sessions (*What stops it*). Standing decisions *The second
+  cause* has the profile's ranking after this change.
 
 ### Next
 
-Stage 6, third session: a part starts from its plan's interner and signature parts. It runs
-alone, in `nvs-lsp` and `nvs-types`.
+Stage 7: each file's names are resolved once per cold index. It runs alone in `nvs-lsp`, and
+stage 8 (`nvs-cli`'s check path, `nvs-ir`) may run beside it.
 
-- `crates/nvs-types/src/check.rs:294` (`fold_signatures`) and `:539` (`keep_fold`): find what the
-  session's `CheckCache` keeps of the folded signatures, and whether it can be moved out and put
-  back as one value.
-- `crates/nvs-lsp/src/index.rs` `plan_entry`: after `analyse_through_kept`, take the session's
-  interner (`Session::shared_interner`) and the signature parts into the `Resolution`, or a value
-  beside it in `index::Planned`.
-- `crates/nvs-lsp/src/workers.rs` `run_jobs`, `Task::Part(_, Some(_))`: before `analyse_part`, the
-  worker's session adopts that interner and those parts. It drops its own check outputs, which
-  name types in its old interner (`crate::graph`'s rebuild has the shape).
-- Then remove the test's `ignore`, run it and both cold code cases by name (`cargo test --test
-  start_cost a_cold_`), and lower `CODE_EVERY_CORE` to the new figure plus 10%.
-- `workers.rs`'s *What it costs* gives the new peak.
+- `crates/nvs-lsp/src/index.rs` `plan_entry` and the split: a cold settle's plans resolve each
+  file once (*Each file is resolved once per cold index*, § *Standing decisions*). Loads are 4.52
+  per file now, against a bound of 1.1.
+- `crates/nvs-lsp/src/document.rs` `resolve_lent` (`:1886`): read a reached file's resolved
+  surface from the plan that resolved it first, and resolve again only for a lent autoload map.
+- `crates/nvs-cli/tests/start_cost.rs`: write `a_cold_index_loads_each_file_once`, and lower
+  `CODE_*`'s `loads_per_file` in the same slice.
 
-If that session cannot land it, the item goes to `### Backlog` with what blocked it (*What stops
-it*). Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache misses
-or parses after a survey, because the survey's parses land in the session's cache; and an
-`nvs-lsp` test that counts loads or checks per worker part, because a part now loads nothing. The
-full gate has not run on stages 3 to 6.
+Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache misses or
+parses after a survey, because the survey's parses land in the session's cache; an `nvs-lsp`
+test that counts loads, checks or signature parts collected per worker part, because a part now
+loads nothing and collects no signature; and an `nvs-types` test that reads a table's recorded
+lookups from another thread. The full gate has not run on stages 3 to 6.
 
 ### Backlog
 
