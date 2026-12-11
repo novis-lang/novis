@@ -705,7 +705,12 @@ fn owner_left_of_member(
                 &expansion, text, member, span, depth, ctx, env,
             )),
         },
-        None => Ok(nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports)),
+        None => Ok(nvs_hir::resolve_ref_in(
+            text,
+            ctx.namespace,
+            ctx.imports,
+            env.symbols,
+        )),
     }
 }
 
@@ -748,8 +753,9 @@ fn alias_left_of_member(text: &str, ctx: &Ctx<'_>, env: &Env<'_>) -> Option<nvs_
     {
         return Some(ty.clone());
     }
-    let qname = nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports);
-    env.aliases.get(&qname).cloned()
+    nvs_hir::with_resolved(text, ctx.namespace, ctx.imports, |name| {
+        env.aliases.get_text(name).cloned()
+    })
 }
 
 /// The single class, interface or enum name `ty` is, if it is nothing else.
@@ -774,7 +780,12 @@ fn name_atom_in(ty: &Type, ctx: &Ctx<'_>, env: &mut Env<'_>) -> Option<nvs_hir::
         TypeKind::Paren(inner) => name_atom_of(inner, ctx, env),
         TypeKind::Atom(TypeAtom::Name(name, args)) if args.is_empty() => {
             let text = span_text(env.src, name.span);
-            Some(nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports))
+            Some(nvs_hir::resolve_ref_in(
+                text,
+                ctx.namespace,
+                ctx.imports,
+                env.symbols,
+            ))
         }
         _ => None,
     }
@@ -1075,7 +1086,7 @@ pub(crate) fn lower_implemented_interface(
     env: &mut Env<'_>,
 ) -> (nvs_hir::QName, Vec<TypeId>) {
     let text = span_text(env.src, clause.name.span);
-    let qname = nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports);
+    let qname = nvs_hir::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols);
     let args: Vec<TypeId> = clause
         .type_args
         .iter()

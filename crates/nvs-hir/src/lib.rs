@@ -79,6 +79,7 @@ pub use hierarchy::{
     ClassGraph, ClassLinks, CoreRoster, HierarchyResolver, KeptLinks, Undeclared,
     find_in_ancestors, implementors, implements_interface, relative_spelling, resolve_ref,
     resolve_ref_in, resolves_to, seed_exception_tree, undeclared_name, undeclared_name_at,
+    with_resolved,
 };
 pub use imports::{ImportSite, candidates, import_site};
 pub use lenders::Lender;

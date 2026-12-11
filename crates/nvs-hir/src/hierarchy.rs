@@ -1100,22 +1100,38 @@ pub fn resolve_ref_in(
     imports: &FxHashMap<String, QName>,
     symbols: &crate::SymbolTable,
 ) -> QName {
-    let shared = |name: &str| {
+    if !text.contains('\\')
+        && let Some(target) = imports.get(text)
+    {
+        return target.clone();
+    }
+    with_resolved(text, namespace, imports, |name| {
         symbols
             .get_text(name)
             .map_or_else(|| QName::parse(name), |symbol| symbol.qname.clone())
-    };
+    })
+}
+
+/// Calls `f` with the text of [`resolve_ref`]'s name, and builds no name: a
+/// qualified `text` is passed as written, an imported one as its target's
+/// text, and any other one is joined to `namespace` on the stack.
+pub fn with_resolved<R>(
+    text: &str,
+    namespace: &[String],
+    imports: &FxHashMap<String, QName>,
+    f: impl FnOnce(&str) -> R,
+) -> R {
     if text.contains('\\') {
-        return shared(text);
+        return f(text);
     }
     if let Some(target) = imports.get(text) {
-        return target.clone();
+        return f(target.as_str());
     }
     let parts = namespace
         .iter()
         .flat_map(|segment| [segment.as_str(), "\\"])
         .chain([text]);
-    crate::qname::with_joined(parts, shared)
+    crate::qname::with_joined(parts, f)
 }
 
 /// Whether `text` resolves to the name `want`, as [`resolve_ref`] resolves it,

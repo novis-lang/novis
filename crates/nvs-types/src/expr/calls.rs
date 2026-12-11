@@ -3196,7 +3196,7 @@ pub(crate) fn check_new_target(
     match target {
         NewTarget::Name(name) => {
             let text = span_text(env.src, name.span);
-            let qname = nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports);
+            let qname = nvs_hir::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols);
             // A `Core` name is held to the registry rather than to its
             // namespace. `is_core` is a *spelling* test — anything under
             // `Core\` answers it — so accepting one on that alone let

@@ -182,6 +182,13 @@ impl AliasTable {
         self.by_name.get(qname)
     }
 
+    /// [`Self::get`] by the text of the name, so a caller that has only the
+    /// text builds no name to ask.
+    #[must_use]
+    pub fn get_text(&self, name: &str) -> Option<&Type> {
+        self.by_name.get(name)
+    }
+
     /// The fully-substituted expansion for `Owner::Name`, if that owner
     /// declares an alias by that name. Nothing is inherited: an owner answers
     /// for the aliases written in its own body and no others
