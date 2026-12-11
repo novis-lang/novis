@@ -551,6 +551,12 @@ fn over_ratios(what: &str, out: &Output, ratios: &Ratios, size: (f64, f64, f64))
     for (name, figure, bound) in &measured {
         eprintln!("{what}: {name} is {figure:.2}, bound {bound}");
     }
+    // The raw counts too: a ratio's two decimals hide a change of a few hundred allocations.
+    eprintln!(
+        "{what}: {} allocations over {tokens} tokens, peak {} bytes over {bytes} source bytes",
+        count_of(out, "allocations"),
+        count_of(out, "peak_heap"),
+    );
     measured
         .iter()
         .filter(|(_, figure, bound)| figure > bound)

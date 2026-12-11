@@ -2108,12 +2108,13 @@ impl<'a> Lowering<'a> {
                 // `ids` module docs on why), never on hash-table internals.
                 // Each name then takes its merged value, or `None` when it is
                 // dropped.
-                type Joined = Option<(ValueId, Ty)>;
-                let mut names: Vec<(Rc<str>, Joined)> = incoming
-                    .iter()
-                    .flat_map(|(_, e)| e.env().keys())
-                    .map(|name| (Rc::clone(name), None))
-                    .collect();
+                let mut names = std::mem::take(&mut self.merge_names);
+                names.extend(
+                    incoming
+                        .iter()
+                        .flat_map(|(_, e)| e.env().keys())
+                        .map(|name| (Rc::clone(name), None)),
+                );
                 names.sort_unstable_by(|a, b| a.0.cmp(&b.0));
                 names.dedup_by(|a, b| a.0 == b.0);
                 for (name, joined) in &mut names {
@@ -2150,10 +2151,10 @@ impl<'a> Lowering<'a> {
                 // place: it already binds every kept name, so only a dropped
                 // name and a phi change it. Only edges that all share their
                 // maps leave a fresh map to build.
-                match incoming.iter().position(|(_, e)| e.owns_its_map()) {
+                let merged = match incoming.iter().position(|(_, e)| e.owns_its_map()) {
                     Some(owner) => {
                         let mut merged = incoming.swap_remove(owner).1.into_env();
-                        for (name, joined) in names {
+                        for (name, joined) in names.drain(..) {
                             match joined {
                                 Some(value) => {
                                     if let Some(slot) = merged.get_mut(&name) {
@@ -2172,12 +2173,14 @@ impl<'a> Lowering<'a> {
                         let mut merged = Env::with_capacity_and_hasher(kept, Default::default());
                         merged.extend(
                             names
-                                .into_iter()
+                                .drain(..)
                                 .filter_map(|(name, joined)| joined.map(|v| (name, v))),
                         );
                         merged
                     }
-                }
+                };
+                self.merge_names = names;
+                merged
             }
         }
     }
@@ -2203,15 +2206,12 @@ impl<'a> Lowering<'a> {
         incoming: &[(BlockId, E)],
         name: &str,
     ) {
-        let owed: Vec<(BlockId, ValueId)> = incoming
-            .iter()
-            .filter_map(|(block, env)| match env.env().get(name) {
-                Some(&(v, ty)) if ty.is_refcounted() => Some((*block, v)),
-                _ => None,
-            })
-            .collect();
-        for (block, v) in owed {
-            self.emit_release(block, v);
+        for (block, env) in incoming {
+            if let Some(&(v, ty)) = env.env().get(name)
+                && ty.is_refcounted()
+            {
+                self.emit_release(*block, v);
+            }
         }
     }
     /// The preamble every loop form shares: seals `cur` into a fresh header
@@ -2379,7 +2379,7 @@ impl<'a> Lowering<'a> {
             StmtKind::Unset(targets) => {
                 for target in targets {
                     if let Some(name) = self.rebound_local(target) {
-                        self.carry_rebound(&name, seen, out);
+                        self.carry_rebound(name, seen, out);
                     }
                     // `unset($a[$i++]);` — the subscript is an ordinary
                     // expression and may itself re-point a local.
@@ -2518,7 +2518,7 @@ impl<'a> Lowering<'a> {
         if let Some(target) = target
             && let Some(name) = self.rebound_local(target)
         {
-            self.carry_rebound(&name, seen, out);
+            self.carry_rebound(name, seen, out);
         }
         // An `inout $x` argument re-points its holder just as an assignment does —
         // `Self::write_back_holder` is literally where — but nothing in the
@@ -2762,7 +2762,7 @@ impl<'a> Lowering<'a> {
             if inout.get(index).copied().unwrap_or(false)
                 && let Some(name) = self.rebound_local(&arg.value)
             {
-                self.carry_rebound(&name, seen, out);
+                self.carry_rebound(name, seen, out);
             }
         }
     }
@@ -2788,16 +2788,18 @@ impl<'a> Lowering<'a> {
         seen: &mut FxHashSet<String>,
         out: &mut Vec<String>,
     ) {
-        let mut through = Some(name.to_owned());
+        // A name already seen is not copied.
+        let mut through = Some(name);
         while let Some(name) = through {
             through = self
                 .inout_elements
                 .iter()
                 .rev()
                 .find(|e| e.binding == name)
-                .map(|e| e.array.clone());
-            if seen.insert(name.clone()) {
-                out.push(name);
+                .map(|e| e.array.as_str());
+            if !seen.contains(name) {
+                seen.insert(name.to_owned());
+                out.push(name.to_owned());
             }
         }
     }
@@ -2815,11 +2817,9 @@ impl<'a> Lowering<'a> {
     ///
     /// A property target (`$obj->p`, `$obj->items[$k]`) rebinds no local at
     /// all: the write goes to the object's own slot, which no phi describes.
-    pub(crate) fn rebound_local(&self, target: &Expr) -> Option<String> {
+    pub(crate) fn rebound_local(&self, target: &Expr) -> Option<&'a str> {
         match &target.kind {
-            ExprKind::Variable(name_span) => {
-                Some(strip_sigil(span_text(self.src, *name_span)).to_owned())
-            }
+            ExprKind::Variable(name_span) => Some(strip_sigil(span_text(self.src, *name_span))),
             ExprKind::Paren(inner) | ExprKind::Index { base: inner, .. } => {
                 self.rebound_local(inner)
             }

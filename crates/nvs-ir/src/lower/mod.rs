@@ -160,6 +160,10 @@ use self::{anon_fn::*, call::delegation_forward, exception::*, generator::*};
 /// thread binds, in place of none.
 type Env = FxHashMap<Rc<str>, (ValueId, Ty)>;
 
+/// A local's binding after a join: its value on every edge, or a phi of them,
+/// or `None` when the join drops it.
+type Joined = Option<(ValueId, Ty)>;
+
 /// Binds a local in an [`Env`] by its text.
 trait Bind {
     /// Binds `name` to `value`, making a key only for a name not yet bound.
@@ -3275,6 +3279,9 @@ pub(crate) struct Lowering<'a> {
     /// every frame that has no such loop open and the write-through hook
     /// costs one `is_empty` there.
     inout_elements: Vec<InoutElement>,
+    /// The empty list [`Self::merge_envs`] sorts a join's names in, with the
+    /// room an earlier join gave it, so a join of several edges grows no new list.
+    merge_names: Vec<(Rc<str>, Joined)>,
     /// By-reference arguments staged for the calls currently being lowered,
     /// awaiting their copy-back — see [`Ty::Ref`] and
     /// [`Self::flush_ref_writebacks`].
@@ -3616,6 +3623,7 @@ impl<'a> Lowering<'a> {
             switch_seq: 0,
             ref_locals: FxHashMap::default(),
             inout_elements: Vec::new(),
+            merge_names: Vec::new(),
             pending_refs: Vec::new(),
             generator: None,
             anon_fns: Vec::new(),
