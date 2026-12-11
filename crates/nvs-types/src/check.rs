@@ -1835,8 +1835,8 @@ fn keep_body_reads(label: Option<&String>, env: &mut Env<'_>) {
     let bodies = env.body_writers.take_bodies();
     let calls = env.body_writers.take_calls();
     if let Some(label) = label {
-        env.routes.note_bodies(label.clone(), bodies);
-        env.routes.note_calls(label.clone(), calls);
+        env.routes.note_bodies(label, bodies);
+        env.routes.note_calls(label, calls);
     }
 }
 

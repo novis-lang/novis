@@ -987,17 +987,18 @@ impl RouteTable {
     }
 
     /// Keeps the body reads a handler's body wrote until its rows are built.
-    pub(crate) fn note_bodies(&mut self, handler: String, bodies: Vec<RequestBody>) {
+    /// The handler's label is copied only when there is a read to keep.
+    pub(crate) fn note_bodies(&mut self, handler: &str, bodies: Vec<RequestBody>) {
         if !bodies.is_empty() {
-            self.bodies.insert(handler, bodies);
+            self.bodies.insert(handler.to_owned(), bodies);
         }
     }
 
     /// Keeps the calls one method's body made until [`check_helper_reads`]
-    /// runs.
-    pub(crate) fn note_calls(&mut self, method: String, calls: MethodCalls) {
+    /// runs. The method's label is copied only when there is a call to keep.
+    pub(crate) fn note_calls(&mut self, method: &str, calls: MethodCalls) {
         if calls.reads || !calls.callees.is_empty() {
-            self.calls.insert(method, calls);
+            self.calls.insert(method.to_owned(), calls);
         }
     }
 
