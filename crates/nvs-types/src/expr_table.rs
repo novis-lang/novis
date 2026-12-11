@@ -2672,10 +2672,6 @@ impl ExprTypeTable {
     /// entry, so the doubling room is not live for the rest of the compile.
     /// Shrinking a list frees its tail and copies no entry on the platform
     /// heaps Novis runs on.
-    pub(crate) fn probe_len(&self) -> (usize, usize, usize, usize) {
-        (self.entries.len(), self.entries.capacity(), self.spans.len(), self.spans.capacity())
-    }
-
     pub(crate) fn trim(&mut self) {
         self.entries.shrink_to_fit();
         self.spans.shrink_to_fit();
