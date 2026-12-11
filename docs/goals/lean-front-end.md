@@ -727,6 +727,16 @@ builds, and the session builds once they all end.
       - [x] `Shape` is `Arc<[ShapeField]>`: 419,367.
       - [x] `SingleValueString`, `TypeVar`, `ShapeOfCallables` and `EnumCase`'s case are
         `Arc<str>`: 419,285, 10.47, peak 82.02.
+    - [x] `TypeInterner::union_members` returns the interned slice.
+    - [x] A folded signature table shares each part's `ClassSignature` (`Arc`), and the
+      program's marks live beside them (`signatures::Marks`): 417,644, peak 72.39, bound
+      79.7; `code refs` at one worker 84.99, bound 93.5.
+    - [x] `Uses` names are `Arc<str>`, and `check_files` absorbs the declared and resolved
+      sets by reference: 410,445, 10.25, bound 11.3; `code refs` 14.18, bound 15.6.
+    - [x] `build_class_layouts` moves each class's attribute list: 410,142.
+    - [ ] The next ranked clones: `lower_if`'s `then_env`, `retrieval.rs:228`'s
+      `current_imports.clone()`, `open_loop_header`, `lower_coalesce`, `landing_block`,
+      `infer_class_const` (`members.rs:251`).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -750,22 +760,22 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. In the profile item, the
-clones checkpoint has every sub-step ticked, and the item stays open until the final bounds
-hold. The check is at 419,285 allocations over 40,029 tokens (10.47 per token) and 82.02
-bytes per source byte. The bounds stay at 11.6 and 90.5, because 10% over each new figure
-rounds to the same bounds.
+Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
+until the final bounds hold. The check is at 410,142 allocations over 40,029 tokens (10.25
+per token, bound 11.3) and 72.37 bytes per source byte (bound 79.7). A cold `code refs` at
+one worker is at 84.94 bytes per source byte (bound 93.5) and 14.18 allocations per token
+(bound 15.6). At every core it measured 185.35 and 24.47 once; its bounds stay at 228 and 30
+until the workers item, because that figure moves with timing.
 
-This session made every heap variant of `Ty` a shared list or string, in four slices
-(`598fd2e65f`, `83cac13f0b`, `d56a31ed29`, `700c0160b9`). A clone of a `Ty` now copies
-no list and no text. `make_union` and `make_intersection` gather into the interner's
-`gather` list, so a union costs one allocation, its `Arc`. An empty `Class` argument list
-or `CallableSig` parameter list is `Arc::default()`, which allocates nothing on this
-toolchain (`ty::shared_list`). `callable_sig_shared` builds a signature from another's
-list. `ExprInfo::CallThroughSignature` and `StaticCallback` keep the signature's own
-list. The record codec writes each list as a `Vec` is, so the record bytes did not change.
-A reader that edits a list in place (`substitute`, `quals.rs`, `program.rs`,
-`retrieval.rs`) copies it once with `to_vec`, as the old clone did.
+This session took a new profile (`.agent-tmp/start-cost/dhat.json`, after `2856c7bbcd`) and
+landed four slices. `8df4ac11fa`: `union_members` returns a slice. `d1435ce1ae`: the folded
+signature table shares each part's `ClassSignature` through an `Arc`, and the whole
+program's marks (`overridden_methods`, `redeclared_constants`, `sole_bodies`, and an
+interface's default methods) moved to `signatures::Marks` beside them, so `mark_program`
+copies no class. That was 70% of the clones' bytes live at the peak, and the check's peak
+fell from 82.02 to 72.39. A Core class that only carries a mark is no longer copied into
+`by_class`, so `SignatureTable::iter` lists it only if it is eager. `c7c63a6b75`: `Uses`
+names are `Arc<str>`. `f96deb6181`: a class layout moves its attribute list.
 
 The profile is on the registry tree and the test on `large_program`, so a site's share in the
 profile does not predict its saving in the test: `assignable`'s 1552 blocks saved 102.
@@ -776,19 +786,24 @@ sweep that names that run again needs no change; the next nightly after a push c
 
 ### Next
 
-**First, take a new profile** (`bun nv start-cost --profile check`, about 15 minutes, in the
-background), because the `Ty` clones the kept profile ranked are free now. Rank its
-`Clone>::clone` callers again with `start-cost --callers`. Two follow-ups are open from
-the `Ty` work. `TypeInterner::union_members` (`ty.rs`) still returns a `Vec`, and a reader
-that only iterates could borrow the slice. `Bindings` (`generics.rs`) is keyed on `String`,
-so a `TypeVar` bind copies the name (`out.entry(name.to_string())`). An `Arc<str>` key would
-share it, but every `Core` bind writes a `&'static str` name, so weigh that first.
+**The clones the profile after `2856c7bbcd` still ranks** (`start-cost --callers
+"Clone>::clone"`, by blocks, before this session's three fixes): `lower_if`'s `then_env`
+(`control.rs:88`, 1684), `build_attribute_table`'s `current_imports.clone()` per class scope
+(`retrieval.rs:228`, 940: an `Arc` of the imports would share it), `open_loop_header`
+(`control.rs:2240`, 714), `lower_coalesce` (`expr.rs:1744`, 644), `infer_class_const`
+(`members.rs:251`, 510), `landing_block` (`mod.rs:4541`, 510), `lower_union_member`
+(`expr.rs:6697`, 424), then `lower_or`, `lower_foreach` and `lower_foreach_cursor` (`Env`
+copies, about 350 each). Most are `Env` copies, so a copy-on-write `Env` is now the largest
+clone lever. Count the arms that write before choosing it (see the `Env` lever below).
+`Bindings` (`generics.rs`) is still keyed on `String`, so a `TypeVar` bind copies the name.
+It did not rank in this profile, so it waits.
 
-**Still ranked from the kept profile's clones**: `check_files`'s `resolved.clone()` into
-`uses` (`check.rs:462`, 1760 blocks, and `:457`, 566), `lower_if`'s `then_env`
-(`control.rs:88`, 1684), `SignatureTable::absorb` (`signatures.rs:1083`-`1093`, 2656, and
-65% of the clones' bytes live at the peak), `ClassAttribute`'s list (1236 and `layout.rs:333`
-424), `ShapeField`'s list (1121), `build_attribute_table` (`retrieval.rs:228`, 940).
+**That profile, by bytes live at the peak** (before `d1435ce1ae`): `Box<ResolvedCall>` 9.6%,
+`Box<Expr>` 8.6%, the `ExprInfo` table 7.9%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%,
+`SourceMap::read` 4.1%, the `MethodSig` tables 5.1%, `FileOutput`'s map 2.4%,
+`ClassSignature`'s map 2.3%. By blocks: `Vec<Inst>` 5.2%, `Box<Expr>` 3.9%, the `ValueId`
+lists 2.7%, `Box<ResolvedCall>` 1.7%, the `Arg` lists 1.4%, `cook_single_quoted` 1.3%,
+`QName::parse` 1.3%, `Env`'s fresh tables 1.2%, `note_call` 1.2%, `shared_concat` 1.2%.
 
 **The profile after `10ed077827`** (`.agent-tmp/start-cost/dhat.json`, the registry tree, 2
 copies), by blocks: `Vec<Inst>` 4.9%, `Box<Expr>` 3.7%, the `ValueId` lists 2.6%,
@@ -924,7 +939,8 @@ in the lowering, whose passes lower most files twice. One
   counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
 
-Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache hits where a
+Tests that may go red at the full gate: an `nvs-types` test that expects
+`SignatureTable::iter` to list a lazy `Core` class only a mark copied in; an `nvs-lsp` test that counts parse cache hits where a
 worker found a parse of an older text at the file's id (it now parses the new text); an
 `nvs-lsp` `incremental` test that counts the work of a burst where a result read
 a file whose rows moved between its send and its read (that result is now sent again); an
