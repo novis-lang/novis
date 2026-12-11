@@ -669,6 +669,7 @@ codec_shared_list!(
     bool,
     Option<crate::defaults::ConstArg>,
     nvs_stdlib::registry::ParamText,
+    crate::expr_table::ArgSlot,
 );
 
 impl<T: Codec> Codec for Option<T> {

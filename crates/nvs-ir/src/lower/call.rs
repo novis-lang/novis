@@ -116,12 +116,56 @@ impl<'a> Lowering<'a> {
         // One entry per fixed parameter, at its own ABI position — `None` until
         // some argument fills it, and a `Vec` rather than a value because
         // `rule:core-api/options-bag`'s bag flattens into one value per declared option.
+        let values: Vec<&Expr> = list.iter().map(|arg| &arg.value).collect();
+        // Each argument written at its own parameter's place, the common call: the arguments
+        // are lowered in the order of their parameters, so each goes straight into the list,
+        // with no list per argument.
+        let in_order = list.len() <= fixed
+            && sig
+                .arg_slots
+                .iter()
+                .enumerate()
+                .all(|(i, slot)| matches!(*slot, ArgSlot::Param(index) if index == i));
+        if in_order {
+            let mut out = LoweredArgs {
+                values: Vec::with_capacity(fixed),
+                ..LoweredArgs::default()
+            };
+            for (i, arg) in list.iter().enumerate() {
+                let before = out.values.len();
+                self.lower_fixed_arg(
+                    (arg, &values[i + 1..]),
+                    i,
+                    sig,
+                    checked_types,
+                    ownership,
+                    env,
+                    cur,
+                    &mut out,
+                );
+                if let [value] = out.values[before..] {
+                    let span = arg.value.unparenthesized().span;
+                    if self.exprs.callback_is_proven(span) {
+                        out.proven.push(value);
+                    }
+                    if self.exprs.is_plain_array(arg.value.span) {
+                        out.plain.push(value);
+                    }
+                }
+            }
+            for index in list.len()..fixed {
+                self.lower_default_arg(index, sig, checked_types, ownership, env, cur, &mut out);
+            }
+            if sig.variadic {
+                self.lower_variadic_tail(&[], fixed, sig, ownership, env, cur, &mut out);
+            }
+            return out;
+        }
         let mut filled: Vec<Option<LoweredArgs>> = (0..fixed).map(|_| None).collect();
         let mut tail = Vec::new();
         let mut proven = Vec::new();
         let mut plain = Vec::new();
-        let values: Vec<&Expr> = list.iter().map(|arg| &arg.value).collect();
-        for (i, (arg, slot)) in list.iter().zip(&sig.arg_slots).enumerate() {
+        for (i, (arg, slot)) in list.iter().zip(sig.arg_slots.iter()).enumerate() {
             let index = match *slot {
                 ArgSlot::Param(index) | ArgSlot::Spread(index) => index,
                 ArgSlot::Unresolved => panic!(

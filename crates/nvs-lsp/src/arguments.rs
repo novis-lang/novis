@@ -336,7 +336,7 @@ fn name(analysed: &Analysed, literal: Span, holders: &[Holder]) -> Option<Named>
         .iter()
         .zip(&parent.child_kinds)
         .filter(|(child, _)| child.start >= open)
-        .zip(&call.arg_slots)
+        .zip(call.arg_slots.iter())
         .filter_map(|((child, kind), slot)| match slot {
             ArgSlot::Param(other) if *other != index => {
                 let text = (*kind == "Str")

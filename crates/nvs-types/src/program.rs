@@ -1067,7 +1067,7 @@ mod tests {
             panic!("one resolved constructor: {ctors:?}");
         };
         assert_eq!(
-            ctor.arg_slots,
+            *ctor.arg_slots,
             [crate::expr_table::ArgSlot::Param(0)],
             "one slot per parameter of `C`"
         );

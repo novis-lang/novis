@@ -863,7 +863,7 @@ pub struct ResolvedCall {
     /// [`crate::signatures::MethodSig::param_names`], which the IR has no
     /// access to — so the mapping is settled once, here, by the checker that
     /// already had to do it to type the arguments at all.
-    pub arg_slots: Vec<ArgSlot>,
+    pub arg_slots: std::sync::Arc<[ArgSlot]>,
     /// What each parameter's text names, positionally —
     /// [`crate::signatures::MethodSig::param_text`], read through
     /// [`Self::text_at`]. Empty when no parameter is marked.
@@ -4904,12 +4904,13 @@ mod tests {
     /// expression of every checked file. A call's resolution and a property's observer and
     /// guard are boxed, so the common entries stay small. It was 448 bytes with the call inline.
     /// A call's boxed resolution keeps its rare type-argument facts in a box of their own:
-    /// 264 bytes, down from about 380 with them inline.
+    /// Its argument slots are a shared list, so the lowering copies none: 256 bytes, down from
+    /// about 380 with the rare facts inline.
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn an_entry_costs_a_bounded_number_of_bytes() {
         assert_eq!(std::mem::size_of::<ExprInfo>(), 144);
-        assert_eq!(std::mem::size_of::<ResolvedCall>(), 264);
+        assert_eq!(std::mem::size_of::<ResolvedCall>(), 256);
     }
 
     #[test]

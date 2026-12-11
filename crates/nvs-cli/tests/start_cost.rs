@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 82.45 bytes per source byte, 13.86 allocations per
+/// A cold whole-program `nvs check` measured 82.50 bytes per source byte, 13.77 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session keeps the file's output
@@ -462,7 +462,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// cache builds no syntax index.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 90.7,
-    allocations_per_token: 15.3,
+    allocations_per_token: 15.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

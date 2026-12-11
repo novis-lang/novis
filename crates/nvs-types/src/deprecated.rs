@@ -500,7 +500,7 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
             ExprInfo::New { ctor, .. } | ExprInfo::NewDynamic { ctor, .. } => ctor.as_ref(),
             _ => None,
         };
-        for slot in call.iter().flat_map(|call| &call.arg_slots) {
+        for slot in call.iter().flat_map(|call| call.arg_slots.iter()) {
             let (ArgSlot::Param(index) | ArgSlot::Spread(index)) = *slot else {
                 continue;
             };

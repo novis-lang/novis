@@ -3363,8 +3363,8 @@ pub(crate) struct ArgSig {
     /// pass below the checker holds. For an all-positional list it is the
     /// identity mapping and says nothing new, which is why
     /// [`Lowering::lower_call_args`] reads it uniformly rather than branching
-    /// on whether the call wrote a name at all.
-    arg_slots: Vec<ArgSlot>,
+    /// on whether the call wrote a name at all. It is the resolved call's own shared list.
+    arg_slots: std::sync::Arc<[ArgSlot]>,
     /// Whether the callee is a Tier 0 `Core` member reached through the
     /// `rule:errors/helper-abi` helper convention, rather than a compiled Novis function.
     ///

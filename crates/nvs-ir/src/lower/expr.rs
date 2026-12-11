@@ -5979,10 +5979,11 @@ impl<'a> Lowering<'a> {
             inout: [false, false].into(),
             variadic: false,
             defaults: [None, None].into(),
-            arg_slots: vec![
+            arg_slots: [
                 nvs_types::expr_table::ArgSlot::Param(0),
                 nvs_types::expr_table::ArgSlot::Param(1),
-            ],
+            ]
+            .into(),
             helper: true,
         };
         let arg = |value: &Expr| nvs_syntax::ast::Arg {
@@ -6114,10 +6115,11 @@ impl<'a> Lowering<'a> {
             inout: [false, false].into(),
             variadic: false,
             defaults: [None, None].into(),
-            arg_slots: vec![
+            arg_slots: [
                 nvs_types::expr_table::ArgSlot::Param(0),
                 nvs_types::expr_table::ArgSlot::Param(1),
-            ],
+            ]
+            .into(),
             helper: true,
         };
         let args = CallArgs::List(vec![

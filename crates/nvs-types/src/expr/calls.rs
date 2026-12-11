@@ -2161,7 +2161,7 @@ pub(crate) fn resolved_call(
         // static class — see [`direct_body`].
         direct: None,
         reads_property: None,
-        arg_slots,
+        arg_slots: arg_slots.into(),
         param_text: sig.param_text.clone(),
         route_slots: sig.route_slots,
         param_tys: sig.params.clone(),
