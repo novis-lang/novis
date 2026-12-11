@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-types/src/retrieval.rs, crates/nvs-types/src/layout.rs, crates/nvs-types/src/consts.rs, crates/nvs-ir/src/lower/mod.rs, crates/nvs-codegen/src/lib.rs]
   - id: 2
     title: "AttributeInfo::field, AttributeInfo::fields and ClassInfo::constant return those values, and the rules say so"
-    status: open
+    status: done
     context: [crates/nvs-stdlib/src/reflect.rs, docs/rules/attributes/a-declaration-names-its-class-with-static.md, docs/rules/attributes/a-retrieval-matches-the-declaration-it-names.md]
   - id: 3
     title: "every changed member has its feature proofs, and the website says what reflection now returns"
@@ -210,11 +210,11 @@ chain order and neither runs as a side goal beside the other.
   `benches/members/core/Reflect-AttributeInfo/fields.nvs` and every conformance case under
   `tests/conformance/core/reflect-*` that calls `fields()` or reads a now-readable value. Each
   `.nvs` comment follows AGENTS.md § *Text an end user reads*.
-- [ ] `docs/rules/core-classes/reflect.md:45`: a paragraph on the values the three members return, and
+- [x] `docs/rules/core-classes/reflect.md:45`: a paragraph on the values the three members return, and
   the `**Memory:**` text of § *What it spends*.
-- [ ] `docs/rules/attributes/a-declaration-names-its-class-with-static.md:46`: reflection reads a
+- [x] `docs/rules/attributes/a-declaration-names-its-class-with-static.md:46`: reflection reads a
   `property<static>` element as the string written.
-- [ ] `docs/rules/attributes/a-retrieval-matches-the-declaration-it-names.md:45`: the Declined bullet
+- [x] `docs/rules/attributes/a-retrieval-matches-the-declaration-it-names.md:45`: the Declined bullet
   for `Core\Attributes::getInherited`. Then `bun nv rules --render`.
 
 ### 3. every changed member has its feature proofs, and the website says what reflection now returns
@@ -240,36 +240,36 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 2, item 3 is committed (`709c9f66ec`); build and `clippy --all-targets -D warnings` are
-green. CI run 48605834825 is the run the last session traced to fixes already on `main`.
+Stage 2 is done. Build and `clippy --all-targets -D warnings` are green. The nightly CI run
+48605834825 the sweep named is the run an earlier session traced to fixes already on `main`.
 
-- `ConstantValue::materialize` and `holds_object` (`nvs-runtime/src/object.rs:1616`) build every
-  value; `static::NAME` (`helpers.rs`) reads through it. `Object` carries its `$shape{…}` class,
-  linked by codegen and registered by `nvs-ir`'s `reflected_shapes` (`lower/mod.rs:5891`).
-- `reflect.rs`: `payload` (`:3303`) builds the keyed array that `fields` returns; `field`
-  (`:3398`) reads its element; `constant` (`:3140`) keeps a built array. The cards are rewritten.
-- Ran once by name, green: `every_folded_constant_has_a_constant_value` and
-  `attribute_info_reads_its_site_and_every_listed_field_is_one_field_recognises`.
+- The two conformance cases exist and pass:
+  `reflect-a-payload-field-reads-what-core-attributes-get-gives.nvst` and
+  `reflect-a-class-constant-reads-a-class-reference-an-array-and-an-enum-case.nvst`. Novis has no
+  `===`, so both compare with `==`, and an anonymous object field by field.
+- The sweep is committed. `proofs --run` over the `Core\Reflect\AttributeInfo`, `ClassInfo` and
+  `ConstantInfo` groups is green, and so is every case under `tests/conformance/core/`. The constant
+  with no value in every example and case is now a calculation such as `20 * 1024 * 1024`, since
+  an array constant has a value. `hasValue/02` is renamed `02-a-calculated-constant-has-no-value`,
+  and the payload case `reflect-an-attributes-payload-reads-back-its-literals-and-a-class-constant`.
+- The keys of `fields()` are `tainted string` (every `array<mixed>`'s keys are), and `field` is a
+  sink (`rule:security/sink-predicate`), so a loop reads `$value` from `foreach ($x->fields() as
+  tainted string $k => mixed $v)` and never passes `$k` back to `field`. The rule says so.
+- The three rule fragments and the `reflect.rs` module doc (§ *a payload and a constant read what
+  `Core\Attributes::get` reads*) describe the new values and their memory.
 
-Expected red until the sweep (stage 2's new item 4) lands: every `.nvs` and `.nvst` that reads
-`fields()` as `array<string>`, which now fails to compile or prints other output. That is
-`reflect-an-attributes-payload-reads-back-the-literals-and-states-its-bound.nvst` (its `cap` now
-reads `5`, and `fields()` is keyed), the examples and hostile cases the item lists, and
-`benches/members/core/Reflect-AttributeInfo/fields.nvs`. Also any conformance case or example that
-expected a `LogicError` for an enum, array or class-reference constant, such as
-`docs/examples/core/Reflect-ConstantInfo/hasValue/02-an-array-constant-has-no-value.nvs`.
+No test is expected red.
 
 ### Next
 
-1. Items 1 and 2: the two conformance cases, each run once by name with `bun nv suite
-   tests/conformance/ --case <path>`. They should pass now.
-2. Item 4, the sweep: rewrite each listed caller. `foreach ($one->fields() as string $name =>
-   mixed $value)` or `Core\Arr::keys($one->fields())`; check the key-value `foreach` syntax in an
-   existing case first. Split it across writing subagents by folder (examples, hostile, conformance),
-   then build once. Run each changed conformance case once by name. The example folder names
-   (`fields/01-the-field-names.nvs` and others) may need new names that fit what they now show.
-3. Items 5 to 7, the three rule fragments, then `bun nv rules --render`. The `reflect.rs` module doc
-   (top of the file, § *every description is built once*, and the `constants` paragraph that says
-   a roster row carries no value) still describes the old payload rows; rewrite it with the rule.
+1. Stage 3, `about.md` for `AttributeInfo::field`, `AttributeInfo::fields`, `ClassInfo::constant`
+   and `ConstantInfo::hasValue` (its `about.md` still says an `array` constant has no value):
+   rewrite each, add the example the item names (a list and a class reference), then
+   `bun nv proofs --owed --goal reflect-payload-values` and pay what it names. Follow the stage's
+   `**Split:**` line.
+2. `website/src/data/changes.json`: the three `changed` entries of § *Website*, plus `hasValue`.
+   Then `bun nv site --check stale`, `changes` and `review`.
+3. Stage 4 closes with a build, this goal's tests by name and `bun nv close --goal
+   reflect-payload-values`.
 
 ### Backlog
