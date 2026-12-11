@@ -1334,8 +1334,7 @@ impl<'a> Lowering<'a> {
         if !borrowed {
             self.own_temporary(receiver);
         }
-        let class = call.class.to_string();
-        self.emit_revoked_check(cur, receiver, Ty::Object, &class, env);
+        self.emit_revoked_check(cur, receiver, Ty::Object, call.class.as_str(), env);
         self.forget_temporaries_since(mark);
         if borrowed {
             self.emit_retain(cur, receiver);
@@ -5227,8 +5226,7 @@ impl<'a> Lowering<'a> {
             } else if is_static {
                 // `rule:classes/revocable-objects`: the call uses the object to
                 // find its class, and that is a use, so a revoked one throws.
-                let class = call.class.to_string();
-                self.emit_revoked_check(*cur, object_v, receiver_ty, &class, env);
+                self.emit_revoked_check(*cur, object_v, receiver_ty, call.class.as_str(), env);
                 let (v, _) = self.emit(
                     *cur,
                     Ty::ClassDesc,

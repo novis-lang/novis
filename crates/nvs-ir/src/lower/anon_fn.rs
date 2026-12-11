@@ -790,11 +790,11 @@ pub(crate) fn lower_callable(
         // object each time it is called, not when it is made. `revoke` and
         // `isRevoked` check nothing, as a direct call of either does.
         if let ThunkTarget::Forward { call, .. } = target {
-            let class = call.receiver_class().to_string();
+            let class = call.receiver_class().as_str();
             let intrinsic =
                 class == "Revocable" && matches!(call.method.as_str(), "revoke" | "isRevoked");
             if !intrinsic {
-                low.emit_revoked_check(entry, v, Ty::Object, &class, &env);
+                low.emit_revoked_check(entry, v, Ty::Object, class, &env);
             }
         }
         v
