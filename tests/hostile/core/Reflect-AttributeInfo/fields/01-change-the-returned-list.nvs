@@ -1,6 +1,6 @@
 <?nvs
-// Attack: the program changes the list that `fields` returns, to add a field to the attribute.
-// The attribute should not change, and the next call should return the original two names.
+// Attack: the program changes the array that `fields` returns, to add a field to the attribute.
+// The attribute should not change, and the next call should return the original two fields.
 
 attribute Area on class { path: string, role: string }
 
@@ -12,11 +12,11 @@ class AdminController
 var $info = Core\Reflect::forObject(new AdminController());
 
 foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
-    // 1. Add a name to the returned list, and replace the first name.
-    array<string> $names = $attribute->fields();
-    $names[] = 'debug';
-    $names[0] = 'role';
-    echo Core\Arr::count($names), ' ', Core\Str::join($attribute->fields(), ','), "\n";
+    // 1. Add a field to the returned array, and replace the value of `path`.
+    array<mixed> $fields = $attribute->fields();
+    $fields['debug'] = true;
+    $fields['path'] = '/';
+    echo Core\Arr::count($fields), ' ', $attribute->field('path') as string, "\n";
 
     // 2. The added name is not a field of the attribute, so `field` throws an error.
     try {
@@ -25,8 +25,8 @@ foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
         echo "no field named debug\n";
     }
 
-    // 3. Add one million names to a copy of the list.
-    array<string> $large = $attribute->fields();
+    // 3. Add one million values to a copy of the array.
+    array<mixed> $large = $attribute->fields();
     uint $i = 0;
     while ($i < 1000000) {
         $large[] = 'extra';
@@ -34,7 +34,7 @@ foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
     }
     echo Core\Arr::count($large), ' ', Core\Arr::count($attribute->fields()), "\n";
 
-    // 4. Read the list 200000 times. Each list is freed before the next one.
+    // 4. Read the array 200000 times. Each read returns the same array.
     uint $total = 0;
     uint $j = 0;
     while ($j < 200000) {

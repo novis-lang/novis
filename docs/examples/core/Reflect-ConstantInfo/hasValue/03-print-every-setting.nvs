@@ -1,23 +1,24 @@
 <?nvs
-// Shows how to print every public setting of a class, when some settings are lists.
+// Shows how to print every public setting of a class, when one setting is a calculation.
 
 class Queue
 {
     public const int WORKERS = 4;
-    public const int TIMEOUT_SECONDS = 60;
     public const array<string> PRIORITIES = ['high', 'normal', 'low'];
+    public const int RETRY_SECONDS = 5 * 60;
 }
 
 var $info = Core\Reflect::forObject(new Queue());
 
-// A setting with a value prints it. A list prints "(a list)", because `constant` cannot return it.
+// A setting with a value prints it as JSON, so the list prints with its brackets.
+// `RETRY_SECONDS` prints "(calculated)", because `constant` cannot return its value.
 foreach ($info->constants() as Core\Reflect\ConstantInfo $constant) {
     if (!$constant->isPublic()) {
         continue;
     }
     if ($constant->hasValue()) {
-        echo $constant->name(), ': ', $info->constant($constant->name()) as int, "\n";
+        echo $constant->name(), ': ', Core\Json::encode($info->constant($constant->name())), "\n";
     } else {
-        echo $constant->name(), ": (a list)\n";
+        echo $constant->name(), ": (calculated)\n";
     }
 }

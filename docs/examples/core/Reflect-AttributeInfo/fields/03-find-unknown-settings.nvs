@@ -18,18 +18,20 @@ class CheckoutController
 
 class Settings
 {
-    public static function unknown(string $className, array<string> $allowed): array<string>
+    // The keys of `fields` are `tainted`, like the keys of every `array<mixed>`.
+    // So the list of problems is `tainted` too.
+    public static function unknown(string $className, array<string> $allowed): array<tainted string>
     {
-        array<string> $problems = [];
+        array<tainted string> $problems = [];
         var $info = Core\Reflect::forClass($className);
         if ($info == null) {
             return $problems;
         }
         foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
-            foreach ($attribute->fields() as string $field) {
-                if (!Core\Arr::contains($allowed, $field)) {
-                    $problems[] = $attribute->target() . ': unknown setting `' . $field . '`';
-                }
+            // `difference` returns the field names that are not in `$allowed`.
+            var $unknown = Core\Arr::difference(Core\Arr::keys($attribute->fields()), $allowed);
+            foreach ($unknown as tainted string $field) {
+                $problems[] = $attribute->target() . ': unknown setting `' . $field . '`';
             }
         }
         return $problems;
@@ -37,6 +39,6 @@ class Settings
 }
 
 // The method `done` has the unknown setting `pth`, so this prints one line about it.
-foreach (Settings::unknown('CheckoutController', ['method', 'path']) as string $problem) {
+foreach (Settings::unknown('CheckoutController', ['method', 'path']) as tainted string $problem) {
     echo $problem, "\n";
 }

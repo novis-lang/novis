@@ -17,11 +17,11 @@ class Job
 
 var $info = Core\Reflect::forObject(new Job());
 
-// `field` throws an error for a name that is not in `fields`, so the loop checks the list first.
+// `field` throws an error for a name that is not a key of `fields`, so the loop checks the key first.
 // Without a `retries` field the value is 1. This prints `sendReport: 3` and `cleanUp: 1`.
 foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
     int $retries = 1;
-    if (Core\Arr::contains($attribute->fields(), 'retries')) {
+    if (Core\Arr::hasKey($attribute->fields(), 'retries')) {
         $retries = $attribute->field('retries') as int;
     }
     echo $attribute->target(), ': ', $retries, "\n";

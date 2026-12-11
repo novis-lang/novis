@@ -2,4 +2,5 @@ NAME: has a value
 PAGE_SIZE: has a value
 DEBUG: has a value
 TAX_RATE: has a value
-LANGUAGES: no value
+LANGUAGES: has a value
+TIMEOUT_MS: no value

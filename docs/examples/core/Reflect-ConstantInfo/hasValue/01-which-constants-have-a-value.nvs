@@ -8,12 +8,13 @@ class Settings
     public const bool DEBUG = false;
     public const float TAX_RATE = 0.19;
     public const array<string> LANGUAGES = ['en', 'de'];
+    public const int TIMEOUT_MS = 30 * 1000;
 }
 
 var $info = Core\Reflect::forObject(new Settings());
 
-// A `string`, `int`, `bool` or `float` constant has a value.
-// `hasValue` is `false` only for the array constant `LANGUAGES`.
+// A literal, an array of literals, an enum case or another constant has a value.
+// `hasValue` is `false` only for `TIMEOUT_MS`, because its value is a calculation.
 foreach ($info->constants() as Core\Reflect\ConstantInfo $constant) {
     echo $constant->name(), ': ', $constant->hasValue() ? 'has a value' : 'no value', "\n";
 }

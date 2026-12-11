@@ -203,7 +203,7 @@ chain order and neither runs as a side goal beside the other.
   - [x] `fields` returns the keyed payload (`reflect.rs:3303`), `field` reads it (`:3398`)
   - [x] `constant` materializes and keeps a built array (`reflect.rs:3140`)
   - [x] the three cards and `fields`' return type `array<mixed>` rewritten
-- [ ] Every caller that reads `fields()` as a list of names is rewritten for the keyed payload:
+- [x] Every caller that reads `fields()` as a list of names is rewritten for the keyed payload:
   `docs/examples/core/Reflect-AttributeInfo/` (`fields/01` to `03`, `field/01` to `03`,
   `name/03`, `parameter/03`, `target/02` and `03`), `docs/examples/core/Reflect-ClassInfo/`
   (`attributes/02` and `03`, `parent/03`), `tests/hostile/core/Reflect-AttributeInfo/`,

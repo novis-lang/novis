@@ -4,16 +4,16 @@
 class Upload
 {
     public const int MAX_MB = 20;
-    public const array<string> TYPES = ['png', 'jpg'];
+    public const int MAX_BYTES = 20 * 1024 * 1024;
 }
 
 var $info = Core\Reflect::forObject(new Upload());
 
-// `TYPES` is an array constant, so `constant` throws a `LogicError`.
+// The value of `MAX_BYTES` is a calculation, so `constant` throws a `LogicError`.
 try {
-    $info->constant('TYPES');
+    $info->constant('MAX_BYTES');
 } catch (LogicError $none) {
-    echo "TYPES has no value to read\n";
+    echo "MAX_BYTES has no value to read\n";
 }
 
 // Check `hasValue` first, and the loop reads only the constants that have a value.

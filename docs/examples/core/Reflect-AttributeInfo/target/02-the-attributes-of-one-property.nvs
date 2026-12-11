@@ -22,7 +22,7 @@ foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
     if ($attribute->target() != 'email') {
         continue;
     }
-    foreach ($attribute->fields() as string $field) {
-        echo $field, '=', $attribute->field($field) as string, "\n";
+    foreach ($attribute->fields() as tainted string $field => mixed $value) {
+        echo $field, '=', $value as string, "\n";
     }
 }

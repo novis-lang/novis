@@ -1,5 +1,5 @@
 <?nvs
-// Reads the field names of an attribute, as a framework does when it checks an attribute for unknown settings.
+// Reads the fields of an attribute, as a framework does when it checks an attribute for unknown settings.
 // bench: iterations 1024
 // bench: complexity constant
 

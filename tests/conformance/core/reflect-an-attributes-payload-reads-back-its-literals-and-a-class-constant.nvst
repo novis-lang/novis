@@ -1,0 +1,55 @@
+--TEST--
+`Core\Reflect\AttributeInfo::field` returns each literal a payload folds to with its own type, and a class constant's folded value, and throws for a name the payload does not carry — `rule:attributes/payload-is-a-compile-time-constant` and `rule:core-classes/reflect`
+--FILE--
+<?nvs
+// covers: Core\Reflect\AttributeInfo::fields
+// covers: Core\Reflect\AttributeInfo::field
+// A payload folds in the scope it was written in, so the class constant
+// `Limits::MAX` reads as `5` through reflection, as it does through
+// `Core\Attributes::get`.
+class Limits {
+    public const int MAX = 5;
+}
+
+attribute Schedule on class { count: int, label: string, ratio: float, live: bool, cap: int }
+
+#[Schedule(count: 3, label: "nightly", ratio: 1.5, live: true, cap: Limits::MAX)]
+class Job {}
+
+var $described = Core\Reflect::forObject(new Job());
+foreach ($described->attributes() as Core\Reflect\AttributeInfo $one) {
+    // The attribute on the class itself: the declaration's name, no member
+    // and no parameter.
+    echo "name=[", $one->name(), "] target=[", $one->target(), "] parameter=[",
+         $one->parameter(), "]\n";
+
+    // Every field, keyed by name in source order. Each value is encoded so its
+    // type is asserted beside it: an `int` that read back as text fails here.
+    echo Core\Arr::count($one->fields()), "\n";
+    foreach ($one->fields() as tainted string $field => mixed $value) {
+        echo "  ", $field, "=", Core\Json::encode($value), "\n";
+    }
+    echo "cap=", Core\Json::encode($one->field("cap")), "\n";
+
+    // A name the payload does not carry is a mistake in the call, and throws.
+    try {
+        var $missing = $one->field("nosuch");
+        echo "read a name it does not carry", "\n";
+    } catch (LogicError $wrong) {
+        echo "no such field", "\n";
+    }
+}
+
+var $folded = Core\Attributes::get<Schedule>(Job::constructor);
+if ($folded != null) { echo "get cap=", $folded->cap as string, "\n"; }
+--EXPECT--
+name=[Schedule] target=[] parameter=[]
+5
+  count=3
+  label="nightly"
+  ratio=1.5
+  live=true
+  cap=5
+cap=5
+no such field
+get cap=5

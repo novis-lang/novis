@@ -45,7 +45,7 @@ if ($byName != null) {
 
 // 3. `Auditor` writes one attribute on the class. The parent's three are not in its list.
 foreach (Core\Reflect::forObject(new Auditor())->attributes() as Core\Reflect\AttributeInfo $attribute) {
-    echo '[', $attribute->target(), '] ', Core\Str::join($attribute->fields(), ','), "\n";
+    echo '[', $attribute->target(), '] ', Core\Str::join(Core\Arr::keys($attribute->fields()), ','), "\n";
 }
 
 // 4. Describe both subclasses 100000 times. Each description is freed before the next one.

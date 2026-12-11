@@ -12,7 +12,10 @@ class ReportController
 
 var $info = Core\Reflect::forObject(new ReportController());
 
-// `fields` returns the names only. This prints `seconds, shared, key`.
+// `fields` returns an array. Its keys are the field names, in the order they are written.
+// This prints `seconds, shared, key`, and then the value of `seconds`, which is `600`.
 foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
-    echo Core\Str::join($attribute->fields(), ', '), "\n";
+    var $fields = $attribute->fields();
+    echo Core\Str::join(Core\Arr::keys($fields), ', '), "\n";
+    echo $fields['seconds'] as int, "\n";
 }
