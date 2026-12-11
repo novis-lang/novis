@@ -119,7 +119,8 @@ pub(crate) struct Site<'a> {
 /// attribute on a class and on its members shares one.
 struct Scope {
     namespace: Vec<String>,
-    imports: FxHashMap<String, QName>,
+    /// The file's own map at the declaration, shared, so a scope copies no import.
+    imports: std::sync::Arc<nvs_hir::UseMap>,
     class: QName,
 }
 
@@ -225,7 +226,7 @@ pub(crate) fn build_attribute_table<'a>(
         let scope = table.scopes.len();
         table.scopes.push(Scope {
             namespace: current_ns.to_vec(),
-            imports: current_imports.clone(),
+            imports: std::sync::Arc::clone(current_imports),
             class: qname.clone(),
         });
         if let Some(decl) = class {

@@ -33,6 +33,7 @@ mod template;
 pub(crate) use template::{check_restriction, resolved};
 
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use nvs_diagnostics::{Diagnostic, SourceFile, Span, code};
 use nvs_hir::QName;
@@ -532,7 +533,7 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
 pub(crate) fn each_declaration<'a>(
     files: &[ProgramFile<'a>],
     module: &nvs_hir::Module,
-    mut visit: impl FnMut(&'a Stmt, &'a SourceFile, &[String], &FxHashMap<String, QName>),
+    mut visit: impl FnMut(&'a Stmt, &'a SourceFile, &[String], &Arc<nvs_hir::UseMap>),
 ) {
     for file in files {
         let uses = module.use_maps(file.src, file.stmts);
@@ -547,7 +548,7 @@ fn in_namespace<'a, F>(
     uses: &nvs_hir::UseMaps,
     visit: &mut F,
 ) where
-    F: FnMut(&'a Stmt, &'a SourceFile, &[String], &FxHashMap<String, QName>),
+    F: FnMut(&'a Stmt, &'a SourceFile, &[String], &Arc<nvs_hir::UseMap>),
 {
     for stmt in stmts {
         match &stmt.kind {
@@ -561,7 +562,7 @@ fn in_namespace<'a, F>(
                 }
             }
             StmtKind::UseDecl(_) => {}
-            _ => visit(stmt, src, &namespace, uses.before(stmt)),
+            _ => visit(stmt, src, &namespace, &uses.shared_before(stmt)),
         }
     }
 }
