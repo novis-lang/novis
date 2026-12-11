@@ -13,6 +13,11 @@ threads-required = 'num-test-threads'
 [profile.ci]
 # Every failure in the run is listed, not only the first one.
 fail-fast = false
+# A test still running after 30 minutes is stopped and reported as a failure. The slowest passing
+# test on the Windows runner took about 10 minutes. With no stop, one hung test held its thread until
+# the job's time limit, and the `run_command` test above, which waits for every thread, held back
+# every test after it: a Windows shard ran 324 of its 3604 tests and listed none of the rest.
+slow-timeout = { period = "60s", terminate-after = 30 }
 
 [profile.miri]
 fail-fast = false
