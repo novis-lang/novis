@@ -108,7 +108,27 @@ impl Client {
     /// Starts a server on `root` with `count.work` on and a debounce of zero,
     /// and waits for its indexing run to end, so the tree is settled.
     fn start(root: &Path) -> Self {
-        let (server, connection) = Connection::memory();
+        Self::start_on(root, Connection::memory())
+    }
+
+    /// [`Self::start`], with a server that waits at each message it sends
+    /// until the client reads it. While the client reads nothing, every
+    /// message it sends is queued before the server takes the next one.
+    fn start_gated(root: &Path) -> Self {
+        let (to_server, server_reads) = crossbeam_channel::unbounded();
+        let (to_client, client_reads) = crossbeam_channel::bounded(0);
+        let server = Connection {
+            sender: to_client,
+            receiver: server_reads,
+        };
+        let client = Connection {
+            sender: to_server,
+            receiver: client_reads,
+        };
+        Self::start_on(root, (server, client))
+    }
+
+    fn start_on(root: &Path, (server, connection): (Connection, Connection)) -> Self {
         let server = std::thread::spawn(move || {
             nvs_lsp::serve(&server).expect("the server served without a protocol error");
         });
@@ -627,21 +647,30 @@ fn a_cancel_stops_a_running_request() {
     );
 }
 
-/// Two edits of the open file, the second queued while the first one's check
-/// runs. Only the newest version is published, and the two edits together
+/// Two edits of the open file, the second queued before the server takes the
+/// first. Only the newest version is published, and the two edits together
 /// check the open file no more than twice.
+///
+/// The server waits at the open's diagnostics until the client reads them, and
+/// the client sends both edits before it reads anything. So the second edit is
+/// queued when the first one is taken, on every machine and under any load.
 // covers: tools:editor/nvs-lsp
 #[test]
 fn a_newer_edit_stops_the_open_files_check() {
     let dir = tree(20);
-    let mut client = Client::start(dir.root());
+    let mut client = Client::start_gated(dir.root());
     let path = dir.root().join("src/Part1.nvs");
     let text = part(1);
-    client.open(&path, &text);
+    let uri = uri(&path);
     let begun = client.seen.len();
+    client.notify(
+        "textDocument/didOpen",
+        json!({ "textDocument": {
+            "uri": uri, "languageId": "nvs", "version": 1, "text": text,
+        } }),
+    );
     client.change(&path, 2, &text.replace("+ 1;", "+ 2;"));
     client.change(&path, 3, &text.replace("+ 1;", "+ 3;"));
-    let uri = uri(&path);
     client.wait_for(|message| match message {
         Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
             n.params["uri"].as_str() == Some(uri.as_str()) && n.params["version"] == json!(3)
@@ -656,7 +685,11 @@ fn a_newer_edit_stops_the_open_files_check() {
             _ => None,
         })
         .collect();
-    assert_eq!(versions, [json!(3)], "only the newest version is published");
+    assert_eq!(
+        versions,
+        [json!(1), json!(3)],
+        "the open and the newest edit are published, and the older edit is not"
+    );
     // The first edit's line is logged when the second is taken, so it is
     // among the messages already seen. The second's is logged at the next
     // message, which `counts_of` sends.
