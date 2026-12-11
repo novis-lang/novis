@@ -529,8 +529,19 @@ builds, and the session builds once they all end.
 
 - [ ] `crates/nvs-types/src/expr_table.rs:2398`: the table reserves from the expression count it can
   know, and `ExprInfo`'s largest rare fields move behind a `Box`. A `size_of` test pins its size.
-- [ ] `crates/nvs-syntax/src/ast.rs:1`: `Expr` and `Stmt` box their largest rare variants, with a
+  - [x] `ExprInfo` boxes `ResolvedCall` and the observer and guard: 144 bytes, down from 448,
+    pinned by `an_entry_costs_a_bounded_number_of_bytes`.
+  - [ ] `ResolvedCall` (424 bytes, 8.6% of the check's peak) shares the facts it copies from its
+    `MethodSig` (`param_tys`, `param_names`, `inout`, `covariant`, `defaults`, `param_text`) in
+    one `Arc` per resolved method, instead of six vectors per call site.
+  - [ ] The program's table reserves its entries once (`ExprTypeTable::absorb`'s `extend`, 7.5%
+    of the check's peak as doubling room).
+- [x] `crates/nvs-syntax/src/ast.rs:1`: `Expr` and `Stmt` box their largest rare variants, with a
   `size_of` test for each.
+  - [x] `ExprKind::Fn` boxes its `FnExpr`: an `Expr` is 96 bytes, down from 160.
+  - [x] Each declaration statement and a `foreach` binding's written type are boxed: a `Stmt` is
+    208 bytes, down from 352, and an `Arg` 128, down from 192.
+  - [x] `an_expression_and_a_statement_cost_a_bounded_number_of_bytes` pins all three.
 - [ ] `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`
   (written, `#[ignore]`d while red, 1.72 times now) passes, peak at `NOVIS_INDEX_WORKERS=1`
   against the machine's count, within 1.25 times. Find what each worker still holds with
@@ -561,35 +572,38 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 8 landed in one commit: `nvs check` now builds its copy and
-form warnings one file at a time, in `nvs_ir::lower::warnings_by_file`
-(`crates/nvs-ir/src/lower/by_file.rs`). Its passes follow § *The check lowers one file at a
-time*. A function with no form candidate and no Novis call is decided during the survey when
-its moves read no summary. `Summaries::was_read` (`crates/nvs-ir/src/effects.rs`) detects this
-exactly, so pass 4 skips every file that is fully decided. That was the backlog's option, and
-it is built.
+Stages 1 to 8 are done. Stage 9's first session landed one commit (`788fd4524c`): the wide rare
+parts of an expression entry and of the AST are boxed.
 
-- Measured on `large_program`, debug, cold: 24.07 MB peak (126.3 bytes per source byte), down
-  from 33.98 MB (178.3), and 767.6k allocations (19.5 per token), up from 706.8k.
-  `CHECK`'s peak bound is 139 now. The allocations bound stays at 20.
-- `forms::Decided` decides one function's forms. `forms::judge` reads a body or a
-  `forms::Body` table, and `judge_from` uses that table. `ownership::sites_of`,
-  `decide_function` and `lent_copies` work on one function at a time. `lower::forward_of` is
-  the delegation forward that `link` and `by_file` share. `resolve_pending_checks` is not
-  called on the check path, because no pass reads `param_checks`, and neither is the debug
-  borrow verifier. In debug, `NOVIS_CHECK_LOWERS_WHOLE` lowers the whole program at once.
-- The two new `start_cost.rs` tests ran once and are green, as is the check's counted-work
-  test at the new bounds. The comparison test covers a five-file W1032/W1033/W1034 program
-  and the large program.
+- `ExprInfo` is 144 bytes, down from 448: `Call`, `CallableRef` and `ClassRefCall` hold a
+  `Box<ResolvedCall>`, `New` and `NewDynamic` an `Option<Box<ResolvedCall>>`, and `Property`,
+  `HookedProperty`, `PropertyRead` and `PromotedPipeline` box their `ObserverCalls` and
+  `GuardCalls`. `RouteLink` is now the widest variant.
+- An `Expr` is 96 bytes (160), a `Stmt` 208 (352) and an `Arg` 128 (192):
+  `ExprKind::Fn(Box<FnExpr>)`, every declaration in `StmtKind` boxed, and
+  `ForeachBindingTy::Written(Box<Type>)`. `Foreach` (192) and `LocalDecl` (168) are now the
+  widest statements, and `MethodCall` (80) the widest expression.
+- Measured on `large_program`, debug, cold: the check peaks at 108.2 bytes per source byte
+  (126.3), `code refs` at 106.0 at one worker (115) and 214.0 at every core (230).
+  Allocations did not move: 19.6, 19.0 and 30.4 per token. The peak bounds are 119, 117 and
+  236 now. The two size tests and the two counted-work tests ran once and are green.
 
 ### Next
 
-Stage 9 (`nvs-types` `expr_table.rs`, `nvs-syntax` `ast.rs`): an expression, a statement and a
-token cost a bounded number of bytes, and the final bounds hold. Start by profiling with
-`bun nv start-cost --profile check` and `--profile code`.
+Stage 9 goes on: the open checkpoints under its first item, then the workers' peak.
 
-- The DHAT ranking from stage 6 (bytes live at the peak): `ExprInfo` 13.5%, the AST's `Arg`,
-  `Stmt` and `Expr` vectors 27%, the syntax index 8.5%, and the `MethodSig` tables.
+- The check's DHAT ranking after the commit (2 copies, bytes live at the peak): `Arg` vectors
+  8.7%, `Box<ResolvedCall>` 8.6%, the absorbed `ExprInfo` vector's doubling room 7.5% plus
+  5.8%, `Stmt` vectors 6.7%, boxed `Expr`s 4.5%, `Option<ConstArg>` defaults 3.8% (copied
+  per call from `MethodSig::defaults`), IR `Inst` 3.5%, the source text 2.1%, and the
+  `MethodSig` tables 3.4%. The profile is `.agent-tmp/start-cost/dhat.json` until the next run.
+- `ResolvedCall` copies six vectors from its `MethodSig` at every call site
+  (`resolved_call`, `crates/nvs-types/src/expr/calls.rs:2113`). Sharing them in one `Arc` per
+  resolved method takes bytes and about six allocations per call. Every reader of
+  `call.param_tys` and its siblings in `nvs-ir` and `nvs-lsp` changes with it.
+- The check holds every file's AST and every file's `ExprTypeTable` at once. Boxing alone will
+  not reach 14 bytes per source byte, so after the two checkpoints the next lever is what the
+  check keeps live across files, not the width of a node.
 - The final check bound is 14 bytes per source byte and 4 allocations per token, about 160k
   on `large_program`. The check now makes 767k, and its passes lower most files twice. One
   file's lowering and the ownership pass make about 160k, so stage 9 must also make the
