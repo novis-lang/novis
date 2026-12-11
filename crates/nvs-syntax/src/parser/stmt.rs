@@ -49,10 +49,11 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// hang the parser — see the module docs.
     pub(crate) fn parse_block(&mut self) -> Block {
         let start = self.expect(TokenKind::LBrace, "`{`");
-        let mut stmts = Vec::new();
+        let base = self.open_stmts.len();
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) && !self.stopping() {
             let before = self.peek().span;
-            stmts.push(self.parse_statement());
+            let stmt = self.parse_statement();
+            self.open_stmts.push(stmt);
             if self.peek().span == before && !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof)
             {
                 self.bump();
@@ -60,6 +61,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         }
         self.expect(TokenKind::RBrace, "`}`");
         let span = start.to(self.last_span);
+        let stmts = super::take_exact(&mut self.open_stmts, base);
         Block { stmts, span }
     }
 
@@ -748,7 +750,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             Some(self.parse_expr())
         };
         self.expect(TokenKind::Colon, "`:`");
-        let mut body = Vec::new();
+        let base = self.open_stmts.len();
         // Same guard as above: `parse_statement` can fail to consume
         // anything on malformed input (that is what `parse_block`'s own
         // copy of this guard exists for), and this loop has no closing
@@ -760,7 +762,8 @@ impl<'src, 'd> Parser<'src, 'd> {
         ) && !self.at(TokenKind::Eof)
         {
             let before = self.peek().span;
-            body.push(self.parse_statement());
+            let stmt = self.parse_statement();
+            self.open_stmts.push(stmt);
             if self.peek().span == before
                 && !matches!(
                     self.peek().kind,
@@ -772,6 +775,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             }
         }
         let span = start.to(self.last_span);
+        let body = super::take_exact(&mut self.open_stmts, base);
         SwitchCase { cond, body, span }
     }
 

@@ -177,6 +177,24 @@ pub struct Parser<'src, 'd> {
     /// Set once [`Self::keep_going`] answered `false`, so every loop the
     /// cursor is in ends, not only the innermost.
     stopped: bool,
+    /// The arguments of every call's list still open, outermost first. A list pushes its
+    /// arguments here and moves them out into a `Vec` of exactly their number when it
+    /// closes ([`take_exact`]).
+    open_args: Vec<Arg>,
+    /// The statements of every block and `case` body still open, as [`Self::open_args`].
+    open_stmts: Vec<Stmt>,
+}
+
+/// The items a list pushed onto `open` since it started at `base`, moved into a `Vec` of
+/// exactly their number. Lists nest, so an inner list pushes after its outer one's items and
+/// takes its own before the outer one goes on.
+///
+/// A list collected straight into a `Vec` keeps the room its last doubling gave it, about a
+/// quarter of its bytes on average, for as long as the tree lives. This makes one
+/// allocation per non-empty list, and never more than the doublings would.
+/// **Cost:** each item is moved twice. The open lists live as long as the parse.
+fn take_exact<T>(open: &mut Vec<T>, base: usize) -> Vec<T> {
+    open.drain(base..).collect()
 }
 
 /// [`Parser::keep_going`]'s callback, in a type that can be `Debug`.
@@ -269,6 +287,8 @@ impl<'src, 'd> Parser<'src, 'd> {
             covariant_before_modifier: false,
             keep_going: None,
             stopped: false,
+            open_args: Vec::new(),
+            open_stmts: Vec::new(),
         }
     }
 
@@ -646,10 +666,11 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// points share, so neither can drift from the other.
     fn parse_all(&mut self) -> Vec<Stmt> {
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Parsed);
-        let mut stmts = Vec::new();
+        let base = self.open_stmts.len();
         while !self.at(TokenKind::Eof) && !self.stopping() {
             let before = self.peek().span;
-            stmts.push(self.parse_statement());
+            let stmt = self.parse_statement();
+            self.open_stmts.push(stmt);
             // Mirrors `parse_block`'s guard: if a statement consumed nothing (a
             // production bailed out on an error), force progress so a malformed
             // file can't hang the parser in an infinite loop.
@@ -657,6 +678,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 self.bump();
             }
         }
+        let stmts = take_exact(&mut self.open_stmts, base);
         self.report_unattached_docs();
         self.check_one_namespace(&stmts);
         stmts

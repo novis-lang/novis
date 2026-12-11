@@ -1335,15 +1335,16 @@ impl<'src, 'd> Parser<'src, 'd> {
             self.bump();
             return CallArgs::MethodRef;
         }
-        let mut args = Vec::new();
+        let base = self.open_args.len();
         while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
-            args.push(self.parse_arg());
+            let arg = self.parse_arg();
+            self.open_args.push(arg);
             if self.eat(TokenKind::Comma).is_none() {
                 break;
             }
         }
         self.expect(TokenKind::RParen, "`)`");
-        CallArgs::List(args)
+        CallArgs::List(super::take_exact(&mut self.open_args, base))
     }
 
     /// `'...' expr | name ':' expr | 'inout'? expr` — `rule:statements/inout-is-written-at-the-call` writes the
