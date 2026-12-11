@@ -332,12 +332,21 @@ export function rankDhat(dhat: Dhat): Site[] {
 }
 
 /**
- * `--callers`: the allocations whose site's name has `site`, summed by the next `nvs_` frame
- * below the site, its caller. A stack with no such frame below the site counts as
- * `(no nvs_ caller)`. Every other stack is left out.
+ * `--callers`: the allocations whose site's name has `site`, summed by the next frame below
+ * the site that is a function of an `nvs_` crate, its caller. A frame of `alloc` or `core`
+ * generic over an `nvs_` type, such as `<Vec<nvs_types::X>>::push_mut`, is skipped. A stack
+ * with no such frame below the site counts as `(no nvs_ caller)`. Every other stack is left out.
  */
 export function rankCallers(dhat: Dhat, site: string): Site[] {
-  return sumBy(dhat, (names) => (names[0]?.includes(site) ? (names[1] ?? "(no nvs_ caller)") : undefined));
+  return sumBy(dhat, (names) => {
+    if (!names[0]?.includes(site)) return undefined;
+    return names.slice(1).find(ownFrame) ?? "(no nvs_ caller)";
+  });
+}
+
+/** Whether a frame is a function of an `nvs_` crate, not a library function generic over one. */
+function ownFrame(name: string): boolean {
+  return /^<?nvs_/.test(name);
 }
 
 /** Every stack's allocations summed under the name `key` gives its `nvs_` frames, top first. */
