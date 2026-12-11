@@ -705,36 +705,6 @@ pub struct ClassSignature {
     /// `Counter` yield" is answered here and the plain "does `Counter` reach
     /// `Iterable` at all" stays there.
     pub implements: Vec<(QName, Vec<TypeId>)>,
-    /// This declaration's own method names that some *subtype* redeclares —
-    /// the set that decides whether `$obj->m()` can be bound to a compiled
-    /// label at all, or has to dispatch on the receiver's runtime class.
-    ///
-    /// Filled by [`mark_overridden_methods`] once the whole table is
-    /// collected, because the question is about declarations this one has
-    /// never heard of: a class cannot know who extends it. Empty for the
-    /// overwhelming majority of classes, which is the point — an
-    /// instance call only pays for a name lookup where the language
-    /// actually admits two answers (`nvs_ir::ir::InstKind::CallVirtual`).
-    pub overridden_methods: FxHashSet<String>,
-    /// This declaration's own constant names that some *subtype* declares
-    /// again: the set that decides whether a `static::NAME` that resolves to
-    /// this declaration is inlined as its value, or reads the called class's
-    /// table at run time.
-    ///
-    /// Filled by [`mark_overridden_methods`] beside the method set, for the same
-    /// reason: a class cannot know who extends it.
-    pub redeclared_constants: FxHashSet<String>,
-    /// For each method name a receiver of this class can call, the one class
-    /// whose body every instantiable class at or below this one runs, or
-    /// `None` where two of them run different bodies or one runs none.
-    ///
-    /// Filled by [`mark_sole_bodies`] once the whole table is collected. A
-    /// name no instantiable class at or below this one answers is absent. A
-    /// call site asks it through [`SignatureTable::sole_body`] for the
-    /// receiver's static class, so an override in a sibling class leaves a
-    /// call through this class direct. **What it spends:** one map entry for
-    /// each class and each method name it can answer, while compiling only.
-    pub sole_bodies: FxHashMap<String, Option<QName>>,
     /// This declaration's own instance methods whose whole body is
     /// `return $this->p;`, each with the name of `p`. The instance call reads
     /// it to record the property read a direct call of one is lowered as
@@ -770,6 +740,48 @@ pub struct ClassSignature {
     /// order the block declares them. A stored added property's index in its
     /// object's added slot counts these (`crate::extend::added_index`).
     pub added_stored: Vec<String>,
+}
+
+/// What the whole program says about one declaration, which the declaration
+/// alone cannot: the marks [`mark_program`] writes once every file is
+/// collected, and an interface's default methods, which a test double may
+/// override.
+///
+/// A [`SignatureTable`] keeps them beside its [`ClassSignature`]s, never in
+/// one. So a folded table shares each file's signatures with the file's part
+/// and copies none to mark it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Marks {
+    /// This declaration's own method names that some *subtype* redeclares —
+    /// the set that decides whether `$obj->m()` can be bound to a compiled
+    /// label at all, or has to dispatch on the receiver's runtime class.
+    ///
+    /// Filled by [`mark_overridden_methods`] once the whole table is
+    /// collected, because the question is about declarations this one has
+    /// never heard of: a class cannot know who extends it. Empty for the
+    /// overwhelming majority of classes, which is the point — an
+    /// instance call only pays for a name lookup where the language
+    /// actually admits two answers (`nvs_ir::ir::InstKind::CallVirtual`).
+    pub overridden_methods: FxHashSet<String>,
+    /// This declaration's own constant names that some *subtype* declares
+    /// again: the set that decides whether a `static::NAME` that resolves to
+    /// this declaration is inlined as its value, or reads the called class's
+    /// table at run time.
+    ///
+    /// Filled by [`mark_overridden_methods`] beside the method set, for the same
+    /// reason: a class cannot know who extends it.
+    pub redeclared_constants: FxHashSet<String>,
+    /// For each method name a receiver of this class can call, the one class
+    /// whose body every instantiable class at or below this one runs, or
+    /// `None` where two of them run different bodies or one runs none.
+    ///
+    /// Filled by [`mark_sole_bodies`] once the whole table is collected. A
+    /// name no instantiable class at or below this one answers is absent. A
+    /// call site asks it through [`SignatureTable::sole_body`] for the
+    /// receiver's static class, so an override in a sibling class leaves a
+    /// call through this class direct. **What it spends:** one map entry for
+    /// each class and each method name it can answer, while compiling only.
+    pub sole_bodies: FxHashMap<String, Option<QName>>,
 }
 
 /// One class constant, as a **read** of it sees it: the type
@@ -876,7 +888,13 @@ pub struct SignatureTable {
     /// value is inlined at each read and a parameter's type is checked at each
     /// call. So `B = self::A` read in another file is a use of `A` as well.
     member_reads: FxHashMap<Box<str>, nvs_hir::Uses>,
-    by_class: FxHashMap<QName, ClassSignature>,
+    /// Each declaration's own signatures. A fold shares a part's signature
+    /// with the part ([`Self::absorb`]), and a write copies one only while a
+    /// part shares it. **What it spends:** a 16-byte reference-count header
+    /// per class.
+    by_class: FxHashMap<QName, Arc<ClassSignature>>,
+    /// What the whole program says about each declaration ([`Marks`]).
+    marks: FxHashMap<QName, Marks>,
     property_default_types: Vec<(Span, TypeId)>,
     /// The name of every instance property some class declares `covariant`.
     /// A write to a property whose name is not here is never tested, which
@@ -963,7 +981,7 @@ impl SignatureTable {
     /// The signatures of a class the program declares, read without
     /// recording a use. `None` for a `Core` class.
     pub(crate) fn declared(&self, qname: &QName) -> Option<&ClassSignature> {
-        self.by_class.get(qname)
+        self.by_class.get(qname).map(Arc::as_ref)
     }
 
     /// One declaration's own signatures, if any were collected under this
@@ -983,6 +1001,7 @@ impl SignatureTable {
         }
         self.by_class
             .get(qname)
+            .map(Arc::as_ref)
             .or_else(|| self.base.and_then(|base| base.get(qname)))
     }
 
@@ -1000,7 +1019,10 @@ impl SignatureTable {
             .into_iter()
             .flat_map(crate::core_lib::Natives::eager)
             .filter(|(qname, _)| !self.by_class.contains_key(*qname));
-        self.by_class.iter().chain(base)
+        self.by_class
+            .iter()
+            .map(|(qname, sig)| (qname, &**sig))
+            .chain(base)
     }
 
     /// Each `Core` class's methods whose return type is `secret`, by the
@@ -1024,6 +1046,9 @@ impl SignatureTable {
     /// freeze.
     pub(crate) fn into_classes(self) -> FxHashMap<QName, ClassSignature> {
         self.by_class
+            .into_iter()
+            .map(|(qname, sig)| (qname, Arc::unwrap_or_clone(sig)))
+            .collect()
     }
 
     /// Every property initializer written in the program, paired with the
@@ -1075,12 +1100,16 @@ impl SignatureTable {
         self.uses.get(&id)
     }
 
-    /// Copies one file's part into this table, as collecting the file into it
-    /// would have written it. The fold's caller has checked that no class of
-    /// the part is in this table already.
+    /// Adds one file's part to this table, as collecting the file into it
+    /// would have written it. Each class's signature is the part's own, shared.
+    /// The fold's caller has checked that no class of the part is in this
+    /// table already.
     pub(crate) fn absorb(&mut self, part: &Self) {
         for (qname, sig) in &part.by_class {
-            self.by_class.insert(qname.clone(), sig.clone());
+            self.by_class.insert(qname.clone(), Arc::clone(sig));
+        }
+        for (qname, marks) in &part.marks {
+            self.marks.insert(qname.clone(), marks.clone());
         }
         for (symbol, uses) in &part.member_reads {
             self.member_reads.insert(symbol.clone(), uses.clone());
@@ -1126,17 +1155,11 @@ impl SignatureTable {
 
     /// Puts the part of the file `id` in place of the part this table was
     /// folded with, which [`same_shape`](Self::same_shape) found has the same
-    /// shape. Each class keeps the marks [`mark_program`] gave it, since their
+    /// shape. Each class keeps the [`Marks`] this table gave it, since their
     /// input did not move.
     pub(crate) fn replace(&mut self, id: nvs_diagnostics::SourceId, part: &Self) {
         for (qname, sig) in &part.by_class {
-            let mut sig = sig.clone();
-            if let Some(old) = self.by_class.get_mut(qname) {
-                sig.overridden_methods = std::mem::take(&mut old.overridden_methods);
-                sig.redeclared_constants = std::mem::take(&mut old.redeclared_constants);
-                sig.sole_bodies = std::mem::take(&mut old.sole_bodies);
-            }
-            self.by_class.insert(qname.clone(), sig);
+            self.by_class.insert(qname.clone(), Arc::clone(sig));
         }
         for (symbol, uses) in &part.member_reads {
             self.member_reads.insert(symbol.clone(), uses.clone());
@@ -1157,20 +1180,32 @@ impl SignatureTable {
 
     /// Whether `owner`'s own declaration of `method` can be reached by a
     /// receiver whose runtime class answers `method` with different code —
-    /// see [`ClassSignature::overridden_methods`].
+    /// see [`Marks::overridden_methods`].
     #[must_use]
     pub fn is_overridden(&self, owner: &QName, method: &str) -> bool {
-        self.get(owner)
-            .is_some_and(|sig| sig.overridden_methods.contains(method))
+        self.marks_read(owner)
+            .is_some_and(|marks| marks.overridden_methods.contains(method))
+    }
+
+    /// The [`Marks`] of `owner`. The read is a use of `owner`, as reading
+    /// its signatures is.
+    fn marks_read(&self, owner: &QName) -> Option<&Marks> {
+        let _ = self.get(owner);
+        self.marks.get(owner)
+    }
+
+    /// The [`Marks`] of `qname`, made on first use.
+    fn marks_of(&mut self, qname: QName) -> &mut Marks {
+        self.marks.entry(qname).or_default()
     }
 
     /// The class whose body of `method` every instantiable class at or below
     /// `receiver` runs, or `None` where that is not one body — see
-    /// [`ClassSignature::sole_bodies`].
+    /// [`Marks::sole_bodies`].
     #[must_use]
     pub fn sole_body(&self, receiver: &QName, method: &str) -> Option<&QName> {
-        self.get(receiver)
-            .and_then(|sig| sig.sole_bodies.get(method))
+        self.marks_read(receiver)
+            .and_then(|marks| marks.sole_bodies.get(method))
             .and_then(Option::as_ref)
     }
 
@@ -1185,20 +1220,22 @@ impl SignatureTable {
 
     /// Whether some subtype of `owner` declares the constant `name` again, so
     /// that a `static::name` resolved to `owner` can read a different value.
-    /// See [`ClassSignature::redeclared_constants`].
+    /// See [`Marks::redeclared_constants`].
     #[must_use]
     pub fn is_constant_redeclared(&self, owner: &QName, name: &str) -> bool {
-        self.get(owner)
-            .is_some_and(|sig| sig.redeclared_constants.contains(name))
+        self.marks_read(owner)
+            .is_some_and(|marks| marks.redeclared_constants.contains(name))
     }
 
     fn entry(&mut self, qname: QName) -> &mut ClassSignature {
         let base = self.base;
-        self.by_class.entry(qname).or_insert_with_key(|qname| {
-            base.and_then(|base| base.get(qname))
-                .cloned()
-                .unwrap_or_default()
-        })
+        Arc::make_mut(self.by_class.entry(qname).or_insert_with_key(|qname| {
+            Arc::new(
+                base.and_then(|base| base.get(qname))
+                    .cloned()
+                    .unwrap_or_default(),
+            )
+        }))
     }
 
     /// Installs a whole class's properties and method signatures at once,
@@ -1515,7 +1552,7 @@ pub(crate) fn mark_program(table: &mut SignatureTable, graph: &ClassGraph) {
     mark_sole_bodies(table, graph);
 }
 
-/// Fills every [`ClassSignature::sole_bodies`] map, once the whole table is
+/// Fills every [`Marks::sole_bodies`] map, once the whole table is
 /// collected.
 ///
 /// Only an instantiable class ([`nvs_hir::ClassLinks::concrete`]) can be a
@@ -1560,7 +1597,7 @@ fn mark_sole_bodies(table: &mut SignatureTable, graph: &ClassGraph) {
         }
     }
     for (qname, name, body) in found {
-        let entry = table.entry(qname).sole_bodies.entry(name);
+        let entry = table.marks_of(qname).sole_bodies.entry(name);
         match entry {
             std::collections::hash_map::Entry::Vacant(slot) => {
                 slot.insert(body);
@@ -1612,8 +1649,8 @@ fn returned_property(m: &nvs_syntax::ast::MethodMember, src: &SourceFile) -> Opt
     (span_text(src, *var) == "$this").then(|| span_text(src, *name).to_owned())
 }
 
-/// Fills every [`ClassSignature::overridden_methods`] and
-/// [`ClassSignature::redeclared_constants`] set, once the whole table is
+/// Fills every [`Marks::overridden_methods`] and
+/// [`Marks::redeclared_constants`] set, once the whole table is
 /// collected.
 ///
 /// The question — "can a call that statically resolves to `Owner::m` land on
@@ -1672,10 +1709,10 @@ fn mark_overridden_methods(table: &mut SignatureTable, graph: &ClassGraph) {
         });
     }
     for (qname, method) in marks {
-        table.entry(qname).overridden_methods.insert(method);
+        table.marks_of(qname).overridden_methods.insert(method);
     }
     for (qname, constant) in const_marks {
-        table.entry(qname).redeclared_constants.insert(constant);
+        table.marks_of(qname).redeclared_constants.insert(constant);
     }
 }
 
@@ -2102,7 +2139,7 @@ fn collect_member(
             // spends:** one method lookup per call to an interface's default method.
             if is_interface && m.body.is_some() && !interface_private && !is_static {
                 table
-                    .entry(qname.clone())
+                    .marks_of(qname.clone())
                     .overridden_methods
                     .insert(name.clone());
             }

@@ -832,7 +832,7 @@ pub struct ResolvedCall {
     /// Whether some subtype of [`Self::class`] redeclares [`Self::method`],
     /// so a receiver's runtime class can answer it with different code than
     /// the label [`Self::class`] names —
-    /// [`crate::signatures::ClassSignature::overridden_methods`], recorded
+    /// [`crate::signatures::SignatureTable::is_overridden`], recorded
     /// here for the same reason [`Self::inout`] is: it is a whole-program
     /// question about declarations the call site cannot see, and `nvs-ir`
     /// has no class graph to ask.
