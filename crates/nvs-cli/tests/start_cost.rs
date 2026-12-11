@@ -453,15 +453,15 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 82.45 bytes per source byte, 14.78 allocations per
-/// token, 1 parse and 1 load per file. Its warnings lower one file at a time, which costs one
-/// more lowering of most files and holds no more than one file's IR. Each walked file's
-/// expression facts are live once: the session keeps the file's output without them, and
-/// writes the file's record to the store as its walk ends, so one record is live at a time.
-/// Every list the parser builds takes exactly its room.
+/// A cold whole-program `nvs check` measured 82.45 bytes per source byte, 14.43 allocations per
+/// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
+/// at a time, which costs one more lowering of most files and holds no more than one file's IR.
+/// Each walked file's expression facts are live once: the session keeps the file's output
+/// without them, and writes the file's record to the store as its walk ends, so one record is
+/// live at a time. Every list the parser builds takes exactly its room.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 90.7,
-    allocations_per_token: 16.3,
+    allocations_per_token: 15.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
@@ -687,6 +687,11 @@ fn a_cold_index_peak_does_not_grow_with_its_workers() {
 
 /// A cold whole-program `nvs check` on the large program stays within its counted peak heap,
 /// allocations, parses and loads, each a ratio of the program's size.
+///
+/// The figures come from a run without `--count`, on a data folder of its own. `--count` lexes
+/// every file again and builds its whole node tree to print the `compile:` line, and the
+/// `work:` line is printed at the process's exit, so that run's figures would count the
+/// counting too. It made 0.33 allocations per token.
 #[test]
 #[cfg_attr(
     not(debug_assertions),
@@ -694,7 +699,9 @@ fn a_cold_index_peak_does_not_grow_with_its_workers() {
 )]
 fn a_whole_program_check_on_a_large_program_stays_within_its_counted_work() {
     let (dir, _, n) = large_program("cold-check");
-    let (size, check) = sized(&dir, n, "cold-check");
+    let (size, _) = sized(&dir, n, "cold-check");
+    let data = nvs_repo::scratch_private("cost-cold-check");
+    let check = counted(&dir, &data, &["check", "app.nvs"]);
     let over_bound = over_ratios("`check app.nvs`", &check, &CHECK, size);
     assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
 }
