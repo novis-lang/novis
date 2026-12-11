@@ -145,6 +145,14 @@ impl Share {
         &self.slots[..claimed]
     }
 
+    /// How many cores have taken their seat. The share divides the load over
+    /// these cores alone, so a connection that arrives before a core is
+    /// seated counts toward the cores already seated.
+    #[must_use]
+    pub fn seated(&self) -> usize {
+        self.claimed().len()
+    }
+
     /// The process's load divided by the live cores, rounded up.
     fn share(&self, admission: &Admission) -> usize {
         let slots = self.claimed();

@@ -192,6 +192,19 @@ impl Fleet {
                 .expect("the OS refused a worker thread")
             })
             .collect();
+        // A core counts in the share once its accept loop has taken a seat. A
+        // connection that arrives before every core is seated is shared among
+        // fewer cores, so a burst sent then could load one core past the bound
+        // a test asserts.
+        let started = Instant::now();
+        while serving.seated() != CORES {
+            assert!(
+                started.elapsed() < PATIENCE,
+                "{} of {CORES} cores took their seat",
+                serving.seated()
+            );
+            std::thread::sleep(SWEEP);
+        }
         Some(Self {
             addr,
             draining,

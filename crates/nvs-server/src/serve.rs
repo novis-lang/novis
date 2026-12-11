@@ -1248,6 +1248,13 @@ impl Serving {
         self
     }
 
+    /// How many cores have taken their seat in the process's share. A core
+    /// takes it when its first accept loop starts.
+    #[must_use]
+    pub fn seated(&self) -> usize {
+        self.share.seated()
+    }
+
     /// This core's seat in the process's share, or `None` for a server with
     /// no share or a core past its count.
     #[must_use]
