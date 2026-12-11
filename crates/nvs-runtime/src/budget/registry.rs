@@ -125,9 +125,49 @@ struct Leave;
 
 impl Drop for Leave {
     fn drop(&mut self) {
+        // The process is ending, so no thread walks the list again, and the lock may be held by a
+        // thread the exit already killed. Waiting on it hung `nvs dap` on Windows.
+        if process_is_ending() {
+            return;
+        }
         // A thread whose storage is gone has nothing to unlink, and `try_with` says so.
         let _ = THREAD.try_with(leave);
     }
+}
+
+/// Whether this destructor runs inside the process's exit, after every other thread was ended.
+///
+/// Windows ends every other thread at `ExitProcess` first, wherever it stood, and then runs the
+/// main thread's thread-local destructors. A thread killed inside [`leave`] keeps [`LIST`] locked
+/// for good, so the main thread's own [`leave`] would wait on it forever. Nothing reads the list
+/// after that point, so skipping the unlink loses nothing. Elsewhere the other threads keep
+/// running while the process exits, so a lock one of them holds is released, and the answer is
+/// always `false`.
+#[cfg(windows)]
+fn process_is_ending() -> bool {
+    #[link(name = "ntdll")]
+    #[expect(
+        unsafe_code,
+        reason = "`windows-sys` has no binding for this ntdll function, and its signature is fixed: \
+                  no arguments and a `BOOLEAN` result"
+    )]
+    unsafe extern "system" {
+        /// `TRUE` while the loader runs the process-detach notifications of `ExitProcess`.
+        fn RtlDllShutdownInProgress() -> u8;
+    }
+    #[expect(
+        unsafe_code,
+        reason = "an ntdll call with no arguments that reads the loader's shutdown flag and has no \
+                  other effect"
+    )]
+    // SAFETY: the function takes nothing and only reads process state.
+    let ending = unsafe { RtlDllShutdownInProgress() };
+    ending != 0
+}
+
+#[cfg(not(windows))]
+fn process_is_ending() -> bool {
+    false
 }
 
 thread_local! {
