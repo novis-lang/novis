@@ -74,10 +74,11 @@ const MARKERS: [&str; 7] = [
 /// method's name, and the subset of them and the types that `#[TestOnly]` marks.
 #[derive(Default)]
 pub(crate) struct TestCode {
-    /// Every method that is test code, for any of the eight reasons.
-    methods: FxHashSet<(QName, String)>,
+    /// Every method that is test code, for any of the eight reasons, keyed by the type that
+    /// declares it, so a lookup builds no key.
+    methods: FxHashMap<QName, FxHashSet<Box<str>>>,
     /// The methods `#[TestOnly]` makes test code, on the method or on its type.
-    only_methods: FxHashSet<(QName, String)>,
+    only_methods: FxHashMap<QName, FxHashSet<Box<str>>>,
     /// The classes, interfaces and enums that carry `#[TestOnly]`.
     only_types: FxHashSet<QName>,
 }
@@ -85,15 +86,12 @@ pub(crate) struct TestCode {
 impl TestCode {
     /// Whether method `name` of `owner`, the class that declares it, is test code.
     pub(crate) fn contains(&self, owner: &QName, name: &str) -> bool {
-        !self.methods.is_empty() && self.methods.contains(&(owner.clone(), name.to_owned()))
+        has_method(&self.methods, owner, name)
     }
 
     /// Whether method `name` of `owner` is test code because of `#[TestOnly]`.
     pub(crate) fn is_test_only_method(&self, owner: &QName, name: &str) -> bool {
-        !self.only_methods.is_empty()
-            && self
-                .only_methods
-                .contains(&(owner.clone(), name.to_owned()))
+        has_method(&self.only_methods, owner, name)
     }
 
     /// Whether `qname` is a class, interface or enum that carries `#[TestOnly]`.
@@ -115,6 +113,16 @@ impl TestCode {
     fn is_empty(&self) -> bool {
         self.methods.is_empty() && self.only_types.is_empty()
     }
+}
+
+/// Whether `methods` holds method `name` of `owner`.
+fn has_method(methods: &FxHashMap<QName, FxHashSet<Box<str>>>, owner: &QName, name: &str) -> bool {
+    !methods.is_empty() && methods.get(owner).is_some_and(|names| names.contains(name))
+}
+
+/// Records method `name` of `owner` in `methods`.
+fn add_method(methods: &mut FxHashMap<QName, FxHashSet<Box<str>>>, owner: &QName, name: &str) {
+    methods.entry(owner.clone()).or_default().insert(name.into());
 }
 
 /// `E0889` for a use of test-only type `qname` at `span`. [`refuse_type`] and
@@ -343,14 +351,14 @@ pub(crate) fn build_table(files: &[ProgramFile<'_>]) -> TestCode {
             let ClassMemberKind::Method(m) = &member.kind else {
                 continue;
             };
-            let key = (owner.clone(), span_text(src, m.name).to_owned());
+            let name = span_text(src, m.name);
             let method_only =
                 type_only || names_one_of(&m.attributes, &only, src, current_ns, current_imports);
             if method_only {
-                table.only_methods.insert(key.clone());
-                table.methods.insert(key);
+                add_method(&mut table.only_methods, &owner, name);
+                add_method(&mut table.methods, &owner, name);
             } else if names_one_of(&m.attributes, &MARKERS, src, current_ns, current_imports) {
-                table.methods.insert(key);
+                add_method(&mut table.methods, &owner, name);
             }
         }
     });
