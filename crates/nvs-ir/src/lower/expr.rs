@@ -1323,9 +1323,7 @@ impl<'a> Lowering<'a> {
             self.release_temporaries_since(mark, cur);
             return Some(s);
         }
-        let fallback = call
-            .has_body
-            .then(|| format!("{}::{}", call.class, call.method));
+        let fallback = call.has_body.then(|| call.label());
         let method = call.method.clone();
         // `rule:classes/revocable-objects`: a conversion of a revoked object
         // throws before `toString()` runs. A fresh receiver is this frame's
@@ -3923,9 +3921,7 @@ impl<'a> Lowering<'a> {
         // on a `Dog` with no `constructor` of its own invokes
         // `Animal::constructor`. Only `nvs_types` resolved that, so
         // the label is carried rather than re-derived downstream.
-        let ctor_label = ctor
-            .as_ref()
-            .map(|call| format!("{}::{}", call.class, call.method));
+        let ctor_label = ctor.as_ref().map(|call| call.label());
         // A `Core`-owned class is built by a native helper rather than by an
         // `InstKind::New`: nothing below this crate holds a descriptor for
         // one, because a `Core` class is in no program's class list.
@@ -4071,7 +4067,7 @@ impl<'a> Lowering<'a> {
             );
         };
         let (desc, _) = self.lower_expr(operand, Some(Ty::ClassDesc), env, cur);
-        let ctor_label = ctor.map(|call| format!("{}::{}", call.class, call.method));
+        let ctor_label = ctor.map(|call| call.label());
         // [`Self::lower_new`]'s bracket, for its reason: the callee owns every
         // transferred argument only from the instruction onward, and until then
         // an argument that throws is what abandons them.
@@ -4193,7 +4189,7 @@ impl<'a> Lowering<'a> {
             }
             None => Vec::new(),
         };
-        let ctor = ctor.map(|call| format!("{}::{}", call.class, call.method));
+        let ctor = ctor.map(|call| call.label());
         self.forget_transferred_since(mark);
         let (built, _) = self.emit_fallible(
             *cur,
@@ -4675,10 +4671,7 @@ impl<'a> Lowering<'a> {
                 path.span
             );
         };
-        Some((
-            format!("{}::{}", call.class, call.method),
-            call.param_names.to_vec(),
-        ))
+        Some((call.label(), call.param_names.to_vec()))
     }
 
     /// `await <handle>` — the other half, as the second of the two symbols.
@@ -5623,7 +5616,7 @@ impl<'a> Lowering<'a> {
             self.release_temporaries_since(mark, *cur);
             return result;
         }
-        let target_label = format!("{}::{}", call.class, call.method);
+        let target_label = call.label();
         let method = call.method.clone();
         let sig = ArgSig::of(call);
         let is_static = call.is_static;
@@ -6184,7 +6177,7 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> (ValueId, Ty) {
-        let target_label = format!("{}::{}", call.class, call.method);
+        let target_label = call.label();
         let method = call.method.clone();
         let sig = ArgSig::of(call);
         let has_body = call.has_body;

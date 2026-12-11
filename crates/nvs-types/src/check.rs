@@ -1652,7 +1652,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         .or_else(|| ctx.current_class.cloned());
     let label = owner
         .as_ref()
-        .map(|class| format!("{class}::{}", span_text(env.src, m.name)));
+        .map(|class| class.member_text(span_text(env.src, m.name)));
     if let Some(label) = &label {
         env.exprs.record_method(m.name, label.clone());
         if let Some(class) = &owner

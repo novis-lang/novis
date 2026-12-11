@@ -987,6 +987,12 @@ static NO_WRITTEN_TYPE_ARG: WrittenTypeArg = WrittenTypeArg {
 };
 
 impl ResolvedCall {
+    /// The callee's label, `Shop\Cart::total`, in one allocation.
+    #[must_use]
+    pub fn label(&self) -> String {
+        self.class.member_text(&self.method)
+    }
+
     /// What the call site's type argument names, for a member on a
     /// written-type roster. Every field is empty for any other call.
     #[must_use]

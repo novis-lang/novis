@@ -415,9 +415,7 @@ impl Reach<'_> {
                     .iter()
                     .filter(|inst| inst.on_error == Some(block))
                     .count()
-                    + terminator_targets(&b.term)
-                        .filter(|&t| t == block)
-                        .count()
+                    + terminator_targets(&b.term).filter(|&t| t == block).count()
             })
             .sum()
     }

@@ -301,7 +301,7 @@ fn reject_unused_result(inner: &Expr, env: &mut Env<'_>) {
     let Some(help) = nvs_stdlib::registry::must_use_help(call.class.as_str(), &call.method) else {
         return;
     };
-    let member = format!("{}::{}", call.class, call.method);
+    let member = call.label();
     env.diags.report(
         Diagnostic::error(
             code::E_RESULT_NOT_USED,

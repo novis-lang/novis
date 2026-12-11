@@ -1007,7 +1007,7 @@ pub(crate) fn lower_callable(
         low.release_temporaries_since(mark, cur);
         v
     } else {
-        let target = format!("{}::{}", call.class, call.method);
+        let target = call.label();
         let kind = match receiver {
             // An instance target dispatches on the receiver's own class
             // wherever the label would name the wrong function — the rule
@@ -1115,7 +1115,7 @@ pub(crate) fn lower_callable(
         class,
         takes_receiver,
         through_class_reference,
-        Some(format!("{}::{}", call.class, call.method)),
+        Some(call.label()),
         *span,
         exprs,
     )];
@@ -1233,7 +1233,7 @@ fn build_thunk_body(
         Ty::Object,
         InstKind::New {
             class: built.to_owned(),
-            ctor: ctor.map(|call| format!("{}::{}", call.class, call.method)),
+            ctor: ctor.map(|call| call.label()),
             args: values,
         },
         env,

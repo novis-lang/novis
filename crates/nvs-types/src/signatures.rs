@@ -1902,7 +1902,7 @@ fn member_symbol(member: &ClassMember, qname: &QName, src: &SourceFile) -> Optio
         ClassMemberKind::Const(c) => ("", span_text(src, c.name)),
         _ => return None,
     };
-    Some(format!("{qname}::{sigil}{name}"))
+    Some([qname.as_str(), "::", sigil, name].concat())
 }
 
 /// Collects one member of `qname` into `table`.

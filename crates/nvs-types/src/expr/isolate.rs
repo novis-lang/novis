@@ -234,7 +234,7 @@ fn check_literal_args(path: &Expr, map: Option<&Expr>, env: &mut Env<'_>) {
     let Some(ExprInfo::CallableRef(call)) = env.exprs.lookup(path.span) else {
         return;
     };
-    let entry = format!("{}::{}", call.class, call.method);
+    let entry = call.label();
     let params = call.param_names.clone();
     let mut keys = Vec::new();
     if let Some(map) = map {

@@ -119,6 +119,14 @@ impl QName {
         }
     }
 
+    /// The text `Shop\Cart::total` of member `name` of this class, in one
+    /// allocation of exactly its length. `format!("{owner}::{name}")` starts
+    /// with no room and grows its buffer twice.
+    #[must_use]
+    pub fn member_text(&self, name: &str) -> String {
+        [self.as_str(), "::", name].concat()
+    }
+
     /// The owner and the member name of a key [`Self::member`] built, or `None`
     /// for a name declared at file scope.
     #[must_use]

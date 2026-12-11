@@ -146,9 +146,7 @@ impl<'a> Lowering<'a> {
         let Some(ExprInfo::Call(call)) = self.exprs.lookup(expr.span) else {
             unreachable!("the match guard already found this entry")
         };
-        let fallback = call
-            .has_body
-            .then(|| format!("{}::{}", call.class, call.method));
+        let fallback = call.has_body.then(|| call.label());
         let method = call.method.clone();
         let core = nvs_types::core_symbol_of(&call.class, &call.method);
         let mark = self.temporaries_mark();
