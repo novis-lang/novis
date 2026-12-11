@@ -136,6 +136,7 @@ impl ExprTypeTable {
             callable_conformance: _,
             attribute_names: _,
             attribute_shapes: _,
+            reflected_values: _,
             object_shapes: _,
             keyed_literals: _,
             shape_field_docs,
@@ -246,6 +247,7 @@ impl ExprTypeTable {
             callable_conformance,
             attribute_names,
             attribute_shapes,
+            reflected_values,
             object_shapes,
             keyed_literals,
             shape_field_docs: _,
@@ -289,6 +291,7 @@ impl ExprTypeTable {
         crate::record::Codec::put(callable_conformance, w);
         crate::record::Codec::put(attribute_names, w);
         crate::record::Codec::put(attribute_shapes, w);
+        crate::record::Codec::put(reflected_values, w);
         crate::record::Codec::put(object_shapes, w);
         crate::record::Codec::put(keyed_literals, w);
         crate::record::Codec::put(deprecation_checks, w);
@@ -361,6 +364,7 @@ impl ExprTypeTable {
             callable_conformance: _,
             attribute_names: _,
             attribute_shapes: _,
+            reflected_values: _,
             object_shapes: _,
             keyed_literals: _,
             shape_field_docs,
@@ -470,6 +474,7 @@ impl ExprTypeTable {
             callable_conformance,
             attribute_names,
             attribute_shapes,
+            reflected_values,
             object_shapes,
             keyed_literals,
             shape_field_docs: _,
@@ -513,6 +518,7 @@ impl ExprTypeTable {
         *callable_conformance = crate::record::Codec::take(r)?;
         *attribute_names = crate::record::Codec::take(r)?;
         *attribute_shapes = crate::record::Codec::take(r)?;
+        *reflected_values = crate::record::Codec::take(r)?;
         *object_shapes = crate::record::Codec::take(r)?;
         *keyed_literals = crate::record::Codec::take(r)?;
         *deprecation_checks = crate::record::Codec::take(r)?;
@@ -2457,6 +2463,7 @@ pub struct ExprTypeTable {
     callable_conformance: FxHashMap<Span, Vec<String>>,
     attribute_names: Vec<(Span, QName)>,
     attribute_shapes: FxHashMap<Span, TypeId>,
+    reflected_values: FxHashMap<Span, ConstArg>,
     object_shapes: FxHashMap<Span, TypeId>,
     keyed_literals: FxHashMap<Span, TypeId>,
     shape_field_docs: FxHashMap<(TypeId, String), nvs_syntax::ast::DocComment>,
@@ -2679,6 +2686,7 @@ impl ExprTypeTable {
             callable_conformance: _,
             attribute_names: _,
             attribute_shapes: _,
+            reflected_values: _,
             object_shapes: _,
             keyed_literals: _,
             shape_field_docs,
@@ -2789,6 +2797,7 @@ impl ExprTypeTable {
             callable_conformance,
             attribute_names,
             attribute_shapes,
+            reflected_values,
             object_shapes,
             keyed_literals,
             shape_field_docs: _,
@@ -2839,6 +2848,7 @@ impl ExprTypeTable {
         self.callable_conformance.extend(callable_conformance);
         self.attribute_names.extend(attribute_names);
         self.attribute_shapes.extend(attribute_shapes);
+        self.reflected_values.extend(reflected_values);
         self.object_shapes.extend(object_shapes);
         self.keyed_literals.extend(keyed_literals);
         self.deprecation_checks.extend(deprecation_checks);
@@ -2913,6 +2923,7 @@ impl ExprTypeTable {
             callable_conformance,
             attribute_names,
             attribute_shapes,
+            reflected_values,
             object_shapes,
             keyed_literals,
             shape_field_docs: _,
@@ -2956,6 +2967,7 @@ impl ExprTypeTable {
         facts.callable_conformance = std::mem::take(callable_conformance);
         facts.attribute_names = std::mem::take(attribute_names);
         facts.attribute_shapes = std::mem::take(attribute_shapes);
+        facts.reflected_values = std::mem::take(reflected_values);
         facts.object_shapes = std::mem::take(object_shapes);
         facts.keyed_literals = std::mem::take(keyed_literals);
         facts.deprecation_checks = std::mem::take(deprecation_checks);
@@ -3097,6 +3109,7 @@ impl ExprTypeTable {
         section("callable_conformance", sorted(&self.callable_conformance));
         section("attribute_names", sorted(&self.attribute_names));
         section("attribute_shapes", sorted(&self.attribute_shapes));
+        section("reflected_values", sorted(&self.reflected_values));
         section("object_shapes", sorted(&self.object_shapes));
         section("keyed_literals", sorted(&self.keyed_literals));
         section("shape_field_docs", sorted(&self.shape_field_docs));
@@ -3269,6 +3282,29 @@ impl ExprTypeTable {
     #[must_use]
     pub fn attribute_shape(&self, span: Span) -> Option<TypeId> {
         self.attribute_shapes.get(&span).copied()
+    }
+
+    /// Records the value a reflective read returns for the declaration at
+    /// `span`: an attribute's payload under the span of the whole attribute, as
+    /// a [`ConstArg::Shape`], and a class constant's value under the span of its
+    /// name.
+    ///
+    /// Each is folded by [`crate::defaults::fold_constant_value`] in the scope
+    /// the declaration was written in, the folder `Core\Attributes::get` uses
+    /// (`rule:attributes/retrieval-folds-while-checking`), so the two readers
+    /// return the same value. A declaration with no entry has no folded value.
+    ///
+    /// **Cost:** one [`ConstArg`] per attribute and per class constant, once per
+    /// compiled unit, never per request.
+    pub(crate) fn record_reflected_value(&mut self, span: Span, value: ConstArg) {
+        self.reflected_values.insert(span, value);
+    }
+
+    /// The value [`Self::record_reflected_value`] recorded at `span`, or `None`
+    /// for a declaration whose value did not fold.
+    #[must_use]
+    pub fn reflected_value(&self, span: Span) -> Option<&ConstArg> {
+        self.reflected_values.get(&span)
     }
 
     /// Records the shape the position of the anonymous object written at

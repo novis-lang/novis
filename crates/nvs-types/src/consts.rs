@@ -51,7 +51,7 @@ use nvs_syntax::ast::{
 };
 use rustc_hash::FxHashMap;
 
-use crate::span_text;
+use crate::{Ctx, Env, span_text};
 
 /// One class constant's folded value, as far as `rule:types/constant-in-type-position` and
 /// [`crate::defaults`] between them care.
@@ -316,16 +316,14 @@ pub(crate) fn type_carries_secret(ty: &Type) -> bool {
     }
 }
 
-/// One `const T NAME = expr;`, folded.
+/// One `const T NAME = expr;`, folded for type position.
 ///
-/// Three readers, one fold. This table is the first,
-/// [`crate::layout::ClassLayout::constants`] is the second and
-/// [`crate::layout::ClassAttribute`]'s payload — through [`fold_expr`] — is the
-/// third: a reflective description hands a constant's value back as a value, so
-/// the roster it is built from needs the same four literals this resolves and
-/// the same [`ConstValue::Ineligible`] for everything else. Sharing the function
-/// rather than the table is what keeps one grammar — a second fold would be a
-/// second answer to `const X = -1;` waiting to differ.
+/// `rule:types/constant-in-type-position` is the one reader of this fold, through
+/// this table. A reflective read of a constant's value, and of an attribute
+/// payload, reads the checker's scoped fold instead
+/// ([`record_reflected_value`] and `crate::attributes`), which also resolves a
+/// named constant, an enum case, an array and an object. This fold stays
+/// literal-only because a type is made of a literal and nothing else.
 ///
 /// A constant declared `decimal` is the one exception to folding the value
 /// alone: its literal is read as [`ConstValue::Decimal`], and anything else
@@ -381,14 +379,10 @@ fn fold_decimal(value: &Expr, src: &SourceFile) -> ConstValue {
 /// general constant-expression evaluator is a second evaluator in the language
 /// for no requirement.
 ///
-/// Reached from a class constant's right-hand side and from an attribute
-/// payload's field value. The second admits more spellings than this folds —
-/// `rule:attributes/payload-is-a-compile-time-constant` also takes a class
-/// constant, an enum case and `Foo::class`, each of which needs the attach
-/// site's own scope to resolve and is therefore
-/// [`crate::retrieval`]'s to fold. What arrives here with no scope is
-/// [`ConstValue::Ineligible`], which is the same answer this gives a literal
-/// too wide to hold: a value the reader reports as absent rather than as wrong.
+/// Reached from a class constant's right-hand side, for
+/// `rule:types/constant-in-type-position` alone. Everything that is not one of
+/// these literals is [`ConstValue::Ineligible`], which is the same answer this
+/// gives a literal too wide to hold.
 pub(crate) fn fold_expr(value: &Expr, src: &SourceFile) -> ConstValue {
     let (negated, inner) = match &value.kind {
         ExprKind::Unary {
@@ -410,6 +404,47 @@ pub(crate) fn fold_expr(value: &Expr, src: &SourceFile) -> ConstValue {
                 ConstValue::Float(if negated { -value } else { value })
             }),
         _ => ConstValue::Ineligible,
+    }
+}
+
+/// Records the value `Core\Reflect\ClassInfo::constant` returns for `c`, under
+/// the span of its name
+/// ([`crate::expr_table::ExprTypeTable::record_reflected_value`]). `ctx` is the
+/// declaring class's scope.
+///
+/// The value a read of `Foo::NAME` inlines comes first: the signature's value,
+/// placed in the declared type by [`crate::defaults::eval_const_value`], so a
+/// `uint`, a `decimal` and a `class<T>` reference keep their own form. Where
+/// that has none, because the value reads another class's array or enum-case
+/// constant the signatures pass could not see yet, the value is folded again by
+/// [`crate::defaults::fold_constant_value`] in the declaring class's scope, the
+/// folder `Core\Attributes::get` uses. A value neither folds records nothing,
+/// and the reflective read throws.
+///
+/// The second fold reports nothing: the signatures pass and the read of the
+/// constant already report what is wrong with its value, so any diagnostic it
+/// adds is taken back.
+///
+/// **Cost:** check time only, one [`crate::defaults::ConstArg`] per class constant per compiled
+/// unit.
+pub(crate) fn record_reflected_value(c: &ConstMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
+    let Some(class) = ctx.current_class else {
+        return;
+    };
+    let name = span_text(env.src, c.name);
+    let declared = env
+        .signatures
+        .get(class)
+        .and_then(|sig| sig.constants.get(name))
+        .and_then(|sig| sig.value.clone());
+    let value = declared.or_else(|| {
+        let before = env.diags.len();
+        let folded = crate::defaults::fold_constant_value(&c.value, Some(ctx), env);
+        env.diags.truncate(before);
+        folded
+    });
+    if let Some(value) = value {
+        env.exprs.record_reflected_value(c.name, value);
     }
 }
 

@@ -647,7 +647,9 @@ pub use nvs_types::ClassAttribute;
 /// `nvs-codegen` — which reads that field but deliberately does not depend on
 /// `nvs-types` — has to be able to name what it holds.
 pub use nvs_types::ClassConstant;
-pub use nvs_types::consts::ConstValue;
+/// A folded constant, the value a [`ClassConstant`] and each field of a
+/// [`ClassAttribute`] carries, re-exported on their terms.
+pub use nvs_types::ConstArg;
 /// One row of [`ir::Class::methods`], re-exported on [`ClassConstant`]'s terms
 /// and for its reason: that field is a straight copy of the front end's roster
 /// and `nvs-codegen` keeps its own copy of it under the same name.

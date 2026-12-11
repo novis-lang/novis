@@ -1520,7 +1520,7 @@ impl EnumDesc {
 ///
 /// It grants a class nothing on [`EnumDesc`]'s terms exactly. Every field is
 /// what the declaration already published to the checker, and the value is the
-/// one `nvs_types::consts`' fold made of it.
+/// one the checker folded it to in the declaring class's scope.
 #[derive(Clone, Debug)]
 pub struct ConstantDesc {
     /// The constant's name, as its declaration writes it.
@@ -1536,37 +1536,87 @@ pub struct ConstantDesc {
     /// `nvs_types::layout::ClassConstant::secret` owns why the bit travels.
     pub secret: bool,
     /// The folded value, or [`ConstantValue::Opaque`] where the declaration's
-    /// right-hand side is not one of the four literals that fold.
+    /// right-hand side has no compile-time value.
     pub value: ConstantValue,
 }
 
-/// A class constant's compile-time value, in the four shapes
-/// `rule:types/constant-in-type-position`'s fold produces plus the absence of
-/// one.
+/// A class constant's or an attribute payload field's compile-time value: one
+/// variant for each value `nvs_types::defaults::ConstArg` folds a payload or a
+/// constant to, plus the absence of one.
 ///
-/// The runtime's own currency rather than `nvs_types::consts::ConstValue`,
-/// which this crate cannot see: `nvs-codegen` converts once per declared
-/// constant per compiled unit, and the shapes are one-for-one so the
-/// conversion is total and can never pick a wrong case.
+/// The runtime's own currency rather than `ConstArg`, which this crate cannot
+/// see: `nvs-codegen` converts once per declared constant and payload field per
+/// compiled unit, with no wildcard arm, so a value the folder gains is a compile
+/// error there until it has a variant here.
+///
+/// **What it spends:** an array or an object is one `Vec` per nesting level,
+/// held in the descriptor once per compiled unit, O(declarations). Nothing is
+/// allocated per request until a reflective read builds the value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConstantValue {
+    /// `null`.
+    Null,
     /// A `string` constant, already cooked — the bytes a `Value::str` holds.
     Str(String),
     /// An `int` constant, in `int`'s own range.
     Int(i64),
+    /// A `uint` constant, such as an integer literal above `int`'s range.
+    Uint(u64),
     /// A `bool` constant.
     Bool(bool),
     /// A `float` constant.
     Float(f64),
-    /// Declared, and not one of the four above: an `array` or object constant,
-    /// or an integer whose magnitude no `int` holds.
+    /// A `decimal` constant.
+    Decimal(crate::Decimal),
+    /// A case of an `int`-backed enum, as its backing value. It is read back
+    /// under the enum tag, as [`FieldDefault::EnumInt`] is, so `===` against
+    /// the written case is `true`.
+    EnumInt(i64),
+    /// A case of a `uint`-backed enum, as its backing value.
+    EnumUint(u64),
+    /// An array: each key and value in written order, each value a
+    /// `ConstantValue` again, so a list of lists and a map of arrays nest. A
+    /// key is spelled as the folder spells it, as [`FieldDefault::Array`]'s is.
+    Array(Vec<(String, ConstantValue)>),
+    /// An anonymous object: each field name and value in written order.
+    Object(Vec<(String, ConstantValue)>),
+    /// A class reference: the descriptor of the class it names, which
+    /// `nvs-codegen` links once every descriptor of the unit exists, as it
+    /// links a [`FieldDefault::Class`].
+    Class(ClassAddr),
+    /// Declared, with no compile-time value: a constant whose right-hand side
+    /// the checker's folder does not fold, such as one that reads another
+    /// constant with no value of its own.
     ///
-    /// **A stated bound, not a lost value.** Novis folds a constant that *is* a
-    /// literal and runs no second constant-expression evaluator
-    /// (`nvs_types::consts`), so a reflective read of one of these reports that
-    /// it has no compile-time value rather than guessing at one — which is the
-    /// same answer the checker gives a use of it in type position.
+    /// **A stated bound, not a lost value.** Novis runs no second
+    /// constant-expression evaluator, so a reflective read of one of these
+    /// reports that it has no compile-time value rather than guessing at one.
     Opaque,
+}
+
+impl ConstantValue {
+    /// The value as a [`Value`], for every variant that is one word and needs
+    /// no array or object built: `None` for [`Self::Array`], [`Self::Object`]
+    /// and [`Self::Opaque`]. A string allocates its text, as
+    /// [`FieldDefault::materialize`] does.
+    #[must_use]
+    pub fn scalar(&self) -> Option<Value> {
+        Some(match self {
+            Self::Null => Value::null(),
+            Self::Str(text) => Value::text(text),
+            Self::Int(value) => Value::int(*value),
+            Self::Uint(value) => Value::uint(*value),
+            Self::Bool(value) => Value::bool(*value),
+            Self::Float(value) => Value::float(*value),
+            Self::Decimal(value) => Value::decimal(*value),
+            Self::EnumInt(value) => Value::enum_int(*value),
+            Self::EnumUint(value) => Value::enum_uint(*value),
+            Self::Class(addr) => {
+                Value::class_desc(std::ptr::with_exposed_provenance::<ClassDesc>(addr.0))
+            }
+            Self::Array(_) | Self::Object(_) | Self::Opaque => return None,
+        })
+    }
 }
 
 /// One attached attribute on a [`ClassDesc`] — which declaration it is written

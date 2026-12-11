@@ -2309,8 +2309,9 @@ impl Classes {
         // A class reference default names a class by label, and that class
         // may be defined after the one holding it, or be the same class. So
         // the defaults are joined once every descriptor exists, as the codecs
-        // above are.
+        // above are, and so are the constants and payloads that name a class.
         out.link_defaults(classes);
+        out.link_reflected(classes);
         // Beside the descriptors rather than among them: `rule:enums/reflection`
         // is the one reader of this roster, and nothing it holds is relocated
         // against: an enum case at run time is its backing integer under an
@@ -2425,15 +2426,153 @@ impl Classes {
         match default {
             nvs_ir::ir::PropertyDefault::Value(value) => Some(value.clone()),
             nvs_ir::ir::PropertyDefault::Class(label) => {
-                let desc = self.desc(label).or_else(|| {
-                    nvs_stdlib::class_descriptors()
-                        .into_iter()
-                        .find_map(|(core, desc)| (core == label).then_some(desc))
-                })?;
-                Some(nvs_runtime::FieldDefault::Class(
-                    nvs_runtime::ClassAddr::of(desc),
-                ))
+                self.class_addr(label).map(nvs_runtime::FieldDefault::Class)
             }
+        }
+    }
+
+    /// The descriptor `label` names: a class this unit declares, or a `Core`
+    /// class `nvs_stdlib` publishes. `None` for a label naming neither, or for
+    /// a class of this unit not defined yet.
+    fn class_addr(&self, label: &str) -> Option<nvs_runtime::ClassAddr> {
+        let desc = self.desc(label).or_else(|| {
+            nvs_stdlib::class_descriptors()
+                .into_iter()
+                .find_map(|(core, desc)| (core == label).then_some(desc))
+        })?;
+        Some(nvs_runtime::ClassAddr::of(desc))
+    }
+
+    /// Sets again the constants and attach sites of every class where one of
+    /// them names a class, now that every descriptor exists, so each class
+    /// reference is linked to its descriptor.
+    ///
+    /// [`Self::tell_layout`] set them first, when a class defined later had no
+    /// descriptor yet. A layout kept from an earlier unit also holds the
+    /// earlier unit's addresses, so a class that names one is set again even
+    /// when its layout was kept. **Cost:** one copy of such a class's layout
+    /// per compile, and nothing for a class whose rows name no class.
+    fn link_reflected(&mut self, classes: &[nvs_ir::ir::Class]) {
+        for class in classes {
+            let Some(id) = self.ids.get(&class.label).copied() else {
+                continue;
+            };
+            if class
+                .constants
+                .iter()
+                .any(|constant| constant.value.as_ref().is_some_and(names_class))
+            {
+                let constants = class
+                    .constants
+                    .iter()
+                    .map(|constant| self.constant_desc(constant))
+                    .collect();
+                self.table.set_class_constants(id, constants);
+            }
+            if class.attributes.iter().any(|attribute| {
+                attribute
+                    .fields
+                    .iter()
+                    .any(|(_, value)| value.as_ref().is_some_and(names_class))
+            }) {
+                let attributes = class
+                    .attributes
+                    .iter()
+                    .map(|attribute| self.attribute_desc(attribute))
+                    .collect();
+                self.table.set_class_attributes(id, attributes);
+            }
+        }
+    }
+
+    /// One `nvs_ir::ClassConstant` in the runtime's own currency. It runs once
+    /// per declared constant per compiled unit, at the same point in
+    /// `define_class` as the field rosters beside it.
+    fn constant_desc(&self, constant: &nvs_ir::ClassConstant) -> nvs_runtime::ConstantDesc {
+        nvs_runtime::ConstantDesc {
+            name: constant.name.clone(),
+            public: constant.public,
+            protected: constant.protected,
+            secret: constant.secret,
+            value: self.constant_value(constant.value.as_ref()),
+        }
+    }
+
+    /// One folded value in the runtime's own currency, or
+    /// [`nvs_runtime::ConstantValue::Opaque`] for a value that did not fold.
+    ///
+    /// Shared by [`Self::constant_desc`] and [`Self::attribute_desc`]: a class
+    /// constant and an attribute payload's field are folded by one folder in the
+    /// checker (`nvs_types::defaults::fold_constant_value`), so a second match
+    /// here would be a second answer waiting to differ from the first. The match
+    /// has no wildcard arm, so a value the folder gains is a compile error here
+    /// until the runtime has a variant for it.
+    fn constant_value(&self, value: Option<&nvs_ir::ConstArg>) -> nvs_runtime::ConstantValue {
+        use nvs_ir::ConstArg;
+        use nvs_runtime::ConstantValue;
+
+        let Some(value) = value else {
+            return ConstantValue::Opaque;
+        };
+        let entries = |entries: &[(String, ConstArg)]| {
+            entries
+                .iter()
+                .map(|(key, value)| (key.clone(), self.constant_value(Some(value))))
+                .collect()
+        };
+        match value {
+            ConstArg::Null => ConstantValue::Null,
+            ConstArg::Bool(value) => ConstantValue::Bool(*value),
+            ConstArg::Int(value) => ConstantValue::Int(*value),
+            ConstArg::Uint(value) => ConstantValue::Uint(*value),
+            ConstArg::EnumInt(value) => ConstantValue::EnumInt(*value),
+            ConstArg::EnumUint(value) => ConstantValue::EnumUint(*value),
+            ConstArg::Float(value) => ConstantValue::Float(*value),
+            &ConstArg::Decimal {
+                negative,
+                mantissa,
+                scale,
+            } => nvs_runtime::Decimal::new(negative, mantissa, scale)
+                .map_or(ConstantValue::Opaque, ConstantValue::Decimal),
+            ConstArg::Str(text) => ConstantValue::Str(text.clone()),
+            ConstArg::EmptyArray => ConstantValue::Array(Vec::new()),
+            ConstArg::Array(items) => ConstantValue::Array(entries(items)),
+            ConstArg::Shape(fields) => ConstantValue::Object(entries(fields)),
+            // Before [`Self::link_reflected`] a class defined later has no
+            // descriptor yet, and that pass sets the row again.
+            ConstArg::ClassRef(class) => self
+                .class_addr(&class.to_string())
+                .map_or(ConstantValue::Opaque, ConstantValue::Class),
+            // A `Core` instance, such as a `Core` class's constant read in a
+            // payload: it has no constant form, only the call that builds it.
+            ConstArg::Built { .. }
+            // Neither can appear in a payload or a constant. No program can
+            // write the never-written marker or a `bytes` literal, and a bag
+            // and a shape's fill list are a `Core` parameter's alone.
+            | ConstArg::NeverWritten
+            | ConstArg::Bytes(_)
+            | ConstArg::Options(_)
+            | ConstArg::RequiredShape(_) => ConstantValue::Opaque,
+        }
+    }
+
+    /// One attached attribute, converted into the runtime's own currency.
+    ///
+    /// [`Self::constant_desc`]'s job one declaration out, sharing
+    /// [`Self::constant_value`] with it field by field: a payload field and a
+    /// class constant are the same folded value, and
+    /// `nvs_runtime::AttributeDesc` owns why no visibility or `secret` bit rides
+    /// beside them.
+    fn attribute_desc(&self, attribute: &nvs_ir::ClassAttribute) -> nvs_runtime::AttributeDesc {
+        nvs_runtime::AttributeDesc {
+            member: attribute.member.clone(),
+            parameter: attribute.parameter.clone(),
+            name: attribute.name.clone(),
+            fields: attribute
+                .fields
+                .iter()
+                .map(|(name, value)| (name.clone(), self.constant_value(value.as_ref())))
+                .collect(),
         }
     }
 
@@ -2728,15 +2867,23 @@ impl Classes {
         // constant roster is aligned to no slot order, so there is no
         // disagreement for a length check to catch.
         if !class.constants.is_empty() {
-            self.table
-                .set_class_constants(id, class.constants.iter().map(constant_desc).collect());
+            let constants = class
+                .constants
+                .iter()
+                .map(|constant| self.constant_desc(constant))
+                .collect();
+            self.table.set_class_constants(id, constants);
         }
         // The class's attach sites, on the same terms and guarded the same way:
         // a roster keyed by the declaration each row names, aligned to no slot
         // order, so there is no length for a check to compare.
         if !class.attributes.is_empty() {
-            self.table
-                .set_class_attributes(id, class.attributes.iter().map(attribute_desc).collect());
+            let attributes = class
+                .attributes
+                .iter()
+                .map(|attribute| self.attribute_desc(attribute))
+                .collect();
+            self.table.set_class_attributes(id, attributes);
         }
         // The class this one extends, for `Core\Reflect\ClassInfo::parent`.
         if let Some(parent) = &class.parent {
@@ -2822,13 +2969,20 @@ fn runtime_slot_check(check: &nvs_ir::ir::SlotCheck) -> nvs_runtime::SlotCheck {
     }
 }
 
-/// One `nvs_ir::ClassConstant` in the runtime's own currency.
-///
-/// The one place the two spellings of a folded constant meet, and it is a
-/// total mapping: every case `nvs_ir::ConstValue` has is a case
-/// `nvs_runtime::ConstantValue` has, so nothing here can pick a wrong one or
-/// lose a value. It runs once per declared constant per compiled unit, at the
-/// same point in `define_class` as the field rosters beside it.
+/// Whether `value` is a class reference, or an array or object holding one at
+/// any depth: a value [`Classes::link_reflected`] links once every descriptor
+/// exists.
+fn names_class(value: &nvs_ir::ConstArg) -> bool {
+    use nvs_ir::ConstArg;
+    match value {
+        ConstArg::ClassRef(_) => true,
+        ConstArg::Array(entries) | ConstArg::Shape(entries) => {
+            entries.iter().any(|(_, value)| names_class(value))
+        }
+        _ => false,
+    }
+}
+
 /// BLAKE3 over every part of `class` its [`nvs_runtime::ClassLayout`] is built
 /// from, in [`Classes::tell_layout`]'s order: its label, its fields, each
 /// slot's representation and per-slot lists, its constants, its attributes and
@@ -2871,56 +3025,6 @@ fn layout_digest(class: &nvs_ir::ir::Class) -> [u8; 32] {
     *sink.0.finalize().as_bytes()
 }
 
-fn constant_desc(constant: &nvs_ir::ClassConstant) -> nvs_runtime::ConstantDesc {
-    nvs_runtime::ConstantDesc {
-        name: constant.name.clone(),
-        public: constant.public,
-        protected: constant.protected,
-        secret: constant.secret,
-        value: constant_value(&constant.value),
-    }
-}
-
-/// One folded value in the runtime's own currency.
-///
-/// Shared by [`constant_desc`] and [`attribute_desc`] rather than written
-/// twice: a class constant's right-hand side and an attribute payload's field
-/// are folded by one function in the front end
-/// (`nvs_types::consts::fold_expr`), so a second match here would be a second
-/// answer to `-1` waiting to differ from the first.
-fn constant_value(value: &nvs_ir::ConstValue) -> nvs_runtime::ConstantValue {
-    use nvs_ir::ConstValue;
-    use nvs_runtime::ConstantValue;
-
-    match value {
-        ConstValue::Str(text) => ConstantValue::Str(text.clone()),
-        ConstValue::Int(value) => ConstantValue::Int(*value),
-        ConstValue::Bool(value) => ConstantValue::Bool(*value),
-        ConstValue::Float(value) => ConstantValue::Float(*value),
-        // The descriptor's table has no `decimal` value, so a reflective read
-        // reports it absent rather than as a rounded `float`.
-        ConstValue::Decimal { .. } | ConstValue::Ineligible => ConstantValue::Opaque,
-    }
-}
-
-/// One attached attribute, converted into the runtime's own currency.
-///
-/// [`constant_desc`]'s job one declaration out, sharing [`constant_value`] with
-/// it field by field: a payload field and a class constant are the same folded
-/// value, and `nvs_runtime::AttributeDesc` owns why no visibility or `secret`
-/// bit rides beside them.
-fn attribute_desc(attribute: &nvs_ir::ClassAttribute) -> nvs_runtime::AttributeDesc {
-    nvs_runtime::AttributeDesc {
-        member: attribute.member.clone(),
-        parameter: attribute.parameter.clone(),
-        name: attribute.name.clone(),
-        fields: attribute
-            .fields
-            .iter()
-            .map(|(name, value)| (name.clone(), constant_value(value)))
-            .collect(),
-    }
-}
 
 /// The signatures the runtime exports, beyond the helper ABI itself.
 ///

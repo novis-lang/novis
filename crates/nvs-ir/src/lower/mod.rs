@@ -1592,14 +1592,28 @@ fn link(
                 // And the rest of each slot's declared type, which neither the
                 // tag nor the classes check — see `deep_check`.
                 field_checks: slots.checks,
-                // The class's constants, already flattened over its ancestors
-                // and already folded — the front end is the only layer that
+                // The class's constants, already flattened over its ancestors.
+                // Each value is the one the checker folded in the declaring
+                // class's scope, since the front end is the only layer that
                 // still has the declaration's right-hand side to fold.
-                constants: layout.constants.clone(),
-                // The attach sites beside them, own-only and already folded,
-                // for the same reason: the front end is the only layer that
-                // still has the `#[...]` payload to fold. Each name becomes the
-                // full name of the declaration the checker resolved it to.
+                constants: layout
+                    .constants
+                    .iter()
+                    .map(|constant| {
+                        let mut constant = constant.clone();
+                        if let Some(value) = constant
+                            .name_span
+                            .and_then(|span| exprs.reflected_value(span))
+                        {
+                            constant.value = Some(value.clone());
+                        }
+                        constant
+                    })
+                    .collect(),
+                // The attach sites beside them, own-only, for the same reason.
+                // Each name becomes the full name of the declaration the
+                // checker resolved it to, and each field the value the checker
+                // folded in the attach site's scope.
                 attributes: layout
                     .attributes
                     .iter()
@@ -1610,6 +1624,16 @@ fn link(
                             .and_then(|span| exprs.attribute_name_at(span))
                         {
                             attribute.name = name.to_string();
+                        }
+                        if let Some(nvs_types::ConstArg::Shape(folded)) =
+                            exprs.reflected_value(attribute.span)
+                        {
+                            for (name, value) in &mut attribute.fields {
+                                *value = folded
+                                    .iter()
+                                    .find(|(field, _)| field == name)
+                                    .map(|(_, folded)| folded.clone());
+                            }
                         }
                         attribute
                     })

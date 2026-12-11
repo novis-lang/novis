@@ -128,6 +128,17 @@ Its Declined list gains it with the reason: reflection reads the base class's va
 `changed` `Core\Reflect\AttributeInfo::fields` and `changed` `Core\Reflect\ClassInfo::constant`, each
 saying which values it now returns.
 
+**Where each fold runs, as built.** A payload folds in `attributes::record_reflected_payload`
+(`crates/nvs-types/src/attributes.rs:937`), with the checker's own `ctx` at the attach site, which is
+the scope `site_ctx` gives `fold_payload`. A class constant folds in `consts::record_reflected_value`
+(`consts.rs:430`): the signature's type-directed value first (`ConstSig::value`, so `uint`, `decimal`
+and a `class<T>` reference keep their form), and `fold_constant_value` in the declaring class's scope
+where that is `None`. Both record into `ExprTypeTable::reflected_values`, keyed on the attribute's
+span and the constant's name span. The layout rows carry `Option<ConstArg>`, `None` from the layout
+pass, and `nvs-ir` fills them (`lower/mod.rs`, the `constants:` and `attributes:` rows). `Foo::class`
+in a payload folds to a string, because that is what `Core\Attributes::get` gives; only a
+`class<T>`-typed class constant folds to a class reference.
+
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
@@ -140,7 +151,7 @@ chain order and neither runs as a side goal beside the other.
 
 ### 1. attribute rows and class constants fold with the scoped folder, and ConstantValue carries every value it folds to
 
-- [ ] `crates/nvs-types/src/layout.rs:923` and `crates/nvs-types/src/retrieval.rs:780`: the attribute
+- [x] `crates/nvs-types/src/layout.rs:923` and `crates/nvs-types/src/retrieval.rs:780`: the attribute
   row's field values come from `fold_constant_value` with the attach site's scope, and the descriptor
   carries the `ConstArg`. `rule:attributes/retrieval-folds-while-checking`. Test
   `a_payload_row_folds_with_the_retrievals_folder` in `retrieval.rs`'s test block.
@@ -148,7 +159,7 @@ chain order and neither runs as a side goal beside the other.
   scoped fold in the declaring class's scope, and `fold_const` keeps serving type position alone.
   The module doc at `consts.rs:375` to `:382` says which folder serves which reader. Test
   `a_class_constant_folds_with_its_classs_scope`.
-- [ ] `crates/nvs-runtime/src/object.rs:1552`: the new `ConstantValue` variants, and the doc of
+- [x] `crates/nvs-runtime/src/object.rs:1552`: the new `ConstantValue` variants, and the doc of
   `Opaque` (`:1561` to `:1569`) rewritten for what is still opaque.
 - [ ] `crates/nvs-codegen/src/lib.rs:2891` and `:2912`: `constant_value` and `attribute_desc` convert
   every variant and link a class reference to its descriptor. Test
@@ -197,13 +208,37 @@ builds, and the session builds once they all end.
 
 ### State
 
-Written by an interactive session on 2026-12-09. Nothing of this goal is built. Every anchor was read
-on that day.
+Stage 1's code is built and committed; build and `clippy --all-targets -D warnings` are green. Items 1
+and 3 are ticked. Items 2 and 4 have their code and owe only their tests:
+
+- The checker folds every constant payload and every class constant into
+  `ExprTypeTable::reflected_values` (see § *Where each fold runs, as built*).
+- `nvs_runtime::ConstantValue` (`object.rs:1552`) has `Null`, `Uint`, `Decimal`, `EnumInt`,
+  `EnumUint`, `Array`, `Object` and `Class`, and `ConstantValue::scalar` (`object.rs:1603`).
+- `Classes::constant_value` (`crates/nvs-codegen/src/lib.rs:2510`) converts every `ConstArg` with no
+  wildcard, and `Classes::link_reflected` (`:2455`) sets a class's rows again once every descriptor
+  exists, for a class whose rows name a class.
+- `reflect.rs` takes an interim change only: scalars read through `scalar()`, and an array, an
+  object, a class reference and `null` still give the old throw. `hasValue` is `scalar().is_some()`.
+  Stage 2 replaces it.
+- `a_payload_row_folds_with_the_retrievals_folder` (`retrieval.rs:817`, the test block also holds the
+  shared `FIXTURE` and `checked` helper) passed, run once by name.
+
+Expected red until stage 2: none known. A test that asserted a `uint`, `decimal` or enum constant
+reads as opaque through `ClassInfo::constant` or `static::NAME` would now see the value.
 
 ### Next
 
-Stage 1 from its first item, in `crates/nvs-types/src/layout.rs:923` and
-`crates/nvs-types/src/retrieval.rs:780`, then `consts.rs:331`, `object.rs:1552` and
-`crates/nvs-codegen/src/lib.rs:2891`.
+1. Item 2's test `a_class_constant_folds_with_its_classs_scope`, in a `#[cfg(test)]` block in
+   `consts.rs`, reusing `crate::retrieval::tests::{FIXTURE, checked}`: for each of `App\Holder`'s
+   constants in `layouts.get("App\\Holder").constants`, `exprs.reflected_value(name_span)` is `LIMIT`
+   `Int(9)`, `MODE` `EnumInt(2)`, `TABLE` an `Array`, `BIG` `Uint(3)`, `VAT` `Decimal{false,19,2}`,
+   `KIND` `ClassRef(App\Target)`. Covers `Core\Reflect\ClassInfo::constant`.
+2. Item 4's test `every_folded_constant_has_a_constant_value` in `crates/nvs-codegen/src/lib.rs`'s
+   test module (it has a `lower` helper): lower the same fixture, `Classes::build`, and check
+   `table.desc_of("App\\Holder").constants()` and `App\Job`'s `attributes()` hold no `Opaque`, with
+   `KIND` a `ConstantValue::Class`. Run both tests once by name, tick items 2 and 4, and set stage 1
+   done.
+3. Stage 2 from its first item.
 
 ### Backlog

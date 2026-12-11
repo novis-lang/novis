@@ -62,7 +62,7 @@ use nvs_hir::{ClassGraph, QName};
 use nvs_syntax::ast::{ClassMemberKind, Modifier, NamespaceDecl, PropertyMember, Stmt, StmtKind};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::consts::ConstValue;
+use crate::defaults::ConstArg;
 use crate::span_text;
 
 /// A namespace name's segments — the same one-liner [`crate::check`] and
@@ -279,14 +279,11 @@ pub struct ClassLayout {
 /// and its payload folded field by field.
 ///
 /// A second reading of the same `#[...]` the checker's own
-/// `crate::retrieval` walk indexes, and deliberately a coarser one.
-/// That walk answers `Core\Attributes::get<T>` — a *structural* match against a
-/// shape type, folded away at compile time so the running program holds no
-/// table at all — and it borrows the AST to do it. This roster is the other
-/// question: `Core\Reflect\ClassInfo::attributes` names the attach sites of a
-/// class the checker never saw, so what it needs is owned data on the
-/// descriptor. The payload is where the two part company, and
-/// [`Self::fields`] says how.
+/// `crate::retrieval` walk indexes. That walk answers `Core\Attributes::get<T>`
+/// and borrows the AST to do it. This roster is the other question:
+/// `Core\Reflect\ClassInfo::attributes` names the attach sites of a class the
+/// checker never saw, so what it needs is owned data on the descriptor. The
+/// payload's values are the checker's, and [`Self::fields`] says how.
 #[derive(Clone, Debug)]
 pub struct ClassAttribute {
     /// The member the attribute is written on — the **empty string** for the
@@ -312,24 +309,28 @@ pub struct ClassAttribute {
     /// The span of the name, the key the checker records the declaration it
     /// resolves to under (`nvs_types::ExprTypeTable::attribute_name_at`).
     pub name_span: Option<nvs_diagnostics::Span>,
-    /// The payload's fields in source order, each folded by
-    /// [`crate::consts::fold_expr`].
+    /// The span of the whole attribute, the key the checker records the
+    /// folded payload under (`nvs_types::ExprTypeTable::reflected_value`).
+    pub span: nvs_diagnostics::Span,
+    /// The payload's fields in source order. This pass leaves each value
+    /// `None`, and `nvs-ir` fills it from the payload the checker folded.
     ///
-    /// [`ConstValue::Ineligible`] is a value's absence and not a field's, on
+    /// The checker folds a payload with [`crate::defaults::fold_constant_value`]
+    /// in the attach site's scope, the folder `Core\Attributes::get` uses
+    /// (`rule:attributes/retrieval-folds-while-checking`). A payload value
+    /// that is a class constant, an enum case or `Foo::class` resolves through
+    /// that scope's namespace and `use` table, which this pass does not build.
+    ///
+    /// `None` is a value's absence and not a field's, on
     /// [`ClassConstant::value`]'s terms exactly — the field keeps its row, and
     /// `Core\Reflect\AttributeInfo::field` reports the bound rather than a name
-    /// it does not know. Two shapes reach it here that a constant's right-hand
-    /// side never does: a payload value that is a class constant, an enum case
-    /// or `Foo::class`, each of which resolves through the *attach site's*
-    /// namespace and `use` table, which this pass does not build.
-    /// `crate::retrieval` is where that scope lives, and it is a
-    /// checker pass over borrowed AST rather than a roster to copy.
+    /// it does not know.
     ///
     /// No `secret` bit rides here, where [`ClassConstant::secret`] needs one: a
     /// `secret` class constant reaching a payload is refused where it is
     /// written (`E0727`, `rule:attributes/payload-is-a-compile-time-constant`),
     /// so no qualified value is ever in one to hand back.
-    pub fields: Vec<(String, ConstValue)>,
+    pub fields: Vec<(String, Option<ConstArg>)>,
 }
 
 /// One class constant, as much of it as a reflective description reads back:
@@ -340,16 +341,15 @@ pub struct ClassAttribute {
 /// is a value and not a spelling, and that is the decision this roster turns
 /// on. A constant *is* its value — a reflective read that answered the
 /// declaration's source text would hand back `"[1, 2]"` and `"1 + 1"` and make
-/// every caller write a parser — so the fold
-/// [`crate::consts::fold_const`] already performs for
-/// `rule:types/constant-in-type-position` is what travels, and
-/// `nvs_runtime::ConstantDesc` is where it lands.
+/// every caller write a parser — so the value the checker folds in the
+/// declaring class's scope (`crate::consts::record_reflected_value`) is what
+/// travels, and `nvs_runtime::ConstantDesc` is where it lands.
 ///
-/// **[`ConstValue::Ineligible`] is a value's absence, not a constant's.** An
-/// `array` or object constant keeps its row — the name and the visibility are
-/// as much a fact about the class as any other constant's — and only the value
-/// is missing, which `Core\Reflect\ClassInfo::constant` reports as the bound it
-/// is rather than as a name it does not know.
+/// **A `None` value is a value's absence, not a constant's.** A constant whose
+/// right-hand side does not fold keeps its row — the name and the visibility
+/// are as much a fact about the class as any other constant's — and only the
+/// value is missing, which `Core\Reflect\ClassInfo::constant` reports as the
+/// bound it is rather than as a name it does not know.
 #[derive(Clone, Debug)]
 pub struct ClassConstant {
     /// The constant's name, as its declaration writes it — no class qualifier
@@ -373,9 +373,14 @@ pub struct ClassConstant {
     /// laundering — security under `rule:programs/memory-priority`, bought with
     /// one `bool`.
     pub secret: bool,
-    /// What `rule:types/constant-in-type-position`'s fold makes of the
-    /// declaration's right-hand side.
-    pub value: ConstValue,
+    /// The span of the declaration's name, the key the checker records the
+    /// folded value under (`nvs_types::ExprTypeTable::reflected_value`).
+    /// `None` for a constant the compiler made, whose [`Self::value`] is
+    /// already set.
+    pub name_span: Option<nvs_diagnostics::Span>,
+    /// The declaration's value. This pass leaves it `None` for a declared
+    /// constant, and `nvs-ir` fills it from the value the checker folded.
+    pub value: Option<ConstArg>,
 }
 
 crate::record::codec_struct!(ClassAttribute {
@@ -383,6 +388,7 @@ crate::record::codec_struct!(ClassAttribute {
     parameter,
     name,
     name_span,
+    span,
     fields,
 });
 crate::record::codec_struct!(ClassConstant {
@@ -390,6 +396,7 @@ crate::record::codec_struct!(ClassConstant {
     public,
     protected,
     secret,
+    name_span,
     value,
 });
 
@@ -838,16 +845,13 @@ fn own_hooks(
         .collect()
 }
 
-/// One declaration's own class constants, each folded to the value
-/// [`ClassConstant`] carries.
+/// One declaration's own class constants, each with the span its folded value
+/// is recorded under ([`ClassConstant::name_span`]).
 ///
 /// Every one of them, where [`own_methods`] keeps only what has a body: a
 /// constant is a declaration and nothing else, so there is no bodiless half to
-/// exclude. The fold is [`crate::consts::fold_const`]'s and the `secret` bit is
-/// [`crate::consts::type_carries_secret`]'s, both reused rather than rewritten
-/// — a second reading of `const int X = -1;` in this crate is a second answer
-/// waiting to differ from the one `rule:types/constant-in-type-position`
-/// already gives.
+/// exclude. The `secret` bit is [`crate::consts::type_carries_secret`]'s,
+/// reused rather than rewritten.
 fn own_constants(members: &[nvs_syntax::ast::ClassMember], src: &SourceFile) -> Vec<ClassConstant> {
     members
         .iter()
@@ -860,7 +864,8 @@ fn own_constants(members: &[nvs_syntax::ast::ClassMember], src: &SourceFile) -> 
                     .ty
                     .as_ref()
                     .is_some_and(crate::consts::type_carries_secret),
-                value: crate::consts::fold_const(c, src),
+                name_span: Some(c.name),
+                value: None,
             }),
             _ => None,
         })
@@ -929,15 +934,11 @@ fn push_attributes(
                     .written_name()
                     .map_or_else(String::new, |span| span_text(src, span).to_owned()),
                 name_span: attr.name.as_ref().map(|name| name.span),
+                span: attr.span,
                 fields: attr
                     .fields
                     .iter()
-                    .map(|field| {
-                        (
-                            span_text(src, field.name).to_owned(),
-                            crate::consts::fold_expr(&field.value, src),
-                        )
-                    })
+                    .map(|field| (span_text(src, field.name).to_owned(), None))
                     .collect(),
             });
         }

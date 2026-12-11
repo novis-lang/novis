@@ -2151,7 +2151,7 @@ fn class_rows(
             [
                 name,
                 Value::bool(constant.public),
-                Value::bool(constant.value != nvs_runtime::ConstantValue::Opaque),
+                Value::bool(constant.value.scalar().is_some()),
             ],
         ));
     }
@@ -2183,20 +2183,30 @@ fn class_rows(
     }
 }
 
-/// One folded constant as the value a program reads it as, with
-/// [`nvs_runtime::ConstantValue::Opaque`] giving `null`.
+/// One folded constant as the value a program reads it as, with `null` for
+/// every value a shared description row cannot hold.
 ///
 /// The `null` is never returned to a program:
-/// [`nvs_core_reflect_attribute_info_field`] throws for it. No payload value
-/// folds to `null` itself, because a written `null` is not one of the four
-/// literals, so the two cannot be confused.
+/// [`nvs_core_reflect_attribute_info_field`] throws for it. A row holds no
+/// array and no address, so an array, an object and a class reference give
+/// `null` here, and so does a written `null`, which reads as a value with
+/// none.
 fn constant_value(value: &nvs_runtime::ConstantValue, make: &mut impl Maker) -> Value {
+    use nvs_runtime::ConstantValue;
     match value {
-        nvs_runtime::ConstantValue::Str(text) => make.text(text),
-        nvs_runtime::ConstantValue::Int(value) => Value::int(*value),
-        nvs_runtime::ConstantValue::Bool(value) => Value::bool(*value),
-        nvs_runtime::ConstantValue::Float(value) => Value::float(*value),
-        nvs_runtime::ConstantValue::Opaque => Value::null(),
+        ConstantValue::Str(text) => make.text(text),
+        ConstantValue::Null
+        | ConstantValue::Array(_)
+        | ConstantValue::Object(_)
+        | ConstantValue::Class(_)
+        | ConstantValue::Opaque => Value::null(),
+        ConstantValue::Int(_)
+        | ConstantValue::Uint(_)
+        | ConstantValue::Bool(_)
+        | ConstantValue::Float(_)
+        | ConstantValue::Decimal(_)
+        | ConstantValue::EnumInt(_)
+        | ConstantValue::EnumUint(_) => value.scalar().unwrap_or_else(Value::null),
     }
 }
 
@@ -3190,12 +3200,9 @@ nvs_runtime::nvs_helper! {
                  source, where it does"
             )));
         }
-        Ok(match &constant.value {
-            nvs_runtime::ConstantValue::Str(text) => Value::text(text),
-            nvs_runtime::ConstantValue::Int(value) => Value::int(*value),
-            nvs_runtime::ConstantValue::Bool(value) => Value::bool(*value),
-            nvs_runtime::ConstantValue::Float(value) => Value::float(*value),
-            nvs_runtime::ConstantValue::Opaque => {
+        Ok(match constant.value.scalar() {
+            Some(value) => value,
+            None => {
                 return Err(Fault::thrown_as(
                     ThrownClass::Logic,
                     format!(

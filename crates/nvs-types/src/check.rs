@@ -1475,6 +1475,7 @@ fn check_members(members: &[ClassMember], ctx: &Ctx<'_>, env: &mut Env<'_>) {
                     env,
                     |env| crate::defaults::record_default_use(&c.value, ctx, env),
                 );
+                crate::consts::record_reflected_value(c, ctx, env);
             }
             _ => {}
         }

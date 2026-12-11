@@ -919,6 +919,35 @@ fn check_attribute(
     }
 }
 
+/// Records the payload `Core\Reflect\AttributeInfo::fields` returns for `attr`,
+/// under the span of the whole attribute
+/// ([`crate::expr_table::ExprTypeTable::record_reflected_value`]).
+///
+/// Each field is folded by [`crate::defaults::fold_constant_value`] in `ctx`,
+/// the attach site's scope, which is the folder and the scope
+/// `rule:attributes/retrieval-folds-while-checking`'s `Core\Attributes::get`
+/// uses ([`crate::retrieval::fold_payload`]), so the two readers return the
+/// same value. A field that does not fold is left out of the recorded
+/// [`ConstArg::Shape`](crate::defaults::ConstArg::Shape), and its reflective
+/// read throws. The fold reports nothing, because a retrieval reports `E0731`
+/// where the value is read.
+///
+/// **Cost:** check time only, one folded payload per attribute per compiled
+/// unit.
+fn record_reflected_payload(attr: &Attribute, ctx: &Ctx<'_>, env: &mut Env<'_>) {
+    let mut fields = Vec::with_capacity(attr.fields.len());
+    for field in &attr.fields {
+        let before = env.diags.len();
+        let folded = crate::defaults::fold_constant_value(&field.value, Some(ctx), env);
+        env.diags.truncate(before);
+        if let Some(value) = folded {
+            fields.push((span_text(env.src, field.name).to_owned(), value));
+        }
+    }
+    env.exprs
+        .record_reflected_value(attr.span, crate::defaults::ConstArg::Shape(fields));
+}
+
 fn check_attribute_in_window(
     attr: &Attribute,
     site: UseSite,
@@ -934,6 +963,9 @@ fn check_attribute_in_window(
         payload = payload.and(check_value(&field.value, ctx, env));
     }
     let constant = payload.constant;
+    if constant {
+        record_reflected_payload(attr, ctx, env);
+    }
     let Some(name) = &attr.name else {
         // `rule:attributes/attach-sites-and-forms`'s bare form names no shape to check against, so the
         // literal is checked as a well-formed literal and nothing more —

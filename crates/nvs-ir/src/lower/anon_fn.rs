@@ -1287,7 +1287,8 @@ fn thunk_class(
                 public: false,
                 protected: false,
                 secret: false,
-                value: nvs_types::consts::ConstValue::Str(target),
+                name_span: None,
+                value: Some(nvs_types::ConstArg::Str(target)),
             })
             .into_iter()
             .collect(),

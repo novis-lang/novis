@@ -812,3 +812,119 @@ fn report_unfoldable(value: &Expr, env: &mut Env<'_>) {
         ),
     );
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use nvs_diagnostics::{Diagnostics, SourceMap, Span};
+
+    use crate::defaults::ConstArg;
+    use crate::expr_table::ExprInfo;
+    use crate::{ClassLayoutTable, ExprTypeTable};
+
+    /// A program with a payload and class constants of every kind the scoped
+    /// folder reads: an enum case, another class's constant, `Foo::class`, an
+    /// array, an object, a `uint`, a `decimal` and a class reference. The
+    /// namespace makes each name resolve through the file's scope.
+    pub(crate) const FIXTURE: &str = "<?nvs
+namespace App;
+
+enum Mode: int {
+    Fast = 1,
+    Slow = 2,
+}
+
+class Limits {
+    public const int MAX = 9;
+    public const array<int> ROWS = [1, 2];
+}
+
+class Target {}
+
+class Holder {
+    public const int LIMIT = Limits::MAX;
+    public const Mode MODE = Mode::Slow;
+    public const array<int> TABLE = Limits::ROWS;
+    public const uint BIG = 3;
+    public const decimal VAT = 0.19;
+    public const class<Target> KIND = Target::class;
+}
+
+attribute Plan on class { mode: Mode, limit: int, target: string, steps: array<int>, extra: { on: bool } }
+
+#[Plan(mode: Mode::Fast, limit: Limits::MAX, target: Target::class, steps: [1, 2], extra: { on: true })]
+class Job {}
+
+var $plan = Core\\Attributes::get<Plan>(Job::constructor);
+";
+
+    /// Checks `source` as one file, and returns its expression table, its
+    /// layouts, and the span of the first occurrence of `text` in it.
+    pub(crate) fn checked(source: &str, text: &str) -> (ExprTypeTable, ClassLayoutTable, Span) {
+        let mut map = SourceMap::new();
+        let id = map.add("t.nvs", source);
+        let src = map.file(id);
+        let mut diags = Diagnostics::new();
+        let stmts = nvs_syntax::parse_file(src, &mut diags);
+        let module = nvs_hir::resolve_file(&stmts, src, &mut diags);
+        let mut interner = crate::TypeInterner::new();
+        let mut exprs = ExprTypeTable::new();
+        let files = [crate::ProgramFile { src, stmts: &stmts }];
+        crate::check_program(&files, &module, &mut interner, &mut exprs, &mut diags);
+        assert!(
+            !diags.has_errors(),
+            "the fixture does not type-check: {:?}",
+            diags.iter().map(|d| d.message.clone()).collect::<Vec<_>>()
+        );
+        let layouts = crate::build_class_layouts(&files, &module.graph);
+        let start = source.find(text).expect("the fixture has the text");
+        let span = Span::new(
+            id,
+            u32::try_from(start).expect("the fixture is small"),
+            u32::try_from(start + text.len()).expect("the fixture is small"),
+        );
+        (exprs, layouts, span)
+    }
+
+    // covers: Core\Reflect\AttributeInfo::fields
+    #[test]
+    fn a_payload_row_folds_with_the_retrievals_folder() {
+        let call = "Core\\Attributes::get<Plan>(Job::constructor)";
+        let (exprs, layouts, call) = checked(FIXTURE, call);
+        let row = &layouts.get("App\\Job").expect("Job has a layout").attributes[0];
+        assert!(
+            row.fields.iter().all(|(_, value)| value.is_none()),
+            "the layout pass leaves each value to the checker"
+        );
+        let reflected = exprs
+            .reflected_value(row.span)
+            .expect("the checker folded the payload");
+        let Some(ExprInfo::CoreConst { value: retrieved }) = exprs.lookup(call) else {
+            panic!("the retrieval folded to a constant");
+        };
+        assert_eq!(reflected, retrieved, "the two readers fold the same payload");
+        let ConstArg::Shape(fields) = reflected else {
+            panic!("a payload folds to an object, not {reflected:?}");
+        };
+        let expected = [
+            ("mode", ConstArg::EnumInt(1)),
+            ("limit", ConstArg::Int(9)),
+            ("target", ConstArg::Str("App\\Target".to_owned())),
+            (
+                "steps",
+                ConstArg::Array(vec![
+                    ("0".to_owned(), ConstArg::Int(1)),
+                    ("1".to_owned(), ConstArg::Int(2)),
+                ]),
+            ),
+            (
+                "extra",
+                ConstArg::Shape(vec![("on".to_owned(), ConstArg::Bool(true))]),
+            ),
+        ];
+        let expected: Vec<_> = expected
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect();
+        assert_eq!(fields, &expected);
+    }
+}
