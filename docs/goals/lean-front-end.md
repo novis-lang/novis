@@ -30,7 +30,7 @@ stages:
     context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/index.rs, docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 7
     title: "each file's names are resolved once per cold index, not once per entry that reaches it"
-    status: open
+    status: done
     context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/document.rs, crates/nvs-hir/src/requires.rs]
   - id: 8
     title: "a whole-program check holds one file's IR at a time for its warnings"
@@ -298,7 +298,19 @@ to the lender. A record then sees the names the lender's entry declares, as `nvs
 program does. Loads fell to 842: the survey's walk and the lender's plan. One part then held
 the whole graph, so the one-worker peak rose from 27.5 MB to 36.0 MB, over its bound. A part
 now checks at most 128 files (`index::PART_FILES`): 21.8 MB and 794k allocations, both under
-the figures before. The survey's walk is the load left, measured below as *Next*.
+the figures before.
+
+*The survey's walk loads the `require` chain alone.* The survey's walk of the lender resolved
+its whole program, 421 loads, beside the lender's own analysis. The map is whole once the chain
+is read, because a declaration in an autoloaded file joins no map. So `Lender::walk` resolves
+only the chain (`nvs_hir::requires::resolve_chain`), and the map's roots own each autoloaded file.
+Loads fell to 1.00 per file at one worker and at every core. Keeping the survey's resolution for
+the lender's analysis was declined: the survey would need the analysis's roster, lints and
+extension classes, and it holds a resolved program per lender. Simplicity and less work both
+favour the chain. The trade: a file only an autoloaded file requires, outside every root, is no
+longer owned by the lender, and borrows by the directory test alone. The rule records it.
+`analyse_lent` reading a shared surface was not built, because the fixture loads each file once
+without it (`### Backlog`).
 
 **The check lowers one file at a time.** The ownership pass reads callees across files
 (`crates/nvs-cli/src/cache/per_file/warnings.rs:9`). So the check first collects, for every function,
@@ -439,16 +451,17 @@ builds, and the session builds once they all end.
 
 ### 7. each file's names are resolved once per cold index, not once per entry that reaches it
 
-- [ ] `crates/nvs-lsp/src/index.rs:3892`: the cold settle's plan resolves each file once and records its
+- [x] `crates/nvs-lsp/src/index.rs:3892`: the cold settle's plan resolves each file once and records its
   surface.
   - [x] trace which entries resolve on `large_program`: seven lent class files and the program
   - [x] a lender's turn comes before the first file it lends to, in `settle_one` and the split
   - [x] a part checks at most 128 files, so the one-worker peak stays under its bound
   - [x] `CODE_*` lowered to the new figures, and the `.lspt` suite green
-  - [ ] the survey's walk of a lender is the lender's only resolution (842 loads to about 421)
+  - [x] the survey's walk of a lender is the lender's only resolution (842 loads to 421)
 - [ ] `crates/nvs-lsp/src/document.rs:1749` and `:1809`: `analyse_lent` reads a reached file's resolved
-  surface and resolves only the entry's own files, per lender for a lent map.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_loads_each_file_once` (`loaded=` within
+  surface and resolves only the entry's own files, per lender for a lent map. Moved to `### Backlog`:
+  the fixture loads each file once without it.
+- [x] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_loads_each_file_once` (`loaded=` within
   1.1 times the files). The `.lspt` suite is the safety net: run `bun nv suite lsp-test tests/lsp/` once.
 
 ### 8. a whole-program check holds one file's IR at a time for its warnings
@@ -495,51 +508,63 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 6 are done. Stage 7's first session landed the lender-first turn order and the
-128-file part (*What landed first, and how* under *Each file is resolved once per cold index*).
+Stages 1 to 7 are done. Stage 7's second session made the survey's walk of a lender load its
+`require` chain alone (`f0c5f99b39`, *The survey's walk loads the `require` chain alone* under
+*Each file is resolved once per cold index*).
 
-- `SymbolIndex::turn_of` (`crates/nvs-lsp/src/index.rs`) moves a waiting lender before the
-  first file it lends to, in `settle_one`, in `turns` and in the split cursor, which now sends
-  the lender then the entry (`SymbolIndex::passed`). `PART_FILES = 128` caps a part in `send`.
-- On `large_program` at one worker: 842 loads (2.0 per file, was 4.52), 114.2 bytes per source
-  byte (was 144.8), 19.8 allocations per token (was 26.95). At 15 workers: 225.5 to 229.5 bytes
-  per source byte and 31.2 allocations per token (was 70.3). `CODE_ONE_WORKER` is 126, 22 and
-  2.2 loads; `CODE_EVERY_CORE` is 253, 35 and 2.2. The every-core peak is now 2.0 times the
-  one-worker peak, because the one-worker peak fell; the 1.25-times test stays stage 9's.
-- The `.lspt` suite ran green on this change. The cold-code bound test ran green by name.
+- `nvs_hir::requires::resolve_chain` is the walk with `Reach::Chain`: it stops once the chain is
+  collected and the map built. `Lender::walk_parsing` calls it. The rule
+  `ide/an-autoloaded-file-borrows-its-programs-map` now says the chain, with the trade and two
+  Declined bullets.
+- On `large_program` a cold `code refs` loads 1.00 times per file at one worker and at every
+  core (was 2.0), and parses each file once. At one worker: 115.4 bytes per source byte and
+  18.9 allocations per token. At every core: 230.3 bytes per source byte and 30.3 allocations
+  per token. `CODE_ONE_WORKER` is 126, 21 and 1.1 loads; `CODE_EVERY_CORE` is 253, 34 and 1.1.
+  The peak did not move, because the survey's resolution was freed before the index's peak.
+- `a_cold_index_loads_each_file_once` is written and ran green by name. The cold-code bound test
+  ran green by name. The `.lspt` suite ran green on this change.
+- The newer push run 48703480598 (at `e3a5a4e8ea`) failed the three cost guards on a compile
+  error in `script.rs`, `zero_growth` on linux-aarch64 and macOS, and `walk`'s
+  `no_request_waits_for_the_whole_queue` on macOS. All three are fixed on `main` since:
+  `ea5665beec`, `e459bcad95` and `2cfdcc93bc`.
 
 ### Next
 
-Stage 7, second session: the survey's walk is the last extra resolution. It runs alone in
-`nvs-lsp` and `nvs-hir`; stage 8 may run beside it.
+Stage 8, alone in `nvs-cli`'s check path and `nvs-ir`: a whole-program check holds one file's IR
+at a time for its warnings.
 
-- `crates/nvs-lsp/src/document.rs` `Documents::surveyed` (`:287`) calls
-  `nvs_hir::lenders::Lender::walk_through` (`crates/nvs-hir/src/lenders.rs:178`), which runs
-  `resolve_program_borrowing` with `CoreRoster::Trusted` over the lender's whole program: 421
-  loads on `large_program`. The plan of the same lender (`index::plan_entry`, through
-  `resolve_lent`) loads the same 421 again with the `Names` roster. Make one of them the only
-  resolution. The two options measured so far: keep the survey's resolution for the lender's
-  plan, which needs the survey to run `resolve_lent`'s configuration (roster, lints, extension
-  classes) and costs one kept resolution per lender until its plan; or a survey walk that loads
-  only the `require` chain, which narrows the rule's *the lender's walk read it* to the chain and
-  needs `rule:ide/an-autoloaded-file-borrows-its-programs-map` rewritten. Decide by the priority
-  ordering, and record it here.
-- `crates/nvs-cli/tests/start_cost.rs`: write `a_cold_index_loads_each_file_once` (`loaded=`
-  within 1.1 times the files, at one worker and at every core), and lower `CODE_*`'s
-  `loads_per_file` to it in the same slice.
+- `crates/nvs-cli/src/cache/per_file/warnings.rs:9`: collect, for every function, the callee
+  summary the ownership pass reads, before lowering (*The check lowers one file at a time*).
+- `crates/nvs-cli/src/main.rs:1774`: lower, warn and free one file at a time.
+- `crates/nvs-cli/tests/start_cost.rs`: write
+  `a_whole_program_check_warns_as_the_whole_program_lowering_does` and
+  `a_whole_program_check_holds_one_files_ir_at_a_time`, and lower `CHECK`'s peak bound (197
+  now) to the new figure plus 10%.
 - A finding for stage 9: allocations per part are not linear in its files. One part of 421 files
   made 889k allocations and two parts of at most 256 made 712k. A record's build
   (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
 
-Tests that may go red at the full gate: an `nvs-lsp` test that pins which entry owns a lent
-file's record, or counts the analyses of a cold settle, because a lender now takes its turn
-first; one that counts the parts of a split, because a part has at most 128 files; an `nvs-lsp`
-test that counts parse cache misses or parses after a survey; one that counts loads, checks or
-signature parts collected per worker part; and an `nvs-types` test that reads a table's recorded
-lookups from another thread. The full gate has not run on stages 3 to 7.
+Tests that may go red at the full gate: an `nvs-hir` `lenders` test or an `nvs-lsp` test that
+expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
+lender's `reads()` to include autoloaded class files; an `nvs-cli` `check` test of a class file
+whose lender search relied on that; an `nvs-lsp` test that pins which entry owns a lent file's
+record, or counts the analyses of a cold settle, because a lender takes its turn first; one that
+counts the parts of a split, because a part has at most 128 files; one that counts parse cache
+misses, parses or loads after a survey; one that counts loads, checks or signature parts
+collected per worker part; and an `nvs-types` test that reads a table's recorded lookups from
+another thread. The full gate has not run on stages 3 to 7.
 
 ### Backlog
 
+- Stage 7's second item, not built: `analyse_lent` (`crates/nvs-lsp/src/document.rs`) reading a
+  reached file's resolved surface and resolving only the entry's own files. On `large_program`
+  each file loads once without it, because one lender resolves the whole tree. A tree of several
+  programs that each autoload one shared library still resolves the library once per program.
+  Building it needs a resolved surface per file that does not depend on the map that reached it,
+  and a fixture with several programs over one library to measure it.
+- `bun nv rules --check` names `docs/goals/this-method.md:163`, which cites
+  `rule:classes/this-method-names-the-method-that-contains-it` before that goal writes it. The
+  goal `this-method` owns it.
 - Nightly run 48605834825 ran at `4232997af4`, 184 commits behind local `main`. Its code failures
   are fixed and pushed since: the `crash.rs` clippy lint (`e17d1c282c`, the `lint` and
   `extension sandbox probes` jobs), the miri partial delegation test (`4957422bac`), the lsp
