@@ -184,14 +184,32 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### State
 
-Written by an interactive session on 2026-12-09. Nothing of this goal is built. Every anchor was read
-on that day.
+Stage 1's first item is done: the conformance case
+`tests/conformance/core/json-derive-a-list-of-nullable-elements-carries-null.nvst` is committed and
+is **expected red** until the stage's compiler and runtime items land (today `array<?T>` is `E0756`).
+Nothing in `derive.rs`, `object.rs`, `json.rs` or `row.rs` has changed yet.
+
+This session first fixed the nightly CI sweep (run 48605834825 and push run 48703480598). Clippy,
+the miri partial test, Chromium, the extension timeout and the accept-share test were already fixed
+on HEAD by earlier commits. Three fixes landed here:
+- `ea5665beec`: the cost guards' release build compiles again (`script.rs` read the debug-only
+  `nvs_host::counts`).
+- `e459bcad95`: `skip_idle` waits for each core's next wait, so an `idle 1 0` line no longer
+  reports a busy core as resting (`crates/nvs-host/src/worker.rs`). The zero-growth failures on
+  aarch64 and macOS came from this. The cause was shown on Windows; aarch64 itself was not run.
+- `2cfdcc93bc`: `no_request_waits_for_the_whole_queue` uses a gated client. This removes a real
+  race, but the macOS log showed +1 `resolved` per loaded file, which that race did not reproduce.
+  If it fails again, the next suspect is the server's own FSEvents watcher: make the test client
+  declare `workspace.didChangeWatchedFiles.dynamicRegistration`, so the server starts no OS watcher.
+
+The ASAN job's log ended mid-run with no report; the next push run's ASAN was green.
 
 ### Next
 
-Stage 1 from its first item, in `crates/nvs-types/src/derive.rs` (`db_reachable` at `:2647`,
-`json_reachable` at `:2732`, `list_erasure` at `:1566`) and `crates/nvs-runtime/src/object.rs:1622`.
-It starts once `reflect-payload-values` is reached, which `docs/goals/reflect-payload-values.md`
-being deleted shows.
+Stage 1 from its second item: `crates/nvs-types/src/derive.rs` (`db_reachable` at `:2647`,
+`json_reachable` at `:2732`, `list_erasure` at `:1566`), then `crates/nvs-runtime/src/object.rs:1622`,
+`crates/nvs-stdlib/src/json.rs:3434` and `:6490`, `crates/nvs-stdlib/src/db/row.rs:322`, the help at
+`derive.rs:1184` and the card at `crates/nvs-diagnostics/src/code/types_e07.rs:1052`. Recheck each
+anchor with `bun nv peek --locate` first. Check the next nightly for the walk test and ASAN.
 
 ### Backlog

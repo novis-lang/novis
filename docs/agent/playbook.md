@@ -313,6 +313,16 @@ session the bullets it ranks highest for the live goal, and names how many more 
   after another passed before the fix, because those requests had already reached both cores.
   The fix was found by printing each core thread's allocation sizes per request and diffing a
   core's first request against its second. See `crates/nvs-cli/tests/zero_growth.rs`.
+- **A rest signal keyed on a clock value is answered by a stale reading when the clock does not
+  move.** In `derive-gaps` stage 1, the zero-growth cases failed only on aarch64 and macOS:
+  `idle 1 0` compared each core's published skip total against the new total, which a zero skip
+  leaves equal, so a core that rested and then took a request read as resting. Key such a wait on
+  a counter every call raises. A test that sends the line while a request runs proves it. See
+  `crates/nvs-host/src/worker.rs`, `skip_idle`.
+- **A test that reads a debug-only module breaks the cost guards' release build, and a debug
+  clippy never shows it.** In `derive-gaps` stage 1, a test read `nvs_host::counts`, which is
+  `#[cfg(debug_assertions)]`, and every cost guard failed to compile. Put the read and its
+  assertion under the same `cfg`. See `crates/nvs-cli/src/script.rs`.
 - **An in-process live-heap reading counts the messages nobody read yet.** In
   `cold-memory-returns` stage 8, the language server's disk-change case grew by 14 KB, because the
   test's client stopped reading at the diagnostics it waited for and the progress notices behind
