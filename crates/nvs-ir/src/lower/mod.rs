@@ -3945,8 +3945,14 @@ impl<'a> Lowering<'a> {
         let desc = if call.written().written_called_class {
             self.lsb()
         } else {
-            self.emit(b, Ty::ClassDesc, InstKind::ClassDescConst { class: class.into() })
-                .0
+            self.emit(
+                b,
+                Ty::ClassDesc,
+                InstKind::ClassDescConst {
+                    class: class.into(),
+                },
+            )
+            .0
         };
         let (list, _) = self.emit(
             b,
@@ -4465,7 +4471,9 @@ impl<'a> Lowering<'a> {
             None => {
                 // The text at its exact length, so only the shared copy follows it.
                 let frame: std::sync::Arc<str> =
-                    [self.fn_label.as_str(), "() at ", self.src.name()].concat().into();
+                    [self.fn_label.as_str(), "() at ", self.src.name()]
+                        .concat()
+                        .into();
                 self.frame_part = Some(std::sync::Arc::clone(&frame));
                 frame
             }

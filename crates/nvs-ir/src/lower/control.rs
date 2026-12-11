@@ -2169,8 +2169,7 @@ impl<'a> Lowering<'a> {
                     }
                     None => {
                         let kept = names.iter().filter(|(_, j)| j.is_some()).count();
-                        let mut merged =
-                            Env::with_capacity_and_hasher(kept, Default::default());
+                        let mut merged = Env::with_capacity_and_hasher(kept, Default::default());
                         merged.extend(
                             names
                                 .into_iter()
