@@ -643,7 +643,8 @@ pub fn build_class_layouts(
                 constants,
                 // Own-only, so there is no flattening walk beside the three
                 // above — `ClassLayout::attributes` owns why.
-                attributes: own_attributes.get(qname).cloned().unwrap_or_default(),
+                // Each class is laid out once, so its list moves here.
+                attributes: own_attributes.remove(qname).unwrap_or_default(),
                 // A compiler-declared interface has no link record that says
                 // so, and every other class has the one `new` reads.
                 no_instances: reserved.contains(qname)
