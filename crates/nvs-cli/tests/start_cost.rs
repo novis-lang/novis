@@ -428,32 +428,32 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 144.4 bytes per source byte, 38.9
+/// A cold `nvs code refs` at one worker measured 144.3 bytes per source byte, 31.8
 /// allocations per token, 2 parses and 8.04 loads per file. `refs` builds the whole index, and
 /// `outline` reads one parse of one file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 159.0,
-    allocations_per_token: 43.0,
+    allocations_per_token: 35.0,
     parses_per_file: 2.2,
     loads_per_file: 8.9,
 };
 
-/// The same call at every core measured, at 15 workers, 701.6 bytes per source byte, 161.8
-/// allocations per token, 2.29 parses and 41.6 loads per file. Every figure grows with the
+/// The same call at every core measured, at 15 workers, 721.7 bytes per source byte, 137.2
+/// allocations per token, 2.48 parses and 41.6 loads per file. Every figure grows with the
 /// workers today, so a machine with more than 16 cores can go over these bounds until the index's
 /// peak stops growing with them (the goal's stage 6). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 772.0,
-    allocations_per_token: 178.0,
+    allocations_per_token: 151.0,
     parses_per_file: 2.8,
     loads_per_file: 46.0,
 };
 
-/// A cold whole-program `nvs check` measured 178.6 bytes per source byte, 21.5 allocations per
+/// A cold whole-program `nvs check` measured 178.5 bytes per source byte, 18.0 allocations per
 /// token, 1 parse and 1 load per file.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 197.0,
-    allocations_per_token: 24.0,
+    allocations_per_token: 20.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
