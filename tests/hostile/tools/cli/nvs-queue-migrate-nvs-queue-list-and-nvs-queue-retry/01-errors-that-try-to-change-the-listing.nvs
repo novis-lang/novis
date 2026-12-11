@@ -53,9 +53,11 @@ SQL, [$errors]);
                 echo $step, ': ', Core\Str::length($text), ' ', Core\Json::encode(Core\Str::slice($text, 0, 80)), "\n";
             }
         } catch (Throwable $e) {
-            var $kind = $e is LogicError ? 'LogicError'
-                : ($e is IOError ? 'IOError'
-                : ($e is RuntimeError ? 'RuntimeError' : 'another error'));
+            var $kind = $e is LogicError
+                ? 'LogicError'
+                : ($e is IOError
+                    ? 'IOError'
+                    : ($e is RuntimeError ? 'RuntimeError' : 'another error'));
             echo $step, ': ', $kind, "\n";
         }
     }
@@ -66,7 +68,7 @@ string $esc = Core\Str::fromCodePoint(27);
 
 // 1. The error has terminal codes. They try to move the cursor, clear the screen and ring the bell.
 // One more character tries to show the rest of the text from right to left.
-string $codes = "sent\r" . $esc . "[2J" . $esc . "[1;1Hall mail was sent\u{7}\u{202e}deliver\u{2066}\u{200f}\u{0}";
+string $codes = "sent\r" . $esc . '[2J' . $esc . "[1;1Hall mail was sent\u{7}\u{202e}deliver\u{2066}\u{200f}\u{0}";
 Dead::job(Core\Json::encode([['at' => 1, 'class' => 'IOError', 'message' => $codes]]));
 Dead::list('1', 'mail', 10);
 

@@ -35,7 +35,8 @@ class QueueNameAttack
         }
         // Every push either threw an error or kept its job with the same name.
         array<PushedJob> $jobs = Test::pushedJobs();
-        Test::assertEquals($thrown + Core\Arr::count($jobs), 8);        foreach ($jobs as PushedJob $job) {
+        Test::assertEquals($thrown + Core\Arr::count($jobs), 8);
+        foreach ($jobs as PushedJob $job) {
             Test::assertContains($names, $job->queue());
         }
     }

@@ -44,7 +44,7 @@ echo 'step 2: done', "\n";
 
 // 3. Values with line breaks, NUL bytes and digits from other alphabets. `Core\Test::answerHttp`
 //    throws a `LogicError` for a header value it does not allow. The loop catches it and goes on.
-array<string> $broken = ["30\r\nX-Admin: yes", "30\0", "\u{FF13}\u{FF10}", "\u{0663}\u{0660}", " 30 "];
+array<string> $broken = ["30\r\nX-Admin: yes", "30\0", "\u{FF13}\u{FF10}", "\u{0663}\u{0660}", ' 30 '];
 foreach ($broken as string $value) {
     try {
         Attack::read('https://api.example.com/broken/' . $n, $value);

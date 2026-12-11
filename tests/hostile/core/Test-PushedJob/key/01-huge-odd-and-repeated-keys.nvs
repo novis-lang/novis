@@ -27,7 +27,7 @@ class KeyAttack
     #[Test]
     public function oddKeys(): void
     {
-        array<string> $odd = ["a\r\nb", "a\0b", '🔑🔑', '   ', '', "drop table nvs_jobs; --"];
+        array<string> $odd = ["a\r\nb", "a\0b", '🔑🔑', '   ', '', 'drop table nvs_jobs; --'];
         uint $thrown = 0;
         foreach ($odd as string $key) {
             try {

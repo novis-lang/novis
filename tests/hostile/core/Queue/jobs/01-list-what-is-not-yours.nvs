@@ -54,14 +54,14 @@ foreach ($limits as int $limit) {
 
 // 4. The id of a job is text, and the id of another job is negative.
 $db->execute("insert into nvs_jobs (queue, script, state, attempts, max_attempts, backoff_ms, run_at, created_at) values ('mail', 'a.nvs', 0, 0, 1, 0, 0, 0)", []);
-$db->execute("update nvs_jobs set id = -5 where id = 3", []);
+$db->execute('update nvs_jobs set id = -5 where id = 3', []);
 echo '4: ', Try::list('mail', State::Pending, 10), "\n";
 $db->execute("insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors) values ('seven', 'mail', 'a.nvs', 1, 1, 0, 0, 0, 0, '[]')", []);
 echo '4: ', Try::list('mail', State::Dead, 10), "\n";
 
 // 5. The rows have wrong values: text as the number of attempts, a time that is too large,
 // and errors that are not valid JSON.
-$db->execute("delete from nvs_dead_jobs", []);
+$db->execute('delete from nvs_dead_jobs', []);
 $db->execute("insert into nvs_dead_jobs (id, queue, script, attempts, max_attempts, backoff_ms, run_at, created_at, failed_at, errors, token) values (9, 'mail', 'a.nvs', 'many', -1, 0, 0, 0, 99999999999999999, '{not json', 'x')", []);
 echo '5: ', Try::list('mail', State::Dead, 10), "\n";
 $db->execute("update nvs_jobs set attempts = 'many', errors = '[1,2', state = 0", []);
