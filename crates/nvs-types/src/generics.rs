@@ -429,17 +429,26 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
     if !mentions_type_var(id, interner) {
         return id;
     }
-    match interner.get(id).clone() {
-        Ty::TypeVar(name) => bindings
-            .get(&name)
-            .copied()
-            .unwrap_or_else(|| interner.mixed()),
+    // The two arms that build nothing are read in place, so a variable's name
+    // is not copied to look up its binding.
+    match interner.get(id) {
+        Ty::TypeVar(name) => {
+            let bound = bindings.get(name).copied();
+            return bound.unwrap_or_else(|| interner.mixed());
+        }
         // The one arm that rewrites nothing. It is the parameter the argument
         // is checked against — a shape whose every field is a `callable` — so
         // erasing it would erase the check, and it names a variable rather
         // than being one, so there is nothing inside it to put a binding into.
         // See [`Ty::ShapeOfCallables`].
-        Ty::ShapeOfCallables(_) => id,
+        Ty::ShapeOfCallables(_) => return id,
+        _ => {}
+    }
+    // Every list arm below rewrites the copy it took in place, so a list is
+    // copied once.
+    match interner.get(id).clone() {
+        // Both returned above.
+        Ty::TypeVar(_) | Ty::ShapeOfCallables(_) => id,
         Ty::Array(elem, key) => {
             let elem = substitute(elem, bindings, interner);
             // A key variable bound to an enum keys the array by it. One left
@@ -465,26 +474,23 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
         // signature is a type rather than a binding site, so it is rewritten
         // field-wise like an array's element and comes back out a signature —
         // see [`Ty::CallableSig`].
-        Ty::CallableSig { params, ret } => {
-            let params: Vec<TypeId> = params
-                .iter()
-                .map(|param| substitute(*param, bindings, interner))
-                .collect();
+        Ty::CallableSig { mut params, ret } => {
+            for param in &mut params {
+                *param = substitute(*param, bindings, interner);
+            }
             let ret = substitute(ret, bindings, interner);
             interner.callable_sig(params, ret)
         }
-        Ty::Union(members) => {
-            let members: Vec<TypeId> = members
-                .iter()
-                .map(|member| substitute(*member, bindings, interner))
-                .collect();
+        Ty::Union(mut members) => {
+            for member in &mut members {
+                *member = substitute(*member, bindings, interner);
+            }
             interner.make_union(members)
         }
-        Ty::Intersection(members) => {
-            let members: Vec<TypeId> = members
-                .iter()
-                .map(|member| substitute(*member, bindings, interner))
-                .collect();
+        Ty::Intersection(mut members) => {
+            for member in &mut members {
+                *member = substitute(*member, bindings, interner);
+            }
             interner.make_intersection(members)
         }
         Ty::Shape(fields) => {
