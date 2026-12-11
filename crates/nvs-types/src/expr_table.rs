@@ -3972,6 +3972,13 @@ impl ExprTypeTable {
         self.test_code.contains(label)
     }
 
+    /// Whether any method or hook is test code, so a caller with no label yet builds
+    /// none for a program that has none.
+    #[must_use]
+    pub fn has_test_code(&self) -> bool {
+        !self.test_code.is_empty()
+    }
+
     /// Records that the class, interface or enum labelled `label` carries `#[TestOnly]`
     /// (`rule:testing/a-test-only-declaration-is-test-code`).
     pub(crate) fn record_test_only_type(&mut self, label: String) {

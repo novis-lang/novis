@@ -5192,11 +5192,10 @@ impl<'a> Lowering<'a> {
             .direct
             .clone()
             .filter(|_| cheaper_forms_on() && !self.exprs.makes_classes_at_run_time());
-        let target_label = format!(
-            "{}::{}",
-            direct.as_ref().unwrap_or(&call.class),
-            call.method
-        );
+        let target_label = direct
+            .as_ref()
+            .unwrap_or(&call.class)
+            .member_text(&call.method);
         let sig = ArgSig::of(call);
         let return_ty = erase_checked_ty(call.return_ty, self.checked_types);
         let checked_types = self.checked_types;

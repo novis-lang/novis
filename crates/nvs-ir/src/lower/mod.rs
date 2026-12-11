@@ -1027,6 +1027,14 @@ impl Tests {
     /// Whether the method or property hook labelled `label` is lowered. A label whose first
     /// segment names a test-only type is left out with its type, which covers its hooks and the
     /// methods of an enum it declares.
+    /// The same answer for method `name` of `owner`, building the label only for a
+    /// program that has test code.
+    fn lowers_member(self, exprs: &ExprTypeTable, owner: &str, name: &str) -> bool {
+        self == Self::Lower
+            || !(exprs.is_test_only_type(owner)
+                || (exprs.has_test_code() && exprs.is_test_code(&[owner, "::", name].concat())))
+    }
+
     fn lowers(self, exprs: &ExprTypeTable, label: &str) -> bool {
         self == Self::Lower
             || !(exprs.is_test_code(label)
@@ -1717,7 +1725,7 @@ fn link(
                 methods: layout
                     .methods
                     .iter()
-                    .filter(|(name, owner, ..)| tests.lowers(exprs, &format!("{owner}::{name}")))
+                    .filter(|(name, owner, ..)| tests.lowers_member(exprs, owner, name))
                     .cloned()
                     .collect(),
                 // The accessors beside them, on the same terms: the front end
