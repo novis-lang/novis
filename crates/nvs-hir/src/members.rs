@@ -124,6 +124,7 @@ use crate::hierarchy::{ClassGraph, CoreRoster, resolve_ref};
 use crate::qname::QName;
 use crate::resolve::{name_text, qname_segments};
 use crate::symbol::SymbolTable;
+use crate::use_maps::UseMaps;
 
 /// One class/interface/trait/enum's own directly-declared members — never
 /// includes anything pulled in via `extends`/`implements`/trait-use; walking
@@ -299,14 +300,23 @@ impl<'a> MemberResolver<'a> {
     /// Walks `stmts`, recording every class/interface/trait/enum's own
     /// directly-declared members into this resolver's [`MemberTable`].
     pub fn collect_members(&mut self, stmts: &[Stmt], src: &SourceFile) {
-        self.collect_in(stmts, src, &[]);
+        self.collect_members_with(stmts, src, &UseMaps::of(stmts, src));
     }
 
-    fn collect_in(&mut self, stmts: &[Stmt], src: &SourceFile, namespace: &[String]) {
+    /// [`Self::collect_members`] with the file's `use` maps already built, as the
+    /// resolver builds them. An `extend` block's target is read through them.
+    pub fn collect_members_with(&mut self, stmts: &[Stmt], src: &SourceFile, uses: &UseMaps) {
+        self.collect_in(stmts, src, &[], uses);
+    }
+
+    fn collect_in(
+        &mut self,
+        stmts: &[Stmt],
+        src: &SourceFile,
+        namespace: &[String],
+        uses: &UseMaps,
+    ) {
         let mut current_ns: Vec<String> = namespace.to_vec();
-        // The `use` map in force, which an `extend` block's target is read
-        // through.
-        let mut imports: FxHashMap<String, QName> = FxHashMap::default();
 
         for stmt in stmts {
             match &stmt.kind {
@@ -315,16 +325,9 @@ impl<'a> MemberResolver<'a> {
                         .as_ref()
                         .map_or_else(Vec::new, |n| qname_segments(src, n));
                     match body {
-                        Some(block) => self.collect_in(&block.stmts, src, &new_ns),
-                        None => {
-                            current_ns = new_ns;
-                            imports.clear();
-                        }
+                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, uses),
+                        None => current_ns = new_ns,
                     }
-                }
-                StmtKind::UseDecl(use_decl) => {
-                    let target = QName::parse(name_text(src, &use_decl.path));
-                    imports.insert(target.short_name().to_owned(), target);
                 }
                 StmtKind::ClassDecl(decl) => {
                     let qname = QName::join(&current_ns, name_text(src, &decl.name));
@@ -350,8 +353,11 @@ impl<'a> MemberResolver<'a> {
                 // nested enums are the extended type's, `<Type>::<Enum>`.
                 StmtKind::ExtendDecl(decl) => {
                     let qname = QName::join(&current_ns, name_text(src, &decl.name));
-                    let target =
-                        crate::resolve_ref(name_text(src, &decl.target), &current_ns, &imports);
+                    let target = crate::resolve_ref(
+                        name_text(src, &decl.target),
+                        &current_ns,
+                        uses.before(stmt),
+                    );
                     self.collect_owned_enums(&decl.members, src, &target);
                     self.collect_class_members(&decl.members, src, qname);
                 }

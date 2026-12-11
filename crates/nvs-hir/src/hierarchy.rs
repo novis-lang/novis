@@ -46,6 +46,7 @@
 //! empty slice.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, Span, code};
 use nvs_syntax::ast::{Modifier, Name, NamespaceDecl, Stmt, StmtKind};
@@ -55,6 +56,7 @@ use crate::imports::{self, ImportSite};
 use crate::qname::QName;
 use crate::resolve::{name_text, qname_segments};
 use crate::symbol::{SymbolKind, SymbolTable};
+use crate::use_maps::{UseMap, UseMaps};
 
 /// Which names the `Core` namespace declares, as the link pass is told them.
 ///
@@ -326,7 +328,7 @@ struct PendingLinks {
     /// here because this is the last pass holding them.
     concrete: bool,
     namespace: Vec<String>,
-    imports: FxHashMap<String, QName>,
+    imports: Arc<UseMap>,
     /// Where a `use` line goes for a name this declaration's clauses write,
     /// read while the file's statements were still in hand
     /// (`crate::imports::site_in`): the undeclared-name diagnostic a clause
@@ -343,7 +345,7 @@ impl PendingLinks {
         own_kind: SymbolKind,
         concrete: bool,
         namespace: Vec<String>,
-        imports: FxHashMap<String, QName>,
+        imports: Arc<UseMap>,
         import_site: Option<ImportSite>,
     ) -> Self {
         Self {
@@ -409,8 +411,15 @@ impl<'a> HierarchyResolver<'a> {
     /// resets the tracked imports for the rest of this call's statement
     /// sequence, matching [`crate::resolve::Resolver::collect_declarations`].
     pub fn collect_links(&mut self, stmts: &[Stmt], src: &SourceFile) {
+        self.collect_links_with(stmts, src, &UseMaps::of(stmts, src));
+    }
+
+    /// [`Self::collect_links`] with the file's `use` maps already built, as the
+    /// resolver builds them, so no `use` line is parsed again and each class
+    /// shares the map in force at it.
+    pub fn collect_links_with(&mut self, stmts: &[Stmt], src: &SourceFile, uses: &UseMaps) {
         let (classes, blocks) = (self.pending.len(), self.blocks.len());
-        self.collect_in(stmts, src, &[], false);
+        self.collect_in(stmts, src, &[], false, uses);
         let classes = classes..self.pending.len();
         let blocks = blocks..self.blocks.len();
         if classes.is_empty() && blocks.is_empty() {
@@ -437,9 +446,9 @@ impl<'a> HierarchyResolver<'a> {
         src: &SourceFile,
         namespace: &[String],
         bracketed: bool,
+        uses: &UseMaps,
     ) {
         let mut current_ns: Vec<String> = namespace.to_vec();
-        let mut imports: FxHashMap<String, QName> = FxHashMap::default();
         let mut above = imports::SitesAbove::default();
 
         for stmt in stmts {
@@ -449,16 +458,9 @@ impl<'a> HierarchyResolver<'a> {
                         .as_ref()
                         .map_or_else(Vec::new, |n| qname_segments(src, n));
                     match body {
-                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, true),
-                        None => {
-                            current_ns = new_ns;
-                            imports.clear();
-                        }
+                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, true, uses),
+                        None => current_ns = new_ns,
                     }
-                }
-                StmtKind::UseDecl(use_decl) => {
-                    let target = QName::parse(name_text(src, &use_decl.path));
-                    imports.insert(target.short_name().to_owned(), target);
                 }
                 StmtKind::ClassDecl(decl) => {
                     let mut pending = PendingLinks::new(
@@ -466,7 +468,7 @@ impl<'a> HierarchyResolver<'a> {
                         SymbolKind::Class,
                         !decl.modifiers.contains(&Modifier::Abstract),
                         current_ns.clone(),
-                        imports.clone(),
+                        uses.shared_before(stmt),
                         above.site(src, stmt.span.start, bracketed),
                     );
                     if let Some(base) = &decl.extends {
@@ -483,7 +485,7 @@ impl<'a> HierarchyResolver<'a> {
                         SymbolKind::Interface,
                         false,
                         current_ns.clone(),
-                        imports.clone(),
+                        uses.shared_before(stmt),
                         above.site(src, stmt.span.start, bracketed),
                     );
                     for parent in &decl.extends {
@@ -497,7 +499,7 @@ impl<'a> HierarchyResolver<'a> {
                         SymbolKind::Extend,
                         false,
                         current_ns.clone(),
-                        imports.clone(),
+                        uses.shared_before(stmt),
                         above.site(src, stmt.span.start, bracketed),
                     );
                     pending.extends.push(raw_ref(src, &decl.target));

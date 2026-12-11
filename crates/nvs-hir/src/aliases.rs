@@ -71,6 +71,7 @@ use std::sync::Arc;
 /// one table, so recording one costs a reference count, not a copy.
 pub type Imports = Arc<FxHashMap<String, QName>>;
 use crate::resolve::{name_text, qname_segments};
+use crate::use_maps::UseMaps;
 
 /// What one alias is filed under — the two sites `rule:types/type-alias` lets
 /// a `type` declaration be written at.
@@ -286,12 +287,23 @@ impl AliasResolver {
     /// call's statement sequence, matching
     /// [`crate::resolve::Resolver::collect_declarations`].
     pub fn collect_aliases(&mut self, stmts: &[Stmt], src: &SourceFile) {
-        self.collect_in(stmts, src, &[]);
+        self.collect_aliases_with(stmts, src, &UseMaps::of(stmts, src));
     }
 
-    fn collect_in(&mut self, stmts: &[Stmt], src: &SourceFile, namespace: &[String]) {
+    /// [`Self::collect_aliases`] with the file's `use` maps already built, as the
+    /// resolver builds them, so no `use` line is parsed again.
+    pub fn collect_aliases_with(&mut self, stmts: &[Stmt], src: &SourceFile, uses: &UseMaps) {
+        self.collect_in(stmts, src, &[], uses);
+    }
+
+    fn collect_in(
+        &mut self,
+        stmts: &[Stmt],
+        src: &SourceFile,
+        namespace: &[String],
+        uses: &UseMaps,
+    ) {
         let mut current_ns: Vec<String> = namespace.to_vec();
-        let mut imports = Imports::default();
 
         for stmt in stmts {
             match &stmt.kind {
@@ -300,18 +312,12 @@ impl AliasResolver {
                         .as_ref()
                         .map_or_else(Vec::new, |n| qname_segments(src, n));
                     match body {
-                        Some(block) => self.collect_in(&block.stmts, src, &new_ns),
-                        None => {
-                            current_ns = new_ns;
-                            imports = Imports::default();
-                        }
+                        Some(block) => self.collect_in(&block.stmts, src, &new_ns, uses),
+                        None => current_ns = new_ns,
                     }
                 }
-                StmtKind::UseDecl(use_decl) => {
-                    let target = QName::parse(name_text(src, &use_decl.path));
-                    Arc::make_mut(&mut imports).insert(target.short_name().to_owned(), target);
-                }
                 StmtKind::TypeAliasDecl(decl) => {
+                    let imports = uses.shared_before(stmt);
                     let qname = QName::join(&current_ns, name_text(src, &decl.name));
                     self.record(
                         AliasKey::Name(qname),
@@ -326,6 +332,7 @@ impl AliasResolver {
                     // table; the first one wins here too, for consistency.
                 }
                 StmtKind::AttributeDecl(decl) => {
+                    let imports = uses.shared_before(stmt);
                     let qname = QName::join(&current_ns, name_text(src, &decl.name));
                     self.record_attribute(qname, None, decl, src, &current_ns, &imports);
                 }
@@ -333,12 +340,15 @@ impl AliasResolver {
                 // body that has a class-shaped name takes them, and takes them
                 // the same way.
                 StmtKind::ClassDecl(decl) => {
+                    let imports = uses.shared_before(stmt);
                     self.record_members(&decl.members, &[], decl.name, src, &current_ns, &imports);
                 }
                 StmtKind::InterfaceDecl(decl) => {
+                    let imports = uses.shared_before(stmt);
                     self.record_members(&decl.members, &[], decl.name, src, &current_ns, &imports);
                 }
                 StmtKind::EnumDecl(decl) => {
+                    let imports = uses.shared_before(stmt);
                     self.record_members(
                         &decl.members,
                         &decl.cases,
@@ -351,9 +361,10 @@ impl AliasResolver {
                 // A block's nested attributes and enums are the extended
                 // type's, `<Type>::<Name>`, and its body sees the block.
                 StmtKind::ExtendDecl(decl) => {
+                    let imports = uses.before(stmt);
                     let block = QName::join(&current_ns, name_text(src, &decl.name));
-                    let target = resolve_ref(name_text(src, &decl.target), &current_ns, &imports);
-                    let mut inner = FxHashMap::clone(&imports);
+                    let target = resolve_ref(name_text(src, &decl.target), &current_ns, imports);
+                    let mut inner = FxHashMap::clone(imports);
                     inner.insert(block.short_name().to_owned(), block.clone());
                     let inner = Arc::new(inner);
                     let outer = self.block.replace(block);

@@ -32,6 +32,7 @@ use crate::resolve::name_text;
 pub type UseMap = FxHashMap<String, QName>;
 
 static EMPTY: LazyLock<UseMap> = LazyLock::new(UseMap::default);
+static EMPTY_SHARED: LazyLock<Arc<UseMap>> = LazyLock::new(Arc::default);
 
 /// The `use` map in force at each top-level statement of one file, including the
 /// statements of a braced `namespace { }` block.
@@ -56,11 +57,25 @@ impl UseMaps {
     /// built from, or of one of its braced `namespace` blocks.
     #[must_use]
     pub fn before(&self, stmt: &Stmt) -> &UseMap {
-        let after = self.at.partition_point(|(at, _)| *at <= stmt.span.start);
-        match after.checked_sub(1).and_then(|i| self.at[i].1.as_deref()) {
+        match self.slot(stmt) {
             Some(map) => map,
             None => &EMPTY,
         }
+    }
+
+    /// [`Self::before`] as a shared map, for a pass that keeps it with what it records.
+    /// The result is a clone of the file's own [`Arc`], so it allocates nothing.
+    #[must_use]
+    pub fn shared_before(&self, stmt: &Stmt) -> Arc<UseMap> {
+        match self.slot(stmt) {
+            Some(map) => Arc::clone(map),
+            None => Arc::clone(&EMPTY_SHARED),
+        }
+    }
+
+    fn slot(&self, stmt: &Stmt) -> Option<&Arc<UseMap>> {
+        let after = self.at.partition_point(|(at, _)| *at <= stmt.span.start);
+        after.checked_sub(1).and_then(|i| self.at[i].1.as_ref())
     }
 
     fn walk(&mut self, stmts: &[Stmt], src: &SourceFile) {

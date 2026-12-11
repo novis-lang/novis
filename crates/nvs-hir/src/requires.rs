@@ -138,6 +138,7 @@ use crate::members::MemberResolver;
 use crate::qname::QName;
 use crate::resolve::{Module, Resolver};
 use crate::symbol::ExtensionClass;
+use crate::use_maps::UseMaps;
 
 /// One file pulled into the require graph, with the statements it parsed to.
 ///
@@ -536,13 +537,15 @@ fn walk(
             {
                 let src = map.file(id);
                 resolver.collect_declarations(&stmts, src, diags);
-                hierarchy.collect_links(&stmts, src);
-                members.collect_members(&stmts, src);
-                aliases.collect_aliases(&stmts, src);
+                // The `use` maps the resolver just built, read by every pass below.
+                let uses = resolver.module().use_maps(src, &stmts);
+                hierarchy.collect_links_with(&stmts, src, &uses);
+                members.collect_members_with(&stmts, src, &uses);
+                aliases.collect_aliases_with(&stmts, src, &uses);
                 // Before this file's own `require` paths are folded below, so
                 // a constant it declares is one of them however far down the
                 // file it is written.
-                collect_consts(&stmts, src, &mut consts);
+                collect_consts(&stmts, src, &uses, &mut consts);
             }
 
             let mut harvest = Harvest::default();
@@ -662,7 +665,8 @@ fn walk(
                     // Read here rather than when this file is popped off
                     // `work`, so the next target of the file being walked can
                     // name a constant this one just loaded.
-                    collect_consts(&new_stmts, map.file(new_id), &mut consts);
+                    let src = map.file(new_id);
+                    collect_consts(&new_stmts, src, &UseMaps::of(&new_stmts, src), &mut consts);
                     work.push((new_id, new_stmts, depth + 1, Some(canonical)));
                 }
             }
@@ -752,7 +756,8 @@ fn walk(
             {
                 by_path.insert(path.to_path_buf(), new_id);
                 let new_stmts = parse_fresh(&mut parses, map.file(new_id), diags);
-                collect_consts(&new_stmts, map.file(new_id), &mut consts);
+                let src = map.file(new_id);
+                collect_consts(&new_stmts, src, &UseMaps::of(&new_stmts, src), &mut consts);
                 work.push((new_id, new_stmts, 0, Some(path.to_path_buf())));
                 continue 'walk;
             }
@@ -2160,52 +2165,46 @@ type ConstTable = FxHashMap<QName, FxHashMap<String, String>>;
 /// `const` members. That is what lets a whole file's constants be in the table
 /// before the first of its `require` paths is folded. An `enum`'s members are
 /// not read, because `rule:enums/no-class-machinery` refuses a constant on one.
-fn collect_consts(stmts: &[Stmt], src: &SourceFile, out: &mut ConstTable) {
+/// The file's `use` maps are the ones the resolver built when it collected it.
+fn collect_consts(stmts: &[Stmt], src: &SourceFile, uses: &UseMaps, out: &mut ConstTable) {
     let mut namespace: Vec<String> = Vec::new();
-    let mut imports: FxHashMap<String, QName> = FxHashMap::default();
-    collect_consts_in(stmts, src, &mut namespace, &mut imports, out);
+    collect_consts_in(stmts, src, &mut namespace, uses, out);
 }
 
-/// [`collect_consts`] over one statement sequence, carrying the namespace and
-/// imports in force through it the way [`Harvest`] carries them for the name
-/// walk.
+/// [`collect_consts`] over one statement sequence, carrying the namespace in
+/// force through it the way [`Harvest`] carries it for the name walk. The
+/// imports in force at each statement are `uses`' map before it.
 fn collect_consts_in(
     stmts: &[Stmt],
     src: &SourceFile,
     namespace: &mut Vec<String>,
-    imports: &mut FxHashMap<String, QName>,
+    uses: &UseMaps,
     out: &mut ConstTable,
 ) {
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
                 let outer_ns = std::mem::take(namespace);
-                let outer_imports = std::mem::take(imports);
                 *namespace = name
                     .as_ref()
                     .and_then(|n| src.span_text(n.span))
                     .map(QName::split_segments)
                     .unwrap_or_default();
-                // A `namespace Name { ... }` block scopes its own imports and
-                // hands the enclosing sequence back what it had; a bare
-                // `namespace Name;` changes both for the rest of the file,
-                // which is what *not* restoring them does.
+                // A `namespace Name { ... }` block hands the enclosing
+                // sequence back its namespace; a bare `namespace Name;`
+                // changes it for the rest of the file, which is what *not*
+                // restoring it does.
                 if let Some(block) = body {
-                    collect_consts_in(&block.stmts, src, namespace, imports, out);
+                    collect_consts_in(&block.stmts, src, namespace, uses, out);
                     *namespace = outer_ns;
-                    *imports = outer_imports;
-                }
-            }
-            StmtKind::UseDecl(use_decl) => {
-                if let Some(text) = src.span_text(use_decl.path.span) {
-                    let target = QName::parse(text);
-                    imports.insert(target.short_name().to_owned(), target);
                 }
             }
             StmtKind::ClassDecl(decl) => {
+                let imports = uses.before(stmt);
                 collect_class_consts(&decl.name, &decl.members, src, namespace, imports, out);
             }
             StmtKind::InterfaceDecl(decl) => {
+                let imports = uses.before(stmt);
                 collect_class_consts(&decl.name, &decl.members, src, namespace, imports, out);
             }
             // Nothing else declares a constant a path can name. A statement

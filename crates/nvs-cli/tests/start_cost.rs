@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 82.22 bytes per source byte, 11.71 allocations per
+/// A cold whole-program `nvs check` measured 82.22 bytes per source byte, 11.68 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session keeps the file's output
@@ -463,7 +463,8 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// a test-code or grant lookup builds no key. The effect summaries grow in place, a landing
 /// block's backtrace label builds no string, and a raise site shares its function's file and
 /// member. A call's arguments are judged with no list of their own, and its argument types
-/// reuse a pooled list. A function's blocks grow one list.
+/// reuse a pooled list. A function's blocks grow one list, and the resolver's collect passes
+/// read each file's `use` maps.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 90.5,
     allocations_per_token: 12.9,
