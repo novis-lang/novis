@@ -428,14 +428,14 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 84.94 bytes per source byte, 14.18
+/// A cold `nvs code refs` at one worker measured 84.85 bytes per source byte, 13.93
 /// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 93.5,
-    allocations_per_token: 15.6,
+    peak_per_byte: 93.4,
+    allocations_per_token: 15.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

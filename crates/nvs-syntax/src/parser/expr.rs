@@ -1768,7 +1768,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// attribute payload, whose named form writes the same run inside
     /// parentheses — one rule about what a field may be, in one place.
     pub(super) fn parse_anon_object_fields(&mut self, close: TokenKind) -> Vec<AnonObjectField> {
-        let mut fields = Vec::new();
+        let base = self.open_fields.len();
         while !self.at(close) && !self.at(TokenKind::Eof) {
             if self.at(TokenKind::LBracket) {
                 let key_start = self.bump().span; // '['
@@ -1813,14 +1813,14 @@ impl<'src, 'd> Parser<'src, 'd> {
                 } else {
                     let value = self.parse_expr();
                     let span = field_start.to(value.span);
-                    fields.push(AnonObjectField { name, value, span });
+                    self.open_fields.push(AnonObjectField { name, value, span });
                 }
             }
             if self.eat(TokenKind::Comma).is_none() {
                 break;
             }
         }
-        fields
+        super::take_exact(&mut self.open_fields, base)
     }
 
     // ========================================================================

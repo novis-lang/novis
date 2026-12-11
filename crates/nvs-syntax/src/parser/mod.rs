@@ -191,6 +191,9 @@ pub struct Parser<'src, 'd> {
     open_params: Vec<Param>,
     /// The arms of every `match` still open, as [`Self::open_args`].
     open_match_arms: Vec<MatchArm>,
+    /// The fields of every anonymous object and named attribute payload still open, as
+    /// [`Self::open_args`].
+    open_fields: Vec<AnonObjectField>,
     /// The members of the class, interface or enum body being read, as [`Self::open_args`].
     /// A body takes this list out while it reads its members, so an anonymous class inside a
     /// method body starts a list of its own.
@@ -313,6 +316,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             open_items: Vec::new(),
             open_params: Vec::new(),
             open_match_arms: Vec::new(),
+            open_fields: Vec::new(),
             open_members: Vec::new(),
             spare_marks: Vec::new(),
         }
