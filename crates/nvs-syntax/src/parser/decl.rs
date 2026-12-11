@@ -1477,16 +1477,19 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// must not hang the parser.
     pub(super) fn parse_class_body(&mut self) -> Vec<ClassMember> {
         self.expect(TokenKind::LBrace, "`{`");
-        let mut members = Vec::new();
+        let mut open = std::mem::take(&mut self.open_members);
+        let base = open.len();
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
             let before = self.peek().span;
-            self.parse_class_member(&mut members);
+            self.parse_class_member(&mut open);
             if self.peek().span == before && !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof)
             {
                 self.bump();
             }
         }
         self.expect(TokenKind::RBrace, "`}`");
+        let members = super::take_exact(&mut open, base);
+        self.open_members = open;
         members
     }
 
@@ -2224,7 +2227,8 @@ impl<'src, 'd> Parser<'src, 'd> {
     pub(super) fn parse_enum_body(&mut self) -> (Vec<EnumCase>, Vec<ClassMember>) {
         self.expect(TokenKind::LBrace, "`{`");
         let mut cases = Vec::new();
-        let mut members = Vec::new();
+        let mut members = std::mem::take(&mut self.open_members);
+        let base = members.len();
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
             let before = self.peek().span;
             // A case takes its `///` run like any other declaration, and so
@@ -2369,7 +2373,9 @@ impl<'src, 'd> Parser<'src, 'd> {
             }
         }
         self.expect(TokenKind::RBrace, "`}`");
-        (cases, members)
+        let kept = super::take_exact(&mut members, base);
+        self.open_members = members;
+        (cases, kept)
     }
 
     pub(super) fn finish_enum_case(

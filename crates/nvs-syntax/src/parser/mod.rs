@@ -189,6 +189,12 @@ pub struct Parser<'src, 'd> {
     open_items: Vec<ArrayItem>,
     /// The parameters of every parameter list still open, as [`Self::open_args`].
     open_params: Vec<Param>,
+    /// The arms of every `match` still open, as [`Self::open_args`].
+    open_match_arms: Vec<MatchArm>,
+    /// The members of the class, interface or enum body being read, as [`Self::open_args`].
+    /// A body takes this list out while it reads its members, so an anonymous class inside a
+    /// method body starts a list of its own.
+    open_members: Vec<ClassMember>,
 }
 
 /// The items a list pushed onto `open` since it started at `base`, moved into a `Vec` of
@@ -298,6 +304,8 @@ impl<'src, 'd> Parser<'src, 'd> {
             open_arms: Vec::new(),
             open_items: Vec::new(),
             open_params: Vec::new(),
+            open_match_arms: Vec::new(),
+            open_members: Vec::new(),
         }
     }
 

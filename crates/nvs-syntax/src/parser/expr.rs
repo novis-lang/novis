@@ -2012,7 +2012,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let subject = self.parse_expr();
         self.expect(TokenKind::RParen, "`)`");
         self.expect(TokenKind::LBrace, "`{`");
-        let mut arms = Vec::new();
+        let base = self.open_match_arms.len();
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
             let arm_start = self.peek().span;
             let conditions = if self.eat_keyword(Keyword::Default).is_some() {
@@ -2027,7 +2027,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             self.expect(TokenKind::FatArrow, "`=>`");
             let body = self.parse_expr();
             let span = arm_start.to(body.span);
-            arms.push(MatchArm {
+            self.open_match_arms.push(MatchArm {
                 conditions,
                 body,
                 span,
@@ -2037,6 +2037,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             }
         }
         self.expect(TokenKind::RBrace, "`}`");
+        let arms = super::take_exact(&mut self.open_match_arms, base);
         let span = start.to(self.last_span);
         Expr {
             span,
