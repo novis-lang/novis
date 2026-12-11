@@ -456,10 +456,10 @@ fn anon_object_needs_parens_in_an_arrow_body() {
     let ExprKind::Fn(f) = e.kind else {
         panic!("expected a fn expr: {e:?}");
     };
-    let FnBody::Expr(body) = f.body else {
+    let FnBody::Expr(body) = &f.body else {
         panic!("expected an expr body: {:?}", f.body);
     };
-    let ExprKind::Paren(inner) = body.kind else {
+    let ExprKind::Paren(inner) = &body.kind else {
         panic!("expected a paren: {body:?}");
     };
     assert!(matches!(inner.kind, ExprKind::AnonObject(_)));
@@ -659,7 +659,7 @@ fn fn_expr_captures_by_expression() {
     };
     assert_eq!(f.params.len(), 1);
     assert!(f.name.is_none());
-    let FnBody::Expr(body) = f.body else {
+    let FnBody::Expr(body) = &f.body else {
         panic!("expected an expression body: {f:?}");
     };
     assert!(matches!(
@@ -677,7 +677,7 @@ fn fn_expr_with_block_body() {
     let ExprKind::Fn(f) = e.kind else {
         panic!("expected an fn expression: {e:?}");
     };
-    let FnBody::Block(block) = f.body else {
+    let FnBody::Block(block) = &f.body else {
         panic!("expected a block body: {f:?}");
     };
     assert_eq!(block.stmts.len(), 2);

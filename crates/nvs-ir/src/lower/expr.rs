@@ -3574,7 +3574,7 @@ impl<'a> Lowering<'a> {
     /// owns the whole representation.
     fn lower_anon_fn_expr(
         &mut self,
-        fn_expr: &FnExpr,
+        fn_expr: &std::sync::Arc<FnExpr>,
         expr: &Expr,
         env: &mut Env,
         cur: &mut BlockId,
@@ -3686,7 +3686,7 @@ impl<'a> Lowering<'a> {
             });
             self.anon_fns.push(PendingAnonFn {
                 class: twin,
-                fn_expr: by,
+                fn_expr: std::sync::Arc::new(by),
                 captures: captured.clone(),
                 ret: by_ret,
                 this_class: this_class.clone(),
@@ -3695,7 +3695,7 @@ impl<'a> Lowering<'a> {
         }
         self.anon_fns.push(PendingAnonFn {
             class,
-            fn_expr: fn_expr.clone(),
+            fn_expr: std::sync::Arc::clone(fn_expr),
             captures: captured,
             ret,
             this_class,

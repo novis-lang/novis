@@ -1148,9 +1148,12 @@ pub enum ExprKind {
     /// `clone expr`
     Clone(Box<Expr>),
     /// `fn (...) => expr` or `fn (...) => { ... }` — the one anonymous function
-    /// syntax (`rule:types/anonymous-function`). Boxed, because it is the widest
-    /// expression and a rare one, and every expression is as wide as the widest variant.
-    Fn(Box<FnExpr>),
+    /// syntax (`rule:types/anonymous-function`). Behind a pointer, because it is the
+    /// widest expression and a rare one, and every expression is as wide as the widest
+    /// variant. The pointer is shared, so a pass that keeps the literal past the
+    /// tree's walk, as `nvs-ir`'s lowering does for the body it lowers later, takes
+    /// a count and copies no subtree. **Cost:** a 16-byte count header per literal.
+    Fn(std::sync::Arc<FnExpr>),
     /// `match (subject) { ... }`
     Match {
         /// The value being matched.

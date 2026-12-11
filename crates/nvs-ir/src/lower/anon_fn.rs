@@ -22,17 +22,15 @@ pub(crate) const FN_SELF: &str = "fn#self";
 /// One anonymous function met while lowering a body, waiting for its own function
 /// to be built — see [`lower_anon_fn`].
 ///
-/// Owns its [`FnExpr`] rather than borrowing it. A borrow would have to live
-/// as long as [`Lowering`]'s own lifetime parameter, which is the *source
-/// file's*; threading a second one through every `lower_expr` call site to
-/// buy back one clone of a small AST subtree, once per anonymous function, at
-/// compile time only, is the wrong trade under this repository's priority
-/// ordering.
+/// Shares its [`FnExpr`] with the tree: the literal is an `Arc` in
+/// `ExprKind::Fn`, so keeping it here takes a count and copies no subtree. A
+/// borrow would have to live as long as [`Lowering`]'s own lifetime parameter,
+/// which every `lower_expr` call site would then thread.
 pub(crate) struct PendingAnonFn {
     /// The environment class's label.
     pub(crate) class: String,
     /// The literal itself.
-    pub(crate) fn_expr: FnExpr,
+    pub(crate) fn_expr: std::sync::Arc<FnExpr>,
     /// Every captured binding, in the order `nvs_types` recorded it — which
     /// is the field order of the class above, so the two sides agree by
     /// construction rather than by both sorting the same way.

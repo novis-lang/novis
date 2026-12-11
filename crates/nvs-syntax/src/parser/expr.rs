@@ -2303,7 +2303,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let span = start.to(end);
         Expr {
             span,
-            kind: ExprKind::Fn(Box::new(FnExpr {
+            kind: ExprKind::Fn(std::sync::Arc::new(FnExpr {
                 is_static,
                 name,
                 params,
