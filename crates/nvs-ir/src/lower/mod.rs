@@ -84,6 +84,8 @@ use nvs_types::EnumTable;
 use nvs_types::expr_table::{ArgSlot, ExprInfo, ExprTypeTable, ForeachDrive, ResolvedCall};
 use nvs_types::layout::ClassLayoutTable;
 use nvs_types::ty::{Ty as CheckedTy, TypeId, TypeInterner};
+use std::rc::Rc;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ids::{BlockId, EdgeId, IdGen, ValueId};
@@ -150,7 +152,29 @@ use self::{anon_fn::*, call::delegation_forward, exception::*, generator::*};
 
 /// A local's current SSA binding: which value it holds, and at what
 /// representation type.
-type Env = FxHashMap<String, (ValueId, Ty)>;
+///
+/// A name is a shared string, so a clone of an environment, which every
+/// branch and loop makes, copies no name. [`Bind::bind`] rebinds a name
+/// already bound in place, so an assignment to a known local allocates
+/// nothing. **Cost:** a 16-byte count header per distinct name a function
+/// binds, in place of none.
+type Env = FxHashMap<Rc<str>, (ValueId, Ty)>;
+
+/// Binds a local in an [`Env`] by its text.
+trait Bind {
+    /// Binds `name` to `value`, making a key only for a name not yet bound.
+    fn bind(&mut self, name: &str, value: (ValueId, Ty));
+}
+
+impl Bind for Env {
+    fn bind(&mut self, name: &str, value: (ValueId, Ty)) {
+        if let Some(slot) = self.get_mut(name) {
+            *slot = value;
+        } else {
+            self.insert(Rc::from(name), value);
+        }
+    }
+}
 
 /// One loop's exit points, gathered while its body is lowered.
 /// [`Lowering::lower_while`]/[`Lowering::lower_foreach`] push one of these
@@ -213,7 +237,7 @@ struct LoopFrame {
     /// the same obligation [`Self::iteration_owned`] states for a `foreach`
     /// header's key and value, arrived at from the other direction — see
     /// [`Lowering::end_iteration`], which discharges both.
-    carried: FxHashSet<String>,
+    carried: FxHashSet<Rc<str>>,
     /// The reserved `Env` names a `foreach` keeps its own bookkeeping under —
     /// its retained reference to the array being walked, and its cursor. They
     /// are dropped from a `break` edge's recorded environment so nothing after
@@ -2127,12 +2151,12 @@ pub(crate) fn lower_method_of(
     param_tys.push(recv_ty);
     if receiver.is_some() {
         if !is_static {
-            env.insert("this".to_owned(), (this_v, recv_ty));
+            env.bind("this",(this_v, recv_ty));
         }
     } else if is_static {
         low.lsb = Some(this_v);
     } else {
-        env.insert("this".to_owned(), (this_v, Ty::Object));
+        env.bind("this",(this_v, Ty::Object));
         low.this = Some(this_v);
     }
 
@@ -2203,7 +2227,7 @@ pub(crate) fn lower_method_of(
                 p.name,
             ));
         }
-        env.insert(pname, (v, bound_ty));
+        env.bind(&pname, (v, bound_ty));
         param_tys.push(bound_ty);
     }
     // The entry poll and its stack check, once every parameter is bound, so a
@@ -2432,7 +2456,7 @@ impl Lowering<'_> {
                     operand: check.value,
                 },
             );
-            env.insert(check.name, (narrowed, check.narrow));
+            env.bind(&check.name, (narrowed, check.narrow));
         }
     }
 }
@@ -2478,7 +2502,7 @@ fn promoted_stores(
         .expect("an instance method's receiver is seeded before its parameters");
     for p in m.params.iter().filter(|p| p.is_promoted()) {
         let field = strip_sigil(span_text(src, p.name)).to_owned();
-        let Some(&(v, ty)) = env.get(&field) else {
+        let Some(&(v, ty)) = env.get(field.as_str()) else {
             continue; // the binding above skipped it; nothing to store
         };
         let pipeline = low.exprs.promoted_pipeline(p.name).cloned();
@@ -2584,7 +2608,7 @@ pub fn lower_property_hook(
     let mut param_tys = vec![recv_ty];
 
     let (this_v, _) = low.emit(entry, recv_ty, InstKind::Param(0));
-    env.insert("this".to_owned(), (this_v, recv_ty));
+    env.bind("this",(this_v, recv_ty));
     if receiver.is_none() {
         low.this = Some(this_v);
     }
@@ -2601,7 +2625,7 @@ pub fn lower_property_hook(
             None => (nvs_types::HOOK_VALUE_PARAM.to_owned(), prop_ty),
         };
         let (v, _) = low.emit(entry, pty, InstKind::Param(1));
-        env.insert(pname, (v, pty));
+        env.bind(&pname, (v, pty));
         param_tys.push(pty);
     }
     low.emit_safepoint(entry, &env);
@@ -2717,7 +2741,7 @@ pub fn lower_added_accessors(
         let entry = low.new_block();
         let mut env = Env::default();
         let (this_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
-        env.insert("this".to_owned(), (this_v, Ty::Object));
+        env.bind("this",(this_v, Ty::Object));
         low.this = Some(this_v);
         low.emit_safepoint(entry, &env);
         let (index_v, _) = low.emit(entry, Ty::Int, InstKind::ConstInt(index));
@@ -2783,10 +2807,10 @@ pub fn lower_added_accessors(
         let entry = low.new_block();
         let mut env = Env::default();
         let (this_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
-        env.insert("this".to_owned(), (this_v, Ty::Object));
+        env.bind("this",(this_v, Ty::Object));
         low.this = Some(this_v);
         let (value_v, _) = low.emit(entry, prop_ty, InstKind::Param(1));
-        env.insert(nvs_types::HOOK_VALUE_PARAM.to_owned(), (value_v, prop_ty));
+        env.bind(nvs_types::HOOK_VALUE_PARAM, (value_v, prop_ty));
         low.emit_safepoint(entry, &env);
         let (index_v, _) = low.emit(entry, Ty::Int, InstKind::ConstInt(index));
         let landing = low.landing_block(&env);
@@ -3492,7 +3516,7 @@ impl<'a> Lowering<'a> {
             .iter()
             .filter(|(name, (_, ty))| !name.contains('#') && !matches!(ty, Ty::Ref | Ty::ClassDesc))
             .collect();
-        shown.sort_unstable_by_key(|(name, _)| name.as_str());
+        shown.sort_unstable_by_key(|&(name, _)| &**name);
         // The checker's binding is where `secret` survives, found from the
         // statement's position: the innermost body that declares the name.
         let at = self.cur_stmt_span;
@@ -3500,7 +3524,7 @@ impl<'a> Lowering<'a> {
         let mut stores: Vec<(u32, ValueId)> = shown
             .into_iter()
             .map(|(name, &(v, ty))| {
-                let declared = self.declared_tys.get(name).copied().unwrap_or(ty);
+                let declared = self.declared_tys.get(&**name).copied().unwrap_or(ty);
                 let secret = || {
                     exprs
                         .local_ty(at.file, name, at.start)
@@ -4782,7 +4806,7 @@ impl<'a> Lowering<'a> {
         if ty.is_refcounted() && aliasing {
             self.emit_retain(cur, v);
         }
-        if let Some(&(old_v, old_ty)) = env.get(&name)
+        if let Some(&(old_v, old_ty)) = env.get(name.as_str())
             && old_ty.is_refcounted()
         {
             self.emit_release(cur, old_v);
@@ -4791,7 +4815,7 @@ impl<'a> Lowering<'a> {
         // entry too — see `Self::write_through_element`, and note that the
         // header's own per-iteration binding does not come through here.
         self.write_through_element(cur, env, &name, v, ty);
-        env.insert(name, (v, ty));
+        env.bind(&name, (v, ty));
     }
     /// Re-points whatever holds `base` at `written`, the array an
     /// [`InstKind::ArraySet`]/[`InstKind::ArrayAppend`] just yielded.
@@ -4864,7 +4888,7 @@ impl<'a> Lowering<'a> {
                 // every later read of `$a` on a binding that is not the slot,
                 // which is one write the caller never sees and one release
                 // too many at the end of the frame.
-                if let Some(&(slot, Ty::Ref)) = env.get(&name) {
+                if let Some(&(slot, Ty::Ref)) = env.get(name.as_str()) {
                     let pointee = self.pointee_of(&name);
                     let written = self.coerce(*cur, written, Ty::Array, pointee, env);
                     self.emit_ref_store(*cur, slot, written);
@@ -4877,7 +4901,7 @@ impl<'a> Lowering<'a> {
                 // the binding's representation the one every path out of the
                 // guard agrees on; the `Tag` transfers the separated array's
                 // reference exactly as this arm's plain store does.
-                let held = env.get(&name).map(|&(_, ty)| ty);
+                let held = env.get(name.as_str()).map(|&(_, ty)| ty);
                 let (written, ty) = if held == Some(Ty::Tagged) {
                     (
                         self.coerce(*cur, written, Ty::Array, Ty::Tagged, env),
@@ -4889,7 +4913,7 @@ impl<'a> Lowering<'a> {
                 // `$v[0] = e` where `$v` is a `foreach (… as inout $v)` binding:
                 // the separated row is what the entry now holds.
                 self.write_through_element(*cur, env, &name, written, ty);
-                env.insert(name, (written, ty));
+                env.bind(&name, (written, ty));
             }
             ExprKind::PropertyAccess { object, .. } => {
                 // `rule:types/a-member-every-class-of-a-union-declares`: the
@@ -5160,7 +5184,7 @@ impl<'a> Lowering<'a> {
     ) {
         match holder {
             RefHolder::Local(name) => {
-                if let Some(&(old_v, old_ty)) = env.get(name)
+                if let Some(&(old_v, old_ty)) = env.get(name.as_str())
                     && old_ty.is_refcounted()
                 {
                     self.emit_release(*cur, old_v);
@@ -5169,7 +5193,7 @@ impl<'a> Lowering<'a> {
                 // the callee wrote back reaches the entry too, the same way
                 // an assignment to it does.
                 self.write_through_element(*cur, env, name, written, ty);
-                env.insert(name.clone(), (written, ty));
+                env.bind(name, (written, ty));
             }
             RefHolder::Field {
                 object,
@@ -5280,10 +5304,10 @@ impl<'a> Lowering<'a> {
     /// [`Ty::ClassDesc`], which is not refcounted and never enters `env` at
     /// all (see [`lower_method`]).
     pub(crate) fn release_all_locals(&mut self, cur: BlockId, env: &Env, except: Option<&str>) {
-        let mut names: Vec<&String> = env.keys().collect();
+        let mut names: Vec<&Rc<str>> = env.keys().collect();
         names.sort();
         for name in names {
-            if Some(name.as_str()) == except {
+            if Some(&**name) == except {
                 continue;
             }
             let &(v, ty) = env.get(name).expect("just listed from env.keys()");

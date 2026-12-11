@@ -226,7 +226,7 @@ impl<'a> Lowering<'a> {
         back_edges.extend(frame.continue_edges);
         for (name, inst_index) in &phi_slots {
             for (block, back_env) in &back_edges {
-                let &(back_v, _) = back_env.get(name).unwrap_or_else(|| {
+                let &(back_v, _) = back_env.get(name.as_str()).unwrap_or_else(|| {
                     panic!(
                         "nvs-ir: `{name}` was reassigned in a while body per the syntactic scan \
                          but is missing from a back edge's exit environment — bug in \
@@ -370,7 +370,7 @@ impl<'a> Lowering<'a> {
         };
 
         for (name, inst_index) in &phi_slots {
-            let &(back_v, _) = cond_env.get(name).unwrap_or_else(|| {
+            let &(back_v, _) = cond_env.get(name.as_str()).unwrap_or_else(|| {
                 panic!(
                     "nvs-ir: `{name}` was reassigned in a do/while body or condition per the \
                      syntactic scan but is missing from the back edge's exit environment — bug \
@@ -559,7 +559,7 @@ impl<'a> Lowering<'a> {
 
         for (name, inst_index) in &phi_slots {
             for (block, back_env) in &back_edges {
-                let &(back_v, _) = back_env.get(name).unwrap_or_else(|| {
+                let &(back_v, _) = back_env.get(name.as_str()).unwrap_or_else(|| {
                     panic!(
                         "nvs-ir: `{name}` was reassigned in a for body or step per the syntactic \
                          scan but is missing from the back edge's exit environment — bug in \
@@ -667,7 +667,7 @@ impl<'a> Lowering<'a> {
         self.switch_seq += 1;
         let subject_name = format!("switch#{seq}");
         if owns_subject {
-            env.insert(subject_name.clone(), (subj_v, subj_ty));
+            env.bind(&subject_name,(subj_v, subj_ty));
         }
 
         // An enum subject is compared on its backing integer, the same free
@@ -751,7 +751,7 @@ impl<'a> Lowering<'a> {
         // latter edge for the same reason `Self::lower_break` drops it —
         // nothing after the switch may see it, and the after-block releases it.
         let mut exit_env = entry_env.clone();
-        exit_env.remove(&subject_name);
+        exit_env.remove(subject_name.as_str());
         let mut after_incoming: Vec<(BlockId, Env)> = Vec::new();
         match default_index {
             Some(i) => {
@@ -799,7 +799,7 @@ impl<'a> Lowering<'a> {
                 // it owes exactly what a `break` owes: this case's own locals
                 // released, and the reserved subject name hidden.
                 self.end_iteration(body_cur, &mut body_env);
-                body_env.remove(&subject_name);
+                body_env.remove(subject_name.as_str());
                 self.seal(body_cur, Terminator::Jump(after_block));
                 after_incoming.push((body_cur, body_env));
             }
@@ -1062,11 +1062,11 @@ impl<'a> Lowering<'a> {
             None
         };
         let array_name = format!("foreach#{seq}");
-        env.insert(array_name.clone(), (array_v, Ty::Array));
+        env.bind(&array_name,(array_v, Ty::Array));
         let cursor_name = format!("foreach#{seq}$cursor");
         let slot_name = format!("foreach#{seq}$slot");
         let (zero_v, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(0));
-        env.insert(cursor_name.clone(), (zero_v, Ty::Int));
+        env.bind(&cursor_name,(zero_v, Ty::Int));
 
         // From here on this is `Self::lower_while`'s shape, with the cursor
         // prepended to the loop-carried names so it gets the same header phi
@@ -1095,7 +1095,7 @@ impl<'a> Lowering<'a> {
         // edge, so using it directly builds code Cranelift's verifier rejects.
         // Outside a generator the phi carries the same value and this is a
         // no-op.
-        let cursor_v = header_env[&cursor_name].0;
+        let cursor_v = header_env[cursor_name.as_str()].0;
         let array_v = self.loop_array(header_block, &header_env, &array_name);
         let (slot_v, _) = self.emit(
             header_block,
@@ -1165,7 +1165,7 @@ impl<'a> Lowering<'a> {
             },
             &body_env,
         );
-        body_env.insert(cursor_name.clone(), (next_v, Ty::Int));
+        body_env.bind(&cursor_name,(next_v, Ty::Int));
         if let Some((name, Ty::Enum(repr))) = &key_binding {
             let (k_v, _) = self.emit(
                 body_cur,
@@ -1176,7 +1176,7 @@ impl<'a> Lowering<'a> {
                 },
             );
             let case_v = self.lower_enum_key_at(k_v, *repr, body_cur, &body_env);
-            body_env.insert(name.clone(), (case_v, Ty::Enum(*repr)));
+            body_env.bind(name,(case_v, Ty::Enum(*repr)));
         } else if let Some((name, _)) = &key_binding {
             let (k_v, _) = self.emit(
                 body_cur,
@@ -1186,7 +1186,7 @@ impl<'a> Lowering<'a> {
                     slot: slot_v,
                 },
             );
-            body_env.insert(name.clone(), (k_v, Ty::Str));
+            body_env.bind(name,(k_v, Ty::Str));
             // The ownership pass decides whether the loop needs the reference
             // it took above. A generator's loop reads its array through a
             // phi of its own, so it is not recorded.
@@ -1217,7 +1217,7 @@ impl<'a> Lowering<'a> {
                     slot: slot_v,
                 },
             );
-            body_env.insert(value_name.clone(), (k_v, Ty::Str));
+            body_env.bind(&value_name,(k_v, Ty::Str));
         } else {
             let (v_v, _) = self.emit(
                 body_cur,
@@ -1238,7 +1238,7 @@ impl<'a> Lowering<'a> {
             if value_ty.is_refcounted() {
                 self.emit_retain(body_cur, v_v);
             }
-            body_env.insert(value_name.clone(), (v_v, value_ty));
+            body_env.bind(&value_name,(v_v, value_ty));
         }
 
         if let Some(subject_name) = &subject_name {
@@ -1247,7 +1247,7 @@ impl<'a> Lowering<'a> {
             // may sit after a `yield`, where the header's own definition has
             // been spilled and reloaded. It is a `Ty::Int`, so it owns
             // nothing and every sweep ignores it.
-            body_env.insert(slot_name.clone(), (slot_v, Ty::Int));
+            body_env.bind(&slot_name,(slot_v, Ty::Int));
             self.inout_elements.push(InoutElement {
                 binding: value_name,
                 array: subject_name.clone(),
@@ -1264,9 +1264,9 @@ impl<'a> Lowering<'a> {
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
         let mut exit_env = header_env.clone();
-        exit_env.remove(&cursor_name);
-        exit_env.remove(&slot_name);
-        exit_env.remove(&array_name);
+        exit_env.remove(cursor_name.as_str());
+        exit_env.remove(slot_name.as_str());
+        exit_env.remove(array_name.as_str());
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
@@ -1347,7 +1347,7 @@ impl<'a> Lowering<'a> {
             },
         );
         let mut up_env = env.clone();
-        up_env.insert(delta_name.clone(), (step_v, Ty::Int));
+        up_env.bind(&delta_name,(step_v, Ty::Int));
         self.seal(up_block, Terminator::Jump(delta_block));
         let mut down_env = env.clone();
         let (zero_v, _) = self.emit(down_block, Ty::Int, InstKind::ConstInt(0));
@@ -1362,7 +1362,7 @@ impl<'a> Lowering<'a> {
             },
             &down_env,
         );
-        down_env.insert(delta_name.clone(), (negated_v, Ty::Int));
+        down_env.bind(&delta_name,(negated_v, Ty::Int));
         self.seal(down_block, Terminator::Jump(delta_block));
         *env = self.merge_envs(
             delta_block,
@@ -1372,9 +1372,9 @@ impl<'a> Lowering<'a> {
         *cur = delta_block;
 
         let (more_v, _) = self.emit(*cur, Ty::Bool, InstKind::ConstBool(true));
-        env.insert(cursor_name.clone(), (start_v, Ty::Int));
-        env.insert(more_name.clone(), (more_v, Ty::Bool));
-        env.insert(last_name.clone(), (last_v, Ty::Int));
+        env.bind(&cursor_name,(start_v, Ty::Int));
+        env.bind(&more_name,(more_v, Ty::Bool));
+        env.bind(&last_name,(last_v, Ty::Int));
 
         let mut seen = FxHashSet::default();
         let reassigned = vec![cursor_name.clone(), more_name.clone()];
@@ -1391,7 +1391,7 @@ impl<'a> Lowering<'a> {
         self.seal(
             header_block,
             Terminator::Branch {
-                cond: header_env[&more_name].0,
+                cond: header_env[more_name.as_str()].0,
                 then_block: body_block,
                 then_edge: body_edge,
                 else_block: after_block,
@@ -1418,14 +1418,14 @@ impl<'a> Lowering<'a> {
         });
 
         // The advance runs first, so a `continue` carries the next cursor.
-        let cursor_v = header_env[&cursor_name].0;
+        let cursor_v = header_env[cursor_name.as_str()].0;
         let (at_last_v, _) = self.emit(
             body_block,
             Ty::Bool,
             InstKind::BinOp {
                 op: BinOp::Eq,
                 lhs: cursor_v,
-                rhs: header_env[&last_name].0,
+                rhs: header_env[last_name.as_str()].0,
             },
         );
         let stop_block = self.new_block();
@@ -1445,7 +1445,7 @@ impl<'a> Lowering<'a> {
         );
         let mut stop_env = header_env.clone();
         let (done_v, _) = self.emit(stop_block, Ty::Bool, InstKind::ConstBool(false));
-        stop_env.insert(more_name.clone(), (done_v, Ty::Bool));
+        stop_env.bind(&more_name,(done_v, Ty::Bool));
         self.seal(stop_block, Terminator::Jump(join_block));
         let mut step_env = header_env.clone();
         // The next value lies between the cursor and the last value, so the
@@ -1456,13 +1456,13 @@ impl<'a> Lowering<'a> {
             InstKind::BinOp {
                 op: BinOp::Add,
                 lhs: cursor_v,
-                rhs: header_env[&delta_name].0,
+                rhs: header_env[delta_name.as_str()].0,
             },
             &step_env,
         );
-        step_env.insert(cursor_name.clone(), (next_v, Ty::Int));
+        step_env.bind(&cursor_name,(next_v, Ty::Int));
         let (go_v, _) = self.emit(step_block, Ty::Bool, InstKind::ConstBool(true));
-        step_env.insert(more_name.clone(), (go_v, Ty::Bool));
+        step_env.bind(&more_name,(go_v, Ty::Bool));
         self.seal(step_block, Terminator::Jump(join_block));
         let mut body_env = self.merge_envs(
             join_block,
@@ -1473,13 +1473,13 @@ impl<'a> Lowering<'a> {
 
         let (v_v, v_ty) =
             self.widen_marked_binding(value.span, cursor_v, Ty::Int, &mut body_env, body_cur);
-        body_env.insert(value_name, (v_v, v_ty));
+        body_env.bind(&value_name,(v_v, v_ty));
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
         let mut exit_env = header_env.clone();
         for name in &private {
-            exit_env.remove(name);
+            exit_env.remove(name.as_str());
         }
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
@@ -1527,7 +1527,7 @@ impl<'a> Lowering<'a> {
             // The recursion is one level per nesting level and terminates at
             // the outermost subject, which is a name no binding owns.
             self.write_through_element(cur, env, name, written, Ty::Array);
-            env.insert(name.to_owned(), (written, Ty::Array));
+            env.bind(name,(written, Ty::Array));
         }
     }
     /// Writes `v` into the entry a `foreach (… as inout $v)` binding came from,
@@ -1565,7 +1565,7 @@ impl<'a> Lowering<'a> {
             element.walked.clone(),
             element.slot.clone(),
         );
-        let &(slot_v, Ty::Int) = env.get(&slot_name).unwrap_or_else(|| {
+        let &(slot_v, Ty::Int) = env.get(slot_name.as_str()).unwrap_or_else(|| {
             panic!("nvs-ir: a `foreach (… as inout $v)` body lost the cursor slot `{slot_name}`")
         }) else {
             panic!("nvs-ir: a `foreach` cursor slot is bound at `Ty::Int` and nothing rebinds it")
@@ -1579,7 +1579,7 @@ impl<'a> Lowering<'a> {
         // `v` once this returns, so the error edge must see `v` bound: the
         // landing block then releases the binding's reference, and the helper
         // has consumed the one retained above.
-        env.insert(name.to_owned(), (v, ty));
+        env.bind(name,(v, ty));
         let (written, _) = self.emit_fallible(
             cur,
             Ty::Array,
@@ -1697,7 +1697,7 @@ impl<'a> Lowering<'a> {
         let seq = self.foreach_seq;
         self.foreach_seq += 1;
         let cursor_name = format!("foreach#{seq}$iter");
-        env.insert(cursor_name.clone(), (cursor_v, Ty::Object));
+        env.bind(&cursor_name,(cursor_v, Ty::Object));
 
         let mut seen = FxHashSet::default();
         let mut reassigned = Vec::new();
@@ -1709,7 +1709,7 @@ impl<'a> Lowering<'a> {
         // [`Self::lower_foreach`] states at the same point: a generator's
         // resume edge re-enters this header with the cursor reloaded from its
         // frame, so only the header phi dominates every use below.
-        let cursor_v = header_env[&cursor_name].0;
+        let cursor_v = header_env[cursor_name.as_str()].0;
         let more_v = self.emit_iface_call(
             header_block,
             cursor_v,
@@ -1754,18 +1754,18 @@ impl<'a> Lowering<'a> {
         if let Some((k, key_ty, key_name)) = key {
             let k_v = self.emit_iface_call(body_cur, cursor_v, true, "key", key_ty, &body_env);
             let (k_v, _) = self.widen_marked_binding(k.span, k_v, key_ty, &mut body_env, body_cur);
-            body_env.insert(key_name, (k_v, key_ty));
+            body_env.bind(&key_name,(k_v, key_ty));
         }
         let v_v = self.emit_iface_call(body_cur, cursor_v, true, "current", value_ty, &body_env);
         let (v_v, _) =
             self.widen_marked_binding(value.span, v_v, value_ty, &mut body_env, body_cur);
-        body_env.insert(value_name, (v_v, value_ty));
+        body_env.bind(&value_name,(v_v, value_ty));
 
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
         let mut exit_env = header_env.clone();
-        exit_env.remove(&cursor_name);
+        exit_env.remove(cursor_name.as_str());
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
@@ -1880,7 +1880,7 @@ impl<'a> Lowering<'a> {
         // since this jump skips the after-block that would have.
         self.end_iteration_at(*cur, &mut exit_env, at);
         for name in &self.loop_stack[at].loop_private {
-            exit_env.remove(name);
+            exit_env.remove(name.as_str());
         }
         self.loop_stack[at].break_edges.push((*cur, exit_env));
         self.seal(*cur, Terminator::Jump(after_block));
@@ -1926,14 +1926,15 @@ impl<'a> Lowering<'a> {
         };
         let owned = frame.iteration_owned.clone();
         let carried = frame.carried.clone();
-        let mut body_local: Vec<String> = env
+        let mut body_local: Vec<Rc<str>> = env
             .iter()
             .filter(|(name, (_, ty))| ty.is_refcounted() && !carried.contains(*name))
             .map(|(name, _)| name.clone())
             .collect();
         body_local.sort_unstable();
-        for name in owned.into_iter().chain(body_local) {
-            if let Some((v, ty)) = env.remove(&name)
+        let owned = owned.iter().map(String::as_str);
+        for name in owned.chain(body_local.iter().map(|k| &**k)) {
+            if let Some((v, ty)) = env.remove(name)
                 && ty.is_refcounted()
             {
                 self.emit_release(cur, v);
@@ -2097,9 +2098,9 @@ impl<'a> Lowering<'a> {
                 // Sorted rather than left in `FxHashMap`'s bucket order: a
                 // phi's id must depend only on source order (see the crate's
                 // `ids` module docs on why), never on hash-table internals.
-                let mut names: Vec<&str> = incoming
+                let mut names: Vec<&Rc<str>> = incoming
                     .iter()
-                    .flat_map(|(_, e)| e.keys().map(String::as_str))
+                    .flat_map(|(_, e)| e.keys())
                     .collect();
                 names.sort_unstable();
                 names.dedup();
@@ -2125,7 +2126,7 @@ impl<'a> Lowering<'a> {
                     let ty = values[0].2;
                     let first_v = values[0].1;
                     if values.iter().all(|&(_, v, _)| v == first_v) {
-                        merged.insert(name.to_owned(), (first_v, ty));
+                        merged.insert(name.clone(), (first_v, ty));
                     } else {
                         let (phi_v, _) = self.emit(
                             merge_block,
@@ -2134,7 +2135,7 @@ impl<'a> Lowering<'a> {
                                 incoming: values.iter().map(|&(b, v, _)| (b, v)).collect(),
                             },
                         );
-                        merged.insert(name.to_owned(), (phi_v, ty));
+                        merged.insert(name.clone(), (phi_v, ty));
                     }
                 }
                 merged
@@ -2196,7 +2197,7 @@ impl<'a> Lowering<'a> {
         let mut header_env = env.clone();
         let mut phi_slots: Vec<(String, usize)> = Vec::new();
         for name in &reassigned {
-            let Some(&(pre_v, ty)) = env.get(name) else {
+            let Some(&(pre_v, ty)) = env.get(name.as_str()) else {
                 continue;
             };
             if ty == Ty::Ref {
@@ -2213,7 +2214,7 @@ impl<'a> Lowering<'a> {
                 on_error: None,
                 raise_site: None,
             });
-            header_env.insert(name.clone(), (phi_v, ty));
+            header_env.bind(name,(phi_v, ty));
             phi_slots.push((name.clone(), inst_index));
         }
         (header_block, header_env, phi_slots)
@@ -2247,7 +2248,7 @@ impl<'a> Lowering<'a> {
         back_edges.append(&mut frame.continue_edges);
         for (name, inst_index) in phi_slots {
             for (block, back_env) in &back_edges {
-                let &(back_v, _) = back_env.get(name).unwrap_or_else(|| {
+                let &(back_v, _) = back_env.get(name.as_str()).unwrap_or_else(|| {
                     panic!(
                         "nvs-ir: `{name}` was reassigned in a foreach body per the syntactic \
                          scan but is missing from a back edge's exit environment — bug in \
@@ -2292,11 +2293,12 @@ impl<'a> Lowering<'a> {
         }
         // Sorted for `Self::release_all_locals`' reason: which phi gets which
         // id must depend only on source order, never on hash-bucket layout.
-        let mut names: Vec<&String> = env.keys().filter(|n| n.as_str() != GEN_SELF).collect();
+        let mut names: Vec<&Rc<str>> = env.keys().filter(|n| &***n != GEN_SELF).collect();
         names.sort();
         for name in names {
-            if seen.insert(name.clone()) {
-                out.push(name.clone());
+            if !seen.contains(&**name) {
+                seen.insert(name.to_string());
+                out.push(name.to_string());
             }
         }
     }

@@ -3622,7 +3622,7 @@ impl<'a> Lowering<'a> {
         self.emit_field_set(*cur, obj, class.clone(), FN_PARAM_TAGS.to_owned(), tags_v);
         let mut captured = Vec::with_capacity(names.len());
         for name in names {
-            let &(v, ty) = env.get(&name).unwrap_or_else(|| {
+            let &(v, ty) = env.get(name.as_str()).unwrap_or_else(|| {
                 panic!(
                     "nvs-ir: the anonymous function at {:?} captures `${name}`, which is not bound \
                      in the enclosing frame — nvs_types records a capture only for a \

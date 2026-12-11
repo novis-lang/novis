@@ -176,7 +176,7 @@ impl<'a> Lowering<'a> {
                 let except = value.as_ref().and_then(|v| {
                     if let ExprKind::Variable(span) = &v.kind {
                         let name = strip_sigil(span_text(self.src, *span)).to_owned();
-                        match env.get(&name) {
+                        match env.get(name.as_str()) {
                             Some(&(_, Ty::Ref)) => None,
                             _ => Some(name),
                         }
@@ -583,7 +583,7 @@ impl<'a> Lowering<'a> {
             // through to the rewrite, which stores through the address.
             // The append reads the binding before `value` runs, so a value that
             // writes the local takes the rewrite below, which holds the read.
-            if let Some(&(current, Ty::Str)) = env.get(&name)
+            if let Some(&(current, Ty::Str)) = env.get(name.as_str())
                 && !self.writes_local(value, &name)
             {
                 self.lower_string_append(name, current, value, env, cur);
@@ -1399,7 +1399,7 @@ impl<'a> Lowering<'a> {
         let (appended, _) = self.emit(*cur, Ty::Str, InstKind::StrAppend { target, suffix });
         self.release_temporaries_since(mark, *cur);
         self.write_through_element(*cur, env, &name, appended, Ty::Str);
-        env.insert(name, (appended, Ty::Str));
+        env.bind(&name, (appended, Ty::Str));
     }
     /// `$x = expr;` or `$obj->prop = expr;` as a bare expression statement —
     /// SSA renaming needs no join logic here, only a fresh binding in `env`
@@ -1427,7 +1427,7 @@ impl<'a> Lowering<'a> {
             // hands its reference on, so a value that writes the local takes
             // the general store instead, which reads the binding after the
             // value.
-            if let Some(&(current, Ty::Object)) = env.get(&name)
+            if let Some(&(current, Ty::Object)) = env.get(name.as_str())
                 && let ExprKind::Binary {
                     op: BinaryOp::Add,
                     lhs,
@@ -1480,7 +1480,7 @@ impl<'a> Lowering<'a> {
         let (answer, _) = self.lower_carrier_concat(append, operands, env, cur);
         self.emit_release(*cur, current);
         self.write_through_element(*cur, env, &name, answer, Ty::Object);
-        env.insert(name, (answer, Ty::Object));
+        env.bind(&name, (answer, Ty::Object));
     }
     /// The same assignment in **value** position — `int $b = ($a = 2);`, and
     /// the right-associative chain `$a = $b = 0;` where the inner one is the
@@ -1639,7 +1639,7 @@ impl<'a> Lowering<'a> {
                 // retain/load-old/release/store sequence is `Self::bind_local`'s
                 // own policy against a slot instead of an `Env` entry — see
                 // `Ty::Ref` and `InstKind::RefStore`.
-                if let Some(&(slot, Ty::Ref)) = env.get(&lname) {
+                if let Some(&(slot, Ty::Ref)) = env.get(lname.as_str()) {
                     let pointee = self.pointee_of(&lname);
                     let (v, vty, aliasing) = self.lower_stored(stored, Some(pointee), env, cur);
                     // Into the slot's representation first, so the retain
@@ -1670,7 +1670,7 @@ impl<'a> Lowering<'a> {
                     // `Lowering::declared_tys`, which is why the fallback is
                     // an `or_else` and not the other order.
                     let expected = env
-                        .get(&lname)
+                        .get(lname.as_str())
                         .map(|&(_, t)| t)
                         .or_else(|| self.declared_tys.get(&lname).copied());
                     let (v, ty, aliasing) = self.lower_stored(stored, expected, env, cur);

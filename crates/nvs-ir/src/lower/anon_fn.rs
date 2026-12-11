@@ -196,7 +196,7 @@ pub(crate) fn lower_anon_fn(
 
     let (self_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
     let mut env = Env::default();
-    env.insert(FN_SELF.to_owned(), (self_v, Ty::Object));
+    env.bind(FN_SELF, (self_v, Ty::Object));
     let mut param_tys = vec![Ty::Object];
 
     // The captures first, so a parameter of the same name — which shadows one,
@@ -221,7 +221,7 @@ pub(crate) fn lower_anon_fn(
         if name == "this" {
             low.this = Some(v);
         }
-        env.insert(name.clone(), (v, *ty));
+        env.bind(name, (v, *ty));
     }
 
     // Every parameter is bound in `entry` — `InstKind::Param` is an
@@ -254,7 +254,7 @@ pub(crate) fn lower_anon_fn(
         if let Some(class) = class {
             class_checks.push((i, v, class, ty_span));
         }
-        env.insert(pname, (v, ty));
+        env.bind(&pname, (v, ty));
         param_tys.push(ty);
     }
     // The entry poll, once the captures and every parameter are bound, so a
@@ -759,7 +759,7 @@ pub(crate) fn lower_callable(
 
     let (self_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
     let mut env = Env::default();
-    env.insert(FN_SELF.to_owned(), (self_v, Ty::Object));
+    env.bind(FN_SELF, (self_v, Ty::Object));
     let mut param_tys = vec![Ty::Object];
 
     // Everything the target is handed is staged as an owned temporary first,

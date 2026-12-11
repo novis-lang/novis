@@ -593,7 +593,7 @@ impl<'a> Lowering<'a> {
                 .map(|span| strip_sigil(span_text(self.src, span)).to_owned());
             match &bound {
                 Some(name) => {
-                    handler_env.insert(name.clone(), (thrown, Ty::Object));
+                    handler_env.bind(name, (thrown, Ty::Object));
                 }
                 // `catch (Throwable) { … }` names nothing, so the reference
                 // `TakeThrown` produced has no slot to live in.
@@ -632,10 +632,10 @@ impl<'a> Lowering<'a> {
             }
             if !self.is_terminated(handler_cur) {
                 if let Some(name) = &bound
-                    && let Some(&(v, _)) = handler_env.get(name)
+                    && let Some(&(v, _)) = handler_env.get(name.as_str())
                 {
                     self.emit_release(handler_cur, v);
-                    handler_env.remove(name);
+                    handler_env.remove(name.as_str());
                 }
                 if let Some(block) = finally {
                     self.lower_stmts(&block.stmts, &mut handler_cur, &mut handler_env);
@@ -999,7 +999,7 @@ impl<'a> Lowering<'a> {
                 .map(|span| strip_sigil(span_text(self.src, span)).to_owned());
             match &bound {
                 Some(name) => {
-                    arm_env.insert(name.clone(), (thrown_v, Ty::Object));
+                    arm_env.bind(name, (thrown_v, Ty::Object));
                 }
                 // `catch (IOError) => …` names nothing, so the reference
                 // `TakeThrown` produced has no slot to live in.
@@ -1014,10 +1014,10 @@ impl<'a> Lowering<'a> {
                 self.emit_retain(arm_cur, v);
             }
             if let Some(name) = &bound
-                && let Some(&(bound_v, _)) = arm_env.get(name)
+                && let Some(&(bound_v, _)) = arm_env.get(name.as_str())
             {
                 self.emit_release(arm_cur, bound_v);
-                arm_env.remove(name);
+                arm_env.remove(name.as_str());
             }
             branches.push((arm_cur, v, ty));
             incoming.push((arm_cur, arm_env));

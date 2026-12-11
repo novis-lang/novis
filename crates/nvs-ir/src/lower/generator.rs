@@ -153,13 +153,13 @@ impl<'a> Lowering<'a> {
         // Sorted rather than left in `FxHashMap`'s bucket order, for
         // `Self::release_all_locals`' reason: an emitted instruction's id must
         // depend only on source order.
-        let mut names: Vec<String> = env
+        let mut names: Vec<Rc<str>> = env
             .keys()
-            .filter(|n| n.as_str() != GEN_SELF)
+            .filter(|n| &***n != GEN_SELF)
             .cloned()
             .collect();
         names.sort();
-        let mut spilled: Vec<(String, Ty)> = Vec::with_capacity(names.len());
+        let mut spilled: Vec<(Rc<str>, Ty)> = Vec::with_capacity(names.len());
         for name in names {
             let &(lv, lty) = &env[&name];
             assert!(
@@ -194,7 +194,7 @@ impl<'a> Lowering<'a> {
             .resumes
             .push(resume);
         let mut next = Env::default();
-        next.insert(GEN_SELF.to_owned(), (gen_v, Ty::Object));
+        next.bind(GEN_SELF, (gen_v, Ty::Object));
         for (name, lty) in spilled {
             let rv = self.reload_field(resume, &name, lty);
             next.insert(name, (rv, lty));
@@ -702,7 +702,7 @@ pub(crate) fn lower_generator_factory(
     // untags it, so the field parks the narrower type.
     let mut env = Env::default();
     if !is_static {
-        env.insert("this".to_owned(), (recv_v, Ty::Object));
+        env.bind("this", (recv_v, Ty::Object));
     }
     let mut stored = Vec::with_capacity(m.params.len());
     let mut covariant_checks = Vec::new();
@@ -748,7 +748,7 @@ pub(crate) fn lower_generator_factory(
                 span: p.name,
             });
         }
-        env.insert(pname.clone(), (v, bound_ty));
+        env.bind(&pname, (v, bound_ty));
         param_tys.push(bound_ty);
         stored.push((pname, ty));
     }
@@ -796,7 +796,7 @@ pub(crate) fn lower_generator_factory(
         low.emit_field_set(entry, gen_v, class.to_owned(), "this".to_owned(), recv_v);
     }
     for (pname, ty) in stored {
-        let (v, _) = env[&pname];
+        let (v, _) = env[pname.as_str()];
         fields.push((pname.clone(), ty));
         low.emit_field_set(entry, gen_v, class.to_owned(), pname, v);
     }
@@ -854,7 +854,7 @@ pub(crate) fn lower_generator_advance(
     let (gen_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
     // The entry poll. `advance` owns its receiver, so a stop here releases it.
     let mut entry_env = Env::default();
-    entry_env.insert(GEN_SELF.to_owned(), (gen_v, Ty::Object));
+    entry_env.bind(GEN_SELF, (gen_v, Ty::Object));
     low.emit_safepoint(entry, &entry_env);
     let (state_v, _) = low.emit(
         entry,
@@ -900,11 +900,11 @@ pub(crate) fn lower_generator_advance(
     });
 
     let mut env = Env::default();
-    env.insert(GEN_SELF.to_owned(), (gen_v, Ty::Object));
+    env.bind(GEN_SELF, (gen_v, Ty::Object));
     let mut cur = start;
     for (name, ty) in &seeded {
         let v = low.reload_field(cur, name, *ty);
-        env.insert(name.clone(), (v, *ty));
+        env.bind(name, (v, *ty));
     }
     // `$this` inside a generator body is an ordinary reloaded local, so
     // `Lowering::this` stays `None`. The called class is read from the state
@@ -1037,7 +1037,7 @@ pub(crate) fn lower_generator_current(
     let (gen_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
     // The entry poll. `current` owns its receiver, so a stop here releases it.
     let mut entry_env = Env::default();
-    entry_env.insert(GEN_SELF.to_owned(), (gen_v, Ty::Object));
+    entry_env.bind(GEN_SELF, (gen_v, Ty::Object));
     low.emit_safepoint(entry, &entry_env);
     let (state_v, _) = low.emit(
         entry,
