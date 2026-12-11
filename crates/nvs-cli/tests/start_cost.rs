@@ -428,28 +428,29 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 114.2 bytes per source byte, 19.8 allocations
-/// per token, 1 parse and 2 loads per file: the survey's walk of the program, and the program's
-/// own analysis, whose turn comes before the class files it lends its map to. `refs` builds the
-/// whole index, and `outline` reads one parse of one file, so these cases drive `refs`.
+/// A cold `nvs code refs` at one worker measured 114.2 to 115.4 bytes per source byte, 18.9
+/// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
+/// only its `require` chain, and the program's own analysis loads the rest, before the class
+/// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
+/// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 126.0,
-    allocations_per_token: 22.0,
+    allocations_per_token: 21.0,
     parses_per_file: 1.1,
-    loads_per_file: 2.2,
+    loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, between 225.5 and 229.5 bytes per
-/// source byte, 31.2 allocations per token, 1 parse and 2 loads per file. A part checks
+/// The same call at every core measured, at 15 workers, between 225.5 and 230.3 bytes per
+/// source byte, 30.3 allocations per token, 1 parse and 1 load per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, so neither the loads
 /// nor the signatures grow with the workers. The peak and the allocations still do, so a
 /// machine with more than 16 cores can go over these bounds until that stops (the goal's stage
 /// 9). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 253.0,
-    allocations_per_token: 35.0,
+    allocations_per_token: 34.0,
     parses_per_file: 1.1,
-    loads_per_file: 2.2,
+    loads_per_file: 1.1,
 };
 
 /// A cold whole-program `nvs check` measured 178.5 bytes per source byte, 18.0 allocations per
@@ -609,6 +610,35 @@ fn a_cold_index_parses_each_file_once() {
             count_of(&out, "parsed"),
             n as f64,
             "{what} parses each of the {n} files once"
+        );
+    }
+}
+
+/// A cold index loads each file under the root into a resolution once, within 1.1 times the
+/// files, at one worker and at every core. The survey's walk of a program loads only its
+/// `require` chain, the program's own analysis loads the rest, and its turn comes before the
+/// class files it lends its map to. A file lent by a map is loaded once per lender, which is
+/// what the room above 1 is for. It measured 4.52 loads per file before the lender's turn moved
+/// first, and 2 before the survey's walk stopped at the chain.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn a_cold_index_loads_each_file_once() {
+    let (dir, _, n) = large_program("one-load");
+    for workers in [Some("1"), None] {
+        let (what, out) = cold_refs(&dir, workers);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{what} runs: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let loaded = count_of(&out, "loaded");
+        assert!(
+            loaded <= n as f64 * 1.1,
+            "{what} loads {loaded} times over its {n} files, over 1.1 per file"
         );
     }
 }

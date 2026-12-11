@@ -288,6 +288,7 @@ pub fn resolve_program(
         &Lent::default(),
         &[],
         None,
+        Reach::Program,
     )
 }
 
@@ -341,6 +342,7 @@ pub fn resolve_program_linted(
         lent,
         extensions,
         parses,
+        Reach::Program,
     )
 }
 
@@ -378,7 +380,50 @@ pub fn resolve_program_borrowing(
         &Lent::default(),
         &[],
         parses,
+        Reach::Program,
     )
+}
+
+/// The `require` chain of the program `entry_id` starts, and the `autoload`
+/// map it declares, with no file the map places loaded. A lender's walk reads
+/// this ([`crate::lenders::Lender::walk`]).
+///
+/// The map is whole once the chain is collected: a declaration in an
+/// autoloaded file, or in a file one of them requires, is an error and joins
+/// no map (`rule:programs/autoload`). So the map is the program's, and only
+/// the chain's files are loaded. Names the chain uses and the map places stay
+/// unresolved in the module, and the caller drops those diagnostics.
+#[must_use]
+pub(crate) fn resolve_chain(
+    entry_id: SourceId,
+    entry_stmts: Arc<Vec<Stmt>>,
+    map: &mut SourceMap,
+    diags: &mut Diagnostics,
+    parses: Option<&mut dyn Parses>,
+) -> (Module, Vec<Loaded>, AutoloadMap) {
+    walk(
+        entry_id,
+        entry_stmts,
+        map,
+        CoreRoster::Trusted,
+        diags,
+        Asked::default(),
+        &[],
+        &Lent::default(),
+        &[],
+        parses,
+        Reach::Chain,
+    )
+}
+
+/// How far a walk loads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// Every file the program reaches: the `require` chain, then each file
+    /// the `autoload` map places for a name the program uses.
+    Program,
+    /// The `require` chain alone, which is where the map comes from.
+    Chain,
 }
 
 /// What a caller asks of the walk beyond resolving the program, for
@@ -413,6 +458,7 @@ fn walk(
     lent: &Lent,
     extensions: &[ExtensionClass],
     mut parses: Option<&mut dyn Parses>,
+    reach: Reach,
 ) -> (Module, Vec<Loaded>, AutoloadMap) {
     let mut resolver = Resolver::new();
     resolver.declare_extensions(extensions);
@@ -633,7 +679,7 @@ fn walk(
         // complete and this is the first moment it can be consulted.
         let built = autoload_map
             .get_or_insert_with(|| AutoloadMap::build_borrowing(&sites, borrowed, diags));
-        if built.is_empty() && carried.is_empty() && lent.is_empty() {
+        if reach == Reach::Chain || (built.is_empty() && carried.is_empty() && lent.is_empty()) {
             break;
         }
 

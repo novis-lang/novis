@@ -29,9 +29,8 @@ use nvs_syntax::{Keyword, Lexer, TokenKind, check_declarations, parse_file};
 use rustc_hash::FxHashMap;
 
 use crate::autoload::{AutoloadMap, Site};
-use crate::hierarchy::CoreRoster;
 use crate::qname::QName;
-use crate::requires::{Parses, resolve_program_borrowing};
+use crate::requires::{Parses, resolve_chain};
 
 /// What one search for lenders shares across the programs it walks: one
 /// source map that reads each file once, and one parse of each file.
@@ -161,9 +160,11 @@ impl Lender {
     /// tree pays one read per file and one walk per file that starts a chain. A
     /// program whose declaration sits in a file it requires holds neither
     /// declaration itself, and only the walk finds it. The walk is name
-    /// resolution without the type phase, and it reads every file the program
-    /// reaches. Its diagnostics are dropped: the program's own check is where
-    /// they are reported.
+    /// resolution without the type phase, over the program's `require` chain
+    /// alone ([`resolve_chain`]): an autoloaded file can add nothing to the
+    /// map, so the walk loads none, and the map's roots claim each one. Its
+    /// diagnostics are dropped: the program's own check is where they are
+    /// reported.
     #[must_use]
     pub fn walk(survey: &mut Survey, path: &Path) -> Option<Self> {
         Self::walk_parsing(survey, path, None)
@@ -194,15 +195,7 @@ impl Lender {
         let mut diags = Diagnostics::new();
         let mut kept = Kept(&mut survey.parsed, cache);
         let stmts = kept.parse(map.file(entry), &mut diags);
-        let (_, loaded, autoload) = resolve_program_borrowing(
-            entry,
-            stmts,
-            map,
-            CoreRoster::Trusted,
-            &mut diags,
-            &[],
-            Some(&mut kept),
-        );
+        let (_, loaded, autoload) = resolve_chain(entry, stmts, map, &mut diags, Some(&mut kept));
         if autoload.sites().is_empty() {
             return None;
         }
@@ -332,7 +325,7 @@ impl Lender {
         &self.map
     }
 
-    /// Whether this program lends its map to `path`: its walk read the file,
+    /// Whether this program lends its map to `path`: its `require` chain read the file,
     /// the file is under a root one of its own declarations names, or the file
     /// is under the directory of its entry and is plain.
     ///
@@ -350,7 +343,7 @@ impl Lender {
     }
 
     /// Whether `path` belongs to this program by name rather than by place:
-    /// its walk read the file, or one of its own declarations names a root
+    /// its `require` chain read the file, or one of its own declarations names a root
     /// that holds it. A lender that owns a file outranks one that lends to it
     /// only by the directory test ([`choose`]).
     #[must_use]
@@ -602,7 +595,7 @@ pub fn test_folder(root: &Path, path: &Path, lender: Option<&Lender>) -> Option<
 
 /// The files a plain file's check reads besides its own program, by the names
 /// they declare: every other plain file of its test folder ([`test_folder`])
-/// and every plain file its lender's walk read.
+/// and every plain file its lender's `require` chain read.
 ///
 /// `nvs test` compiles a folder as one program: its entry requires every file
 /// of the folder, and so the bootstrap's `require` chain too. A class one of

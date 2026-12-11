@@ -5,7 +5,7 @@ entry point like every open document, an autoloaded file may not write an `autol
 
 The server surveys the tree `nvs.check.scope` selects before its first analysis: a file whose text holds
 `autoload` or `require` is walked as a program, and one whose `require` chain declares anything is a
-**lender**. A file belongs to a lender when the lender's walk read it, when its path is under a root
+**lender**. A file belongs to a lender when the lender's `require` chain read it, when its path is under a root
 one of the lender's *own* declarations names — wherever that root is, inside the workspace or not — or
 when it lies under the directory of the lender's entry and is **plain**: its code writes neither
 `require` nor `autoload`. The lexer's tokens decide that, so the word in a comment or a string, or a
@@ -25,8 +25,8 @@ lands it on.
   in a file this walk never read, and the lender's own analysis is where it is reported.
 - **One lender lends, never a union.** Two programs over one source tree may give one prefix different
   roots, and the union is a map neither of them runs with.
-- **A lender that owns the file outranks one that only holds it.** A lender owns a file when its walk read
-  it or one of its own declarations names a root holding it. It only holds a file it reaches by the
+- **A lender that owns the file outranks one that only holds it.** A lender owns a file when its `require`
+  chain read it or one of its own declarations names a root holding it. It only holds a file it reaches by the
   directory test. The first owner in entry-path order lends. When nothing owns the file, the nearest holder
   lends: the one whose entry's directory is deepest, and the first in entry-path order of two in one
   directory. A program at a project's root holds every plain file in the tree, and its map need not
@@ -99,7 +99,7 @@ every file of the folder as one program, the bootstrap's `require` chain include
 another plain file of the folder declares, or one a file the bootstrap requires declares, and the run
 passes. When `nvs check` of a plain file still reports `E0303` or `E0306` for a name outside `Core`,
 one segment included, it gathers the other plain files of the file's test folder and every plain file
-the lender's walk read (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
+the lender's `require` chain read (`nvs_hir::lenders::Lent`), and checks again. The test folder is the directory
 of the lender's entry when that is below the project root and holds the file, otherwise the first
 folder below the project root that holds the file; a file directly in the root has none, since the
 root's own program holds it already. The walk loads one of those files only when a name it declares is
@@ -134,6 +134,14 @@ else Cursor's first `workspace_roots` entry, else the working directory. That is
 editor's server surveys, so the hook and the editor agree, and an agent whose shell sits in a
 subfolder still has its class files lent their map.
 
+**The lender's walk loads its `require` chain and nothing more.** The map is whole once the chain is
+read, because a declaration in an autoloaded file, or in a file one of them requires, joins no map
+(`rule:programs/autoload`). Each autoloaded file is under a root of the map, so the root test owns it.
+A cold index then loads each file into one resolution: the program's own analysis, whose turn comes
+first. The one file this leaves unowned is one only an autoloaded file requires, outside every root.
+It borrows by the directory test when it is plain and under the entry's directory, and otherwise
+analyses as its own entry point.
+
 Nothing is configured for this. Where two lenders own one file, or hold it from one directory, the first
 in entry-path order lends, and nothing says which. The survey costs one read of each file under the root at startup,
 which the index makes anyway, and one name-resolution walk for each file that holds a keyword. Each
@@ -155,8 +163,14 @@ map for the length of one command.
 - **Reporting the file's own `autoload` as an error when it borrows**, as the build does for an
   autoloaded file. A bootstrap file reached by `require` may sit under a root too, and the build gives it
   no error.
-- **Repeating a lender's walk on every edit to a file it read.** That set is the whole application, so
-  every keystroke anywhere would repeat the walk.
+- **A lender's walk that loads every file the program reaches.** It owns a file that only an
+  autoloaded file requires. But it resolves the whole program a second time per lender, beside the
+  program's own analysis, and that doubled a cold index's loads.
+- **The survey's resolution kept for the lender's own analysis.** It needs the survey to run the
+  analysis's configuration: its roster, its lints and its extension classes. It holds one resolved
+  program per lender until that analysis, for no load the chain walk does not also save.
+- **Repeating a lender's walk on every edit to a file it read.** That set is every file of the
+  `require` chain, so a body edit to any of them would repeat the walk.
 - **The required file's own `require` as the link.** A test file requires nothing. The entry requires
   it, so the edge points away from the open document a walk starts at.
 - **A test layout the editor already handles, recommended in place of the usual one.** An entry that
