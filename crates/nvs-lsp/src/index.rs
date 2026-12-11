@@ -1877,9 +1877,7 @@ impl SymbolIndex {
             &mut trees,
             at,
             version,
-            |key| {
-                files.contains_key(key) || waits_for_its_owner(rows_before, pending, key, entry)
-            },
+            |key| files.contains_key(key) || waits_for_its_owner(rows_before, pending, key, entry),
             true,
             true,
         );
@@ -5534,7 +5532,7 @@ fn request_sent(
     node: &walk::Node,
     table: &mut Option<nvs_runtime::routes::Routes>,
 ) -> Option<(String, Span)> {
-    if call.class.as_str() != TEST_CLASS || call.method != "request" {
+    if call.class.as_str() != TEST_CLASS || &*call.method != "request" {
         return None;
     }
     // The class written in front of `::` is the first child, and the

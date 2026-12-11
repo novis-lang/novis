@@ -499,7 +499,7 @@ pub(crate) fn refuse_calls(
                     continue;
                 };
                 if env.test_code.contains(&declaring, &call.method) {
-                    found.push((span, declaring, Some(call.method.clone())));
+                    found.push((span, declaring, Some(call.method.to_string())));
                 }
             }
             ExprInfo::New { class, .. }

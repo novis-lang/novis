@@ -177,7 +177,7 @@ impl<'a> Cx<'a> {
             return None;
         };
         (call.class.as_str() == r"Core\Str" && args.iter().all(plain)).then_some((
-            call.method.as_str(),
+            &call.method,
             args.as_slice(),
             &**class,
         ))

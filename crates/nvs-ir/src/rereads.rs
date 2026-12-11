@@ -236,7 +236,7 @@ impl<'a> Cx<'a> {
                 let var = self.variable(object)?;
                 let call = self.resolved(e)?;
                 let class = call.class.as_str();
-                if class == Row::Cache.class() && call.method == "get" {
+                if class == Row::Cache.class() && &*call.method == "get" {
                     let [arg] = args.as_slice() else {
                         return None;
                     };
@@ -253,7 +253,7 @@ impl<'a> Cx<'a> {
                         var,
                         key: Some(key),
                     })
-                } else if class == Row::Query.class() && call.method == "queryParameter" {
+                } else if class == Row::Query.class() && &*call.method == "queryParameter" {
                     args.iter().all(plain).then_some(Read {
                         span: e.span,
                         row: Row::Query,
@@ -270,7 +270,7 @@ impl<'a> Cx<'a> {
             } => {
                 let call = self.resolved(e)?;
                 if call.class.as_str() != Row::File.class()
-                    || !Row::File.members().contains(&call.method.as_str())
+                    || !Row::File.members().contains(&&*call.method)
                 {
                     return None;
                 }
@@ -544,7 +544,7 @@ impl Guard<'_, '_> {
         };
         let class = call.class.to_string();
         in_core(&class)
-            && (self.row.members().contains(&call.method.as_str()) && class == self.row.class()
+            && (self.row.members().contains(&&*call.method) && class == self.row.class()
                 || !self.row.may_change(&class))
             && !call
                 .param_tys

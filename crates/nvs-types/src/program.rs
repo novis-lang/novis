@@ -510,7 +510,7 @@ fn constructor_fitting(
     let slots: std::sync::Arc<[ArgSlot]> = (0..params.len()).map(ArgSlot::Param).collect();
     Ok(Some(resolved_call(
         owner,
-        "constructor".to_owned(),
+        "constructor",
         &sig,
         slots,
         env.signatures,
@@ -629,7 +629,7 @@ fn constructors_of(
         };
         ctors.push(Some(resolved_call(
             owner,
-            "constructor".to_owned(),
+            "constructor",
             &checked,
             slots,
             env.signatures,
@@ -838,7 +838,7 @@ mod tests {
             panic!("one resolved constructor: {ctors:?}");
         };
         assert_eq!(
-            (ctor.class.to_string().as_str(), ctor.method.as_str()),
+            (ctor.class.to_string().as_str(), &*ctor.method),
             ("Needy", "constructor")
         );
         // The optional parameter is one the constructor's own default fills:

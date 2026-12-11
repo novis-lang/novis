@@ -450,7 +450,7 @@ pub(crate) fn check_class_conformance(decl: &ClassDecl, qname: &QName, env: &mut
             let declared = env
                 .signatures
                 .get(&interface)
-                .and_then(|sig| sig.methods.get(&method))
+                .and_then(|sig| sig.methods.get(method.as_str()))
                 .map(|sig| sig.return_ty);
             let kept = keeps_static
                 || declared.is_some_and(|declared| {
@@ -516,7 +516,7 @@ pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut 
 
     let declared = env.signatures.get(qname);
     for method in names {
-        if declared.is_some_and(|sig| sig.methods.contains_key(&method))
+        if declared.is_some_and(|sig| sig.methods.contains_key(method.as_str()))
             || superclasses.iter().any(|parent| {
                 resolve_method(parent, &method, env.signatures, env.graph)
                     .is_some_and(|(_, sig)| sig.has_body)
@@ -606,7 +606,7 @@ fn reachable_method_names(
         return;
     }
     if let Some(sig) = env.signatures.get(qname) {
-        out.extend(sig.methods.keys().cloned());
+        out.extend(sig.methods.keys().map(|name| name.to_string()));
     }
     let Some(links) = env.graph.get(qname) else {
         return;
@@ -832,7 +832,7 @@ pub(crate) fn check_method_overrides(
         if name == "constructor" {
             continue;
         }
-        let Some(own) = own_sigs.get(&name).cloned() else {
+        let Some(own) = own_sigs.get(name.as_str()).cloned() else {
             continue;
         };
         if reject_revocable_redeclaration(qname, &name, m.name, env) {
@@ -859,7 +859,7 @@ pub(crate) fn check_method_overrides(
     names.sort();
     names.dedup();
     for name in names {
-        if own_sigs.contains_key(&name) {
+        if own_sigs.contains_key(name.as_str()) {
             continue;
         }
         let Some((_, inherited)) = resolve_method(&superclass, &name, env.signatures, env.graph)
@@ -1145,7 +1145,11 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
         if name == "constructor" {
             continue;
         }
-        let Some(own) = own_sigs.as_ref().and_then(|sigs| sigs.get(&name)).cloned() else {
+        let Some(own) = own_sigs
+            .as_ref()
+            .and_then(|sigs| sigs.get(name.as_str()))
+            .cloned()
+        else {
             continue;
         };
         let mut nearest = Vec::new();
@@ -1826,14 +1830,14 @@ fn own_obligations(qname: &QName, env: &Env<'_>, out: &mut Vec<(QName, String)>)
     let Some(sig) = env.signatures.get(qname) else {
         return;
     };
-    let mut names: Vec<&String> = sig
+    let mut names: Vec<&std::sync::Arc<str>> = sig
         .methods
         .iter()
         .filter(|(_, m)| !m.has_body && !m.interface_private)
         .map(|(name, _)| name)
         .collect();
     names.sort();
-    out.extend(names.into_iter().map(|n| (qname.clone(), n.clone())));
+    out.extend(names.into_iter().map(|n| (qname.clone(), n.to_string())));
 }
 
 /// Reports `E0827` where what a double names is not an interface, one `E0825`

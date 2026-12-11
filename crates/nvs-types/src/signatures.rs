@@ -650,8 +650,10 @@ pub struct ClassSignature {
     /// request at `null`, the same "an absent default is the zeroed slot"
     /// convention an instance property already has.
     pub static_properties: Vec<(String, Option<crate::defaults::ConstArg>)>,
-    /// Method signatures, keyed by method name.
-    pub methods: FxHashMap<String, MethodSig>,
+    /// Method signatures, keyed by method name. A resolved call shares the key
+    /// ([`crate::expr_table::ResolvedCall::method`]), so it copies no name.
+    /// **What it spends:** a 16-byte reference-count header per declared method.
+    pub methods: FxHashMap<Arc<str>, MethodSig>,
     /// This declaration's own properties that `rule:classes/definite-property-initialization` requires a
     /// constructor to definitely assign: non-nullable (`TypeInterner::is_nullable`
     /// is false), no inline default, and a backing slot something reads. A
@@ -1218,7 +1220,10 @@ impl SignatureTable {
     ) {
         let entry = self.entry(qname);
         entry.properties = properties;
-        entry.methods = methods;
+        entry.methods = methods
+            .into_iter()
+            .map(|(name, sig)| (name.into(), sig))
+            .collect();
     }
 
     /// Records that every property [`seed_class`](Self::seed_class) gave `qname` is `readonly`.
@@ -1539,10 +1544,10 @@ fn mark_sole_bodies(table: &mut SignatureTable, graph: &ClassGraph) {
             ancestors.push(ancestor);
             None::<()>
         });
-        let mut names: FxHashSet<&String> = FxHashSet::default();
+        let mut names: FxHashSet<&str> = FxHashSet::default();
         for ancestor in &ancestors {
             if let Some(sig) = table.get(ancestor) {
-                names.extend(sig.methods.keys());
+                names.extend(sig.methods.keys().map(|name| &**name));
             }
         }
         for name in names {
@@ -1550,7 +1555,7 @@ fn mark_sole_bodies(table: &mut SignatureTable, graph: &ClassGraph) {
                 .filter(|(_, sig)| sig.has_body)
                 .map(|(owner, _)| owner.clone());
             for ancestor in ancestors.iter().filter(|a| !is_native(a, table)) {
-                found.push(((*ancestor).clone(), name.clone(), body.clone()));
+                found.push(((*ancestor).clone(), name.to_owned(), body.clone()));
             }
         }
     }
@@ -1655,7 +1660,7 @@ fn mark_overridden_methods(table: &mut SignatureTable, graph: &ClassGraph) {
                     .get(name)
                     .is_some_and(|method| method.has_body)
                 {
-                    marks.push((ancestor.clone(), name.clone()));
+                    marks.push((ancestor.clone(), name.to_string()));
                 }
             }
             for name in sig.constants.keys() {
@@ -2120,7 +2125,7 @@ fn collect_member(
                 reject_promotion_outside_constructor(&m.params, &name, env);
             }
             table.entry(qname.clone()).methods.insert(
-                name,
+                name.as_str().into(),
                 MethodSig {
                     params: params.into(),
                     param_names: param_names.into(),

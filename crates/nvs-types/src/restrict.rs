@@ -582,11 +582,11 @@ impl Restricted<'_> {
                 else {
                     continue;
                 };
-                let entries = self.holding(owner, &Member::Method(name.clone()), env);
-                if name == "constructor" {
+                let entries = self.holding(owner, &Member::Method(name.to_string()), env);
+                if &*name == "constructor" {
                     construct.extend(entries);
                 } else {
-                    push(Act::Call, name, entries);
+                    push(Act::Call, name.to_string(), entries);
                 }
             }
             for name in properties {

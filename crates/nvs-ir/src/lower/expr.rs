@@ -1349,7 +1349,7 @@ impl<'a> Lowering<'a> {
             Ty::Str,
             InstKind::CallVirtual {
                 lsb: desc,
-                method,
+                method: method.to_string(),
                 fallback,
                 receiver: Some(receiver),
                 args: vec![],
@@ -5265,8 +5265,8 @@ impl<'a> Lowering<'a> {
         // `rule:classes/revocable-objects`: a call of a revoked object throws
         // before its arguments run. `revoke()` and `isRevoked()` compile no
         // check, and the receiver is staged above, so a throw releases it.
-        let intrinsic = call.class.as_str() == "Revocable"
-            && matches!(call.method.as_str(), "revoke" | "isRevoked");
+        let intrinsic =
+            call.class.as_str() == "Revocable" && matches!(&*call.method, "revoke" | "isRevoked");
         if !is_static && !intrinsic {
             let class = call.receiver_class().as_str();
             self.emit_revoked_check(*cur, object_v, receiver_ty, class, env);
@@ -5292,7 +5292,7 @@ impl<'a> Lowering<'a> {
         // be, so it is released here, where a callee would release it.
         if !is_static && intrinsic {
             self.forget_transferred_since(mark);
-            let (v, ty) = if call.method == "revoke" {
+            let (v, ty) = if &*call.method == "revoke" {
                 let site = self.call_site(*cur, expr.span);
                 self.emit(
                     *cur,
@@ -5316,7 +5316,7 @@ impl<'a> Lowering<'a> {
         // are compared first, as an ordering does
         // ([`Self::lower_object_comparison`]). The receiver and the argument
         // are still this frame's temporaries here, so the throw releases them.
-        if call.method == "compareTo"
+        if &*call.method == "compareTo"
             && !is_static
             && call.class.as_str() == "Comparable"
             && let [other] = arg_values[..]
@@ -5354,7 +5354,7 @@ impl<'a> Lowering<'a> {
             };
             InstKind::CallVirtual {
                 lsb,
-                method: call.method.clone(),
+                method: call.method.to_string(),
                 fallback: call.has_body.then_some(target_label),
                 receiver: if is_static { None } else { Some(receiver_v) },
                 args: arg_values,
@@ -5633,7 +5633,7 @@ impl<'a> Lowering<'a> {
                 return_ty,
                 InstKind::ExtensionCall {
                     class,
-                    method,
+                    method: method.to_string(),
                     args,
                 },
                 env,
@@ -5729,7 +5729,7 @@ impl<'a> Lowering<'a> {
             };
             InstKind::CallVirtual {
                 lsb,
-                method,
+                method: method.to_string(),
                 fallback: has_body.then_some(target_label),
                 // A static target's slot 0 already holds `lsb`, so the
                 // dispatch value and the receiver are the same value;
@@ -5833,7 +5833,7 @@ impl<'a> Lowering<'a> {
                 }),
                 form.args,
             ),
-            None => (call.method.as_str(), symbol, args),
+            None => (&*call.method, symbol, args),
         };
         let class = call.class.as_str();
         let sig = ArgSig::of_helper(call);
@@ -6230,7 +6230,7 @@ impl<'a> Lowering<'a> {
             return_ty,
             InstKind::CallVirtual {
                 lsb: desc,
-                method,
+                method: method.to_string(),
                 fallback: has_body.then_some(target_label),
                 receiver: None,
                 args: arg_values,

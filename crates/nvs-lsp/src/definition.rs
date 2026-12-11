@@ -408,7 +408,7 @@ fn declared(
     }
     let (class, member) = match target {
         Target::Type(class) => (class.as_ref(), None),
-        Target::Method(call) => (&call.class, Some(call.method.as_str())),
+        Target::Method(call) => (&call.class, Some(&*call.method)),
         Target::Constant { class, name } => (*class, Some(*name)),
         Target::Property { .. } | Target::TypeAlias { .. } => return None,
     };
@@ -635,10 +635,7 @@ pub(crate) struct Site<'a> {
 pub(crate) fn site<'a>(analysed: &'a Analysed, target: &Target<'_>) -> Option<Site<'a>> {
     let (class, member) = match target {
         Target::Type(qname) => (qname.as_ref(), None),
-        Target::Method(call) => (
-            &call.class,
-            Some((call.method.as_str(), MemberKind::Method)),
-        ),
+        Target::Method(call) => (&call.class, Some((&*call.method, MemberKind::Method))),
         Target::Property { class, name } => (*class, Some((*name, MemberKind::Property))),
         Target::Constant { class, name } => (*class, Some((*name, MemberKind::Constant))),
         Target::TypeAlias { class, name } => (*class, Some((*name, MemberKind::TypeAlias))),

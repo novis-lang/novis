@@ -351,7 +351,7 @@ fn name(analysed: &Analysed, literal: Span, holders: &[Holder]) -> Option<Named>
     Some(Named {
         span: literal,
         class: call.class.to_string(),
-        method: call.method.clone(),
+        method: call.method.to_string(),
         parameter: call.param_names.get(index)?.clone(),
         others,
         members: call
@@ -382,14 +382,14 @@ fn name(analysed: &Analysed, literal: Span, holders: &[Holder]) -> Option<Named>
 /// request may change: the call is `Core\Config::set` or `restore`, and the
 /// parameter its first. `get` reads every key, so it is not one of them.
 fn names_a_settable_key(call: &ResolvedCall, index: usize) -> bool {
-    index == 0 && matches!(call.method.as_str(), "set" | "restore") && call.class.as_str() == CONFIG
+    index == 0 && matches!(&*call.method, "set" | "restore") && call.class.as_str() == CONFIG
 }
 
 /// Whether a string literal at parameter `index` of `call` names a time zone:
 /// the parameter's type is [`ZONE`], `null` aside, or the call is `Zone::of`
 /// and the parameter its first.
 fn names_a_zone(analysed: &Analysed, call: &ResolvedCall, index: usize) -> bool {
-    if index == 0 && call.method == "of" && call.class.as_str() == ZONE {
+    if index == 0 && &*call.method == "of" && call.class.as_str() == ZONE {
         return true;
     }
     let Some(ty) = call.param_tys.get(index) else {
@@ -606,7 +606,7 @@ fn classify(analysed: &Analysed, literal: Span, holders: &[Holder]) -> Option<Ar
     let thrown = text == ParamText::ClassName
         && THROWN
             .iter()
-            .any(|(class, method)| call.class.as_str() == *class && call.method == *method);
+            .any(|(class, method)| call.class.as_str() == *class && &*call.method == *method);
     Some(Argument {
         span: literal,
         text,

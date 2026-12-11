@@ -2891,7 +2891,7 @@ fn check_captures(
     let method = span_text(src, m.name).to_owned();
     let sig = signatures
         .get(class)
-        .and_then(|class_sig| class_sig.methods.get(&method));
+        .and_then(|class_sig| class_sig.methods.get(method.as_str()));
     let mut params = Vec::new();
     for capture in captures {
         let name = capture.name();
@@ -3029,7 +3029,7 @@ fn derived_path(m: &MethodMember, class: &QName, ctx: &Ctx<'_>, env: &mut Env<'_
     }
     let sig = signatures
         .get(class)
-        .and_then(|class_sig| class_sig.methods.get(&method));
+        .and_then(|class_sig| class_sig.methods.get(method.as_str()));
     for (index, param) in m.params.iter().enumerate() {
         let Some(ty) = sig.and_then(|sig| sig.params.get(index).copied()) else {
             continue;
@@ -3313,7 +3313,7 @@ fn query_params(
     let method = span_text(src, m.name).to_owned();
     let sig = signatures
         .get(class)
-        .and_then(|class_sig| class_sig.methods.get(&method));
+        .and_then(|class_sig| class_sig.methods.get(method.as_str()));
     let mut keys = Vec::new();
     for (index, param) in m.params.iter().enumerate() {
         if crate::testing::attribute_named(&param.attributes, crate::derive::QUERY, ctx, env)

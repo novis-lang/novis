@@ -1501,7 +1501,7 @@ mod tests {
                 .filter(|(_, method)| {
                     crate::expr::type_contains_secret(method.return_ty, &interner)
                 })
-                .map(|(name, _)| name.clone())
+                .map(|(name, _)| name.to_string())
                 .collect();
             if !names.is_empty() {
                 names.sort();

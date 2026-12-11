@@ -578,6 +578,19 @@ impl Codec for Box<str> {
     }
 }
 
+/// Written as a [`String`] is, so a record's bytes do not depend on which of the two a
+/// field is.
+impl Codec for Arc<str> {
+    fn put(&self, w: &mut Writer<'_>) {
+        w.len(self.len());
+        w.raw(self.as_bytes());
+    }
+    fn take(r: &mut Reader<'_>) -> Option<Self> {
+        let len = r.len()?;
+        std::str::from_utf8(r.raw(len)?).ok().map(Self::from)
+    }
+}
+
 impl Codec for &'static str {
     fn put(&self, w: &mut Writer<'_>) {
         w.len(self.len());

@@ -739,8 +739,9 @@ pub struct ResolvedCall {
     /// The call is always direct, and its receiver in slot 0 is this type's:
     /// the object, the case's integer of an enum, or `0` for a static method.
     pub added_to: Option<QName>,
-    /// The method's own name.
-    pub method: String,
+    /// The method's own name: the signature's own key in
+    /// [`crate::signatures::ClassSignature::methods`], shared, so a call site copies no name.
+    pub method: std::sync::Arc<str>,
     /// Each parameter's declared type, positional — [`crate::signatures::MethodSig::params`].
     ///
     /// This list and the five after it are the signature's own shared lists,
@@ -3265,7 +3266,7 @@ impl ExprTypeTable {
         );
         if let ExprInfo::Call(call) | ExprInfo::CallableRef(call) = &info
             && call.class.as_str() == r"Core\Test"
-            && matches!(call.method.as_str(), "double" | "partial")
+            && matches!(&*call.method, "double" | "partial")
         {
             self.run_time_classes = true;
         }
@@ -5039,7 +5040,7 @@ mod tests {
         };
         assert_eq!(class.to_string(), "Foo");
         let ctor = ctor.as_ref().expect("Foo declares a constructor");
-        assert_eq!(ctor.method, "constructor");
+        assert_eq!(&*ctor.method, "constructor");
         assert_eq!(ctor.param_tys.len(), 1);
     }
 
@@ -5127,7 +5128,7 @@ mod tests {
             panic!("expected a recorded `Call` entry");
         };
         assert_eq!(call.class.to_string(), "T");
-        assert_eq!(call.method, "make");
+        assert_eq!(&*call.method, "make");
         assert!(call.param_tys.is_empty());
     }
 
@@ -5140,7 +5141,7 @@ mod tests {
             panic!("expected a recorded `Call` entry");
         };
         assert_eq!(call.class.to_string(), "T");
-        assert_eq!(call.method, "a");
+        assert_eq!(&*call.method, "a");
         assert_eq!(call.param_tys.len(), 1);
     }
 
@@ -5156,7 +5157,7 @@ mod tests {
             panic!("expected a recorded `CallableRef` entry");
         };
         assert_eq!(call.class.to_string(), "T");
-        assert_eq!(call.method, "make");
+        assert_eq!(&*call.method, "make");
         assert_eq!(call.param_tys.len(), 1);
         assert!(call.is_static);
         // `self::` forwards the caller's called class rather than setting one,
@@ -5192,7 +5193,7 @@ mod tests {
             panic!("expected a recorded `CallableRef` entry");
         };
         assert_eq!(call.class.to_string(), "T");
-        assert_eq!(call.method, "a");
+        assert_eq!(&*call.method, "a");
         assert!(!call.is_static);
     }
 

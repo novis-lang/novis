@@ -136,7 +136,7 @@ fn inherited(class: &QName, env: &Env<'_>) -> Vec<Inherited> {
         let Some(sig) = env.signatures.get(&owner) else {
             continue;
         };
-        let mut names: Vec<&str> = sig.methods.keys().map(String::as_str).collect();
+        let mut names: Vec<&str> = sig.methods.keys().map(|name| &**name).collect();
         names.sort_unstable();
         for name in names {
             if !seen.insert(name) {
@@ -238,13 +238,13 @@ pub(crate) fn check_class(
     inherited
         .into_iter()
         .filter(|row| row.marker == crate::derive::FIXTURE)
-        .filter(|row| own.is_none_or(|sig| !sig.methods.contains_key(&row.method)))
+        .filter(|row| own.is_none_or(|sig| !sig.methods.contains_key(row.method.as_str())))
         .filter_map(|row| {
             let ty = env
                 .signatures
                 .get(&row.owner)?
                 .methods
-                .get(&row.method)?
+                .get(row.method.as_str())?
                 .return_ty;
             (!matches!(env.interner.get(ty), Ty::Void)).then_some((row.method, ty, row.owner))
         })

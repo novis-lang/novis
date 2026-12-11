@@ -1942,7 +1942,9 @@ mod tests {
             .exprs
             .since_at(0)
             .filter_map(|(span, info)| match info {
-                ExprInfo::Call(call) if call.class.as_str() == "Links" && call.method == method => {
+                ExprInfo::Call(call)
+                    if call.class.as_str() == "Links" && &*call.method == method =>
+                {
                     Some((span, &**call))
                 }
                 _ => None,

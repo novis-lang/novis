@@ -169,7 +169,7 @@ pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, en
     if mapped == text {
         return;
     }
-    let option = match member.as_str() {
+    let option = match &*member {
         "lower" => format!(" Or search the original string with `{{ {LETTER}: true }}`."),
         "fold" => format!(" Or search the original string with `{{ {FOLD}: true }}`."),
         _ => String::new(),

@@ -791,8 +791,7 @@ pub(crate) fn lower_callable(
         // `isRevoked` check nothing, as a direct call of either does.
         if let ThunkTarget::Forward { call, .. } = target {
             let class = call.receiver_class().as_str();
-            let intrinsic =
-                class == "Revocable" && matches!(call.method.as_str(), "revoke" | "isRevoked");
+            let intrinsic = class == "Revocable" && matches!(&*call.method, "revoke" | "isRevoked");
             if !intrinsic {
                 low.emit_revoked_check(entry, v, Ty::Object, class, &env);
             }
@@ -1020,7 +1019,7 @@ pub(crate) fn lower_callable(
                 );
                 InstKind::CallVirtual {
                     lsb,
-                    method: call.method.clone(),
+                    method: call.method.to_string(),
                     fallback: call.has_body.then_some(target),
                     receiver: Some(receiver),
                     args,
@@ -1050,7 +1049,7 @@ pub(crate) fn lower_callable(
                 );
                 InstKind::CallVirtual {
                     lsb: desc,
-                    method: call.method.clone(),
+                    method: call.method.to_string(),
                     fallback: call.has_body.then_some(target),
                     receiver: None,
                     args,
@@ -1085,7 +1084,7 @@ pub(crate) fn lower_callable(
                 } else {
                     InstKind::CallVirtual {
                         lsb: desc,
-                        method: call.method.clone(),
+                        method: call.method.to_string(),
                         fallback: None,
                         receiver: None,
                         args,

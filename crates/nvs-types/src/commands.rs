@@ -552,7 +552,7 @@ fn check_command_shape(m: &MethodMember, class: &QName, env: &mut Env<'_>) {
     let Some(sig) = env
         .signatures
         .get(class)
-        .and_then(|class_sig| class_sig.methods.get(&method))
+        .and_then(|class_sig| class_sig.methods.get(method.as_str()))
     else {
         return;
     };
@@ -729,7 +729,7 @@ fn check_options(
     let method = span_text(env.src, m.name).to_owned();
     let sig = signatures
         .get(class)
-        .and_then(|class_sig| class_sig.methods.get(&method));
+        .and_then(|class_sig| class_sig.methods.get(method.as_str()));
     // The spellings claimed so far, each with the span that claimed it. One
     // list rather than two, because `-n` and `--n` are rendered with the
     // dashes a command line writes and so cannot collide across forms.

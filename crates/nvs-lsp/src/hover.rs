@@ -653,7 +653,7 @@ fn documentation(analysed: &Analysed, call: &ResolvedCall) -> Option<Documentati
 /// checker refused rather than a row this can render.
 fn registry_row(call: &ResolvedCall) -> Option<&'static CoreMethod> {
     let class = registry::class(call.class.as_str())?;
-    class.members().find(|row| row.name == call.method)
+    class.members().find(|row| row.name == &*call.method)
 }
 
 /// The length of `text` in UTF-16 code units, which is what a parameter's label
@@ -747,7 +747,7 @@ fn restriction(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
     }
     let (class, member): (&QName, Option<&str>) = match target {
         Target::Type(class) => (class, None),
-        Target::Method(call) => (&call.class, Some(call.method.as_str())),
+        Target::Method(call) => (&call.class, Some(&*call.method)),
         Target::Property { class, name } | Target::Constant { class, name } => (class, Some(name)),
         Target::TypeAlias { .. } => return None,
     };
@@ -808,7 +808,7 @@ fn deprecation(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
     let notice = |class: &QName, member: Member| analysed.deprecated.get(&(class.clone(), member));
     let notice = match target {
         Target::Type(class) => notice(class, Member::Type),
-        Target::Method(call) => notice(&call.class, Member::Method(call.method.clone())),
+        Target::Method(call) => notice(&call.class, Member::Method(call.method.to_string())),
         Target::Property { class, name } => notice(class, Member::Property((*name).to_owned())),
         Target::Constant { class, name } => notice(class, Member::Const((*name).to_owned()))
             .or_else(|| notice(class, Member::Case((*name).to_owned()))),

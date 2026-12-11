@@ -1018,13 +1018,7 @@ pub(crate) fn object_comparison_result(
         // One argument, at the one parameter: the operator writes the call
         // itself, so its mapping is fixed rather than resolved.
         let slots = vec![ArgSlot::Param(0)];
-        let call = resolved_call(
-            owner.clone(),
-            "compareTo".to_owned(),
-            sig,
-            slots,
-            env.signatures,
-        );
+        let call = resolved_call(owner.clone(), "compareTo", sig, slots, env.signatures);
         env.exprs.record(span, ExprInfo::Call(Box::new(call)));
     }
     Some(match op {
@@ -3284,13 +3278,7 @@ fn require_stringable_object(ty: TypeId, span: Span, env: &mut Env<'_>) {
         crate::signatures::resolve_method_ref(&qname, "toString", env.signatures, env.graph)
     {
         // `toString()` takes no arguments, so there is nothing to map.
-        let call = resolved_call(
-            owner.clone(),
-            "toString".to_owned(),
-            sig,
-            Vec::new(),
-            env.signatures,
-        );
+        let call = resolved_call(owner.clone(), "toString", sig, Vec::new(), env.signatures);
         env.exprs.record_to_string(span, call);
     }
 }

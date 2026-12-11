@@ -298,7 +298,7 @@ pub(crate) fn infer_method_call(
         if let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig)
             && !reject_unforwardable_method_ref(qname, name, sig, expr.span, env)
         {
-            let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
+            let mut call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
             // The thunk calls the native member with the same leading enum
             // name a call would — see `nvs_stdlib::registry::WRITTEN_ENUM_MEMBERS`.
             call.note_written(
@@ -335,7 +335,7 @@ pub(crate) fn infer_method_call(
     if let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig) {
         let outside = converts_outside_text(qname, args, &slots, &arg_types, scope, env);
         crate::routes::note_call(qname, name, env);
-        let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
+        let mut call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
         if let (Some(receiver), Some((_, _, declared))) = (receiver_class.as_ref(), &resolved) {
             (call.direct, call.reads_property) =
                 direct_body(receiver, qname, name, declared, &call, args, env);
@@ -529,7 +529,7 @@ fn infer_union_method_call(
     // One block adds the method to every class, so the call is one direct
     // call of the block's function, whatever class the value has.
     if let Some(block) = added_block {
-        let resolved = resolved_call(block, name.to_owned(), &sig, slots.clone(), env.signatures);
+        let resolved = resolved_call(block, name, &sig, slots.clone(), env.signatures);
         let info = match method_ref {
             true => ExprInfo::CallableRef(Box::new(resolved)),
             false => ExprInfo::Call(Box::new(resolved)),
@@ -539,13 +539,8 @@ fn infer_union_method_call(
         let mut arms = Vec::with_capacity(owners.len());
         for (class, owner) in owners {
             let outside = converts_outside_text(&owner, args, &slots, &arg_types, scope, env);
-            let mut resolved = resolved_call(
-                owner.clone(),
-                name.to_owned(),
-                &sig,
-                slots.clone(),
-                env.signatures,
-            );
+            let mut resolved =
+                resolved_call(owner.clone(), name, &sig, slots.clone(), env.signatures);
             if let Some((target, list)) = written_class_of(
                 &owner, name, &written, outside, type_args, expr.span, ctx, env,
             ) {
@@ -1054,7 +1049,7 @@ pub(crate) fn infer_static_call(
         if let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig)
             && !reject_unforwardable_method_ref(qname, name, sig, expr.span, env)
         {
-            let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
+            let mut call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
             call.static_class = called_class_set_at(class, ctx, env);
             call.note_written(
                 written_enum_of(qname, name, &written, type_args, expr.span, env),
@@ -1172,7 +1167,7 @@ pub(crate) fn infer_static_call(
         && through_class_ref
     {
         crate::routes::note_call(qname, name, env);
-        let call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
+        let call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
         env.exprs
             .record(expr.span, ExprInfo::ClassRefCall(Box::new(call)));
     } else if is_written_class_side(class)
@@ -1180,7 +1175,7 @@ pub(crate) fn infer_static_call(
     {
         let outside = converts_outside_text(qname, args, &slots, &arg_types, scope, env);
         crate::routes::note_call(qname, name, env);
-        let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
+        let mut call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
         // Late static binding: which spellings set the called class and which
         // forward the caller's is [`called_class_set_at`]'s.
         call.static_class = called_class_set_at(class, ctx, env);
@@ -1451,7 +1446,7 @@ pub(crate) fn infer_new(
         let ctor = sig.as_ref().zip(ctor_owner).map(|(s, owner)| {
             Box::new(resolved_call(
                 owner,
-                "constructor".to_owned(),
+                "constructor",
                 s,
                 slots,
                 env.signatures,
@@ -2144,19 +2139,25 @@ fn direct_body(
 /// arms below don't each repeat the field list.
 pub(crate) fn resolved_call(
     qname: QName,
-    name: String,
+    name: &str,
     sig: &MethodSig,
     arg_slots: impl Into<std::sync::Arc<[ArgSlot]>>,
     signatures: &SignatureTable,
 ) -> ResolvedCall {
-    let overridden = signatures.is_overridden(&qname, &name);
+    let overridden = signatures.is_overridden(&qname, name);
     let extension = signatures.is_extension(&qname);
-    let added_to = signatures.get(&qname).and_then(|sig| sig.added_to.clone());
+    let class = signatures.get(&qname);
+    let added_to = class.and_then(|class| class.added_to.clone());
+    // The declaring class's own key, shared. A signature no class declares, such as a
+    // synthesized constructor, makes its name once.
+    let method = class
+        .and_then(|class| class.methods.get_key_value(name))
+        .map_or_else(|| std::sync::Arc::from(name), |(key, _)| key.clone());
     ResolvedCall {
         added_to,
         extension,
         class: qname,
-        method: name,
+        method,
         overridden,
         // Set only by the instance call arm, which knows the receiver's
         // static class — see [`direct_body`].

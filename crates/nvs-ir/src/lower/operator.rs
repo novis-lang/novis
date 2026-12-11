@@ -247,7 +247,7 @@ impl<'a> Lowering<'a> {
                 Ty::Int,
                 InstKind::CallVirtual {
                     lsb: desc,
-                    method,
+                    method: method.to_string(),
                     fallback,
                     receiver: Some(lv),
                     args: vec![rv],

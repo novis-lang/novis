@@ -683,7 +683,7 @@ builds, and the session builds once they all end.
       (`CheckCache::keep_walked`): 11.43, bound 12.6.
     - [x] A parser checkpoint reuses the last one's buffers and copies no lexer
       (`lexer::LexerMark`): the registry check 427,427 to 420,670 allocations.
-    - [ ] `Env`'s clones and `QName`'s `to_string` in the lowering.
+    - [x] `Env`'s clones and `QName`'s `to_string` in the lowering.
       - [x] A `try` region's landing edges share one environment while nothing rebinds between
         them (`lower::EdgeEnv`): 11.42.
       - [x] A revocation check reads the call's class name with no copy, and
@@ -697,7 +697,8 @@ builds, and the session builds once they all end.
       - [x] The field and static-property instructions' class names (`FieldGet`, `FieldSet`,
         `FieldTake`, `LendPoison`, `FieldIsInit`, `FieldSlot`, `StaticGet`, `StaticSet`) are
         the resolved name's own `Arc<str>`: 11.11, bound 12.3.
-      - [ ] `ResolvedCall::method` shares the signature's own name.
+      - [x] `ResolvedCall::method` shares the signature's own name: `ClassSignature::methods`
+        is keyed on `Arc<str>`, and `resolved_call` takes its key: 11.01, bound 12.2.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -721,36 +722,34 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
-checkpoint's last sub-step has five of six steps, ticked above. The check is at 11.11
-allocations per token and 82.33 bytes per source byte, bound 12.3; the peak bound stays 90.5.
-The last stage-9 slice is `5468138b5c`, the eight field and static-property instructions' class
-as the resolved `QName::shared()`. The DHAT profile still follows `9ba47c08c9`.
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item's lowering
+checkpoint has all its sub-steps ticked; its parent, the lowering's allocations toward 4 per
+token, stays open. The check is at 11.01 allocations per token and 82.26 bytes per source
+byte, bound 12.2; the peak bound stays 90.5. The last stage-9 slice keys
+`ClassSignature::methods` on `Arc<str>` and makes `ResolvedCall::method` that key, shared
+(`resolved_call`, `crates/nvs-types/src/expr/calls.rs`, looks it up with `get_key_value`; a
+signature no class declares makes its name once). `Arc<str>` has a `Codec` that writes a
+`String`'s bytes, so the record format did not move. The IR's `method` fields
+(`CallVirtual`, `anon_fn.rs`, `expr.rs`) still copy it into a `String`. The DHAT profile
+still follows `9ba47c08c9`.
 
-Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 187 commits behind `main`, and
+Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 189 commits behind `main`, and
 every failure it names is fixed on `main`. Its `supply chain` (yanked owned_ttf_parser) is
 fixed in `fefd14707b`, its three `cost guards` in `ea5665beec`, and the linux-x86_64
 gate-test race in `7ff4351194`. The macOS `a_cores_first_request_grows_nothing` (256 bytes)
 is the mid-request reading `e459bcad95` fixed. linux-aarch64's `a_disk_change_grows_nothing`
 is fixed in `e990155cb3`, `fc94dae929`, `373390e539` and, for its last byte, `08b317b2c7`.
-The next nightly after a push confirms them; nothing is owed until it runs.
-
-The last byte was a stale `Helper` record, not a kept copy. `ParseCache::hashes` found a
-parse by the file's id alone, and a file keeps its id across texts. A part that checks a
-plan's resolution parses nothing, so it found the server's parse of the text before the write
-back and filed `thrice`'s rows, until the next change. `hashes` now also compares the loaded
-text's hash, which `SourceFile::text_hash` takes once per file (36 bytes per file). In WSL the
-case passed five runs of five, and the four `lsp_zero_growth` cases pass together.
-`a_parse_of_an_older_text_at_the_same_id_gives_no_rows` (`parse_cache.rs`) pins it.
+The next nightly after a push confirms them; nothing is owed until it runs. A sweep that
+names the same run again needs no change.
 
 ### Next
 
-**First, `ResolvedCall::method` from the signature's own name**, with a fresh context. Stage
-9 then goes on: the profile loop toward the final bounds, then the workers' peak. Its first
-step was tried: `ClassSignature::methods` keyed on `Arc<str>` gives 25 compile errors in
-`nvs-types` alone (`check.rs`, `commands.rs`, `conformance.rs`, `restrict.rs`, `routes.rs`,
-`signatures.rs`, `test_inherit.rs`, `expr/members.rs`), most a `.get(&name)` of a `String`
-that becomes `.get(name.as_str())`. The other crates' errors show only once those are fixed.
+**First, a new DHAT profile** (`bun nv start-cost --profile check`, in the background,
+about 15 minutes), because the last one is 15 slices old and the small sites are spent. Then
+the largest structural lever it ranks, from the list below: the IR's `String` method and
+target labels (`InstKind::CallVirtual`'s `method`, `InstKind::Call`'s `target`) as shared
+names, now that `ResolvedCall::method` is one; the property names as `Arc<str>` on the
+signature, as for methods; or a block's instruction list. Then the workers' peak.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -784,13 +783,10 @@ copies that a merge reads later. `lower_if`'s `then_env` is the largest of them.
 
 The field instructions' `field` and `name` are still a `String` per instruction, cloned from
 `ExprInfo::Property`'s and `ExprInfo::StaticProperty`'s `name`. Sharing them needs the
-signature's property name as an `Arc<str>` in `nvs-types` first, as for `ResolvedCall::method`.
-
-`ResolvedCall::method` is a `String` per resolved call (`resolved_call`,
-`crates/nvs-types/src/expr/calls.rs:2145`), cloned from a name each caller keeps. Sharing it
-needs the signature's own name: `ClassSignature::methods` (`signatures.rs:654`) keyed on `Arc<str>`,
-read through `get_key_value`. That map has 216 readers across the crates, so it is one slice of
-its own, started with a fresh context.
+signature's property name as an `Arc<str>` in `nvs-types` first, as `ClassSignature::methods`
+now has. That change took about 60 compile fixes across `nvs-types`, `nvs-ir` and `nvs-lsp`,
+most a `.get(&name)` that became `.get(name.as_str())` and a `== "x"` that became
+`&*x == "x"`, in one session.
 
 The profile after `acf0421c19`, by blocks: `Vec<Inst>` growth 3.7% (`emit` 17% of all
 `grow_one`s, `new_block`'s three lists 6.4% each, two of which `154dc2a683` removed), the
@@ -835,15 +831,13 @@ a landing block, fixed in `c3dc221afa`), `Box<Expr>` 2.9%, the `ValueId` lists 2
   whose callee lists are a `String` per callee per function in both (`effects.rs:383`,
   `forms.rs:2019`). Positions instead of names would save those allocations, and the survey
   already has `by_name`.
-- `lower_static_call`'s `target_label` and `ResolvedCall::method`: a label per static call
-  and a `String` per resolved call. `InstKind::Call`'s `target` is a `String` read in 24
-  files, so a shared label is one slice across `nvs-ir` and `nvs-codegen`.
+- `lower_static_call`'s `target_label`: a label per static call. `InstKind::Call`'s `target`
+  and `InstKind::CallVirtual`'s `method` are a `String` each, read in 24 files, so a shared
+  label is one slice across `nvs-ir` and `nvs-codegen`.
 - The `resolve_ref` callers left in `nvs-types` (`attributes.rs:461`, `:488`, `:860`,
   `check.rs:1435`, `extend.rs`, `deprecated/`) run where `env.symbols` may not be in reach.
   Each that has it can take `resolve_ref_in`, and a lookup alone `with_resolved`.
-- `Box<ResolvedCall>` (256 bytes each, 10.7%): every call ever resolved is live. `method` is a
-  `String` (`expr_table.rs:743`) made per call in `resolved_call` (`expr/calls.rs:2144`); as a
-  shared string it saves 8 bytes and an allocation per call. The large lever is what the
+- `Box<ResolvedCall>` (256 bytes each, 10.7%): every call ever resolved is live. The large lever is what the
   lowering reads from a call, and whether it could read the signature instead.
 - Take a new DHAT profile after each lever (`bun nv start-cost --profile check`, about 15
   minutes on 2 copies, so run it in the background).

@@ -1680,7 +1680,7 @@ fn option_key_at(
     };
     let method = registry::class(resolved.class.as_str())?
         .members()
-        .find(|row| row.name == resolved.method)?;
+        .find(|row| row.name == &*resolved.method)?;
     let options = method.options()?;
     let children = analysed.index.children_of(*call);
     let spans: Vec<Span> = children.iter().map(|child| child.span).collect();

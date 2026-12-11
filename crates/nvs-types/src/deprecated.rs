@@ -509,7 +509,7 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
                 continue;
             }
             if let Some(name) = call.param_names.get(index) {
-                let member = Member::Param(call.method.clone(), name.clone());
+                let member = Member::Param(call.method.to_string(), name.clone());
                 found.push((span, call.class.clone(), member, false));
             }
         }

@@ -511,7 +511,7 @@ fn core_call<'a>(
     let Some(ExprInfo::Call(call)) = exprs.lookup(expr.span) else {
         return None;
     };
-    (call.method == method && call.class.as_str() == class).then_some(args)
+    (&*call.method == method && call.class.as_str() == class).then_some(args)
 }
 
 /// The written arguments when there are `n` of them and every one is
@@ -910,7 +910,7 @@ pub(crate) fn caught_null<'a>(
             let [operand] = positional(args, 1)? else {
                 return None;
             };
-            if call.method != "parse"
+            if &*call.method != "parse"
                 || !matches!(operand.value.kind, ExprKind::Variable(_))
                 || nvs_types::core_symbol_of(&call.class, "parse").is_none()
                 || nvs_types::core_symbol_of(&call.class, "tryParse").is_none()

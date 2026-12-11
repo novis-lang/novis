@@ -648,7 +648,7 @@ pub(crate) fn reject_generator_clone(inner: &Expr, env: &mut Env<'_>) {
     let generator = env
         .signatures
         .get(&call.class)
-        .and_then(|class| class.methods.get(&call.method))
+        .and_then(|class| class.methods.get(&*call.method))
         .is_some_and(|sig| sig.generator);
     if !generator {
         return;
