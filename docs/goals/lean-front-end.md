@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-hir/src/qname.rs]
   - id: 4
     title: "the name resolver's hot paths make no name they then throw away"
-    status: open
+    status: done
     context: [crates/nvs-hir/src/hierarchy.rs, crates/nvs-hir/src/requires.rs, crates/nvs-hir/src/resolve.rs, crates/nvs-hir/src/aliases.rs, crates/nvs-types/src/deprecated.rs]
   - id: 5
     title: "the autoload survey's parses are the analysis's parses, so a cold index parses each file once"
@@ -345,16 +345,26 @@ builds, and the session builds once they all end.
 
 ### 4. the name resolver's hot paths make no name they then throw away
 
-- [ ] `crates/nvs-hir/src/hierarchy.rs:1082`: `resolve_ref` looks a name up by `&str` and clones only
+- [x] `crates/nvs-hir/src/hierarchy.rs:1082`: `resolve_ref` looks a name up by `&str` and clones only
   the result. `resolve_ref_allocates_at_most_its_result`.
-- [ ] `crates/nvs-hir/src/requires.rs:1223` and `:1125`: `is_program_scan` and `record_name` compare
+  - [x] `resolves_to` compares a written name with a known one and allocates nothing.
+  - [x] `resolve_ref_allocates_at_most_its_result` passes.
+- [x] `crates/nvs-hir/src/requires.rs:1223` and `:1125`: `is_program_scan` and `record_name` compare
   text and parse no name.
-- [ ] `crates/nvs-types/src/deprecated.rs:518` and `crates/nvs-hir/src/resolve.rs:386`: `in_namespace`
+  - [x] `is_program_scan` reads `resolves_to`.
+  - [x] `record_name` keeps the name it resolves, so it builds only its result.
+- [x] `crates/nvs-types/src/deprecated.rs:518` and `crates/nvs-hir/src/resolve.rs:386`: `in_namespace`
   and `owned_enum` build no name to compare.
-- [ ] `crates/nvs-hir/src/aliases.rs:155`: the imports table is shared, never cloned whole. The clone
+  - [x] `owned_enum` joins its key on the stack and builds the name only when it is found.
+  - [x] A deprecation lookup on a class with no deprecation builds no key.
+- [x] `crates/nvs-hir/src/aliases.rs:155`: the imports table is shared, never cloned whole. The clone
   site is the caller of `RawTable<(String, QName)>::clone_from` in the stage-1 profile.
-- [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`), and fix each `QName`
+  - [x] Each alias shares an `Arc` table (`aliases::Imports`).
+  - [x] `members::check_stmts` borrows its namespace and imports in every nested block.
+- [x] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`), and fix each `QName`
   site still in the top ten by blocks. Lower the allocation bounds.
+  - [x] About 130 `to_string()` comparisons read `as_str`, and `SymbolTable` is keyed by `QName`.
+  - [x] The bounds are the new figures plus 10%.
 
 ### 5. the autoload survey's parses are the analysis's parses, so a cold index parses each file once
 
@@ -423,48 +433,48 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1, 2 and 3 are done. Stage 3 landed in `011b9f5c90` and `e6c79bd1e6`:
+Stages 1 to 4 are done. Stage 4 landed in `d0ab305343`, `8ca17b3434` and `3357d7ad73`:
 
-- `QName` is one `Arc<str>` (`crates/nvs-hir/src/qname.rs:36`). `segments()` is a
-  `str::Split<'_, char>`, and `segment_count`, `namespace`, `root`, `is_global`, `is_under`,
-  `sibling`, `as_str`, `cmp_segments` and `QName::split_segments` replaced every slice read. About
-  50 sites in `nvs-hir`, `nvs-types`, `nvs-lsp` and `nvs-cli` changed. The caller list was 113
-  sites, not the 1,669 the split assumed, so the session adapted them itself without subagents.
-- `resolve_ref` (`hierarchy.rs:1082`) already looks an unqualified name up by `&str` and builds
-  only its result. Stage 4's first item still owes `resolve_ref_allocates_at_most_its_result`.
-- The autoload probe (`autoload.rs`'s `longest_entry`, `candidate_at`, `spelled_exactly`) walks
-  the name's segments and copies none.
-- `a_qname_clone_allocates_nothing` and `a_qname_writes_itself_without_allocating` read
-  `nvs_runtime::budget::allocations()`. `nvs-runtime` is a new dev-dependency of `nvs-hir` for
-  that. All 12 `qname` tests pass, and so do the five `start_cost` tests.
-- Measured now: a cold `code refs` makes 38.9 allocations per token at one worker (was 58.9) and
-  161.8 at 15 (was 254.6). Its peak is 144.4 and 701.6 bytes per source byte. A whole-program check
-  makes 21.5 (was 30.5) and peaks at 178.6. Every bound is the new figure plus 10%.
+- `QName` borrows as `str` (`qname.rs`), so `SymbolTable::by_name` is keyed by `QName` and a
+  lookup reads the text. About 130 `qname.to_string() == ...` and `&qname.to_string()` sites in
+  `nvs-types`, `nvs-ir`, `nvs-lsp` and `nvs-codegen` read `as_str`. That was the largest site:
+  `QName`'s `Display` made 24% of a check's allocations.
+- `nvs_hir::resolves_to` (`hierarchy.rs`, after `resolve_ref`) compares a written name with a
+  known one and allocates nothing. `is_program_scan`, `method_ref_index`, `link_targets`,
+  `derive::resolves_to` and `test_code::names_one_of` read it.
+- `nvs_hir::qname::with_joined` joins up to 256 bytes on the stack. `owned_enum`, the uses set
+  (`uses.rs`'s `insert_member`), `note_lookup` and `record_member_owner` join their keys with it.
+  `QName::join` and `QName::member` make one allocation, not two.
+- `members::check_stmts` borrows its namespace and imports (`Cow`) until a `namespace` or `use`
+  changes them. It cloned both for every nested block, which was the top site of `code refs`.
+- `aliases::Imports` is an `Arc` table that every alias of a file shares.
+- Measured now: a whole-program check makes 18.0 allocations per token (was 21.5). A cold `code
+  refs` makes 31.8 at one worker (was 38.9) and 137.2 at every core (was 161.8). The peaks did not
+  move: 178.5, 144.3 and 721.7 bytes per source byte. The allocation bounds are the new figures plus
+  10%, and the three `start_cost` cases on the large program pass.
 
-Of nightly run 48605834825's failures, local `main` already fixes the Miri, lint, sandbox-probe,
-linux-aarch64, macos-aarch64, windows tests 3/3 and VS Code extension jobs (`4957422bac`,
-`e17d1c282c`, `6e3ad12d75`, `e459bcad95`, `1afccb9d7a`, `8c7ba43c27`). Three are open, in the
-backlog.
+What is left in the `code refs` top ten by blocks is a name that is kept: `record_name`'s
+harvest, `resolve_class_name`'s result and `member_symbol`'s key.
 
 ### Next
 
-Stage 4: the name resolver's hot paths make no name they then throw away. It runs alone.
+Stage 5: the autoload survey's parses are the analysis's parses, so a cold index parses each file
+once. It runs alone, in `nvs-lsp`.
 
-- Start with a fresh profile, since stage 3 moved every figure: `bun nv start-cost --profile
-  check` and `--profile code`. Rank the `QName` and resolver sites by blocks.
-- `crates/nvs-hir/src/hierarchy.rs:1082` `resolve_ref`: add `resolve_ref_allocates_at_most_its_result`
-  in `hierarchy.rs`'s tests. Read `nvs_runtime::budget::allocations()`, as `qname.rs`'s tests do.
-  For an imported name it should make no allocation, and for a namespaced one, one.
-- `crates/nvs-hir/src/requires.rs:1223` `is_program_scan` and `:1125` `record_name`;
-  `crates/nvs-types/src/deprecated.rs:518` `in_namespace`; `crates/nvs-hir/src/resolve.rs:386`
-  `owned_enum`. Compare text with `QName::as_str`, `is_under` and `namespace`, and build no name.
-- `crates/nvs-hir/src/aliases.rs:155`: share the imports table, never clone it whole.
-- Then lower the allocation bounds in `start_cost.rs` (`CODE_ONE_WORKER`, `CODE_EVERY_CORE`,
-  `CHECK`). To read the figures, change `over_ratios`' filter to print every ratio for one run,
-  then restore it.
+- `crates/nvs-hir/src/lenders.rs:47` `Survey`'s parses are `Arc<Vec<Stmt>>`. Give the survey a
+  way to hand them over whole once its walks end (`lenders.rs:82`).
+- `crates/nvs-lsp/src/document.rs:795` `survey_tree`: put each parse into the `ParseCache` under
+  the file's stamp (`parse_cache.rs:118`, `:534`).
+- `crates/nvs-cli/tests/start_cost.rs:550`: add `a_cold_index_parses_each_file_once`, where
+  `parsed=` equals the files under the root. Then lower `parses_per_file` in `CODE_ONE_WORKER` and
+  `CODE_EVERY_CORE`, and the allocation bounds it moved. To read the figures, change
+  `over_ratios`' filter to print every ratio for one run, then restore it.
+- `.agent-tmp/callers.ts <site> <depth>` ranks a DHAT site's callers from
+  `.agent-tmp/start-cost/dhat.json`. If a session needs it a second time, it belongs in `bun nv
+  start-cost` as `--callers`.
 
-Expect no test to go red. The full gate has not run on stage 3, so a suite that reads a
-`QName`'s `Debug` text could, since it now prints `QName { text: "A\\B" }`. No such test was found.
+Expect no test to go red. Stage 4 changed only how names are compared and stored. The full gate has
+not run on stages 3 and 4.
 
 ### Backlog
 
