@@ -477,10 +477,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// copies nothing. A lean parse records no modifier positions, and a substitution reads a
 /// type variable in place. A folded signature table shares each file's class signatures with
 /// the file's part, and keeps the whole program's marks beside them. A walked file's names of
-/// what it used are shared with the sets they came from.
+/// what it used are shared with the sets they came from. A body's callees, a generic call's
+/// type variables and a `require` walk's declared class names are shared names too.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 79.7,
-    allocations_per_token: 11.3,
+    allocations_per_token: 11.2,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

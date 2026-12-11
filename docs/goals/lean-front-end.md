@@ -751,7 +751,12 @@ builds, and the session builds once they all end.
       - [x] An instance call borrows its method's name from the source
         (`infer_method_call`): 407,193, 10.17.
       - [ ] A landing block shared between two fallible sites with the same releases.
-      - [ ] `BodyWriters::note_call`'s label per distinct callee.
+      - [x] A body records each callee as its shared class and method name
+        (`BodyWriters::note_call`, record format 11): 405,908.
+      - [x] `generics::Bindings` and `MethodSig::type_params` and `type_bounds` are keyed
+        on shared names: 405,043.
+      - [x] The `require` walk shares a declared class's name (`requires::record_name`
+        through `resolve_ref_in`): 404,508, 10.11, bound 11.2.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -776,22 +781,18 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 407,193 allocations over 40,029 tokens (10.17
-per token, bound 11.3) and 72.44 bytes per source byte (bound 79.7). A cold `code refs` at
+until the final bounds hold. The check is at 404,508 allocations over 40,029 tokens (10.11
+per token, bound 11.2) and 72.41 bytes per source byte (bound 79.7). A cold `code refs` at
 one worker is at 84.94 bytes per source byte (bound 93.5) and 14.18 allocations per token
 (bound 15.6). At every core it measured 185.35 and 24.47 once; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-A new profile ran after `0beb0f235d`. Three slices after it saved 2,862 allocations:
-`end_iteration_at` borrows its loop frame beside the block's list (`Lowering::release_inst`),
-a method body's label is copied only when the route table keeps something, and an instance
-call borrows its method name from the source. Every clone the profile after `2856c7bbcd`
-ranked was taken before it. `Lowering::fork_env`
-(`crates/nvs-ir/src/lower/mod.rs`) copies an environment into a map `merge_envs` or a dead
-`if` arm freed (`recycle_env`), and every environment copy in `lower/` goes through it. Every
-reader that emits in a map's order sorts first, so the IR is unchanged. An attribute scope
-shares its file's `use` map. A profile's share on the registry tree does not predict a
-site's saving on `large_program`.
+Six slices since the profile after `0beb0f235d` saved 5,547 allocations. The last three:
+a body's callee is the resolved call's `QName` and method name (`MethodCalls::callees`,
+record format 11), and `check_helper_reads` builds a label only while it walks a handler
+(`routes::reading_callee`); `generics::Bindings` and `MethodSig::type_params` and
+`type_bounds` share their names; `requires::Harvest` resolves through the symbol table.
+A profile's share on the registry tree does not predict a site's saving on `large_program`.
 
 Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
 is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
@@ -814,12 +815,12 @@ is a fresh block, with its own list and label, per fallible instruction. Two sit
 same try frames with the same temporaries, pending refs and locals could share one. It changes
 the IR's shape, so the lower snapshots and codegen read it, and each site's raise position must
 stay its own (`SeedRaiseSite`), so weigh first whether the block carries a per-site position.
-Then `BodyWriters::note_call` (`crates/nvs-types/src/response.rs:172`): a `String` label per
-distinct callee per body. Pairs of the owner's `QName` and a shared method name would need
-`RouteTable::calls` keyed on the same pair, and `check_helper_reads` splits a handler's label
-once per route row. Then `Bindings` (`generics.rs:95`, keyed on `String`, while `Ty::TypeVar`
-is an `Arc<str>`), `requires::record_name`'s join, the parser's `Box<Expr>`, then the
+Then a new profile (`bun nv start-cost --profile check`, in the background), since
+`note_call`, `Bindings` and `record_name` are taken. Then the parser's `Box<Expr>`, then the
 workers' peak.
+
+Tests that may go red at the full gate, from this group: an `nvs-types` test that builds a
+`MethodCalls` or `MethodSig::type_params` from `String`s, or pins the record format at 10.
 
 **The clones the profile after `2856c7bbcd` ranked, now all taken** (`start-cost --callers
 "Clone>::clone"`, by blocks): `lower_if`'s `then_env`
