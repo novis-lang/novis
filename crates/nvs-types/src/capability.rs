@@ -448,20 +448,27 @@ impl Authority<'_> {
 /// of a third-party extension holds an implied empty line, also when the table
 /// is empty, and every other namespace holds the application's authority.
 /// Cost: one table lookup and one compare per loaded third-party extension,
-/// and nothing when the namespace is global.
+/// and nothing when the namespace is global. The namespace's text is joined
+/// on the stack.
 pub(crate) fn authority_of<'g>(ctx: &Ctx<'_>, env: &Env<'g>) -> Authority<'g> {
     if ctx.namespace.is_empty() {
         return Authority::Application;
     }
-    let namespace = ctx.namespace.join("\\");
     let grants: &'g nvs_config::grants::Grants = env.namespace_grants;
-    if let Some(line) = grants.lookup(&namespace) {
-        return Authority::Line(line);
-    }
-    if env.signatures.is_third_party_source(&namespace) {
-        return Authority::Implied;
-    }
-    Authority::Application
+    let parts = ctx
+        .namespace
+        .iter()
+        .enumerate()
+        .flat_map(|(at, segment)| [if at == 0 { "" } else { "\\" }, segment.as_str()]);
+    nvs_hir::qname::with_joined(parts, |namespace| {
+        if let Some(line) = grants.lookup(namespace) {
+            return Authority::Line(line);
+        }
+        if env.signatures.is_third_party_source(namespace) {
+            return Authority::Implied;
+        }
+        Authority::Application
+    })
 }
 
 /// Refuses the construct at `span`, named by `what`, where the enclosing
