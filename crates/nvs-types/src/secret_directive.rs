@@ -39,7 +39,7 @@ pub(crate) fn types_secret(
     args: &CallArgs,
     env: &mut Env<'_>,
 ) -> bool {
-    if member != "get" || owner.to_string() != OWNER {
+    if member != "get" || owner.as_str() != OWNER {
         return false;
     }
     let CallArgs::List(list) = args else {

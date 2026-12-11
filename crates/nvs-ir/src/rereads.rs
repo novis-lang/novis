@@ -269,7 +269,7 @@ impl<'a> Cx<'a> {
                 ..
             } => {
                 let call = self.resolved(e)?;
-                if call.class.to_string() != Row::File.class()
+                if call.class.as_str() != Row::File.class()
                     || !Row::File.members().contains(&call.method.as_str())
                 {
                     return None;
@@ -508,7 +508,7 @@ impl Guard<'_, '_> {
                     matches!(target, NewTarget::Name(_))
                         && matches!(
                             self.cx.exprs.lookup(e.span),
-                            Some(ExprInfo::New { class, .. }) if in_core(&class.to_string())
+                            Some(ExprInfo::New { class, .. }) if in_core(class.as_str())
                         )
                 }
                 ExprKind::Assign { target, by_ref, .. } => !by_ref && !self.writes_through(target),

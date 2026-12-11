@@ -164,7 +164,7 @@ pub(crate) fn with_class_args(
     if args.is_empty() {
         return id;
     }
-    let Some(params) = nvs_stdlib::registry::class_type_params(&qname.to_string()) else {
+    let Some(params) = nvs_stdlib::registry::class_type_params(qname.as_str()) else {
         return id;
     };
     let bindings: Bindings = params

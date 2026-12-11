@@ -47,7 +47,7 @@ pub(crate) fn check_call(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    if member != MEMBER || owner.to_string() != OWNER {
+    if member != MEMBER || owner.as_str() != OWNER {
         return;
     }
     let CallArgs::List(list) = args else {

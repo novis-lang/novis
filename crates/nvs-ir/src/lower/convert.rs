@@ -1620,7 +1620,7 @@ impl<'a> Lowering<'a> {
             // `QName` is destructured rather than named, for
             // `super::anon_fn::declared_class`'s reason: `nvs-hir` is a
             // dev-dependency of this crate.
-            CheckedTy::Class(qname, _) => qname.to_string() == nvs_types::CORE_HTML_MARKUP_CLASS,
+            CheckedTy::Class(qname, _) => qname.as_str() == nvs_types::CORE_HTML_MARKUP_CLASS,
             _ => false,
         }
     }
@@ -2077,7 +2077,7 @@ impl<'a> Lowering<'a> {
                      the two tables disagree"
                 )
             });
-            return Some(whole_enum_set(info, &qname.to_string()));
+            return Some(whole_enum_set(info, qname.as_str()));
         }
         if operand.is_some_and(|inner| self.operand_names_one_value(inner)) {
             return None;

@@ -862,18 +862,23 @@ impl SignatureTable {
     /// or found nothing. `sigil` is `$` for a property and empty otherwise.
     fn note_lookup(&self, receiver: &QName, owner: Option<&QName>, sigil: &str, member: &str) {
         if let Some(uses) = self.lookups.borrow_mut().as_mut() {
-            let member = format!("{sigil}{}", member.trim_start_matches('$'));
-            match owner {
+            let bare = member.trim_start_matches('$');
+            nvs_hir::qname::with_joined([sigil, bare].into_iter(), |member| match owner {
                 Some(owner) => {
-                    uses.member_through(receiver, owner, &member);
-                    if let Some(reads) =
-                        self.member_reads.get(format!("{owner}::{member}").as_str())
-                    {
-                        uses.absorb(reads.clone());
+                    uses.member_through(receiver, owner, member);
+                    if self.member_reads.is_empty() {
+                        return;
+                    }
+                    let key = [owner.as_str(), "::", member];
+                    let reads = nvs_hir::qname::with_joined(key.into_iter(), |key| {
+                        self.member_reads.get(key)
+                    });
+                    if let Some(reads) = reads {
+                        uses.absorb_from(reads);
                     }
                 }
-                None => uses.missed_member(Some(receiver), &member),
-            }
+                None => uses.missed_member(Some(receiver), member),
+            });
         }
     }
 
@@ -891,7 +896,7 @@ impl SignatureTable {
         // lookup here is the program's use of that row, and of every class its members' types
         // name.
         if nvs_footprint::enabled() && qname.is_core() {
-            nvs_stdlib::registry::record_signature(&qname.to_string());
+            nvs_stdlib::registry::record_signature(qname.as_str());
         }
         // A walk that reads a class's signatures depends on its header, the
         // safe default for any read the member lookups do not name.
@@ -1412,6 +1417,7 @@ pub(crate) fn collect_file(
         secret_options: FxHashSet::default(),
         contagious_bags: FxHashSet::default(),
         deprecated_uses: None,
+        carriers: None,
         in_production_body: false,
         attribute_static: crate::lower::AttributeStatic::Declaration,
         in_attribute_body: false,
@@ -1808,7 +1814,7 @@ fn collect_members(
         collect_member(member, qname, is_interface, ctx, table, env);
         if let (Some(symbol), Some(file_uses)) = (reads, file_uses) {
             let own = std::mem::replace(env.uses, file_uses);
-            env.uses.absorb(own.clone());
+            env.uses.absorb_from(&own);
             table.member_reads.insert(symbol.into(), own);
         }
     }

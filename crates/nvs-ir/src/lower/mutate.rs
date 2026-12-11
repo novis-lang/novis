@@ -567,7 +567,7 @@ impl Lowering<'_> {
     pub(crate) fn is_glue_call(&self, call: Span) -> bool {
         matches!(
             self.exprs.lookup(call),
-            Some(ExprInfo::Call(resolved)) if resolved.class.to_string() == r"Core\Log"
+            Some(ExprInfo::Call(resolved)) if resolved.class.as_str() == r"Core\Log"
         )
     }
 

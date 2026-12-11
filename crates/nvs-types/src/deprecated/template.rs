@@ -321,7 +321,7 @@ fn check_type_name(
         );
         return;
     }
-    if env.deprecations.contains(&qname, Member::Type) {
+    if env.deprecations.contains(&qname, &Member::Type) {
         report_deprecated(lit, &describe(&qname, &Member::Type), env);
         return;
     }
@@ -524,7 +524,7 @@ fn compile(
         return;
     }
     for (owner, member, level) in named(mark, env) {
-        if env.deprecations.contains(&owner, member.clone()) {
+        if env.deprecations.contains(&owner, &member) {
             report_deprecated(lit, &describe(&owner, &member), env);
             return;
         }

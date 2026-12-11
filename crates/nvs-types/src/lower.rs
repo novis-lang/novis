@@ -1130,7 +1130,7 @@ fn report_not_generic(qname: &nvs_hir::QName, span: Span, env: &mut Env<'_>) {
 /// one, which [`nvs_hir::QName::is_reserved_global_interface`] already
 /// requires.
 fn generic_params(qname: &nvs_hir::QName) -> Option<&'static [&'static str]> {
-    if let Some(params) = nvs_stdlib::registry::class_type_params(&qname.to_string()) {
+    if let Some(params) = nvs_stdlib::registry::class_type_params(qname.as_str()) {
         return Some(params);
     }
     if !qname.is_reserved_global_interface() {
@@ -1167,7 +1167,7 @@ fn lower_generic_interface(
         )
         .with_primary(span, format!("write `{qname}<{names}>`"))
         .with_help(
-            if nvs_stdlib::registry::class_type_params(&qname.to_string()).is_some() {
+            if nvs_stdlib::registry::class_type_params(qname.as_str()).is_some() {
                 format!(
                     "`{qname}` is declared as `{qname}<{names}>`. Write the type arguments in \
                  that order. A `Core` collection does not infer them"
@@ -1427,6 +1427,7 @@ mod tests {
             secret_options: rustc_hash::FxHashSet::default(),
             contagious_bags: rustc_hash::FxHashSet::default(),
             deprecated_uses: None,
+            carriers: None,
             in_production_body: false,
             attribute_static: crate::lower::AttributeStatic::Declaration,
             in_attribute_body: false,
@@ -1459,7 +1460,7 @@ mod tests {
         let Ty::Array(elem, _) = interner.get(id) else {
             panic!("expected array<...>, got {:?}", interner.get(id));
         };
-        assert!(matches!(interner.get(*elem), Ty::Class(q, _) if q.to_string() == "Foo"));
+        assert!(matches!(interner.get(*elem), Ty::Class(q, _) if q.as_str() == "Foo"));
     }
 
     #[test]
@@ -1474,7 +1475,7 @@ mod tests {
             panic!("expected array<...>, got {:?}", interner.get(id));
         };
         assert!(
-            matches!(interner.get(*elem), Ty::Enum(q, _) if q.to_string() == r"Core\Hash::Digest"),
+            matches!(interner.get(*elem), Ty::Enum(q, _) if q.as_str() == r"Core\Hash::Digest"),
             "expected an enum type, got {:?}",
             interner.get(*elem)
         );
@@ -1489,7 +1490,7 @@ mod tests {
         let Ty::Array(elem, _) = interner.get(id) else {
             panic!("expected array<...>, got {:?}", interner.get(id));
         };
-        assert!(matches!(interner.get(*elem), Ty::Class(q, _) if q.to_string() == "LogicError"));
+        assert!(matches!(interner.get(*elem), Ty::Class(q, _) if q.as_str() == "LogicError"));
     }
 
     #[test]
@@ -1500,7 +1501,7 @@ mod tests {
         let Ty::Array(elem, _) = interner.get(id) else {
             panic!("expected array<...>, got {:?}", interner.get(id));
         };
-        assert!(matches!(interner.get(*elem), Ty::Enum(q, _) if q.to_string() == "Status"));
+        assert!(matches!(interner.get(*elem), Ty::Enum(q, _) if q.as_str() == "Status"));
     }
 
     #[test]

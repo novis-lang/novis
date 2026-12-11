@@ -305,7 +305,7 @@ pub(crate) fn doc_declared(
             let (path, line) = analysed
                 .stubs
                 .as_ref()?
-                .locate(&owner.to_string(), Some(name))?;
+                .locate(owner.as_str(), Some(name))?;
             Some(Declared {
                 path,
                 range: Range::new(
@@ -412,10 +412,7 @@ fn declared(
         Target::Constant { class, name } => (*class, Some(*name)),
         Target::Property { .. } | Target::TypeAlias { .. } => return None,
     };
-    let (path, line) = analysed
-        .stubs
-        .as_ref()?
-        .locate(&class.to_string(), member)?;
+    let (path, line) = analysed.stubs.as_ref()?.locate(class.as_str(), member)?;
     Some(Declared {
         path,
         range: Range::new(
@@ -1584,7 +1581,7 @@ pub(crate) fn property_segment_at(analysed: &Analysed, offset: BytePos) -> Optio
             let class = current.property_class(&analysed.interner)?;
             let (name, ty) = analysed
                 .exprs
-                .property_keys(&class.to_string())
+                .property_keys(class.as_str())
                 .iter()
                 .find(|(name, _)| name == segment)?;
             if at <= end {

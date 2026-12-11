@@ -27,7 +27,7 @@ pub(crate) fn check_call(owner: &QName, args: &CallArgs, env: &mut Env<'_>) {
     let CallArgs::List(list) = args else {
         return;
     };
-    if owner.to_string() != OWNER {
+    if owner.as_str() != OWNER {
         return;
     }
     for arg in list {
@@ -80,7 +80,7 @@ pub(crate) fn check_mapped_literal(lhs: &Expr, rhs: &Expr, not_equal: bool, env:
         let Some(ExprInfo::Call(resolved)) = env.exprs.lookup(call.unparenthesized().span) else {
             continue;
         };
-        if resolved.class.to_string() != OWNER
+        if resolved.class.as_str() != OWNER
             || !matches!(call.unparenthesized().kind, ExprKind::StaticCall { .. })
         {
             continue;
@@ -139,7 +139,7 @@ pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, en
     let CallArgs::List(list) = args else {
         return;
     };
-    if owner.to_string() != OWNER || !SEARCHES.contains(&name) {
+    if owner.as_str() != OWNER || !SEARCHES.contains(&name) {
         return;
     }
     let [subject, needle] = list.as_slice() else {
@@ -158,7 +158,7 @@ pub(crate) fn check_mapped_search(owner: &QName, name: &str, args: &CallArgs, en
     let Some(ExprInfo::Call(resolved)) = env.exprs.lookup(call.span) else {
         return;
     };
-    if resolved.class.to_string() != OWNER || !matches!(call.kind, ExprKind::StaticCall { .. }) {
+    if resolved.class.as_str() != OWNER || !matches!(call.kind, ExprKind::StaticCall { .. }) {
         return;
     }
     let member = resolved.method.clone();

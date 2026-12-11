@@ -107,7 +107,7 @@ pub struct Symbol {
 /// docs.
 #[derive(Debug, Default)]
 pub struct SymbolTable {
-    by_name: FxHashMap<String, Symbol>,
+    by_name: FxHashMap<QName, Symbol>,
     /// The classes the loaded extension set declares, which have no source, each with the
     /// built-in component that declares it.
     extensions: FxHashMap<String, Option<String>>,
@@ -135,7 +135,7 @@ impl SymbolTable {
     /// first declaration always wins) and the earlier [`Symbol`] is returned
     /// so the caller can report `E_DUPLICATE_DECLARATION` naming it.
     pub fn declare(&mut self, symbol: Symbol) -> Option<&Symbol> {
-        match self.by_name.entry(symbol.qname.to_string()) {
+        match self.by_name.entry(symbol.qname.clone()) {
             Entry::Occupied(entry) => Some(entry.into_mut()),
             Entry::Vacant(entry) => {
                 entry.insert(symbol);
@@ -147,7 +147,14 @@ impl SymbolTable {
     /// Looks up a declaration by its fully-qualified name.
     #[must_use]
     pub fn get(&self, qname: &QName) -> Option<&Symbol> {
-        self.by_name.get(&qname.to_string())
+        self.by_name.get(qname.as_str())
+    }
+
+    /// Looks up a declaration by the text of its fully-qualified name, so a
+    /// caller that has only the text builds no name to ask.
+    #[must_use]
+    pub fn get_text(&self, name: &str) -> Option<&Symbol> {
+        self.by_name.get(name)
     }
 
     /// Records a class a loaded extension declares. Declared before any source
@@ -163,15 +170,21 @@ impl SymbolTable {
     /// component declares is a use of that component.
     #[must_use]
     pub fn is_extension(&self, qname: &QName) -> bool {
-        self.extension(&qname.to_string())
+        self.extension(qname.as_str())
+    }
+
+    /// [`Self::is_extension`] for the text of a fully-qualified name.
+    #[must_use]
+    pub fn is_extension_text(&self, name: &str) -> bool {
+        self.extension(name)
     }
 
     /// Whether a declaration exists under this fully-qualified name, in source
     /// or in a loaded extension.
     #[must_use]
     pub fn contains(&self, qname: &QName) -> bool {
-        let name = qname.to_string();
-        self.by_name.contains_key(&name) || self.extension(&name)
+        let name = qname.as_str();
+        self.by_name.contains_key(name) || self.extension(name)
     }
 
     /// Whether a loaded extension declares `name`, recording the built-in
@@ -196,7 +209,7 @@ impl SymbolTable {
     /// nothing ([`Self::note_unresolved_import`]).
     #[must_use]
     pub fn is_unresolved_import(&self, qname: &QName) -> bool {
-        self.unresolved_imports.contains(&qname.to_string())
+        self.unresolved_imports.contains(qname.as_str())
     }
 
     /// Records that the `extend` block `block` declares the enum `key`.
@@ -207,7 +220,7 @@ impl SymbolTable {
     /// The `extend` block that declares the enum `key`, if a block does.
     #[must_use]
     pub fn added_by(&self, key: &QName) -> Option<&QName> {
-        self.added.get(&key.to_string())
+        self.added.get(key.as_str())
     }
 
     /// Every declared symbol, in no particular order.

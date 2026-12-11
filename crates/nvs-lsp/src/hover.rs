@@ -279,7 +279,7 @@ fn member_card(analysed: &Analysed, owner: &QName, name: &str, kind: MemberKind)
         MemberKind::Constant | MemberKind::TypeAlias => format!("{owner}::{name}"),
     };
     let line = format!("```nvs\n{spelled}\n```");
-    let card = crate::card::core_member(&owner.to_string(), name).or_else(|| {
+    let card = crate::card::core_member(owner.as_str(), name).or_else(|| {
         let site = crate::definition::site_of(analysed, owner, Some((name, kind)))?;
         Some(markdown(
             analysed.map.file(site.span.file).text(),
@@ -414,7 +414,7 @@ pub fn help_at(analysed: &Analysed, offset: BytePos) -> Option<SignatureHelp> {
             false,
         )
     } else {
-        signature(&call.class.to_string(), call, &analysed.interner)
+        signature(call.class.as_str(), call, &analysed.interner)
     };
     let active = active_parameter(analysed, node, offset, call);
     let sentences = parameter_sentences(analysed, call);
@@ -630,7 +630,7 @@ fn active_parameter(
 fn documentation(analysed: &Analysed, call: &ResolvedCall) -> Option<Documentation> {
     let value = registry_row(call)
         .and_then(|member| {
-            nvs_footprint::card(&call.class.to_string());
+            nvs_footprint::card(call.class.as_str());
             member.doc.map(|doc| reference_card(member, doc))
         })
         .or_else(|| run(analysed, &Target::Method(call)))?;
@@ -652,7 +652,7 @@ fn documentation(analysed: &Analysed, call: &ResolvedCall) -> Option<Documentati
 /// declaration, so a member of a not-yet-implemented class is a name the
 /// checker refused rather than a row this can render.
 fn registry_row(call: &ResolvedCall) -> Option<&'static CoreMethod> {
-    let class = registry::class(&call.class.to_string())?;
+    let class = registry::class(call.class.as_str())?;
     class.members().find(|row| row.name == call.method)
 }
 
@@ -782,14 +782,14 @@ fn restriction(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
 fn for_tests(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
     let exprs = &analysed.exprs;
     let tests_only = match target {
-        Target::Type(class) => exprs.is_test_only_type(&class.to_string()),
+        Target::Type(class) => exprs.is_test_only_type(class.as_str()),
         Target::Method(call) => {
             let owner = call.class.to_string();
             exprs.is_test_only_type(&owner)
                 || exprs.is_test_code(&format!("{owner}::{}", call.method))
         }
         Target::Property { class, .. } | Target::Constant { class, .. } => {
-            exprs.is_test_only_type(&class.to_string())
+            exprs.is_test_only_type(class.as_str())
         }
         Target::TypeAlias { .. } => false,
     };
@@ -1263,8 +1263,7 @@ fn written(
     if !receiver {
         return None;
     }
-    core_type_hover(&class.to_string())
-        .or_else(|| run(analysed, &Target::Type(Cow::Borrowed(class))))
+    core_type_hover(class.as_str()).or_else(|| run(analysed, &Target::Type(Cow::Borrowed(class))))
 }
 
 /// The class a target is on: the declaring class of a member, or the type
@@ -1317,20 +1316,20 @@ fn core(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
     let call = match target {
         Target::Method(call) => call,
         Target::Type(class) => {
-            return core_type_hover(&class.to_string()).or_else(|| revocable(class, None));
+            return core_type_hover(class.as_str()).or_else(|| revocable(class, None));
         }
-        Target::Constant { class, name } => return core_member_hover(&class.to_string(), name),
+        Target::Constant { class, name } => return core_member_hover(class.as_str(), name),
         Target::Property { .. } | Target::TypeAlias { .. } => return None,
     };
     if let Some(card) = revocable(&call.class, Some(&call.method)) {
-        let line = signature(&call.class.to_string(), call, &analysed.interner).0;
+        let line = signature(call.class.as_str(), call, &analysed.interner).0;
         return Some(format!("```nvs\n{line}\n```{card}"));
     }
     let member = registry_row(call)?;
-    nvs_footprint::card(&call.class.to_string());
+    nvs_footprint::card(call.class.as_str());
     let mut value = format!(
         "```nvs\n{}\n```",
-        signature(&call.class.to_string(), call, &analysed.interner).0
+        signature(call.class.as_str(), call, &analysed.interner).0
     );
     if let Some(doc) = member.doc {
         value.push_str(&reference_card(member, doc));
@@ -1346,7 +1345,7 @@ fn core(analysed: &Analysed, target: &Target<'_>) -> Option<String> {
 /// cards are `nvs_types::iter_lib::revocable_card`'s. A method's declaration
 /// line is [`signature`]'s and is written by the caller.
 fn revocable(class: &QName, member: Option<&str>) -> Option<String> {
-    if class.to_string() != nvs_hir::interfaces::REVOCABLE {
+    if class.as_str() != nvs_hir::interfaces::REVOCABLE {
         return None;
     }
     let card = nvs_types::iter_lib::revocable_card(member)?;

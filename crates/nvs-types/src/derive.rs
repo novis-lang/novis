@@ -1917,7 +1917,7 @@ pub(crate) fn check_row_sites(
             );
             continue;
         }
-        let Some(codec) = exprs.db_codec(&class.to_string()) else {
+        let Some(codec) = exprs.db_codec(class.as_str()) else {
             // The hand-written door, which is the *whole* of what
             // `rule:core-classes/derive-generates-what-is-missing` leaves a row
             // class to write: `Core\Db\Codec` declares [`DB_DECODE`] alone, so
@@ -2137,7 +2137,7 @@ pub(crate) fn check_json_sites(
     diags: &mut Diagnostics,
 ) {
     for site in sites {
-        if exprs.codec(&site.class.to_string()).is_none() {
+        if exprs.codec(site.class.as_str()).is_none() {
             check_json_participation(site, signatures, diags);
             // Nothing recorded a field list, so there is no contract to walk
             // and no reachable set under it.
@@ -3694,7 +3694,7 @@ fn attribute_fields<'a>(
 /// `rule:core-classes/derive-attribute`'s nominal match: `text`, resolved against the active namespace
 /// and imports, is exactly `want`.
 pub(crate) fn resolves_to(text: &str, want: &str, ctx: &Ctx<'_>) -> bool {
-    nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports) == QName::parse(want)
+    nvs_hir::resolves_to(text, ctx.namespace, ctx.imports, want)
 }
 
 #[cfg(test)]

@@ -1361,11 +1361,15 @@ fn check_shape_field(
 /// `Core\Ldap\Dn`, which `of` and `child` build. Naming them cannot push the
 /// wrong fix.
 fn carrier_help(expected: TypeId, env: &mut Env<'_>) -> Option<Carrier> {
-    let mut admits = |class: &str| {
-        let carrier = env.interner.class(QName::parse(class));
-        is_assignable(carrier, expected, env.interner, env.graph, env.signatures)
-    };
-    if admits(r"Core\Http\Target") {
+    let [target, dn] = *env.carriers.get_or_insert_with(|| {
+        [
+            env.interner.class(QName::parse(r"Core\Http\Target")),
+            env.interner.class(QName::parse(r"Core\Ldap\Dn")),
+        ]
+    });
+    let mut admits =
+        |carrier| is_assignable(carrier, expected, env.interner, env.graph, env.signatures);
+    if admits(target) {
         Some(Carrier {
             help: Cow::Borrowed(
                 "a `tainted` URL is a sink: pass it through `Core\\Http::allowUrl($url)` first, \
@@ -1374,7 +1378,7 @@ fn carrier_help(expected: TypeId, env: &mut Env<'_>) -> Option<Carrier> {
             ),
             launderer: Some(Cow::Borrowed(r"Core\Http::allowUrl")),
         })
-    } else if admits(r"Core\Ldap\Dn") {
+    } else if admits(dn) {
         Some(Carrier {
             help: Cow::Borrowed(
                 "a `tainted` DN is a sink: build it with `Core\\Ldap\\Dn::of($attribute, \
@@ -1775,7 +1779,7 @@ pub(crate) fn reject_keyless_retry(
     args: &CallArgs,
     env: &mut Env<'_>,
 ) {
-    let Some(rule) = nvs_stdlib::registry::idempotent_retry_rule(&qname.to_string(), member) else {
+    let Some(rule) = nvs_stdlib::registry::idempotent_retry_rule(qname.as_str(), member) else {
         return;
     };
     let CallArgs::List(list) = args else {
@@ -1854,7 +1858,7 @@ pub(crate) fn reject_ill_formed_body(
     args: &CallArgs,
     env: &mut Env<'_>,
 ) {
-    let Some(rule) = nvs_stdlib::registry::request_body_rule(&qname.to_string(), member) else {
+    let Some(rule) = nvs_stdlib::registry::request_body_rule(qname.as_str(), member) else {
         return;
     };
     let CallArgs::List(list) = args else {
@@ -2701,7 +2705,7 @@ pub(crate) fn written_class_of(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> Option<(WrittenTarget, bool)> {
-    if !nvs_stdlib::registry::takes_written_class(&owner.to_string(), method) {
+    if !nvs_stdlib::registry::takes_written_class(owner.as_str(), method) {
         return None;
     }
     let called = names_the_called_class(type_args, ctx, env);
@@ -2825,9 +2829,7 @@ pub(crate) fn written_class_of(
             let member = format!("{owner}::{method}");
             // A `Core` value type that crosses as text is read from that text,
             // so it needs no codec and records no site.
-            reached.retain(|class| {
-                !crate::derive::JSON_TEXT_CLASSES.contains(&class.to_string().as_str())
-            });
+            reached.retain(|class| !crate::derive::JSON_TEXT_CLASSES.contains(&class.as_str()));
             for class in reached {
                 if outside {
                     env.decode_sites.push(crate::derive::DecodeSite::new(
@@ -2894,7 +2896,7 @@ pub(crate) fn written_enum_of(
     call_span: Span,
     env: &mut Env<'_>,
 ) -> Option<QName> {
-    if !nvs_stdlib::registry::takes_written_enum(&owner.to_string(), method) {
+    if !nvs_stdlib::registry::takes_written_enum(owner.as_str(), method) {
         return None;
     }
     let first = *written.first()?;
@@ -2979,7 +2981,7 @@ pub(crate) fn substitute_receiver_args(
     // the only spelling there is. Neither can answer for the other's names, so
     // the fallback is a fallback rather than a merged table.
     let Some(params) = nvs_hir::interfaces::type_params(qname.short_name())
-        .or_else(|| nvs_stdlib::registry::class_type_params(&qname.to_string()))
+        .or_else(|| nvs_stdlib::registry::class_type_params(qname.as_str()))
     else {
         return sig.clone();
     };

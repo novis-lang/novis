@@ -291,7 +291,7 @@ fn push<'a>(
 /// Whether `owner::member` is one of `rule:attributes/a-retrieval-matches-the-declaration-it-names`'s two retrievals — the cheap
 /// test [`crate::expr::calls`] makes before reaching for anything here.
 pub(crate) fn is_retrieval(owner: &QName, member: &str) -> bool {
-    owner.to_string() == OWNER && matches!(member, "get" | "all")
+    owner.as_str() == OWNER && matches!(member, "get" | "all")
 }
 
 /// Resolves one retrieval and records its folded answer against the call's own

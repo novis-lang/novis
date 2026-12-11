@@ -2023,11 +2023,7 @@ fn is_namespace_segment(name: &str) -> bool {
 /// The entry whose prefix is the longest one `segments` starts with and is
 /// longer than, among the entries with a folder that has `feature`, which is
 /// the one entry a name is ever probed under.
-fn longest_entry<'a>(
-    entries: &'a [Entry],
-    name: &QName,
-    feature: Feature,
-) -> Option<&'a Entry> {
+fn longest_entry<'a>(entries: &'a [Entry], name: &QName, feature: Feature) -> Option<&'a Entry> {
     let count = name.segment_count();
     let mut best: Option<&Entry> = None;
     for entry in entries {
@@ -2037,7 +2033,12 @@ fn longest_entry<'a>(
         if entry.roots_with(feature).next().is_none() {
             continue;
         }
-        if !entry.segments.iter().zip(name.segments()).all(|(a, b)| a == b) {
+        if !entry
+            .segments
+            .iter()
+            .zip(name.segments())
+            .all(|(a, b)| a == b)
+        {
             continue;
         }
         if best.is_none_or(|b| b.segments.len() < entry.segments.len()) {

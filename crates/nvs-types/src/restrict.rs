@@ -336,12 +336,12 @@ fn record_acts(restricted: &Restricted<'_>, place: &Place<'_>, mark: usize, env:
         .since_at(mark)
         .filter_map(|(span, info)| match info {
             ExprInfo::Call(call) | ExprInfo::ClassRefCall(call)
-                if crate::core_takes_call_site(&call.class.to_string(), &call.method) =>
+                if crate::core_takes_call_site(call.class.as_str(), &call.method) =>
             {
                 Some((span, ActSite::Reflective))
             }
             ExprInfo::CallableRef(call)
-                if crate::core_takes_call_site(&call.class.to_string(), &call.method) =>
+                if crate::core_takes_call_site(call.class.as_str(), &call.method) =>
             {
                 Some((span, ActSite::Anywhere))
             }

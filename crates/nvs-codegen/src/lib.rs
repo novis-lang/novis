@@ -2555,7 +2555,7 @@ impl Classes {
             // Before [`Self::link_reflected`] a class defined later has no
             // descriptor yet, and that pass sets the row again.
             ConstArg::ClassRef(class) => self
-                .class_addr(&class.to_string())
+                .class_addr(class.as_str())
                 .map_or(ConstantValue::Opaque, ConstantValue::Class),
             // A `Core` instance, such as a `Core` class's constant read in a
             // payload: it has no constant form, only the call that builds it.

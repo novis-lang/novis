@@ -384,9 +384,12 @@ pub fn unresolved_import_subject(diagnostic: &Diagnostic) -> Option<QName> {
 /// the only extension class a key holding `::` can name is one of those.
 #[must_use]
 pub fn owned_enum(owner: &QName, name: &str, symbols: &SymbolTable) -> Option<QName> {
-    let key = QName::member(owner, name);
-    let declared = matches!(symbols.get(&key), Some(symbol) if symbol.kind == SymbolKind::Enum);
-    (declared || symbols.is_extension(&key)).then_some(key)
+    let key = [owner.as_str(), "::", name];
+    let found = crate::qname::with_joined(key.into_iter(), |key| {
+        matches!(symbols.get_text(key), Some(symbol) if symbol.kind == SymbolKind::Enum)
+            || symbols.is_extension_text(key)
+    });
+    found.then(|| QName::member(owner, name))
 }
 
 /// The enum a bare `text` names inside the body of `current_class`: the

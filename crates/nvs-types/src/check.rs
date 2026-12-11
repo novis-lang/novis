@@ -701,6 +701,7 @@ fn file_env<'a>(
         secret_options: FxHashSet::default(),
         contagious_bags: FxHashSet::default(),
         deprecated_uses: None,
+        carriers: None,
         in_production_body: false,
         attribute_static: crate::lower::AttributeStatic::Declaration,
         in_attribute_body: false,

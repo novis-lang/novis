@@ -3062,7 +3062,7 @@ impl<'a> Lowering<'a> {
             return false;
         };
         matches!(self.checked_types.get(id), CheckedTy::Class(qname, _)
-            if qname.to_string() == nvs_types::CORE_HTML_MARKUP_CLASS)
+            if qname.as_str() == nvs_types::CORE_HTML_MARKUP_CLASS)
     }
     /// Lowers `expr` — an `ExprKind::Index`'s subscript — to a key operand
     /// for [`ir::InstKind::ArrayGet`]/[`ir::InstKind::ArraySet`], in
@@ -5075,31 +5075,31 @@ impl<'a> Lowering<'a> {
             // `Lowering::written_type_constants` owns the block, including why
             // it is emitted before the receiver is opened.
             let written_class =
-                nvs_types::core_takes_written_class(&call.class.to_string(), &call.method)
+                nvs_types::core_takes_written_class(call.class.as_str(), &call.method)
                     .then(|| self.written_type_constants(*cur, call));
             // A member on `nvs_stdlib::registry::SOURCE_MEMBERS` is handed
             // where it was called, as argument 0 — `Lowering::producer_source`
             // owns the position and why it is emitted here.
-            let source = nvs_types::core_takes_source(&call.class.to_string(), &call.method)
+            let source = nvs_types::core_takes_source(call.class.as_str(), &call.method)
                 .then(|| self.producer_source(*cur));
             // A member on `nvs_stdlib::registry::CALL_SITE_MEMBERS` is handed
             // the class this call is written inside, as its *last* argument —
             // that roster owns the position and `Lowering::call_site` the
             // constant. Emitted here with the block above, before the receiver
             // is opened, and pushed last below.
-            let site = nvs_types::core_takes_call_site(&call.class.to_string(), &call.method)
+            let site = nvs_types::core_takes_call_site(call.class.as_str(), &call.method)
                 .then(|| self.call_site(*cur, expr.span));
             // A `Core\Db` member that sends a statement, and every member on
             // `nvs_stdlib::registry::RECORDED_SITE_MEMBERS`, is handed its call
             // site's id as its last argument — `nvs_stdlib::registry::QUERY_SITE_MEMBERS`
             // owns the position and `Lowering::query_site_constant` the constant.
-            let query_site = nvs_types::core_records_site(&call.class.to_string(), &call.method)
+            let query_site = nvs_types::core_records_site(call.class.as_str(), &call.method)
                 .then(|| self.query_site_constant(*cur, expr.span));
             // A member on `nvs_stdlib::registry::PREPARED_MEMBERS` is handed
             // what the checker prepared out of its written literal, as argument
             // 0 — `Lowering::prepared_constant` owns the position, the lookup
             // and why the slot is written for a call that prepared nothing.
-            let prepared = nvs_types::core_takes_prepared(&call.class.to_string(), &call.method)
+            let prepared = nvs_types::core_takes_prepared(call.class.as_str(), &call.method)
                 .then(|| self.prepared_constant(*cur, expr.span));
             let mark = self.temporaries_mark();
             let (object_v, receiver_ty, guard) =
@@ -5131,13 +5131,13 @@ impl<'a> Lowering<'a> {
             // `Lowering::written_enum_constant` owns why it is staged here,
             // inside the guard, rather than with the constants above.
             let written_enum =
-                nvs_types::core_takes_written_enum(&call.class.to_string(), &call.method)
+                nvs_types::core_takes_written_enum(call.class.as_str(), &call.method)
                     .then(|| self.written_enum_constant(*cur, call));
             // A member on `nvs_stdlib::registry::ROUTE_ATTRIBUTE_MEMBERS` is
             // handed the payloads its call site folded, as argument 0, staged
             // where the enum name above is and for its reason.
             let route_attributes =
-                nvs_types::core_takes_route_attributes(&call.class.to_string(), &call.method)
+                nvs_types::core_takes_route_attributes(call.class.as_str(), &call.method)
                     .then(|| self.route_attributes_constant(*cur, call, env));
             let LoweredArgs { values, .. } =
                 self.lower_call_args(args, &sig, checked_types, ArgOwnership::Borrowed, env, cur);
@@ -5241,7 +5241,7 @@ impl<'a> Lowering<'a> {
         // `rule:classes/revocable-objects`: a call of a revoked object throws
         // before its arguments run. `revoke()` and `isRevoked()` compile no
         // check, and the receiver is staged above, so a throw releases it.
-        let intrinsic = call.class.to_string() == "Revocable"
+        let intrinsic = call.class.as_str() == "Revocable"
             && matches!(call.method.as_str(), "revoke" | "isRevoked");
         if !is_static && !intrinsic {
             let class = call.receiver_class().to_string();
@@ -5294,7 +5294,7 @@ impl<'a> Lowering<'a> {
         // are still this frame's temporaries here, so the throw releases them.
         if call.method == "compareTo"
             && !is_static
-            && call.class.to_string() == "Comparable"
+            && call.class.as_str() == "Comparable"
             && let [other] = arg_values[..]
         {
             self.emit_same_class_check(object_v, other, "`compareTo`", expr.span, env, cur);
@@ -6099,7 +6099,7 @@ impl<'a> Lowering<'a> {
             return None;
         }
         let symbol = nvs_types::core_symbol_of(&call.class, form.method)?;
-        let member = nvs_stdlib::registry::class(&call.class.to_string())?
+        let member = nvs_stdlib::registry::class(call.class.as_str())?
             .members()
             .find(|member| member.name == form.method)?;
         let array = *call.param_tys.first()?;

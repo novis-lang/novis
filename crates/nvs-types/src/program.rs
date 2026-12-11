@@ -66,7 +66,7 @@ const CONSTRUCTORS: &str = "constructors";
 /// `implementing`, expanded by [`expand`], `implementingWith`, expanded by
 /// [`expand_with`], and `constructors`, expanded by [`expand_constructors`].
 pub(crate) fn is_enumeration(owner: &QName, member: &str) -> bool {
-    owner.to_string() == OWNER && matches!(member, "implementing" | WITH | CONSTRUCTORS)
+    owner.as_str() == OWNER && matches!(member, "implementing" | WITH | CONSTRUCTORS)
 }
 
 /// Whether `member` is the typed-constructor form, which

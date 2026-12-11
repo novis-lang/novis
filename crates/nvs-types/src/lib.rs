@@ -758,6 +758,10 @@ pub(crate) struct Env<'a> {
     /// deprecated declaration or a member of a deprecated class. Opened by
     /// [`crate::deprecated::window`].
     pub deprecated_uses: Option<crate::deprecated::Uses>,
+    /// The interned `Core\Http\Target` and `Core\Ldap\Dn`, the two carriers
+    /// `crate::expr::args::carrier_help` tests every argument against. Interned
+    /// by the first test, so the others build no name. Two ids per check.
+    pub carriers: Option<[TypeId; 2]>,
     /// Whether the body being checked is code that `nvs run` and `nvs build` compile, so a
     /// type written in it may not name a `#[TestOnly]` type
     /// (`rule:testing/a-test-only-declaration-is-test-code`). Set by

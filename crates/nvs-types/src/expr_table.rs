@@ -3190,7 +3190,7 @@ impl ExprTypeTable {
                 .expect("far fewer than u32::MAX expressions are ever checked in one compilation"),
         );
         if let ExprInfo::Call(call) | ExprInfo::CallableRef(call) = &info
-            && call.class.to_string() == r"Core\Test"
+            && call.class.as_str() == r"Core\Test"
             && matches!(call.method.as_str(), "double" | "partial")
         {
             self.run_time_classes = true;
@@ -4848,7 +4848,7 @@ mod tests {
         );
         assert!(matches!(
             table.lookup(span(0)),
-            Some(ExprInfo::New { class, .. }) if class.to_string() == "Foo"
+            Some(ExprInfo::New { class, .. }) if class.as_str() == "Foo"
         ));
     }
 

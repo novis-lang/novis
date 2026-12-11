@@ -59,15 +59,12 @@ impl QName {
     /// [`nvs_syntax::ast::Name`] at a declaration is never itself qualified.
     #[must_use]
     pub fn join(namespace: &[String], short_name: &str) -> Self {
-        let len = namespace.iter().map(|s| s.len() + 1).sum::<usize>() + short_name.len();
-        let mut text = String::with_capacity(len);
-        for segment in namespace {
-            text.push_str(segment);
-            text.push('\\');
-        }
-        text.push_str(short_name);
+        let parts = namespace
+            .iter()
+            .flat_map(|segment| [segment.as_str(), "\\"])
+            .chain([short_name]);
         Self {
-            text: Arc::from(text),
+            text: shared_concat(parts),
         }
     }
 
@@ -118,7 +115,7 @@ impl QName {
     #[must_use]
     pub fn member(owner: &Self, name: &str) -> Self {
         Self {
-            text: Arc::from([owner.as_str(), "::", name].concat()),
+            text: shared_concat([owner.as_str(), "::", name].into_iter()),
         }
     }
 
@@ -175,7 +172,9 @@ impl QName {
     /// under once imported.
     #[must_use]
     pub fn short_name(&self) -> &str {
-        self.text.rfind('\\').map_or(&self.text, |at| &self.text[at + 1..])
+        self.text
+            .rfind('\\')
+            .map_or(&self.text, |at| &self.text[at + 1..])
     }
 
     /// Every segment but the last, `App\Models` for `App\Models\User`, and the
@@ -191,13 +190,18 @@ impl QName {
     #[must_use]
     pub fn is_under(&self, namespace: &str) -> bool {
         namespace.is_empty()
-            || self.text.strip_prefix(namespace).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+            || self
+                .text
+                .strip_prefix(namespace)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
     }
 
     /// The first segment, `App` for `App\Models\User`.
     #[must_use]
     pub fn root(&self) -> &str {
-        self.text.find('\\').map_or(&self.text, |at| &self.text[..at])
+        self.text
+            .find('\\')
+            .map_or(&self.text, |at| &self.text[..at])
     }
 
     /// Whether the name has one segment and no namespace.
@@ -259,6 +263,44 @@ impl fmt::Display for QName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.text)
     }
+}
+
+/// A map keyed by `QName` is looked up by the name's text. The derived `Hash`
+/// and `Eq` read the one `text` field, so they agree with `str`'s.
+impl std::borrow::Borrow<str> for QName {
+    fn borrow(&self) -> &str {
+        &self.text
+    }
+}
+
+/// The longest text [`with_joined`] joins on the stack.
+const STACK_NAME: usize = 256;
+
+/// `parts` joined into one shared string with one allocation.
+fn shared_concat<'a>(parts: impl Iterator<Item = &'a str> + Clone) -> Arc<str> {
+    with_joined(parts, |text| Arc::from(text))
+}
+
+/// Calls `f` with `parts` joined, `Shop\Cart::total` from `["Shop\Cart",
+/// "::", "total"]`, and returns what it returns. Text of up to 256 bytes is
+/// joined in a stack buffer, so a caller that only looks the text up
+/// allocates nothing, and one that keeps it allocates once. A `String` turned
+/// into an `Arc<str>` would be copied into a second allocation.
+pub fn with_joined<'a, R>(
+    parts: impl Iterator<Item = &'a str> + Clone,
+    f: impl FnOnce(&str) -> R,
+) -> R {
+    let len: usize = parts.clone().map(str::len).sum();
+    if len > STACK_NAME {
+        return f(&parts.collect::<String>());
+    }
+    let mut buf = [0u8; STACK_NAME];
+    let mut at = 0;
+    for part in parts {
+        buf[at..at + part.len()].copy_from_slice(part.as_bytes());
+        at += part.len();
+    }
+    f(std::str::from_utf8(&buf[..at]).expect("joined text is UTF-8"))
 }
 
 #[cfg(test)]

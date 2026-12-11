@@ -588,7 +588,7 @@ const INTRINSICS: &[Intrinsic] = &[
 /// calls — the nominal test [`crate::links::is_link`] makes, answered with the
 /// row rather than with a `bool` because every caller needs the row next.
 fn row(owner: &QName, member: &str) -> Option<&'static Intrinsic> {
-    let owner = owner.to_string();
+    let owner = owner.as_str();
     INTRINSICS
         .iter()
         .find(|row| row.owner == owner && row.member == member)

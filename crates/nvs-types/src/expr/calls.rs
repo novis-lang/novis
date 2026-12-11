@@ -1403,7 +1403,7 @@ pub(crate) fn infer_new(
         // module docs own. So the class is a legal `new` target while
         // `Core\ObjectSet::constructor` remains an unknown member.
         if crate::core_lib::is_registered(qname)
-            && nvs_stdlib::registry::constructor_of(&qname.to_string()).is_none()
+            && nvs_stdlib::registry::constructor_of(qname.as_str()).is_none()
         {
             report_unknown_member(expr.span, qname, "constructor", "member", env);
         }
@@ -1989,7 +1989,7 @@ fn check_new_type_args(
         .zip(type_args.last())
         .map(|(first, last)| first.span.to(last.span));
     let generic = target.and_then(|qname| {
-        nvs_stdlib::registry::class_type_params(&qname.to_string()).map(|params| (qname, params))
+        nvs_stdlib::registry::class_type_params(qname.as_str()).map(|params| (qname, params))
     });
     let Some((qname, params)) = generic else {
         if let Some(span) = span {
@@ -2179,7 +2179,7 @@ fn path_graph_of(
     sig: &MethodSig,
     env: &Env<'_>,
 ) -> Option<Vec<crate::expr_table::PathNode>> {
-    if !nvs_stdlib::registry::takes_path_graph(&owner.to_string(), method) {
+    if !nvs_stdlib::registry::takes_path_graph(owner.as_str(), method) {
         return None;
     }
     sig.params.iter().find_map(|&param| {
@@ -2627,7 +2627,7 @@ fn report_method_on_erased_receiver(span: Span, name: &str, ty: TypeId, env: &mu
 /// only for such a call (`rule:core-classes/db-error`). **What it spends:** one
 /// set entry per statement call while compiling.
 fn note_plain_binds(owner: &QName, name: &str, span: Span, env: &mut Env<'_>) {
-    if crate::core_takes_query_site(&owner.to_string(), name)
+    if crate::core_takes_query_site(owner.as_str(), name)
         && !env.secret_argument_calls.contains(&span)
     {
         env.exprs.record_plain_binds(span);
@@ -3224,7 +3224,7 @@ pub(crate) fn check_new_target(
             if env.symbols.get(&qname).is_some()
                 || (qname.is_core()
                     && (crate::core_lib::is_registered(&qname)
-                        || nvs_hir::errors::is_exception_class(&qname.to_string())))
+                        || nvs_hir::errors::is_exception_class(qname.as_str())))
                 || qname.is_reserved_global_class()
             {
                 env.interner.class(qname)

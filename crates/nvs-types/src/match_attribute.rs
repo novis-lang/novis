@@ -52,7 +52,7 @@ pub(crate) fn fold(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) -> Option<Vec<(String, ConstArg)>> {
-    if !nvs_stdlib::registry::takes_route_attributes(&owner.to_string(), member) {
+    if !nvs_stdlib::registry::takes_route_attributes(owner.as_str(), member) {
         return None;
     }
     let want = *written.first()?;

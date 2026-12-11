@@ -717,7 +717,7 @@ pub(crate) fn added_index(
 fn has_added_slot(target: &QName, kind: SymbolKind) -> bool {
     kind == SymbolKind::Class
         && (!target.is_core()
-            || nvs_stdlib::added_slot::decision(&target.to_string())
+            || nvs_stdlib::added_slot::decision(target.as_str())
                 == Some(nvs_stdlib::added_slot::AddedSlot::Reserved))
 }
 
@@ -793,7 +793,7 @@ pub(crate) fn type_param_names(
 /// name. A block of one instance, such as `Core\ObjectMap<int, string>`, is
 /// the last case.
 fn check_type_params(decl: &ExtendDecl, target: &QName, env: &mut Env<'_>) {
-    let params = nvs_stdlib::registry::class_type_params(&target.to_string()).unwrap_or(&[]);
+    let params = nvs_stdlib::registry::class_type_params(target.as_str()).unwrap_or(&[]);
     let names = type_param_names(decl, env.src);
     let written = decl.type_params.len();
     // A scalar such as `int` is not a name, so `Core\ObjectMap<Tag, int>` is

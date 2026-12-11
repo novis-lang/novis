@@ -662,7 +662,7 @@ pub(crate) fn infer_html_template(
 /// Whether `ty` is the HTML carrier itself, which a markup hole splices raw.
 fn is_html_markup(ty: TypeId, env: &Env<'_>) -> bool {
     matches!(env.interner.get(ty), Ty::Class(qname, _)
-        if qname.to_string() == crate::CORE_HTML_MARKUP_CLASS)
+        if qname.as_str() == crate::CORE_HTML_MARKUP_CLASS)
 }
 
 /// `rule:types/decimal`'s mantissa bound: 96 bits, unsigned, with the sign carried

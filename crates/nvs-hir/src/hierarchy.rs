@@ -1089,6 +1089,35 @@ pub fn resolve_ref(text: &str, namespace: &[String], imports: &FxHashMap<String,
     QName::join(namespace, text)
 }
 
+/// Whether `text` resolves to the name `want`, as [`resolve_ref`] resolves it,
+/// with no name built: a qualified `text` is compared as written, an imported
+/// one by its target, and any other one against `namespace` and `text` in turn.
+#[must_use]
+pub fn resolves_to(
+    text: &str,
+    namespace: &[String],
+    imports: &FxHashMap<String, QName>,
+    want: &str,
+) -> bool {
+    if text.contains('\\') {
+        return text == want;
+    }
+    if let Some(target) = imports.get(text) {
+        return target.as_str() == want;
+    }
+    let mut rest = want;
+    for segment in namespace {
+        let Some(after) = rest
+            .strip_prefix(segment.as_str())
+            .and_then(|after| after.strip_prefix('\\'))
+        else {
+            return false;
+        };
+        rest = after;
+    }
+    rest == text
+}
+
 /// The name PHP's rule would have reached for a reference [`resolve_ref`] has
 /// just failed to resolve — `Models\User` inside `namespace App;` meaning
 /// `App\Models\User`. `None` unless the reference is qualified and the
@@ -1699,6 +1728,44 @@ mod tests {
 
     use super::*;
     use crate::resolve::{Resolver, resolve_file};
+
+    #[test]
+    fn resolve_ref_allocates_at_most_its_result() {
+        let namespace = vec!["App".to_owned(), "Shop".to_owned()];
+        let mut imports = FxHashMap::default();
+        imports.insert("Cart".to_owned(), QName::parse("Store\\Cart"));
+        let made = |text: &str| {
+            let before = nvs_runtime::budget::allocations();
+            let name = resolve_ref(text, &namespace, &imports);
+            (nvs_runtime::budget::allocations() - before, name)
+        };
+        assert_eq!(made("Cart"), (0, QName::parse("Store\\Cart")));
+        assert_eq!(made("Order"), (1, QName::parse("App\\Shop\\Order")));
+        assert_eq!(made("Billing\\Order"), (1, QName::parse("Billing\\Order")));
+
+        let before = nvs_runtime::budget::allocations();
+        assert!(resolves_to("Cart", &namespace, &imports, "Store\\Cart"));
+        assert!(resolves_to(
+            "Order",
+            &namespace,
+            &imports,
+            "App\\Shop\\Order"
+        ));
+        assert!(!resolves_to("Order", &namespace, &imports, "App\\Order"));
+        assert!(!resolves_to(
+            "Order",
+            &namespace,
+            &imports,
+            "App\\ShopX\\Order"
+        ));
+        assert!(resolves_to(
+            "Core\\Program",
+            &namespace,
+            &imports,
+            "Core\\Program"
+        ));
+        assert_eq!(nvs_runtime::budget::allocations() - before, 0);
+    }
 
     fn resolve(src: &str) -> (ClassGraph, Diagnostics) {
         let mut map = SourceMap::new();

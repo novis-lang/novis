@@ -899,17 +899,16 @@ pub(crate) fn lower_callable(
     let value = if let Some(symbol) = core_symbol {
         // A Tier 0 `Core` member borrows every argument, receiver included,
         // so what this frame staged it also releases — see `InstKind::CoreCall`.
-        let written = nvs_types::core_takes_written_class(&call.class.to_string(), &call.method)
+        let written = nvs_types::core_takes_written_class(call.class.as_str(), &call.method)
             .then(|| low.written_type_constants(cur, call));
         // Staged after the thunk's temporaries mark, so the release below
         // covers it — `Lowering::written_enum_constant` owns the slot.
-        let written_enum =
-            nvs_types::core_takes_written_enum(&call.class.to_string(), &call.method)
-                .then(|| low.written_enum_constant(cur, call));
+        let written_enum = nvs_types::core_takes_written_enum(call.class.as_str(), &call.method)
+            .then(|| low.written_enum_constant(cur, call));
         // `nvs_stdlib::registry::ROUTE_ATTRIBUTE_MEMBERS`' leading array, which
         // the checker folded at the reference as it does at a call.
         let route_attributes =
-            nvs_types::core_takes_route_attributes(&call.class.to_string(), &call.method)
+            nvs_types::core_takes_route_attributes(call.class.as_str(), &call.method)
                 .then(|| low.route_attributes_constant(cur, call, &mut env));
         // A producer reached through a callable reference is handed the zero
         // word rather than this thunk's own position: the record is produced
@@ -917,18 +916,17 @@ pub(crate) fn lower_callable(
         // reference is not that place. `rule:errors/a-record-names-where-it-was-produced`
         // omits the field rather than naming somewhere the program did not
         // produce a record.
-        let source =
-            nvs_types::core_takes_source(&call.class.to_string(), &call.method).then(|| {
-                low.emit(
-                    cur,
-                    Ty::ClassDesc,
-                    InstKind::SourceConst {
-                        source: None,
-                        restricted: None,
-                    },
-                )
-                .0
-            });
+        let source = nvs_types::core_takes_source(call.class.as_str(), &call.method).then(|| {
+            low.emit(
+                cur,
+                Ty::ClassDesc,
+                InstKind::SourceConst {
+                    source: None,
+                    restricted: None,
+                },
+            )
+            .0
+        });
         // A member on `nvs_stdlib::registry::CALL_SITE_MEMBERS` reached through
         // a callable reference is inside no class, for the reason the producer
         // above is handed the zero word: the act happens wherever the callable
@@ -938,25 +936,24 @@ pub(crate) fn lower_callable(
         // A `[[restrict]]` table still holds there: the reference's
         // restricted-act list names every restricted member, since the place
         // the callable is invoked from is not known.
-        let site =
-            nvs_types::core_takes_call_site(&call.class.to_string(), &call.method).then(|| {
-                let restricted = exprs.restricted_acts(*span).cloned();
-                low.emit(
-                    cur,
-                    Ty::ClassDesc,
-                    InstKind::SourceConst {
-                        source: None,
-                        restricted,
-                    },
-                )
-                .0
-            });
+        let site = nvs_types::core_takes_call_site(call.class.as_str(), &call.method).then(|| {
+            let restricted = exprs.restricted_acts(*span).cloned();
+            low.emit(
+                cur,
+                Ty::ClassDesc,
+                InstKind::SourceConst {
+                    source: None,
+                    restricted,
+                },
+            )
+            .0
+        });
         // A `Core\Db` member, or one on `nvs_stdlib::registry::RECORDED_SITE_MEMBERS`,
         // reached through a callable reference is handed the zero id, which names no
         // site: the call happens wherever the callable is later invoked
         // (`nvs_stdlib::registry::QUERY_SITE_MEMBERS`).
         let query_site =
-            nvs_types::core_records_site(&call.class.to_string(), &call.method).then(|| {
+            nvs_types::core_records_site(call.class.as_str(), &call.method).then(|| {
                 low.emit(
                     cur,
                     Ty::Int,
@@ -974,14 +971,14 @@ pub(crate) fn lower_callable(
         // either way, which is what makes this the ordinary case rather than a
         // hole — `Lowering::prepared_constant` owns why the slot is written.
         let prepared =
-            nvs_types::core_takes_prepared(&call.class.to_string(), &call.method).then(|| {
+            nvs_types::core_takes_prepared(call.class.as_str(), &call.method).then(|| {
                 low.emit(cur, Ty::Int, InstKind::PreparedConst { fact: None })
                     .0
             });
         // A callable reference binds no `T`, so a member on
         // `nvs_stdlib::registry::PATH_GRAPH_MEMBERS` is handed the empty
         // string, which it throws for.
-        let path_graph = nvs_types::core_takes_path_graph(&call.class.to_string(), &call.method)
+        let path_graph = nvs_types::core_takes_path_graph(call.class.as_str(), &call.method)
             .then(|| low.path_graph_constant(cur, None));
         let args = prepared
             .into_iter()

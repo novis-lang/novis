@@ -36,7 +36,7 @@ use nvs_syntax::ast::{
 use rustc_hash::FxHashMap;
 
 use crate::QName;
-use crate::hierarchy::resolve_ref;
+use crate::hierarchy::{resolve_ref, resolves_to};
 use crate::resolve::{name_text, qname_segments};
 
 /// `#[Route]`'s attribute, as `nvs_types::derive::ROUTE` names it.
@@ -245,7 +245,9 @@ fn read_in(
             }
             StmtKind::UseDecl(decl) => {
                 let path = QName::parse(name_text(src, &decl.path));
-                scope.imports.insert(path.short_name().to_owned(), path.clone());
+                scope
+                    .imports
+                    .insert(path.short_name().to_owned(), path.clone());
             }
             StmtKind::ClassDecl(decl) => {
                 let name = QName::join(&scope.namespace, name_text(src, &decl.name));
@@ -283,9 +285,12 @@ fn read_method(method: &MethodMember, src: &SourceFile, scope: &Scope, target: &
         let Some(written) = &attr.name else {
             continue;
         };
-        if resolve_ref(name_text(src, written), &scope.namespace, &scope.imports).to_string()
-            != ROUTE
-        {
+        if !resolves_to(
+            name_text(src, written),
+            &scope.namespace,
+            &scope.imports,
+            ROUTE,
+        ) {
             continue;
         }
         let path = attr
@@ -333,7 +338,7 @@ fn checked_type(ty: &Type, src: &SourceFile, scope: &Scope) -> Option<String> {
         TypeKind::Atom(TypeAtom::String | TypeAtom::TaintedString) => Some("string".to_owned()),
         TypeKind::Atom(TypeAtom::Name(name, _)) => {
             let resolved = resolve_ref(name_text(src, name), &scope.namespace, &scope.imports);
-            (resolved.to_string() == r"Core\Uuid").then(|| resolved.to_string())
+            (resolved.as_str() == r"Core\Uuid").then(|| resolved.to_string())
         }
         _ => None,
     }
@@ -345,7 +350,5 @@ fn has_attribute(groups: &[AttributeGroup], want: &str, src: &SourceFile, scope:
         .flat_map(|group| &group.attributes)
         .filter(|attr| attr.member.is_none())
         .filter_map(|attr| attr.name.as_ref())
-        .any(|name| {
-            resolve_ref(name_text(src, name), &scope.namespace, &scope.imports).to_string() == want
-        })
+        .any(|name| resolves_to(name_text(src, name), &scope.namespace, &scope.imports, want))
 }

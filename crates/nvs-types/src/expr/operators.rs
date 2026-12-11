@@ -2392,7 +2392,7 @@ fn reject_unrelated_class_conversion(from: TypeId, to: TypeId, span: Span, env: 
         // and nothing else, `E_MARKUP_NEEDS_WRITTEN_STRING` for anything computed.
         // It is a lift rather than a test, so it is the one `Core` target this
         // function decides nothing about.
-        if qname.to_string() == crate::CORE_HTML_MARKUP_CLASS {
+        if qname.as_str() == crate::CORE_HTML_MARKUP_CLASS {
             return;
         }
         // Every other `Core` class is a downcast target on a declared class's
@@ -3189,7 +3189,7 @@ pub(crate) fn reject_carrier_as_text(ty: TypeId, span: Span, env: &mut Env<'_>) 
     let Ty::Class(qname, _) = env.interner.get(ty) else {
         return;
     };
-    if qname.to_string() != crate::CORE_HTML_MARKUP_CLASS {
+    if qname.as_str() != crate::CORE_HTML_MARKUP_CLASS {
         return;
     }
     env.diags.report(
@@ -3303,5 +3303,5 @@ fn require_stringable_object(ty: TypeId, span: Span, env: &mut Env<'_>) {
 /// a `Core` class is keyed on the name as written, which is what
 /// [`QName`]'s own rendering already is.
 fn core_class_renders(qname: &QName) -> bool {
-    nvs_stdlib::registry::class_renders(&qname.to_string())
+    nvs_stdlib::registry::class_renders(qname.as_str())
 }

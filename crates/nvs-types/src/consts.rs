@@ -241,9 +241,9 @@ fn collect(stmts: &[Stmt], src: &SourceFile, namespace: &[String], table: &mut C
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name.as_ref().map_or_else(Vec::new, |n| {
-                    QName::split_segments(span_text(src, n.span))
-                });
+                let new_ns = name
+                    .as_ref()
+                    .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
                 match body {
                     Some(block) => collect(&block.stmts, src, &new_ns, table),
                     None => current_ns = new_ns,

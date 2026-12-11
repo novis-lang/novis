@@ -298,8 +298,7 @@ fn reject_unused_result(inner: &Expr, env: &mut Env<'_>) {
     else {
         return;
     };
-    let Some(help) = nvs_stdlib::registry::must_use_help(&call.class.to_string(), &call.method)
-    else {
+    let Some(help) = nvs_stdlib::registry::must_use_help(call.class.as_str(), &call.method) else {
         return;
     };
     let member = format!("{}::{}", call.class, call.method);

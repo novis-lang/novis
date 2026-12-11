@@ -176,7 +176,7 @@ impl<'a> Cx<'a> {
         let Some(ExprInfo::Call(call)) = self.exprs.lookup(e.span) else {
             return None;
         };
-        (call.class.to_string() == r"Core\Str" && args.iter().all(plain)).then_some((
+        (call.class.as_str() == r"Core\Str" && args.iter().all(plain)).then_some((
             call.method.as_str(),
             args.as_slice(),
             &**class,

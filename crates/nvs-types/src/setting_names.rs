@@ -87,7 +87,7 @@ pub(crate) fn record(owner: &QName, member: &str, args: &CallArgs, env: &mut Env
         "secret" => true,
         _ => return,
     };
-    if owner.to_string() != OWNER {
+    if owner.as_str() != OWNER {
         return;
     }
     let CallArgs::List(list) = args else {

@@ -408,7 +408,7 @@ fn contract_members(
 /// so `nvs-ir` lowers `$v is Core\Db\Queryable` as one class test per entry.
 #[must_use]
 pub fn interface_implementors(qname: &QName) -> Option<&'static [&'static str]> {
-    nvs_stdlib::registry::interface(&qname.to_string()).map(|found| found.implementors)
+    nvs_stdlib::registry::interface(qname.as_str()).map(|found| found.implementors)
 }
 
 /// Every name a program may import or write as a type from `Core`, spelled as
@@ -695,14 +695,14 @@ fn method_sig(
 /// one is the same helper call.
 #[must_use]
 pub fn symbol_of(qname: &QName, method: &str) -> Option<&'static str> {
-    let name = qname.to_string();
-    if let Some(interface) = nvs_stdlib::registry::interface(&name) {
+    let name = qname.as_str();
+    if let Some(interface) = nvs_stdlib::registry::interface(name) {
         return interface
             .members()
             .find(|candidate| candidate.name == method)
             .map(|found| found.symbol);
     }
-    let class = nvs_stdlib::registry::class(&name)?;
+    let class = nvs_stdlib::registry::class(name)?;
     class
         .members()
         .find(|candidate| candidate.name == method)
@@ -731,7 +731,7 @@ pub(crate) fn constant(
     name: &str,
     interner: &mut TypeInterner,
 ) -> Option<(TypeId, ConstArg)> {
-    let found = nvs_stdlib::registry::class(&qname.to_string())?.constant(name)?;
+    let found = nvs_stdlib::registry::class(qname.as_str())?.constant(name)?;
     Some((lower(&found.ty, interner), lower_const(&found.value)))
 }
 
@@ -751,7 +751,7 @@ pub(crate) fn constant(
 /// reference, since a bag's fields are values a call site writes.
 #[must_use]
 pub(crate) fn method_ref_param(qname: &QName, member: &str) -> Option<usize> {
-    nvs_stdlib::registry::class(&qname.to_string())?
+    nvs_stdlib::registry::class(qname.as_str())?
         .members()
         .find(|row| row.name == member)?
         .params
@@ -767,7 +767,7 @@ pub(crate) fn method_ref_param(qname: &QName, member: &str) -> Option<usize> {
 /// not the class is registered ([`seed`]'s own docs).
 #[must_use]
 pub(crate) fn is_registered(qname: &QName) -> bool {
-    nvs_stdlib::registry::class(&qname.to_string()).is_some()
+    nvs_stdlib::registry::class(qname.as_str()).is_some()
 }
 
 /// Whether `qname` names a `Core` class a value can be an instance of —
@@ -781,7 +781,7 @@ pub(crate) fn is_registered(qname: &QName) -> bool {
 /// the test is the walk `nvs-codegen` already emits for a declared class.
 #[must_use]
 pub(crate) fn has_instances(qname: &QName) -> bool {
-    nvs_stdlib::class_has_instances(&qname.to_string())
+    nvs_stdlib::class_has_instances(qname.as_str())
 }
 
 /// A registry row's end-aligned `CoreMethod::defaults` as the per-parameter

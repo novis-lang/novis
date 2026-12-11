@@ -1104,7 +1104,7 @@ pub(crate) fn tainted_result(ty: TypeId, interner: &mut TypeInterner) -> TypeId 
         Ty::Class(qname, args)
             if !args.is_empty()
                 && qname.is_core()
-                && nvs_stdlib::registry::holds_cells_of_its_source(&qname.to_string()) =>
+                && nvs_stdlib::registry::holds_cells_of_its_source(qname.as_str()) =>
         {
             let args: Vec<TypeId> = args
                 .iter()
@@ -1387,7 +1387,7 @@ pub(crate) fn reject_secret_markup_conversion(
     let Ty::Class(qname, _) = env.interner.get(to) else {
         return;
     };
-    if qname.to_string() != crate::CORE_HTML_MARKUP_CLASS {
+    if qname.as_str() != crate::CORE_HTML_MARKUP_CLASS {
         return;
     }
     if !carries_secret(inner_ty, env.interner) {
@@ -1426,7 +1426,7 @@ pub(crate) fn reject_computed_markup_conversion(
     let Ty::Class(qname, _) = env.interner.get(to) else {
         return;
     };
-    if qname.to_string() != crate::CORE_HTML_MARKUP_CLASS {
+    if qname.as_str() != crate::CORE_HTML_MARKUP_CLASS {
         return;
     }
     if is_literal_string(inner) {
@@ -1550,7 +1550,7 @@ pub(crate) fn reject_secret_debug_argument(
     arg_types: &[TypeId],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Debug" || !matches!(member, "dump" | "render") {
+    if qname.as_str() != r"Core\Debug" || !matches!(member, "dump" | "render") {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -1903,7 +1903,7 @@ pub(crate) fn reject_secret_encoded_argument(
     arg_types: &[TypeId],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Json" || member != "encode" {
+    if qname.as_str() != r"Core\Json" || member != "encode" {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -2027,7 +2027,7 @@ pub(crate) fn converts_outside_text(
     if tainted_argument {
         return true;
     }
-    if qname.to_string() != r"Core\Arr" {
+    if qname.as_str() != r"Core\Arr" {
         return false;
     }
     let mut seen = FxHashSet::default();
@@ -2227,7 +2227,7 @@ pub(crate) fn reject_secret_enqueued_argument(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Queue" || member != "push" {
+    if qname.as_str() != r"Core\Queue" || member != "push" {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -2298,7 +2298,7 @@ pub(crate) fn reject_secret_logged_argument(
     arg_types: &[TypeId],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Log" || member != "write" {
+    if qname.as_str() != r"Core\Log" || member != "write" {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -2438,7 +2438,7 @@ pub(crate) fn reject_secret_boundary_argument(
     arg_types: &[TypeId],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Serialize" || member != "encode" {
+    if qname.as_str() != r"Core\Serialize" || member != "encode" {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -2610,7 +2610,7 @@ pub(crate) fn reject_tainted_ldap_attribute_names(
     scope: &LocalScope,
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Ldap\Connection" || member != "add" {
+    if qname.as_str() != r"Core\Ldap\Connection" || member != "add" {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -2691,7 +2691,7 @@ pub(crate) fn reject_secret_cached_argument(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Cache\Store" || member != "put" {
+    if qname.as_str() != r"Core\Cache\Store" || member != "put" {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -2742,7 +2742,7 @@ pub(crate) fn reject_secret_session_argument(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Session" {
+    if qname.as_str() != r"Core\Session" {
         return;
     }
     let sealed = match member {
@@ -2798,7 +2798,7 @@ pub(crate) fn reject_secret_published_argument(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    if qname.to_string() != r"Core\Topic" || member != "publish" {
+    if qname.as_str() != r"Core\Topic" || member != "publish" {
         return;
     }
     let CallArgs::List(list) = args else {

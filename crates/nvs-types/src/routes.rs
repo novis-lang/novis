@@ -2488,7 +2488,7 @@ pub(crate) fn note_body_read(
     args: &nvs_syntax::ast::CallArgs,
     env: &mut Env<'_>,
 ) {
-    if owner.to_string() != r"Core\Request" {
+    if owner.as_str() != r"Core\Request" {
         return;
     }
     let kind = match method {

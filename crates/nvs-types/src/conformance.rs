@@ -1499,7 +1499,7 @@ fn bind_interface_args(
         return sig.clone();
     }
     let params = nvs_hir::interfaces::type_params(owner.short_name())
-        .or_else(|| nvs_stdlib::registry::class_type_params(&owner.to_string()))
+        .or_else(|| nvs_stdlib::registry::class_type_params(owner.as_str()))
         .unwrap_or(&[]);
     let args = crate::signatures::resolve_interface_args(qname, owner, env.signatures, env.graph)
         .unwrap_or_default();
@@ -1880,7 +1880,7 @@ pub(crate) fn check_double_answers(
     // nothing to ask. The parameter index is the member's own: `$answers` is
     // `double`'s first and `partial`'s second, behind the `$real` it delegates
     // to.
-    let answers_at = match (stands_in_for_a_class(&owner.to_string()), method) {
+    let answers_at = match (stands_in_for_a_class(owner.as_str()), method) {
         (true, "double") => 0,
         (true, "partial") => 1,
         _ => return,

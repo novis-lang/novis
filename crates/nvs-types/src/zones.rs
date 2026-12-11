@@ -34,7 +34,7 @@ pub(crate) fn zone_parameter(ty: TypeId, env: &mut Env<'_>) -> Option<TypeId> {
 }
 
 fn is_zone(qname: &QName) -> bool {
-    qname.to_string() == nvs_stdlib::time::ZONE_NAME
+    qname.as_str() == nvs_stdlib::time::ZONE_NAME
 }
 
 /// Checks the string literal at `literal`, which fills a `Zone` parameter,

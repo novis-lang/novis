@@ -509,7 +509,7 @@ fn core_call<'a>(
     let Some(ExprInfo::Call(call)) = exprs.lookup(expr.span) else {
         return None;
     };
-    (call.method == method && call.class.to_string() == class).then_some(args)
+    (call.method == method && call.class.as_str() == class).then_some(args)
 }
 
 /// The written arguments when there are `n` of them and every one is

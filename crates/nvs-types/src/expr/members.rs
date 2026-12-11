@@ -499,7 +499,7 @@ fn report_unfoldable_const(
 pub fn testable_core_class(qname: &QName) -> bool {
     qname.is_core()
         && (crate::core_lib::has_instances(qname)
-            || nvs_hir::errors::is_exception_class(&qname.to_string()))
+            || nvs_hir::errors::is_exception_class(qname.as_str()))
 }
 
 /// Whether a tested type names classes alone, none of which a value is ever

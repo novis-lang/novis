@@ -123,7 +123,7 @@ impl EnumTable {
     /// registry, so a lookup of one is recorded as the program's use of that row.
     fn entry(&self, qname: &QName) -> Option<&EnumInfo> {
         if nvs_footprint::enabled() && qname.is_core() {
-            nvs_footprint::class(&qname.to_string());
+            nvs_footprint::class(qname.as_str());
         }
         self.by_name.get(qname)
     }
@@ -257,9 +257,9 @@ fn collect(
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name.as_ref().map_or_else(Vec::new, |n| {
-                    QName::split_segments(span_text(src, n.span))
-                });
+                let new_ns = name
+                    .as_ref()
+                    .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
                 match body {
                     Some(block) => collect(&block.stmts, src, &new_ns, table, diags),
                     None => {

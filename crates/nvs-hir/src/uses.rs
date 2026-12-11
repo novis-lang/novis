@@ -86,8 +86,8 @@ impl Uses {
 
     /// Records a use of the class, interface, enum or alias `name`.
     pub fn class(&mut self, name: &QName) {
-        if self.on {
-            self.used.insert(name.to_string().into());
+        if self.on && !self.used.contains(name.as_str()) {
+            self.used.insert(name.as_str().into());
         }
     }
 
@@ -95,7 +95,7 @@ impl Uses {
     /// writes it: `greet`, `$name`, `LIMIT` or `Draft`.
     pub fn member(&mut self, owner: &QName, member: &str) {
         if self.on {
-            self.used.insert(format!("{owner}::{member}").into());
+            insert_member(&mut self.used, owner.as_str(), member);
         }
     }
 
@@ -118,8 +118,8 @@ impl Uses {
 
     /// Records a class name that resolved to `name` and to nothing declared.
     pub fn missed_class(&mut self, name: &QName) {
-        if self.on {
-            self.missed.insert(name.to_string().into());
+        if self.on && !self.missed.contains(name.as_str()) {
+            self.missed.insert(name.as_str().into());
         }
     }
 
@@ -127,11 +127,8 @@ impl Uses {
     /// of unknown type when `receiver` is `None`.
     pub fn missed_member(&mut self, receiver: Option<&QName>, member: &str) {
         if self.on {
-            let name = match receiver {
-                Some(owner) => format!("{owner}::{member}"),
-                None => format!("::{member}"),
-            };
-            self.missed.insert(name.into());
+            let owner = receiver.map_or("", QName::as_str);
+            insert_member(&mut self.missed, owner, member);
         }
     }
 
@@ -139,6 +136,21 @@ impl Uses {
     pub fn absorb(&mut self, other: Self) {
         self.used.extend(other.used);
         self.missed.extend(other.missed);
+    }
+
+    /// Adds every name of `other` to this set, copying only the names this
+    /// set does not have yet.
+    pub fn absorb_from(&mut self, other: &Self) {
+        for (mine, theirs) in [
+            (&mut self.used, &other.used),
+            (&mut self.missed, &other.missed),
+        ] {
+            for name in theirs {
+                if !mine.contains(name) {
+                    mine.insert(name.clone());
+                }
+            }
+        }
     }
 
     /// Every name a lookup found, in no order.
@@ -166,6 +178,16 @@ impl Uses {
         out.sort_unstable();
         out
     }
+}
+
+/// Adds `owner::member` to `set` unless it is there. The key is joined on the
+/// stack, so a name already recorded allocates nothing.
+fn insert_member(set: &mut FxHashSet<Box<str>>, owner: &str, member: &str) {
+    crate::qname::with_joined([owner, "::", member].into_iter(), |key| {
+        if !set.contains(key) {
+            set.insert(key.into());
+        }
+    });
 }
 
 /// One [`Uses`] per file, for a pass that checks several files at once, such

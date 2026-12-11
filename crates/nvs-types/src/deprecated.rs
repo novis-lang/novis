@@ -107,6 +107,9 @@ pub enum Member {
 #[derive(Default)]
 pub(crate) struct Deprecations {
     sites: FxHashMap<(QName, Member), Deprecation>,
+    /// Every class, interface and enum with a key in `sites`, so a lookup on
+    /// any other one builds no key. One shared name per such declaration.
+    owners: FxHashSet<QName>,
 }
 
 /// The string fields of one `#[Core\Deprecated]`, as their values read, and
@@ -194,12 +197,20 @@ pub fn notices(files: &[ProgramFile<'_>]) -> Notices {
 impl Deprecations {
     /// Whether `member` of `owner` — the declaring class, never a subclass a
     /// use reached it through — is deprecated.
-    pub(crate) fn contains(&self, owner: &QName, member: Member) -> bool {
-        self.sites.contains_key(&(owner.clone(), member))
+    pub(crate) fn contains(&self, owner: &QName, member: &Member) -> bool {
+        self.owners.contains(owner) && self.sites.contains_key(&(owner.clone(), member.clone()))
     }
 
     fn get(&self, owner: &QName, member: &Member) -> Option<&Deprecation> {
+        if !self.owners.contains(owner) {
+            return None;
+        }
         self.sites.get(&(owner.clone(), member.clone()))
+    }
+
+    fn insert(&mut self, owner: &QName, member: Member, deprecation: Deprecation) {
+        self.owners.insert(owner.clone());
+        self.sites.insert((owner.clone(), member), deprecation);
     }
 }
 
@@ -224,9 +235,9 @@ pub(crate) fn window<'e, R>(
     check: impl FnOnce(&mut Env<'e>) -> R,
 ) -> R {
     let quiet = owner.is_some_and(|owner| {
-        env.deprecations.contains(owner, Member::Type)
+        env.deprecations.contains(owner, &Member::Type)
             || member
-                .clone()
+                .as_ref()
                 .is_some_and(|member| env.deprecations.contains(owner, member))
     });
     let outer = std::mem::replace(&mut env.deprecated_uses, (!quiet).then(Uses::default));
@@ -527,9 +538,9 @@ fn in_namespace<'a, F>(
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
-                let new_ns = name.as_ref().map_or_else(Vec::new, |n| {
-                    QName::split_segments(span_text(src, n.span))
-                });
+                let new_ns = name
+                    .as_ref()
+                    .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
                 match body {
                     Some(block) => {
                         in_namespace(&block.stmts, src, new_ns, FxHashMap::default(), visit);
@@ -646,11 +657,9 @@ fn collect(
             found.push((Member::Case(span_text(src, case.name.span).to_owned()), d));
         }
     }
-    table.sites.extend(
-        found
-            .into_iter()
-            .map(|(member, d)| ((owner.clone(), member), d)),
-    );
+    for (member, d) in found {
+        table.insert(&owner, member, d);
+    }
 }
 
 /// The deprecations of the enum `decl` that `owner`'s body, or a block that
@@ -665,12 +674,12 @@ fn collect_owned_enum(
 ) {
     let key = QName::member(owner, span_text(src, decl.name.span));
     if let Some(d) = deprecated(&decl.attributes) {
-        table.sites.insert((key.clone(), Member::Type), d);
+        table.insert(&key, Member::Type, d);
     }
     for case in &decl.cases {
         if let Some(d) = deprecated(&case.attributes) {
             let case = Member::Case(span_text(src, case.name.span).to_owned());
-            table.sites.insert((key.clone(), case), d);
+            table.insert(&key, case, d);
         }
     }
 }

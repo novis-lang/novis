@@ -539,7 +539,7 @@ pub(crate) fn lookup<'e>(
         return Lookup::NotAnAttribute("a class");
     }
     let core_types = nvs_stdlib::registry::type_names();
-    if core_types.contains(&qname.to_string().as_str()) {
+    if core_types.contains(&qname.as_str()) {
         return Lookup::NotAnAttribute("a `Core` type");
     }
     if let Some(diagnostic) = nvs_hir::undeclared_name(
@@ -566,7 +566,7 @@ pub(crate) fn lookup<'e>(
 /// [`lower_retrieval_arg`] lowers that argument.
 pub(crate) fn declaration_arg(owner: &nvs_hir::QName, member: &str) -> Option<usize> {
     if crate::retrieval::is_retrieval(owner, member)
-        || nvs_stdlib::registry::takes_route_attributes(&owner.to_string(), member)
+        || nvs_stdlib::registry::takes_route_attributes(owner.as_str(), member)
     {
         return Some(0);
     }

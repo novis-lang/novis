@@ -107,6 +107,7 @@
 //!   not a compile-time one, and is silently skipped here regardless of
 //!   receiver.
 
+use std::borrow::Cow;
 use std::path::{Component, Path};
 
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, Span, code};
@@ -574,8 +575,10 @@ fn check_stmts(
     imports: &FxHashMap<String, QName>,
     env: &mut Env<'_>,
 ) {
-    let mut current_ns: Vec<String> = namespace.to_vec();
-    let mut current_imports: FxHashMap<String, QName> = imports.clone();
+    // Borrowed until a `namespace` or `use` changes them, so a nested block,
+    // which checks every statement of a body through here, copies nothing.
+    let mut current_ns: Cow<'_, [String]> = Cow::Borrowed(namespace);
+    let mut current_imports: Cow<'_, FxHashMap<String, QName>> = Cow::Borrowed(imports);
 
     for stmt in stmts {
         match &stmt.kind {
@@ -593,14 +596,16 @@ fn check_stmts(
                         env,
                     ),
                     None => {
-                        current_ns = new_ns;
-                        current_imports.clear();
+                        current_ns = Cow::Owned(new_ns);
+                        current_imports = Cow::Owned(FxHashMap::default());
                     }
                 }
             }
             StmtKind::UseDecl(use_decl) => {
                 let target = QName::parse(name_text(src, &use_decl.path));
-                current_imports.insert(target.short_name().to_owned(), target);
+                current_imports
+                    .to_mut()
+                    .insert(target.short_name().to_owned(), target);
             }
             StmtKind::ClassDecl(decl) => {
                 let qname = QName::join(&current_ns, name_text(src, &decl.name));
@@ -669,7 +674,7 @@ fn check_stmts(
                 let Some(target) = env.graph.block_target(&block).cloned() else {
                     continue;
                 };
-                let mut imports = current_imports.clone();
+                let mut imports = FxHashMap::clone(&current_imports);
                 imports.insert(block.short_name().to_owned(), block.clone());
                 let ctx = Ctx {
                     current_class: Some(&target),
@@ -2063,11 +2068,14 @@ fn method_ref_index(
     else {
         return None;
     };
-    let owner = resolve_ref(name_text(src, class_name), ctx.namespace, ctx.imports).to_string();
+    let text = name_text(src, class_name);
     let member = src.span_text(*name_span).unwrap_or_default();
     METHOD_REF_ARGS
         .iter()
-        .find(|(class, name, _)| *class == owner && *name == member)
+        .find(|(class, name, _)| {
+            *name == member
+                && crate::hierarchy::resolves_to(text, ctx.namespace, ctx.imports, class)
+        })
         .map(|(_, _, index)| *index)
 }
 
@@ -2760,15 +2768,15 @@ fn record_member_owner(
 ) -> Option<QName> {
     let owner = member_declared(qname, name, kind, env.table, env.graph);
     if env.uses.is_on() {
-        let written = match kind {
-            MemberKind::StaticProp | MemberKind::Prop => format!("${name}"),
-            MemberKind::Method | MemberKind::Const => name.to_owned(),
+        let sigil = match kind {
+            MemberKind::StaticProp | MemberKind::Prop => "$",
+            MemberKind::Method | MemberKind::Const => "",
         };
-        match owner {
+        crate::qname::with_joined([sigil, name].into_iter(), |written| match owner {
             Some(owner) if owner.is_core() => {}
-            Some(owner) => env.uses.member_through(qname, owner, &written),
-            None => env.uses.missed_member(Some(qname), &written),
-        }
+            Some(owner) => env.uses.member_through(qname, owner, written),
+            None => env.uses.missed_member(Some(qname), written),
+        });
     }
     owner.cloned()
 }

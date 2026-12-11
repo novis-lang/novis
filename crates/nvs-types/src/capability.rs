@@ -128,7 +128,7 @@ pub(crate) fn reject_unknown_capability(
     args: &CallArgs,
     env: &mut Env<'_>,
 ) {
-    if !nvs_stdlib::cap::is_query(&owner.to_string(), member) {
+    if !nvs_stdlib::cap::is_query(owner.as_str(), member) {
         return;
     }
     let CallArgs::List(list) = args else {
@@ -358,7 +358,7 @@ pub(crate) fn prepare_cap_has(
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
 ) {
-    if !nvs_stdlib::cap::is_query(&owner.to_string(), member) {
+    if !nvs_stdlib::cap::is_query(owner.as_str(), member) {
         return;
     }
     let authority = authority_of(ctx, env);

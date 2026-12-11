@@ -1233,14 +1233,14 @@ fn is_program_scan(class: &Expr, method: &MemberName, src: &SourceFile, out: &Ha
     else {
         return false;
     };
-    let class_name = crate::hierarchy::resolve_ref(class_text, &out.namespace, &out.imports);
-    let members = if class_name == QName::parse(PROGRAM_CLASS) {
+    let is = |want| crate::hierarchy::resolves_to(class_text, &out.namespace, &out.imports, want);
+    let members = if is(PROGRAM_CLASS) {
         PROGRAM_SCAN_MEMBERS
-    } else if class_name == QName::parse(ROUTER_CLASS) {
+    } else if is(ROUTER_CLASS) {
         ROUTER_SCAN_MEMBERS
-    } else if class_name == QName::parse(REQUEST_CLASS) {
+    } else if is(REQUEST_CLASS) {
         REQUEST_SCAN_MEMBERS
-    } else if class_name == QName::parse(COMMAND_CLASS) {
+    } else if is(COMMAND_CLASS) {
         COMMAND_SCAN_MEMBERS
     } else {
         return false;

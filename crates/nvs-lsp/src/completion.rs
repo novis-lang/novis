@@ -1229,7 +1229,7 @@ fn open_hole(
     };
     let values = match kind {
         nvs_types::HoleKind::Path(root) => path_steps(analysed, hole, &root.to_string(), offset),
-        nvs_types::HoleKind::Name(class) => property_keys(analysed, &class.to_string()),
+        nvs_types::HoleKind::Name(class) => property_keys(analysed, class.as_str()),
         nvs_types::HoleKind::Values(values) => values
             .iter()
             .map(|value| completion_files::Value::member(value.clone()))
@@ -1268,7 +1268,7 @@ fn path_steps(
     }
     let names = match reached {
         None => Vec::new(),
-        Some(nvs_types::PathTarget::Class(class)) => property_keys(analysed, &class.to_string()),
+        Some(nvs_types::PathTarget::Class(class)) => property_keys(analysed, class.as_str()),
         Some(nvs_types::PathTarget::Array { element, .. }) => {
             let mut names = vec![
                 completion_files::Value::step(nvs_types::PATH_KEY_STEP, "int|string".to_owned()),
@@ -1280,7 +1280,7 @@ fn path_steps(
             if let Some(nvs_types::PathTarget::Class(class)) =
                 nvs_types::path_step(element, &analysed.interner)
             {
-                names.extend(property_keys(analysed, &class.to_string()));
+                names.extend(property_keys(analysed, class.as_str()));
             }
             names
         }
@@ -1314,7 +1314,7 @@ fn path_after(
     let class = current.property_class(&analysed.interner)?;
     analysed
         .exprs
-        .property_keys(&class.to_string())
+        .property_keys(class.as_str())
         .iter()
         .find(|(name, _)| name == segment)
         .and_then(|(_, ty)| nvs_types::path_step(*ty, &analysed.interner))
@@ -1678,7 +1678,7 @@ fn option_key_at(
     else {
         return None;
     };
-    let method = registry::class(&resolved.class.to_string())?
+    let method = registry::class(resolved.class.as_str())?
         .members()
         .find(|row| row.name == resolved.method)?;
     let options = method.options()?;

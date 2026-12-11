@@ -4990,7 +4990,7 @@ fn occurrences<'a>(
             // Every call a recorded request can name by line: a statement, an
             // HTTP call, a cache or session read or write, or a file open.
             if let Some(ExprInfo::Call(call)) = info
-                && nvs_types::core_records_site(&call.class.to_string(), &call.method)
+                && nvs_types::core_records_site(call.class.as_str(), &call.method)
             {
                 queries.push((node.span.start, node.span.end));
             }
@@ -5271,7 +5271,7 @@ fn request_sent(
     node: &walk::Node,
     table: &mut Option<nvs_runtime::routes::Routes>,
 ) -> Option<(String, Span)> {
-    if call.class.to_string() != TEST_CLASS || call.method != "request" {
+    if call.class.as_str() != TEST_CLASS || call.method != "request" {
         return None;
     }
     // The class written in front of `::` is the first child, and the

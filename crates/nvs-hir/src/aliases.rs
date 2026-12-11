@@ -64,6 +64,12 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::hierarchy::resolve_ref;
 use crate::qname::QName;
+use std::sync::Arc;
+
+/// The `use` imports in force at a declaration, keyed by the short name each
+/// binds. Every alias and attribute written under the same imports shares
+/// one table, so recording one costs a reference count, not a copy.
+pub type Imports = Arc<FxHashMap<String, QName>>;
 use crate::resolve::{name_text, qname_segments};
 
 /// What one alias is filed under — the two sites `rule:types/type-alias` lets
@@ -152,7 +158,7 @@ pub struct AliasSite {
     /// The namespace the declaration is written in.
     pub namespace: Vec<String>,
     /// The `use` imports active at the declaration.
-    pub imports: FxHashMap<String, QName>,
+    pub imports: Imports,
     /// The class, interface or enum that declares the alias as a member, which
     /// is what `self` and a bare member alias name mean inside it.
     pub owner: Option<QName>,
@@ -226,7 +232,7 @@ struct PendingAlias {
     ty: Type,
     decl_span: Span,
     namespace: Vec<String>,
-    imports: FxHashMap<String, QName>,
+    imports: Imports,
     /// The body this alias is a member of, if it is one — what a bare `Name`
     /// inside the expansion is looked up against before the namespace.
     owner: Option<QName>,
@@ -278,7 +284,7 @@ impl AliasResolver {
 
     fn collect_in(&mut self, stmts: &[Stmt], src: &SourceFile, namespace: &[String]) {
         let mut current_ns: Vec<String> = namespace.to_vec();
-        let mut imports: FxHashMap<String, QName> = FxHashMap::default();
+        let mut imports = Imports::default();
 
         for stmt in stmts {
             match &stmt.kind {
@@ -290,13 +296,13 @@ impl AliasResolver {
                         Some(block) => self.collect_in(&block.stmts, src, &new_ns),
                         None => {
                             current_ns = new_ns;
-                            imports.clear();
+                            imports = Imports::default();
                         }
                     }
                 }
                 StmtKind::UseDecl(use_decl) => {
                     let target = QName::parse(name_text(src, &use_decl.path));
-                    imports.insert(target.short_name().to_owned(), target);
+                    Arc::make_mut(&mut imports).insert(target.short_name().to_owned(), target);
                 }
                 StmtKind::TypeAliasDecl(decl) => {
                     let qname = QName::join(&current_ns, name_text(src, &decl.name));
@@ -340,8 +346,9 @@ impl AliasResolver {
                 StmtKind::ExtendDecl(decl) => {
                     let block = QName::join(&current_ns, name_text(src, &decl.name));
                     let target = resolve_ref(name_text(src, &decl.target), &current_ns, &imports);
-                    let mut inner = imports.clone();
+                    let mut inner = FxHashMap::clone(&imports);
                     inner.insert(block.short_name().to_owned(), block.clone());
+                    let inner = Arc::new(inner);
                     let outer = self.block.replace(block);
                     self.record_owned(&decl.members, &[], &target, src, &current_ns, &inner);
                     self.block = outer;
@@ -362,7 +369,7 @@ impl AliasResolver {
         owner_name: nvs_syntax::ast::Name,
         src: &SourceFile,
         namespace: &[String],
-        imports: &FxHashMap<String, QName>,
+        imports: &Imports,
     ) {
         let owner = QName::join(namespace, name_text(src, &owner_name));
         self.record_owned(members, cases, &owner, src, namespace, imports);
@@ -378,7 +385,7 @@ impl AliasResolver {
         owner: &QName,
         src: &SourceFile,
         namespace: &[String],
-        imports: &FxHashMap<String, QName>,
+        imports: &Imports,
     ) {
         self.check_name_collisions(members, cases, owner, src);
         for member in members {
@@ -502,7 +509,7 @@ impl AliasResolver {
         decl: &TypeAliasDecl,
         src: &SourceFile,
         namespace: &[String],
-        imports: &FxHashMap<String, QName>,
+        imports: &Imports,
         owner: Option<QName>,
     ) {
         record_names(&decl.ty, src, &mut self.names);
@@ -528,7 +535,7 @@ impl AliasResolver {
         decl: &AttributeDecl,
         src: &SourceFile,
         namespace: &[String],
-        imports: &FxHashMap<String, QName>,
+        imports: &Imports,
     ) {
         let shape = Type {
             kind: TypeKind::Atom(TypeAtom::Shape(decl.fields.clone())),

@@ -261,7 +261,7 @@ fn may_become_a_drive(text: &str) -> bool {
 /// Whether `member` of `owner` is `Core\Path::thisFile` or `thisDirectory`, the two
 /// calls [`fold_this`] replaces with a path.
 pub(crate) fn is_this(owner: &QName, member: &str) -> bool {
-    owner.to_string() == r"Core\Path" && matches!(member, "thisFile" | "thisDirectory")
+    owner.as_str() == r"Core\Path" && matches!(member, "thisFile" | "thisDirectory")
 }
 
 /// Records the path `Core\Path::thisFile()` or `Core\Path::thisDirectory($join)`
