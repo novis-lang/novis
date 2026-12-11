@@ -472,7 +472,7 @@ fn compile(
     if bindings.this && inner.current_class.is_some() {
         let this_ty = class_of_ctx(&inner, env);
         scope.declare_param("this".to_owned(), this_ty, lit);
-        live.insert("this".to_owned());
+        live.insert("this");
     }
     for param in bindings.params {
         let ty = lower_optional_type(param.ty.as_ref(), &inner, env);
@@ -482,8 +482,8 @@ fn compile(
             ty
         };
         let name = strip_sigil(span_text(env.src, param.name)).to_owned();
-        scope.declare_param(name.clone(), ty, param.name);
-        live.insert(name);
+        live.insert(&name);
+        scope.declare_param(name, ty, param.name);
     }
 
     let before = env.diags.len();
@@ -592,7 +592,7 @@ pub(crate) fn check_restriction(
     if !sig.is_static {
         let this = env.interner.class(owner.clone());
         scope.declare_param("this".to_owned(), this, whole);
-        live.insert("this".to_owned());
+        live.insert("this");
     }
     for (at, name) in sig.param_names.iter().enumerate() {
         let ty = sig
@@ -606,7 +606,7 @@ pub(crate) fn check_restriction(
             ty
         };
         scope.declare_param(name.clone(), ty, whole);
-        live.insert(name.clone());
+        live.insert(name);
     }
     let want = (!matches!(env.interner.get(sig.return_ty), Ty::Void)).then_some(sig.return_ty);
     let before = env.diags.len();

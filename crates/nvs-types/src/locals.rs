@@ -1824,7 +1824,7 @@ pub(crate) fn check_stmt(
                 crate::expr::check_foreach_key(&source, given, ty, k, env);
                 let name = strip_sigil(span_text(env.src, k.name)).to_owned();
                 declare_binding(scope, &name, ty, k.name, false, env);
-                live.insert(name);
+                live.insert(&name);
             }
             let element = source.value_ty().unwrap_or_else(|| env.interner.mixed());
             let value_ty = foreach_binding_ty(value, element, ctx, env);
@@ -1885,7 +1885,7 @@ pub(crate) fn check_stmt(
             if *value_inout {
                 writes.extend(write_key(subject, env));
             }
-            live.insert(value_name);
+            live.insert(&value_name);
             let suspended = suspend(scope, writes);
             enter_loop(env);
             check_stmt(body, live, scope, return_ty, ctx, env);
@@ -1914,7 +1914,7 @@ pub(crate) fn check_stmt(
                 env,
             );
             let last_index = cases.len().saturating_sub(1);
-            let mut candidates: Vec<Vec<String>> = Vec::new();
+            let mut candidates: Vec<Vec<std::sync::Arc<str>>> = Vec::new();
             let mark = live.mark();
             // A `switch` is a `break` target without being a loop — PHP counts
             // it as a level for both keywords, and `continue` then walks out
@@ -1981,7 +1981,7 @@ pub(crate) fn check_stmt(
             // with no exception, or any `catch` completing — each excluded
             // from the join when it always returns/throws instead, exactly
             // like a terminating `if`/`else` branch.
-            let mut candidates: Vec<Vec<String>> = Vec::new();
+            let mut candidates: Vec<Vec<std::sync::Arc<str>>> = Vec::new();
             let mark = live.mark();
             check_block(&body.stmts, live, scope, return_ty, ctx, env);
             let body_added = live.rewind(mark);
@@ -2011,7 +2011,7 @@ pub(crate) fn check_stmt(
                     // (`declare_binding`'s non-strict path) and what was live
                     // going in is still live coming out.
                     bound = (!live.contains(&name)).then(|| name.clone());
-                    live.insert(name);
+                    live.insert(&name);
                 }
                 check_block(&catch.body.stmts, live, scope, return_ty, ctx, env);
                 let mut catch_added = live.rewind(mark);
@@ -2022,7 +2022,7 @@ pub(crate) fn check_stmt(
                 // later read reach the lowerer as an undeclared local instead
                 // of the definite-assignment error it is.
                 if let Some(name) = bound {
-                    catch_added.retain(|n| *n != name);
+                    catch_added.retain(|n| **n != *name);
                 }
                 if !catch.body.stmts.last().is_some_and(terminates) {
                     candidates.push(catch_added);
@@ -2092,7 +2092,7 @@ pub(crate) fn check_stmt(
                             );
                         }
                         crate::provenance::declared(*name, value.span, scope, env);
-                        live.insert(name_str);
+                        live.insert(&name_str);
                     }
                 }
                 // `rule:types/var-inference`: `var` — the parser never produces this without
@@ -2122,7 +2122,7 @@ pub(crate) fn check_stmt(
                         scope.var_initializers.insert(name_str.clone(), value.span);
                     }
                     crate::provenance::declared(*name, value.span, scope, env);
-                    live.insert(name_str);
+                    live.insert(&name_str);
                 }
             }
         }
@@ -2424,7 +2424,7 @@ fn walk_destructure_target(
                 }
                 let name_str = strip_sigil(span_text(env.src, *name)).to_owned();
                 declare_binding(scope, &name_str, declared, *name, true, env);
-                live.insert(name_str);
+                live.insert(&name_str);
             }
             DestructureElement::Nested { key, target, span } => {
                 check_destructure_key(key.as_ref(), key_expected, live, scope, ctx, env);

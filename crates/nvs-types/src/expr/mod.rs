@@ -1200,7 +1200,7 @@ fn infer_kind(
                 "before `catch`",
                 env,
             )];
-            let mut joins: Vec<Vec<String>> = vec![live.rewind(mark)];
+            let mut joins: Vec<Vec<std::sync::Arc<str>>> = vec![live.rewind(mark)];
             for arm in arms {
                 let ty = lower_type(&arm.ty, ctx, env);
                 reject_finish_marker_arm(ty, arm.ty.span, env);
@@ -1217,7 +1217,7 @@ fn infer_kind(
                         if !live.contains(&name) {
                             fresh = Some(name.clone());
                         }
-                        live.insert(name);
+                        live.insert(&name);
                     }
                     None => warn_discarding_throwable_arm(arm, ty, env),
                 }
@@ -1227,7 +1227,7 @@ fn infer_kind(
                 }
                 let mut arm_added = live.rewind(mark);
                 if let Some(name) = fresh {
-                    arm_added.retain(|n| *n != name);
+                    arm_added.retain(|n| **n != *name);
                 }
                 // `rule:expressions/catch-arm-is-an-expression`: a `throw` arm is
                 // typed `never`, so it produces no value

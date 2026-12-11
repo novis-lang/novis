@@ -15,8 +15,12 @@
 //! that must not survive a branch, such as a `catch` binding, is dropped from
 //! the list the rewind returns.
 //!
-//! The memory spent is one extra copy of each name assigned, per function
+//! Each name is one shared string, in the set and in the log: a name is
+//! copied once, when it is first assigned, and a name assigned again copies
+//! nothing. The memory spent is one copy of each name assigned, per function
 //! body being checked, freed when the body is done.
+
+use std::sync::Arc;
 
 use rustc_hash::FxHashSet;
 
@@ -28,8 +32,8 @@ pub(crate) struct Mark(usize);
 /// in, so a branch can be taken back. See the module doc.
 #[derive(Default)]
 pub(crate) struct Live {
-    set: FxHashSet<String>,
-    log: Vec<String>,
+    set: FxHashSet<Arc<str>>,
+    log: Vec<Arc<str>>,
 }
 
 impl Live {
@@ -37,12 +41,24 @@ impl Live {
         self.set.contains(name)
     }
 
-    /// Marks `name` assigned. A name already assigned is left as it is.
-    pub(crate) fn insert(&mut self, name: String) {
-        if !self.set.contains(&name) {
-            self.set.insert(name.clone());
-            self.log.push(name);
+    /// Marks `name` assigned. A name already assigned is left as it is, and
+    /// copies nothing.
+    pub(crate) fn insert(&mut self, name: &str) {
+        if !self.set.contains(name) {
+            self.add(Arc::from(name));
         }
+    }
+
+    /// Marks a name already shared assigned, with no copy.
+    fn insert_shared(&mut self, name: Arc<str>) {
+        if !self.set.contains(&name) {
+            self.add(name);
+        }
+    }
+
+    fn add(&mut self, name: Arc<str>) {
+        self.set.insert(Arc::clone(&name));
+        self.log.push(name);
     }
 
     pub(crate) fn mark(&self) -> Mark {
@@ -50,7 +66,7 @@ impl Live {
     }
 
     /// Takes back every name assigned since `mark` and returns them.
-    pub(crate) fn rewind(&mut self, mark: Mark) -> Vec<String> {
+    pub(crate) fn rewind(&mut self, mark: Mark) -> Vec<Arc<str>> {
         let added = self.log.split_off(mark.0);
         for name in &added {
             self.set.remove(name);
@@ -59,20 +75,20 @@ impl Live {
     }
 
     /// Marks every name in `names` assigned.
-    pub(crate) fn extend(&mut self, names: Vec<String>) {
+    pub(crate) fn extend(&mut self, names: Vec<Arc<str>>) {
         for name in names {
-            self.insert(name);
+            self.insert_shared(name);
         }
     }
 
     /// Keeps, of the names assigned since `mark`, only the ones `other` also
     /// assigned: the join of two ways out of a branch that both start at
     /// `mark`.
-    pub(crate) fn intersect_since(&mut self, mark: Mark, other: &[String]) {
-        let other: FxHashSet<&str> = other.iter().map(String::as_str).collect();
+    pub(crate) fn intersect_since(&mut self, mark: Mark, other: &[Arc<str>]) {
+        let other: FxHashSet<&str> = other.iter().map(|name| &**name).collect();
         let mut kept = Vec::new();
         for name in self.log.split_off(mark.0) {
-            if other.contains(name.as_str()) {
+            if other.contains(&*name) {
                 kept.push(name);
             } else {
                 self.set.remove(&name);
@@ -85,12 +101,12 @@ impl Live {
 /// The names every list in `ways` assigned, or `None` when there are no
 /// ways at all. Each list is what one way out of a branch assigned past the
 /// same mark.
-pub(crate) fn assigned_on_every_way(ways: Vec<Vec<String>>) -> Option<Vec<String>> {
+pub(crate) fn assigned_on_every_way(ways: Vec<Vec<Arc<str>>>) -> Option<Vec<Arc<str>>> {
     let mut ways = ways.into_iter();
     let mut common = ways.next()?;
     for way in ways {
-        let way: FxHashSet<&str> = way.iter().map(String::as_str).collect();
-        common.retain(|name| way.contains(name.as_str()));
+        let way: FxHashSet<&str> = way.iter().map(|name| &**name).collect();
+        common.retain(|name| way.contains(&**name));
     }
     Some(common)
 }
@@ -102,7 +118,7 @@ mod tests {
     fn live(names: &[&str]) -> Live {
         let mut live = Live::default();
         for name in names {
-            live.insert((*name).to_owned());
+            live.insert(name);
         }
         live
     }
@@ -111,9 +127,9 @@ mod tests {
     fn a_rewind_returns_what_the_branch_assigned_and_leaves_the_rest() {
         let mut l = live(&["a"]);
         let m = l.mark();
-        l.insert("a".to_owned());
-        l.insert("b".to_owned());
-        assert_eq!(l.rewind(m), vec!["b".to_owned()]);
+        l.insert("a");
+        l.insert("b");
+        assert_eq!(l.rewind(m), vec![Arc::<str>::from("b")]);
         assert!(l.contains("a"));
         assert!(!l.contains("b"));
     }
@@ -122,34 +138,37 @@ mod tests {
     fn a_nested_rewind_takes_back_only_its_own_names() {
         let mut l = live(&[]);
         let outer = l.mark();
-        l.insert("a".to_owned());
+        l.insert("a");
         let inner = l.mark();
-        l.insert("b".to_owned());
+        l.insert("b");
         l.rewind(inner);
         assert!(l.contains("a"));
-        assert_eq!(l.rewind(outer), vec!["a".to_owned()]);
+        assert_eq!(l.rewind(outer), vec![Arc::from("a")]);
     }
 
     #[test]
     fn a_join_keeps_the_names_both_ways_assigned() {
         let mut l = live(&["p"]);
         let m = l.mark();
-        l.insert("a".to_owned());
-        l.insert("b".to_owned());
-        l.intersect_since(m, &["b".to_owned(), "c".to_owned()]);
+        l.insert("a");
+        l.insert("b");
+        l.intersect_since(m, &[Arc::from("b"), Arc::from("c")]);
         assert!(l.contains("p") && l.contains("b"));
         assert!(!l.contains("a") && !l.contains("c"));
-        assert_eq!(l.rewind(m), vec!["b".to_owned()]);
+        assert_eq!(l.rewind(m), vec![Arc::<str>::from("b")]);
     }
 
     #[test]
     fn every_way_must_assign_a_name_for_it_to_be_kept() {
         let ways = vec![
-            vec!["a".to_owned(), "b".to_owned()],
-            vec!["b".to_owned()],
-            vec!["b".to_owned(), "c".to_owned()],
+            vec![Arc::from("a"), Arc::from("b")],
+            vec![Arc::<str>::from("b")],
+            vec![Arc::from("b"), Arc::from("c")],
         ];
-        assert_eq!(assigned_on_every_way(ways), Some(vec!["b".to_owned()]));
+        assert_eq!(
+            assigned_on_every_way(ways),
+            Some(vec![Arc::<str>::from("b")])
+        );
         assert_eq!(assigned_on_every_way(Vec::new()), None);
     }
 }

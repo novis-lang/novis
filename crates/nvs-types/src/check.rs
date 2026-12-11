@@ -1564,7 +1564,7 @@ fn check_property_hooks(p: &nvs_syntax::ast::PropertyMember, ctx: &Ctx<'_>, env:
         let mut live = Live::default();
         let this_ty = class_of_ctx(&inner, env);
         scope.declare_param("this".to_owned(), this_ty, p.name);
-        live.insert("this".to_owned());
+        live.insert("this");
         let is_set = hook.kind == nvs_syntax::ast::PropertyHookKind::Set;
         if is_set {
             let (pname, pspan, pty) = match &hook.param {
@@ -1578,8 +1578,8 @@ fn check_property_hooks(p: &nvs_syntax::ast::PropertyMember, ctx: &Ctx<'_>, env:
             if let Some(written) = hook.param.as_ref().and_then(|param| param.ty.as_ref()) {
                 check_set_hook_param(written.span, prop_ty, pty, env);
             }
-            scope.declare_param(pname.clone(), pty, pspan);
-            live.insert(pname);
+            live.insert(&pname);
+            scope.declare_param(pname, pty, pspan);
         }
         let return_ty = if is_set { env.interner.void() } else { prop_ty };
         match body {
@@ -1707,7 +1707,7 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         // here.
         let this_ty = class_of_ctx(ctx, env);
         scope.declare_param("this".to_owned(), this_ty, m.name);
-        live.insert("this".to_owned());
+        live.insert("this");
     }
     // The variables the body writes, read only where a parameter takes a
     // `callable(static)`: after a write the value is no longer the function
@@ -1767,8 +1767,8 @@ fn check_method(m: &MethodMember, ctx: &Ctx<'_>, env: &mut Env<'_>) {
             false => ty,
         };
         let name = strip_sigil(span_text(env.src, param.name)).to_owned();
-        scope.declare_param(name.clone(), ty, param.name);
-        live.insert(name);
+        live.insert(&name);
+        scope.declare_param(name, ty, param.name);
     }
     let return_ty = lower_optional_type(m.return_type.as_ref(), ctx, env);
 

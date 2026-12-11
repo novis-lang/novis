@@ -3473,8 +3473,8 @@ pub(crate) fn check_anon_fn(
         } else {
             ty
         };
-        inner.declare_param(name.clone(), bound, param.name);
-        inner_live.insert(name);
+        inner_live.insert(&name);
+        inner.declare_param(name, bound, param.name);
     }
     inner.captures = Some(Captures {
         available: scope.visible(),

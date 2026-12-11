@@ -1201,7 +1201,7 @@ fn check_assign_typed(
         match declared {
             Some(ty) => {
                 name_the_var_line(before, target, value, ty, value_ty, scope, env);
-                live.insert(name);
+                live.insert(&name);
                 ty
             }
             None => {

@@ -129,6 +129,8 @@ use nvs_syntax::visit::each_child_expr;
 
 use crate::expr::is_this_receiver;
 use crate::expr_table::{CtorAccess, CtorAccesses};
+use std::sync::Arc;
+
 use crate::live::{Live, Mark, assigned_on_every_way};
 use crate::signatures::{own_required_properties, resolve_method, resolve_method_ref};
 use crate::{Env, span_text, strip_sigil};
@@ -316,8 +318,8 @@ struct InitMark {
 /// `parent::constructor(...)` had been called by its end.
 #[derive(Default)]
 struct Added {
-    assigned: Vec<String>,
-    written: Vec<String>,
+    assigned: Vec<Arc<str>>,
+    written: Vec<Arc<str>>,
     parent_called: bool,
 }
 
@@ -360,7 +362,7 @@ impl InitState {
     /// Adds `names` to what may have been written, and nothing else: the
     /// start of a path that runs after another path stopped partway, such as
     /// a `catch` after its `try` threw.
-    fn note_written(&mut self, names: &[String]) {
+    fn note_written(&mut self, names: &[Arc<str>]) {
         self.written.extend(names.to_vec());
     }
 
@@ -389,7 +391,7 @@ impl InitState {
                 why,
             });
         }
-        self.written.insert(name.to_owned());
+        self.written.insert(name);
     }
 
     /// Records a read through `$this` of the property `name`, and refuses it
@@ -1147,7 +1149,7 @@ pub(crate) fn scan_expr(e: &Expr, state: &mut InitState, env: &Env<'_>) {
             if let Some(name) = this_property(target, env)
                 && *op == AssignOp::Assign
             {
-                state.assigned.insert(name.to_owned());
+                state.assigned.insert(name);
             }
         }
         ExprKind::PreIncDec { expr, .. } | ExprKind::PostIncDec { expr, .. } => {
@@ -1168,7 +1170,7 @@ pub(crate) fn scan_expr(e: &Expr, state: &mut InitState, env: &Env<'_>) {
             {
                 state.second_parent_calls.push(e.span);
             }
-            state.written.insert(PARENT_CALL.to_owned());
+            state.written.insert(PARENT_CALL);
             state.parent_called = true;
         }
         ExprKind::StaticCall { class, method, .. } if passes_this(class, method, state, env) => {
