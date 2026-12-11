@@ -187,11 +187,11 @@ chain order and neither runs as a side goal beside the other.
 
 ### 2. AttributeInfo::field, AttributeInfo::fields and ClassInfo::constant return those values, and the rules say so
 
-- [ ] `tests/conformance/core/reflect-a-payload-field-reads-what-core-attributes-get-gives.nvst:1`: a
+- [x] `tests/conformance/core/reflect-a-payload-field-reads-what-core-attributes-get-gives.nvst:1`: a
   payload with a list of strings, a list of `property<static>`, a nested list, an anonymous object,
   `Foo::class`, an enum case and a class constant, read by `field`, by `fields` and by
   `Core\Attributes::get`, compared with `===`. Written first.
-- [ ] `tests/conformance/core/reflect-a-class-constant-reads-a-class-reference-an-array-and-an-enum-case.nvst:1`:
+- [x] `tests/conformance/core/reflect-a-class-constant-reads-a-class-reference-an-array-and-an-enum-case.nvst:1`:
   constants holding `Foo::class`, an array, an enum case and `self::OTHER`, and one with no
   compile-time value that still throws `LogicError`.
 - [x] `crates/nvs-stdlib/src/reflect.rs:3150` to `:3223` and `:3291` to `:3471`: materialize each

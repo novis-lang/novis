@@ -1,0 +1,79 @@
+--TEST--
+`Core\Reflect\ClassInfo::constant` returns a class reference, an array, an enum case and another constant's value, each equal to an ordinary read of the constant, and a constant with no compile-time value still throws a `LogicError` — `rule:core-classes/reflect`
+--FILE--
+<?nvs
+// covers: Core\Reflect\ClassInfo::constant
+// covers: Core\Reflect\ConstantInfo::hasValue
+// A class constant folds in its declaring class's scope, so `self::OTHER`
+// and a short class name each read what the class body reads.
+enum Mode: int {
+    Off = 0,
+    On = 1,
+}
+
+class Target {}
+
+class Limits {
+    public const int MAX = 5;
+}
+
+class Holder {
+    public const class<Target> KIND = Target::class;
+    public const array<array<int>> GRID = [[1, 2], [3]];
+    public const array<string> NAMES = ['a', 'b'];
+    public const Mode MODE = Mode::On;
+    public const int OTHER = 7;
+    public const int SAME = self::OTHER;
+    public const int CAP = Limits::MAX;
+    public const int SUM = 2 + 3;
+}
+
+class Same {
+    public static function show(string $label, bool $same): void {
+        echo $label, ": ", $same ? "same" : "different", "\n";
+    }
+}
+
+var $info = Core\Reflect::forObject(new Holder());
+foreach ($info->constants() as Core\Reflect\ConstantInfo $constant) {
+    echo $constant->name(), " ", $constant->hasValue() ? "value" : "none", "\n";
+}
+
+Same::show("KIND", $info->constant("KIND") == Holder::KIND);
+Same::show("GRID", $info->constant("GRID") == Holder::GRID);
+Same::show("NAMES", $info->constant("NAMES") == Holder::NAMES);
+Same::show("MODE", $info->constant("MODE") == Holder::MODE);
+Same::show("SAME", $info->constant("SAME") == Holder::SAME);
+Same::show("CAP", $info->constant("CAP") == Holder::CAP);
+echo "KIND is class<Target>: ", ($info->constant("KIND") as ?class<Target>) != null ? "yes" : "no", "\n";
+echo "MODE is Mode: ", $info->constant("MODE") is Mode ? "yes" : "no", "\n";
+
+// A second read returns an equal array.
+Same::show("GRID again", $info->constant("GRID") == $info->constant("GRID"));
+
+// `2 + 3` is not folded, so the constant has no value to read.
+try {
+    $info->constant("SUM");
+    echo "read SUM\n";
+} catch (LogicError $none) {
+    echo "SUM has no value\n";
+}
+--EXPECT--
+KIND value
+GRID value
+NAMES value
+MODE value
+OTHER value
+SAME value
+CAP value
+SUM none
+KIND: same
+GRID: same
+NAMES: same
+MODE: same
+SAME: same
+CAP: same
+KIND is class<Target>: yes
+MODE is Mode: yes
+GRID again: same
+SUM has no value

@@ -1,0 +1,97 @@
+--TEST--
+`Core\Reflect\AttributeInfo::field` and `::fields` return each payload value `Core\Attributes::get` gives: a list, a list of `property<static>` names, a nested list, an anonymous object, `Foo::class`, an enum case and a class constant — `rule:core-classes/reflect` and `rule:attributes/payload-is-a-compile-time-constant`
+--FILE--
+<?nvs
+// covers: Core\Reflect\AttributeInfo::fields
+// covers: Core\Reflect\AttributeInfo::field
+// Both readers fold the payload with one folder, in the scope it was written
+// in. Each line below compares the reflected value with the retrieved one, so
+// a value only one reader folds fails here.
+enum Mode: int {
+    Off = 0,
+    On = 1,
+}
+
+class Limits {
+    public const int MAX = 5;
+}
+
+attribute Shape on class {
+    tags: array<string>,
+    columns: array<property<static>>,
+    grid: array<array<int>>,
+    page: { size: int, label: string },
+    owner: string,
+    mode: Mode,
+    cap: int,
+}
+
+#[Shape(
+    tags: ['a', 'b'],
+    columns: ['title', 'body'],
+    grid: [[1, 2], [3]],
+    page: { size: 20, label: "first" },
+    owner: Limits::class,
+    mode: Mode::On,
+    cap: Limits::MAX,
+)]
+class Post {
+    public string $title = '';
+    public string $body = '';
+}
+
+class Same {
+    public static function show(string $label, bool $same): void {
+        echo $label, ": ", $same ? "same" : "different", "\n";
+    }
+}
+
+var $got = Core\Attributes::get<Shape>(Post::constructor);
+var $described = Core\Reflect::forObject(new Post());
+foreach ($described->attributes() as Core\Reflect\AttributeInfo $one) {
+    // The keys of `fields()` are the field names, in source order.
+    echo Core\Str::join(Core\Arr::keys($one->fields()), ","), "\n";
+    if ($got != null) {
+        Same::show("tags", $one->field("tags") == $got->tags);
+        // A `property<static>` element reads as the name written.
+        array<string> $columns = [];
+        foreach ($got->columns as var $column) { $columns[] = $column as string; }
+        Same::show("columns", $one->field("columns") == $columns);
+        Same::show("grid", $one->field("grid") == $got->grid);
+        Same::show("owner", $one->field("owner") == $got->owner);
+        Same::show("mode", $one->field("mode") == $got->mode);
+        Same::show("cap", $one->field("cap") == $got->cap);
+
+        // An anonymous object compares by identity, so each field is compared.
+        mixed $page = $one->field("page");
+        if ($page is tainted { size: int, label: string }) {
+            Same::show("page.size", $page->size == $got->page->size);
+            Same::show("page.label", $page->label == $got->page->label);
+        } else {
+            echo "page: not an object\n";
+        }
+
+        // `fields()` holds the same values as `field`.
+        array<mixed> $all = $one->fields();
+        Same::show("fields grid", $all["grid"] == $got->grid);
+        Same::show("fields mode", $all["mode"] == Mode::On);
+    }
+    echo "mode is Mode: ", $one->field("mode") is Mode ? "yes" : "no", "\n";
+    echo "owner: ", $one->field("owner") as string, "\n";
+    echo "cap: ", Core\Json::encode($one->field("cap")), "\n";
+}
+--EXPECT--
+tags,columns,grid,page,owner,mode,cap
+tags: same
+columns: same
+grid: same
+owner: same
+mode: same
+cap: same
+page.size: same
+page.label: same
+fields grid: same
+fields mode: same
+mode is Mode: yes
+owner: Limits
+cap: 5
