@@ -271,6 +271,13 @@ impl ClassGraph {
         self.links.get(qname)
     }
 
+    /// [`Self::get`] by the text of the name, so a caller that has only the
+    /// text builds no name to ask.
+    #[must_use]
+    pub fn get_text(&self, name: &str) -> Option<&ClassLinks> {
+        self.links.get(name)
+    }
+
     /// Records one name's links, replacing any already there.
     ///
     /// Exists for links no [`HierarchyResolver::resolve`] produced:

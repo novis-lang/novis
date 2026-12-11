@@ -408,20 +408,20 @@ impl<'a> Surfaces<'a> {
         hasher.update(&count.to_le_bytes());
     }
 
-    /// Every class and interface above `class`, each once, sorted.
+    /// Every class and interface above `class`, each once, sorted. Each
+    /// ancestor's name is copied once, into the list.
     fn ancestors(&self, class: &str) -> Vec<String> {
-        let mut seen: FxHashSet<String> = FxHashSet::default();
+        let mut seen: FxHashSet<&QName> = FxHashSet::default();
         let mut out = Vec::new();
-        let mut queue = vec![QName::parse(class)];
+        let mut queue = vec![class];
         while let Some(name) = queue.pop() {
-            let Some(links) = self.graph.get(&name) else {
+            let Some(links) = self.graph.get_text(name) else {
                 continue;
             };
             for parent in links.extends.iter().chain(&links.implements) {
-                let written = parent.to_string();
-                if seen.insert(written.clone()) {
-                    out.push(written);
-                    queue.push(parent.clone());
+                if seen.insert(parent) {
+                    out.push(parent.as_str().to_owned());
+                    queue.push(parent.as_str());
                 }
             }
         }
