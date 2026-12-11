@@ -464,7 +464,7 @@ pub(crate) fn name_text<'a>(src: &'a SourceFile, name: &Name) -> &'a str {
 /// that splits a written name calls this one.
 #[must_use]
 pub fn qname_segments(src: &SourceFile, name: &Name) -> Vec<String> {
-    QName::parse(name_text(src, name)).into_segments()
+    QName::split_segments(name_text(src, name))
 }
 
 /// Resolves one parsed file's namespace/`use`/declaration structure in one
