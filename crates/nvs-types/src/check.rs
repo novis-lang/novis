@@ -492,7 +492,9 @@ fn check_files(
                 // clone has none, so the program's table has the same bytes whichever way
                 // the file came, and a kept analysis does not depend on when a file was
                 // walked again. A cache that keeps the file's record keeps the output
-                // without its facts, and the program takes the facts themselves.
+                // without its facts, and the program takes the facts themselves. A record
+                // written to a sink leaves the cache only the output's counts, stamps and
+                // reads, and the program takes the walked output itself, with no copy.
                 match partial.as_mut() {
                     Some((_, _, cache)) => {
                         cache.walked += 1;

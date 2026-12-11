@@ -384,8 +384,10 @@ impl CheckCache {
     /// Keeps the walked `output` of the file `id`, which `ids` names with every other file of
     /// the program. With [`set_keep_records`](Self::set_keep_records) on, the output is encoded
     /// into its record first, and its expression facts are returned for the program's table
-    /// alone. The record goes to `sink` where there is one, and is kept here otherwise. `None`
-    /// keeps the whole output, and the program's table takes a copy.
+    /// alone. The record goes to `sink` where there is one, and is kept here otherwise. With a
+    /// sink, the cache keeps only the output's counts, stamps and reads, and the program takes
+    /// the output itself. With no record, the cache keeps the whole output, and the program's
+    /// table takes a copy.
     pub(crate) fn keep_walked(
         &mut self,
         id: SourceId,
@@ -413,13 +415,20 @@ impl CheckCache {
             return (program, None);
         };
         let facts = output.exprs.take_facts_out();
-        let parts = match sink {
-            Some(sink) => {
-                sink(id, output.uses(), parts, &named);
-                None
-            }
-            None => Some(parts),
-        };
+        if let Some(sink) = sink {
+            sink(id, output.uses(), parts, &named);
+            // The record is written, so the cache keeps only what a reader of this run needs:
+            // the output's place in the anonymous-function count, its stamps and its reads.
+            // [`current`](Self::current) never serves it, because its record has no parts.
+            let mut kept = FileOutput::empty(output.start_seq, ExprTypeTable::default());
+            kept.end_seq = output.end_seq;
+            kept.stamps = output.stamps;
+            kept.uses = std::mem::replace(&mut output.uses, nvs_hir::Uses::off());
+            self.outputs.insert(id, kept);
+            self.records.insert(id, KeptRecord { parts: None, named });
+            return (output, Some(facts));
+        }
+        let parts = Some(parts);
         let program = output.clone();
         self.outputs.insert(id, output);
         self.records.insert(id, KeptRecord { parts, named });
