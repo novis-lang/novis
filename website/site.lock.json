@@ -1482,7 +1482,7 @@
     "Core\\Json::decode": "77c5f2f26e675315"
   },
   "docs/examples/core/Json/decodeAs/about.md": {
-    "Core\\Json::decodeAs": "7db1aff33a738e1a"
+    "Core\\Json::decodeAs": "9f665cb680f5fcc9"
   },
   "docs/examples/core/Json/decodeEach/about.md": {
     "Core\\Json::decodeEach": "f86cb0049ec8dbf0"
@@ -3324,10 +3324,10 @@
     "Core\\Test\\Response::headers": "5fe393b955c6c0a7"
   },
   "docs/examples/core/Test-Response/json/about.md": {
-    "Core\\Test\\Response::json": "219b0d754d2cd105"
+    "Core\\Test\\Response::json": "f4c60365cde6c421"
   },
   "docs/examples/core/Test-Response/jsonAs/about.md": {
-    "Core\\Test\\Response::jsonAs": "c0fc1b5c88a17139"
+    "Core\\Test\\Response::jsonAs": "89afd9f348d27d2c"
   },
   "docs/examples/core/Test-Response/status/about.md": {
     "Core\\Test\\Response::status": "c22bd91ea9d6ee8a"
@@ -3981,7 +3981,7 @@
     "lang:attributes/core-command-and-core-option-the-command-table": "d268dbada7bd507d"
   },
   "docs/examples/lang/attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec/about.md": {
-    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "5b65f7c540d4b58e"
+    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "ee9eaff3e3c24290"
   },
   "docs/examples/lang/attributes/core-program-implementing-i-every-class-that-is-an-i/about.md": {
     "lang:attributes/core-program-implementing-i-every-class-that-is-an-i": "d786b7945c4b17e8"
@@ -4992,7 +4992,7 @@
     "tools:editor/nvs-dap": "4b30f2306df7e608"
   },
   "docs/examples/tools/editor/nvs-lsp/about.md": {
-    "tools:editor/nvs-lsp": "90f986d918b691fe"
+    "tools:editor/nvs-lsp": "08842f637a9b0dba"
   },
   "docs/examples/tools/editor/nvs-lsp-test/about.md": {
     "tools:editor/nvs-lsp-test": "df416dc062c9527f"
@@ -5091,7 +5091,7 @@
     "tools:server/nvs-reload": "d0052a47ec42a750"
   },
   "docs/examples/tools/server/nvs-serve/about.md": {
-    "tools:server/nvs-serve": "bac0524df9462f3a"
+    "tools:server/nvs-serve": "5d1c4d5c42b354f3"
   },
   "docs/examples/tools/server/nvs-service/about.md": {
     "tools:server/nvs-service": "7674a95f0e34941f"
@@ -6146,7 +6146,7 @@
     "Core\\Db\\Connection::query": "6ad50d243c47123b"
   },
   "help:Core\\Db\\Connection::queryAs": {
-    "Core\\Db\\Connection::queryAs": "8e424106bcb7eeee"
+    "Core\\Db\\Connection::queryAs": "899abb98cfe8589e"
   },
   "help:Core\\Db\\Connection::queryEach": {
     "Core\\Db\\Connection::queryEach": "5a991c715dca528c"
@@ -6881,7 +6881,7 @@
     "Core\\Json::decode": "cf227c34d66949d2"
   },
   "help:Core\\Json::decodeAs": {
-    "Core\\Json::decodeAs": "c96a8d93d257bf3d"
+    "Core\\Json::decodeAs": "e2e6426b21c10395"
   },
   "help:Core\\Json::decodeEach": {
     "Core\\Json::decodeEach": "eb5658e4a56df1bd"
@@ -8801,10 +8801,10 @@
     "Core\\Test\\Response::headers": "5d460a2b68a20c45"
   },
   "help:Core\\Test\\Response::json": {
-    "Core\\Test\\Response::json": "3ea65d3aff9939e5"
+    "Core\\Test\\Response::json": "55ad6bd2fdb432f7"
   },
   "help:Core\\Test\\Response::jsonAs": {
-    "Core\\Test\\Response::jsonAs": "2c1ad1347afc7703"
+    "Core\\Test\\Response::jsonAs": "673659a2d4d39234"
   },
   "help:Core\\Test\\Response::status": {
     "Core\\Test\\Response::status": "88089d2ce7ecfb2b"
@@ -10415,7 +10415,7 @@
     "tools:editor/nvs-dap": "b5dc0d14f31c3914"
   },
   "help:tools:editor/nvs-lsp": {
-    "tools:editor/nvs-lsp": "0c5ccacc679035a4"
+    "tools:editor/nvs-lsp": "b90ad5a39080e926"
   },
   "help:tools:editor/nvs-lsp-test": {
     "tools:editor/nvs-lsp-test": "cdbb8253b23e08ce"
@@ -10514,7 +10514,7 @@
     "tools:server/nvs-reload": "0409befa28c36d00"
   },
   "help:tools:server/nvs-serve": {
-    "tools:server/nvs-serve": "77a2c6c27eb1309a"
+    "tools:server/nvs-serve": "5395c66218a8d703"
   },
   "help:tools:server/nvs-service": {
     "tools:server/nvs-service": "66911d4ea0361d59"
@@ -10540,7 +10540,7 @@
     "lang:attributes/core-program-implementingwith-i-t-member-every-implementor-with-one-attribute": "e4c9ab67937b5dbe"
   },
   "syntax/attributes/json.mdx": {
-    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "ef1a17e048c141cf"
+    "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": "ff583e555cfd580a"
   },
   "syntax/attributes/routes.mdx": {
     "Core\\Router::dispatch": "b49c07bd7c088da9",
@@ -10938,7 +10938,7 @@
     "tools:editor/nvs-dap": "e7529dc767e5836e"
   },
   "tools/editor/index.mdx": {
-    "tools:editor/nvs-lsp": "be5b0ec3ed578173",
+    "tools:editor/nvs-lsp": "9ab3d0c3aeb04fa6",
     "tools:editor/the-vs-code-extension": "a66b25df974397fe"
   },
   "tools/formatter/index.mdx": {

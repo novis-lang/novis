@@ -11,17 +11,22 @@ the class `T` from JSON text.
 
 A `Core\Time\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or `Core\Uuid` is a JSON
 string. A date is written `"2026-03-09"`, and a time zone is written as its name, such as
-`"Europe/Vienna"`. A text that is not valid throws a `ParseError`. Its `issues` list names the key.
+`"Europe/Vienna"`. A decode of a string that is not a valid value throws a `ParseError`. Its
+`issues` list names the key.
 
 <FeatureSection examples="lang/attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec" heading="Core\Json\Derive and Core\Json\Field" id="core-json-derive" />
 
 ## Do and don't
 
-- Do write a constructor that takes every property, with the same names and types.
+- Do write a constructor that takes every property, with the same names and types. A class with its
+  own `public static function fromJson(mixed $value): static` does not need this constructor.
+- Do write `array<?int>` for a list whose elements may be `null`. In an `array<int>`, a `null`
+  element is an error.
 - Do include the properties of the parent classes in that constructor. The JSON writes them first.
 - Do use a set of allowed values, such as `"draft"|"live"`, for a property with a few fixed values.
 - Do catch `ParseError` around `decodeAs` when the text comes from a user.
-- Do use `#[Core\Json\Field(skip: true)]` for a value that is only a cache.
+- Do use `#[Core\Json\Field(skip: true)]` for a value that is only a cache. The JSON then has no
+  key for it.
 - Do declare a password that a request sends as `secret tainted string`. The decoder fills it, and
   encoding the class does not compile.
 - Do add `#[Core\Json\KeepKeyOrder(reason: '...')]` when another program reads the keys in their

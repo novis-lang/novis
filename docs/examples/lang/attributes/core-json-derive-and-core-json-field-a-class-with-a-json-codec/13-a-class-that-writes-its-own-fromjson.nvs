@@ -1,0 +1,36 @@
+<?nvs
+// Shows a class with a JSON codec that writes its own `fromJson` method.
+
+// `Label` writes its own `fromJson`, so `#[Core\Json\Derive]` generates only `toJson`.
+// The constructor does not need a parameter for each property.
+#[Core\Json\Derive]
+final class Label
+{
+    public string $text = 'none';
+    public uint $size = 0;
+
+    public function constructor()
+    {
+    }
+
+    // The return type `static` is the class of the call. `Label` is `final`, so a `Label` is allowed.
+    // This method saves the length of the JSON text that it gets.
+    public static function fromJson(mixed $value): static
+    {
+        Label $label = new Label();
+        $label->text = 'read';
+        $label->size = Core\Str::length(Core\Json::encode($value));
+        return $label;
+    }
+}
+
+// The generated `toJson` writes every property. This prints {"text":"none","size":0}.
+echo Core\Json::encode(new Label()), "\n";
+
+// `decodeAs` calls the `fromJson` of `Label`. The JSON text `[1,2]` has 5 characters.
+// This prints `read 5`.
+var $label = Core\Json::decodeAs<Label>("[1,2]");
+echo $label->text, ' ', $label->size, "\n";
+
+// The decoded object encodes like any other. This prints {"text":"read","size":5}.
+echo Core\Json::encode($label), "\n";

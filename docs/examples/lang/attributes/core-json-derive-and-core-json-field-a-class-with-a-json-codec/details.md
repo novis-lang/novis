@@ -12,8 +12,10 @@ property that a subclass declares again is one key, at the parent's position. A 
 gives no keys.
 
 A property may be a number, a `string`, a `bool`, `mixed`, an enum or a set of allowed values. It
-may also be an inline shape, an `array<T>` of these, or `?T` of these. Another class with
-`#[Core\Json\Derive]` is allowed too. A class without the attribute is `E0756`. An enum case is written in JSON as
+may also be an inline shape, or a `?T`, an `array<T>` or an `array<?T>` of these. Another class
+with `#[Core\Json\Derive]` is allowed too. The elements of an `array<?T>` may be `null`. An encode
+writes `null` for such an element, and a decode keeps it. A `null` element in an `array<T>` is an
+issue, such as `tags.1`. A class without the attribute is `E0756`. An enum case is written in JSON as
 its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
 
 A `mixed` property takes any JSON value: an object, an array, a string, a number, a `bool` or `null`.
@@ -29,10 +31,12 @@ and two classes. Use `mixed` for a value that can have more than one type.
 
 A `secret` property is decoded like any other property. Encoding its class does not compile, and is
 `E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out. A property with no constructor parameter of the same name is
-`E0460`. A parameter of another type is `E0461`. `#[Core\Json\Field]` has the options `name` and
+`E0460`. A parameter with the same name and another type is `E0461`. A class that writes its own
+`fromJson` method gets only the generated `toJson`. Its constructor is not checked, so `E0460` and
+`E0461` are never reported for it. `#[Core\Json\Field]` has the options `name` and
 `skip` only, and any other option is `E0464`. `skip: false` is the same as no `skip`.
 
-A constructor parameter that does not match a property in the document is `E0820` at the `Core\Json::decodeAs` call. This is
+A constructor parameter that matches no property of the class is `E0820` at the `Core\Json::decodeAs` call. This is
 true even when the parameter has a default value. `Core\Json::decodeAs` on a class without the
 attribute does not compile, and is `E0821`. `Core\Json::encode` of such an object throws a
 `LogicError` when it runs.
@@ -55,8 +59,7 @@ The `ParseError` has every problem in its `issues`. Each issue has a `path` and 
 A decode checks each value's type and does not convert it. `1.5` and `2.0` in an `int` property are
 issues, and so is `-1` in a `uint` property. A number in a `string` or `bool` property is an issue,
 and so is a string in a `float` property. An `int` in a `float` property is accepted. An enum
-property takes the
-number of a case. Any other number, or a string, is the issue `expected a declared enum case`.
+property takes the number of a case. Any other number, or a string, is the issue `expected a declared enum case`.
 
 The path of an issue joins the keys with `.`. A field of a nested object is `address.city`, and an
 array element ends with its index, as `tags.1`. `Core\Json::decodeAs<array<User>>` decodes a list,

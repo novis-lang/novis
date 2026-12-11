@@ -2,6 +2,33 @@
   "entries": [
     {
       "kind": "changed",
+      "breaking": false,
+      "features": [
+        "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec",
+        "Core\\Json::decodeAs"
+      ],
+      "text": "A `#[Core\\Json\\Derive]` class can now have an `array<?T>` property, such as `array<?int>`. An encode writes `null` for a `null` element, and a decode keeps it."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec"
+      ],
+      "text": "A `#[Core\\Json\\Derive]` class that writes its own `fromJson` method now gets only the generated `toJson`. The constructor of such a class no longer needs a parameter for each property."
+    },
+    {
+      "kind": "changed",
+      "breaking": true,
+      "security": true,
+      "features": [
+        "Core\\Db\\Connection::queryAs"
+      ],
+      "text": "A `#[Db\\Derive]` class can now have an `array<?T>` property, which reads a `NULL` element of a PostgreSQL array column as `null`. Before, a `NULL` element was also accepted in an `array<T>` property. Now it throws an error that names the column and the element's position.",
+      "instead": "Write the property as `array<?T>` when the column can have `NULL` elements."
+    },
+    {
+      "kind": "changed",
       "breaking": true,
       "features": [
         "Core\\Reflect\\AttributeInfo::fields"
