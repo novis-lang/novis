@@ -155,8 +155,9 @@ use self::{anon_fn::*, call::delegation_forward, exception::*, generator::*};
 /// A name is a shared string, so a clone of an environment, which every
 /// branch and loop makes, copies no name. [`Bind::bind`] rebinds a name
 /// already bound in place, so an assignment to a known local allocates
-/// nothing. **Cost:** a 16-byte count header per distinct name a function
-/// binds, in place of none.
+/// nothing, and a new key comes from the thread's pool of names
+/// ([`local_name`]). **Cost:** a 16-byte count header per distinct name a
+/// thread binds, in place of none.
 type Env = FxHashMap<Rc<str>, (ValueId, Ty)>;
 
 /// Binds a local in an [`Env`] by its text.
@@ -170,9 +171,44 @@ impl Bind for Env {
         if let Some(slot) = self.get_mut(name) {
             *slot = value;
         } else {
-            self.insert(Rc::from(name), value);
+            self.insert(local_name(name), value);
         }
     }
+}
+
+thread_local! {
+    /// The local names earlier binds on this thread made. A name bound again, in
+    /// another branch or another function, shares the key made first: `this`, a
+    /// common parameter, a loop's `foreach#0$cursor`.
+    ///
+    /// **What it spends:** at most [`NAME_POOL`] names of at most [`NAME_POOL_LEN`]
+    /// bytes each, per thread that lowers: about 100 KB at most. A name past either
+    /// limit gets a key of its own, as before.
+    static LOCAL_NAMES: std::cell::RefCell<FxHashSet<Rc<str>>> =
+        std::cell::RefCell::new(FxHashSet::default());
+}
+
+/// The most names [`LOCAL_NAMES`] keeps.
+const NAME_POOL: usize = 1024;
+/// The longest name [`LOCAL_NAMES`] keeps, in bytes.
+const NAME_POOL_LEN: usize = 64;
+
+/// A key for the local `name`: the pooled one when an earlier bind made it.
+fn local_name(name: &str) -> Rc<str> {
+    if name.len() > NAME_POOL_LEN {
+        return Rc::from(name);
+    }
+    LOCAL_NAMES.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        if let Some(kept) = pool.get(name) {
+            return Rc::clone(kept);
+        }
+        let made: Rc<str> = Rc::from(name);
+        if pool.len() < NAME_POOL {
+            pool.insert(Rc::clone(&made));
+        }
+        made
+    })
 }
 
 /// An environment one edge brings to a join: owned, or shared with the edges

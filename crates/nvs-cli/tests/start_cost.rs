@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 82.80 bytes per source byte, 10.85 allocations per
+/// A cold whole-program `nvs check` measured 82.81 bytes per source byte, 10.76 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -469,10 +469,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// resolved call shares its method's name with the signature that declares it. A block builds
 /// its instructions in a list an earlier block gave back, and keeps a copy of exactly its size.
 /// The ownership pass sizes its map of where each value is defined once, and a function's
-/// statement and edge spans are recorded the same way as its blocks' instructions.
+/// statement and edge spans are recorded the same way as its blocks' instructions. A local
+/// bound again, in another branch or function, shares the name an earlier bind made.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 90.5,
-    allocations_per_token: 12.0,
+    allocations_per_token: 11.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
