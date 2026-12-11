@@ -2070,14 +2070,17 @@ impl<'a> Lowering<'a> {
     /// It takes the incoming environments, so a join with one edge returns
     /// that edge's environment and copies nothing, and a join of several
     /// copies each name it keeps once.
-    pub(crate) fn merge_envs(
+    pub(crate) fn merge_envs<E: EdgeEnv>(
         &mut self,
         merge_block: BlockId,
-        mut incoming: Vec<(BlockId, Env)>,
+        mut incoming: Vec<(BlockId, E)>,
         pre_branch_env: &Env,
     ) -> Env {
         if incoming.len() == 1 {
-            return incoming.pop().map(|(_, only)| only).unwrap_or_default();
+            return incoming
+                .pop()
+                .map(|(_, only)| only.into_env())
+                .unwrap_or_default();
         }
         match incoming.as_slice() {
             [] => {
@@ -2105,11 +2108,11 @@ impl<'a> Lowering<'a> {
                 // phi's id must depend only on source order (see the crate's
                 // `ids` module docs on why), never on hash-table internals.
                 let mut names: Vec<&Rc<str>> =
-                    incoming.iter().flat_map(|(_, e)| e.keys()).collect();
+                    incoming.iter().flat_map(|(_, e)| e.env().keys()).collect();
                 names.sort_unstable();
                 names.dedup();
                 for name in names {
-                    if !incoming.iter().all(|(_, e)| e.contains_key(name)) {
+                    if !incoming.iter().all(|(_, e)| e.env().contains_key(name)) {
                         // Not bound on every incoming edge — per the module
                         // docs, checked input never uses such a name past
                         // this point, so it needs no entry in the merged env.
@@ -2121,15 +2124,18 @@ impl<'a> Lowering<'a> {
                         continue;
                     }
                     // The edges are read in place: only a phi makes a list.
-                    let (first_v, ty) = incoming[0].1[name];
-                    if incoming.iter().all(|(_, e)| e[name].0 == first_v) {
+                    let (first_v, ty) = incoming[0].1.env()[name];
+                    if incoming.iter().all(|(_, e)| e.env()[name].0 == first_v) {
                         merged.insert(name.clone(), (first_v, ty));
                     } else {
                         let (phi_v, _) = self.emit(
                             merge_block,
                             ty,
                             InstKind::Phi {
-                                incoming: incoming.iter().map(|(b, e)| (*b, e[name].0)).collect(),
+                                incoming: incoming
+                                    .iter()
+                                    .map(|(b, e)| (*b, e.env()[name].0))
+                                    .collect(),
                             },
                         );
                         merged.insert(name.clone(), (phi_v, ty));
@@ -2156,10 +2162,14 @@ impl<'a> Lowering<'a> {
     /// already sealed. That is fine and deliberate: a block's instructions and
     /// its terminator are stored separately, so appending here still lands the
     /// release before the jump.
-    pub(crate) fn release_merged_away(&mut self, incoming: &[(BlockId, Env)], name: &str) {
+    pub(crate) fn release_merged_away<E: EdgeEnv>(
+        &mut self,
+        incoming: &[(BlockId, E)],
+        name: &str,
+    ) {
         let owed: Vec<(BlockId, ValueId)> = incoming
             .iter()
-            .filter_map(|(block, env)| match env.get(name) {
+            .filter_map(|(block, env)| match env.env().get(name) {
                 Some(&(v, ty)) if ty.is_refcounted() => Some((*block, v)),
                 _ => None,
             })

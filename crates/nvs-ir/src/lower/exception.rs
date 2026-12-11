@@ -694,7 +694,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         reraise: BlockId,
         finally: &'a Block,
-        edges: Vec<(BlockId, Env)>,
+        edges: Vec<(BlockId, Rc<Env>)>,
         bound: Option<&str>,
         dispatch_env: &Env,
     ) {

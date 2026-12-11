@@ -175,6 +175,33 @@ impl Bind for Env {
     }
 }
 
+/// An environment one edge brings to a join: owned, or shared with the edges
+/// beside it that carry the same bindings.
+pub(crate) trait EdgeEnv {
+    /// The bindings this edge carries.
+    fn env(&self) -> &Env;
+    /// The bindings as an owned map, copied only while another edge shares them.
+    fn into_env(self) -> Env;
+}
+
+impl EdgeEnv for Env {
+    fn env(&self) -> &Env {
+        self
+    }
+    fn into_env(self) -> Env {
+        self
+    }
+}
+
+impl EdgeEnv for Rc<Env> {
+    fn env(&self) -> &Env {
+        self
+    }
+    fn into_env(self) -> Env {
+        Rc::unwrap_or_clone(self)
+    }
+}
+
 /// One block while its function is lowered: its id, its instructions so far,
 /// and its terminator once it is sealed.
 struct Building {
@@ -323,7 +350,11 @@ struct TryFrame<'a> {
     handler: Option<BlockId>,
     /// One `(landing block, env)` pair per protected call site lowered inside
     /// this region's body, in source order.
-    edges: Vec<(BlockId, Env)>,
+    ///
+    /// Two edges with no rebinding between them carry equal bindings, so they
+    /// share one map ([`Lowering::landing_block`]). **Cost:** a 16-byte count
+    /// header per distinct map, in place of a whole map per fallible call.
+    edges: Vec<(BlockId, Rc<Env>)>,
     /// This region's `finally` body, if it has one.
     ///
     /// Held as the *AST* block rather than a lowered one because every exit
@@ -4354,7 +4385,14 @@ impl<'a> Lowering<'a> {
                     raise_site: Some(site),
                 });
                 self.seal(caught, Terminator::Jump(handler));
-                self.try_stack[at].edges.push((caught, env.clone()));
+                // A call after another with no rebinding between them reaches
+                // the handler with the same bindings, so the edges share them.
+                let edges = &mut self.try_stack[at].edges;
+                let shared = match edges.last() {
+                    Some((_, last)) if **last == *env => Rc::clone(last),
+                    _ => Rc::new(env.clone()),
+                };
+                edges.push((caught, shared));
                 // The uncatchable-status exit, and the one place this frame's
                 // locals are dropped on a path that neither returns nor enters
                 // a handler — see `Terminator::Catch`'s own doc comment.
