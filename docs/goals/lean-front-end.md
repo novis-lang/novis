@@ -385,6 +385,15 @@ as long as one file's parse.
 check (`check_files`). It freed 1% of the check's peak for one `realloc` per file, which spends
 work to buy memory, against the ordering.
 
+**A resolved call boxes its type-argument facts.** The eight facts only a member on a
+written-type roster needs (`written_class` to `path_graph`) are one `WrittenTypeArg` behind
+`ResolvedCall::written_args`, an `Option<Box<_>>`. A reader calls `written()`, which returns an
+empty static set for every other call, and a writer calls `note_written`, which boxes nothing for
+a `None`. A `ResolvedCall` is 264 bytes, down from about 380, pinned by
+`an_entry_costs_a_bounded_number_of_bytes`, and the record format moved to 10. The check's peak
+fell from 95.8 to 94.5 bytes per source byte. **Cost:** one allocation more per call on a roster,
+which is a few calls in a program.
+
 **The index file goes to the user's cache folder** when the data folder cannot be written: the
 platform's cache folder and `nvs` in it, `%LOCALAPPDATA%\nvs` on Windows,
 `~/Library/Caches/nvs` on macOS, and `$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` elsewhere. It is created
@@ -576,7 +585,8 @@ builds, and the session builds once they all end.
     exactly their room (`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`).
   - [ ] What the check keeps live across files during its walk: the cache's `FileOutput` of every
     walked file beside the program's table.
-  - [ ] `ResolvedCall`'s rare fields behind one `Option<Box<_>>`.
+  - [x] `ResolvedCall`'s rare fields behind one `Option<Box<_>>` (`WrittenTypeArg`): 264 bytes,
+    down from about 380.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.

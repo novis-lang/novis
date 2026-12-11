@@ -613,6 +613,16 @@ crate::record::codec_struct!(ResolvedCall {
     return_ty,
     has_body,
     static_class,
+    written_args,
+    extension,
+    overridden,
+    direct,
+    reads_property,
+    arg_slots,
+    param_text,
+    route_slots,
+});
+crate::record::codec_struct!(WrittenTypeArg {
     written_class,
     written_class_is_list,
     written_called_class,
@@ -621,13 +631,6 @@ crate::record::codec_struct!(ResolvedCall {
     written_enum,
     route_attributes,
     path_graph,
-    extension,
-    overridden,
-    direct,
-    reads_property,
-    arg_slots,
-    param_text,
-    route_slots,
 });
 crate::record::codec_struct!(Prepared { literal, fact });
 crate::record::codec_enum!(PreparedFact {
@@ -812,6 +815,78 @@ pub struct ResolvedCall {
     /// reason: resolving a bare `LeafRegistry` against the active namespace
     /// and imports needs context only this crate and `nvs-hir` have.
     pub static_class: Option<QName>,
+    /// What a member on one of the registry's written-type rosters needs from
+    /// its call site's type argument, and `None` for every other call, which
+    /// is nearly every call. [`Self::written`] reads it.
+    ///
+    /// One box rather than eight fields, so a call off those rosters pays one
+    /// pointer for them: a `ResolvedCall` is about 120 bytes smaller, and a
+    /// call on a roster makes one allocation more.
+    pub written_args: Option<Box<WrittenTypeArg>>,
+    /// Whether [`Self::class`] is a loaded extension's — [`crate::signatures::ClassSignature::extension`].
+    /// `nvs-ir` lowers such a call to a direct call of the export's trampoline, because no
+    /// compiled Novis function has the label `Self::class::Self::method`
+    /// (`rule:packaging/extension-calls-are-statically-typed`).
+    pub extension: bool,
+    /// Whether some subtype of [`Self::class`] redeclares [`Self::method`],
+    /// so a receiver's runtime class can answer it with different code than
+    /// the label [`Self::class`] names —
+    /// [`crate::signatures::ClassSignature::overridden_methods`], recorded
+    /// here for the same reason [`Self::inout`] is: it is a whole-program
+    /// question about declarations the call site cannot see, and `nvs-ir`
+    /// has no class graph to ask.
+    ///
+    /// `false` is the common case and the fast one — the call binds to a
+    /// compiled label. `true` sends it through
+    /// `nvs_ir::ir::InstKind::CallVirtual` with that label as the fallback.
+    pub overridden: bool,
+    /// The one class whose body of [`Self::method`] every instantiable class
+    /// at or below the receiver's static class runs, where that is one body
+    /// whose signature is the resolved one
+    /// ([`crate::signatures::SignatureTable::sole_body`]). Set by the instance
+    /// call arm alone. `nvs-ir` calls that body's label directly, even where
+    /// [`Self::overridden`] or a missing body would otherwise dispatch.
+    pub direct: Option<QName>,
+    /// The property read a direct call is, where the one body is exactly
+    /// `return $this->p;` and `p` has no hook. It is the record the body's
+    /// own `$this->p` makes, so the read runs the same observer and the same
+    /// unset test. Set beside [`Self::direct`].
+    pub reads_property: Option<Box<PropertyRead>>,
+    /// Which parameter each **written** argument fills, in the order the call
+    /// site wrote them — one entry per [`nvs_syntax::ast::Arg`].
+    ///
+    /// For a plain positional list this is `[Param(0), Param(1), …]` and says
+    /// nothing new. It exists for the two shapes where an argument's position
+    /// is not its parameter's: `name: value` fills the parameter its name
+    /// resolved to, and `...$rest` fills the variadic tail with the subject's
+    /// own entries. `nvs-ir` cannot re-derive either — a name resolves against
+    /// [`crate::signatures::MethodSig::param_names`], which the IR has no
+    /// access to — so the mapping is settled once, here, by the checker that
+    /// already had to do it to type the arguments at all.
+    pub arg_slots: Vec<ArgSlot>,
+    /// What each parameter's text names, positionally —
+    /// [`crate::signatures::MethodSig::param_text`], read through
+    /// [`Self::text_at`]. Empty when no parameter is marked.
+    ///
+    /// Recorded for an editor rather than for `nvs-ir`: the checker has
+    /// already resolved every written path it applies to
+    /// (`Self::written_path`'s table), and a language server holds the call
+    /// site and no signature table, so it reads the mark here to offer file
+    /// names at a path parameter and class names at a class-name one. An
+    /// empty list does not allocate, so a call to an unmarked method costs
+    /// nothing.
+    pub param_text: Arc<[nvs_stdlib::registry::ParamText]>,
+    /// [`crate::signatures::MethodSig::route_slots`], kept with the call so an
+    /// editor reads which argument is a route and which its values from the
+    /// call it already holds. `None` for a call of a method that marks no
+    /// route parameter.
+    pub route_slots: Option<crate::route_params::RouteSlots>,
+}
+
+/// The facts of [`ResolvedCall::written_args`]: what a call site's first
+/// type argument names, for the few `Core` members that need it at run time.
+#[derive(Clone, Debug, Default)]
+pub struct WrittenTypeArg {
     /// The class named by the **first written type argument**, for a member on
     /// `nvs_stdlib::registry::WRITTEN_CLASS_MEMBERS` — `Core\Json::decodeAs<User>`
     /// records `User`, and every other call records `None`.
@@ -897,67 +972,46 @@ pub struct ResolvedCall {
     /// `None` for every member off that roster, and for a call whose `T` bound
     /// to no class, which `nvs-ir` passes as the empty string.
     pub path_graph: Option<Vec<PathNode>>,
-    /// Whether [`Self::class`] is a loaded extension's — [`crate::signatures::ClassSignature::extension`].
-    /// `nvs-ir` lowers such a call to a direct call of the export's trampoline, because no
-    /// compiled Novis function has the label `Self::class::Self::method`
-    /// (`rule:packaging/extension-calls-are-statically-typed`).
-    pub extension: bool,
-    /// Whether some subtype of [`Self::class`] redeclares [`Self::method`],
-    /// so a receiver's runtime class can answer it with different code than
-    /// the label [`Self::class`] names —
-    /// [`crate::signatures::ClassSignature::overridden_methods`], recorded
-    /// here for the same reason [`Self::inout`] is: it is a whole-program
-    /// question about declarations the call site cannot see, and `nvs-ir`
-    /// has no class graph to ask.
-    ///
-    /// `false` is the common case and the fast one — the call binds to a
-    /// compiled label. `true` sends it through
-    /// `nvs_ir::ir::InstKind::CallVirtual` with that label as the fallback.
-    pub overridden: bool,
-    /// The one class whose body of [`Self::method`] every instantiable class
-    /// at or below the receiver's static class runs, where that is one body
-    /// whose signature is the resolved one
-    /// ([`crate::signatures::SignatureTable::sole_body`]). Set by the instance
-    /// call arm alone. `nvs-ir` calls that body's label directly, even where
-    /// [`Self::overridden`] or a missing body would otherwise dispatch.
-    pub direct: Option<QName>,
-    /// The property read a direct call is, where the one body is exactly
-    /// `return $this->p;` and `p` has no hook. It is the record the body's
-    /// own `$this->p` makes, so the read runs the same observer and the same
-    /// unset test. Set beside [`Self::direct`].
-    pub reads_property: Option<Box<PropertyRead>>,
-    /// Which parameter each **written** argument fills, in the order the call
-    /// site wrote them — one entry per [`nvs_syntax::ast::Arg`].
-    ///
-    /// For a plain positional list this is `[Param(0), Param(1), …]` and says
-    /// nothing new. It exists for the two shapes where an argument's position
-    /// is not its parameter's: `name: value` fills the parameter its name
-    /// resolved to, and `...$rest` fills the variadic tail with the subject's
-    /// own entries. `nvs-ir` cannot re-derive either — a name resolves against
-    /// [`crate::signatures::MethodSig::param_names`], which the IR has no
-    /// access to — so the mapping is settled once, here, by the checker that
-    /// already had to do it to type the arguments at all.
-    pub arg_slots: Vec<ArgSlot>,
-    /// What each parameter's text names, positionally —
-    /// [`crate::signatures::MethodSig::param_text`], read through
-    /// [`Self::text_at`]. Empty when no parameter is marked.
-    ///
-    /// Recorded for an editor rather than for `nvs-ir`: the checker has
-    /// already resolved every written path it applies to
-    /// (`Self::written_path`'s table), and a language server holds the call
-    /// site and no signature table, so it reads the mark here to offer file
-    /// names at a path parameter and class names at a class-name one. An
-    /// empty list does not allocate, so a call to an unmarked method costs
-    /// nothing.
-    pub param_text: Arc<[nvs_stdlib::registry::ParamText]>,
-    /// [`crate::signatures::MethodSig::route_slots`], kept with the call so an
-    /// editor reads which argument is a route and which its values from the
-    /// call it already holds. `None` for a call of a method that marks no
-    /// route parameter.
-    pub route_slots: Option<crate::route_params::RouteSlots>,
 }
 
+/// The facts a call off every written-type roster records: none.
+static NO_WRITTEN_TYPE_ARG: WrittenTypeArg = WrittenTypeArg {
+    written_class: None,
+    written_class_is_list: false,
+    written_called_class: false,
+    written_shape: None,
+    written_mixed: false,
+    written_enum: None,
+    route_attributes: None,
+    path_graph: None,
+};
+
 impl ResolvedCall {
+    /// What the call site's type argument names, for a member on a
+    /// written-type roster. Every field is empty for any other call.
+    #[must_use]
+    pub fn written(&self) -> &WrittenTypeArg {
+        self.written_args.as_deref().unwrap_or(&NO_WRITTEN_TYPE_ARG)
+    }
+
+    /// The facts to write a type argument's fact into. The first call boxes
+    /// them, so only a call on a roster calls this.
+    pub fn written_mut(&mut self) -> &mut WrittenTypeArg {
+        self.written_args.get_or_insert_with(Box::default)
+    }
+
+    /// Writes `value` into the field `field` picks, and boxes nothing when
+    /// `value` is `None`, which a call off the roster always gives.
+    pub fn note_written<T>(
+        &mut self,
+        value: Option<T>,
+        field: impl FnOnce(&mut WrittenTypeArg) -> &mut Option<T>,
+    ) {
+        if let Some(value) = value {
+            *field(self.written_mut()) = Some(value);
+        }
+    }
+
     /// The type of the receiver in slot 0: [`Self::added_to`] for a member an
     /// `extend` block adds, and [`Self::class`] for every other call.
     #[must_use]
@@ -3754,7 +3808,7 @@ impl ExprTypeTable {
     /// [`Self::record_codec`] cannot do here: a shape class is keyed on sorted
     /// field names alone, so `{ n: int }` and `{ n: string }` share `$shape{n}`
     /// while sharing no wire contract at all. So this is a fact about a call
-    /// site, exactly as [`ResolvedCall::written_class`] is, and never one about
+    /// site, exactly as [`WrittenTypeArg::written_class`] is, and never one about
     /// a declaration.
     pub(crate) fn record_shape_codec(&mut self, span: Span, codec: crate::derive::DerivedCodec) {
         self.shape_codecs.insert(span, codec);
@@ -3774,7 +3828,7 @@ impl ExprTypeTable {
 
     /// The wire contract of the inline shape written at `span`, or `None` where
     /// no call site on `nvs_stdlib::registry::WRITTEN_CLASS_MEMBERS` wrote one
-    /// there — [`ResolvedCall::written_shape`] carries the span to ask with.
+    /// there — [`WrittenTypeArg::written_shape`] carries the span to ask with.
     #[must_use]
     pub fn shape_codec(&self, span: Span) -> Option<&crate::derive::DerivedCodec> {
         self.shape_codecs.get(&span)
@@ -4849,10 +4903,13 @@ mod tests {
     /// One entry is as wide as the widest variant, and the table holds one per recorded
     /// expression of every checked file. A call's resolution and a property's observer and
     /// guard are boxed, so the common entries stay small. It was 448 bytes with the call inline.
+    /// A call's boxed resolution keeps its rare type-argument facts in a box of their own:
+    /// 264 bytes, down from about 380 with them inline.
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn an_entry_costs_a_bounded_number_of_bytes() {
         assert_eq!(std::mem::size_of::<ExprInfo>(), 144);
+        assert_eq!(std::mem::size_of::<ResolvedCall>(), 264);
     }
 
     #[test]

@@ -88,7 +88,7 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 9;
+pub const FORMAT: u32 = 10;
 
 /// A check output's record in its three parts ([`FileOutput::encode_parts`]), each a record of
 /// this format.

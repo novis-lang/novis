@@ -3816,7 +3816,7 @@ impl<'a> Lowering<'a> {
         b: BlockId,
         call: &nvs_types::expr_table::ResolvedCall,
     ) -> [ValueId; 3] {
-        if call.written_mixed {
+        if call.written().written_mixed {
             // `decodeEach<mixed>` builds no class. Its descriptor slot is the
             // zero word, which `ShapeCodecConst`'s `None` emits at the same
             // `Ty::ClassDesc` spelling.
@@ -3829,7 +3829,7 @@ impl<'a> Lowering<'a> {
         // Copied out of the field so the table's borrow is the checker run's
         // and not this frame's: `record_shape_class` below needs `self` back.
         let exprs = self.exprs;
-        let contract = call.written_shape.as_ref().map(|shape| {
+        let contract = call.written().written_shape.as_ref().map(|shape| {
             let codec = exprs.shape_codec(shape.codec).unwrap_or_else(|| {
                 panic!(
                     "nvs-ir: `{}::{}` was written with the inline shape `{}`, and nvs_types \
@@ -3851,13 +3851,17 @@ impl<'a> Lowering<'a> {
         // A type argument written `static` builds the class the method was
         // called on, so the descriptor is the frame's called class and not the
         // declaring class the checker recorded.
-        let desc = if call.written_called_class {
+        let desc = if call.written().written_called_class {
             self.lsb()
         } else {
             self.emit(b, Ty::ClassDesc, InstKind::ClassDescConst { class })
                 .0
         };
-        let (list, _) = self.emit(b, Ty::Bool, InstKind::ConstBool(call.written_class_is_list));
+        let (list, _) = self.emit(
+            b,
+            Ty::Bool,
+            InstKind::ConstBool(call.written().written_class_is_list),
+        );
         let (codec, _) = self.emit(
             b,
             Ty::ClassDesc,
@@ -3886,6 +3890,7 @@ impl<'a> Lowering<'a> {
         call: &nvs_types::expr_table::ResolvedCall,
     ) -> ValueId {
         let name = call
+            .written()
             .written_enum
             .as_ref()
             .unwrap_or_else(|| {
@@ -3922,7 +3927,7 @@ impl<'a> Lowering<'a> {
         call: &nvs_types::expr_table::ResolvedCall,
         env: &mut Env,
     ) -> ValueId {
-        let entries = call.route_attributes.clone().unwrap_or_else(|| {
+        let entries = call.written().route_attributes.clone().unwrap_or_else(|| {
             panic!(
                 "nvs-ir: `{}::{}` needs the attribute payloads folded at its call site, and \
                  nvs_types recorded none — did this program pass nvs_types::check_program with \
@@ -6000,10 +6005,11 @@ fn property_shapes(exprs: &nvs_types::ExprTypeTable, classes: &mut Vec<crate::ir
 /// nor a written shape, which is one run's two halves disagreeing rather than
 /// anything a program wrote.
 pub(crate) fn written_class_label(call: &nvs_types::expr_table::ResolvedCall) -> String {
-    if let Some(shape) = &call.written_shape {
+    if let Some(shape) = &call.written().written_shape {
         return shape.label.clone();
     }
-    call.written_class
+    call.written()
+        .written_class
         .as_ref()
         .unwrap_or_else(|| {
             panic!(

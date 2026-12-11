@@ -5871,7 +5871,7 @@ impl<'a> Lowering<'a> {
         // `nvs_stdlib::registry::PATH_GRAPH_MEMBERS`' trailing string —
         // `Lowering::path_graph_constant` owns it.
         let path_graph = nvs_types::core_takes_path_graph(&class, method)
-            .then(|| self.path_graph_constant(*cur, call.path_graph.as_deref()));
+            .then(|| self.path_graph_constant(*cur, call.written().path_graph.as_deref()));
         let leading: Vec<ValueId> = prepared
             .into_iter()
             .chain(source)

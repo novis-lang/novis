@@ -1844,7 +1844,7 @@ fn keep_body_reads(label: Option<&String>, env: &mut Env<'_>) {
 ///   with that argument written `static` or `array<static>`, such as
 ///   `$db->queryAs<static>(...)` or `Core\Json::decodeAs<static>($text)`: the
 ///   member builds the called class
-///   ([`crate::expr_table::ResolvedCall::written_called_class`]).
+///   ([`crate::expr_table::WrittenTypeArg::written_called_class`]).
 /// * `null`, which is no class at all.
 /// * a `? :` whose two branches are both on this list.
 /// * an array literal whose every value is on this list.
@@ -2033,10 +2033,10 @@ pub(crate) fn yields_the_called_class(
         }
         // `$db->queryAs<static>(...)` and every other `Core` member that builds
         // the class its type argument names: written `static`, that is the
-        // called class ([`crate::expr_table::ResolvedCall::written_called_class`]).
+        // called class ([`crate::expr_table::WrittenTypeArg::written_called_class`]).
         ExprKind::MethodCall { .. } | ExprKind::StaticCall { .. } => matches!(
             env.exprs.lookup(e.span),
-            Some(crate::expr_table::ExprInfo::Call(call)) if call.written_called_class
+            Some(crate::expr_table::ExprInfo::Call(call)) if call.written().written_called_class
         ),
         _ => false,
     }

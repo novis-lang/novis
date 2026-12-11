@@ -732,6 +732,7 @@ var $two = Core\\Json::decodeAs<{n: string}>($doc);
 
     let written = |call: &str| match declared.folded_at(call) {
         Some(ExprInfo::Call(resolved)) => resolved
+            .written()
             .written_shape
             .clone()
             .expect("an inline shape was written at this call site"),

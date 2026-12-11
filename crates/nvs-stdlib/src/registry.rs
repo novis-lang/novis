@@ -4328,7 +4328,7 @@ pub fn takes_prepared(class: &str, method: &str) -> bool {
 /// A path is only its dotted text at run time, so the member cannot find `T`
 /// from its argument. The checker binds `T` from the argument's type, records
 /// the classes reachable from it on the call (`nvs_types`'
-/// `ResolvedCall::path_graph`), and `nvs-ir` passes them as the same encoded
+/// `WrittenTypeArg::path_graph`), and `nvs-ir` passes them as the same encoded
 /// string `as propertyPath<T>`'s run-time check reads. A call through a
 /// callable value binds no `T`, and is handed the empty string. The helper's
 /// `args: [N]` therefore counts one more than [`CoreMethod::params`] does.

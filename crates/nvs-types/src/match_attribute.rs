@@ -8,7 +8,7 @@
 //! once per method carrying a `#[Route]`, exactly as
 //! `Core\Attributes::get<T>(Class::method(...))` would fold it
 //! ([`crate::retrieval`]), and records the answers on the call's
-//! [`ResolvedCall::route_attributes`], keyed by the handler label
+//! [`WrittenTypeArg::route_attributes`], keyed by the handler label
 //! `crate::routes::check_class_routes` writes into the route table. At run time
 //! the helper reads the matched row's label on its own side and returns that
 //! entry, so the label never reaches the program.
@@ -25,7 +25,7 @@
 //! payloads of `T` on one routed method are `E0728` naming it. A method with no
 //! payload of `T` has no entry, and the helper returns `null` for it.
 //!
-//! [`ResolvedCall::route_attributes`]: crate::expr_table::ResolvedCall::route_attributes
+//! [`WrittenTypeArg::route_attributes`]: crate::expr_table::WrittenTypeArg::route_attributes
 
 use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::QName;
@@ -132,7 +132,7 @@ mod tests {
             })
             .expect("fixture must write the call as an expression statement");
         let folded = match exprs.lookup(span) {
-            Some(ExprInfo::Call(call)) => call.route_attributes.clone(),
+            Some(ExprInfo::Call(call)) => call.written().route_attributes.clone(),
             _ => None,
         };
         (folded, diags)

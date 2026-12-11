@@ -2493,7 +2493,7 @@ pub(crate) fn options_param(sig: &MethodSig, interner: &TypeInterner) -> Option<
 /// [`crate::generics`] substitutes any variable left over to `mixed`.
 /// Returns the checked signature alongside **what was written**, positional:
 /// the bindings are erased into the signature, and one consumer needs the
-/// written types themselves — see [`ResolvedCall::written_class`].
+/// written types themselves — see [`crate::expr_table::WrittenTypeArg::written_class`].
 pub(crate) fn check_written_type_args(
     type_args: &[Type],
     sig: Option<MethodSig>,
@@ -2602,16 +2602,17 @@ impl WrittenTarget {
     /// [`crate::expr_table::ResolvedCall`], so the instance and static halves
     /// of the same roster cannot drift apart.
     pub(crate) fn record_on(self, call: &mut crate::expr_table::ResolvedCall, list: bool) {
+        let written = call.written_mut();
         match self {
-            Self::Class(class) => call.written_class = Some(class),
+            Self::Class(class) => written.written_class = Some(class),
             Self::CalledClass(class) => {
-                call.written_class = Some(class);
-                call.written_called_class = true;
+                written.written_class = Some(class);
+                written.written_called_class = true;
             }
-            Self::Shape(shape) => call.written_shape = Some(shape),
-            Self::Mixed => call.written_mixed = true,
+            Self::Shape(shape) => written.written_shape = Some(shape),
+            Self::Mixed => written.written_mixed = true,
         }
-        call.written_class_is_list = list;
+        written.written_class_is_list = list;
     }
 }
 

@@ -301,16 +301,22 @@ pub(crate) fn infer_method_call(
             let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
             // The thunk calls the native member with the same leading enum
             // name a call would — see `nvs_stdlib::registry::WRITTEN_ENUM_MEMBERS`.
-            call.written_enum = written_enum_of(qname, name, &written, type_args, expr.span, env);
+            call.note_written(
+                written_enum_of(qname, name, &written, type_args, expr.span, env),
+                |w| &mut w.written_enum,
+            );
             // The same folded payloads a call is handed — see
             // `nvs_stdlib::registry::ROUTE_ATTRIBUTE_MEMBERS`.
-            call.route_attributes = crate::match_attribute::fold(
-                qname,
-                name,
-                (&written, type_args),
-                expr.span,
-                ctx,
-                env,
+            call.note_written(
+                crate::match_attribute::fold(
+                    qname,
+                    name,
+                    (&written, type_args),
+                    expr.span,
+                    ctx,
+                    env,
+                ),
+                |w| &mut w.route_attributes,
             );
             env.exprs
                 .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
@@ -348,12 +354,17 @@ pub(crate) fn infer_method_call(
         // `Core\Router\Match::accessAs<E>` answers a case of the enum its call
         // site wrote, and a case does not say at run time which enum it is
         // from — see `nvs_stdlib::registry::WRITTEN_ENUM_MEMBERS`.
-        call.written_enum = written_enum_of(qname, name, &written, type_args, expr.span, env);
+        call.note_written(
+            written_enum_of(qname, name, &written, type_args, expr.span, env),
+            |w| &mut w.written_enum,
+        );
         // `Core\Router\Match::attribute<T>` returns the payload the checker
         // folded for the matched route's method — see
         // `nvs_stdlib::registry::ROUTE_ATTRIBUTE_MEMBERS`.
-        call.route_attributes =
-            crate::match_attribute::fold(qname, name, (&written, type_args), expr.span, ctx, env);
+        call.note_written(
+            crate::match_attribute::fold(qname, name, (&written, type_args), expr.span, ctx, env),
+            |w| &mut w.route_attributes,
+        );
         env.exprs.record(expr.span, ExprInfo::Call(Box::new(call)));
     }
     // The return type already has `static` bound to the receiver's class, above.
@@ -540,15 +551,20 @@ fn infer_union_method_call(
             ) {
                 target.record_on(&mut resolved, list);
             }
-            resolved.written_enum =
-                written_enum_of(&owner, name, &written, type_args, expr.span, env);
-            resolved.route_attributes = crate::match_attribute::fold(
-                &owner,
-                name,
-                (&written, type_args),
-                expr.span,
-                ctx,
-                env,
+            resolved.note_written(
+                written_enum_of(&owner, name, &written, type_args, expr.span, env),
+                |w| &mut w.written_enum,
+            );
+            resolved.note_written(
+                crate::match_attribute::fold(
+                    &owner,
+                    name,
+                    (&written, type_args),
+                    expr.span,
+                    ctx,
+                    env,
+                ),
+                |w| &mut w.route_attributes,
             );
             let info = match method_ref {
                 true => ExprInfo::CallableRef(Box::new(resolved)),
@@ -1039,7 +1055,10 @@ pub(crate) fn infer_static_call(
         {
             let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
             call.static_class = called_class_set_at(class, ctx, env);
-            call.written_enum = written_enum_of(qname, name, &written, type_args, expr.span, env);
+            call.note_written(
+                written_enum_of(qname, name, &written, type_args, expr.span, env),
+                |w| &mut w.written_enum,
+            );
             env.exprs
                 .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
             let held = method_ref_type(sig, env);
@@ -1170,11 +1189,14 @@ pub(crate) fn infer_static_call(
         ) {
             target.record_on(&mut call, list);
         }
-        call.written_enum = written_enum_of(qname, name, &written, type_args, expr.span, env);
+        call.note_written(
+            written_enum_of(qname, name, &written, type_args, expr.span, env),
+            |w| &mut w.written_enum,
+        );
         // `Core\Reflect::steps($path)` reads each segment's property, and a
         // path is only its text at run time — see
         // `nvs_stdlib::registry::PATH_GRAPH_MEMBERS`.
-        call.path_graph = path_graph_of(qname, name, sig, env);
+        call.note_written(path_graph_of(qname, name, sig, env), |w| &mut w.path_graph);
         env.exprs.record(expr.span, ExprInfo::Call(Box::new(call)));
     }
     // The return type already has `static` bound to the called class, above.
@@ -2154,31 +2176,13 @@ pub(crate) fn resolved_call(
         // Set only by the `StaticCall` arm, and only for an explicitly named
         // class — see the field's own doc comment.
         static_class: None,
-        // Set only by the `StaticCall` arm, and only for a member on
-        // `registry::WRITTEN_CLASS_MEMBERS` — see the field's own doc comment.
-        written_class: None,
-        written_class_is_list: false,
-        // Set beside `written_class`, for a type argument written `static`.
-        written_called_class: false,
-        // Its counterpart for a type argument that is an inline shape, set
-        // beside it and by the same call — see the field's own doc comment.
-        written_shape: None,
-        // Set beside them, for `Core\Json::decodeEach<mixed>` alone.
-        written_mixed: false,
-        // Set by both call arms and both callable-reference arms, for a member
-        // on `registry::WRITTEN_ENUM_MEMBERS` — see the field's own doc comment.
-        written_enum: None,
-        // Set by the instance call arm and its callable-reference arm, for a
-        // member on `registry::ROUTE_ATTRIBUTE_MEMBERS` — see the field's own
-        // doc comment.
-        route_attributes: None,
-        // Set by the static call arm, for a member on
-        // `registry::PATH_GRAPH_MEMBERS` — see the field's own doc comment.
-        path_graph: None,
+        // Boxed by the first fact a call arm writes, for a member on one of
+        // the registry's written-type rosters — see the field's own doc comment.
+        written_args: None,
     }
 }
 
-/// [`crate::expr_table::ResolvedCall::path_graph`] for the call to
+/// [`crate::expr_table::WrittenTypeArg::path_graph`] for the call to
 /// `owner::method` checked against the substituted `sig`: the classes its
 /// first `propertyPath<C>` parameter reaches from `C`. `None` for a member off
 /// `nvs_stdlib::registry::PATH_GRAPH_MEMBERS`, and where `C` is not a class.
