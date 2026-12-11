@@ -25,8 +25,8 @@ class Bench
         uint $total = 0;
         uint $i = 0;
         while ($i < $rounds) {
-            // Which attribute is read comes from last round's total,
-            // so no round can be reused.
+            // The total so far picks the attribute this loop step reads.
+            // So the compiler cannot reuse the result of an earlier step.
             Core\Reflect\AttributeInfo $attribute = $attributes[($total % 2) as int];
             $total = $total + Core\Arr::count($attribute->fields()) as uint;
             $i = $i + 1;

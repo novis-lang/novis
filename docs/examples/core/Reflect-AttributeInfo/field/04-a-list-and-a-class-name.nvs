@@ -1,0 +1,25 @@
+<?nvs
+// Shows how to read a field whose value is a list, and a field whose value is a class name.
+
+attribute Route on method { path: string, roles: array<string>, log: string }
+
+class AuditLog
+{}
+
+class AdminController
+{
+    #[Route(path: '/admin', roles: ['admin', 'owner'], log: AuditLog::class)]
+    public function index(): void
+    {}
+}
+
+var $info = Core\Reflect::forObject(new AdminController());
+
+foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
+    // `roles` is a list, so `as array<string>` converts it. This prints `admin, owner`.
+    var $roles = $attribute->field('roles') as array<string>;
+    echo Core\Str::join($roles, ', '), "\n";
+
+    // `AuditLog::class` is the name of the class, as a string. This prints `AuditLog`.
+    echo $attribute->field('log') as string, "\n";
+}

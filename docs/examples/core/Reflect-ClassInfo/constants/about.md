@@ -6,7 +6,8 @@ interfaces. When a subclass declares a constant again, the list has it once, wit
 declaration.
 
 Each item has the constant's name and says whether it is public. It also says whether the
-constant has a value that `constant` can return. An `array` constant has no such value. Private
+constant has a value that `constant` can return. A constant whose value is a calculation, such as
+`20 * 1024`, has no such value. Private
 and protected constants are in the list too. The list does not contain the values: use
 `constant($name)` to read one.
 

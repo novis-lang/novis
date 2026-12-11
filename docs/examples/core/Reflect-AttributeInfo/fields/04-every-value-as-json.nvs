@@ -1,0 +1,19 @@
+<?nvs
+// Shows how to print every field of an attribute, when some values are lists or class names.
+
+attribute Job on class { queue: string, tags: array<string>, retryWith: string }
+
+class SlowRetry
+{}
+
+#[Job(queue: 'mail', tags: ['email', 'daily'], retryWith: SlowRetry::class)]
+class SendNewsletter
+{}
+
+var $info = Core\Reflect::forObject(new SendNewsletter());
+
+// `fields` returns the names and the values together, so `Core\Json::encode` prints both.
+// This prints `{"queue":"mail","tags":["email","daily"],"retryWith":"SlowRetry"}`.
+foreach ($info->attributes() as Core\Reflect\AttributeInfo $attribute) {
+    echo Core\Json::encode($attribute->fields()), "\n";
+}

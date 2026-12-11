@@ -1,0 +1,21 @@
+<?nvs
+// Shows how to read a class constant whose value is a list, and one whose value is a class.
+
+class CsvExport
+{}
+
+class Report
+{
+    public const array<string> COLUMNS = ['date', 'orders', 'total'];
+    public const class<CsvExport> EXPORTER = CsvExport::class;
+}
+
+var $info = Core\Reflect::forObject(new Report());
+
+// `COLUMNS` is a list, so `as array<string>` converts it. This prints `date, orders, total`.
+var $columns = $info->constant('COLUMNS') as array<string>;
+echo Core\Str::join($columns, ', '), "\n";
+
+// `EXPORTER` is a class reference. `constant` returns the same class as the normal read
+// `Report::EXPORTER`, so `==` is true. This prints `true`.
+echo $info->constant('EXPORTER') == Report::EXPORTER ? 'true' : 'false', "\n";

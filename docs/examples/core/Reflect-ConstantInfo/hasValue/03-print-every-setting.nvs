@@ -10,7 +10,7 @@ class Queue
 
 var $info = Core\Reflect::forObject(new Queue());
 
-// A setting with a value prints it as JSON, so the list prints with its brackets.
+// `Core\Json::encode` prints each value as JSON. So `PRIORITIES` prints as a list in brackets.
 // `RETRY_SECONDS` prints "(calculated)", because `constant` cannot return its value.
 foreach ($info->constants() as Core\Reflect\ConstantInfo $constant) {
     if (!$constant->isPublic()) {

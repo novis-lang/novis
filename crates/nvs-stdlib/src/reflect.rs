@@ -806,8 +806,8 @@ const CONSTANTS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Reflect\ClassInfo::constant`'s reference card — `rule:core-api/reference-card`.
 const CONSTANT_DOC: MethodDoc = MethodDoc {
-    short: "Returns the value of the class constant `$name`. The visibility rules are the same as \
-            for ordinary code at this call site, and nothing can turn them off.",
+    short: "Returns the value of the class constant `$name`. It has the same visibility rules as \
+            ordinary code at this call site, and no option turns them off.",
     params: &[ParamDoc {
         name: "name",
         desc: "The constant's name, as the declaration writes it, with no class name and no \
@@ -815,9 +815,8 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
                `Core\\Taint::assertTrusted` first.",
         shape: &[],
     }],
-    ret: "The value, computed at compile time. It is the value the program gets when it reads \
-          the constant by name. An array, an enum case and a class reference such as \
-          `Foo::class` are returned as they are.",
+    ret: "The same value as a normal read such as `Foo::LIMIT`. An array, an enum case and a \
+          class reference such as `Bar::class` are returned as they are.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -828,10 +827,10 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "The class declares and inherits no constant of that name. Or the constant \
-                   has no value at compile time. `hasValue` checks this before the call. Both \
-                   are mistakes in the program, not permission problems. That is how they \
-                   differ from the `RuntimeError` above.",
+            desc: "The class declares and inherits no constant of that name. This error is \
+                   also thrown when the value is a calculation, such as `20 * 1024`. \
+                   `hasValue` checks for that before the call. Both are mistakes in the \
+                   program. A `RuntimeError` means the code may not read the constant.",
         },
     ],
 };
@@ -1926,8 +1925,8 @@ const ATTRIBUTE_PARAMETER_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Reflect\AttributeInfo::fields`'s reference card — `rule:core-api/reference-card`.
 const ATTRIBUTE_FIELDS_DOC: MethodDoc = MethodDoc {
-    short: "Returns the payload of the attribute. Each key is a field name, in the order the \
-            attribute writes them.",
+    short: "Returns every field of the attribute as an array. Each key is a field name, in the \
+            order the fields are written.",
     params: &[],
     ret: "An array with one entry for each field. Each value is the value \
           `Core\\Attributes::get` gives for that field. Use `Core\\Arr::keys` to get the field \
@@ -1941,7 +1940,7 @@ const ATTRIBUTE_FIELDS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Reflect\AttributeInfo::field`'s reference card — `rule:core-api/reference-card`.
 const ATTRIBUTE_FIELD_DOC: MethodDoc = MethodDoc {
-    short: "Returns one payload field's value, computed at compile time.",
+    short: "Returns the value of one field of the attribute, by the field's name.",
     params: &[ParamDoc {
         name: "name",
         desc: "The field's name, as `fields` returns it. The text cannot be `tainted`. Check text from a request with \
@@ -1953,10 +1952,10 @@ const ATTRIBUTE_FIELD_DOC: MethodDoc = MethodDoc {
           returned as the class name, a `string`.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The attribute's payload has no field of that name. This is a mistake in the \
-               program, so the method throws an error and does not return an empty value. \
-               `fields` returns the names that exist. Or the field has no value at compile \
-               time.",
+        desc: "The attribute has no field of that name. This is a mistake in the program, so \
+               the method throws an error and does not return an empty value. The keys of \
+               `fields` are the names that exist. This error is also thrown when the field has \
+               no value at compile time.",
     }],
 };
 

@@ -16,7 +16,7 @@ try {
     echo "MAX_BYTES has no value to read\n";
 }
 
-// Check `hasValue` first, and the loop reads only the constants that have a value.
+// This loop checks `hasValue` first, so it reads only the constants that have a value.
 // This prints "MAX_MB = 20".
 foreach ($info->constants() as Core\Reflect\ConstantInfo $constant) {
     if ($constant->hasValue()) {

@@ -2,6 +2,39 @@
   "entries": [
     {
       "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Reflect\\AttributeInfo::fields"
+      ],
+      "text": "`Core\\Reflect\\AttributeInfo::fields` now returns every field of the attribute as an array. The keys are the field names, and the values are the field values.",
+      "instead": "Write `Core\\Arr::keys($attribute->fields())` for the list of names."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Reflect\\AttributeInfo::field"
+      ],
+      "text": "`Core\\Reflect\\AttributeInfo::field` now returns every value an attribute can have: an array, an anonymous object, an enum case, a class constant and `Foo::class`. Each value is the value `Core\\Attributes::get` gives for that field."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Reflect\\ClassInfo::constant"
+      ],
+      "text": "`Core\\Reflect\\ClassInfo::constant` now returns a constant whose value is an array, an enum case, a class or another constant. It returns the same value as a normal read of the constant. A constant whose value is a calculation, such as `20 * 1024`, still throws a `LogicError`."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Reflect\\ConstantInfo::hasValue"
+      ],
+      "text": "`Core\\Reflect\\ConstantInfo::hasValue` now returns `true` for a constant whose value is an array, an enum case, a class or another constant. It returns `false` only for a calculation, such as `20 * 1024`."
+    },
+    {
+      "kind": "changed",
       "breaking": false,
       "features": [
         "Core\\Str::contains",
@@ -573,6 +606,34 @@
     "Core\\Queue\\AttemptError::startedAt": {
       "hash": "f28ec6050341b4a8",
       "why": "a reader's case now expects U+FFFD where a saved message had a line break; these three members return what they did"
+    },
+    "Core\\Reflect\\AttributeInfo::name": {
+      "hash": "e630293c8cae9642",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+    },
+    "Core\\Reflect\\AttributeInfo::parameter": {
+      "hash": "732d8e7c9b661784",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+    },
+    "Core\\Reflect\\AttributeInfo::target": {
+      "hash": "d45922a9b7149e6c",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+    },
+    "Core\\Reflect\\ClassInfo::attributes": {
+      "hash": "e6cc2017501c6203",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+    },
+    "Core\\Reflect\\ClassInfo::constants": {
+      "hash": "9880c01e1b907b69",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+    },
+    "Core\\Reflect\\ConstantInfo::isPublic": {
+      "hash": "54275989e5d449af",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
+    },
+    "Core\\Reflect\\ConstantInfo::name": {
+      "hash": "14c346ce95e05478",
+      "why": "Only the tests changed. They now read fields() as an array keyed by name, or use a calculated constant as the one with no value. No behaviour of this member moved."
     },
     "Core\\Regex::match": {
       "hash": "578eb294c9ee2047",
