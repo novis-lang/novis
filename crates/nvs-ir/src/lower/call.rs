@@ -1066,7 +1066,7 @@ impl<'a> Lowering<'a> {
                          list of a different length — nvs_types::expr::calls records \
                          `ExprInfo::CallThroughSignature` only where the counts agree"
                     );
-                    for (i, (arg, param)) in list.iter().zip(params).enumerate() {
+                    for (i, (arg, param)) in list.iter().zip(params.iter()).enumerate() {
                         let (v, ty) = self.lower_expr(&arg.value, None, env, cur);
                         let later = Later::args(&list[i + 1..]);
                         let aliasing =

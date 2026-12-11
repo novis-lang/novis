@@ -357,7 +357,7 @@ fn reject_secret_property_in_shape(
     let Ty::Shape(fields) = env.interner.get(to).clone() else {
         return false;
     };
-    let classes: Vec<(nvs_hir::QName, Vec<TypeId>)> = env
+    let classes: Vec<(nvs_hir::QName, std::sync::Arc<[TypeId]>)> = env
         .interner
         .union_members(from)
         .into_iter()

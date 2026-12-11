@@ -1303,8 +1303,9 @@ pub enum ExprInfo {
     /// `ret` is what the call answers, which `nvs-ir` otherwise reads as
     /// `mixed` for want of a resolved target to name.
     CallThroughSignature {
-        /// The callee's declared parameter types, left to right.
-        params: Vec<TypeId>,
+        /// The callee's declared parameter types, left to right: the
+        /// signature's own list, shared.
+        params: std::sync::Arc<[TypeId]>,
         /// The callee's declared return type.
         ret: TypeId,
     },

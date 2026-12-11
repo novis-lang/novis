@@ -218,7 +218,7 @@ pub(crate) fn callback_is_proven(declared: TypeId, actual: TypeId, env: &mut Env
         return false;
     };
     taken.len() <= passed.len()
-        && passed.iter().zip(&taken).all(|(&passed, &taken)| {
+        && passed.iter().zip(taken.iter()).all(|(&passed, &taken)| {
             has_one_representation(passed, env.interner)
                 && !env.interner.is_error(taken)
                 && assignable(
@@ -588,7 +588,7 @@ fn assignable(
         }
         let params_ok = from_params
             .iter()
-            .zip(&to_params)
+            .zip(to_params.iter())
             .all(|(from_p, to_p)| assignable(*to_p, *from_p, widen, interner, graph, signatures));
         // `never` is the bottom of the return position and the one place the
         // relation meets it: `rule:types/grammar` makes the atom return-only,

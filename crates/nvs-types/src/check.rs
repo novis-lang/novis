@@ -1987,7 +1987,7 @@ pub(crate) fn report_static_local_write(
 
 /// The parameters and return of the written signature `ty` is, through a
 /// union with `null`.
-fn callable_sig_of(ty: TypeId, env: &Env<'_>) -> Option<(Vec<TypeId>, TypeId)> {
+fn callable_sig_of(ty: TypeId, env: &Env<'_>) -> Option<(std::sync::Arc<[TypeId]>, TypeId)> {
     match env.interner.get(ty) {
         Ty::CallableSig { params, ret } => Some((params.clone(), *ret)),
         Ty::Union(members) => members.iter().find_map(|m| callable_sig_of(*m, env)),

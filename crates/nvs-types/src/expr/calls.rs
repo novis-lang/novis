@@ -3437,7 +3437,7 @@ pub(crate) fn check_anon_fn(
     // is empty everywhere else, and [`infer_param_type`] names the parameter it
     // could not answer rather than guessing.
     let from_position: Vec<TypeId> = match expected.map(|id| env.interner.get(id)) {
-        Some(crate::ty::Ty::CallableSig { params, .. }) => params.clone(),
+        Some(crate::ty::Ty::CallableSig { params, .. }) => params.to_vec(),
         _ => Vec::new(),
     };
     let mut params = Vec::with_capacity(f.params.len());

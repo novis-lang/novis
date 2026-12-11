@@ -237,7 +237,8 @@ pub(crate) fn bind(
         return;
     }
 
-    let mut through_interface: Option<(QName, Vec<TypeId>, QName, Vec<TypeId>)> = None;
+    type ClassArgs = (QName, std::sync::Arc<[TypeId]>);
+    let mut through_interface: Option<(ClassArgs, ClassArgs)> = None;
     let pairs: Vec<(TypeId, TypeId)> = match (interner.get(declared), interner.get(actual)) {
         (Ty::TypeVar(name), _) => {
             out.entry(name.clone()).or_insert(actual);
@@ -329,10 +330,8 @@ pub(crate) fn bind(
             if !declared_args.is_empty() && declared_q != actual_q =>
         {
             through_interface = Some((
-                declared_q.clone(),
-                declared_args.clone(),
-                actual_q.clone(),
-                actual_args.clone(),
+                (declared_q.clone(), declared_args.clone()),
+                (actual_q.clone(), actual_args.clone()),
             ));
             Vec::new()
         }
@@ -369,12 +368,12 @@ pub(crate) fn bind(
             .collect(),
         _ => Vec::new(),
     };
-    if let Some((declared_q, declared_args, actual_q, actual_args)) = through_interface
+    if let Some(((declared_q, declared_args), (actual_q, actual_args))) = through_interface
         && let Some(fixed) =
             crate::signatures::resolve_interface_args(&actual_q, &declared_q, signatures, graph)
         && fixed.len() == declared_args.len()
     {
-        for (declared_arg, fixed_arg) in declared_args.into_iter().zip(fixed) {
+        for (&declared_arg, fixed_arg) in declared_args.iter().zip(fixed) {
             let actual_arg = with_class_args(&actual_q, &actual_args, fixed_arg, interner);
             bind(declared_arg, actual_arg, interner, graph, signatures, out);
         }
@@ -474,10 +473,11 @@ pub(crate) fn substitute(id: TypeId, bindings: &Bindings, interner: &mut TypeInt
         // signature is a type rather than a binding site, so it is rewritten
         // field-wise like an array's element and comes back out a signature —
         // see [`Ty::CallableSig`].
-        Ty::CallableSig { mut params, ret } => {
-            for param in &mut params {
-                *param = substitute(*param, bindings, interner);
-            }
+        Ty::CallableSig { params, ret } => {
+            let params: Vec<TypeId> = params
+                .iter()
+                .map(|&param| substitute(param, bindings, interner))
+                .collect();
             let ret = substitute(ret, bindings, interner);
             interner.callable_sig(params, ret)
         }

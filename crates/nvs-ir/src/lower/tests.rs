@@ -6279,8 +6279,8 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
     let string = types.intern(CheckedTy::String);
     let one = nvs_hir::QName::from_segments(vec!["A".to_owned()]);
     let two = nvs_hir::QName::from_segments(vec!["B".to_owned()]);
-    let class = types.intern(CheckedTy::Class(one.clone(), Vec::new()));
-    let other = types.intern(CheckedTy::Class(two, Vec::new()));
+    let class = types.intern(CheckedTy::Class(one.clone(), std::sync::Arc::default()));
+    let other = types.intern(CheckedTy::Class(two, std::sync::Arc::default()));
 
     let rows: Vec<(CheckedTy, Ty)> = vec![
         (CheckedTy::Null, Ty::Null),
@@ -6321,13 +6321,13 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
         (CheckedTy::Callable, Ty::Object),
         (
             CheckedTy::CallableSig {
-                params: vec![int],
+                params: [int].into(),
                 ret: string,
             },
             Ty::Object,
         ),
         (CheckedTy::ShapeOfCallables("S".to_owned()), Ty::Object),
-        (CheckedTy::Class(one.clone(), Vec::new()), Ty::Object),
+        (CheckedTy::Class(one.clone(), std::sync::Arc::default()), Ty::Object),
         (
             CheckedTy::Enum(one, nvs_types::EnumBacking::Int),
             Ty::Enum(EnumRepr::Int),

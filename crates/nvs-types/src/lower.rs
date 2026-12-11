@@ -1099,7 +1099,7 @@ pub(crate) fn lower_implemented_interface(
         // no-arguments shape, and this record must agree with the type that
         // was actually interned.
         let args = match env.interner.get(id) {
-            crate::ty::Ty::Class(_, args) => args.clone(),
+            crate::ty::Ty::Class(_, args) => args.to_vec(),
             _ => Vec::new(),
         };
         return (qname, args);

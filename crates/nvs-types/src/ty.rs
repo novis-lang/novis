@@ -291,8 +291,8 @@ pub enum Ty {
     /// written, and it survives a call site all the way to `nvs-ir`, where it
     /// erases to the object pointer [`Self::Callable`] already erases to.
     CallableSig {
-        /// The parameter types, left to right.
-        params: Vec<TypeId>,
+        /// The parameter types, left to right, shared so a clone copies none.
+        params: Arc<[TypeId]>,
         /// The return type.
         ret: TypeId,
     },
@@ -345,7 +345,10 @@ pub enum Ty {
     /// type), exactly as a [`Self::TypeVar`] is erased at a call site: a type
     /// argument constrains what the checker accepts and never what the
     /// runtime stores.
-    Class(QName, Vec<TypeId>),
+    ///
+    /// The arguments are shared, so a clone copies none, and an empty list
+    /// is [`shared_list`]'s static one, which allocates nothing.
+    Class(QName, Arc<[TypeId]>),
     /// A resolved enum name (`rule:enums/closed-integer-type`), together with the underlying integer
     /// type its cases are constants of.
     ///
@@ -584,6 +587,18 @@ pub struct CoreShapeField {
     /// written relative path written for it is resolved the way one written at a
     /// path parameter is (`crate::paths`).
     pub text: nvs_stdlib::registry::ParamText,
+}
+
+/// `items` as a shared list. An empty list is the standard library's static
+/// one, which allocates nothing, so a type with no arguments or no parameters
+/// costs no allocation for its list.
+#[must_use]
+pub fn shared_list<T>(items: Vec<T>) -> Arc<[T]> {
+    if items.is_empty() {
+        Arc::default()
+    } else {
+        Arc::from(items)
+    }
 }
 
 /// Interns [`Ty`] values, giving structurally identical types the same
@@ -1195,6 +1210,12 @@ impl TypeInterner {
     /// [`Ty::CallableSig`], which owns why it is a separate type from the bare
     /// one above rather than a fuller description of it.
     pub fn callable_sig(&mut self, params: Vec<TypeId>, ret: TypeId) -> TypeId {
+        self.callable_sig_shared(shared_list(params), ret)
+    }
+
+    /// [`Self::callable_sig`] with a list already shared, such as another
+    /// signature's, so the new type copies no parameter.
+    pub fn callable_sig_shared(&mut self, params: Arc<[TypeId]>, ret: TypeId) -> TypeId {
         self.intern(Ty::CallableSig { params, ret })
     }
 
@@ -1276,7 +1297,7 @@ impl TypeInterner {
     /// every name but `rule:iteration/concrete-generic-implements`'s two generic interfaces.
     #[must_use]
     pub fn class(&mut self, qname: QName) -> TypeId {
-        self.intern(Ty::Class(qname, Vec::new()))
+        self.intern(Ty::Class(qname, Arc::default()))
     }
 
     /// Interns a resolved interface name applied to concrete type arguments
@@ -1284,7 +1305,7 @@ impl TypeInterner {
     /// is reachable for.
     #[must_use]
     pub fn generic_class(&mut self, qname: QName, args: Vec<TypeId>) -> TypeId {
-        self.intern(Ty::Class(qname, args))
+        self.intern(Ty::Class(qname, shared_list(args)))
     }
 
     /// Interns a resolved enum name together with its backing type — see

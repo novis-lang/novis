@@ -3049,7 +3049,7 @@ pub(crate) fn substitute_receiver_args(
         && block.added_params.len() == args.len()
     {
         let bindings: crate::generics::Bindings =
-            block.added_params.iter().cloned().zip(args).collect();
+            block.added_params.iter().cloned().zip(args.iter().copied()).collect();
         return sig.clone().substituted(&bindings, env.interner);
     }
     if args.is_empty() || &qname != owner {
@@ -3068,7 +3068,7 @@ pub(crate) fn substitute_receiver_args(
     let bindings: crate::generics::Bindings = params
         .iter()
         .map(|name| (*name).to_owned())
-        .zip(args)
+        .zip(args.iter().copied())
         .collect();
     sig.clone().substituted(&bindings, env.interner)
 }
@@ -3175,7 +3175,7 @@ fn narrower_class_param(
     ) else {
         return None;
     };
-    slot.iter().zip(&given).find_map(|(&s, &g)| {
+    slot.iter().zip(given.iter()).find_map(|(&s, &g)| {
         let (Ty::Class(taken, _), Ty::Class(narrow, _)) =
             (env.interner.get(s).clone(), env.interner.get(g).clone())
         else {

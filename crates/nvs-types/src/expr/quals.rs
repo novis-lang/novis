@@ -283,14 +283,14 @@ pub fn text_class(ty: TypeId, interner: &TypeInterner) -> TextClass {
             {
                 TextClass::Tainted
             } else if nvs_stdlib::registry::holds_cells_of_its_source(name) {
-                TextClass::Holds(args.clone())
+                TextClass::Holds(args.to_vec())
             } else if nvs_stdlib::registry::instance_carries_no_text(name) {
                 TextClass::NoText
             } else {
                 TextClass::Tainted
             }
         }
-        Ty::Class(_, args) => TextClass::Holds(args.clone()),
+        Ty::Class(_, args) => TextClass::Holds(args.to_vec()),
     }
 }
 

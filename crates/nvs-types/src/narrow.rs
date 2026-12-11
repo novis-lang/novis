@@ -59,7 +59,7 @@ fn widened(interner: &mut TypeInterner, id: TypeId, depth: u32) -> Option<TypeId
             Some(interner.make_union(members))
         }
         Ty::Class(_, args) => {
-            for arg in args {
+            for &arg in args.iter() {
                 widened(interner, arg, depth)?;
             }
             Some(id)

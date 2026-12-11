@@ -245,8 +245,8 @@ pub(crate) struct LocalScope {
 #[derive(Debug, Clone)]
 pub(crate) struct StaticCallback {
     /// The parameter types the declaration wrote, with `static` as the
-    /// declaring class.
-    pub params: Vec<TypeId>,
+    /// declaring class, shared with the written signature's type.
+    pub params: std::sync::Arc<[TypeId]>,
     /// The return type the declaration wrote.
     pub ret: TypeId,
     /// Which of `params` the declaration wrote as `static`.

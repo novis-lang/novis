@@ -425,10 +425,10 @@ pub(crate) fn expand_constructors(
         ExprInfo::ProgramConstructors {
             classes,
             ctors,
-            params: params.clone(),
+            params: params.to_vec(),
         },
     );
-    let made = env.interner.callable_sig(params, want);
+    let made = env.interner.callable_sig_shared(params, want);
     env.exprs.record_callable_value(call.span, made);
     answer
 }

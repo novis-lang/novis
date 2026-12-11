@@ -556,7 +556,7 @@ fn case_keys(
     } else if let Some(callback) = params.get(1).copied()
         && let crate::ty::Ty::CallableSig { params: taken, ret } = interner.get(callback).clone()
     {
-        params[1] = interner.callable_sig(taken, case_key);
+        params[1] = interner.callable_sig_shared(taken, case_key);
         bounds.push((CASE_KEY_VAR.to_owned(), ret));
     }
     if let Some(elem) = interner.array_element(*return_ty) {
