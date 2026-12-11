@@ -1132,7 +1132,9 @@ impl TypeInterner {
     /// its base. A union is widened member-wise, which is what makes
     /// `"a"|"b"` widen to `string` rather than to itself.
     pub fn single_value_base(&mut self, id: TypeId) -> TypeId {
-        match self.get(id).clone() {
+        // Read in place: a type with nothing to widen, the common case, is
+        // returned with no copy of it.
+        match self.get(id) {
             Ty::SingleValueString(_) => self.string(),
             Ty::SingleValueInt(_) => self.int(),
             // `rule:types/grammar`'s two `bool` singletons are single-value types under
@@ -1140,10 +1142,15 @@ impl TypeInterner {
             // widen here rather than anywhere of their own — which is what
             // makes `bool $b = $x as true;` an ordinary assignment.
             Ty::True | Ty::False => self.bool_ty(),
-            Ty::EnumCase(q, backing, _) => self.enum_(q, backing),
+            Ty::EnumCase(q, backing, _) => {
+                let (q, backing) = (q.clone(), *backing);
+                self.enum_(q, backing)
+            }
             Ty::Union(members) => {
-                let widened: Vec<TypeId> =
-                    members.iter().map(|m| self.single_value_base(*m)).collect();
+                let mut widened = members.clone();
+                for member in &mut widened {
+                    *member = self.single_value_base(*member);
+                }
                 self.make_union(widened)
             }
             _ => id,
