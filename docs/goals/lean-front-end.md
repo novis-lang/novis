@@ -734,9 +734,15 @@ builds, and the session builds once they all end.
     - [x] `Uses` names are `Arc<str>`, and `check_files` absorbs the declared and resolved
       sets by reference: 410,445, 10.25, bound 11.3; `code refs` 14.18, bound 15.6.
     - [x] `build_class_layouts` moves each class's attribute list: 410,142.
-    - [ ] The next ranked clones: `lower_if`'s `then_env`, `retrieval.rs:228`'s
+    - [x] The next ranked clones: `lower_if`'s `then_env`, `retrieval.rs:228`'s
       `current_imports.clone()`, `open_loop_header`, `lower_coalesce`, `landing_block`,
       `infer_class_const` (`members.rs:251`).
+      - [x] An attribute scope shares its file's `use` map (`each_declaration` passes the
+        `Arc`).
+      - [x] Every environment copy in the lowering goes through `Lowering::fork_env`, which
+        reuses a map a join or a dead arm freed (`recycle_env`, at most 8 kept).
+      - [x] A class constant's read moves its name into its entry: 410,055.
+    - [ ] A new profile after this group, and its largest site by blocks.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -761,24 +767,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 410,142 allocations over 40,029 tokens (10.25
-per token, bound 11.3) and 72.37 bytes per source byte (bound 79.7). A cold `code refs` at
+until the final bounds hold. The check is at 410,055 allocations over 40,029 tokens (10.24
+per token, bound 11.3) and 72.44 bytes per source byte (bound 79.7). A cold `code refs` at
 one worker is at 84.94 bytes per source byte (bound 93.5) and 14.18 allocations per token
 (bound 15.6). At every core it measured 185.35 and 24.47 once; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session took a new profile (`.agent-tmp/start-cost/dhat.json`, after `2856c7bbcd`) and
-landed four slices. `8df4ac11fa`: `union_members` returns a slice. `d1435ce1ae`: the folded
-signature table shares each part's `ClassSignature` through an `Arc`, and the whole
-program's marks (`overridden_methods`, `redeclared_constants`, `sole_bodies`, and an
-interface's default methods) moved to `signatures::Marks` beside them, so `mark_program`
-copies no class. That was 70% of the clones' bytes live at the peak, and the check's peak
-fell from 82.02 to 72.39. A Core class that only carries a mark is no longer copied into
-`by_class`, so `SignatureTable::iter` lists it only if it is eager. `c7c63a6b75`: `Uses`
-names are `Arc<str>`. `f96deb6181`: a class layout moves its attribute list.
-
-The profile is on the registry tree and the test on `large_program`, so a site's share in the
-profile does not predict its saving in the test: `assignable`'s 1552 blocks saved 102.
+Every clone the profile after `2856c7bbcd` ranked is taken. The last four slices saved 87
+allocations on `large_program`, which has few branches. `Lowering::fork_env`
+(`crates/nvs-ir/src/lower/mod.rs`) copies an environment into a map `merge_envs` or a dead
+`if` arm freed (`recycle_env`), and every environment copy in `lower/` goes through it. Every
+reader that emits in a map's order sorts first, so the IR is unchanged. An attribute scope
+shares its file's `use` map. A profile's share on the registry tree does not predict a
+site's saving on `large_program`.
 
 Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
 is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
@@ -786,17 +787,23 @@ sweep that names that run again needs no change; the next nightly after a push c
 
 ### Next
 
-**The clones the profile after `2856c7bbcd` still ranks** (`start-cost --callers
-"Clone>::clone"`, by blocks, before this session's three fixes): `lower_if`'s `then_env`
+**First, a new profile** (`bun nv start-cost --profile check`, in the background), since
+every clone site the last one ranked is now taken. Rank by blocks and by bytes live at the
+peak, then take the largest structural lever below: the parser's `Box<Expr>` (an arena or a
+per-file node list), `Live::insert` and `BodyWriters::note_call`, `requires::record_name`'s
+join, then the workers' peak. `LoopFrame::carried` is cloned per `break`
+(`control.rs:1938`), and `Bindings` (`generics.rs`) is still keyed on `String`.
+
+**The clones the profile after `2856c7bbcd` ranked, now all taken** (`start-cost --callers
+"Clone>::clone"`, by blocks): `lower_if`'s `then_env`
 (`control.rs:88`, 1684), `build_attribute_table`'s `current_imports.clone()` per class scope
 (`retrieval.rs:228`, 940: an `Arc` of the imports would share it), `open_loop_header`
 (`control.rs:2240`, 714), `lower_coalesce` (`expr.rs:1744`, 644), `infer_class_const`
 (`members.rs:251`, 510), `landing_block` (`mod.rs:4541`, 510), `lower_union_member`
 (`expr.rs:6697`, 424), then `lower_or`, `lower_foreach` and `lower_foreach_cursor` (`Env`
-copies, about 350 each). Most are `Env` copies, so a copy-on-write `Env` is now the largest
-clone lever. Count the arms that write before choosing it (see the `Env` lever below).
-`Bindings` (`generics.rs`) is still keyed on `String`, so a `TypeVar` bind copies the name.
-It did not rank in this profile, so it waits.
+copies, about 350 each). The `Env` copies now reuse freed maps (`fork_env`). A
+copy-on-write `Env` was not built: the pool saves an allocation whether or not an arm
+writes, and a copy-on-write map would add one for every arm that does.
 
 **That profile, by bytes live at the peak** (before `d1435ce1ae`): `Box<ResolvedCall>` 9.6%,
 `Box<Expr>` 8.6%, the `ExprInfo` table 7.9%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%,
@@ -829,8 +836,7 @@ the rest. By bytes live at the peak: the `ExprInfo` table 14.3%, `Box<ResolvedCa
 9.0%, `Box<Expr>` 8.6%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%, `SourceMap::read`
 4.1%, the `MethodSig` tables 5.1%, the span-to-`ExprId` map 3.0%.
 
-**Next, in order:** `Env`'s fresh tables, which are now real copies a merge reads (a
-copy-on-write map needs a count of the arms that write first), the `Box<Expr>` allocations
+**Next, in order:** the `Box<Expr>` allocations
 in the parser (an arena or a per-file node list changes every reader of `Expr`, so weigh
 it first), `Live::insert` and `BodyWriters::note_call` in `nvs-types`, and
 `requires::record_name`'s join, which could share a declared name through the resolver's
