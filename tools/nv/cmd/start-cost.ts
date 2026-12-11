@@ -41,13 +41,13 @@
 // target directory takes tens of minutes; each one after it relinks the crates that changed.
 // `--large` writes about 2,100 files once, and each cold run fills a data folder it then deletes.
 //
-//     bun nv start-cost --code              a cold and a warm `nvs code outline` and `nvs check`, on Linux in WSL
+//     bun nv start-cost --code              a cold and a warm `nvs code refs` and `nvs check`, on Linux in WSL
 //     bun nv start-cost --profile check     where a debug `nvs check` allocates, under DHAT in WSL
 //
 // `--code` syncs the WSL copy of the tree, builds a release `nvs` there as `--floor` does, and writes 18
 // copies of `apps/registry/src` under `/var/tmp/nvs-start-cost/registry`, each with `Registry` renamed
 // to `Registry<k>`, beside an entry `public/index.nvs` that autoloads them all. It times
-// `nvs code outline src1/App.nvs` and the whole-program `nvs check public/index.nvs`, each cold on a
+// `nvs code refs Registry1\App` and the whole-program `nvs check public/index.nvs`, each cold on a
 // fresh data folder and warm on one an earlier run filled, at one core and at every core, interleaved,
 // under `/usr/bin/time`. It prints the median wall clock, CPU and peak memory of each. One core is
 // `taskset -c 0`, which sizes the index's pool to one worker. A release `nvs` reads no worker count of
@@ -55,7 +55,7 @@
 // to 3 here, and `--copies N` changes the 18.
 //
 // `--profile <command>` is the goal `lean-front-end`'s profile recipe. It builds a debug `nvs` in WSL,
-// writes 2 copies of the registry the same way, and runs `code outline` or `check` cold under
+// writes 2 copies of the registry the same way, and runs `code refs` or `check` cold under
 // `valgrind --tool=dhat --num-callers=60`. A debug build allocates through the platform heap, so DHAT
 // sees every block. It prints three tables of allocation sites: by blocks, by bytes, and by bytes live
 // at the process's peak. A site is the first frame whose name has `nvs_`, past the counting allocator
@@ -157,9 +157,13 @@ const REGISTRY_DIR = "/var/tmp/nvs-start-cost/registry";
 /** The copies `--code` times and `--profile` profiles. */
 export const CODE_COPIES = 18;
 export const PROFILE_COPIES = 2;
-/** The two commands `--code` times and `--profile` takes, as they run in the registry copy. */
+/**
+ * The two commands `--code` times and `--profile` takes, as they run in the registry copy. `code
+ * refs` builds the whole index, and `code outline` reads one parse of one file, so `refs` is the
+ * cold index's measure.
+ */
 export const CODE_COMMANDS: [string, string[]][] = [
-  ["code outline", ["code", "outline", "src1/App.nvs"]],
+  ["code refs", ["code", "refs", "Registry1\\App"]],
   ["check", ["check", "public/index.nvs"]],
 ];
 
@@ -266,7 +270,7 @@ export function readCode(stdout: string): Map<string, Timed> {
   return out;
 }
 
-/** `--code`: time a release `nvs code outline` and `nvs check` on the registry copy in WSL. */
+/** `--code`: time a release `nvs code refs` and `nvs check` on the registry copy in WSL. */
 async function code(runs: number, copies: number): Promise<number> {
   const built = await wslRegistry("release", copies);
   if (typeof built === "number") return built;

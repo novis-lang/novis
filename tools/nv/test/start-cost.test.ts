@@ -43,7 +43,7 @@ test("--code takes 3 runs by default and --copies, and --profile takes check or 
   expect(parse(["--code"])).toEqual({ runs: 3, floor: false, code: true });
   expect(parse(["--code", "--copies", "4", "--runs", "2"])).toEqual({ runs: 2, floor: false, code: true, copies: 4 });
   expect(parse(["--profile", "check"])).toEqual({ runs: 25, floor: false, profile: "check" });
-  expect(parse(["--profile", "code"])).toEqual({ runs: 25, floor: false, profile: "code outline" });
+  expect(parse(["--profile", "code"])).toEqual({ runs: 25, floor: false, profile: "code refs" });
   expect(parse(["--profile", "run"])).toBe("--profile needs a command: code or check");
   expect(parse(["--copies", "2"])).toBe("--copies goes with --code or --profile");
   expect(parse(["--code", "--profile", "check"])).toBe(
@@ -64,12 +64,12 @@ test("the code line times each command at one core and at every core, and its ou
   const line = codeLine("/t/nvs", "/var/tmp/r", 3);
   expect(line).toContain("$(seq 3)");
   expect(line).toContain("taskset -c 0 /usr/bin/time");
-  expect(line).toContain("outline src1/App.nvs");
+  expect(line).toContain("refs 'Registry1\\App'");
   expect(line).toContain("check public/index.nvs");
   const table = readCode(
     "run 0 one cold 3.60 10.00 3.50 2400000 0\nrun 0 one cold 3.40 9.00 0.50 2000000 0\nrun 1 all warm 1.10 0.70 0.10 140000 1\nnoise\n",
   );
-  expect(table.get("code outline one cold")).toEqual({
+  expect(table.get("code refs one cold")).toEqual({
     wall: [3.6, 3.4],
     cpu: [13.5, 9.5],
     peakKb: [2400000, 2000000],
