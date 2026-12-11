@@ -19,7 +19,7 @@ use std::ops::RangeInclusive;
 use std::path::Path;
 
 use lsp_types::{InlayHintKind, InlayHintLabel};
-use nvs_diagnostics::{PositionEncoding, canonical_key};
+use nvs_diagnostics::{Diagnostics, PositionEncoding, SourceMap, canonical_key};
 use nvs_hir::QName;
 use nvs_hir::members::edit_distance;
 
@@ -27,7 +27,7 @@ use crate::definition::{MemberKind, site_of};
 use crate::document::analyse_file;
 use crate::hints;
 use crate::hover::markdown;
-use crate::index::{DeclKind, Declaration, Site, SymbolIndex};
+use crate::index::{DeclKind, Declaration, FirstError, Site, SymbolIndex, parsed_declarations};
 use crate::position::offset_at;
 use crate::rename::{self, Renamed, Rewrite};
 use crate::server::Workspace;
@@ -264,6 +264,58 @@ pub struct Outline<'a> {
 pub fn outline<'a>(index: &'a SymbolIndex, path: &Path) -> Vec<Outline<'a>> {
     let declared = index.declarations_in(path);
     nested(declared, None)
+}
+
+/// What one parse of one file declares, and its first syntax error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outlined {
+    declarations: Vec<Declaration>,
+    /// The text the parse read, which every site's offsets count in.
+    pub text: String,
+    /// The first syntax error of the file, where its parse has one.
+    pub first_error: Option<FirstError>,
+}
+
+impl Outlined {
+    /// The declarations nested by owner, in source order, as [`outline`]
+    /// gives them for the same file.
+    #[must_use]
+    pub fn outline(&self) -> Vec<Outline<'_>> {
+        nested(&self.declarations, None)
+    }
+}
+
+/// What the file `path`, a canonical key, declares, from one read and one
+/// parse of it and no index.
+///
+/// The rows are [`outline`]'s for the same file, with only the name, the kind,
+/// the site and the visibility set. A file with a syntax error lists what the
+/// parser recovered. `None` for a file that cannot be read as text.
+/// **Cost:** two copies of the file's text and its parse, for as long as the
+/// call runs.
+#[must_use]
+pub fn outline_of(path: &Path) -> Option<Outlined> {
+    let text = std::fs::read_to_string(path).ok()?;
+    nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Read);
+    let mut map = SourceMap::new();
+    let id = map.add(path.display().to_string(), text.clone());
+    let file = map.file(id);
+    let mut diags = Diagnostics::new();
+    let parsed = nvs_syntax::parse(file, &mut diags);
+    let first_error = diags
+        .iter()
+        .filter(|diag| diag.is_error())
+        .filter_map(|diag| Some((diag.primary_span()?.start, diag)))
+        .min_by_key(|(start, _)| *start)
+        .map(|(start, diag)| FirstError {
+            code: diag.code.map(|code| code.as_str().to_owned()),
+            start,
+        });
+    Some(Outlined {
+        declarations: parsed_declarations(&parsed.stmts, file, path),
+        text,
+        first_error,
+    })
 }
 
 /// The declarations of `declared` whose owner in the file is `owner`.

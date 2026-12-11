@@ -4454,6 +4454,165 @@ fn declarations<'a>(
     found
 }
 
+/// Every name one parse of `file` declares, in source order, spelled as
+/// [`declarations`] spells them: each type under the namespace its file
+/// writes, its members, a body's own enums with their cases, and each field
+/// of an `attribute` declaration.
+///
+/// The parse alone, with no symbol table, so a type the file declares twice
+/// is listed twice, and only the declaration fields an outline shows are
+/// set: the name, the kind, the site and the visibility. `nvs code outline`
+/// reads this, and the index keeps [`declarations`].
+pub(crate) fn parsed_declarations(
+    stmts: &[Stmt],
+    file: &SourceFile,
+    path: &Path,
+) -> Vec<Declaration> {
+    let mut found = Vec::new();
+    parsed_into(stmts, file, path, &mut String::new(), &mut found);
+    found.sort_by_key(|declared| (declared.site.start, declared.site.end));
+    found
+}
+
+/// [`parsed_declarations`] over `stmts`, with `namespace` the one the
+/// statement form of `namespace` set before them.
+fn parsed_into(
+    stmts: &[Stmt],
+    file: &SourceFile,
+    path: &Path,
+    namespace: &mut String,
+    found: &mut Vec<Declaration>,
+) {
+    for stmt in stmts {
+        let (name, kind) = match &stmt.kind {
+            StmtKind::NamespaceDecl(decl) => {
+                let named = decl
+                    .name
+                    .map_or("", |name| text_of(file, name.span))
+                    .trim_start_matches('\\')
+                    .to_owned();
+                match &decl.body {
+                    Some(body) => parsed_into(&body.stmts, file, path, &mut named.clone(), found),
+                    None => *namespace = named,
+                }
+                continue;
+            }
+            StmtKind::ClassDecl(decl) => (decl.name.span, DeclKind::Class),
+            StmtKind::InterfaceDecl(decl) => (decl.name.span, DeclKind::Interface),
+            StmtKind::EnumDecl(decl) => (decl.name.span, DeclKind::Enum),
+            StmtKind::TypeAliasDecl(decl) => (decl.name.span, DeclKind::TypeAlias),
+            StmtKind::AttributeDecl(decl) => (decl.name.span, DeclKind::Attribute),
+            StmtKind::ExtendDecl(decl) => (decl.name.span, DeclKind::Extend),
+            _ => continue,
+        };
+        let written = text_of(file, name);
+        if written.is_empty() {
+            continue;
+        }
+        let class = if namespace.is_empty() {
+            written.to_owned()
+        } else {
+            format!("{namespace}\\{written}")
+        };
+        found.push(outlined(
+            class.clone(),
+            kind,
+            site(path, name),
+            Visibility::Public,
+        ));
+        if let StmtKind::AttributeDecl(decl) = &stmt.kind {
+            parsed_fields(&class, &decl.fields, file, path, found);
+        }
+        if let Some((cases, members)) = body_of(stmt) {
+            parsed_members(&class, members, cases, file, path, found);
+        }
+    }
+}
+
+/// The members, the enums and the attribute declarations a body of `class`
+/// writes, each enum with its cases and each attribute with its fields.
+fn parsed_members(
+    class: &str,
+    members: &[ClassMember],
+    cases: &[EnumCase],
+    file: &SourceFile,
+    path: &Path,
+    found: &mut Vec<Declaration>,
+) {
+    let body = Body {
+        members,
+        cases,
+        file,
+    };
+    for (name, kind, visibility) in member_names(&body) {
+        if let Some(symbol) = member_symbol(class, file, name) {
+            found.push(outlined(symbol, kind, site(path, name), visibility));
+        }
+    }
+    for member in members {
+        match &member.kind {
+            ClassMemberKind::Enum(decl) => {
+                let Some(owned) = member_symbol(class, file, decl.name.span) else {
+                    continue;
+                };
+                found.push(outlined(
+                    owned.clone(),
+                    DeclKind::Enum,
+                    site(path, decl.name.span),
+                    Visibility::Public,
+                ));
+                parsed_members(&owned, &decl.members, &decl.cases, file, path, found);
+            }
+            ClassMemberKind::Attribute(decl) => {
+                if let Some(owned) = member_symbol(class, file, decl.name.span) {
+                    parsed_fields(&owned, &decl.fields, file, path, found);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The fields of the `attribute` declaration `attribute`, each under
+/// `attribute::field` as [`declarations`] keeps it.
+fn parsed_fields(
+    attribute: &str,
+    fields: &[nvs_syntax::ast::ShapeField],
+    file: &SourceFile,
+    path: &Path,
+    found: &mut Vec<Declaration>,
+) {
+    for field in fields {
+        if let Some(symbol) = member_symbol(attribute, file, field.name) {
+            found.push(outlined(
+                symbol,
+                DeclKind::Field,
+                site(path, field.name),
+                Visibility::Public,
+            ));
+        }
+    }
+}
+
+/// A declaration an outline shows: its name, its kind, its site and its
+/// visibility, and nothing the index reads off an analysis.
+fn outlined(symbol: String, kind: DeclKind, site: Site, visibility: Visibility) -> Declaration {
+    Declaration {
+        symbol,
+        kind,
+        site,
+        visibility,
+        supertypes: Vec::new(),
+        construction: None,
+        parameters: Vec::new(),
+        routes: Vec::new(),
+        test: false,
+        serves: Features::NONE,
+        attributed: false,
+        extent: None,
+    }
+}
+
 /// The members and the cases a type's body writes, and the file it is in.
 struct Body<'a> {
     members: &'a [ClassMember],

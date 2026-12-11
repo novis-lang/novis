@@ -327,6 +327,53 @@ fn nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written() {
 
 // covers: tools:cli/nvs-code
 #[test]
+fn outline_reads_one_file_and_builds_no_index() {
+    let dir = project("outline-one", &[]);
+    let home = dir.join(".home");
+    let data = dir.join(".nvsdata");
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&dir)
+        .envs(home_env(&home))
+        .env("NOVIS_COUNT_WORK", "1")
+        .arg("--data")
+        .arg(&data)
+        .args(["code", "outline", "src/Cart.nvs"])
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let symbols: Vec<&str> = stdout
+        .lines()
+        .filter_map(|line| line.split_whitespace().last())
+        .collect();
+    assert_eq!(
+        symbols,
+        [
+            r"Shop\Cart",
+            r"Shop\Cart::MAX",
+            r"Shop\Cart::$total",
+            r"Shop\Cart::addItem",
+            r"Shop\Cart::price"
+        ],
+        "{err}"
+    );
+    if cfg!(debug_assertions) {
+        assert!(err.contains(" read=1 "), "one file is read: {err}");
+        assert!(err.contains(" parsed=1 "), "one file is parsed: {err}");
+    }
+    assert!(
+        index_files(&data).is_empty(),
+        "no index file in the data folder"
+    );
+    assert!(
+        !user_cache(&home).exists(),
+        "no index file in the cache folder"
+    );
+}
+
+// covers: tools:cli/nvs-code
+#[test]
 fn a_warm_code_call_analyses_no_file_with_errors() {
     let broken = "<?nvs\nnamespace Shop;\n\nclass Broken {\n    \
                   public function total(): int {\n        return 'none';\n    }\n}\n";

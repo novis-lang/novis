@@ -30,16 +30,20 @@
 //! keeps the search for every program that declares `autoload`, and a call
 //! takes it from there where no changed file could move one of those
 //! programs: a changed file that writes neither `require` nor `autoload`, and
-//! wrote neither before, moves none. So `outline` and `refs` read no `.nvs`
-//! file warm, and `show` reads and parses only the file that declares the
-//! name, for its doc and signature. After a body edit, each reads the edited
-//! file and the files its check reaches. `outline`, `show` and `refs` skip
-//! the search too while the index has nothing to analyse
-//! ([`nvs_lsp::workspace_answering`]). Any other call runs it, which reads
-//! every file under the root and parses each file such a program reaches, and
-//! stores it in the index file. With neither folder writable,
-//! or with an index file that does not load, every `.nvs` file under the root
-//! is analysed, on the workers too. There is no daemon.
+//! wrote neither before, moves none. So `refs` reads no `.nvs` file warm,
+//! and `show` reads and parses only the file that declares the name, for its
+//! doc and signature. After a body edit, each reads the edited file and the
+//! files its check reaches. `show` and `refs` skip the search too while the
+//! index has nothing to analyse ([`nvs_lsp::workspace_answering`]). Any other
+//! call runs it, which reads every file under the root and parses each file
+//! such a program reaches, and stores it in the index file. With neither
+//! folder writable, or with an index file that does not load, every `.nvs`
+//! file under the root is analysed, on the workers too. There is no daemon.
+//!
+//! **`outline` is the one reader without the index.** It reads and parses
+//! the one file it names and lists what the parse declares
+//! ([`nvs_lsp::query::outline_of`]), warm or cold, and loads and saves no
+//! index file.
 //!
 //! **A position** is `path:line:column`, the path relative to the working
 //! directory with `/` between its parts, the line and the column counted from
@@ -754,7 +758,7 @@ impl Project {
         Self::opened(nvs_lsp::workspace_from)
     }
 
-    /// [`Self::open`] for `outline`, `show` and `refs`, which read the index
+    /// [`Self::open`] for `show` and `refs`, which read the index
     /// alone: the search for every program that declares `autoload` runs only
     /// when the index has a file to analyse ([`nvs_lsp::workspace_answering`]).
     fn answering() -> Result<Self, ExitCode> {
@@ -826,24 +830,7 @@ impl Project {
     /// `site` as a reader types it, and the source line it is on.
     fn place(&mut self, site: &Site) -> Place {
         let path = escaped(&relative(&site.path, &self.cwd));
-        let text = self.text(&site.path);
-        let before = text.get(..site.start as usize).unwrap_or_default();
-        let line_start = before.rfind('\n').map_or(0, |at| at + 1);
-        let line_end = text[line_start..]
-            .find('\n')
-            .map_or(text.len(), |at| line_start + at);
-        Place {
-            path,
-            line: before.matches('\n').count() + 1,
-            column: before[line_start..].chars().count() + 1,
-            start: site.start,
-            end: site.end,
-            source: escaped(
-                text[line_start..line_end]
-                    .trim_start()
-                    .trim_end_matches('\r'),
-            ),
-        }
+        Place::in_text(path, self.text(&site.path), site)
     }
 
     /// A file argument, resolved against the working directory, when the
@@ -922,6 +909,28 @@ struct Place {
 }
 
 impl Place {
+    /// `site` in `text`, the text of the file `path` names as a position
+    /// prints it.
+    fn in_text(path: String, text: &str, site: &Site) -> Self {
+        let before = text.get(..site.start as usize).unwrap_or_default();
+        let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+        let line_end = text[line_start..]
+            .find('\n')
+            .map_or(text.len(), |at| line_start + at);
+        Self {
+            path,
+            line: before.matches('\n').count() + 1,
+            column: before[line_start..].chars().count() + 1,
+            start: site.start,
+            end: site.end,
+            source: escaped(
+                text[line_start..line_end]
+                    .trim_start()
+                    .trim_end_matches('\r'),
+            ),
+        }
+    }
+
     fn position(&self) -> String {
         format!("{}:{}:{}", self.path, self.line, self.column)
     }
@@ -1129,32 +1138,72 @@ pub(crate) fn impls(symbol: &str, json: bool) -> ExitCode {
 }
 
 /// `nvs code outline`: what a file declares, members under their owner.
+///
+/// One read and one parse of the named file ([`query::outline_of`]), and no
+/// index: a `.nvs` file under the project root is outlined whatever folder it
+/// is in. `filesWithErrors` names the file alone when its parse has an error.
+/// Only a file that is not there walks the root, for the nearest names.
 pub(crate) fn outline(file: &str, json: bool) -> ExitCode {
-    let mut project = match Project::answering() {
-        Ok(project) => project,
-        Err(code) => return code,
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => canonical_key(&cwd),
+        Err(err) => {
+            eprintln!("error: the working directory cannot be read: {err}");
+            return ExitCode::FAILURE;
+        }
     };
-    let Some(path) = project.file(file) else {
-        let nearest = project.nearest_files(file);
+    let root = project_root(&cwd);
+    let path = canonical_key(&cwd.join(file));
+    let outlined = (path.starts_with(&root)
+        && path.extension().is_some_and(|ext| ext == "nvs")
+        && path.is_file())
+    .then(|| query::outline_of(&path))
+    .flatten();
+    let Some(outlined) = outlined else {
+        let nearest = nearest_sources(&root, &cwd, file);
         return unknown(
             &format!("no file `{}` in this project", escaped(file)),
             &nearest,
             json,
         );
     };
-    let index = project.workspace.index();
-    let entries: Vec<(usize, Declaration)> = flatten(&query::outline(index, &path), 0);
+    let shown = escaped(&relative(&path, &cwd));
+    let erring: Vec<Erring> = outlined
+        .first_error
+        .iter()
+        .map(|first| {
+            let end = (first.start as usize).min(outlined.text.len());
+            Erring {
+                path: shown.clone(),
+                line: Some(
+                    outlined.text.as_bytes()[..end]
+                        .iter()
+                        .filter(|&&byte| byte == b'\n')
+                        .count()
+                        + 1,
+                ),
+                code: first.code.clone(),
+            }
+        })
+        .collect();
+    for line in warning(&erring) {
+        eprintln!("{line}");
+    }
+    let entries: Vec<(usize, Declaration)> = flatten(&outlined.outline(), 0);
     let rows: Vec<(usize, &Declaration, Place)> = entries
         .iter()
-        .map(|(depth, declared)| (*depth, declared, project.place(&declared.site)))
+        .map(|(depth, declared)| {
+            let place = Place::in_text(shown.clone(), &outlined.text, &declared.site);
+            (*depth, declared, place)
+        })
         .collect();
     if json {
         print!(
             "{}",
-            project.answered(json!({
+            pretty(json!({
                 "schemaVersion": SCHEMA_VERSION,
-                "path": escaped(&relative(&path, &project.cwd)),
+                "path": shown,
                 "declarations": nested_json(&rows, 0, &mut 0),
+                "filesWithErrors": erring.iter().map(Erring::json).collect::<Vec<Value>>(),
             }))
         );
         return ExitCode::SUCCESS;
@@ -1174,6 +1223,25 @@ pub(crate) fn outline(file: &str, json: bool) -> ExitCode {
         );
     }
     ExitCode::SUCCESS
+}
+
+/// The `.nvs` files under `root` nearest to `written`, as positions print
+/// them. A walk of the root lists them and reads no file.
+fn nearest_sources(root: &Path, cwd: &Path, written: &str) -> Vec<String> {
+    let wanted = written.replace('\\', "/");
+    let mut ranked: Vec<(usize, String)> = nvs_hir::lenders::sources(root)
+        .iter()
+        .map(|path| {
+            let shown = relative(path, cwd);
+            (edit_distance(&wanted, &shown), escaped(&shown))
+        })
+        .collect();
+    ranked.sort();
+    ranked
+        .into_iter()
+        .take(NEAREST)
+        .map(|(_, shown)| shown)
+        .collect()
 }
 
 /// An outline in source order, each declaration with how deep it sits.

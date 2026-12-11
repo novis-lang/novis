@@ -55,14 +55,20 @@ struct Project {
 
 impl Project {
     fn new(name: &str) -> Self {
+        Self::with(name, &[])
+    }
+
+    /// The `Shop` project and `extra` files, indexed.
+    fn with(name: &str, extra: &[(&str, &str)]) -> Self {
         let dir = nvs_repo::scratch(&format!("lsp-query-{name}"));
-        for (path, text) in [
+        let files = [
             ("public/index.nvs", INDEX),
             ("src/Priced.nvs", PRICED),
             ("src/Cart.nvs", CART),
             ("src/GiftCart.nvs", GIFT_CART),
             ("src/Wishlist.nvs", WISHLIST),
-        ] {
+        ];
+        for (path, text) in files.iter().chain(extra) {
             let at = dir.join(path);
             fs::create_dir_all(at.parent().expect("a file has a directory"))
                 .expect("a writable scratch directory");
@@ -239,6 +245,66 @@ fn an_outline_lists_a_files_declarations_nested_by_owner_in_source_order() {
         ]
     );
     assert!(query::outline(project.workspace.index(), &project.at("src/None.nvs")).is_empty());
+}
+
+/// The rows of an outline, depth first: how deep each sits, its name, its
+/// kind and where its name is written.
+fn outline_rows(outline: &[query::Outline<'_>], depth: usize, out: &mut Vec<String>) {
+    for entry in outline {
+        let declared = entry.declaration;
+        out.push(format!(
+            "{depth} {} {:?} {}..{} {:?}",
+            declared.symbol,
+            declared.kind,
+            declared.site.start,
+            declared.site.end,
+            declared.visibility
+        ));
+        outline_rows(&entry.members, depth + 1, out);
+    }
+}
+
+#[test]
+fn an_outline_from_one_parse_lists_what_the_index_lists() {
+    let orders = "<?nvs\nnamespace Shop\\Orders;\n\n\
+                  attribute Audit on class { level: int, note?: string }\n\n\
+                  class Order {\n    \
+                  enum Status { Open, Closed }\n    \
+                  attribute Table on class { name: string }\n    \
+                  private int $count = 0;\n    \
+                  protected const int LIMIT = 3;\n    \
+                  public function status(): Order::Status {\n        \
+                  return Order::Status::Open;\n    }\n}\n\n\
+                  enum Kind { Retail, Trade }\n\
+                  interface Shipped {\n    public function ship(): void;\n}\n";
+    let project = Project::with("outline-parse", &[("src/Orders.nvs", orders)]);
+    for file in [
+        "src/Orders.nvs",
+        "src/Cart.nvs",
+        "src/Priced.nvs",
+        "public/index.nvs",
+    ] {
+        let path = nvs_diagnostics::canonical_key(&project.at(file));
+        let mut indexed = Vec::new();
+        outline_rows(
+            &query::outline(project.workspace.index(), &path),
+            0,
+            &mut indexed,
+        );
+        let outlined = query::outline_of(&path).expect("a readable file");
+        assert_eq!(outlined.first_error, None, "{file}");
+        let mut parsed = Vec::new();
+        outline_rows(&outlined.outline(), 0, &mut parsed);
+        assert_eq!(parsed, indexed, "{file}");
+        if file == "src/Orders.nvs" {
+            assert!(
+                parsed
+                    .iter()
+                    .any(|row| row.starts_with(r"2 Shop\Orders\Order::Status::Open ")),
+                "{parsed:#?}"
+            );
+        }
+    }
 }
 
 #[test]

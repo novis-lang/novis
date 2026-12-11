@@ -16,7 +16,7 @@
 //! from its `program loaded` record, and the language server's start by `bun nv lsp-start`.
 //!
 //! Two more cases bound a cold run on the large program by the size of the program itself: a
-//! cold `nvs code outline` and a whole-program `nvs check`, each by its highest live heap per
+//! cold `nvs code refs` and a whole-program `nvs check`, each by its highest live heap per
 //! source byte, its allocations per token, and its parses and loads per file. The heap and the
 //! allocations are the `work:` line's `peak_heap=` and `allocations=`, which count every thread
 //! of the process (`docs/goals/lean-front-end.md` § *Standing decisions*).
@@ -257,9 +257,9 @@ fn sweep(dir: &Path, n: usize, c: usize) -> Vec<Swept> {
             args: args(&["code", "outline", "Shop3/Book.nvs"]),
             exits: &[0],
             hit: false,
-            // The index has every other file's answer: a warm outline reads its one file.
+            // An outline reads and parses its one file, and builds no index.
             warm: one.clone(),
-            edited: analysed.clone(),
+            edited: one.clone(),
         },
         Swept {
             name: "code show",
@@ -428,8 +428,9 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code outline` at one worker measured 149.6 bytes per source byte, 58.9
-/// allocations per token, 2 parses and 8.04 loads per file.
+/// A cold `nvs code refs` at one worker measured 149.6 bytes per source byte, 58.9
+/// allocations per token, 2 parses and 8.04 loads per file. `refs` builds the whole index, and
+/// `outline` reads one parse of one file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 165.0,
     allocations_per_token: 65.0,
@@ -539,7 +540,7 @@ fn sized(dir: &Path, n: usize, case: &str) -> ((f64, f64, f64), Output) {
     ((source_bytes(dir) as f64, tokens, n as f64), check)
 }
 
-/// A cold `nvs code outline` on the large program, at one worker and at every core, stays within
+/// A cold `nvs code refs` on the large program, at one worker and at every core, stays within
 /// its counted peak heap, allocations, parses and loads, each a ratio of the program's size.
 #[test]
 #[cfg_attr(
@@ -556,7 +557,7 @@ fn a_cold_code_call_on_a_large_program_stays_within_its_counted_work() {
         command
             .arg("--data")
             .arg(&*data)
-            .args(["code", "outline", "Shop3/Book.nvs"])
+            .args(["code", "refs", "Shop3\\Book"])
             .current_dir(&*dir)
             .env("NOVIS_COUNT_WORK", "1")
             .stdin(Stdio::null());
@@ -568,7 +569,7 @@ fn a_cold_code_call_on_a_large_program_stays_within_its_counted_work() {
             .output()
             .expect("the `nvs` binary this test was built beside runs");
         let what = format!(
-            "`code outline` at {} worker(s)",
+            "`code refs` at {} worker(s)",
             workers.unwrap_or("every core's")
         );
         over_bound.extend(over_ratios(&what, &out, ratios, size));
