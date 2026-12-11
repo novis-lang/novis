@@ -34,6 +34,7 @@
 //! the rounds are bounded by the depth of the call graph plus its cycles.
 //! Nothing at run time.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -291,6 +292,19 @@ pub(crate) fn types(f: &Function) -> FxHashMap<ValueId, Ty> {
     tys
 }
 
+/// The instruction that defines each value of `f`, in a map that takes its room once.
+fn definitions(f: &Function) -> FxHashMap<ValueId, &InstKind> {
+    let defined = || {
+        f.blocks
+            .iter()
+            .flat_map(|block| &block.insts)
+            .filter_map(|inst| Some((inst.result?, &inst.kind)))
+    };
+    let mut defs = FxHashMap::with_capacity_and_hasher(defined().count(), Default::default());
+    defs.extend(defined());
+    defs
+}
+
 /// The `Core` classes none of whose members parks its task. A member of any
 /// other class may park: it waits on I/O, a timer, a channel or a group of
 /// tasks.
@@ -389,22 +403,19 @@ pub(crate) struct Own {
 }
 
 impl Own {
-    /// `f`'s parts: its stub's record, or a walk of its instructions.
+    /// `f`'s parts: its stub's record, or a walk of its instructions. The value types and the
+    /// definitions are built at the first instruction that runs its callables, and a callee
+    /// already listed builds no name.
     pub(crate) fn of(f: &Function) -> Self {
         if let Some(stub) = &f.stub {
             return stub.effects.clone();
         }
-        let tys = types(f);
-        let defs: FxHashMap<ValueId, &InstKind> = f
-            .blocks
-            .iter()
-            .flat_map(|block| &block.insts)
-            .filter_map(|inst| Some((inst.result?, &inst.kind)))
-            .collect();
+        type Looked<'f> = (FxHashMap<ValueId, Ty>, FxHashMap<ValueId, &'f InstKind>);
+        let mut looked: Option<Looked<'_>> = None;
         let mut parts = Self::default();
-        let mut call = |name: String| {
-            if !parts.callees.contains(&name) {
-                parts.callees.push(name);
+        let mut call = |name: Cow<'_, str>| {
+            if !parts.callees.iter().any(|known| **known == *name) {
+                parts.callees.push(name.into_owned());
             }
         };
         let mut own = Summary::default();
@@ -421,15 +432,16 @@ impl Own {
                     own.writes.add(effects.writes);
                 }
                 UserCode::Yes => match callee(kind) {
-                    Some(name) => call(name.to_owned()),
+                    Some(name) => call(Cow::Borrowed(name)),
                     None => own = Summary::ANYTHING,
                 },
                 UserCode::ItsCallables => {
                     own.reads.add(effects.reads);
                     own.writes.add(effects.writes);
-                    for v in object_operands(kind, &tys) {
+                    let (tys, defs) = looked.get_or_insert_with(|| (types(f), definitions(f)));
+                    for v in object_operands(kind, tys) {
                         match defs.get(&v).and_then(|kind| callback(kind)) {
-                            Some(name) => call(name),
+                            Some(name) => call(Cow::Owned(name)),
                             None => own = Summary::ANYTHING,
                         }
                     }
