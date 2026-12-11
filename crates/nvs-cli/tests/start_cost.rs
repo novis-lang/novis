@@ -453,16 +453,16 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 82.48 bytes per source byte, 13.76 allocations per
+/// A cold whole-program `nvs check` measured 82.36 bytes per source byte, 13.55 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session keeps the file's output
 /// without them, and writes the file's record to the store as its walk ends, so one record is
 /// live at a time. Every list the parser builds takes exactly its room, and its lean parse
-/// cache builds no syntax index.
+/// cache builds no syntax index. A declared class's resolved name is the declaration's own.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 90.7,
-    allocations_per_token: 15.2,
+    peak_per_byte: 90.6,
+    allocations_per_token: 14.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

@@ -1206,7 +1206,9 @@ fn resolve_name_type(
     // a bare `Status` is the owner's own enum before it is the namespace's.
     let qname =
         nvs_hir::owned_enum_in_scope_using(text, ctx.current_class, env.symbols, ctx.imports)
-            .unwrap_or_else(|| nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports));
+            .unwrap_or_else(|| {
+                nvs_hir::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols)
+            });
 
     // Lowered up front, and unconditionally: an argument written on a name
     // that turns out not to be generic is still a type the author wrote, and

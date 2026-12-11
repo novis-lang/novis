@@ -653,7 +653,7 @@ pub(crate) fn reject_generator_clone(inner: &Expr, env: &mut Env<'_>) {
     if !generator {
         return;
     }
-    let name = format!("{}::{}", call.class, call.method);
+    let name = call.label();
     env.diags.report(
         Diagnostic::error(
             code::E_CLONE_OF_A_GENERATOR,
@@ -1757,7 +1757,9 @@ pub(crate) fn resolve_class_expr(class_expr: &Expr, ctx: &Ctx<'_>, env: &Env<'_>
                     env.symbols,
                     ctx.imports,
                 )
-                .unwrap_or_else(|| nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports)),
+                .unwrap_or_else(|| {
+                    nvs_hir::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols)
+                }),
             )
         }
         // `Order::Status` on the left of `::Paid`: the enum the owner's body
@@ -3398,7 +3400,8 @@ pub(crate) fn check_method_visibility(
 ) {
     check_interface_private_visibility(owner, name, sig, span, ctx, env);
     // A visible method builds no member text: only the error reads it.
-    if sig.interface_private || crate::signatures::is_visible_here(sig.visibility, owner, ctx, env) {
+    if sig.interface_private || crate::signatures::is_visible_here(sig.visibility, owner, ctx, env)
+    {
         return;
     }
     check_member_visibility(span, owner, &format!("{name}()"), sig.visibility, ctx, env);

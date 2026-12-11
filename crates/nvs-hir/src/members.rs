@@ -2646,7 +2646,7 @@ fn resolve_class_name(
         env.uses.class(&key);
         return Some(key);
     }
-    let resolved = resolve_ref(text, ctx.namespace, ctx.imports);
+    let resolved = crate::hierarchy::resolve_ref_in(text, ctx.namespace, ctx.imports, env.symbols);
     if env.symbols.contains(&resolved) {
         env.uses.class(&resolved);
         return Some(resolved);

@@ -1089,6 +1089,35 @@ pub fn resolve_ref(text: &str, namespace: &[String], imports: &FxHashMap<String,
     QName::join(namespace, text)
 }
 
+/// [`resolve_ref`]'s name, shared with `symbols`' declaration of it where
+/// there is one. A declared class's name is a reference-count increment, and
+/// only a name nothing declares is built. The text is joined on the stack to
+/// look it up.
+#[must_use]
+pub fn resolve_ref_in(
+    text: &str,
+    namespace: &[String],
+    imports: &FxHashMap<String, QName>,
+    symbols: &crate::SymbolTable,
+) -> QName {
+    let shared = |name: &str| {
+        symbols
+            .get_text(name)
+            .map_or_else(|| QName::parse(name), |symbol| symbol.qname.clone())
+    };
+    if text.contains('\\') {
+        return shared(text);
+    }
+    if let Some(target) = imports.get(text) {
+        return target.clone();
+    }
+    let parts = namespace
+        .iter()
+        .flat_map(|segment| [segment.as_str(), "\\"])
+        .chain([text]);
+    crate::qname::with_joined(parts, shared)
+}
+
 /// Whether `text` resolves to the name `want`, as [`resolve_ref`] resolves it,
 /// with no name built: a qualified `text` is compared as written, an imported
 /// one by its target, and any other one against `namespace` and `text` in turn.
