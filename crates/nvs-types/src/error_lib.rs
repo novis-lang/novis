@@ -350,7 +350,7 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
     [(
         "constructor".to_owned(),
         MethodSig {
-            params: vec![string, options],
+            params: vec![string, options].into(),
             // A constructor declares no return type at all, so there is
             // no `static` to bind — see `MethodSig::returns_static`.
             returns_static: false,
@@ -361,20 +361,21 @@ fn constructor(name: &str, interner: &mut TypeInterner) -> FxHashMap<String, Met
             // `options` — read from `nvs_stdlib::registry` rather than
             // spelled again here, so `new LogicError(message: "…")` and a
             // `Core` member's `options:` are one rule and not two.
-            param_names: vec![
+            param_names: [
                 "message".to_owned(),
                 nvs_stdlib::registry::OPTIONS_NAME.to_owned(),
-            ],
-            inout: vec![false, false],
-            covariant: Vec::new(),
+            ]
+            .into(),
+            inout: vec![false, false].into(),
+            covariant: Vec::new().into(),
             // Synthesized here rather than registered, so there is no row to
             // carry a classification — see `MethodSig::param_quals`.
             param_quals: Vec::new(),
-            param_text: Vec::new(),
+            param_text: Vec::new().into(),
             route_slots: None,
             core_class: None,
             variadic: false,
-            defaults: vec![None, Some(ConstArg::Options(bag_defaults))],
+            defaults: vec![None, Some(ConstArg::Options(bag_defaults))].into(),
             type_params: Vec::new(),
             type_bounds: Vec::new(),
             return_ty: void,

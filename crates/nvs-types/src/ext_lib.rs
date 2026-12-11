@@ -340,8 +340,8 @@ fn method_sig(
                 })
             })
             .collect(),
-        inout: vec![false; count],
-        covariant: Vec::new(),
+        inout: vec![false; count].into(),
+        covariant: Vec::new().into(),
         variadic: false,
         defaults: method
             .params
@@ -370,7 +370,7 @@ fn method_sig(
         // The export behind a trampoline is code, so a call never looks for an override.
         has_body: true,
         generator: false,
-        param_text: vec![ParamText::Plain; count],
+        param_text: vec![ParamText::Plain; count].into(),
         route_slots: None,
         core_class: None,
     }

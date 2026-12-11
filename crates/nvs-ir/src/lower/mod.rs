@@ -3303,12 +3303,13 @@ pub(crate) struct LoweredArgs {
 
 /// One resolved signature's argument-shape, as [`Lowering::lower_call_args`]
 /// needs it — owned rather than borrowed because every call site has to clone
-/// it out of `self.exprs` before touching `self` mutably anyway.
+/// it out of `self.exprs` before touching `self` mutably anyway. The lists are
+/// the resolved call's own shared lists, so taking one copies no list.
 pub(crate) struct ArgSig {
     /// Each parameter's declared type, positional.
-    param_tys: Vec<TypeId>,
+    param_tys: std::sync::Arc<[TypeId]>,
     /// Which parameters are declared `inout $x`, positional.
-    inout: Vec<bool>,
+    inout: std::sync::Arc<[bool]>,
     /// Whether the last parameter is `...$x` — in which case `param_tys`'
     /// last entry is the type *each* trailing argument is checked against,
     /// and `Lowering::lower_variadic_tail` turns all of them into the one
@@ -3317,7 +3318,7 @@ pub(crate) struct ArgSig {
     /// Each parameter's evaluated default, positional — `None` for one every
     /// call has to supply. See [`Lowering::lower_call_args`] for what an
     /// omitted trailing argument becomes.
-    defaults: Vec<Option<nvs_types::ConstArg>>,
+    defaults: std::sync::Arc<[Option<nvs_types::ConstArg>]>,
     /// Which parameter each **written** argument fills, in written order —
     /// one entry per `nvs_syntax::ast::Arg`, copied off
     /// [`nvs_types::expr_table::ResolvedCall::arg_slots`].

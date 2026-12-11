@@ -637,6 +637,33 @@ impl<T: Codec> Codec for Vec<T> {
     }
 }
 
+/// A shared list of a signature's parameter facts is written as a `Vec` is, so
+/// the two read each other's bytes. One impl per element type, because
+/// `Arc<[u8]>` has its own encoding below.
+macro_rules! codec_shared_list {
+    ($($elem:ty),* $(,)?) => {$(
+        impl Codec for std::sync::Arc<[$elem]> {
+            fn put(&self, w: &mut Writer<'_>) {
+                w.len(self.len());
+                for item in self.iter() {
+                    item.put(w);
+                }
+            }
+            fn take(r: &mut Reader<'_>) -> Option<Self> {
+                Vec::<$elem>::take(r).map(Self::from)
+            }
+        }
+    )*};
+}
+
+codec_shared_list!(
+    crate::ty::TypeId,
+    String,
+    bool,
+    Option<crate::defaults::ConstArg>,
+    nvs_stdlib::registry::ParamText,
+);
+
 impl<T: Codec> Codec for Option<T> {
     fn put(&self, w: &mut Writer<'_>) {
         match self {

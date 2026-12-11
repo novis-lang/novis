@@ -1738,7 +1738,7 @@ fn resolve_delegations(
                 class: label.clone(),
                 method: method.clone(),
                 field: field.clone(),
-                params: sig.params.clone(),
+                params: sig.params.to_vec(),
                 return_ty: sig.return_ty,
                 frame: format!("{label}::{method}() at {}:{}", env.src.name(), line + 1),
                 span: field_span,
@@ -2014,7 +2014,9 @@ fn check_answer_signatures(
         if matches!(env.interner.get(*field), Ty::Callable) {
             continue;
         }
-        let expected = env.interner.callable_sig(sig.params.clone(), sig.return_ty);
+        let expected = env
+            .interner
+            .callable_sig(sig.params.to_vec(), sig.return_ty);
         if is_assignable(*field, expected, env.interner, env.graph, env.signatures) {
             continue;
         }

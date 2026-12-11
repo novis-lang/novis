@@ -428,13 +428,13 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 106.0 bytes per source byte, 19.0
+/// A cold `nvs code refs` at one worker measured 105.3 bytes per source byte, 18.4
 /// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 117.0,
+    peak_per_byte: 116.0,
     allocations_per_token: 21.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -453,11 +453,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 108.2 bytes per source byte, 19.6 allocations per
+/// A cold whole-program `nvs check` measured 106.0 bytes per source byte, 18.9 allocations per
 /// token, 1 parse and 1 load per file. Its warnings lower one file at a time, which costs one
 /// more lowering of most files and holds no more than one file's IR.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 119.0,
+    peak_per_byte: 117.0,
     allocations_per_token: 20.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -498,6 +498,10 @@ fn count_of(out: &Output, name: &str) -> f64 {
 }
 
 /// Each ratio of `out` over its bound in `ratios`, as one line each. `what` names the run.
+#[allow(
+    clippy::print_stderr,
+    reason = "a green run prints its figures, so a session lowers a bound without a second run"
+)]
 fn over_ratios(what: &str, out: &Output, ratios: &Ratios, size: (f64, f64, f64)) -> Vec<String> {
     let (bytes, tokens, files) = size;
     assert_eq!(
@@ -528,6 +532,10 @@ fn over_ratios(what: &str, out: &Output, ratios: &Ratios, size: (f64, f64, f64))
             ratios.loads_per_file,
         ),
     ];
+    // Every figure is printed, so `--nocapture` shows what to write into a bound's doc comment.
+    for (name, figure, bound) in &measured {
+        eprintln!("{what}: {name} is {figure:.2}, bound {bound}");
+    }
     measured
         .iter()
         .filter(|(_, figure, bound)| figure > bound)

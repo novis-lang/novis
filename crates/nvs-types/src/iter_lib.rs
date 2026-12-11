@@ -371,17 +371,17 @@ pub(crate) fn bodiless(names: &[&str], params: Vec<TypeId>, return_ty: TypeId) -
         "a reserved interface member names one parameter per slot"
     );
     MethodSig {
-        inout: vec![false; params.len()],
-        covariant: Vec::new(),
+        inout: vec![false; params.len()].into(),
+        covariant: Vec::new().into(),
         // A reserved interface is declared by its own rule, not by a registry
         // row, so nothing classified it — see `MethodSig::param_quals`.
         param_quals: Vec::new(),
-        param_text: Vec::new(),
+        param_text: Vec::new().into(),
         route_slots: None,
         core_class: None,
-        defaults: vec![None; params.len()],
+        defaults: vec![None; params.len()].into(),
         param_names: names.iter().map(|name| (*name).to_owned()).collect(),
-        params,
+        params: params.into(),
         variadic: false,
         type_params: Vec::new(),
         type_bounds: Vec::new(),

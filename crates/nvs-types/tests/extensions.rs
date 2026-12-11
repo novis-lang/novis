@@ -80,8 +80,8 @@ fn a_loaded_manifest_class_is_in_the_signature_table() {
         .expect("the loaded class is in the table");
     let echo = &class.methods["echoInt"];
     assert!(echo.is_static, "an extension method is static");
-    assert_eq!(echo.params, vec![interner.int()]);
-    assert_eq!(echo.param_names, vec!["number".to_owned()]);
+    assert_eq!(echo.params.to_vec(), vec![interner.int()]);
+    assert_eq!(echo.param_names.to_vec(), vec!["number".to_owned()]);
     assert_eq!(echo.return_ty, interner.int());
     let optional = &class.methods["echoOptional"];
     assert_eq!(

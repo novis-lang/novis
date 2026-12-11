@@ -52,6 +52,7 @@
 use nvs_diagnostics::{BytePos, SourceId, Span};
 use nvs_hir::QName;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::Arc;
 
 use crate::defaults::ConstArg;
 use crate::ty::TypeId;
@@ -738,7 +739,10 @@ pub struct ResolvedCall {
     /// The method's own name.
     pub method: String,
     /// Each parameter's declared type, positional — [`crate::signatures::MethodSig::params`].
-    pub param_tys: Vec<TypeId>,
+    ///
+    /// This list and the five after it are the signature's own shared lists,
+    /// so recording a call allocates none of them. That doc says what they cost.
+    pub param_tys: Arc<[TypeId]>,
     /// Each parameter's own name without the `$`, positional and one entry per
     /// [`Self::param_tys`] entry — [`crate::signatures::MethodSig::param_names`].
     ///
@@ -750,7 +754,7 @@ pub struct ResolvedCall {
     /// name, and `nvs_ir::lower`'s `spawn_method_label` reads the names off
     /// this entry to emit them beside the label. `nvs_runtime::MethodRow` is
     /// not a second source: it carries arity and parameter tags, never names.
-    pub param_names: Vec<String>,
+    pub param_names: Arc<[String]>,
     /// Which parameters are declared `inout $x`, positional —
     /// [`crate::signatures::MethodSig::inout`]. `rule:statements/inout-is-written-at-the-call` puts the word at
     /// the call site too, so `Adder::bump(inout $n)` does say which arguments
@@ -760,11 +764,11 @@ pub struct ResolvedCall {
     /// re-derived from a signature `nvs-ir` no longer holds. It is what
     /// decides whether to stage a one-slot temporary and copy back — see
     /// `nvs_ir::ir::InstKind::RefSlot`.
-    pub inout: Vec<bool>,
+    pub inout: Arc<[bool]>,
     /// Which parameters are declared `covariant`, positional, and empty when
     /// none is — [`crate::signatures::MethodSig::covariant`]. Read by the
     /// editor's signature row.
-    pub covariant: Vec<bool>,
+    pub covariant: Arc<[bool]>,
     /// Whether the last parameter is variadic — [`crate::signatures::MethodSig::variadic`].
     pub variadic: bool,
     /// Each parameter's evaluated default, positional —
@@ -776,7 +780,7 @@ pub struct ResolvedCall {
     /// missing trailing position from this list — see
     /// `nvs_types::defaults` for why the caller does that rather than the
     /// callee.
-    pub defaults: Vec<Option<crate::defaults::ConstArg>>,
+    pub defaults: Arc<[Option<crate::defaults::ConstArg>]>,
     /// Whether the resolved method is `static` —
     /// [`crate::signatures::MethodSig::is_static`], which owns the reason this
     /// has to be recorded rather than read off the call's own syntax.
@@ -943,9 +947,9 @@ pub struct ResolvedCall {
     /// (`Self::written_path`'s table), and a language server holds the call
     /// site and no signature table, so it reads the mark here to offer file
     /// names at a path parameter and class names at a class-name one. An
-    /// empty vector does not allocate, so a call to an unmarked method costs
+    /// empty list does not allocate, so a call to an unmarked method costs
     /// nothing.
-    pub param_text: Vec<nvs_stdlib::registry::ParamText>,
+    pub param_text: Arc<[nvs_stdlib::registry::ParamText]>,
     /// [`crate::signatures::MethodSig::route_slots`], kept with the call so an
     /// editor reads which argument is a route and which its values from the
     /// call it already holds. `None` for a call of a method that marks no

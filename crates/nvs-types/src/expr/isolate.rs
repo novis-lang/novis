@@ -260,7 +260,7 @@ fn check_literal_args(path: &Expr, map: Option<&Expr>, env: &mut Env<'_>) {
             continue;
         }
         unknown = true;
-        let declared = match params.as_slice() {
+        let declared = match &params[..] {
             [] => "It declares no parameters.".to_owned(),
             names => format!(
                 "Its parameters are: {}.",

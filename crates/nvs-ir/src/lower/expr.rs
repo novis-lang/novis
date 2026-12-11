@@ -4677,7 +4677,7 @@ impl<'a> Lowering<'a> {
         };
         Some((
             format!("{}::{}", call.class, call.method),
-            call.param_names.clone(),
+            call.param_names.to_vec(),
         ))
     }
 
@@ -5975,10 +5975,10 @@ impl<'a> Lowering<'a> {
             recorded.without_fix()
         });
         let sig = ArgSig {
-            param_tys: vec![string, string],
-            inout: vec![false, false],
+            param_tys: [string, string].into(),
+            inout: [false, false].into(),
             variadic: false,
-            defaults: vec![None, None],
+            defaults: [None, None].into(),
             arg_slots: vec![
                 nvs_types::expr_table::ArgSlot::Param(0),
                 nvs_types::expr_table::ArgSlot::Param(1),
@@ -6110,10 +6110,10 @@ impl<'a> Lowering<'a> {
             .find(|member| member.name == form.method)?;
         let array = *call.param_tys.first()?;
         let sig = ArgSig {
-            param_tys: vec![array, array],
-            inout: vec![false, false],
+            param_tys: [array, array].into(),
+            inout: [false, false].into(),
             variadic: false,
-            defaults: vec![None, None],
+            defaults: [None, None].into(),
             arg_slots: vec![
                 nvs_types::expr_table::ArgSlot::Param(0),
                 nvs_types::expr_table::ArgSlot::Param(1),

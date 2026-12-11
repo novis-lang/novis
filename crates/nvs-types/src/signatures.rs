@@ -44,6 +44,7 @@ use nvs_syntax::ast::{
     TypeAtom, TypeKind, Visibility,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::Arc;
 
 use crate::lower::{lower_optional_type, lower_type};
 use crate::ty::{Ty, TypeId};
@@ -57,7 +58,15 @@ use crate::{Ctx, Env, span_text, strip_sigil};
 pub struct MethodSig {
     /// Each parameter's declared type (`mixed` for one written with none —
     /// already diagnosed elsewhere).
-    pub params: Vec<TypeId>,
+    ///
+    /// This list and its five parallel lists ([`Self::param_names`],
+    /// [`Self::inout`], [`Self::covariant`], [`Self::defaults`] and
+    /// [`Self::param_text`]) are shared slices, because every resolved call
+    /// keeps them ([`crate::expr_table::ResolvedCall`]). A call site takes six
+    /// reference-count increments and no allocation, where it once copied six
+    /// vectors. **Cost:** one refcount header per non-empty list per signature,
+    /// 16 bytes each, and none per call.
+    pub params: Arc<[TypeId]>,
     /// Each parameter's own name without the `$`, positionally — one entry per
     /// [`Self::params`] entry, for **every** signature this crate builds.
     ///
@@ -72,22 +81,22 @@ pub struct MethodSig {
     ///
     /// Read it through [`Self::param_index`] rather than indexed directly, so
     /// the "a variadic tail cannot be filled by name" rule stays in one place.
-    pub param_names: Vec<String>,
+    pub param_names: Arc<[String]>,
     /// Whether each parameter is declared `inout $x`, positionally — one entry per
     /// [`Self::params`] entry, read through [`Self::is_inout`] rather than
     /// indexed directly so the variadic rule stays in one place.
     ///
-    /// A parallel `Vec` rather than a field on a per-parameter struct because
+    /// A parallel list rather than a field on a per-parameter struct because
     /// every existing consumer reads [`Self::params`] positionally already
     /// (see [`Self::param_at`]), and an `inout` parameter is rare enough that
-    /// turning one `Vec<TypeId>` into a `Vec<Param>` would rewrite every one
-    /// of those call sites to buy nothing.
-    pub inout: Vec<bool>,
+    /// turning one list of `TypeId`s into a list of `Param`s would rewrite
+    /// every one of those call sites to buy nothing.
+    pub inout: Arc<[bool]>,
     /// Whether each parameter is declared `covariant`, positionally, and
     /// **empty** for a signature that declares none, which is every signature
     /// but a user method's. Read through [`Self::is_covariant`]
     /// (`rule:classes/a-covariant-type-is-checked-where-a-value-enters`).
-    pub covariant: Vec<bool>,
+    pub covariant: Arc<[bool]>,
     /// Whether the last parameter is `...$x` — every argument from that
     /// position onward is checked against its type instead of requiring an
     /// exact count.
@@ -102,11 +111,11 @@ pub struct MethodSig {
     /// [`ConstArg::RequiredShape`](crate::defaults::ConstArg::RequiredShape)
     /// records `rule:core-api/shape-flattens-at-the-abi`'s per-field fills for a shape parameter a call
     /// must still write. That is why [`Self::required`] is the one reader
-    /// allowed to answer "is this parameter optional" off this vector.
+    /// allowed to answer "is this parameter optional" off this list.
     ///
-    /// A parallel `Vec` for [`Self::inout`]'s reason, and read through
+    /// A parallel list for [`Self::inout`]'s reason, and read through
     /// [`Self::required`] rather than scanned at each call site.
-    pub defaults: Vec<Option<crate::defaults::ConstArg>>,
+    pub defaults: Arc<[Option<crate::defaults::ConstArg>]>,
     /// What the member does with each parameter's qualifier — `rule:security/unclassified-parameter-refuses-tainted`'s
     /// classification, positionally, and **empty** for a signature that is not
     /// a `Core` row.
@@ -137,7 +146,7 @@ pub struct MethodSig {
     /// a user method marks a parameter [`ParamText::Path`] with `#[Core\Path]`.
     /// `crate::paths` is the one reader: it resolves a relative string literal
     /// written at a [`ParamText::Path`] parameter.
-    pub param_text: Vec<ParamText>,
+    pub param_text: Arc<[ParamText]>,
     /// The `Core` class whose row this is, and `None` for every other
     /// signature. A `tainted` argument refused at a [`Qual::Sink`] parameter
     /// reads it to name the launderers of that class
@@ -475,10 +484,23 @@ impl MethodSig {
         interner: &mut crate::ty::TypeInterner,
     ) -> Self {
         let mut out = self.clone();
-        for (ty, binds) in out.params.iter_mut().zip(&self.params_bind_static) {
-            if *binds {
-                *ty = bind_static(*ty, declaring, called, interner);
-            }
+        if self.params_bind_static.iter().any(|binds| *binds) {
+            out.params = self
+                .params
+                .iter()
+                .zip(
+                    self.params_bind_static
+                        .iter()
+                        .chain(std::iter::repeat(&false)),
+                )
+                .map(|(ty, binds)| {
+                    if *binds {
+                        bind_static(*ty, declaring, called, interner)
+                    } else {
+                        *ty
+                    }
+                })
+                .collect();
         }
         if self.return_binds_static {
             out.return_ty = bind_static(self.return_ty, declaring, called, interner);
@@ -2101,17 +2123,17 @@ fn collect_member(
             table.entry(qname.clone()).methods.insert(
                 name,
                 MethodSig {
-                    params,
-                    param_names,
-                    inout,
-                    covariant,
+                    params: params.into(),
+                    param_names: param_names.into(),
+                    inout: inout.into(),
+                    covariant: covariant.into(),
                     variadic,
-                    defaults,
+                    defaults: defaults.into(),
                     // `rule:security/unclassified-parameter-refuses-tainted` classifies a registry row's parameters,
                     // and nothing classifies a user-declared one — see
                     // `MethodSig::param_quals`.
                     param_quals: Vec::new(),
-                    param_text,
+                    param_text: param_text.into(),
                     route_slots,
                     core_class: None,
                     // `rule:types/declaration`: a user-declared method
@@ -3531,7 +3553,7 @@ mod tests {
         let sig = sig_of(&table, "Box", "scale");
         assert_eq!(sig.required(), 1);
         assert_eq!(
-            sig.defaults,
+            sig.defaults.to_vec(),
             vec![
                 None,
                 Some(crate::defaults::ConstArg::Uint(3)),
@@ -3549,7 +3571,7 @@ mod tests {
             build("<?nvs\nclass Box { function pair(int $a, int $b): void {} }\n");
         let sig = sig_of(&table, "Box", "pair");
         assert_eq!(sig.required(), 2);
-        assert_eq!(sig.defaults, vec![None, None]);
+        assert_eq!(sig.defaults.to_vec(), vec![None, None]);
     }
 
     /// A named constant folds at a parameter exactly as it does at a property,
@@ -3567,7 +3589,7 @@ mod tests {
         let sig = sig_of(&table, "Box", "run");
         assert_eq!(sig.required(), 0);
         assert_eq!(
-            sig.defaults,
+            sig.defaults.to_vec(),
             vec![
                 // The case's backing value, folded as a case
                 // (`rule:enums/representation`), not as its ordinal.

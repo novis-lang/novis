@@ -615,7 +615,7 @@ fn method_sig(
         [params[0], return_ty] = slots;
     }
     MethodSig {
-        params,
+        params: params.into(),
         // No `Core` member returns `static`: the registry has no
         // spelling for it, and a `Core` class is never extended —
         // see `MethodSig::returns_static`.
@@ -626,7 +626,7 @@ fn method_sig(
         // `$name`. The row carries one name per positional slot and none
         // for a trailing bag, so `param_names` re-aligns them to `params`
         // — see its own docs for why the bag's entry is made there.
-        param_names: param_names(method),
+        param_names: param_names(method).into(),
         // `rule:security/unclassified-parameter-refuses-tainted`'s classification, carried rather than dropped.
         // `lower` interns a `Text`/`Blob` parameter at its plain type
         // on purpose — what a member *does* with a qualifier is not
@@ -636,8 +636,8 @@ fn method_sig(
         // `rule:core-api/shape-rules` R7: nothing in `Core` mutates its subject, so
         // no `Core` parameter is ever by-reference. Not a gap in
         // the registry — a property of the convention.
-        inout: vec![false; method.params.len()],
-        covariant: Vec::new(),
+        inout: vec![false; method.params.len()].into(),
+        covariant: Vec::new().into(),
         // The last parameter's own shape says it — a
         // `CoreTy::Variadic` there and nowhere else, which that
         // variant's docs hold. `MethodSig::params` keeps the
@@ -645,7 +645,7 @@ fn method_sig(
         // `MethodSig::param_at` hands every argument from that
         // position onward.
         variadic: method.variadic().is_some(),
-        defaults: defaults_of(method),
+        defaults: defaults_of(method).into(),
         // The registry's own first-appearance order, never
         // recomputed here — see `CoreMethod::written`.
         type_params: method.written().into_iter().map(str::to_owned).collect(),

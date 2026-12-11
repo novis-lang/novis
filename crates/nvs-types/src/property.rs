@@ -672,7 +672,7 @@ impl Deriver {
         self.escaped.push(false);
         let mut args = Vec::with_capacity(params.len());
         let mut failed = None;
-        for ty in params {
+        for &ty in params.iter() {
             match self.gen_of(ty, env) {
                 Ok(generator) => args.push(generator),
                 Err(why) => {
