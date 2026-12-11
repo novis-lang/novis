@@ -5628,7 +5628,8 @@ impl<'a> Lowering<'a> {
         let sig = ArgSig::of(call);
         let is_static = call.is_static;
         let has_body = call.has_body;
-        let named_class = call.static_class.as_ref().map(ToString::to_string);
+        // A shared name: its text is copied only where a static call names its class.
+        let named_class = call.static_class.clone();
         let return_ty = erase_checked_ty(call.return_ty, self.checked_types);
         let checked_types = self.checked_types;
         // `static::m()` has a compile-time target only where no class in the
@@ -5663,7 +5664,7 @@ impl<'a> Lowering<'a> {
                         *cur,
                         Ty::ClassDesc,
                         InstKind::ClassDescConst {
-                            class: label.clone(),
+                            class: label.to_string(),
                         },
                     );
                     v
