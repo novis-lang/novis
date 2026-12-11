@@ -10,6 +10,13 @@
       ]
     },
     {
+      "title": "A faster, smaller editor index and nvs check",
+      "text": "`nvs code` reads each file once when it builds its index, and it uses much less memory. `nvs check` on a whole program also uses less memory. `nvs code` still works when it cannot write to its data folder.",
+      "goals": [
+        "lean-front-end"
+      ]
+    },
+    {
       "title": "Time values and schemas in Core\\Db",
       "text": "A query can take a `Core\\Time\\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\\Db::statementCount()` returns how many statements the request ran.",
       "goals": [
