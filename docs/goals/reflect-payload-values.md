@@ -18,7 +18,7 @@ stages:
     context: [docs/examples/core/Reflect-AttributeInfo/field/about.md]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: one-folder
@@ -233,36 +233,38 @@ builds, and the session builds once they all end.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 to 3 are done. Build and `clippy --all-targets -D warnings` are green. The nightly CI run
-48605834825 the sweep named is the run an earlier session traced to fixes already on `main`.
+Every stage is done, and the goal is closed. Build and `clippy --all-targets -D warnings` are
+green. The nightly CI run 48605834825 tested `4232997af4`, and the asan, Chromium, cost-guard and
+stdlib-address fixes for its failures landed on `main` after it.
 
+- Stage 4 ran the three `one-folder` `--lib` tests and the two conformance cases by name: all
+  pass. `bun nv close --goal reflect-payload-values` is green.
+- The close's fixes: `cargo fmt --all` over four files, the website render, and the questions of
+  six `Core\Reflect` pages rewritten and stamped. The rustfmt rewrap moved five members' hashes,
+  so their stamps and three `unseen` records were refreshed.
 - `proofs --gate --goal reflect-payload-values` owes nothing, and `site --check stale changes
-  review` is green.
+  review questions` is green.
 - `about.md` of `AttributeInfo::field`, `fields`, `ClassInfo::constant`, `constants` and
   `ConstantInfo::hasValue` describe the new values. `field/04-a-list-and-a-class-name`,
   `fields/04-every-value-as-json` and `constant/04-a-list-and-a-class` read a list and a class.
   The help cards of the three members in `reflect.rs` were reworded after the newcomer review.
 - `changes.json` has the four `changed` entries, `fields` as `breaking` with its `instead`. Seven
   members whose tests moved with no behaviour change are `unseen` records.
-- A payload field whose class constant is a calculation does not compile (`E0792`), so a
-  payload's `field` and `fields` never meet a field with no value in a program. The texts say
-  nothing about that case. Only `ClassInfo::constant` meets it.
-- The 42 `Core\Reflect` perf figures are recorded. The first run shared the CPU with another
-  session's build and scattered, so the whole set was measured again with `--force` on a quiet CPU.
+- A payload field whose class constant is a calculation does not compile (`E0792`). Only
+  `ClassInfo::constant` meets a value with none. The 42 `Core\Reflect` perf figures are recorded.
 
 No test is expected red.
 
 ### Next
 
-1. Stage 4 closes the goal: a build, the two conformance cases and the three `--lib` tests of the
-   `one-folder` check by name, then `bun nv close --goal reflect-payload-values`, and every red it
-   names fixed. The full gate runs at a later goal of the chain.
+1. Nothing: the goal is reached. The driver runs its checks on `DONE`, and a red one comes back to
+   a retry session. The full gate runs at a later goal of the chain, starting with `derive-gaps`.
 
 ### Backlog
