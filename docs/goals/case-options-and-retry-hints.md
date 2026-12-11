@@ -322,47 +322,48 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stages 1 to 4 are done. Stage 4's check, `bun nv proofs --gate --goal
-case-options-and-retry-hints`, is green: nothing owed over 836 features. `site --check stale`,
-`changes` and `review` are green. The nightly-run fixes (e17d1c282c to 06fb5b8151) are still not
-pushed, so the sweep still lists run 48605834825. Its twelve failed jobs are the ones those commits
-and the three gap records answer. They are pushed with the next full gate.
+Stages 1 to 4 are done. Stage 5 is the full gate, and `looper verify` has run four times. Each
+red run stopped at its first failing step, and every failure it named is fixed and committed:
 
-The last session:
+- **fmt and owners** (6e215ea12e, 65ebfa29f2). rustfmt rewrote seven files. Nine gap records
+  named no owner, and each now names `db-time-and-schema`, the chain's last goal.
+- **rules-render** (87ddde0750). The concurrency and core-classes chapters were rendered.
+- **Tests** (9717607b96, 9c3a5bec4a, 3c9d9fb29d). The suites read the tree as it is now: the
+  dead-letter move's last three columns, the five `Core\Str` cutting members' option arguments,
+  `jobs` in `KEYS_FROM`, `Core\Test\PushedJob`'s capability and extension rows, the primer marker,
+  a package `autoload` line with `code` and `links` alone, the Router stub's line, and the regex
+  tier record. A one-file check now sees its test folder's plain files (268abb1410), so the agent
+  hook test's unlent case has no `Mailer.nvs`. Six corpus files were formatted. Six conformance
+  cases bring `Core\Queue::retry`, `retryAfter` and `Core\Test::pushedJobs` to three each. The two
+  `Core\Html` reason throws say `E0805` reaches them first.
+- **accept_share** (1afccb9d7a). A burst sent before every core took its seat loaded three cores
+  past the bound. `Serving::seated` gives the count, and the fleet waits on it. Its gap record is
+  deleted.
 
-- **Review** (63734f6e21). Two `reader` rounds over the 44 texts left, and every finding fixed.
-  The shared `ignoreCaseByLetter` card text (`crates/nvs-stdlib/src/str.rs`, `IGNORE_CASE_BY_LETTER_DOC`)
-  now says the strings go through `Core\Str::lower`, and when to use it. Six `about.md` files that
-  had grown past 200 words were cut: `Str/startsWith`, `Str/endsWith`, `Test-Response/jsonAs`,
-  `Http-Client/openSocket`, `types/Db-DbError` and the `nvs queue` chapter. 61 texts stamped.
-- **Perf** (1bcc29841f, 5d14093595). 55 figures at a 2.4 ns unit (`Core\Queue` and its nested
-  classes, `Core\Json`, `Core\Jwt`, `Core\Response`) and 87 at 3.2 ns (`Core\Str`, every
-  `Core\Http` group), recorded after the last edit of `str.rs` and `http.rs`.
-- **Stale stamps** (8d65ac02d0). 146 keys restamped in one `site --stamp` call. The pages
-  `syntax/errors/error-types.mdx`, `syntax/values/enums.mdx` and `tools/cli/index.mdx` were
-  reread and still state the facts.
+The fifth `looper verify` was started after 1afccb9d7a, and this session ended before its report.
 
 ### Next
 
-Stage 5. The pack names whether this goal takes the full gate. If it does not, close it: `cargo
-build`, `cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the acceptance
-list's `queue_sqlite`, `queue_cmd` and the `str-every-search-takes-the-case-options.nvst` case),
-then `bun nv close --goal case-options-and-retry-hints`, and fix each red it names. A card text
-changed in `str.rs` and `http.rs`, so `close` may name question stamps: group them with `site
---check questions` and restamp in one `site --questions --stamp` call.
+Read the fifth run's report (`.agent-tmp/verify-*.log`), or run `looper verify` again. Fix every
+red it names in one pass, then run it once more. Once it is green: `bun nv close --goal
+case-options-and-retry-hints`, `bun nv verify --doc`, `bun nv ci --check`, and DONE.
 
-Do not edit `str.rs` or `http.rs` again without recording `Core\Str` or `Core\Http` perf after:
-any change to either file makes every figure of its group stale.
+`close` may name:
 
-Tests that may go red at the gate: a card snapshot or `nvs meta --json` snapshot that quotes the
-old `ignoreCaseByLetter`, `ignoreCase`, `replace`, `replaceAll`, `indexOf`, `lastIndexOf`,
-`equals` or `Identity::read` text; a snapshot of `nvs queue --help` or `nvs --help`; the CLI
-pages built from `10-cli.md`; a conformance `.nvst` whose column moved with a longer option name;
-the webcrypto vectors check; the `tests/queue.rs` dialect cases, which only `bun nv db-matrix`
-runs; and the LSP's signature snapshots. `website/src/data/core.json` still has `maxOutput`
-until the site data is rebuilt.
+- stale perf for `Core\Html` (the `html.rs` comment), and perhaps for `Core\Queue`, `Core\Json`
+  and `Core\Http` (rustfmt touched `queue.rs`, `json.rs` and `http/transport.rs`). Record each
+  group with `proofs --record-perf --group`, with no `rustc` running.
+- stale page and question stamps for the six reformatted examples and attacks. `bun nv render &&
+  bun nv render --website` first, then one `site --stamp` call and one `site --questions --stamp`
+  call.
+
+Do not edit `str.rs` or `http.rs` without recording `Core\Str` or `Core\Http` perf afterwards.
 
 ### Backlog
+
+- **`Core\Http\Response::retryAfter` returns `null` for the RFC 850 and asctime date forms**, which
+  RFC 9110 says a recipient must accept. It also counts a date from the real clock, not from a
+  test's `#[Test(at:)]` clock. Both edit `http.rs`, so `Core\Http` perf is recorded after.
 
 - **`==` on two `Core\Queue\Id` values for the same job is `false`.** It compares the objects, so
   `$listed->id() == $pushed` is `false`, and the proofs compare `toString()`. Whether `Id` gets
