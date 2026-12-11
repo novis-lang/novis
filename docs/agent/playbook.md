@@ -32,6 +32,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   reported `0B` for three days while `target/` grew to 288G and the drive filled. A `0B` report
   beside a growing `target/` means the sweep no longer reads cargo's layout
   (`tools/nv/cmd/disk.ts`'s module doc).
+- **Fix every reviewed card text before recording a class's perf, because one edit to its source
+  stales every figure of the group.** In `case-options-and-retry-hints`' stage 4, a review fix to
+  one shared option text in `str.rs` made all 15 search cards owe a new review. It would also have
+  staled all 43 `Core\Str` figures. Record perf for the edited files last, and record the other
+  groups while the readers run. A review can also push an `about.md` past 200 words, so run
+  `proofs --gate` after each round. See `tools/nv/proofs/perf.ts`, the stale check.
 - **A yanked crate is updated in every lockfile, not only the root's.** In `accept-fair-share`'s
   stage 4, `ci --check` named serde 1.0.229 in six more lockfiles after the root's fix:
   `extensions/{image,intl,pdf,spreadsheet}`, `fuzz` and `website/guides/highlight-extension`. Run

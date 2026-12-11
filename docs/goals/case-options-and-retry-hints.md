@@ -18,7 +18,7 @@ stages:
     context: [crates/nvs-stdlib/src/test.rs, tools/nv/cmd/names.ts, docs/rules/core-classes/html-attributes.md]
   - id: 4
     title: "every new member has its feature proofs, and the website explains the hybrid key exchange and the idle times"
-    status: open
+    status: done
     context: [crates/nvs-config/src/default.toml, docs/rules/security/every-key-exchange-is-hybrid-post-quantum-first.md]
   - id: 5
     title: "the goal is verified once, and every failure is fixed"
@@ -306,12 +306,12 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 - [x] The two handwritten pages of § *Pages*. Both cover no feature, so there is nothing to stamp.
 - [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal case-options-and-retry-hints`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal case-options-and-retry-hints`, and every proof it names is written.
   - [x] every `about`, `examples`, `hostile` and `tests` proof
-  - [ ] `perf`: `--record-perf` for every stale group
-  - [ ] `reviewed`: the newcomer review of every changed text, then `site --review --stamp`
+  - [x] `perf`: `--record-perf` for every stale group
+  - [x] `reviewed`: the newcomer review of every changed text, then `site --review --stamp`
     - [x] six reader batches over the 115 texts, every finding fixed, 114 stamped
-    - [ ] the 44 texts still listed: review, fix, stamp
+    - [x] the 44 texts still listed: review, fix, stamp
 
 ### 5. the goal is verified once, and every failure is fixed
 
@@ -322,58 +322,45 @@ end. The nine changed `Core\Str` members get one more example each from one furt
 
 ### State
 
-Stages 1, 2 and 3 are done, and stage 4's writing is done. Every `about`, `examples`, `hostile`
-and `tests` proof the goal owes is written and green under `proofs --run --nvs
-target/release/nvs.exe`. Its new conformance cases pass by name. The nightly-run fixes (e17d1c282c
-to 06fb5b8151) are still not pushed, and the sweep still lists that run (48605834825).
+Stages 1 to 4 are done. Stage 4's check, `bun nv proofs --gate --goal
+case-options-and-retry-hints`, is green: nothing owed over 836 features. `site --check stale`,
+`changes` and `review` are green. The nightly-run fixes (e17d1c282c to 06fb5b8151) are still not
+pushed, so the sweep still lists run 48605834825. Its twelve failed jobs are the ones those commits
+and the three gap records answer. They are pushed with the next full gate.
 
 The last session:
 
-- **Newcomer review** (2abba36f7c). Six `reader` batches reviewed the 115 texts `site --review`
-  listed. Five writers fixed every finding in the texts, and 114 are stamped. The Http client
-  cards' `RuntimeError` text is still one entry per class: `crates/nvs-cli/tests/meta.rs:149`
-  asserts that convention, so a split into two entries was merged back.
-
-- **Before it:** the proofs, the two pages and `changes.json`'s seven entries (`site --check
-  changes` green). The deadlock entry names `Core\Db\DbError`, because `Core\Queue` is not a
-  roster feature.
+- **Review** (63734f6e21). Two `reader` rounds over the 44 texts left, and every finding fixed.
+  The shared `ignoreCaseByLetter` card text (`crates/nvs-stdlib/src/str.rs`, `IGNORE_CASE_BY_LETTER_DOC`)
+  now says the strings go through `Core\Str::lower`, and when to use it. Six `about.md` files that
+  had grown past 200 words were cut: `Str/startsWith`, `Str/endsWith`, `Test-Response/jsonAs`,
+  `Http-Client/openSocket`, `types/Db-DbError` and the `nvs queue` chapter. 61 texts stamped.
+- **Perf** (1bcc29841f, 5d14093595). 55 figures at a 2.4 ns unit (`Core\Queue` and its nested
+  classes, `Core\Json`, `Core\Jwt`, `Core\Response`) and 87 at 3.2 ns (`Core\Str`, every
+  `Core\Http` group), recorded after the last edit of `str.rs` and `http.rs`.
+- **Stale stamps** (8d65ac02d0). 146 keys restamped in one `site --stamp` call. The pages
+  `syntax/errors/error-types.mdx`, `syntax/values/enums.mdx` and `tools/cli/index.mdx` were
+  reread and still state the facts.
 
 ### Next
 
-Stage 4's check, `bun nv proofs --gate --goal case-options-and-retry-hints`, is red for two kinds
-of proof alone:
+Stage 5. The pack names whether this goal takes the full gate. If it does not, close it: `cargo
+build`, `cargo clippy --all-targets -- -D warnings`, the goal's own tests by name (the acceptance
+list's `queue_sqlite`, `queue_cmd` and the `str-every-search-takes-the-case-options.nvst` case),
+then `bun nv close --goal case-options-and-retry-hints`, and fix each red it names. A card text
+changed in `str.rs` and `http.rs`, so `close` may name question stamps: group them with `site
+--check questions` and restamp in one `site --questions --stamp` call.
 
-1. **`reviewed`: 44 texts left.** `bun nv site --review` lists them. They are:
-   - the 36 `.nvs` examples under `docs/examples/core/Queue*/` other than `jobs`, `retry` and
-     `JobStatus/id`, whose setup comment about `nvs queue migrate` and a database not saved to
-     disk was reworded in every file;
-   - `tests/hostile/core/Queue/retry/01-jobs-it-may-not-retry.nvs`, whose findings are still
-     open: "The retry should not break the rule of one waiting job per key" (state the rule),
-     "The id still names `other`" (unclear), and "token" (define it as the random part of the id,
-     as `tests/hostile/core/Queue-JobStatus/id/01` does);
-   - `help:Core\Http\Identity::read` and the `compare`, `equals`, `indexOf`, `lastIndexOf`,
-     `replace` and `replaceAll` cards of `Core\Str`, which took the rewritten shared texts.
+Do not edit `str.rs` or `http.rs` again without recording `Core\Str` or `Core\Http` perf after:
+any change to either file makes every figure of its group stale.
 
-   Brief two or three `reader` batches with `site --review --brief <key>...`, fix, then stamp.
-   Leftovers a reader named outside the batch: `docs/rules/concurrency/queue-members.md` quotes
-   the old `Core\Queue` help wording, and `docs/examples/core/Queue-JobStatus/id/01-the-id-is-the-receipt.nvs`
-   keeps "receipt" in its file name.
-2. **`perf`.** `bun nv proofs --record-perf` for each stale group: `Core\Str`, `Core\Queue` and
-   each nested class (`Core\Queue\JobStatus` and the rest, as the playbook's `--group` bullet
-   says), `Core\Http\Response`, `Core\Http\Client`, `Core\Http\Socket`, `Core\Http\Stream`,
-   `Core\Json`, `Core\Response`, `Core\Jwt`. Check `tasklist | grep rustc` is empty first, and read
-   each run's `unit =` line.
-
-Then rerun the gate check, set stage 4 to done, and take stage 5. Also restamp the stale pages
-`site --check stale` names (the members whose option was renamed) in one call.
-
-Tests that may go red at the gate: a snapshot of `nvs queue --help` or `nvs --help`, whose text
-changed; the CLI pages built from `10-cli.md`; every `site --check stale` and question stamp of
-the members whose option was renamed (restamp them with one `site --questions --stamp` call, as the
-playbook's `nvs meta --json` bullet says); a conformance `.nvst` whose expected column moved with a
-longer option name; a hostile `.out` or a card snapshot that quotes a renamed option; the webcrypto
-vectors check; the `tests/queue.rs` dialect cases for the new texts and columns, which only
-`bun nv db-matrix` runs; and a snapshot of `nvs meta --json` or the LSP's signatures.
+Tests that may go red at the gate: a card snapshot or `nvs meta --json` snapshot that quotes the
+old `ignoreCaseByLetter`, `ignoreCase`, `replace`, `replaceAll`, `indexOf`, `lastIndexOf`,
+`equals` or `Identity::read` text; a snapshot of `nvs queue --help` or `nvs --help`; the CLI
+pages built from `10-cli.md`; a conformance `.nvst` whose column moved with a longer option name;
+the webcrypto vectors check; the `tests/queue.rs` dialect cases, which only `bun nv db-matrix`
+runs; and the LSP's signature snapshots. `website/src/data/core.json` still has `maxOutput`
+until the site data is rebuilt.
 
 ### Backlog
 
