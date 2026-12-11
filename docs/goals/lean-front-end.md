@@ -694,8 +694,10 @@ builds, and the session builds once they all end.
         and a static call borrows its method name from the source: 11.25, bound 12.4.
       - [x] A join edits an incoming edge's own environment in place (`merge_envs`), and a
         definitely-assigned local is one shared name (`Live`, `nvs-types`): 11.20.
-      - [ ] The field instructions' class names (`FieldGet`, `FieldSet`, `FieldTake`,
-        `LendPoison`, `FieldIsInit`, `FieldSlot`) and `ResolvedCall::method`.
+      - [x] The field and static-property instructions' class names (`FieldGet`, `FieldSet`,
+        `FieldTake`, `LendPoison`, `FieldIsInit`, `FieldSlot`, `StaticGet`, `StaticSet`) are
+        the resolved name's own `Arc<str>`: 11.11, bound 12.3.
+      - [ ] `ResolvedCall::method` shares the signature's own name.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -720,14 +722,11 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
-checkpoint's last sub-step has four of five steps, ticked above. The check is at 11.20
-allocations per token and 82.32 bytes per source byte, bound 12.4; the peak bound stays 90.5.
-This session's slices: `7f118ba0fc` (`merge_envs` takes the first incoming edge that owns its
-map as the merged map and edits it in place; `EdgeEnv::owns_its_map`), `e87bd37d50` (`Live`
-keeps one `Arc<str>` per name in its set and log, `insert(&str)`, and a parameter is inserted
-before the scope takes its name) and `f8d4c343df` (rustfmt of earlier lowering edits). The
-DHAT profile at `.agent-tmp/start-cost/dhat.json` still follows `9ba47c08c9`. Only the check's
-cost test and `live`'s unit tests ran.
+checkpoint's last sub-step has five of six steps, ticked above. The check is at 11.11
+allocations per token and 82.33 bytes per source byte, bound 12.3; the peak bound stays 90.5.
+This session's slice: `5468138b5c`, the eight field and static-property instructions' class
+as the resolved `QName::shared()`; the rare synthesized sites copy their `&str` once, as their
+`String` did. The DHAT profile still follows `9ba47c08c9`. Only the check's cost test ran.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -738,9 +737,10 @@ all three, not more sites of the size this session took. A block's instructions 
 were exact.
 
 Every failed job of nightly 48605834825 is fixed in the tree by commits not yet pushed
-(`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner flake. Nightly 48852666865
-was running at this session's start, on `origin/main`, which has none of those commits, so its
-failures in the same jobs say nothing new.
+(`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner flake. The acceptance
+sweep at this session's start named that same run again. `main` is 177 commits ahead of
+`origin/main`, so no nightly has run on those fixes yet, and a sweep that names 48605834825
+says nothing new.
 
 ### Next
 
@@ -769,14 +769,9 @@ copy `920c807829` removed, so a new profile reranks these.
 equal, found by comparing the maps, which allocates nothing. The other 39 sites are real
 copies that a merge reads later. `lower_if`'s `then_env` is the largest of them.
 
-**The field instructions' class names were tried and reverted.** Making `FieldGet`,
-`FieldSet`, `FieldTake`, `LendPoison`, `FieldIsInit` and `FieldSlot`'s `class` an
-`Arc<str>`, with `ClassPropertyRead::class`, left 40 construction sites whose source is an
-owned `String`: the generator's helpers, `RefHolder::Field`, `call.rs`' delegation, the
-ownership pass's `StaticGet` tuples (`ownership.rs:1017`, `:1231`) and `stmt.rs`'
-`class_label`s. A `.into()` there copies the string again, so each source type moves to
-`Arc<str>` in the same slice, or the slice adds allocations. `lower_property_access`
-(`expr.rs:6816`) and `lower_store` (`stmt.rs:1856`) are the sites that print a `QName`.
+The field instructions' `field` and `name` are still a `String` per instruction, cloned from
+`ExprInfo::Property`'s and `ExprInfo::StaticProperty`'s `name`. Sharing them needs the
+signature's property name as an `Arc<str>` in `nvs-types` first, as for `ResolvedCall::method`.
 
 `ResolvedCall::method` is a `String` per resolved call (`resolved_call`,
 `crates/nvs-types/src/expr/calls.rs:2145`), cloned from a name each caller keeps. Sharing it
