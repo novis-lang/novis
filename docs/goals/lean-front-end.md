@@ -703,6 +703,13 @@ builds, and the session builds once they all end.
       (`lower::exact_list`), the ownership pass sizes its definitions map once (`defs_of`),
       and a function's span tables are pooled the same way (`ids::exact_spans`): 10.85,
       bound 12.0.
+    - [x] A local bound again shares the name an earlier bind made (`lower::local_name`):
+      10.76, bound 11.9.
+    - [x] A loop's header scan and a join copy no name they already have, and the start-cost
+      test prints its raw counts: 430,949 allocations.
+    - [x] A function's block list is pooled (`lower::pooled_blocks`), the reread scan reads a
+      statement's heads in place, and a static call borrows its method's name: 427,524,
+      10.68, bound 11.8.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -728,28 +735,38 @@ builds, and the session builds once they all end.
 
 Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item's lowering
 checkpoint has all its sub-steps ticked; its parent, the lowering's allocations toward 4 per
-token, stays open. The check is at 10.85 allocations per token and 82.80 bytes per source
-byte, bound 12.0; the peak bound stays 90.5. This session took a new DHAT profile (after
-`da22c54c87`, below) and landed three slices from it. A block builds its instructions in a
-list from a per-thread pool, and `finish` keeps an exact copy (`exact_list`,
-`crates/nvs-ir/src/lower/mod.rs`; at most 128 lists of 64 instructions a thread). The
-ownership pass sizes its definitions map once (`defs_of`, `crates/nvs-ir/src/ownership.rs`).
-A function's statement and edge span tables are pooled the same way (`exact_spans`,
-`crates/nvs-ir/src/ids.rs`). The IR's `method` fields (`CallVirtual`, `anon_fn.rs`,
-`expr.rs`) still copy `ResolvedCall::method` into a `String`.
+token, stays open. The check is at 427,524 allocations over 40,029 tokens (10.68 per token)
+and 82.83 bytes per source byte, bound 11.8; the peak bound stays 90.5. The test now prints
+the raw counts beside each ratio, because two decimals hide a few hundred allocations.
 
-Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 189 commits behind `main`, and
-every failure it names is fixed on `main`. Its `supply chain` (yanked owned_ttf_parser) is
-fixed in `fefd14707b`, its three `cost guards` in `ea5665beec`, and the linux-x86_64
-gate-test race in `7ff4351194`. The macOS `a_cores_first_request_grows_nothing` (256 bytes)
-is the mid-request reading `e459bcad95` fixed. linux-aarch64's `a_disk_change_grows_nothing`
-is fixed in `e990155cb3`, `fc94dae929`, `373390e539` and, for its last byte, `08b317b2c7`.
-The next nightly after a push confirms them; nothing is owed until it runs. A sweep that
-names the same run again needs no change.
+This session landed three slices. A thread pools local names (`local_name`,
+`crates/nvs-ir/src/lower/mod.rs`; at most 1024 names of 64 bytes), so a rebind in another
+branch or function shares the key. The loop-header scan borrows its names from the source
+(`rebound_local`, `carry_rebound`, `control.rs`), `merge_envs` sorts its names in a list the
+function keeps (`Lowering::merge_names`), and `release_merged_away` builds no list. A
+function's block list comes from a per-thread pool (`pooled_blocks`; 8 lists of 128 blocks),
+`rereads::heads` returns a slice, and `infer_static_call` keeps the method name as a `&str`.
+*Measured and reverted:* sharing repeated names in `requires::record_name` through a per-file
+set added 354 allocations on `large_program`, whose files rarely repeat a name.
+
+Nightly 48852666865 ran on `e3a5a4e8ea`, far behind `main`, and every failure it names is
+fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
+sweep that names that run again needs no change; the next nightly after a push confirms it.
 
 ### Next
 
-**The profile after `da22c54c87`** (`.agent-tmp/start-cost/dhat.json`), by blocks: `Vec<Inst>`
+**The profile after `10ed077827`** (`.agent-tmp/start-cost/dhat.json`, the registry tree, 2
+copies), by blocks: `Vec<Inst>` 4.9%, `Box<Expr>` 3.7%, the `ValueId` lists 2.6%,
+`Box<ResolvedCall>` 1.6%, the `Arg` lists 1.4%, `cook_single_quoted` 1.2% (an IR
+`ConstStr` owns it, so it stays), `QName::parse` 1.2%, `Env`'s tables 1.2% (`lower_if`'s
+`then_env` 18%, `open_loop_header` 8%, `lower_coalesce` 7%, `landing_block` 6%),
+`BodyWriters::note_call` 1.1%, `shared_concat` 1.1% (`requires::record_name` through
+`resolve_ref`, 67%), `insert_member` 1.1% (one key per distinct use; it already allocates
+nothing for a repeat), `Live::insert` 0.9%, `Surface::write_piece` 0.8%,
+`record::Writer::raw` 0.8%. `rereads::heads` (1.1%), the block list (0.9%) and
+`calls.rs:727` (1.0%) are fixed.
+
+**The older profile after `da22c54c87`**, by blocks: `Vec<Inst>`
 growth 4.3% (`emit` 56%, `emit_stmt_marker` 26%; the pool now serves these) and the landing
 block's `reserve` 2.8%, `Box<Expr>` 3.5%, the `ValueId` lists 2.4% (`lower_call_args`
 62%, `lower_core_call` 21%, `lower_method_call` 15%: each the call's own argument list),
@@ -762,11 +779,13 @@ the rest. By bytes live at the peak: the `ExprInfo` table 14.3%, `Box<ResolvedCa
 9.0%, `Box<Expr>` 8.6%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%, `SourceMap::read`
 4.1%, the `MethodSig` tables 5.1%, the span-to-`ExprId` map 3.0%.
 
-**Next, in order:** `Env`'s fresh tables (a map per branch arm, landing block and loop
-header; `Bind::bind` and `new_uninitialized` together 2.6%), the `Box<Expr>` allocations
+**Next, in order:** `Env`'s fresh tables, which are now real copies a merge reads (a
+copy-on-write map needs a count of the arms that write first), the `Box<Expr>` allocations
 in the parser (an arena or a per-file node list changes every reader of `Expr`, so weigh
-it first), and `QName::join`'s `shared_concat` and `uses::insert_member` in `nvs-hir`. Then
-the workers' peak. Take a new profile after two or three slices.
+it first), `Live::insert` and `BodyWriters::note_call` in `nvs-types`, and
+`requires::record_name`'s join, which could share a declared name through the resolver's
+symbol table (`resolve_ref_in`) if `Harvest` can reach it. Then the workers' peak. Take a
+new profile after two or three slices.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
