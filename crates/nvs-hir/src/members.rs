@@ -608,7 +608,7 @@ fn check_stmts(
                 }
             }
             StmtKind::UseDecl(use_decl) => {
-                let target = QName::parse(name_text(src, &use_decl.path));
+                let target = env.symbols.name_of(name_text(src, &use_decl.path));
                 current_imports
                     .to_mut()
                     .insert(target.short_name().to_owned(), target);

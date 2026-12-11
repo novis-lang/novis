@@ -26,7 +26,7 @@ use nvs_syntax::ast::{NamespaceDecl, Stmt, StmtKind};
 use rustc_hash::FxHashMap;
 
 use crate::qname::QName;
-use crate::resolve::name_text;
+use crate::resolve::{Import, name_text};
 
 /// A `use` map: each imported short name and the name it stands for.
 pub type UseMap = FxHashMap<String, QName>;
@@ -49,7 +49,17 @@ impl UseMaps {
     #[must_use]
     pub fn of(stmts: &[Stmt], src: &SourceFile) -> Self {
         let mut maps = Self::default();
-        maps.walk(stmts, src);
+        maps.walk(stmts, src, &mut [].iter());
+        maps
+    }
+
+    /// [`Self::of`], taking each `use` line's target from `imports`, the file's imports in
+    /// the order the resolver collected them, so a target already parsed is shared. A line
+    /// whose span is not the next import's is parsed.
+    #[must_use]
+    pub fn of_imports(stmts: &[Stmt], src: &SourceFile, imports: &[Import]) -> Self {
+        let mut maps = Self::default();
+        maps.walk(stmts, src, &mut imports.iter());
         maps
     }
 
@@ -78,16 +88,22 @@ impl UseMaps {
         after.checked_sub(1).and_then(|i| self.at[i].1.as_ref())
     }
 
-    fn walk(&mut self, stmts: &[Stmt], src: &SourceFile) {
+    fn walk(&mut self, stmts: &[Stmt], src: &SourceFile, imports: &mut std::slice::Iter<'_, Import>) {
         let mut current: Option<Arc<UseMap>> = None;
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::NamespaceDecl(NamespaceDecl { body, .. }) => match body {
-                    Some(block) => self.walk(&block.stmts, src),
+                    Some(block) => self.walk(&block.stmts, src, imports),
                     None => current = None,
                 },
                 StmtKind::UseDecl(use_decl) => {
-                    let target = QName::parse(name_text(src, &use_decl.path));
+                    let target = match imports.as_slice().first() {
+                        Some(import) if import.span == use_decl.path.span => {
+                            imports.next();
+                            import.target.clone()
+                        }
+                        _ => QName::parse(name_text(src, &use_decl.path)),
+                    };
                     Arc::make_mut(current.get_or_insert_with(Arc::default))
                         .insert(target.short_name().to_owned(), target);
                 }

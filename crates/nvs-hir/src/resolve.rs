@@ -130,10 +130,11 @@ impl Resolver {
         src: &SourceFile,
         diags: &mut Diagnostics,
     ) {
+        let first = self.module.imports.len();
         self.collect_in(stmts, src, &[], diags);
-        self.module
-            .use_maps
-            .insert(src.id(), crate::use_maps::UseMaps::of(stmts, src));
+        let maps =
+            crate::use_maps::UseMaps::of_imports(stmts, src, &self.module.imports[first..]);
+        self.module.use_maps.insert(src.id(), maps);
     }
 
     fn collect_in(
@@ -165,7 +166,7 @@ impl Resolver {
                     }
                 }
                 StmtKind::UseDecl(use_decl) => {
-                    let target = QName::parse(name_text(src, &use_decl.path));
+                    let target = self.module.symbols.name_of(name_text(src, &use_decl.path));
                     let short_name = target.short_name().to_owned();
                     if let Some(&prev_span) = seen_imports.get(&short_name) {
                         diags.report(

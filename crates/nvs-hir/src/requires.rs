@@ -1610,7 +1610,10 @@ fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest<'_>) {
             let Some(text) = src.span_text(use_decl.path.span) else {
                 return;
             };
-            let target = QName::parse(text);
+            let target = match out.symbols {
+                Some(symbols) => symbols.name_of(text),
+                None => QName::parse(text),
+            };
             out.imports
                 .insert(target.short_name().to_owned(), target.clone());
             if !target.is_core() {

@@ -157,6 +157,14 @@ impl SymbolTable {
         self.by_name.get(name)
     }
 
+    /// The name written as `text`: the declaration's own name where one is declared, so a
+    /// clone of it allocates nothing, and a name parsed from `text` otherwise.
+    #[must_use]
+    pub fn name_of(&self, text: &str) -> QName {
+        self.get_text(text)
+            .map_or_else(|| QName::parse(text), |symbol| symbol.qname.clone())
+    }
+
     /// Records a class a loaded extension declares. Declared before any source
     /// file is collected, so a source declaration of the same name is the one
     /// refused ([`Self::is_extension`]). `component` is the built-in component
