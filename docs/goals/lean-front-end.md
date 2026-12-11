@@ -665,6 +665,12 @@ builds, and the session builds once they all end.
     - [x] The ownership pass's walks share one function's lists: 12.35.
     - [x] A landing block's backtrace label shares its function's part (`ir::FrameLabel`):
       12.24, bound 13.5.
+    - [x] `start-cost --callers` matches a frame at any depth, so a frame that is not an
+      allocation site, such as `to_string`, names its callers.
+    - [x] A raise site shares its function's file and member (`ir::Site`), and an `Inst` is 144
+      bytes, down from 176 (`crates/nvs-ir/tests/inst_size.rs`).
+    - [x] A call's temporaries are released and forgotten in place, and the rereads and
+      hand-cut walks visit a statement's parts with no list (`rereads::Parts`): 12.03, bound 13.3.
     - [ ] A block's instruction list, `Env`'s clones and `QName`'s `to_string` in the lowering.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -690,19 +696,25 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has fifteen
-checkpoints ticked; its lowering checkpoint has four of five sub-steps. The seventeenth session
-took a new DHAT profile of `check` and landed five slices in `nvs-ir`: `790e137c65`
-(`Own::of` builds its maps lazily), `8dfd99b140` (`ownership::rebuild` rebuilds only touched
-blocks, each in one allocation), `37aef6e386` (`Summaries::of_named` grows each summary in
-place; `Touches::join` copies only new slots and returns whether it grew), `106afb392b`
-(`ownership::Scratch`, one pair of walk lists per function; `reachable_avoiding` collects no
-successors) and `844473d979` (`ir::FrameLabel`: `Terminator::Propagate` carries the
-function's shared `Class::method() at <file>` and the line apart; `nvs-codegen` renders it
-into the data object with `emit_owned_bytes`). The check is at 12.24 allocations per token and
-82.32 bytes per source byte, and its bound moved to 13.5 (`31e2f605ee`); the peak bound stays
-90.5. The comparison test `a_whole_program_check_warns_as_the_whole_program_lowering_does`
-passed after each slice, and a thrown error's backtrace still names each frame's line. The
-`code refs` figures were not run again.
+checkpoints ticked; its lowering checkpoint has seven of eight sub-steps. The eighteenth
+session took a new DHAT profile of `check` (kept at `.agent-tmp/start-cost/dhat.json`) and
+landed: `e9f251ab90` (`start-cost --callers <frame>` matches any frame, and skips an `alloc`
+or `std` trait's glue for an `nvs_` type), `0b73c73be1` (`ir::Site`: `Inst::raise_site` and
+`InstKind::SourceConst` carry a line and one `Arc<SitePart>` per function; `nvs-codegen`
+encodes it with `nvs_runtime::source::encode_parts`), `70be423fa7` (a call's temporaries
+need no list), `4803edb12a` (`rereads::stmt_parts` takes a `Parts` visitor, `Each`) and
+`7bc7ded9a6` (`assignable` and `note_float_widening_at` copy a union's members only when
+needed). The check is at 12.03 allocations per token and 82.28 bytes per source byte, bound
+13.3 (`a82e8dcb3a`); the peak bound stays 90.5. Only the new tests and the check's cost test
+ran. The `code refs` figures were not run again.
+
+On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
+2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
+`check` 989k (5.7: the type check) and about 780k after it (4.5: the warnings' lowering).
+Each phase alone is at or above the final bound of 4, so the bound needs structural work in
+all three, not more sites of the size this session took. A block's instructions on that tree:
+47,510 blocks, 192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list
+were exact; 58% of blocks hold 0 to 3.
 
 Every failed job of nightly 48605834825, still the latest nightly, and of push 48703480598 is
 fixed in the tree: `zero_growth` on aarch64 by `e459bcad95`, the `walk.rs` tests by
@@ -712,24 +724,22 @@ pushed yet. `browser` failed in `playwright install`'s apt step, a runner flake.
 
 ### Next
 
-Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
-profile of `check` on 2 copies of the registry, taken after `2de06a12e4` (before this
-session's five slices), is at `.agent-tmp/start-cost/dhat.json` until it is cleaned. By
-blocks: `Vec<Inst>` growth 7.0% (`Lowering::emit` 56% and `emit_stmt_marker` 26% of the
-`grow_one`s; `landing_block`'s and `release_all_locals`' one `reserve` each), `Box<Expr>`
-2.6%, the `TypeId` lists 1.9%, the `ValueId` and `BlockId` lists 1.8% and 1.4%, `QName`'s
-`Display` 1.4% (77% through `to_string`, whose caller `--callers` cannot name), `Env`'s map
-(`FxHashMap<Rc<str>, (ValueId, Ty)>`) about 3% in all: a clone per branch in `lower_if`
-(`control.rs:88`, `:95`), `landing_block` (`mod.rs:4342`), `open_loop_header`, `lower_foreach`
-and the rest, and its growth in `bind_local_value` (`mod.rs:4832`) and `lower_method_of`
-(`mod.rs:2230`, `:2159`), `QName::parse` 1.2%, `Box<ResolvedCall>` 1.1%,
-`cook_single_quoted` 0.9%, `Live::insert` 0.9%. `Walk::releases_after`, `Touches::clone` and
-`frame_label` are fixed. By bytes live at the peak: the `ExprInfo` table 13.9%,
-`Box<ResolvedCall>` 9.7%, `Box<Expr>` 8.4%, the `Stmt` and `Arg` lists 7.2% and 7.0%,
-`SourceMap::read` 4.0%. `--callers <site>` matches allocation sites alone, so a frame such as
-`Summary::clone` or `QName`'s `to_string` cannot be traced with it. `--callers` should take a
-frame name too and print the `nvs_` frame below it; that is a `tools/nv/cmd/start-cost.ts`
-slice worth taking first. The next levers, in order:
+Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. The kept
+profile was taken before this session's slices. By blocks: `Vec<Inst>` growth 3.4% and its
+`reserve` 2.8% (34% of all bytes allocated, at 176 bytes an `Inst`), `Box<Expr>` 2.8%, the
+`TypeId` lists 2.0% (`check_arg_list`, `args.rs:145`, 42%), the `ValueId` lists 1.9%
+(`lower_call_args`, `call.rs:131`, 62%), `QName`'s `Display` 1.5%, the `&Expr` lists 1.5%
+(`lower_call_args`' `values`, `call.rs:119`, 74%: the `later: &[&Expr]` slices threaded
+through `operand.rs` and `expr.rs` need it), `Env`'s map 3.3% in all (`Bind::bind`'s key
+1.2%, a clone 1.1%, growth 1.0%), `QName::parse` 1.2%, `Option<Qual>` lists 1.2%,
+`Box<ResolvedCall>` 1.2%, `read_root` (`operand.rs:512`) 1.0%, `Uses::clone`
+(`uses.rs:42`) 0.9%. `QName`'s `to_string` is called most by `lower_static_call`
+(`expr.rs:5660`, `ClassDescConst`'s `String`), `lower_method_call`'s `target_label`
+(`expr.rs:5180`), `lower_property_access` (`expr.rs:6802`, `ClassPropertyRead::class`),
+`admitted_classes` (`mod.rs:840`), `lower_new` and `slot_check` (`mod.rs:734`): each is an IR
+`String` field, so a shared class name in the IR is one slice across `nvs-ir`,
+`nvs-codegen` and `nvs-stdlib`. `InstKind` is still 96 bytes; its largest variant is the next
+`Inst` size lever. The next levers, in order:
 
 - **`Env`'s clones in the lowering**: a fresh `FxHashMap` per branch arm, landing block and
   loop header. `lower_method_of` can size the parameters' map once (`mod.rs:2159`, `:2230`).
@@ -783,7 +793,10 @@ in the lowering, whose passes lower most files twice. One
   counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
 
-Tests that may go red at the full gate: an `nvs-ir` test that compares a `Propagate`
+Tests that may go red at the full gate: an `nvs-ir` or `nvs-codegen` test that builds an
+`Inst::raise_site` or a `SourceConst` from an `nvs_render::Source` (it is an `ir::Site` now);
+an `nvs-ir` rereads or hand-cut test, if the `Parts` visitor changed a verdict; an `nvs-ir`
+test that compares a `Propagate`
 terminator's `frame` with a string, or relies on `Summaries` rounds replacing a summary
 rather than growing it; an `nvs-cli` test that reads a session's checked
 output, `recorded()` or `kept_record()` after a one-shot run with a store (the record is written
