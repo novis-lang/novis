@@ -269,7 +269,9 @@ cache keeps its own rule.
 
 **`outline` reads one parse.** It parses the named file and lists its declarations, as the editor's
 document symbols do, with no index and no survey. A file with a parse error lists what the parser
-recovered, as the index does today.
+recovered, as the index does today. The cold-index cases in `start_cost.rs` then drive `nvs code
+refs`, which still builds the whole index, so stages 5 to 7 keep measuring it. Their bounds are
+measured again on `refs`, and a figure over a bound set on `outline` gets a new case.
 
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
@@ -308,15 +310,15 @@ is done.
 
 ### 2. nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file
 
-- [ ] `crates/nvs-config/src/data.rs:822`: the user's cache folder, beside `developer_for`, with its
+- [x] `crates/nvs-config/src/data.rs:822`: the user's cache folder, beside `developer_for`, with its
   per-platform test.
-- [ ] `crates/nvs-lsp/src/server.rs:4136`: `index_file_of` falls back to it, and
+- [x] `crates/nvs-lsp/src/server.rs:4136`: `index_file_of` falls back to it, and
   `crates/nvs-cli/src/code.rs:725` prints the one line. `nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written`
   in `crates/nvs-cli/tests/code.rs:1`.
-- [ ] `crates/nvs-lsp/src/server.rs:4123`: a save that fails prints one line naming the index file
+- [x] `crates/nvs-lsp/src/server.rs:4123`: a save that fails prints one line naming the index file
   and the reason, and `crates/nvs-lsp/src/disk_index.rs:258` writes a path that is not UTF-8 by its
   bytes, so one such path no longer refuses the whole file. `an_index_with_a_path_that_is_not_utf8_is_saved`.
-- [ ] `crates/nvs-lsp/src/index.rs:3943`: a file with errors keeps its entry and its stamp as a clean
+- [x] `crates/nvs-lsp/src/index.rs:3943`: a file with errors keeps its entry and its stamp as a clean
   file does, so a warm call on an unchanged tree analyses nothing whatever the errors.
   `a_warm_code_call_analyses_no_file_with_errors` in `crates/nvs-cli/tests/code.rs:1` (`parsed=0`).
 - [ ] `crates/nvs-cli/src/code.rs:1081`: `outline` from one parse, with
@@ -417,41 +419,43 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 1's code is built. A debug `nvs` ends its `work:` line with `allocations=` and `peak_heap=`
-(`nvs_runtime::budget::process_heap`), and a debug build reads `NOVIS_INDEX_WORKERS`.
+Stage 1 is done. Stage 2's first four items landed in `5233b35497`:
 
-The large program now links its copies: each class of the template names `Onward\<Class>` in one
-method's return type (`onward<Class>()`), and both copiers (`crates/nvs-cli/tests/large/mod.rs`,
-`copy`, and `start-cost.ts`'s `writeLarge`) write the next copy's name there, the last naming the
-first. Two sweep cases moved with it: the edit case's `reach` is
-`5 * large::COPIES` (`start_cost.rs:162`), and `check <folder>` checks `.`, since a folder is one
-program with no lender and one copy's folder no longer checks alone.
+- `nvs_config::data::user_cache` is the platform's cache folder and `nvs`, tested per platform.
+- `nvs_lsp::index_home_of` returns `IndexHome::{Data, Cache, Nowhere}`; `index_file_of` and the
+  editor go through it. `code.rs`'s `home_line` prints the one line, and `Workspace::unsaved` the
+  failed save.
+- `disk_index.rs` writes a path by `path_bytes` (raw on Unix, WTF-8 on Windows); `FORMAT` is 12.
+- A load keeps an erring file's entry, and queues all of them only when a file was added.
+- `tests/code.rs`'s runs set `LOCALAPPDATA`, `XDG_CACHE_HOME` and `HOME` to `<cwd>/.home`.
 
-The counted bounds (`start_cost.rs:430`, `CODE_ONE_WORKER`, `CODE_EVERY_CORE`, `CHECK`) are the
-linked program's figures plus 10%, measured on a 16-thread machine. All four large-program tests and
-the four `warm_start` large-tree tests pass:
+The four tests pass on Windows, and the two path tests in WSL. The cold bounds (`start_cost.rs:430`)
+are unchanged: 149.6 and 753.8 peak bytes per source byte at 1 and 15 workers, 186.2 for `check`.
 
-| Run | peak B / source B | allocations / token | parses / file | loads / file |
-|---|---|---|---|---|
-| cold `code outline`, 1 worker | 149.6 | 58.9 | 2.00 | 8.04 |
-| cold `code outline`, 15 workers | 753.8 | 254.6 | 2.48 | 41.6 |
-| cold whole-program `check` | 186.2 | 30.5 | 1.00 | 1.00 |
-
-Linking doubled the every-core peak and loads, the cost of reach the island fixture hid.
-
-The nightly sweep's failures (run 48605834825, at `4232997af4`) are all fixed on `main`. `asan` was a
-LeakSanitizer report from `nvs-stdlib`'s `db::transaction` tests, fixed by `46aed79531` after that
-nightly ran. No newer nightly exists yet.
+CI runs 48605834825 and 48703480598 at `origin/main` failed only on what local commits fix:
+`ea5665beec`, `e459bcad95` and `2cfdcc93bc`, not yet pushed.
 
 ### Next
 
-Stage 1 is done. Stage 2 is next, and it may run beside stage 3: `crates/nvs-cli/src/code.rs`,
-`crates/nvs-config/src/data.rs:778` (`create_private_root`) and `crates/nvs-lsp/src/server.rs:4136`.
-Its tests are `nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written`,
-`outline_reads_one_file_and_builds_no_index` and `a_warm_code_call_analyses_no_file_with_errors` in
-`crates/nvs-cli/tests/code.rs`, and `an_index_with_a_path_that_is_not_utf8_is_saved` (`--lib`).
-`outline` reading one parse moves `CODE_ONE_WORKER` and `CODE_EVERY_CORE` (`start_cost.rs:430`):
-lower them in the same slice, and the sweep's `code outline` edited bound (`start_cost.rs:253`) too.
+Stage 2's last two items: `outline` from one parse (`crates/nvs-cli/src/code.rs`, `fn outline`) and
+the rule text (`docs/rules/tooling/nvs-code-answers-about-the-project.md:251`), then
+`bun nv rules --render`.
+
+- `outline` today reads `query::outline(index, path)`, whose `Declaration`s come from
+  `index.rs`'s `declarations` over an analysis. One parse needs the same rows: the qualified type
+  name from the file's `namespace`, members by `member_names` and `member_symbol` over `body_of`'s
+  body, a class's own enums, and `attribute` fields. Put that walk in `nvs-lsp`, beside
+  `query::outline`, so the editor and the command agree. The unknown-file path lists the nearest
+  `.nvs` files from a walk of the root, which reads no file.
+- `filesWithErrors` stays in the JSON: the outlined file alone when its parse has errors.
+- **Decided:** once `outline` builds no index, the cold-index cases in `start_cost.rs`
+  (`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, and the `code outline`
+  sweep case at `:253`) drive `nvs code refs` instead, so stages 5 to 7 still measure the index.
+  Measure the new figures and set the bounds to them plus 10%. A bound is never raised, so a figure
+  over today's bound is a new case with its own bound.
+
+Expect no test to go red. `a_project_with_errors_still_answers_and_counts_them_on_stderr` reads the
+erring warning from an `outline` call's neighbour, a `refs` call, so it is unaffected.
 
 `bun nv start-cost --profile check` on 2 registry copies confirms stage 3's target. By blocks,
 `QName`'s `Display` (26.2%) and `Clone` (20.8%) and `qname::split` (9.3%) are the top three sites. By
