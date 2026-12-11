@@ -428,24 +428,25 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 144.3 bytes per source byte, 31.8
-/// allocations per token, 2 parses and 8.04 loads per file. `refs` builds the whole index, and
+/// A cold `nvs code refs` at one worker measured 144.7 bytes per source byte, 31.4
+/// allocations per token, 1 parse and 8.04 loads per file. `refs` builds the whole index, and
 /// `outline` reads one parse of one file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 159.0,
     allocations_per_token: 35.0,
-    parses_per_file: 2.2,
+    parses_per_file: 1.1,
     loads_per_file: 8.9,
 };
 
-/// The same call at every core measured, at 15 workers, 721.7 bytes per source byte, 137.2
-/// allocations per token, 2.48 parses and 41.6 loads per file. Every figure grows with the
-/// workers today, so a machine with more than 16 cores can go over these bounds until the index's
-/// peak stops growing with them (the goal's stage 6). A CI runner has four.
+/// The same call at every core measured, at 15 workers, 685.1 bytes per source byte, 135.7
+/// allocations per token, 1 parse and 41.6 loads per file. The peak, the allocations and the
+/// loads grow with the workers today, so a machine with more than 16 cores can go over these
+/// bounds until the index's peak stops growing with them (the goal's stage 6). A CI runner has
+/// four.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 772.0,
     allocations_per_token: 151.0,
-    parses_per_file: 2.8,
+    parses_per_file: 1.1,
     loads_per_file: 46.0,
 };
 
@@ -552,29 +553,62 @@ fn a_cold_code_call_on_a_large_program_stays_within_its_counted_work() {
     let (size, _) = sized(&dir, n, "cold-code");
     let mut over_bound = Vec::new();
     for (workers, ratios) in [(Some("1"), &CODE_ONE_WORKER), (None, &CODE_EVERY_CORE)] {
-        let data = nvs_repo::scratch_private("cost-cold-code-index");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
-        command
-            .arg("--data")
-            .arg(&*data)
-            .args(["code", "refs", "Shop3\\Book"])
-            .current_dir(&*dir)
-            .env("NOVIS_COUNT_WORK", "1")
-            .stdin(Stdio::null());
-        match workers {
-            Some(count) => command.env("NOVIS_INDEX_WORKERS", count),
-            None => command.env_remove("NOVIS_INDEX_WORKERS"),
-        };
-        let out = command
-            .output()
-            .expect("the `nvs` binary this test was built beside runs");
-        let what = format!(
-            "`code refs` at {} worker(s)",
-            workers.unwrap_or("every core's")
-        );
+        let (what, out) = cold_refs(&dir, workers);
         over_bound.extend(over_ratios(&what, &out, ratios, size));
     }
     assert!(over_bound.is_empty(), "{}", over_bound.join("\n"));
+}
+
+/// A cold `nvs code refs` on the large program at `workers` index workers, or at every core, on a
+/// data folder of its own, with the name of the run.
+fn cold_refs(dir: &Path, workers: Option<&str>) -> (String, Output) {
+    let data = nvs_repo::scratch_private("cost-cold-code-index");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+    command
+        .arg("--data")
+        .arg(&*data)
+        .args(["code", "refs", "Shop3\\Book"])
+        .current_dir(dir)
+        .env("NOVIS_COUNT_WORK", "1")
+        .stdin(Stdio::null());
+    match workers {
+        Some(count) => command.env("NOVIS_INDEX_WORKERS", count),
+        None => command.env_remove("NOVIS_INDEX_WORKERS"),
+    };
+    let out = command
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    let what = format!(
+        "`code refs` at {} worker(s)",
+        workers.unwrap_or("every core's")
+    );
+    (what, out)
+}
+
+/// A cold index parses each file under the root once, at one worker and at every core: the
+/// survey that finds the programs declaring `autoload` parses through the index's own cache, so
+/// the analyses read the survey's parses.
+#[test]
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "a release `nvs` prints no `work:` line"
+)]
+fn a_cold_index_parses_each_file_once() {
+    let (dir, _, n) = large_program("one-parse");
+    for workers in [Some("1"), None] {
+        let (what, out) = cold_refs(&dir, workers);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{what} runs: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            count_of(&out, "parsed"),
+            n as f64,
+            "{what} parses each of the {n} files once"
+        );
+    }
 }
 
 /// A cold whole-program `nvs check` on the large program stays within its counted peak heap,

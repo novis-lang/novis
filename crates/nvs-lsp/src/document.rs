@@ -259,13 +259,44 @@ pub(crate) fn key_of(path: &Path) -> PathBuf {
     })
 }
 
-/// One search for lenders, with the open buffers in front of the files under
-/// them. Every program a survey walks shares it, so a library many programs
-/// reach is read and parsed once per survey.
-fn survey_of(documents: &Documents) -> Survey {
-    let mut survey = Survey::new();
-    documents.overlay(survey.map_mut());
-    survey
+/// Only the parses of the session's cache, so a survey's walk keeps no class
+/// graph in it: the cache's graph is the last analysis's.
+struct ParsesOnly<'a>(&'a mut crate::parse_cache::ParseCache);
+
+impl nvs_hir::Parses for ParsesOnly<'_> {
+    fn parse(
+        &mut self,
+        src: &SourceFile,
+        diags: &mut Diagnostics,
+    ) -> Arc<Vec<nvs_syntax::ast::Stmt>> {
+        nvs_hir::Parses::parse(self.0, src, diags)
+    }
+}
+
+impl Documents {
+    /// Every lender among `paths`, found by one search with the open buffers in
+    /// front of the files under them. Every program the search walks shares
+    /// it, so a library many programs reach is read and parsed once per
+    /// search.
+    ///
+    /// The search loads each file at the id the session's parse cache pins it
+    /// at, and parses through that cache. So the index's analyses read the
+    /// survey's parses, and a cold index parses each file once. **What it
+    /// spends:** nothing more. A file the survey reads and no analysis reads
+    /// keeps its parse until the index's next settle frees it.
+    fn surveyed<'a>(&self, paths: impl IntoIterator<Item = &'a Path>) -> Vec<Lender> {
+        let mut session = self.session.borrow_mut();
+        let parses = &mut session.parses;
+        let mut survey = Survey::over(parses.map());
+        self.overlay(survey.map_mut());
+        let mut cache = ParsesOnly(parses);
+        let found = paths
+            .into_iter()
+            .filter_map(|path| Lender::walk_through(&mut survey, path, &mut cache))
+            .collect();
+        parses.keep_pins(&mut survey.into_map());
+        found
+    }
 }
 
 impl Documents {
@@ -597,11 +628,7 @@ impl Documents {
         if fresh.is_empty() {
             return;
         }
-        let mut survey = survey_of(self);
-        let found: Vec<Lender> = fresh
-            .iter()
-            .filter_map(|file| Lender::walk(&mut survey, file))
-            .collect();
+        let found = self.surveyed(fresh.iter().map(PathBuf::as_path));
         self.around.extend(fresh);
         self.kept.get_mut().clear();
         self.raise();
@@ -793,11 +820,7 @@ impl Documents {
     /// Each open document in a folder that walk skipped then searches that
     /// folder, as [`open`](Self::open) does.
     pub(crate) fn survey_tree(&mut self, tree: &[(PathBuf, i32)], walked: Option<&Path>) {
-        let mut survey = survey_of(self);
-        let mut lenders: Vec<Lender> = tree
-            .iter()
-            .filter_map(|(path, _)| Lender::walk(&mut survey, path))
-            .collect();
+        let mut lenders = self.surveyed(tree.iter().map(|(path, _)| path.as_path()));
         // No spare room, the room `resurvey` leaves and the room a clone of the list has.
         lenders.shrink_to_fit();
         self.kept.get_mut().clear();
@@ -883,11 +906,7 @@ impl Documents {
 
         Arc::make_mut(&mut self.lenders)
             .retain(|lender| !entries.iter().any(|entry| entry == lender.entry()));
-        let mut survey = survey_of(self);
-        let found: Vec<Lender> = entries
-            .iter()
-            .filter_map(|entry| Lender::walk(&mut survey, entry))
-            .collect();
+        let found = self.surveyed(entries.iter().map(PathBuf::as_path));
         let lenders = Arc::make_mut(&mut self.lenders);
         lenders.extend(found);
         lenders.sort_by(|a, b| a.entry().cmp(b.entry()));

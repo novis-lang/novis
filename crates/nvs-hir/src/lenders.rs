@@ -58,8 +58,17 @@ impl Survey {
     /// A search that reads every file from disk.
     #[must_use]
     pub fn new() -> Self {
+        Self::over(SourceMap::new())
+    }
+
+    /// A search that reads through `map`, each path once. An editor passes
+    /// the map its parse cache pins, so each file loads at the id the
+    /// analysis gives it, and a parse the search makes through
+    /// [`Lender::walk_through`] is the one the analysis reads.
+    #[must_use]
+    pub fn over(map: SourceMap) -> Self {
         Self {
-            map: SourceMap::loading_once(),
+            map: map.reading_once(),
             parsed: FxHashMap::default(),
             keys: FxHashMap::default(),
         }
@@ -70,6 +79,13 @@ impl Survey {
     pub fn map_mut(&mut self) -> &mut SourceMap {
         &mut self.map
     }
+
+    /// The map the walks read through, once they end, so an editor's parse
+    /// cache takes back the ids it gave the files the search loaded.
+    #[must_use]
+    pub fn into_map(self) -> SourceMap {
+        self.map
+    }
 }
 
 impl Default for Survey {
@@ -79,14 +95,26 @@ impl Default for Survey {
 }
 
 /// The parses of one [`Survey`], apart from its map so a walk can borrow both.
-struct Kept<'a>(&'a mut FxHashMap<SourceId, (Arc<Vec<Stmt>>, Vec<Diagnostic>)>);
+/// With a cache behind it, a file the search has not parsed yet is parsed
+/// through the cache, so the cache keeps that parse. Without one, it is parsed
+/// here.
+struct Kept<'a, 'c>(
+    &'a mut FxHashMap<SourceId, (Arc<Vec<Stmt>>, Vec<Diagnostic>)>,
+    Option<&'a mut (dyn Parses + 'c)>,
+);
 
-impl Parses for Kept<'_> {
+impl Parses for Kept<'_, '_> {
     fn parse(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> Arc<Vec<Stmt>> {
+        let cache = &mut self.1;
         let (stmts, reported) = self.0.entry(src.id()).or_insert_with(|| {
             let mut own = Diagnostics::new();
-            let stmts = Arc::new(parse_file(src, &mut own));
-            check_declarations(&stmts, src, &mut own);
+            let stmts = if let Some(cache) = cache {
+                cache.parse(src, &mut own)
+            } else {
+                let stmts = Arc::new(parse_file(src, &mut own));
+                check_declarations(&stmts, src, &mut own);
+                stmts
+            };
             (stmts, own.iter().cloned().collect())
         });
         for diagnostic in reported.iter() {
@@ -138,6 +166,24 @@ impl Lender {
     /// they are reported.
     #[must_use]
     pub fn walk(survey: &mut Survey, path: &Path) -> Option<Self> {
+        Self::walk_parsing(survey, path, None)
+    }
+
+    /// [`walk`](Self::walk), parsing each file the search has not parsed yet
+    /// through `cache`, so the cache keeps every parse the search made. Only
+    /// the cache's parses are read: the walk's class graph is not kept in it.
+    /// The survey's map must load each file at the id the cache's parses are
+    /// valid for ([`Survey::over`]).
+    #[must_use]
+    pub fn walk_through(survey: &mut Survey, path: &Path, cache: &mut dyn Parses) -> Option<Self> {
+        Self::walk_parsing(survey, path, Some(cache))
+    }
+
+    fn walk_parsing(
+        survey: &mut Survey,
+        path: &Path,
+        cache: Option<&mut dyn Parses>,
+    ) -> Option<Self> {
         let map = &mut survey.map;
         let entry = map.load(path).ok()?;
         if is_plain(map.file(entry).text()) {
@@ -146,7 +192,7 @@ impl Lender {
 
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Programs);
         let mut diags = Diagnostics::new();
-        let mut kept = Kept(&mut survey.parsed);
+        let mut kept = Kept(&mut survey.parsed, cache);
         let stmts = kept.parse(map.file(entry), &mut diags);
         let (_, loaded, autoload) = resolve_program_borrowing(
             entry,
