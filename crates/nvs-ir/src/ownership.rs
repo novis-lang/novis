@@ -130,6 +130,8 @@
 //! ([`InstKind::CopyCount`]): one runtime call each time that site runs,
 //! which tests one context field unless the request is recorded.
 
+use std::cell::RefCell;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::copies::{KeptCopy, Reason};
@@ -645,12 +647,14 @@ fn lend_local(
     f.blocks[b].insts[c].on_error?;
     let removed = FxHashSet::default();
     let retain = retain_before(&f.blocks[b].insts, c, value, b, &removed)?;
+    let scratch = RefCell::default();
     let walk = Walk {
         f,
         index,
         removed: &removed,
         value,
         call: (b, c),
+        scratch: &scratch,
     };
     let mut gone: Vec<At> = walk
         .releases_after(false, 1)?
@@ -773,6 +777,7 @@ fn run_function(
         }
     }
     let mut released_before: FxHashMap<At, Vec<ValueId>> = FxHashMap::default();
+    let scratch = RefCell::default();
     for b in 0..f.blocks.len() {
         for c in 0..f.blocks[b].insts.len() {
             for (value, how) in candidates(f, (b, c), &tys, &removed) {
@@ -783,6 +788,7 @@ fn run_function(
                     removed: &removed,
                     value,
                     call: (b, c),
+                    scratch: &scratch,
                 })
                 .excess_releases(entry)
                 {
@@ -795,6 +801,7 @@ fn run_function(
                     removed: &removed,
                     value,
                     call: (b, c),
+                    scratch: &scratch,
                 };
                 let releases = walk
                     .releases_after(error_edge_owned, 1)
@@ -1159,12 +1166,14 @@ fn drop_loop_reference(
     {
         return;
     }
+    let scratch = RefCell::default();
     let walk = Walk {
         f,
         index,
         removed,
         value: lp.walked,
         call: (header, phi_at),
+        scratch: &scratch,
     };
     let Some(firsts) = walk.first_releases() else {
         return;
@@ -2232,6 +2241,33 @@ struct Walk<'a> {
     removed: &'a FxHashSet<At>,
     value: ValueId,
     call: At,
+    /// The lists a walk fills, shared by every candidate of the function.
+    scratch: &'a RefCell<Scratch>,
+}
+
+/// The paths a [`Walk`] has left and the states it has seen. One function's candidates reuse
+/// them, so a walk allocates only when it reaches more states than any walk before it.
+///
+/// **What it spends:** per function, the widest walk's lists, while the pass runs.
+#[derive(Default)]
+struct Scratch {
+    /// Each block reached, with the releases its path had.
+    seen: FxHashSet<(usize, u8)>,
+    /// Each path left: its block, its first instruction and its releases so far.
+    work: Vec<Path>,
+}
+
+/// A path a [`Walk`] has left: its block, its first instruction and its releases so far.
+type Path = (usize, usize, u8);
+
+impl Scratch {
+    /// The two lists emptied, with `first` the one path left.
+    fn start(&mut self, first: Path) -> (&mut FxHashSet<(usize, u8)>, &mut Vec<Path>) {
+        self.seen.clear();
+        self.work.clear();
+        self.work.push(first);
+        (&mut self.seen, &mut self.work)
+    }
 }
 
 impl Walk<'_> {
@@ -2249,10 +2285,10 @@ impl Walk<'_> {
     fn releases_after(&self, error_edge: bool, need: u8) -> Option<Vec<(At, u8)>> {
         let (cb, ci) = self.call;
         let mut releases = Vec::new();
-        let mut seen: FxHashSet<(usize, u8)> = FxHashSet::default();
-        let mut work: Vec<(usize, usize, u8)> = vec![(cb, ci + 1, 0)];
+        let mut scratch = self.scratch.borrow_mut();
+        let (seen, work) = scratch.start((cb, ci + 1, 0));
         if error_edge && let Some(landing) = self.f.blocks[cb].insts[ci].on_error {
-            self.edge(cb, landing, 0, &mut seen, &mut work)?;
+            self.edge(cb, landing, 0, seen, work)?;
         }
         'paths: while let Some((b, start, mut released)) = work.pop() {
             let block = &self.f.blocks[b];
@@ -2284,7 +2320,7 @@ impl Walk<'_> {
                     _ => {}
                 }
                 if let Some(landing) = inst.on_error {
-                    self.edge(b, landing, released, &mut seen, &mut work)?;
+                    self.edge(b, landing, released, seen, work)?;
                 }
             }
             let mut read = false;
@@ -2300,7 +2336,7 @@ impl Walk<'_> {
                 return None;
             }
             for target in terminator_targets(&block.term) {
-                self.edge(b, target, released, &mut seen, &mut work)?;
+                self.edge(b, target, released, seen, work)?;
             }
         }
         releases.sort_unstable();
@@ -2350,8 +2386,8 @@ impl Walk<'_> {
     fn first_releases(&self) -> Option<Vec<At>> {
         let (cb, ci) = self.call;
         let mut releases = Vec::new();
-        let mut seen: FxHashSet<(usize, u8)> = FxHashSet::default();
-        let mut work: Vec<(usize, usize, u8)> = vec![(cb, ci + 1, 0)];
+        let mut scratch = self.scratch.borrow_mut();
+        let (seen, work) = scratch.start((cb, ci + 1, 0));
         'paths: while let Some((b, start, _)) = work.pop() {
             let block = &self.f.blocks[b];
             for (i, inst) in block.insts.iter().enumerate().skip(start) {
@@ -2372,7 +2408,7 @@ impl Walk<'_> {
                     _ => {}
                 }
                 if let Some(landing) = inst.on_error {
-                    self.edge(b, landing, 0, &mut seen, &mut work)?;
+                    self.edge(b, landing, 0, seen, work)?;
                 }
             }
             let mut read = false;
@@ -2386,7 +2422,7 @@ impl Walk<'_> {
                 return None;
             }
             for target in terminator_targets(&block.term) {
-                self.edge(b, target, 0, &mut seen, &mut work)?;
+                self.edge(b, target, 0, seen, work)?;
             }
         }
         releases.sort_unstable();
@@ -2432,15 +2468,17 @@ impl Walk<'_> {
         reached.insert(entry);
         while let Some(b) = work.pop() {
             let block = &self.f.blocks[b];
-            let next: Vec<crate::ids::BlockId> = if b == cb {
+            // The call's block leaves only through the error edges before the call.
+            let (insts, term) = if b == cb {
                 let last = if through_error_edge { ci + 1 } else { ci };
-                block.insts[..last]
-                    .iter()
-                    .filter_map(|inst| inst.on_error)
-                    .collect()
+                (&block.insts[..last], None)
             } else {
-                block.successors()
+                (&block.insts[..], Some(&block.term))
             };
+            let next = insts
+                .iter()
+                .filter_map(|inst| inst.on_error)
+                .chain(term.into_iter().flat_map(terminator_targets));
             for target in next {
                 let at = self.index[&target.index()];
                 if reached.insert(at) {
