@@ -710,6 +710,16 @@ builds, and the session builds once they all end.
     - [x] A function's block list is pooled (`lower::pooled_blocks`), the reread scan reads a
       statement's heads in place, and a static call borrows its method's name: 427,524,
       10.68, bound 11.8.
+  - [ ] The clones the profile ranks under `Clone>::clone`, toward 4 per token.
+    - [x] An anonymous function's literal is an `Arc` in `ExprKind::Fn`, so the lowering keeps
+      it with no copy: 426,159.
+    - [x] `CoreShape`'s field lists are `Arc` slices: 424,545, bound 11.7.
+    - [x] A lean parse records no modifier positions (`parse_with_trivia`): 422,616.
+    - [x] `assignable` copies a union's members onto the stack (`Members`), `substitute` reads
+      a type variable in place, and `single_value_base` copies no type it leaves unchanged:
+      420,885, 10.51, bound 11.6.
+    - [ ] `Ty`'s heap variants are shared slices, so the 67 `get(..).clone()` sites and
+      `TypeInterner::intern` copy no list.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -733,27 +743,44 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item's lowering
-checkpoint has all its sub-steps ticked; its parent, the lowering's allocations toward 4 per
-token, stays open. The check is at 427,524 allocations over 40,029 tokens (10.68 per token)
-and 82.83 bytes per source byte, bound 11.8; the peak bound stays 90.5. The test now prints
-the raw counts beside each ratio, because two decimals hide a few hundred allocations.
+Stages 1 to 8 are done. Stage 9's first two items are done. The profile item has a new
+checkpoint, the clones the profile ranks, with its last sub-step open. The check is at
+420,885 allocations over 40,029 tokens (10.51 per token) and 82.33 bytes per source byte,
+bound 11.6; the peak bound stays 90.5.
 
-This session landed three slices. A thread pools local names (`local_name`,
-`crates/nvs-ir/src/lower/mod.rs`; at most 1024 names of 64 bytes), so a rebind in another
-branch or function shares the key. The loop-header scan borrows its names from the source
-(`rebound_local`, `carry_rebound`, `control.rs`), `merge_envs` sorts its names in a list the
-function keeps (`Lowering::merge_names`), and `release_merged_away` builds no list. A
-function's block list comes from a per-thread pool (`pooled_blocks`; 8 lists of 128 blocks),
-`rereads::heads` returns a slice, and `infer_static_call` keeps the method name as a `&str`.
-*Measured and reverted:* sharing repeated names in `requires::record_name` through a per-file
-set added 354 allocations on `large_program`, whose files rarely repeat a name.
+This session landed five slices, all from `start-cost --callers "Clone>::clone"` walked up
+to the first frame outside `nvs_syntax::ast`. `ExprKind::Fn` holds an `Arc<FnExpr>`, so
+`lower_anon_fn_expr` keeps a literal for its later body with no deep copy (`PendingAnonFn`).
+`CoreShape::fields` and `arms` are `Arc` slices, written as a `Vec` is, so a record's bytes did
+not change. `parse_with_trivia` sets the parser's `modifiers` to `None`, because only the
+formatter reads them, through `parse`. `assignable` copies a union onto the stack
+(`Members`, up to eight), `substitute` reads a `TypeVar` and a `ShapeOfCallables` in place,
+and `single_value_base` matches by reference.
 
-Nightly 48852666865 ran on `e3a5a4e8ea`, far behind `main`, and every failure it names is
-fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
+The profile is on the registry tree and the test on `large_program`, so a site's share in the
+profile does not predict its saving in the test: `assignable`'s 1552 blocks saved 102.
+
+Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
+is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`). A
 sweep that names that run again needs no change; the next nightly after a push confirms it.
 
 ### Next
+
+**First, `Ty`'s heap variants as shared slices** (`crates/nvs-types/src/ty.rs:400`):
+`Union`, `Intersection`, `Class`'s arguments and `CallableSig`'s parameters as `Arc<[TypeId]>`,
+`Shape` as `Arc<[ShapeField]>`, and `SingleValueString`, `TypeVar` and `EnumCase`'s case as
+`Arc<str>`. Then every `interner.get(id).clone()`, 67 sites in `nvs-types` (`grep -rn
+"get([a-z_.*]*)\.clone()"`), and `TypeInterner::intern`'s stored copy (`ty.rs:705`) copy no
+list. `record.rs`'s `codec_shared_list!` keeps the record bytes. Weigh the constructors first
+(`make_union`, `callable_sig`, `shape`) and whether a `Vec` reader mutates one in place.
+`check_options_arg`'s `Ty` clone (`args.rs:1251`, 2212 blocks) is already free now. Then take
+a new profile (`bun nv start-cost --profile check`, in the background).
+
+**Still ranked from the kept profile's clones**: `check_files`'s `resolved.clone()` into
+`uses` (`check.rs:462`, 1760 blocks, and `:457`, 566), `lower_if`'s `then_env`
+(`control.rs:88`, 1684), `SignatureTable::absorb` (`signatures.rs:1083`-`1093`, 2656, and
+65% of the clones' bytes live at the peak), `ClassAttribute`'s list (1236 and `layout.rs:333`
+424), `ShapeField`'s list (1121), `build_attribute_table` (`retrieval.rs:228`, 940).
 
 **The profile after `10ed077827`** (`.agent-tmp/start-cost/dhat.json`, the registry tree, 2
 copies), by blocks: `Vec<Inst>` 4.9%, `Box<Expr>` 3.7%, the `ValueId` lists 2.6%,

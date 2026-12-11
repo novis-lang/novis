@@ -27,6 +27,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Tooling
 
+- **A profile site named `Box<…>` or `…::to_vec` is often a derived `Clone`, so walk
+  `start-cost --callers` up until the first frame outside the cloned type.** In
+  `lean-front-end`'s stage 9, `Box<Expr>` (3.7% of blocks) looked like the parser's boxes. Five
+  `--callers` steps up through `ExprKind`, `Block`, `FnBody` and `FnExpr` clones named
+  `lower_anon_fn_expr`, which copied every anonymous function's tree. See
+  `tools/nv/cmd/start-cost.ts`, `--callers`.
 - **When a WSL command says the distro `novis-test` did not start, start it once with
   `wsl.exe -d novis-test -- echo up` before `bun nv wsl --reset`.** In `lean-front-end`'s
   stage 9, `start-cost --profile` failed this way on a distro that was only stopped. The same
