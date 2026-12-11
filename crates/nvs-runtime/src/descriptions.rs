@@ -210,8 +210,10 @@ pub struct MethodRows {
 pub struct AttributeRows {
     /// The attach site's row.
     pub info: Value,
-    /// Each payload field as its name, a string, and its value.
-    pub fields: Vec<(Value, Value)>,
+    /// Each payload field as its name, a string, and its folded value, which a
+    /// request builds when it reads the field. A row holds no array and no
+    /// object, so the value is kept as the descriptor gives it.
+    pub fields: Vec<(Value, crate::ConstantValue)>,
 }
 
 /// One class's description and every roster's rows.

@@ -1766,6 +1766,7 @@ fn link(
         }
     }
     property_shapes(exprs, &mut classes);
+    reflected_shapes(&mut classes);
     // Sorted and deduped on the key for the reason the collection itself is not
     // ordered: the table is walked to publish one relocation symbol per entry,
     // and two sites writing one contract are one table.
@@ -5875,6 +5876,50 @@ fn tagged_shape_class(sorted_names: Vec<String>) -> crate::ir::Class {
         no_instances: false,
         parent: None,
     }
+}
+
+/// The class of every anonymous object a folded class constant or attribute
+/// payload holds, at any depth, so `Core\Reflect` builds one with no literal of
+/// those field names anywhere in the program (`rule:core-classes/reflect`).
+///
+/// `Ty::Tagged` on every slot, as [`tagged_shape_class`] gives it: what fills
+/// the slots is the runtime, not a lowered write. A literal of the same field
+/// names merges onto it in the dedup that follows.
+///
+/// **Cost:** one walk over every class's folded constants and payloads per
+/// compile, and one class per distinct field set, as a literal's.
+fn reflected_shapes(classes: &mut Vec<crate::ir::Class>) {
+    fn walk(value: &nvs_types::ConstArg, found: &mut Vec<crate::ir::Class>) {
+        use nvs_types::ConstArg;
+        match value {
+            ConstArg::Shape(fields) => {
+                let mut names: Vec<String> = fields.iter().map(|(name, _)| name.clone()).collect();
+                names.sort_unstable();
+                found.push(tagged_shape_class(names));
+                for (_, field) in fields {
+                    walk(field, found);
+                }
+            }
+            ConstArg::Array(entries) => {
+                for (_, entry) in entries {
+                    walk(entry, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for class in classes.iter() {
+        let constants = class.constants.iter().filter_map(|c| c.value.as_ref());
+        let payloads = class
+            .attributes
+            .iter()
+            .flat_map(|attribute| attribute.fields.iter().filter_map(|(_, v)| v.as_ref()));
+        for value in constants.chain(payloads) {
+            walk(value, &mut found);
+        }
+    }
+    classes.extend(found);
 }
 
 /// The class of every inline shape a `#[Property]` method's generated inputs build

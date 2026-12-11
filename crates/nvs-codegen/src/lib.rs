@@ -2445,7 +2445,7 @@ impl Classes {
 
     /// Sets again the constants and attach sites of every class where one of
     /// them names a class, now that every descriptor exists, so each class
-    /// reference is linked to its descriptor.
+    /// reference and each anonymous object is linked to its descriptor.
     ///
     /// [`Self::tell_layout`] set them first, when a class defined later had no
     /// descriptor yet. A layout kept from an earlier unit also holds the
@@ -2514,11 +2514,16 @@ impl Classes {
         let Some(value) = value else {
             return ConstantValue::Opaque;
         };
+        // A value with no compile-time value inside it has none as a whole, so
+        // `ConstantValue::materialize` never stops partway through a build.
         let entries = |entries: &[(String, ConstArg)]| {
             entries
                 .iter()
-                .map(|(key, value)| (key.clone(), self.constant_value(Some(value))))
-                .collect()
+                .map(|(key, value)| match self.constant_value(Some(value)) {
+                    ConstantValue::Opaque => None,
+                    value => Some((key.clone(), value)),
+                })
+                .collect::<Option<Vec<_>>>()
         };
         match value {
             ConstArg::Null => ConstantValue::Null,
@@ -2536,8 +2541,17 @@ impl Classes {
                 .map_or(ConstantValue::Opaque, ConstantValue::Decimal),
             ConstArg::Str(text) => ConstantValue::Str(text.clone()),
             ConstArg::EmptyArray => ConstantValue::Array(Vec::new()),
-            ConstArg::Array(items) => ConstantValue::Array(entries(items)),
-            ConstArg::Shape(fields) => ConstantValue::Object(entries(fields)),
+            ConstArg::Array(items) => entries(items).map_or(ConstantValue::Opaque, ConstantValue::Array),
+            // Linked to the class `nvs-ir` registered for these field names,
+            // and set again by [`Self::link_reflected`] as a class reference is.
+            ConstArg::Shape(fields) => {
+                let mut names: Vec<String> = fields.iter().map(|(name, _)| name.clone()).collect();
+                names.sort_unstable();
+                match (self.class_addr(&nvs_ir::shape_class_label(&names)), entries(fields)) {
+                    (Some(class), Some(fields)) => ConstantValue::Object(class, fields),
+                    _ => ConstantValue::Opaque,
+                }
+            }
             // Before [`Self::link_reflected`] a class defined later has no
             // descriptor yet, and that pass sets the row again.
             ConstArg::ClassRef(class) => self
@@ -2969,14 +2983,14 @@ fn runtime_slot_check(check: &nvs_ir::ir::SlotCheck) -> nvs_runtime::SlotCheck {
     }
 }
 
-/// Whether `value` is a class reference, or an array or object holding one at
-/// any depth: a value [`Classes::link_reflected`] links once every descriptor
-/// exists.
+/// Whether `value` is a class reference or an anonymous object, whose class is
+/// linked too, or an array holding one at any depth: a value
+/// [`Classes::link_reflected`] links once every descriptor exists.
 fn names_class(value: &nvs_ir::ConstArg) -> bool {
     use nvs_ir::ConstArg;
     match value {
-        ConstArg::ClassRef(_) => true,
-        ConstArg::Array(entries) | ConstArg::Shape(entries) => {
+        ConstArg::ClassRef(_) | ConstArg::Shape(_) => true,
+        ConstArg::Array(entries) => {
             entries.iter().any(|(_, value)| names_class(value))
         }
         _ => false,
@@ -4980,9 +4994,17 @@ class Job {}
             "every payload field has a value: {:?}",
             plan.fields
         );
+        // The program writes no `{ on: … }` literal, so the class is the one
+        // `nvs-ir` registers for the payload.
+        let shape = table
+            .desc_of("$shape{on}")
+            .expect("the payload's anonymous object has a class");
         assert_eq!(
             plan.fields[4].1,
-            V::Object(vec![("on".to_owned(), V::Bool(true))])
+            V::Object(
+                nvs_runtime::ClassAddr::of(std::ptr::from_ref(shape)),
+                vec![("on".to_owned(), V::Bool(true))]
+            )
         );
     }
 

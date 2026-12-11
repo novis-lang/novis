@@ -807,8 +807,9 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
                `Core\\Taint::assertTrusted` first.",
         shape: &[],
     }],
-    ret: "The value, computed at compile time. It is a `string`, `int`, `bool` or `float`, the \
-          same type as the value in the declaration.",
+    ret: "The value, computed at compile time. It is the value the program gets when it reads \
+          the constant by name. An array, an enum case and a class reference such as \
+          `Foo::class` are returned as they are.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -819,11 +820,10 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "The class declares and inherits no constant of that name. Or the constant's \
-                   value is not a `string`, `int`, `bool` or `float` written directly in the \
-                   code. `hasValue` checks this before the call. Both are mistakes in the \
-                   program, not permission problems. That is how they differ from the \
-                   `RuntimeError` above.",
+            desc: "The class declares and inherits no constant of that name. Or the constant \
+                   has no value at compile time. `hasValue` checks this before the call. Both \
+                   are mistakes in the program, not permission problems. That is how they \
+                   differ from the `RuntimeError` above.",
         },
     ],
 };
@@ -1819,8 +1819,10 @@ pub(crate) const ATTRIBUTE_INFO: CoreClass = CoreClass {
             names: &[],
             params: &[],
             defaults: &[],
-            return_ty: CoreTy::Array(&CoreTy::Str),
-            text: TextOrigin::Clean("The text is a name the program declared."),
+            // `mixed` values, on `field`'s terms, keyed by the field names
+            // the program declared.
+            return_ty: CoreTy::Array(&CoreTy::Mixed),
+            text: TextOrigin::Unmarked,
             symbol: "nvs_core_reflect_attribute_info_fields",
             doc: Some(&ATTRIBUTE_FIELDS_DOC),
         },
@@ -1829,9 +1831,9 @@ pub(crate) const ATTRIBUTE_INFO: CoreClass = CoreClass {
             names: &["name"],
             params: &[CoreTy::Text(Qual::Sink)],
             defaults: &[],
-            // `mixed`, on `ClassInfo::constant`'s terms: which of the four
-            // literal kinds a payload field folded to is not known where the
-            // call is written, the class being named at run time.
+            // `mixed`, on `ClassInfo::constant`'s terms: which value a
+            // payload field folded to is not known where the call is
+            // written, the class being named at run time.
             return_ty: CoreTy::Mixed,
             text: TextOrigin::Unmarked,
             symbol: "nvs_core_reflect_attribute_info_field",
@@ -1916,11 +1918,17 @@ const ATTRIBUTE_PARAMETER_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Reflect\AttributeInfo::fields`'s reference card — `rule:core-api/reference-card`.
 const ATTRIBUTE_FIELDS_DOC: MethodDoc = MethodDoc {
-    short: "The payload's field names, in the order the attribute writes them.",
+    short: "Returns the payload of the attribute. Each key is a field name, in the order the \
+            attribute writes them.",
     params: &[],
-    ret: "One string for each field. This includes a field whose value Novis does not compute \
-          here. `field` throws an error for such a field.",
-    errors: &[],
+    ret: "An array with one entry for each field. Each value is the value \
+          `Core\\Attributes::get` gives for that field. Use `Core\\Arr::keys` to get the field \
+          names.",
+    errors: &[ErrorDoc {
+        error: "LogicError",
+        desc: "A field has no value at compile time. `field` throws the same error for that \
+               field.",
+    }],
 };
 
 /// `Core\Reflect\AttributeInfo::field`'s reference card — `rule:core-api/reference-card`.
@@ -1932,17 +1940,15 @@ const ATTRIBUTE_FIELD_DOC: MethodDoc = MethodDoc {
                `Core\\Taint::assertTrusted` first.",
         shape: &[],
     }],
-    ret: "The value as a `string`, `int`, `bool` or `float`. These are the four types a \
-          payload field can have here.",
+    ret: "The value that `Core\\Attributes::get` gives for the field. An array, an anonymous \
+          object, an enum case and a class constant are returned as they are. `Foo::class` is \
+          returned as the class name, a `string`.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "The attribute's payload has no field of that name. This is a mistake in the \
                program, so the method throws an error and does not return an empty value. \
-               `fields` returns the names that exist. Or Novis does not compute the field's \
-               value here. That is a class constant, an enum case or `Foo::class`, which depend \
-               on the namespace the attribute is *written* in. It is also any value that \
-               `Core\\Reflect\\ConstantInfo` cannot read. `Core\\Attributes::get` reads all of \
-               these values at compile time, by shape.",
+               `fields` returns the names that exist. Or the field has no value at compile \
+               time.",
     }],
 };
 
@@ -2151,7 +2157,7 @@ fn class_rows(
             [
                 name,
                 Value::bool(constant.public),
-                Value::bool(constant.value.scalar().is_some()),
+                Value::bool(!matches!(constant.value, nvs_runtime::ConstantValue::Opaque)),
             ],
         ));
     }
@@ -2160,7 +2166,7 @@ fn class_rows(
         let fields = attribute
             .fields
             .iter()
-            .map(|(name, value)| (make.text(name), constant_value(value, make)))
+            .map(|(name, value)| (make.text(name), value.clone()))
             .collect();
         let position = Value::uint(attributes.len() as u64);
         let name = make.text(&attribute.name);
@@ -2180,33 +2186,6 @@ fn class_rows(
         methods,
         constants,
         attributes,
-    }
-}
-
-/// One folded constant as the value a program reads it as, with `null` for
-/// every value a shared description row cannot hold.
-///
-/// The `null` is never returned to a program:
-/// [`nvs_core_reflect_attribute_info_field`] throws for it. A row holds no
-/// array and no address, so an array, an object and a class reference give
-/// `null` here, and so does a written `null`, which reads as a value with
-/// none.
-fn constant_value(value: &nvs_runtime::ConstantValue, make: &mut impl Maker) -> Value {
-    use nvs_runtime::ConstantValue;
-    match value {
-        ConstantValue::Str(text) => make.text(text),
-        ConstantValue::Null
-        | ConstantValue::Array(_)
-        | ConstantValue::Object(_)
-        | ConstantValue::Class(_)
-        | ConstantValue::Opaque => Value::null(),
-        ConstantValue::Int(_)
-        | ConstantValue::Uint(_)
-        | ConstantValue::Bool(_)
-        | ConstantValue::Float(_)
-        | ConstantValue::Decimal(_)
-        | ConstantValue::EnumInt(_)
-        | ConstantValue::EnumUint(_) => value.scalar().unwrap_or_else(Value::null),
     }
 }
 
@@ -2327,9 +2306,8 @@ impl Drop for Rows<'_> {
             }
             for attribute in rows.attributes {
                 attribute.info.release();
-                for (name, value) in attribute.fields {
+                for (name, _) in attribute.fields {
                     name.release();
-                    value.release();
                 }
             }
         }
@@ -2421,6 +2399,8 @@ mod roster_kind {
     pub(super) const FIELDS: u32 = 5;
     pub(super) const PARAMETERS: u32 = 6;
     pub(super) const CASES: u32 = 7;
+    /// Not a roster: the built value of the class constant at `at`.
+    pub(super) const CONSTANT_VALUE: u32 = 8;
 }
 
 /// The address of a `Core` descriptor, as a [`nvs_runtime::RosterKey`] names
@@ -2781,7 +2761,7 @@ fn attribute_fields<'a>(
     rows: &'a Rows<'_>,
     receiver: *mut nvs_runtime::ObjHeader,
     member: &str,
-) -> Result<&'a [(Value, Value)], Fault> {
+) -> Result<&'a [(Value, nvs_runtime::ConstantValue)], Fault> {
     position(receiver, ATTRIBUTE_INDEX_SLOT)
         .and_then(|at| rows.attributes.get(at))
         .map(|attribute| attribute.fields.as_slice())
@@ -3200,19 +3180,38 @@ nvs_runtime::nvs_helper! {
                  source, where it does"
             )));
         }
-        Ok(match constant.value.scalar() {
-            Some(value) => value,
-            None => {
-                return Err(Fault::thrown_as(
-                    ThrownClass::Logic,
-                    format!(
-                        "{CLASS_INFO_NAME}::constant(): `{described}::{name}` is declared with a \
-                         value Novis does not fold, so there is none to read — `hasValue` reports \
-                         that ahead of the call"
-                    ),
-                ));
-            }
-        })
+        let opaque = || {
+            Fault::thrown_as(
+                ThrownClass::Logic,
+                format!(
+                    "{CLASS_INFO_NAME}::constant(): `{described}::{name}` is declared with a \
+                     value Novis does not fold, so there is none to read — `hasValue` reports \
+                     that ahead of the call"
+                ),
+            )
+        };
+        let value = constant.value.clone();
+        // A built array is kept for the rest of the request, under the
+        // constant's place in the class's table. A scalar costs nothing to
+        // build, and an object is a reference a program can write through, so
+        // neither is kept.
+        if !matches!(value, nvs_runtime::ConstantValue::Array(_)) || value.holds_object() {
+            return value.materialize().ok_or_else(opaque);
+        }
+        let at = desc
+            .and_then(|desc| desc.constants().iter().position(|row| row.name == name))
+            .unwrap_or_default();
+        let key = roster_key(
+            ctx,
+            receiver,
+            (CLASS_INDEX_SLOT, STAMP_SLOT),
+            Some(described),
+            roster_kind::CONSTANT_VALUE,
+            at,
+            CLASS_INFO_NAME,
+            member,
+        )?;
+        memoized(ctx, key, |_| value.materialize().ok_or_else(opaque))
     }
 }
 
@@ -3292,41 +3291,104 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// The payload of the attach site at `receiver` as the array
+/// [`nvs_core_reflect_attribute_info_fields`] returns: each field's name and
+/// value, in source order.
+///
+/// Kept for the rest of the request ([`memoized`]) unless a value holds an
+/// anonymous object. An object is a reference a program can write through, so
+/// such a payload is built at every read, as `Core\Attributes::get` builds it.
+/// A field with no compile-time value throws the error
+/// [`nvs_core_reflect_attribute_info_field`] throws for it.
+fn payload(
+    ctx: &mut nvs_runtime::Ctx,
+    receiver: *mut nvs_runtime::ObjHeader,
+    member: &str,
+) -> Result<Value, Fault> {
+    let at = position(receiver, ATTRIBUTE_INDEX_SLOT)
+        .ok_or_else(|| another_unit(ATTRIBUTE_INFO_NAME, member))?;
+    let key = roster_key(
+        ctx,
+        receiver,
+        (ATTRIBUTE_CLASS_SLOT, ATTRIBUTE_STAMP_SLOT),
+        None,
+        roster_kind::FIELDS,
+        at,
+        ATTRIBUTE_INFO_NAME,
+        member,
+    )?;
+    let build = |ctx: &nvs_runtime::Ctx| {
+        let rows = attribute_rows_of(ctx, receiver, member)?;
+        let fields = attribute_fields(&rows, receiver, member)?;
+        let mut out = NvsArray::with_capacity(fields.len());
+        for (name, value) in fields {
+            let name = name.as_text().unwrap_or_default();
+            let Some(value) = value.materialize() else {
+                // `out` releases every value already set when it drops.
+                return Err(not_folded(member, name));
+            };
+            out.set(nvs_runtime::NvsStr::new(name.as_bytes()), value);
+        }
+        Ok(Value::array(out))
+    };
+    let holds_object = {
+        let rows = attribute_rows_of(ctx, receiver, member)?;
+        attribute_fields(&rows, receiver, member)?
+            .iter()
+            .any(|(_, value)| value.holds_object())
+    };
+    if holds_object {
+        build(ctx)
+    } else {
+        memoized(ctx, key, build)
+    }
+}
+
+/// The error a read of payload field `name` throws when the field has no
+/// compile-time value.
+fn not_folded(member: &str, name: &str) -> Fault {
+    Fault::thrown_as(
+        ThrownClass::Logic,
+        format!(
+            "{ATTRIBUTE_INFO_NAME}::{member}(): `{name}` is written with a value Novis does not \
+             fold into a description, so there is none to read — `Core\\Attributes::get` reads \
+             the payload at compile time and resolves the values this cannot"
+        ),
+    )
+}
+
 nvs_runtime::nvs_helper! {
-    /// `Core\Reflect\AttributeInfo::fields(): array<string>` — the payload's
-    /// field names in source order.
+    /// `Core\Reflect\AttributeInfo::fields(): array<mixed>` — the payload, each
+    /// field's name as the key and its value, in source order.
+    ///
+    /// Each value is the one `Core\Attributes::get` gives for that field: an
+    /// array, an anonymous object, a class reference and an enum case
+    /// included. A field with no compile-time value throws a `LogicError`.
+    ///
+    /// **What it spends:** one array per attach site a request reads, kept for
+    /// the rest of the request, so every later call allocates nothing. A
+    /// payload holding an anonymous object is built at every call instead.
     fn nvs_core_reflect_attribute_info_fields(ctx, args: [1]) {
         let member = "fields";
         let receiver = crate::instance::receiver(args[0], &ATTRIBUTE_INFO, member)?;
-        let at = position(receiver, ATTRIBUTE_INDEX_SLOT)
-            .ok_or_else(|| another_unit(ATTRIBUTE_INFO_NAME, member))?;
-        let key = roster_key(
-            ctx,
-            receiver,
-            (ATTRIBUTE_CLASS_SLOT, ATTRIBUTE_STAMP_SLOT),
-            None,
-            roster_kind::FIELDS,
-            at,
-            ATTRIBUTE_INFO_NAME,
-            member,
-        )?;
-        memoized(ctx, key, |ctx| {
-            let rows = attribute_rows_of(ctx, receiver, member)?;
-            let fields = attribute_fields(&rows, receiver, member)?;
-            Ok(roster(fields.iter().map(|(name, _)| *name)))
-        })
+        payload(ctx, receiver, member)
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Core\Reflect\AttributeInfo::field(string $name): mixed` — one payload
-    /// field's folded value.
+    /// field's folded value, the value `Core\Attributes::get` gives for it.
     ///
     /// Two refusals in one order, and it is
     /// [`nvs_core_reflect_class_info_constant`]'s: the name has to be one this
     /// payload carries, and only then is the value asked for. A member that
     /// tested the value first would answer a misspelling with the unfolded
     /// field's refusal, which is a different fact about a different field.
+    ///
+    /// The value is the element of the array
+    /// [`nvs_core_reflect_attribute_info_fields`] keeps for the request, so
+    /// repeated reads share it. Where another field of the payload has no
+    /// compile-time value there is no such array, and the one value is built.
     ///
     /// No visibility check, where that member makes one: an attribute is
     /// written above a declaration and carries no modifier of its own, and
@@ -3337,13 +3399,19 @@ nvs_runtime::nvs_helper! {
         let member = "field";
         let receiver = crate::instance::receiver(args[0], &ATTRIBUTE_INFO, member)?;
         let name = text_of(&args[1], "Core\\Reflect\\AttributeInfo::field")?;
-        let rows = attribute_rows_of(ctx, receiver, member)?;
-        let fields = attribute_fields(&rows, receiver, member)?;
-        let found = fields
-            .iter()
-            .find(|(held, _)| held.as_text() == Some(name))
-            .map(|(_, value)| *value);
-        let Some(held) = found else {
+        let (value, every_folded) = {
+            let rows = attribute_rows_of(ctx, receiver, member)?;
+            let fields = attribute_fields(&rows, receiver, member)?;
+            let found = fields
+                .iter()
+                .find(|(held, _)| held.as_text() == Some(name))
+                .map(|(_, value)| value.clone());
+            let every_folded = fields
+                .iter()
+                .all(|(_, value)| !matches!(value, nvs_runtime::ConstantValue::Opaque));
+            (found, every_folded)
+        };
+        let Some(value) = value else {
             return Err(Fault::thrown_as(
                 ThrownClass::Logic,
                 format!(
@@ -3352,27 +3420,31 @@ nvs_runtime::nvs_helper! {
                 ),
             ));
         };
-        if held.tag() == Some(Tag::Null) {
-            return Err(Fault::thrown_as(
-                ThrownClass::Logic,
-                format!(
-                    "{ATTRIBUTE_INFO_NAME}::field(): `{name}` is written with a value Novis does \
-                     not fold into a description, so there is none to read — \
-                     `Core\\Attributes::get` reads a payload by shape, at compile time, and \
-                     resolves the names this cannot"
-                ),
-            ));
+        if !every_folded {
+            return value.materialize().ok_or_else(|| not_folded(member, name));
         }
+        let payload = payload(ctx, receiver, member)?;
+        let found = payload.array_ptr().and_then(|array| {
+            #[expect(
+                unsafe_code,
+                reason = "`payload` returned an array this frame owns one reference to, and the \
+                          `ManuallyDrop` borrows it without taking that reference over"
+            )]
+            let array = std::mem::ManuallyDrop::new(unsafe { NvsArray::from_raw(array) });
+            array.get(name.as_bytes())
+        });
         #[expect(
             unsafe_code,
-            reason = "the value belongs to the unit's rows, which are live for the length of the \
-                      call, and this value is being handed to the caller — which is exactly \
-                      `Value::retain`'s obligation"
+            reason = "the element is handed to the caller, which takes a reference of its own, \
+                      and then this frame's reference to the payload is released"
         )]
         unsafe {
-            held.retain();
+            if let Some(found) = found {
+                found.retain();
+            }
+            payload.release();
         }
-        Ok(held)
+        found.ok_or_else(|| not_folded(member, name))
     }
 }
 
@@ -5295,14 +5367,15 @@ mod tests {
     }
 
     /// The five `AttributeInfo` members **agree** on one row, built the way
-    /// `build_descriptions` builds it for `#[Route(path: "/show", limit: 3, cap:
-    /// Limits::MAX)]` before a parameter `$id` of `show`: the three site slots
-    /// read back as written, and every name `fields` lists is one `field`
-    /// recognises. That last half is what tells the two refusals apart — `cap`
-    /// is listed and has no folded value, so it must fail with the fold's
-    /// sentence, and a name the roster never listed must fail with the
-    /// misspelling's. A `field` that searched the values first would pass the
-    /// happy rows and swap the two sentences.
+    /// `build_descriptions` builds it for a payload `path: "/show", limit: 3`
+    /// and a `cap` with no compile-time value, before a parameter `$id` of
+    /// `show`: the three site slots read back as written, and every field the
+    /// payload carries is one `field` recognises. That last half is what tells
+    /// the two refusals apart — `cap` is carried and has no folded value, so it
+    /// fails with the fold's sentence, and so does `fields`, which returns every
+    /// value; a name the payload never carried fails with the misspelling's. A
+    /// `field` that searched the values first would pass the happy rows and swap
+    /// the two sentences.
     // covers: Core\Reflect\AttributeInfo::name
     // covers: Core\Reflect\AttributeInfo::target
     // covers: Core\Reflect\AttributeInfo::parameter
@@ -5354,50 +5427,35 @@ mod tests {
             ("Route", "show", "id")
         );
 
-        let listed = call(
-            super::nvs_core_reflect_attribute_info_fields::HELPER,
-            &mut ctx,
-            &[info],
-        )
-        .expect("the roster always answers");
-        #[expect(
-            unsafe_code,
-            reason = "`fields` answered an array this frame owns one reference to, and the \
-                      `ManuallyDrop` borrows it without taking that reference over"
-        )]
-        let roster = std::mem::ManuallyDrop::new(unsafe {
-            NvsArray::from_raw(listed.array_ptr().expect("`fields` answers an array"))
-        });
-        let fields: Vec<String> = (0..roster.count())
-            .map(|at| {
-                roster
-                    .value_at(at)
-                    .and_then(|held| held.as_text().map(str::to_owned))
-                    .expect("every field name is text")
-            })
-            .collect();
         assert_eq!(
-            fields,
-            ["path", "limit", "cap"],
-            "source order, the unfolded one kept"
+            call(
+                super::nvs_core_reflect_attribute_info_fields::HELPER,
+                &mut ctx,
+                &[info],
+            )
+            .err(),
+            Some(nvs_runtime::THROWN),
+            "`fields` returns every value, and `cap` has none"
         );
+        let said = ctx.take_pending().unwrap_or_default();
+        assert!(said.contains("`cap`") && said.contains("does not fold"), "{said:?}");
 
         let mut read = Vec::new();
-        for field in &fields {
+        for field in ["path", "limit", "cap"] {
             let asked = Value::text(field);
             match call(
                 super::nvs_core_reflect_attribute_info_field::HELPER,
                 &mut ctx,
                 &[info, asked],
             ) {
-                Ok(value) => read.push((field.clone(), value)),
+                Ok(value) => read.push(value),
                 Err(_) => {
                     let said = ctx.take_pending().unwrap_or_default();
                     assert!(
                         said.contains("does not fold"),
-                        "a listed field is never refused as a misspelling: `{field}` said {said:?}"
+                        "a carried field is never refused as a misspelling: `{field}` said {said:?}"
                     );
-                    read.push((field.clone(), Value::null()));
+                    read.push(Value::null());
                 }
             }
             #[expect(unsafe_code, reason = "the member borrowed the name this frame built")]
@@ -5405,17 +5463,9 @@ mod tests {
                 asked.release();
             }
         }
-        assert_eq!(read[0].1.as_text(), Some("/show"));
-        assert_eq!(
-            read[1].1.as_int(),
-            Some(3),
-            "an `int` reads back as an `int`"
-        );
-        assert_eq!(
-            read[2].1.tag(),
-            Some(Tag::Null),
-            "`cap` has no folded value"
-        );
+        assert_eq!(read[0].as_text(), Some("/show"));
+        assert_eq!(read[1].as_int(), Some(3), "an `int` reads back as an `int`");
+        assert_eq!(read[2].tag(), Some(Tag::Null), "`cap` has no folded value");
 
         let misspelt = Value::text("paths");
         assert_eq!(
@@ -5436,12 +5486,11 @@ mod tests {
         #[expect(
             unsafe_code,
             reason = "this frame owns one reference to each: the row it built, the name it \
-                      built, the roster `fields` handed back and every value `field` handed back"
+                      built and every value `field` handed back"
         )]
         unsafe {
             misspelt.release();
-            listed.release();
-            for (_, value) in read {
+            for value in read {
                 value.release();
             }
             info.release();

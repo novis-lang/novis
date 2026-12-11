@@ -164,7 +164,7 @@ crate::nvs_helper! {
     /// The descriptor's table is flattened own-first (`ClassDesc::constants`),
     /// so a name a subclass redeclares answers the subclass's value, which is
     /// what late static binding means for a constant. A name the table lacks,
-    /// or one whose value has no `ConstantValue::scalar`, is a `FATAL` naming the
+    /// or one whose value `ConstantValue::materialize` cannot build, is a `FATAL` naming the
     /// class: `nvs_types` refuses both reads before lowering, so reaching
     /// either here is a checker that did not run.
     fn nvs_class_constant(_ctx, args: [2]) {
@@ -182,10 +182,10 @@ crate::nvs_helper! {
                       `ClassTable` that owns it outlives the unit"
         )]
         let (class, found) = unsafe { ((*desc).name(), (*desc).constant(&name)) };
-        match found.map(|constant| constant.value.scalar()) {
+        match found.map(|constant| constant.value.materialize()) {
             Some(Some(value)) => Ok(value),
             Some(None) => Err(Fault::fatal(format!(
-                "`{class}::{name}` has no scalar value to read through `static::`"
+                "`{class}::{name}` has no compile-time value to read through `static::`"
             ))),
             None => Err(Fault::fatal(format!(
                 "`{class}` declares no constant `{name}` for `static::` to read"

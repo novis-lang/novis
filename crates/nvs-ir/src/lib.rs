@@ -650,6 +650,10 @@ pub use nvs_types::ClassConstant;
 /// A folded constant, the value a [`ClassConstant`] and each field of a
 /// [`ClassAttribute`] carries, re-exported on their terms.
 pub use nvs_types::ConstArg;
+/// The label of the anonymous-object class with these sorted field names,
+/// re-exported on [`ConstArg`]'s terms: `nvs-codegen` links a folded
+/// anonymous object in a payload or a constant to that class's descriptor.
+pub use nvs_types::derive::shape_class_label;
 /// One row of [`ir::Class::methods`], re-exported on [`ClassConstant`]'s terms
 /// and for its reason: that field is a straight copy of the front end's roster
 /// and `nvs-codegen` keeps its own copy of it under the same name.

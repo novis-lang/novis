@@ -1578,8 +1578,12 @@ pub enum ConstantValue {
     /// `ConstantValue` again, so a list of lists and a map of arrays nest. A
     /// key is spelled as the folder spells it, as [`FieldDefault::Array`]'s is.
     Array(Vec<(String, ConstantValue)>),
-    /// An anonymous object: each field name and value in written order.
-    Object(Vec<(String, ConstantValue)>),
+    /// An anonymous object: the descriptor of its class, which `nvs-codegen`
+    /// links as it links [`Self::Class`], and each field name and value in
+    /// written order. `nvs-ir` registers the class for every anonymous object
+    /// a payload or a constant holds, so the class exists with no literal of
+    /// those field names in the program.
+    Object(ClassAddr, Vec<(String, ConstantValue)>),
     /// A class reference: the descriptor of the class it names, which
     /// `nvs-codegen` links once every descriptor of the unit exists, as it
     /// links a [`FieldDefault::Class`].
@@ -1595,12 +1599,83 @@ pub enum ConstantValue {
 }
 
 impl ConstantValue {
+    /// A fresh [`Value`] for this constant, owning one reference to whatever
+    /// it allocated, or `None` for [`Self::Opaque`]. An array and an anonymous
+    /// object are built entry by entry, as [`FieldDefault::materialize`] builds
+    /// an array, with the tags the call site of `Core\Attributes::get` lowers
+    /// the same constant to.
+    ///
+    /// `nvs-codegen` gives a value with an [`Self::Opaque`] inside it no
+    /// variant but [`Self::Opaque`], so a `None` is never partway through a
+    /// build.
+    ///
+    /// **What it spends:** one allocation per string, array and object in the
+    /// value, per call. `Core\Reflect` keeps what it builds for the rest of the
+    /// request where the value holds no object.
+    #[must_use]
+    pub fn materialize(&self) -> Option<Value> {
+        Some(match self {
+            Self::Array(entries) => {
+                let mut array = crate::NvsArray::with_capacity(entries.len());
+                for (key, value) in entries {
+                    array.set(crate::NvsStr::new(key.as_bytes()), value.materialize()?);
+                }
+                Value::array(array)
+            }
+            Self::Object(addr, fields) => {
+                let class = std::ptr::with_exposed_provenance::<ClassDesc>(addr.0);
+                #[expect(
+                    unsafe_code,
+                    reason = "`nvs-codegen` linked the address to a descriptor of the unit that \
+                              holds this constant, and the unit outlives every read of it"
+                )]
+                let desc = unsafe { &*class };
+                #[expect(
+                    unsafe_code,
+                    reason = "the same live descriptor, which outlives every instance of it"
+                )]
+                let object = unsafe { crate::NvsObj::new(class) };
+                for slot in 0..object.field_count() {
+                    object.set_field(slot, Value::unset());
+                }
+                for (name, value) in fields {
+                    let value = value.materialize()?;
+                    match desc.field_slot(name, 0) {
+                        Some(slot) => object.set_field(slot, value),
+                        None => {
+                            #[expect(
+                                unsafe_code,
+                                reason = "`value` was built just now, and this is its one reference"
+                            )]
+                            unsafe {
+                                value.release();
+                            }
+                        }
+                    }
+                }
+                Value::object(object)
+            }
+            other => return other.scalar(),
+        })
+    }
+
+    /// Whether the value holds an anonymous object at any depth. An object is
+    /// a reference a program can write through, so `Core\Reflect` builds such
+    /// a value at every read, as `Core\Attributes::get` does.
+    #[must_use]
+    pub fn holds_object(&self) -> bool {
+        match self {
+            Self::Object(..) => true,
+            Self::Array(entries) => entries.iter().any(|(_, value)| value.holds_object()),
+            _ => false,
+        }
+    }
+
     /// The value as a [`Value`], for every variant that is one word and needs
     /// no array or object built: `None` for [`Self::Array`], [`Self::Object`]
     /// and [`Self::Opaque`]. A string allocates its text, as
     /// [`FieldDefault::materialize`] does.
-    #[must_use]
-    pub fn scalar(&self) -> Option<Value> {
+    fn scalar(&self) -> Option<Value> {
         Some(match self {
             Self::Null => Value::null(),
             Self::Str(text) => Value::text(text),
@@ -1614,7 +1689,7 @@ impl ConstantValue {
             Self::Class(addr) => {
                 Value::class_desc(std::ptr::with_exposed_provenance::<ClassDesc>(addr.0))
             }
-            Self::Array(_) | Self::Object(_) | Self::Opaque => return None,
+            Self::Array(_) | Self::Object(..) | Self::Opaque => return None,
         })
     }
 }
