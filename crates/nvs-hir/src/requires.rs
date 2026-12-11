@@ -548,7 +548,10 @@ fn walk(
                 collect_consts(&stmts, src, &uses, &mut consts);
             }
 
-            let mut harvest = Harvest::default();
+            let mut harvest = Harvest {
+                symbols: Some(&resolver.module().symbols),
+                ..Harvest::default()
+            };
             find_written_requires(&stmts, map.file(id), &mut harvest);
             for (name, _) in &harvest.names {
                 record_component(name, &components);
@@ -1133,7 +1136,10 @@ fn check_path_case(
 /// sequence writes as it goes is the same thing a parameter would be, minus a
 /// parameter on every walk function's signature.
 #[derive(Default)]
-struct Harvest {
+struct Harvest<'s> {
+    /// The names declared so far, so a written name that is one of them
+    /// shares its declaration's name and builds none.
+    symbols: Option<&'s crate::SymbolTable>,
     /// Each statically-known `require` target's path, as the segments it is
     /// built out of, and its span. Segments rather than one cooked string
     /// because a constant in the path cannot be answered where it is read —
@@ -1175,11 +1181,16 @@ struct Harvest {
 /// `extends`/`implements` reference — the same answer, reached the same way,
 /// so an autoload lookup can never disagree with the resolver that will
 /// later look the name up in the symbol table.
-fn record_name(name: &Name, src: &SourceFile, out: &mut Harvest) {
+fn record_name(name: &Name, src: &SourceFile, out: &mut Harvest<'_>) {
     let Some(text) = src.span_text(name.span) else {
         return;
     };
-    let qname = crate::hierarchy::resolve_ref(text, &out.namespace, &out.imports);
+    let qname = match out.symbols {
+        Some(symbols) => {
+            crate::hierarchy::resolve_ref_in(text, &out.namespace, &out.imports, symbols)
+        }
+        None => crate::hierarchy::resolve_ref(text, &out.namespace, &out.imports),
+    };
     if qname.is_core() {
         return;
     }
@@ -1194,7 +1205,7 @@ fn record_name(name: &Name, src: &SourceFile, out: &mut Harvest) {
 /// Only a literal written as the operand itself. A class constant, a
 /// concatenation and a variable are values built at run time, and nothing is
 /// loaded for them (`rule:programs/no-runtime-autoload`).
-fn record_written_class_name(operand: &Expr, ty: &Type, src: &SourceFile, out: &mut Harvest) {
+fn record_written_class_name(operand: &Expr, ty: &Type, src: &SourceFile, out: &mut Harvest<'_>) {
     let target = match &ty.kind {
         TypeKind::Nullable(inner) => &inner.kind,
         kind => kind,
@@ -1273,7 +1284,7 @@ const COMMAND_SCAN_MEMBERS: &[&str] = &["run"];
 /// name is compared as written: a computed `::{$m}()` is not this call, and
 /// treating it as one would mean scanning the tree for a program that may
 /// never make it.
-fn is_program_scan(class: &Expr, method: &MemberName, src: &SourceFile, out: &Harvest) -> bool {
+fn is_program_scan(class: &Expr, method: &MemberName, src: &SourceFile, out: &Harvest<'_>) -> bool {
     let ExprKind::ConstFetch(name) = &class.kind else {
         return false;
     };
@@ -1302,7 +1313,7 @@ fn is_program_scan(class: &Expr, method: &MemberName, src: &SourceFile, out: &Ha
 /// Records every name a type expression mentions. A shape type's fields, a
 /// union's members and an `array<T>`'s argument all nest types, and any of
 /// them may be the one class reference that pulls a file in.
-fn walk_type(ty: &Type, src: &SourceFile, out: &mut Harvest) {
+fn walk_type(ty: &Type, src: &SourceFile, out: &mut Harvest<'_>) {
     match &ty.kind {
         TypeKind::Nullable(inner) | TypeKind::Paren(inner) => walk_type(inner, src, out),
         TypeKind::Union(members) | TypeKind::Intersection(members) => {
@@ -1390,19 +1401,19 @@ fn walk_type(ty: &Type, src: &SourceFile, out: &mut Harvest) {
     }
 }
 
-fn walk_types(types: &[Type], src: &SourceFile, out: &mut Harvest) {
+fn walk_types(types: &[Type], src: &SourceFile, out: &mut Harvest<'_>) {
     for ty in types {
         walk_type(ty, src, out);
     }
 }
 
-fn record_names(names: &[Name], src: &SourceFile, out: &mut Harvest) {
+fn record_names(names: &[Name], src: &SourceFile, out: &mut Harvest<'_>) {
     for name in names {
         record_name(name, src, out);
     }
 }
 
-fn record_implements(clauses: &[ImplementsClause], src: &SourceFile, out: &mut Harvest) {
+fn record_implements(clauses: &[ImplementsClause], src: &SourceFile, out: &mut Harvest<'_>) {
     for clause in clauses {
         record_name(&clause.name, src, out);
         walk_types(&clause.type_args, src, out);
@@ -1418,13 +1429,13 @@ fn record_implements(clauses: &[ImplementsClause], src: &SourceFile, out: &mut H
 /// declaration, and every name that might need one — because they are found
 /// in the same places by the same recursion, and a second walker over the
 /// whole AST would be a second walker to keep in step with the first.
-fn find_written_requires(stmts: &[Stmt], src: &SourceFile, out: &mut Harvest) {
+fn find_written_requires(stmts: &[Stmt], src: &SourceFile, out: &mut Harvest<'_>) {
     for stmt in stmts {
         walk_stmt(stmt, src, out);
     }
 }
 
-fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest) {
+fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest<'_>) {
     macro_rules! e {
         ($expr:expr) => {
             walk_expr($expr, src, out)
@@ -1646,7 +1657,7 @@ fn walk_stmt(stmt: &Stmt, src: &SourceFile, out: &mut Harvest) {
 /// A path with a `*` makes the line a glob. Every other path is a folder of
 /// the `prefix`, or of no prefix, which `AutoloadMap::build` reports. The
 /// keyword form gets one key per feature it meant, at the whole line.
-fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest) {
+fn record_autoload(decl: &AutoloadDecl, src: &SourceFile, out: &mut Harvest<'_>) {
     let cook = |span: Span| cook_quoted(src, span);
     let paths: Vec<(String, Span)> = decl
         .paths
@@ -1745,7 +1756,7 @@ fn key_removal(text: &str, span: Span) -> Span {
 /// A rejected top-level `function` is this same [`MethodMember`], so the
 /// declaration inside a class body and the one at file scope are harvested by
 /// one walk rather than by two that can drift apart.
-fn walk_method(method: &MethodMember, src: &SourceFile, out: &mut Harvest) {
+fn walk_method(method: &MethodMember, src: &SourceFile, out: &mut Harvest<'_>) {
     walk_attributes(&method.attributes, src, out);
     walk_params(&method.params, src, out);
     if let Some(ty) = &method.return_type {
@@ -1759,7 +1770,7 @@ fn walk_method(method: &MethodMember, src: &SourceFile, out: &mut Harvest) {
 /// Records every name a constant declaration mentions: its attribute groups,
 /// its written type and its value. A rejected top-level `const` is this same
 /// [`ConstMember`], for the reason [`walk_method`] gives.
-fn walk_const(constant: &ConstMember, src: &SourceFile, out: &mut Harvest) {
+fn walk_const(constant: &ConstMember, src: &SourceFile, out: &mut Harvest<'_>) {
     walk_attributes(&constant.attributes, src, out);
     if let Some(ty) = &constant.ty {
         walk_type(ty, src, out);
@@ -1767,7 +1778,7 @@ fn walk_const(constant: &ConstMember, src: &SourceFile, out: &mut Harvest) {
     walk_expr(&constant.value, src, out);
 }
 
-fn walk_class_members(members: &[ClassMember], src: &SourceFile, out: &mut Harvest) {
+fn walk_class_members(members: &[ClassMember], src: &SourceFile, out: &mut Harvest<'_>) {
     for member in members {
         match &member.kind {
             ClassMemberKind::Method(m) => walk_method(m, src, out),
@@ -1805,11 +1816,11 @@ fn walk_class_members(members: &[ClassMember], src: &SourceFile, out: &mut Harve
     }
 }
 
-fn walk_block(block: &Block, src: &SourceFile, out: &mut Harvest) {
+fn walk_block(block: &Block, src: &SourceFile, out: &mut Harvest<'_>) {
     find_written_requires(&block.stmts, src, out);
 }
 
-fn walk_params(params: &[Param], src: &SourceFile, out: &mut Harvest) {
+fn walk_params(params: &[Param], src: &SourceFile, out: &mut Harvest<'_>) {
     for param in params {
         walk_attributes(&param.attributes, src, out);
         if let Some(ty) = &param.ty {
@@ -1821,7 +1832,7 @@ fn walk_params(params: &[Param], src: &SourceFile, out: &mut Harvest) {
     }
 }
 
-fn walk_property_hook(hook: &PropertyHook, src: &SourceFile, out: &mut Harvest) {
+fn walk_property_hook(hook: &PropertyHook, src: &SourceFile, out: &mut Harvest<'_>) {
     walk_attributes(&hook.attributes, src, out);
     if let Some(param) = &hook.param {
         walk_params(std::slice::from_ref(param), src, out);
@@ -1833,7 +1844,7 @@ fn walk_property_hook(hook: &PropertyHook, src: &SourceFile, out: &mut Harvest) 
     }
 }
 
-fn walk_destructure_target(target: &DestructureTarget, src: &SourceFile, out: &mut Harvest) {
+fn walk_destructure_target(target: &DestructureTarget, src: &SourceFile, out: &mut Harvest<'_>) {
     for element in &target.elements {
         match element {
             // A leaf's declared type is an ordinary type position, and it is
@@ -1863,7 +1874,7 @@ fn walk_destructure_target(target: &DestructureTarget, src: &SourceFile, out: &m
     }
 }
 
-fn walk_member_name(member: &MemberName, src: &SourceFile, out: &mut Harvest) {
+fn walk_member_name(member: &MemberName, src: &SourceFile, out: &mut Harvest<'_>) {
     match member {
         MemberName::Variable(e) | MemberName::Expr(e) => walk_expr(e, src, out),
         // A written identifier and one the parser invented in its place are
@@ -1885,7 +1896,7 @@ fn walk_member_name(member: &MemberName, src: &SourceFile, out: &mut Harvest) {
 /// `#[Route(...)]`'s `Route` is never pulled in. Every declaration site that
 /// carries a `Vec<AttributeGroup>` is fed through here by the walk that
 /// already visits it.
-fn walk_attributes(groups: &[AttributeGroup], src: &SourceFile, out: &mut Harvest) {
+fn walk_attributes(groups: &[AttributeGroup], src: &SourceFile, out: &mut Harvest<'_>) {
     for group in groups {
         for attr in &group.attributes {
             if let Some(name) = &attr.name {
@@ -1898,7 +1909,7 @@ fn walk_attributes(groups: &[AttributeGroup], src: &SourceFile, out: &mut Harves
     }
 }
 
-fn walk_args(args: &CallArgs, src: &SourceFile, out: &mut Harvest) {
+fn walk_args(args: &CallArgs, src: &SourceFile, out: &mut Harvest<'_>) {
     let CallArgs::List(list) = args else {
         return;
     };
@@ -1912,7 +1923,7 @@ fn walk_args(args: &CallArgs, src: &SourceFile, out: &mut Harvest) {
     reason = "one match arm per AST expression variant, each a couple of lines \
               (mirrors crate::members's own walker)"
 )]
-fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest) {
+fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
     macro_rules! e {
         ($expr:expr) => {
             walk_expr($expr, src, out)
