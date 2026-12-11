@@ -2593,6 +2593,13 @@ impl Emitter<'_, '_> {
     /// and length as two values — the shape every runtime primitive taking
     /// static bytes wants (`nvs_str_new`, and `rule:testing/debug-probes`'s call-site probes).
     fn emit_bytes(&mut self, bytes: &[u8]) -> Result<(Value, Value), CodegenError> {
+        self.emit_owned_bytes(bytes.to_vec())
+    }
+
+    /// [`Self::emit_bytes`] for bytes the caller built, which the data object
+    /// takes with no copy when the list has exactly their room.
+    fn emit_owned_bytes(&mut self, bytes: Vec<u8>) -> Result<(Value, Value), CodegenError> {
+        let len = bytes.len();
         let mut desc = DataDescription::new();
         // A zero-length literal still needs a real address to hand to its
         // consumer, which ignores the pointer when the length is zero but is
@@ -2601,12 +2608,12 @@ impl Emitter<'_, '_> {
         desc.define(if bytes.is_empty() {
             Box::new([0_u8]) as Box<[u8]>
         } else {
-            bytes.to_vec().into_boxed_slice()
+            bytes.into_boxed_slice()
         });
         let address = self.define_literal(&desc)?;
         let len = self.b.ins().iconst(
             types::I64,
-            i64::try_from(bytes.len()).map_err(|_| internal("a literal past i64 bytes"))?,
+            i64::try_from(len).map_err(|_| internal("a literal past i64 bytes"))?,
         );
         Ok((address, len))
     }
@@ -5901,7 +5908,7 @@ impl Emitter<'_, '_> {
             }
             Terminator::Propagate { frame } => {
                 let status = self.landing_status()?;
-                let (address, len) = self.emit_bytes(frame.as_bytes())?;
+                let (address, len) = self.emit_owned_bytes(frame.bytes())?;
                 let callee = self.runtime_ref("nvs_trace_push", RuntimeSig::ProbeCallExit)?;
                 self.b
                     .ins()

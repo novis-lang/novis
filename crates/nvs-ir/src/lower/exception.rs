@@ -1483,7 +1483,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
                 id: stopped,
                 insts: releases(&transferred),
                 term: Terminator::Propagate {
-                    frame: format!("{class}::constructor()").into(),
+                    frame: crate::ir::FrameLabel::whole(&format!("{class}::constructor()")),
                 },
             },
         ],

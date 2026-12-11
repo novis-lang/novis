@@ -4288,6 +4288,58 @@ pub enum UnOp {
     BitNot,
 }
 
+/// A frame's backtrace label, `Class::method() at <file>:<line>`, as
+/// [`Terminator::Propagate`] carries it: the frame's part, shared by every
+/// landing block of one function, and the line apart. A label with no line
+/// is its frame's part alone, as a synthesized function's is.
+///
+/// **What it spends:** one shared string per function that has a landing
+/// block, and none per landing block. The whole label is written only where
+/// it is read: by `nvs-codegen` into the data object it emits, and by the IR
+/// printer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameLabel {
+    /// `Class::method() at <file>`, or a synthesized function's whole label.
+    pub frame: std::sync::Arc<str>,
+    /// The enclosing statement's one-based line, when the label has one.
+    pub line: Option<u32>,
+}
+
+impl FrameLabel {
+    /// A label with no line: `frame` is all of it.
+    #[must_use]
+    pub fn whole(frame: &str) -> Self {
+        Self {
+            frame: frame.into(),
+            line: None,
+        }
+    }
+
+    /// The whole label's bytes, in a list of exactly their length.
+    #[must_use]
+    pub fn bytes(&self) -> Vec<u8> {
+        let Some(line) = self.line else {
+            return self.frame.as_bytes().to_vec();
+        };
+        let digits = line.checked_ilog10().map_or(1, |log| log as usize + 1);
+        let mut out = Vec::with_capacity(self.frame.len() + 1 + digits);
+        out.extend_from_slice(self.frame.as_bytes());
+        out.push(b':');
+        let _ = std::io::Write::write_fmt(&mut out, format_args!("{line}"));
+        out
+    }
+}
+
+impl std::fmt::Display for FrameLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.frame)?;
+        match self.line {
+            Some(line) => write!(f, ":{line}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// How one [`BasicBlock`] ends.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -4346,9 +4398,8 @@ pub enum Terminator {
     /// is why the status travels to `nvs_trace_push` rather than being decided
     /// here.
     Propagate {
-        /// The backtrace label — see above. Shared, so every landing block
-        /// of one line holds the same string.
-        frame: std::sync::Arc<str>,
+        /// The backtrace label — see above.
+        frame: FrameLabel,
     },
     /// A landing block's exit inside a `try`: on `THROWN`, enter `handler`;
     /// on any other non-`OK` status, take `onward`.

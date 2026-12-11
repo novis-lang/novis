@@ -546,7 +546,7 @@ fn print_term(out: &mut String, term: &Terminator) {
             );
         }
         Terminator::Propagate { frame } => {
-            let _ = writeln!(out, "    propagate {frame:?}");
+            let _ = writeln!(out, "    propagate {:?}", frame.to_string());
         }
         Terminator::Catch { handler, onward } => {
             let _ = writeln!(

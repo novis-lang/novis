@@ -3082,12 +3082,9 @@ pub(crate) struct Lowering<'a> {
     /// [`Terminator::Propagate`] carries. The caller of [`lower_method`]/
     /// [`lower_script`] picks the spelling; this is the same string.
     fn_label: String,
-    /// The last label [`Self::frame_label`] built, with the line it names.
-    /// Every landing block of one line shares it, so a line with several
-    /// calls that can fail builds its label once.
-    last_frame: Option<(u32, std::sync::Arc<str>)>,
-    /// The buffer [`Self::frame_label`] writes a new label into.
-    frame_text: String,
+    /// The frame's part of every label [`Self::frame_label`] gives,
+    /// `Class::method() at <file>`, built at the first one.
+    frame_part: Option<std::sync::Arc<str>>,
     /// The `Class::member` enclosing every statement this frame lowers, or
     /// `None` for a script frame, whose [`Self::fn_label`] names a frame
     /// rather than a member. [`Self::source`] is what reads it.
@@ -3472,8 +3469,7 @@ impl<'a> Lowering<'a> {
             this: None,
             entry: None,
             fn_label: name.to_owned(),
-            last_frame: None,
-            frame_text: String::new(),
+            frame_part: None,
             member: member.map(str::to_owned),
             cur_stmt_span: Span::at(src.id(), 0),
             foreach_seq: 0,
@@ -4386,27 +4382,24 @@ impl<'a> Lowering<'a> {
     /// so a producer called from a statement that needs no error path has no
     /// constant here at all and gets one emitted at its own call.
     ///
-    /// The label of the line before is reused, so it builds one string per
-    /// line, not one per landing block, and reads the line alone.
-    pub(crate) fn frame_label(&mut self) -> std::sync::Arc<str> {
+    /// The frame's part is built once per function and shared, and the line
+    /// is kept apart ([`FrameLabel`](crate::ir::FrameLabel)), so a landing
+    /// block builds no string.
+    pub(crate) fn frame_label(&mut self) -> crate::ir::FrameLabel {
         let line = self.line();
-        if let Some((at, label)) = &self.last_frame
-            && *at == line
-        {
-            return std::sync::Arc::clone(label);
+        let frame = match &self.frame_part {
+            Some(frame) => std::sync::Arc::clone(frame),
+            None => {
+                let frame: std::sync::Arc<str> =
+                    format!("{}() at {}", self.fn_label, self.src.name()).into();
+                self.frame_part = Some(std::sync::Arc::clone(&frame));
+                frame
+            }
+        };
+        crate::ir::FrameLabel {
+            frame,
+            line: Some(line),
         }
-        // Written into a buffer the next label reuses, so a new label makes
-        // one allocation, the shared string's.
-        let mut text = std::mem::take(&mut self.frame_text);
-        text.clear();
-        let _ = std::fmt::Write::write_fmt(
-            &mut text,
-            format_args!("{}() at {}:{}", self.fn_label, self.src.name(), line),
-        );
-        let label: std::sync::Arc<str> = std::sync::Arc::from(text.as_str());
-        self.frame_text = text;
-        self.last_frame = Some((line, std::sync::Arc::clone(&label)));
-        label
     }
     /// The one-based line of the statement being lowered, as
     /// [`Self::source`] gives it.
