@@ -85,17 +85,20 @@ impl<'a> Lowering<'a> {
                 },
             );
 
-            let mut then_env = env.clone();
+            let mut then_env = self.fork_env(env);
             let mut then_cur = then_block;
             self.lower_stmt(&arm.then, &mut then_cur, &mut then_env);
-            let then_side = (!self.is_terminated(then_cur)).then(|| {
+            let then_side = if self.is_terminated(then_cur) {
+                self.recycle_env(then_env);
+                None
+            } else {
                 self.seal(then_cur, Terminator::Jump(merge_block));
-                (then_cur, then_env)
-            });
+                Some((then_cur, then_env))
+            };
             // The merge reads the entry environment only when no edge reaches it. With a
             // `then` side, or with no rest that could end too, one always does.
             let entry_env = match then_side.is_none() && rest_span.is_some() {
-                true => env.clone(),
+                true => self.fork_env(env),
                 false => Env::default(),
             };
             frames.push((merge_block, then_side, entry_env));
@@ -124,6 +127,7 @@ impl<'a> Lowering<'a> {
                 incoming.push((*cur, std::mem::take(env)));
             }
             *env = self.merge_envs(merge_block, incoming, &entry_env);
+            self.recycle_env(entry_env);
             *cur = merge_block;
             owns_its_block = true;
         }
@@ -198,7 +202,7 @@ impl<'a> Lowering<'a> {
             loop_private: Vec::new(),
             try_depth: self.try_stack.len(),
         });
-        let mut body_env = header_env.clone();
+        let mut body_env = self.fork_env(&header_env);
         let mut body_cur = body_block;
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         // The body's own fall-through exit ends an iteration exactly as a
@@ -322,7 +326,7 @@ impl<'a> Lowering<'a> {
         // The body is lowered *into* the header, after the phis already
         // standing at its top — which is what makes this a `do` rather than a
         // `while` with the same blocks.
-        let mut body_env = header_env.clone();
+        let mut body_env = self.fork_env(&header_env);
         let mut body_cur = header_block;
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let reaches_cond = !self.is_terminated(body_cur);
@@ -520,7 +524,7 @@ impl<'a> Lowering<'a> {
             loop_private: Vec::new(),
             try_depth: self.try_stack.len(),
         });
-        let mut body_env = header_env.clone();
+        let mut body_env = self.fork_env(&header_env);
         let mut body_cur = body_block;
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let reaches_step = !self.is_terminated(body_cur);
@@ -690,7 +694,7 @@ impl<'a> Lowering<'a> {
         // The equality chain, lowered against the environment the switch was
         // entered with — a label runs before any body does, so no body's
         // bindings are in scope for one.
-        let mut entry_env = env.clone();
+        let mut entry_env = self.fork_env(env);
         let mut entry_edges: Vec<Vec<(BlockId, Env)>> = vec![Vec::new(); cases.len()];
         let mut test_cur = *cur;
         for (i, case) in cases.iter().enumerate() {
@@ -756,7 +760,7 @@ impl<'a> Lowering<'a> {
         // the whole statement. The reserved subject name is dropped from the
         // latter edge for the same reason `Self::lower_break` drops it —
         // nothing after the switch may see it, and the after-block releases it.
-        let mut exit_env = entry_env.clone();
+        let mut exit_env = self.fork_env(&entry_env);
         exit_env.remove(subject_name.as_str());
         let mut after_incoming: Vec<(BlockId, Env)> = Vec::new();
         match default_index {
@@ -1153,7 +1157,7 @@ impl<'a> Lowering<'a> {
             try_depth: self.try_stack.len(),
         });
 
-        let mut body_env = header_env.clone();
+        let mut body_env = self.fork_env(&header_env);
         let mut body_cur = body_block;
         let (one_v, _) = self.emit(body_cur, Ty::Int, InstKind::ConstInt(1));
         // A slot index cannot reach `i64::MAX`, so this add never throws —
@@ -1269,7 +1273,7 @@ impl<'a> Lowering<'a> {
         }
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = header_env.clone();
+        let mut exit_env = self.fork_env(&header_env);
         exit_env.remove(cursor_name.as_str());
         exit_env.remove(slot_name.as_str());
         exit_env.remove(array_name.as_str());
@@ -1352,10 +1356,10 @@ impl<'a> Lowering<'a> {
                 else_edge: down_edge,
             },
         );
-        let mut up_env = env.clone();
+        let mut up_env = self.fork_env(env);
         up_env.bind(&delta_name, (step_v, Ty::Int));
         self.seal(up_block, Terminator::Jump(delta_block));
-        let mut down_env = env.clone();
+        let mut down_env = self.fork_env(env);
         let (zero_v, _) = self.emit(down_block, Ty::Int, InstKind::ConstInt(0));
         // `step` is above 0 here, so `0 - step` never throws.
         let (negated_v, _) = self.emit_fallible(
@@ -1449,11 +1453,11 @@ impl<'a> Lowering<'a> {
                 else_edge: step_edge,
             },
         );
-        let mut stop_env = header_env.clone();
+        let mut stop_env = self.fork_env(&header_env);
         let (done_v, _) = self.emit(stop_block, Ty::Bool, InstKind::ConstBool(false));
         stop_env.bind(&more_name, (done_v, Ty::Bool));
         self.seal(stop_block, Terminator::Jump(join_block));
-        let mut step_env = header_env.clone();
+        let mut step_env = self.fork_env(&header_env);
         // The next value lies between the cursor and the last value, so the
         // add never throws.
         let (next_v, _) = self.emit_fallible(
@@ -1483,7 +1487,7 @@ impl<'a> Lowering<'a> {
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = header_env.clone();
+        let mut exit_env = self.fork_env(&header_env);
         for name in &private {
             exit_env.remove(name.as_str());
         }
@@ -1755,7 +1759,7 @@ impl<'a> Lowering<'a> {
             try_depth: self.try_stack.len(),
         });
 
-        let mut body_env = header_env.clone();
+        let mut body_env = self.fork_env(&header_env);
         let mut body_cur = body_block;
         if let Some((k, key_ty, key_name)) = key {
             let k_v = self.emit_iface_call(body_cur, cursor_v, true, "key", key_ty, &body_env);
@@ -1770,7 +1774,7 @@ impl<'a> Lowering<'a> {
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
-        let mut exit_env = header_env.clone();
+        let mut exit_env = self.fork_env(&header_env);
         exit_env.remove(cursor_name.as_str());
         let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, exit_env.clone())];
         after_incoming.extend(frame.break_edges);
@@ -1869,7 +1873,7 @@ impl<'a> Lowering<'a> {
         // A `break` leaves every protected region between it and its loop, so
         // each one's `finally` runs first — before the iteration's releases,
         // since the body's locals are still readable from that body.
-        let mut exit_env = env.clone();
+        let mut exit_env = self.fork_env(env);
         self.run_finallys_above(try_depth, cur, &mut exit_env);
         if self.is_terminated(*cur) {
             return;
@@ -2006,7 +2010,7 @@ impl<'a> Lowering<'a> {
         let try_depth = frame.try_depth;
         // Same obligation a `break` has: every protected region this jump
         // leaves runs its `finally` first — see `Self::run_finallys_above`.
-        let mut back_env = env.clone();
+        let mut back_env = self.fork_env(env);
         self.run_finallys_above(try_depth, cur, &mut back_env);
         if self.is_terminated(*cur) {
             return;
@@ -2090,7 +2094,7 @@ impl<'a> Lowering<'a> {
                 // falling back to the pre-branch environment keeps lowering
                 // total without needing a dedicated "unreachable" terminator
                 // for what is, structurally, still a well-typed block.
-                pre_branch_env.clone()
+                self.fork_env(pre_branch_env)
             }
             _ => {
                 // The *union* of every edge's names, not the first edge's:
@@ -2166,6 +2170,12 @@ impl<'a> Lowering<'a> {
                                 }
                             }
                         }
+                        // The other edges' maps are read no more, so their room is kept.
+                        for (_, edge) in incoming {
+                            if let Some(spent) = edge.into_owned() {
+                                self.recycle_env(spent);
+                            }
+                        }
                         merged
                     }
                     None => {
@@ -2237,7 +2247,7 @@ impl<'a> Lowering<'a> {
         self.seed_generator_loop_carried(env, &mut seen, &mut reassigned);
         let header_block = self.new_block();
         self.seal(cur, Terminator::Jump(header_block));
-        let mut header_env = env.clone();
+        let mut header_env = self.fork_env(env);
         let mut phi_slots: Vec<(String, usize)> = Vec::new();
         for name in &reassigned {
             let Some(&(pre_v, ty)) = env.get(name.as_str()) else {

@@ -1664,7 +1664,7 @@ impl<'a> Lowering<'a> {
             let value_v = self.coerce(value_block, lhs_v, lhs_ty, result_repr, env);
             self.seal(value_block, Terminator::Jump(merge_block));
 
-            let mut null_env = env.clone();
+            let mut null_env = self.fork_env(env);
             let mut rhs_cur = null_block;
             let (rv, rty) = self.lower_expr(rhs, Some(result_repr), &mut null_env, &mut rhs_cur);
             if rty.is_refcounted() && self.sole_operand_borrowed(rhs) {
@@ -1741,7 +1741,7 @@ impl<'a> Lowering<'a> {
 
         // The default runs only on the `null` edge, so it rebinds into its own
         // copy — `$a ?? $x++` — and the two edges meet at `Self::merge_envs`.
-        let mut null_env = env.clone();
+        let mut null_env = self.fork_env(env);
         let mut rhs_cur = null_block;
         let (rv, rty) = self.lower_expr(rhs, Some(result_repr), &mut null_env, &mut rhs_cur);
         if rty.is_refcounted() && self.sole_operand_borrowed(rhs) {
@@ -1813,7 +1813,7 @@ impl<'a> Lowering<'a> {
         // the two edges are reconciled at the merge — [`Self::lower_and`]'s own
         // rule, and what `isset($a, $b[$i++])` needs to write `$i` exactly
         // where PHP writes it.
-        let mut rest_env = env.clone();
+        let mut rest_env = self.fork_env(env);
         let mut rest_cur = rest_block;
         let rest_v = self.lower_isset(rest, &mut rest_env, &mut rest_cur);
         let rest_end = rest_cur;
@@ -1975,7 +1975,7 @@ impl<'a> Lowering<'a> {
         // Each branch rebinds into its own copy — `$c ? $x++ : $y` writes `$x`
         // on one edge only — and the two are reconciled at the merge below by
         // the same `Self::merge_envs` an `if` uses. See `Self::branch_env`.
-        let mut then_env = env.clone();
+        let mut then_env = self.fork_env(env);
         let (then_v, then_ty, then_end) = match then {
             Some(then_expr) => {
                 let mut then_cur = then_block;
@@ -1993,7 +1993,7 @@ impl<'a> Lowering<'a> {
             }
         };
 
-        let mut else_env = env.clone();
+        let mut else_env = self.fork_env(env);
         let mut else_cur = else_block;
         let (else_v, else_ty) = self.lower_expr(else_, expected, &mut else_env, &mut else_cur);
         if else_ty.is_refcounted() && self.sole_operand_borrowed(else_) {
@@ -2208,7 +2208,7 @@ impl<'a> Lowering<'a> {
         // label that jumped there — the same bookkeeping `Self::lower_switch`
         // keeps, and needed for the same reason: a label or an arm body may
         // rebind a local (`match ($x) { 1 => $c++, default => 0 }`).
-        let pre_env = env.clone();
+        let pre_env = self.fork_env(env);
         let mut entry_edges: Vec<Vec<(BlockId, Env)>> = vec![Vec::new(); arms.len()];
         let mut test_cur = *cur;
         let last_label = arms
@@ -6660,7 +6660,7 @@ impl<'a> Lowering<'a> {
         let staged = self.staged_mark();
         self.stage(object.span, object_v, receiver_ty);
         let outer = self.union_arm;
-        let pre_env = env.clone();
+        let pre_env = self.fork_env(env);
         let done = self.new_block();
         let mut ends: Vec<(BlockId, Env)> = Vec::with_capacity(arms.len());
         let mut values: Vec<(BlockId, ValueId)> = Vec::with_capacity(arms.len());
@@ -6694,7 +6694,7 @@ impl<'a> Lowering<'a> {
             } else {
                 *cur
             };
-            let mut arm_env = pre_env.clone();
+            let mut arm_env = self.fork_env(&pre_env);
             self.union_arm = Some((expr.span, record));
             let (v, ty) = lower_arm(self, &mut arm_env, &mut block);
             self.union_arm = outer;

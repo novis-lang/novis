@@ -160,6 +160,9 @@ use self::{anon_fn::*, call::delegation_forward, exception::*, generator::*};
 /// thread binds, in place of none.
 type Env = FxHashMap<Rc<str>, (ValueId, Ty)>;
 
+/// How many freed environments [`Lowering::fork_env`] may reuse at once.
+const ENV_POOL: usize = 8;
+
 /// A local's binding after a join: its value on every edge, or a phi of them,
 /// or `None` when the join drops it.
 type Joined = Option<(ValueId, Ty)>;
@@ -224,6 +227,8 @@ pub(crate) trait EdgeEnv {
     fn into_env(self) -> Env;
     /// Whether [`Self::into_env`] returns the map with no copy.
     fn owns_its_map(&self) -> bool;
+    /// The map, when no other edge shares it, so a join can keep its room.
+    fn into_owned(self) -> Option<Env>;
 }
 
 impl EdgeEnv for Env {
@@ -236,6 +241,9 @@ impl EdgeEnv for Env {
     fn owns_its_map(&self) -> bool {
         true
     }
+    fn into_owned(self) -> Option<Env> {
+        Some(self)
+    }
 }
 
 impl EdgeEnv for Rc<Env> {
@@ -247,6 +255,9 @@ impl EdgeEnv for Rc<Env> {
     }
     fn owns_its_map(&self) -> bool {
         Rc::strong_count(self) == 1
+    }
+    fn into_owned(self) -> Option<Env> {
+        Rc::into_inner(self)
     }
 }
 
@@ -3320,6 +3331,10 @@ pub(crate) struct Lowering<'a> {
     /// The empty list [`Self::merge_envs`] sorts a join's names in, with the
     /// room an earlier join gave it, so a join of several edges grows no new list.
     merge_names: Vec<(Rc<str>, Joined)>,
+    /// Empty environments a join or a dead branch freed, each with its room, so the next
+    /// [`Self::fork_env`] copies into one instead of allocating. At most [`ENV_POOL`] are
+    /// kept: a few maps of one function's locals per file being lowered.
+    env_pool: Vec<Env>,
     /// By-reference arguments staged for the calls currently being lowered,
     /// awaiting their copy-back — see [`Ty::Ref`] and
     /// [`Self::flush_ref_writebacks`].
@@ -3662,6 +3677,7 @@ impl<'a> Lowering<'a> {
             ref_locals: FxHashMap::default(),
             inout_elements: Vec::new(),
             merge_names: Vec::new(),
+            env_pool: Vec::new(),
             pending_refs: Vec::new(),
             generator: None,
             anon_fns: Vec::new(),
@@ -4464,6 +4480,33 @@ impl<'a> Lowering<'a> {
     /// moved it into the holder sits on the normal edge only. The holder keeps
     /// its pre-call value, so a callee's write before it threw is dropped, as
     /// `rule:statements/inout-is-the-by-reference-spelling` states.
+    /// A copy of `env` for a branch arm, a loop header or a join with no edge. It is
+    /// written into a map an earlier join freed when one has room for it, so it
+    /// allocates only when none does.
+    pub(crate) fn fork_env(&mut self, env: &Env) -> Env {
+        let Some(mut fork) = self.env_pool.pop() else {
+            return env.clone();
+        };
+        if fork.capacity() == env.capacity() {
+            // The same number of buckets: the table is copied as it is, with no rehash.
+            fork.clone_from(env);
+        } else if fork.capacity() >= env.len() {
+            fork.extend(env.iter().map(|(name, value)| (Rc::clone(name), *value)));
+        } else {
+            self.env_pool.push(fork);
+            return env.clone();
+        }
+        fork
+    }
+
+    /// Keeps `env`'s room for a later [`Self::fork_env`], once nothing reads it.
+    pub(crate) fn recycle_env(&mut self, mut env: Env) {
+        if env.capacity() > 0 && self.env_pool.len() < ENV_POOL {
+            env.clear();
+            self.env_pool.push(env);
+        }
+    }
+
     pub(crate) fn landing_block(&mut self, env: &Env) -> BlockId {
         let b = self.new_block();
         // The block's list takes its room once, so a landing block allocates at most once for

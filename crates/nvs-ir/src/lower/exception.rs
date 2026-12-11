@@ -403,7 +403,7 @@ impl<'a> Lowering<'a> {
             finally,
             catches: caught_classes,
         });
-        let mut body_env = env.clone();
+        let mut body_env = self.fork_env(env);
         let mut body_cur = *cur;
         self.lower_stmts(&body.stmts, &mut body_cur, &mut body_env);
         let frame = self
@@ -742,7 +742,7 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
     ) {
         let chain = self.new_block();
-        let before = env.clone();
+        let before = self.fork_env(env);
         self.try_stack.push(crate::lower::TryFrame {
             handler: Some(chain),
             edges: Vec::new(),
@@ -933,7 +933,7 @@ impl<'a> Lowering<'a> {
         );
         let handler_block = self.new_block();
         let merge_block = self.new_block();
-        let pre_env = env.clone();
+        let pre_env = self.fork_env(env);
 
         let caught_classes = self.catch_labels(arms.iter().map(|arm| &arm.ty));
         self.note_expr_catches(&caught_classes);
@@ -943,7 +943,7 @@ impl<'a> Lowering<'a> {
             finally: None,
             catches: caught_classes,
         });
-        let mut guard_env = pre_env.clone();
+        let mut guard_env = self.fork_env(&pre_env);
         let mut guard_cur = *cur;
         let (guard_v, guard_ty) =
             self.lower_expr(guarded, expected, &mut guard_env, &mut guard_cur);
@@ -992,7 +992,7 @@ impl<'a> Lowering<'a> {
             );
             test_block = next;
 
-            let mut arm_env = dispatch_env.clone();
+            let mut arm_env = self.fork_env(&dispatch_env);
             let mut arm_cur = taken;
             let bound = arm
                 .var

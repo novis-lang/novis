@@ -378,7 +378,7 @@ impl<'a> Lowering<'a> {
         // `rhs` runs on one edge only, so it rebinds into its own copy and the
         // two edges are reconciled at the merge — `$a && $x++` writes `$x`
         // exactly where PHP does. See `Self::merge_envs`.
-        let mut rhs_env = env.clone();
+        let mut rhs_env = self.fork_env(env);
         let mut rhs_cur = rhs_block;
         let rhs_v = self.lower_truthy_cond(rhs, &mut rhs_env, &mut rhs_cur);
         let rhs_end = rhs_cur;
@@ -431,7 +431,7 @@ impl<'a> Lowering<'a> {
         );
 
         // `Self::lower_and`'s own one-edge rebinding, mirrored.
-        let mut rhs_env = env.clone();
+        let mut rhs_env = self.fork_env(env);
         let mut rhs_cur = rhs_block;
         let rhs_v = self.lower_truthy_cond(rhs, &mut rhs_env, &mut rhs_cur);
         let rhs_end = rhs_cur;
