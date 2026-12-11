@@ -216,7 +216,7 @@ pub(crate) fn infer_class_const(
                         expr.span,
                         ExprInfo::ClassConst {
                             class: qname.clone(),
-                            name: constant.clone(),
+                            name: constant,
                             value,
                             enum_backing,
                         },
@@ -272,7 +272,7 @@ pub(crate) fn infer_class_const(
                                             .signatures
                                             .is_constant_redeclared(&owner, &constant),
                                         class: owner,
-                                        name: constant.clone(),
+                                        name: constant,
                                         value,
                                         ty: sig.ty,
                                     },
@@ -289,7 +289,7 @@ pub(crate) fn infer_class_const(
                                 expr.span,
                                 ExprInfo::ClassConst {
                                     class: owner,
-                                    name: constant.clone(),
+                                    name: constant,
                                     value,
                                     enum_backing,
                                 },
