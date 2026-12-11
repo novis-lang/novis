@@ -128,10 +128,14 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### 1. an array<?T> property is reachable for both derives, null travels per element, and E0756's help names exactly what compiles
 
-- [ ] `tests/conformance/core/json-derive-a-list-of-nullable-elements-carries-null.nvst:1`: a derived
+- [x] `tests/conformance/core/json-derive-a-list-of-nullable-elements-carries-null.nvst:1`: a derived
   class with `array<?int>`, `array<?string>`, an `array<?Tag>` of an enum and an `array<?Child>` of a
   derived class, encoded and decoded with `null` elements, and a `null` in an `array<int>` that is one
   issue under its path. Written first. `rule:core-classes/derive-property-list`.
+  - [x] decode and encode of each nullable element form, and `?array<?int>` beside them
+  - [x] a list built in code encodes its `null` elements
+  - [x] a `null` in `array<int>` is one issue at `plain.1`
+  - [x] a wrong non-`null` value in a nullable element is still an issue at its path
 - [ ] `crates/nvs-types/src/derive.rs:2647` and `:2768`: strip `null` from the element before the
   test. `derive.rs:1566`: `list_erasure` sets the flag.
 - [ ] `crates/nvs-runtime/src/object.rs:1622`: `CodecElement::nullable`, its doc and its cost line.

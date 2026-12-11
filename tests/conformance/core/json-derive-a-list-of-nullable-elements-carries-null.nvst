@@ -1,0 +1,102 @@
+--TEST--
+A derived JSON codec takes `array<?T>` properties: each `null` element is encoded and decoded where it stands, and a `null` in an `array<int>` is one issue under its path — `rule:core-classes/derive-property-list`, `rule:core-classes/derive-reports-every-field`
+--FILE--
+<?nvs
+// covers: lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec
+enum Tag: int { Red = 1, Blue = 2 }
+
+#[Core\Json\Derive]
+class Child {
+    public string $name;
+    public function constructor(string $name) { $this->name = $name; }
+}
+
+// A nullable element and a nullable list are two different types.
+// `array<?int>` is a list whose elements may be `null`.
+// `?array<int>` is a list that may itself be `null`.
+#[Core\Json\Derive]
+class Row {
+    public array<?int> $counts;
+    public array<?string> $names;
+    public array<?Tag> $tags;
+    public array<?Child> $children;
+    public array<int> $plain;
+    public ?array<?int> $maybe;
+
+    public function constructor(
+        array<?int> $counts,
+        array<?string> $names,
+        array<?Tag> $tags,
+        array<?Child> $children,
+        array<int> $plain,
+        ?array<?int> $maybe,
+    ) {
+        $this->counts = $counts;
+        $this->names = $names;
+        $this->tags = $tags;
+        $this->children = $children;
+        $this->plain = $plain;
+        $this->maybe = $maybe;
+    }
+}
+
+// Each `null` element stays at its position.
+Row $row = Core\Json::decodeAs<Row>(
+    "{\"counts\":[1,null,3],\"names\":[null,\"b\"],\"tags\":[2,null],\"children\":[{\"name\":\"a\"},null],\"plain\":[4],\"maybe\":[null]}"
+);
+echo Core\Arr::count($row->counts), "\n";
+echo $row->counts[1] === null, "\n";
+echo $row->names[1], "\n";
+echo $row->tags[0] == Tag::Blue, "\n";
+echo $row->tags[1] === null, "\n";
+echo $row->children[0]->name, "\n";
+echo $row->children[1] === null, "\n";
+
+// Encoding writes `null` for each `null` element, so the document comes back unchanged.
+echo Core\Json::encode($row), "\n";
+
+// A list built in code encodes the same way.
+var $built = new Row([null], [], [null, Tag::Red], [null], [], null);
+echo Core\Json::encode($built), "\n";
+
+// `plain` is an `array<int>`, so a `null` element there is one issue under its path.
+try {
+    Core\Json::decodeAs<Row>(
+        "{\"counts\":[],\"names\":[],\"tags\":[],\"children\":[],\"plain\":[1,null],\"maybe\":null}"
+    );
+    echo "not reached\n";
+} catch (ParseError $bad) {
+    echo "issues=", Core\Arr::count($bad->issues), "\n";
+    foreach ($bad->issues as {path: string, message: string} $issue) {
+        echo "  ", $issue->path, "\n";
+    }
+}
+
+// A nullable element still checks the type of every value that is not `null`.
+try {
+    Core\Json::decodeAs<Row>(
+        "{\"counts\":[null,\"x\"],\"names\":[],\"tags\":[null,9],\"children\":[null,{\"name\":7}],\"plain\":[],\"maybe\":null}"
+    );
+    echo "not reached\n";
+} catch (ParseError $wrong) {
+    echo "issues=", Core\Arr::count($wrong->issues), "\n";
+    foreach ($wrong->issues as {path: string, message: string} $issue) {
+        echo "  ", $issue->path, "\n";
+    }
+}
+--EXPECT--
+3
+1
+b
+1
+1
+a
+1
+{"counts":[1,null,3],"names":[null,"b"],"tags":[2,null],"children":[{"name":"a"},null],"plain":[4],"maybe":[null]}
+{"counts":[null],"names":[],"tags":[null,1],"children":[null],"plain":[],"maybe":null}
+issues=1
+  plain.1
+issues=3
+  counts.1
+  tags.1
+  children.1.name
