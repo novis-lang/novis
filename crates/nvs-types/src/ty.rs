@@ -760,7 +760,11 @@ impl TypeInterner {
     }
 
     /// [`Self::make_union`], gathering into `ids`.
-    fn union_of(&mut self, ids: &mut Vec<TypeId>, members: impl IntoIterator<Item = TypeId>) -> TypeId {
+    fn union_of(
+        &mut self,
+        ids: &mut Vec<TypeId>,
+        members: impl IntoIterator<Item = TypeId>,
+    ) -> TypeId {
         for id in members {
             match self.get(id) {
                 Ty::Union(inner) => ids.extend(inner.iter().copied()),

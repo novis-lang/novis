@@ -4790,7 +4790,9 @@ impl<'a> Lowering<'a> {
     }
     /// Appends an [`InstKind::Release`] on `v` to `b` — see [`Self::emit_retain`].
     pub(crate) fn emit_release(&mut self, b: BlockId, v: ValueId) {
-        self.blocks[b.index() as usize].insts.push(Self::release_inst(v));
+        self.blocks[b.index() as usize]
+            .insts
+            .push(Self::release_inst(v));
     }
     /// The [`InstKind::Release`] of `v` that [`Self::emit_release`] appends,
     /// for a caller that already borrows the block's list.

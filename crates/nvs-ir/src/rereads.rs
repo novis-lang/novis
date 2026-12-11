@@ -624,7 +624,9 @@ fn heads(stmt: &Stmt) -> &[Expr] {
         | StmtKind::While { cond: e, .. }
         | StmtKind::Foreach { subject: e, .. }
         | StmtKind::Switch { subject: e, .. } => std::slice::from_ref(e),
-        StmtKind::If { arms, .. } => arms.first().map_or(&[], |arm| std::slice::from_ref(&arm.cond)),
+        StmtKind::If { arms, .. } => arms
+            .first()
+            .map_or(&[], |arm| std::slice::from_ref(&arm.cond)),
         StmtKind::For {
             init: ForInit::Exprs(init),
             ..

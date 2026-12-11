@@ -1277,7 +1277,8 @@ impl<'a> Lowering<'a> {
         exit_env.remove(cursor_name.as_str());
         exit_env.remove(slot_name.as_str());
         exit_env.remove(array_name.as_str());
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, self.fork_env(&exit_env))];
+        let mut after_incoming: Vec<(BlockId, Env)> =
+            vec![(header_block, self.fork_env(&exit_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
         self.emit_release(after_block, array_v);
@@ -1491,7 +1492,8 @@ impl<'a> Lowering<'a> {
         for name in &private {
             exit_env.remove(name.as_str());
         }
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, self.fork_env(&exit_env))];
+        let mut after_incoming: Vec<(BlockId, Env)> =
+            vec![(header_block, self.fork_env(&exit_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
         *cur = after_block;
@@ -1776,7 +1778,8 @@ impl<'a> Lowering<'a> {
 
         let mut exit_env = self.fork_env(&header_env);
         exit_env.remove(cursor_name.as_str());
-        let mut after_incoming: Vec<(BlockId, Env)> = vec![(header_block, self.fork_env(&exit_env))];
+        let mut after_incoming: Vec<(BlockId, Env)> =
+            vec![(header_block, self.fork_env(&exit_env))];
         after_incoming.extend(frame.break_edges);
         *env = self.merge_envs(after_block, after_incoming, &exit_env);
         self.emit_release(after_block, cursor_v);

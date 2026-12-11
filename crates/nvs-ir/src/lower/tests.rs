@@ -6310,11 +6310,7 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
         (CheckedTy::SingleValueString("a".into()), Ty::Str),
         (CheckedTy::SingleValueInt(1), Ty::Int),
         (
-            CheckedTy::EnumCase(
-                one.clone(),
-                nvs_types::EnumBacking::Uint,
-                "Silver".into(),
-            ),
+            CheckedTy::EnumCase(one.clone(), nvs_types::EnumBacking::Uint, "Silver".into()),
             Ty::Enum(EnumRepr::Uint),
         ),
         (CheckedTy::Iterable, Ty::Tagged),
@@ -6327,7 +6323,10 @@ fn erase_checked_ty_answers_every_checked_type_a_value_can_have() {
             Ty::Object,
         ),
         (CheckedTy::ShapeOfCallables("S".into()), Ty::Object),
-        (CheckedTy::Class(one.clone(), std::sync::Arc::default()), Ty::Object),
+        (
+            CheckedTy::Class(one.clone(), std::sync::Arc::default()),
+            Ty::Object,
+        ),
         (
             CheckedTy::Enum(one, nvs_types::EnumBacking::Int),
             Ty::Enum(EnumRepr::Int),

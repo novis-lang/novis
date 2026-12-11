@@ -165,17 +165,11 @@ pub(crate) fn infer_method_call(
             false => sig,
         }
     });
-    let label = resolved
-        .as_ref()
-        .map(|(owner, name, _)| (owner, *name));
+    let label = resolved.as_ref().map(|(owner, name, _)| (owner, *name));
     let (sig, written) = check_written_type_args(type_args, sig, label, expr.span, ctx, env);
     // `Core\Router\Match::is(Shop::show)` names a route as a link does, so its
     // written target is marked and folded the same way.
-    note_link_target(
-        resolved.as_ref().map(|(o, n, _)| (o, *n)),
-        args,
-        env,
-    );
+    note_link_target(resolved.as_ref().map(|(o, n, _)| (o, *n)), args, env);
     let before = env.diags.len();
     let (arg_types, slots, sig) = check_args_typed(args, sig, expr.span, live, scope, ctx, env);
     if let Some((owner, name, _)) = &resolved {
@@ -840,9 +834,7 @@ pub(crate) fn infer_static_call(
         }
         None => sig.clone(),
     });
-    let label = resolved
-        .as_ref()
-        .map(|(owner, name, _)| (owner, *name));
+    let label = resolved.as_ref().map(|(owner, name, _)| (owner, *name));
     // A retrieval lowers its type argument with `static` bound to the class
     // its target names (`rule:attributes/a-declaration-names-its-class-with-static`).
     let binding = crate::retrieval::static_binding(label, args, ctx, env);
@@ -856,11 +848,7 @@ pub(crate) fn infer_static_call(
     // [`note_method_ref_args`].
     note_method_ref_args(resolved.as_ref(), args, env);
     note_retrieval_target(resolved.as_ref(), args, env);
-    note_link_target(
-        resolved.as_ref().map(|(o, n, _)| (o, *n)),
-        args,
-        env,
-    );
+    note_link_target(resolved.as_ref().map(|(o, n, _)| (o, *n)), args, env);
     // `rule:core-classes/html-later`'s closed head, armed over a `later`
     // call's own arguments — see [`crate::response::is_later`] — and
     // `rule:concurrency/deferred-work-cannot-write-the-response`'s, armed over
