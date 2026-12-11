@@ -374,7 +374,9 @@ per element type writes a slice as a `Vec` is, so a stored record's bytes did no
 
 **A parser list takes exactly its room.** The parser pushes a list's items onto one open list
 per element type and moves them into a `Vec` of exactly their number when the list closes
-(`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`). A list collected straight into a `Vec`
+(`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`). A class body takes the open member
+list out while it reads, so an anonymous class in a method body starts a list of its own.
+A list collected straight into a `Vec`
 kept its last doubling's room for as long as the tree lived, and an `if` with one arm kept room
 for four. `shrink_to_fit` at each close was declined: the counting allocator counts a `realloc`
 as an allocation, so it adds one per list, and the open lists make one per non-empty list,
@@ -625,6 +627,8 @@ builds, and the session builds once they all end.
     at a time (`nvs_types::partial::RecordSink`, `nvs_lsp::graph::RecordWriter`): 84.04.
   - [x] `ResolvedCall`'s rare fields behind one `Option<Box<_>>` (`WrittenTypeArg`): 264 bytes,
     down from about 380.
+  - [x] Class, interface and enum member lists and `match` arms take exactly their room too:
+    82.45, and `code refs` 95.64 at one worker.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -649,62 +653,60 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has five
-checkpoints ticked. Its tenth session landed:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has six
+checkpoints ticked. Its eleventh session landed:
 
-- `091c941e6d`: a one-shot check writes each file's record to the store as its walk ends.
-  `check_program_partial` takes a sink (`nvs_types::partial::RecordSink`), `keep_walked`
-  hands each record to it, and `Graph::check_wanting` builds it from the CLI's
-  `RecordWriter`. The stamps take the reads the sink hashed. `cache::record::write_each` is
-  gone, and a server still collects its records with `records::prepare`.
-- Measured on `large_program`, debug, cold, the test by name: the check peaks at 84.04 bytes
-  per source byte (bound now 92.5) and makes 14.77 allocations per token (bound 16.3).
-  `code refs` was not moved: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte;
-  at 15 workers 27.21 (bound 30.0) and 190 to 207 (bound 228). `cargo test --test
-  start_cost` is green, with the workers test still ignored.
-- The CI sweep: the newest run is push run 48703480598 at `e3a5a4e8ea` (`origin/main`), newer
-  than nightly 48605834825. There, asan, every miri unit, lint, browser, both extension jobs
-  and every Windows test job passed. Its five failures are all fixed in local commits not yet
-  pushed: the cost guards' release build of `script.rs`'s blocking-job count (`ea5665beec`),
-  the zero-growth cases on linux-aarch64 and macOS (`e459bcad95`), and
-  `no_request_waits_for_the_whole_queue` on macOS (`2cfdcc93bc`). No code fix was left.
+- `ab346a869f`: class, interface and enum member lists and `match` arms take exactly their
+  room (`take_exact`). A class body takes `Parser::open_members` out while it reads, so an
+  anonymous class in a method body starts a list of its own.
+- Measured on `large_program`, debug, cold, the tests by name: the check peaks at 82.45 bytes
+  per source byte (bound now 90.7) and makes 14.78 allocations per token (bound 16.3).
+  `code refs` at one worker: 95.64 (bound now 105.5) and 15.91 per token (bound 17.5); at 15
+  workers 191.27 (bound 228) and 27.22 (bound 30.0). Both counted-work tests are green.
+- The nightly run the sweep named, 48605834825, is older than push run 48703480598. Every
+  failure of that push run is fixed in local commits not yet pushed (the last handoff names
+  them), so this session made no CI fix.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A DHAT
-profile of `check` on 20 copies of the registry, taken before `091c941e6d`, ranks by bytes live
-at the peak: the program's `ExprInfo` list 10.7% (`reserve` in `ExprTypeTable::absorb_facts`'s
-`extend`; the list doubles as files arrive), `Box<ResolvedCall>` 9.5% (every call ever
-resolved is live, so the peak is at the walk's end), the kept records' facts 9.5% (now freed
-per file), `Box<Expr>` 8.0%, the `Stmt` and `Arg` lists 6.9% and 6.7%, `SourceMap::read` 3.8%,
-`ClassMember` lists 3.0% (`decl.rs:2271` keeps their doubling room), the `MethodSig` tables
-4.3%, and the cache's `FileOutput` map 1.8%. By blocks: `Vec<Inst>` growth 5.5% (33% of bytes
-allocated), `QName`'s `Display` 3.2%, `walk::Node` lists 2.7%, `Box<Expr>` 2.1%,
-`QName::join`'s `shared_concat` 1.7%, `ArgSlot` lists 1.6%. The next levers, in order:
+Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
+profile of `check` on 20 copies of the registry, taken after `ab346a869f`, ranks by bytes live
+at the peak: `reserve<ExprInfo>` 12.0% (`absorb_facts`'s `extend` of the program's entry
+list), `Box<ResolvedCall>` 10.7%, `Box<Expr>` 9.0%, the `Stmt` and `Arg` lists 7.8% and 7.5%,
+`SourceMap::read` 4.3%, the `MethodSig` maps 4.7%, `ClassMember` lists 2.2% (exact now), the
+`ClassSignature` map 2.1%, the cache's `FileOutput` map 2.1%, the `Uses` map 1.9%, and
+`Param` lists 1.6%. By blocks: `Vec<Inst>` growth 5.5% (33% of bytes allocated), `QName`'s
+`Display` 3.2%, `walk::Node` lists 2.7%, `Box<Expr>` 2.1%, `QName::join`'s `shared_concat`
+1.7%, `ArgSlot` lists 1.6%, `QName::parse` 1.4%. The next levers, in order:
 
-- `ClassMember` lists through `take_exact`, as the other parser lists: small and settled.
-- The program's `ExprInfo` list: each file's facts arrive in order, so its doubling room is up
-  to half the list at the walk's end. Its readers index by `ExprId`, so a list of per-file
-  chunks changes `lookup`'s index. Measure the list's length against its capacity at the
-  peak first.
-- `keep_walked` keeps the output without facts in the cache and gives the program a clone of
-  it (`partial.rs`, `let program = output.clone()`). A one-shot run frees the cache's outputs
-  after the check, so the program could take the output and the cache keep only what the
-  next check reads.
-- Take a new DHAT profile after each lever (`bun nv start-cost --profile check --copies 20`).
+- **The program's entry list at the walk's end.** With `exprs.trim()` (`check.rs:568`) taken
+  out, the check peaks at 84.51 against 82.45, so the lowering after the walk holds less than
+  the walk's end plus the doubling room. The profile still names `reserve<ExprInfo>` at the
+  peak, so the peak is likely at the walk's end, before the trim, with up to half the list
+  spare. Confirm first: read the `Accounting` peak just before and just after the trim. If
+  the peak is there, keep the program's entries as one exact chunk per file
+  (`Vec<Box<[ExprInfo]>>` with each chunk's first id). The readers are `lookup` (`:3292`),
+  `since` and `since_at` (`:3318`, which read a part table of one chunk), `infos` (`:3572`),
+  `links_absolutely`, `module_links` and four sites near `:5294` to `:5410`. `spans` grows the
+  same way. Declined beforehand: `reserve_exact` per file, which copies the whole list once
+  per file.
+- `keep_walked`'s clone of the output (`partial.rs:423`) is **not** a lever for the peak: the
+  CLI frees the cache's outputs with `forget_kept_records` (`main.rs:1675`) before the lowering.
+- `Box<ResolvedCall>` (264 bytes each, 10.7%): every call ever resolved is live. `method` is a
+  `String` (`expr_table.rs:743`) made per call in `resolved_call` (`expr/calls.rs:2144`); as a
+  shared string it saves 8 bytes and an allocation per call. The large lever is what the
+  lowering reads from a call, and whether it could read the signature instead.
+- Take a new DHAT profile after each lever (`bun nv start-cost --profile check --copies 20`,
+  about 12 minutes, so run it in the background).
 - `Lowering::source` (`crates/nvs-ir/src/lower/mod.rs:4417`) copies the file name and member
   into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
   `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
-  them `Arc<str>` is one crate-wide slice of its own. The lowering would then keep one `Arc`
-  per file and per member, and a site would copy nothing.
+  them `Arc<str>` is one crate-wide slice of its own.
 - A landing block's instruction list is a fresh `Vec` per block, and `emit_release` is the
   largest caller of `Vec<Inst>` growth.
-- `ResolvedCall` is 264 bytes. What is left is mostly common: six shared parameter lists (96
-  bytes), `method` (a `String`, 24), `arg_slots` (a `Vec`, 24) and four `QName`s. `method` as a
-  shared string would save 8 bytes and an allocation per call.
-- The check holds every file's AST and every file's `ExprTypeTable` at once. Boxing and
-  trimming alone will not reach 14 bytes per source byte. The next large lever is what the check
-  keeps live across files, not the width of a node.
+- The check holds every file's AST and every file's facts at once. Boxing and trimming alone
+  will not reach 14 bytes per source byte. The next large lever is what the check keeps live
+  across files, not the width of a node.
 - The final check bound is 14 bytes per source byte and 4 allocations per token, about 160k
   on `large_program`. The check now makes about 757k, and its passes lower most files twice. One
   file's lowering and the ownership pass make about 160k, so stage 9 must also make the
@@ -713,9 +715,9 @@ allocated), `QName`'s `Display` 3.2%, `walk::Node` lists 2.7%, `Box<Expr>` 2.1%,
   allocations, and two parts of at most 256 files made 712k. A record's build
   (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
 - `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d. The
-  counted-work test's figures put every core at 194 to 206 bytes per source byte against 97.2
+  counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
-- `MatchArm` lists still keep their doubling room (`crates/nvs-syntax/src/parser/expr.rs:305`).
+
 Tests that may go red at the full gate: an `nvs-cli` test that reads a session's checked
 output, `recorded()` or `kept_record()` after a one-shot run with a store (the record is written
 during the walk and the output freed after); an `nvs-lsp` index test that expects an edited lent
