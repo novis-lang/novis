@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/object.rs, crates/nvs-stdlib/src/json.rs, crates/nvs-stdlib/src/db/row.rs, crates/nvs-diagnostics/src/code/types_e07.rs]
   - id: 2
     title: "a class that writes its own fromJson needs no constructor parameters, and the union decline gives its real reason"
-    status: open
+    status: done
     context: [docs/rules/core-classes/derive-generates-what-is-missing.md]
   - id: 3
     title: "the derive's feature proofs cover both changes, and the website says what changed"
@@ -126,6 +126,21 @@ attempt is written to `### Backlog` with what blocked it.
 `derive.rs`, so they run in order. The goal runs after `reflect-payload-values`, which edits
 `object.rs`. `db-time-and-schema` edits `derive.rs` and `row.rs` and runs after this goal.
 
+**A field with no constructor position carries `None`.** `nvs_runtime::CodecField::param` is
+`Option<usize>`. It is `None` only for a field of a class that writes its own `fromJson`, so the
+field still reaches the generated `toJson`; `nvs_ir::lower::codec_fields` used to drop such a field.
+A sentinel index was declined: it is an invariant every reader would have to remember. Every
+generated decoder reads the position through a bounds check that already ends in an internal error.
+`DerivedCodec::own_decoder` tells `check_json_sites` to ask nothing about such a class's
+constructor, and `ctor_arity` stays the constructor's real count, because a class that also carries
+`#[Db\Derive]` reads it for `fromRow`. Cost: eight bytes per codec field per derived class, nothing
+per object. The record `FORMAT` moved to 9.
+
+**The "still `E0460`" half of stage 2's case is a reject case already.** A conformance case either
+runs or fails to compile, so the case runs the class with `fromJson`, and
+`tests/conformance/reject/a-json-derive-subclass-needs-a-parameter-for-each-inherited-field.nvst`
+pins the same subclass shape without it.
+
 ## Stages
 
 ### 1. an array<?T> property is reachable for both derives, null travels per element, and E0756's help names exactly what compiles
@@ -152,15 +167,23 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### 2. a class that writes its own fromJson needs no constructor parameters, and the union decline gives its real reason
 
-- [ ] `tests/conformance/core/json-derive-a-class-with-its-own-fromjson-needs-no-constructor-parameters.nvst:1`:
+- [x] `tests/conformance/core/json-derive-a-class-with-its-own-fromjson-needs-no-constructor-parameters.nvst:1`:
   a parent and a derived subclass with no constructor parameters that writes its own `fromJson`,
   encoded with the generated `toJson`, and the same subclass without `fromJson`, which is still
   `E0460`. Written first.
-- [ ] `crates/nvs-types/src/derive.rs:2927` and `:3424`: both checks run only when the decoder is
+  - [x] the case is written and runs green
+  - [x] the `E0460` half is pinned by the existing reject case (see the decision)
+- [x] `crates/nvs-types/src/derive.rs:2927` and `:3424`: both checks run only when the decoder is
   generated. `rule:core-classes/derive-generates-what-is-missing`.
-- [ ] `docs/rules/core-classes/derive-property-list.md:13`: the requirement holds for a generated
+  - [x] `check_class_format` and `check_constructor_parameter` skip both checks for an own decoder
+  - [x] `CodecField::param` is `Option<usize>`, so the field reaches the generated encoder
+  - [x] `check_json_sites` asks nothing about an own-decoder class's constructor
+- [x] `docs/rules/core-classes/derive-property-list.md:13`: the requirement holds for a generated
   decoder, and `:85` to `:86`: the union bullet's reason. `crates/nvs-types/src/derive.rs:2770`: the
   comment. Then `bun nv rules --render`.
+  - [x] the requirement, its cost and the union bullet in the rule
+  - [x] `derive-generates-what-is-missing.md` names the own-decoder case
+  - [x] the comment and `bun nv rules --render`
 
 ### 3. the derive's feature proofs cover both changes, and the website says what changed
 
@@ -186,32 +209,32 @@ attempt is written to `### Backlog` with what blocked it.
 
 ### State
 
-Stage 1 is done (`2bb559a4cd`). `array<?T>` is reachable for both derives (`element_reachable` in
-`derive.rs`), `list_erasure` sets `CodecElement::nullable`, the JSON position decoder keeps a `null`
-element (`Positions::resume` in `json.rs`; the encoder already wrote one), and `row.rs`'s `hydrated`
-reads a `NULL` element into `array<?T>` and now refuses one in `array<T>` (it was admitted before;
-see the Db decision). E0756's helps, its card and the rule name `?T`, `array<T>` and `array<?T>`. The
-check record's `FORMAT` moved to 8. Green, run once each: build, clippy, the conformance case,
-`every_form_the_e0756_help_names_is_reachable` and `a_row_list_field_reads_a_null_element`.
+Stages 1 (`2bb559a4cd`) and 2 (`cab231378a`) are done. A `#[Json\Derive]` class that writes its own
+`fromJson` gets the generated `toJson` alone and needs no constructor or same-named parameter
+(`check_class_format`, `check_constructor_parameter` and `check_json_sites` in `derive.rs`).
+`CodecField::param` is `Option<usize>` (see the decision), and the record `FORMAT` is 9. The rule
+states the requirement for a generated decoder, its cost, and the union decline's real reason;
+`derive-generates-what-is-missing.md` names the own-decoder case. Green, run once each: build,
+`cargo clippy --all-targets -- -D warnings`, and the stage 2 conformance case.
 
-The conformance case from last session did not compile (`===`, `->` on a nullable); it is fixed.
+The acceptance sweep named nightly run 48605834825 again. It is still the newest scheduled run, and
+its failures were fixed before it was named (`ea5665beec`, `e459bcad95`, `2cfdcc93bc`). Check the
+next nightly for `no_request_waits_for_the_whole_queue` on macOS and for ASAN. If the walk test
+fails again, make the test client declare `workspace.didChangeWatchedFiles.dynamicRegistration`.
 
-The acceptance sweep named nightly run 48605834825 again. It was already fixed last session
-(`ea5665beec`, `e459bcad95`, `2cfdcc93bc`), and no newer nightly existed. Check the next nightly for
-`no_request_waits_for_the_whole_queue` on macOS and for ASAN. If the walk test fails again, make the
-test client declare `workspace.didChangeWatchedFiles.dynamicRegistration`.
-
-Tests that may go red at the gate: a test or `.out` that pins E0756's old help or card text, and
-any row test that read a `NULL` element into an `array<T>` field and expected it to pass.
+Tests that may go red at the gate: a test or `.out` that pins E0756's old help or card text; any row
+test that read a `NULL` element into an `array<T>` field and expected it to pass; a stdlib or
+runtime test that formats an internal-error message with a bare constructor position (it now prints
+`Some(n)`); and a record or view snapshot that pins `FORMAT` 8.
 
 ### Next
 
-Stage 2: write the conformance case
-`tests/conformance/core/json-derive-a-class-with-its-own-fromjson-needs-no-constructor-parameters.nvst`
-first. Then `crates/nvs-types/src/derive.rs`: the `E_DERIVE_BOTH_HALVES` and
-`E_DERIVE_FIELD_NOT_A_PARAMETER` checks near `:2959` to `:2976`, and `check_constructor_parameter`
-at `:3447`. The union comment is at `derive.rs:2819`. In
-`docs/rules/core-classes/derive-property-list.md`, the requirement is at `:13` and the union bullets
-at `:89` to `:92`. Then `bun nv rules --render`. Recheck each anchor with `bun nv peek --locate`.
+Stage 3, the proofs and the website. `bun nv proofs --id
+'lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec'` and `bun nv proofs
+--id 'Core\Db\Connection::queryAs'` print the `about.md` and example paths. The JSON derive's
+`about.md` names `array<?T>` and a class that writes its own `fromJson`, with one example each (the
+stage's split gives the two examples to one writing subagent). `queryAs`'s `about.md` names
+`array<?T>`. Then `bun nv site --check stale` and `--stamp`, the three `changes.json` entries of
+§ *Website*, and `bun nv proofs --owed --goal derive-gaps`. Run `cargo fmt --all` before stamping.
 
 ### Backlog
