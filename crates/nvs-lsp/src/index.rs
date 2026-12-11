@@ -38,8 +38,11 @@
 //! graph ([`crate::analyse`]), so a file in three graphs would be indexed three
 //! times over. It is indexed once: the first analysis to reach a file owns its
 //! entry, and every later one skips it. The order the tree is walked in is the
-//! sorted path order the tree selection returns, so which analysis that is does not
-//! depend on a hash map's iteration.
+//! sorted path order the tree selection returns, except that a program that
+//! lends its `autoload` map takes its turn before the first file it lends to
+//! ([`SymbolIndex::turn_of`]). So which analysis that is depends on the tree
+//! alone, never on a hash map's iteration, and a program's one resolution
+//! indexes the class files under its roots.
 //!
 //! # Decision: invalidation follows the read edge, not the `require` edge
 //!
@@ -1731,8 +1734,9 @@ impl SymbolIndex {
             .map(|reads| reads.iter().cloned().collect())
     }
 
-    /// Analyses the first entry point in [`pending`](Self::pending) in path
-    /// order, and returns whether any is left.
+    /// Analyses the entry point whose turn is first in
+    /// [`pending`](Self::pending) ([`turn_of`](Self::turn_of)), and returns
+    /// whether any is left.
     ///
     /// An entry whose own file is already indexed and that owns no file is
     /// skipped. Its analysis would read the graph another entry already
@@ -1741,7 +1745,11 @@ impl SymbolIndex {
     /// most of the tree.
     pub fn settle_one(&mut self, documents: &Documents) -> bool {
         self.revalidate(documents);
-        let Some(entry) = self.pending.pop_first() else {
+        let entry = self
+            .pending
+            .first()
+            .map(|first| self.turn_of(documents, first));
+        let Some(entry) = entry.filter(|entry| self.pending.remove(entry)) else {
             // A rebuild of the type table a request started is an idle turn's
             // work, after the request was answered.
             if documents.rebuilding() {
@@ -1768,11 +1776,38 @@ impl SymbolIndex {
         true
     }
 
+    /// The entry whose turn comes when `first` is the first waiting entry in
+    /// path order: the program that lends `first` its `autoload` map, while
+    /// that program still waits, and otherwise `first`.
+    ///
+    /// A lender's graph holds most of the files it lends to, so its one
+    /// resolution indexes them, and their own turns then skip them. Taken in
+    /// path order, each class file under a root that sorts before its program
+    /// resolved its own graph through the same map again: on the large
+    /// program, seven entries loaded each file 3.5 times. The order stays
+    /// fixed by the tree alone, so the index does not depend on timing. A
+    /// lender never borrows, so this takes one step at most.
+    fn turn_of(&self, documents: &Documents, first: &Path) -> PathBuf {
+        Reads::lender_for(documents, first)
+            .map(nvs_hir::lenders::Lender::entry)
+            .filter(|program| *program != first && self.pending.contains(*program))
+            .map_or_else(|| first.to_path_buf(), Path::to_path_buf)
+    }
+
     /// Whether `entry`'s turn skips it: its own file is indexed and it owns
     /// no file, so its analysis would read a graph another entry indexed.
     fn skips(&self, entry: &Path) -> bool {
         self.panicked.contains(entry)
             || (self.files.contains_key(entry) && self.owned_by(entry).is_empty())
+    }
+
+    /// Whether the split cursor passes `entry`: it was split, its job
+    /// panicked, or its own file is indexed or claimed and it owns no file.
+    fn passed(&self, pool: &crate::workers::Pool, entry: &Path) -> bool {
+        pool.is_split(entry)
+            || self.panicked.contains(entry)
+            || ((self.files.contains_key(entry) || pool.is_claimed(entry))
+                && self.owned_by(entry).is_empty())
     }
 
     /// The entries whose job panicked on a worker since the last call, each
@@ -2021,7 +2056,11 @@ impl SymbolIndex {
                     self.panic_log.push(entry);
                 }
             }
-            let Some(head) = self.pending.first().cloned() else {
+            let Some(head) = self
+                .pending
+                .first()
+                .map(|first| self.turn_of(documents, first))
+            else {
                 pool.stop();
                 self.changed = FxHashMap::default();
                 documents.unshare_parses();
@@ -2069,18 +2108,25 @@ impl SymbolIndex {
             let Some(next) = next else {
                 break;
             };
-            if pool.is_planning(&next) {
-                break;
-            }
-            let passed = pool.is_split(&next)
-                || self.panicked.contains(&next)
-                || ((self.files.contains_key(&next) || pool.is_claimed(&next))
-                    && self.owned_by(&next).is_empty());
-            if !passed {
-                match self.send(documents, pool, &next) {
-                    Sent::Plan | Sent::Failed => break,
-                    Sent::Parts | Sent::Nothing => {}
+            // The program that lends `next` its map is split first, as its
+            // turn comes first ([`turn_of`](Self::turn_of)).
+            let turn = self.turn_of(documents, &next);
+            let mut sent = None;
+            for entry in [&turn, &next] {
+                if pool.is_planning(entry) {
+                    sent = Some(Sent::Plan);
+                    break;
                 }
+                if !self.passed(pool, entry) {
+                    let now = self.send(documents, pool, entry);
+                    if matches!(now, Sent::Plan | Sent::Failed) {
+                        sent = Some(now);
+                        break;
+                    }
+                }
+            }
+            if sent.is_some() {
+                break;
             }
             pool.cursor = Some(next);
         }
@@ -2209,7 +2255,9 @@ impl SymbolIndex {
         // as one part: every part loads the whole graph, so two parts would
         // parse each missing file twice.
         let size = if held {
-            free.len().div_ceil(pool.size().min(free.len()))
+            free.len()
+                .div_ceil(pool.size().min(free.len()))
+                .min(PART_FILES)
         } else {
             free.len()
         };
@@ -3754,6 +3802,15 @@ pub fn short_name(name: &str) -> &str {
     let tail = tail.rsplit_once('\\').map_or(tail, |(_, last)| last);
     tail.trim_start_matches('$')
 }
+
+/// The most files one part of a split checks. A part's analysis keeps every
+/// checked file's expression types and builds every record before it ends, so
+/// its peak grows with its files. On the large program, at one worker, one
+/// part of all 421 files peaked at 36.0 MB and 889k allocations, and parts of
+/// 128 at 21.8 MB and 794k. Parts of 32 made 1.2M allocations, because each
+/// part copies its plan's interner and the entry's trivia. **Cost:** none in
+/// memory; at most one more job per 128 files of a graph.
+const PART_FILES: usize = 128;
 
 /// What [`SymbolIndex::send`] sent to the workers for one entry.
 enum Sent {

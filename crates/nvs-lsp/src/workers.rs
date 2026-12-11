@@ -22,11 +22,13 @@
 //! after the index's change counter moved past its plan, resolves the graph
 //! itself. The index plans the entry whose graph
 //! it does not know, then splits the graph's files that no entry indexed and
-//! no part in flight claims into one part per worker, in path order. An entry
-//! is split only once every entry before it in path order was, so the first
-//! entry in path order to reach a file is the one that checks it, as in the
-//! serial loop. The claims are kept here, on the server's thread, so nothing
-//! shared is locked.
+//! no part in flight claims into one part per worker, in path order, and at
+//! most 128 files a part (`index::PART_FILES`). An entry is split only once
+//! every entry before it in the index's turn order was, so the first entry in
+//! that order to reach a file is the one that checks it, as in the serial
+//! loop. The turn order is path order, with a lending program moved before the
+//! first file it lends to. The claims are kept here, on the server's thread,
+//! so nothing shared is locked.
 //!
 //! A part leaves out every file outside it. A left-out file this worker never
 //! checked counts no anonymous functions, so the names of the anonymous

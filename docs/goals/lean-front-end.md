@@ -286,6 +286,20 @@ bound is 1.1 loads per file and not 1. If a shared surface cannot give the same 
 per-entry resolution, the `.lspt` suite says so, and the session keeps per-entry resolution for that
 case alone.
 
+*What landed first, and how:* the trace showed the loads were not shared surfaces at all. Every
+class file of `large_program` sorts before `app.nvs`, borrows its map, and its turn came first. So
+seven class files each resolved their own graph through the same map (100 to 420 files each), and
+the survey's walk of `app.nvs` loaded all 421 once more: 1902 loads. A program that lends its map
+now takes its turn before the first file it lends to (`SymbolIndex::turn_of`). The turn order
+stays fixed by the tree alone, and both the serial loop and the split cursor follow it. The
+program's one resolution indexes every class file under its roots, and their own turns skip.
+This changes which analysis owns a lent file's record, from the first class file in path order
+to the lender. A record then sees the names the lender's entry declares, as `nvs check` of the
+program does. Loads fell to 842: the survey's walk and the lender's plan. One part then held
+the whole graph, so the one-worker peak rose from 27.5 MB to 36.0 MB, over its bound. A part
+now checks at most 128 files (`index::PART_FILES`): 21.8 MB and 794k allocations, both under
+the figures before. The survey's walk is the load left, measured below as *Next*.
+
 **The check lowers one file at a time.** The ownership pass reads callees across files
 (`crates/nvs-cli/src/cache/per_file/warnings.rs:9`). So the check first collects, for every function,
 the summary the pass reads of a callee, then lowers, warns and frees each file in turn. The warnings are
@@ -427,6 +441,11 @@ builds, and the session builds once they all end.
 
 - [ ] `crates/nvs-lsp/src/index.rs:3892`: the cold settle's plan resolves each file once and records its
   surface.
+  - [x] trace which entries resolve on `large_program`: seven lent class files and the program
+  - [x] a lender's turn comes before the first file it lends to, in `settle_one` and the split
+  - [x] a part checks at most 128 files, so the one-worker peak stays under its bound
+  - [x] `CODE_*` lowered to the new figures, and the `.lspt` suite green
+  - [ ] the survey's walk of a lender is the lender's only resolution (842 loads to about 421)
 - [ ] `crates/nvs-lsp/src/document.rs:1749` and `:1809`: `analyse_lent` reads a reached file's resolved
   surface and resolves only the entry's own files, per lender for a lent map.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_loads_each_file_once` (`loaded=` within
@@ -476,38 +495,48 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 6 are done. Stage 6's third session landed the signature sharing (`7a7e007022`).
+Stages 1 to 6 are done. Stage 7's first session landed the lender-first turn order and the
+128-file part (*What landed first, and how* under *Each file is resolved once per cold index*).
 
-- A plan's `Resolution` carries `crate::graph::SharedSignatures`: the interner, the signature
-  parts and the fold its check left. `index::analyse_part` calls `Graph::adopt_signatures`
-  before `check_resolved`, which drops the worker's kept outputs. `CheckCache::signatures` and
-  `adopt` (`nvs-types/src/partial.rs`) share the parts and the folded table through `Arc`s.
-  `SignatureTable`'s lookup recorder is now the thread-local `RECORDING` in `signatures.rs`.
-- On `large_program` at 15 workers: peak 1.72 times the one-worker peak (was 4.09), 217 to 261
-  bytes per source byte (was 587), 70.3 allocations per token (was 86.7). `CODE_EVERY_CORE` is
-  lowered to 288 and 78. One worker measured 146.4 and 27.3, inside its bounds of 159 and 30.
-- The 1.25-times test is still `#[ignore]`d. It moved to stage 9 with the `flat-in-workers`
-  check, because stage 6 had its two sessions (*What stops it*). Standing decisions *The second
-  cause* has the profile's ranking after this change.
+- `SymbolIndex::turn_of` (`crates/nvs-lsp/src/index.rs`) moves a waiting lender before the
+  first file it lends to, in `settle_one`, in `turns` and in the split cursor, which now sends
+  the lender then the entry (`SymbolIndex::passed`). `PART_FILES = 128` caps a part in `send`.
+- On `large_program` at one worker: 842 loads (2.0 per file, was 4.52), 114.2 bytes per source
+  byte (was 144.8), 19.8 allocations per token (was 26.95). At 15 workers: 225.5 to 229.5 bytes
+  per source byte and 31.2 allocations per token (was 70.3). `CODE_ONE_WORKER` is 126, 22 and
+  2.2 loads; `CODE_EVERY_CORE` is 253, 35 and 2.2. The every-core peak is now 2.0 times the
+  one-worker peak, because the one-worker peak fell; the 1.25-times test stays stage 9's.
+- The `.lspt` suite ran green on this change. The cold-code bound test ran green by name.
 
 ### Next
 
-Stage 7: each file's names are resolved once per cold index. It runs alone in `nvs-lsp`, and
-stage 8 (`nvs-cli`'s check path, `nvs-ir`) may run beside it.
+Stage 7, second session: the survey's walk is the last extra resolution. It runs alone in
+`nvs-lsp` and `nvs-hir`; stage 8 may run beside it.
 
-- `crates/nvs-lsp/src/index.rs` `plan_entry` and the split: a cold settle's plans resolve each
-  file once (*Each file is resolved once per cold index*, § *Standing decisions*). Loads are 4.52
-  per file now, against a bound of 1.1.
-- `crates/nvs-lsp/src/document.rs` `resolve_lent` (`:1886`): read a reached file's resolved
-  surface from the plan that resolved it first, and resolve again only for a lent autoload map.
-- `crates/nvs-cli/tests/start_cost.rs`: write `a_cold_index_loads_each_file_once`, and lower
-  `CODE_*`'s `loads_per_file` in the same slice.
+- `crates/nvs-lsp/src/document.rs` `Documents::surveyed` (`:287`) calls
+  `nvs_hir::lenders::Lender::walk_through` (`crates/nvs-hir/src/lenders.rs:178`), which runs
+  `resolve_program_borrowing` with `CoreRoster::Trusted` over the lender's whole program: 421
+  loads on `large_program`. The plan of the same lender (`index::plan_entry`, through
+  `resolve_lent`) loads the same 421 again with the `Names` roster. Make one of them the only
+  resolution. The two options measured so far: keep the survey's resolution for the lender's
+  plan, which needs the survey to run `resolve_lent`'s configuration (roster, lints, extension
+  classes) and costs one kept resolution per lender until its plan; or a survey walk that loads
+  only the `require` chain, which narrows the rule's *the lender's walk read it* to the chain and
+  needs `rule:ide/an-autoloaded-file-borrows-its-programs-map` rewritten. Decide by the priority
+  ordering, and record it here.
+- `crates/nvs-cli/tests/start_cost.rs`: write `a_cold_index_loads_each_file_once` (`loaded=`
+  within 1.1 times the files, at one worker and at every core), and lower `CODE_*`'s
+  `loads_per_file` to it in the same slice.
+- A finding for stage 9: allocations per part are not linear in its files. One part of 421 files
+  made 889k allocations and two parts of at most 256 made 712k. A record's build
+  (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
 
-Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache misses or
-parses after a survey, because the survey's parses land in the session's cache; an `nvs-lsp`
-test that counts loads, checks or signature parts collected per worker part, because a part now
-loads nothing and collects no signature; and an `nvs-types` test that reads a table's recorded
-lookups from another thread. The full gate has not run on stages 3 to 6.
+Tests that may go red at the full gate: an `nvs-lsp` test that pins which entry owns a lent
+file's record, or counts the analyses of a cold settle, because a lender now takes its turn
+first; one that counts the parts of a split, because a part has at most 128 files; an `nvs-lsp`
+test that counts parse cache misses or parses after a survey; one that counts loads, checks or
+signature parts collected per worker part; and an `nvs-types` test that reads a table's recorded
+lookups from another thread. The full gate has not run on stages 3 to 7.
 
 ### Backlog
 

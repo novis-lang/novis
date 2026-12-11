@@ -428,27 +428,28 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 144.8 bytes per source byte, 26.95
-/// allocations per token, 1 parse and 4.52 loads per file. `refs` builds the whole index, and
-/// `outline` reads one parse of one file, so these cases drive `refs`.
+/// A cold `nvs code refs` at one worker measured 114.2 bytes per source byte, 19.8 allocations
+/// per token, 1 parse and 2 loads per file: the survey's walk of the program, and the program's
+/// own analysis, whose turn comes before the class files it lends its map to. `refs` builds the
+/// whole index, and `outline` reads one parse of one file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 159.0,
-    allocations_per_token: 30.0,
+    peak_per_byte: 126.0,
+    allocations_per_token: 22.0,
     parses_per_file: 1.1,
-    loads_per_file: 5.0,
+    loads_per_file: 2.2,
 };
 
-/// The same call at every core measured, at 15 workers, between 217.5 and 261.0 bytes per
-/// source byte, 70.3 allocations per token, 1 parse and 4.52 loads per file. A part checks
+/// The same call at every core measured, at 15 workers, between 225.5 and 229.5 bytes per
+/// source byte, 31.2 allocations per token, 1 parse and 2 loads per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, so neither the loads
 /// nor the signatures grow with the workers. The peak and the allocations still do, so a
 /// machine with more than 16 cores can go over these bounds until that stops (the goal's stage
-/// 6). A CI runner has four.
+/// 9). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 288.0,
-    allocations_per_token: 78.0,
+    peak_per_byte: 253.0,
+    allocations_per_token: 35.0,
     parses_per_file: 1.1,
-    loads_per_file: 5.0,
+    loads_per_file: 2.2,
 };
 
 /// A cold whole-program `nvs check` measured 178.5 bytes per source byte, 18.0 allocations per
