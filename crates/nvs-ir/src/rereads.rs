@@ -614,26 +614,26 @@ fn short_circuits(e: &Expr) -> bool {
 
 /// The expressions of `stmt` that run whenever it does: an `if`'s first
 /// condition, a loop's subject or condition, and the whole of a simple
-/// statement.
-fn heads(stmt: &Stmt) -> Vec<&Expr> {
+/// statement. They are a slice of the statement itself, so no list is made.
+fn heads(stmt: &Stmt) -> &[Expr] {
     match &stmt.kind {
-        StmtKind::Expr(e) | StmtKind::Return(Some(e)) => vec![e],
-        StmtKind::Echo(values) => values.iter().collect(),
+        StmtKind::Expr(e) | StmtKind::Return(Some(e)) => std::slice::from_ref(e),
+        StmtKind::Echo(values) => values,
         StmtKind::LocalDecl { value: Some(e), .. }
         | StmtKind::Destructure { value: e, .. }
         | StmtKind::While { cond: e, .. }
         | StmtKind::Foreach { subject: e, .. }
-        | StmtKind::Switch { subject: e, .. } => vec![e],
-        StmtKind::If { arms, .. } => arms.first().map(|arm| &arm.cond).into_iter().collect(),
+        | StmtKind::Switch { subject: e, .. } => std::slice::from_ref(e),
+        StmtKind::If { arms, .. } => arms.first().map_or(&[], |arm| std::slice::from_ref(&arm.cond)),
         StmtKind::For {
             init: ForInit::Exprs(init),
             ..
-        } => init.iter().collect(),
+        } => init,
         StmtKind::For {
             init: ForInit::Decl(decl),
             ..
         } => heads(decl),
-        _ => Vec::new(),
+        _ => &[],
     }
 }
 

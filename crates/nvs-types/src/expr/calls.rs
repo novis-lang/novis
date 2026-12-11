@@ -724,7 +724,7 @@ pub(crate) fn infer_static_call(
                             }
                             // The declaring class — see [`infer_method_call`] for why
                             // the receiver's own is the wrong label.
-                            (owner, name.to_owned(), sig)
+                            (owner, name, sig)
                         });
                     // `rule:classes/constructor-is-a-method-named-constructor`:
                     // `parent::constructor(...)` written in a constructor's own
@@ -842,7 +842,7 @@ pub(crate) fn infer_static_call(
     });
     let label = resolved
         .as_ref()
-        .map(|(owner, name, _)| (owner, name.as_str()));
+        .map(|(owner, name, _)| (owner, *name));
     // A retrieval lowers its type argument with `static` bound to the class
     // its target names (`rule:attributes/a-declaration-names-its-class-with-static`).
     let binding = crate::retrieval::static_binding(label, args, ctx, env);
@@ -857,7 +857,7 @@ pub(crate) fn infer_static_call(
     note_method_ref_args(resolved.as_ref(), args, env);
     note_retrieval_target(resolved.as_ref(), args, env);
     note_link_target(
-        resolved.as_ref().map(|(o, n, _)| (o, n.as_str())),
+        resolved.as_ref().map(|(o, n, _)| (o, *n)),
         args,
         env,
     );
@@ -1071,8 +1071,8 @@ pub(crate) fn infer_static_call(
     if let Some((qname, name, _)) = &resolved
         && crate::retrieval::is_retrieval(qname, name)
     {
-        let name = name.clone();
-        crate::retrieval::fold_retrieval(expr, &name, &written, type_args, args, ctx, env);
+        let name: &str = name;
+        crate::retrieval::fold_retrieval(expr, name, &written, type_args, args, ctx, env);
         return sig.map_or_else(|| env.interner.mixed(), |s| s.return_ty);
     }
     // `rule:programs/relative-paths-resolve-from-their-file`'s `thisFile` and
@@ -1083,16 +1083,16 @@ pub(crate) fn infer_static_call(
     if let Some((qname, name, _)) = &resolved
         && crate::paths::is_this(qname, name)
     {
-        let name = name.clone();
-        crate::paths::fold_this(expr, &name, args, env);
+        let name: &str = name;
+        crate::paths::fold_this(expr, name, args, env);
     }
     // `Zone::of` and `Zone::fixed` with a written argument are one immortal
     // zone, built while compiling. See [`crate::zones`].
     if let Some((qname, name, _)) = &resolved
         && crate::zones::is_builder(qname, name)
     {
-        let name = name.clone();
-        crate::zones::fold_builder(expr, &name, args, env);
+        let name: &str = name;
+        crate::zones::fold_builder(expr, name, args, env);
     }
     // `rule:programs/implementing`'s enumeration, which is not a call at all once it has been
     // answered — the arm above's reasoning, for a fold whose answer allocates.
@@ -1133,8 +1133,8 @@ pub(crate) fn infer_static_call(
     if let Some((qname, name, _)) = &resolved
         && crate::links::is_link(qname, name)
     {
-        let name = name.clone();
-        crate::links::record_site(expr, &name, args, &slots, ctx, env);
+        let name: &str = name;
+        crate::links::record_site(expr, name, args, &slots, ctx, env);
     }
     // `rule:routing/a-route-target-parameter-is-checked-like-a-link`: a user
     // method's `Target` call is recorded the same way, and checked only.
@@ -1790,7 +1790,7 @@ fn reject_unforwardable_method_ref(
 /// (`rule:attributes/a-retrieval-matches-the-declaration-it-names`). The retrieval folds it at check
 /// time and nothing calls it, so [`infer_static_call`] does not refuse it.
 fn note_retrieval_target(
-    resolved: Option<&(QName, String, MethodSig)>,
+    resolved: Option<&(QName, &str, MethodSig)>,
     args: &CallArgs,
     env: &mut Env<'_>,
 ) {
@@ -1863,7 +1863,7 @@ fn note_link_target(resolved: Option<(&QName, &str)>, args: &CallArgs, env: &mut
 /// than matched up by a second mapping that would then have to stay in step
 /// with [`super::args::map_arguments`].
 fn note_method_ref_args(
-    resolved: Option<&(QName, String, MethodSig)>,
+    resolved: Option<&(QName, &str, MethodSig)>,
     args: &CallArgs,
     env: &mut Env<'_>,
 ) {

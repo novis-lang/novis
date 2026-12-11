@@ -302,6 +302,44 @@ fn exact_list(mut building: Vec<Inst>) -> Vec<Inst> {
     exact
 }
 
+thread_local! {
+    /// Empty block lists that earlier functions built in, with their room kept, so a new
+    /// function's blocks do not grow from nothing again. [`Lowering::finish`] gives each back.
+    ///
+    /// **What it spends:** at most [`POOL_BLOCK_LISTS`] lists of at most
+    /// [`POOL_BLOCK_ROOM`] blocks of at most 200 bytes each, per thread that lowers: under
+    /// 200 KB.
+    static BLOCK_LISTS: std::cell::RefCell<Vec<Vec<Building>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The most empty lists [`BLOCK_LISTS`] keeps: one per function being lowered at once.
+const POOL_BLOCK_LISTS: usize = 8;
+/// The most room a list [`BLOCK_LISTS`] keeps may have, in blocks.
+const POOL_BLOCK_ROOM: usize = 128;
+const _: () = assert!(std::mem::size_of::<Building>() <= 200);
+
+/// An empty block list for a new function: one an earlier function gave back, or a new one.
+fn pooled_blocks() -> Vec<Building> {
+    BLOCK_LISTS
+        .with(|lists| lists.borrow_mut().pop())
+        .unwrap_or_default()
+}
+
+/// Gives an emptied block list back to [`BLOCK_LISTS`], if it is not too large to keep.
+fn give_back_blocks(list: Vec<Building>) {
+    debug_assert!(list.is_empty(), "a block list goes back empty");
+    if list.capacity() == 0 || list.capacity() > POOL_BLOCK_ROOM {
+        return;
+    }
+    BLOCK_LISTS.with(|lists| {
+        let mut lists = lists.borrow_mut();
+        if lists.len() < POOL_BLOCK_LISTS {
+            lists.push(list);
+        }
+    });
+}
+
 /// One loop's exit points, gathered while its body is lowered.
 /// [`Lowering::lower_while`]/[`Lowering::lower_foreach`] push one of these
 /// onto [`Lowering::loop_stack`] before lowering the body and pop it back off
@@ -3596,7 +3634,7 @@ impl<'a> Lowering<'a> {
             enums,
             src,
             ret_ty,
-            blocks: Vec::new(),
+            blocks: pooled_blocks(),
             release_order: Vec::new(),
             loop_stack: Vec::new(),
             try_stack: Vec::new(),
@@ -5567,9 +5605,9 @@ impl<'a> Lowering<'a> {
             Some(debug) => (Some(debug.slots), debug.catches),
             None => (None, Vec::new()),
         };
-        let blocks = self
-            .blocks
-            .into_iter()
+        let mut building = self.blocks;
+        let blocks = building
+            .drain(..)
             .map(|Building { id, insts, term }| BasicBlock {
                 id,
                 insts: exact_list(insts),
@@ -5581,6 +5619,7 @@ impl<'a> Lowering<'a> {
                 }),
             })
             .collect();
+        give_back_blocks(building);
         (blocks, stmt_spans, edge_spans, debug_slots, debug_catches)
     }
 
