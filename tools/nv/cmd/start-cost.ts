@@ -63,8 +63,9 @@
 // `nvs_runtime::budget` that every allocation passes through. DHAT's file is kept at
 // `.agent-tmp/start-cost/dhat.json` for a closer look.
 //
-// `--callers <site>` ranks the callers of every site whose name has `<site>`: each stack is counted
-// under the next `nvs_` frame below the site. With `--profile` it ranks the new profile; alone it
+// `--callers <frame>` ranks the callers of every frame whose name has `<frame>`, at any depth of a
+// stack: each stack is counted under the next `nvs_` frame below the match, so a name such as
+// `Summary as core::clone::Clone` or `to_string` says who clones or prints. With `--profile` it ranks the new profile; alone it
 // reads the kept one and runs nothing. It prints the callers by blocks and by bytes live at the peak,
 // which says who holds the peak behind a shared site such as a parse or a check.
 //
@@ -332,21 +333,29 @@ export function rankDhat(dhat: Dhat): Site[] {
 }
 
 /**
- * `--callers`: the allocations whose site's name has `site`, summed by the next frame below
- * the site that is a function of an `nvs_` crate, its caller. A frame of `alloc` or `core`
- * generic over an `nvs_` type, such as `<Vec<nvs_types::X>>::push_mut`, is skipped. A stack
- * with no such frame below the site counts as `(no nvs_ caller)`. Every other stack is left out.
+ * `--callers`: the allocations of every stack with a frame whose name has `site`, summed by the
+ * next frame below it that is a function of an `nvs_` crate, its caller. The match is the
+ * topmost such frame, carried down over the frames right below it that match too. A frame of
+ * `alloc` or `core` generic over an `nvs_` type, such as `<Vec<nvs_types::X>>::push_mut`, is
+ * skipped, and so is an `alloc` or `std` trait's glue for an `nvs_` type, such as
+ * `<nvs_hir::QName as alloc::string::ToString>::to_string`. A stack with no such frame below
+ * the match counts as `(no nvs_ caller)`. Every other stack is left out.
  */
 export function rankCallers(dhat: Dhat, site: string): Site[] {
   return sumBy(dhat, (names) => {
-    if (!names[0]?.includes(site)) return undefined;
-    return names.slice(1).find(ownFrame) ?? "(no nvs_ caller)";
+    let at = names.findIndex((name) => name.includes(site));
+    if (at < 0) return undefined;
+    while (names[at + 1]?.includes(site)) at++;
+    return names.slice(at + 1).find(ownFrame) ?? "(no nvs_ caller)";
   });
 }
 
-/** Whether a frame is a function of an `nvs_` crate, not a library function generic over one. */
+/**
+ * Whether a frame is a function of an `nvs_` crate: not a library function generic over one,
+ * and not the glue of an `alloc` or `std` trait implemented for one.
+ */
 function ownFrame(name: string): boolean {
-  return /^<?nvs_/.test(name);
+  return /^<?nvs_/.test(name) && !/^<nvs_\S* as (alloc|std)::/.test(name);
 }
 
 /** Every stack's allocations summed under the name `key` gives its `nvs_` frames, top first. */

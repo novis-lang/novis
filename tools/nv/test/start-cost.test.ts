@@ -136,6 +136,30 @@ test("--callers ranks one site's stacks by the nvs_ frame below it", () => {
   expect(parse(["--code", "--callers", "parse"])).toBe("--callers goes alone or with --profile");
 });
 
+test("--callers matches a frame at any depth, and skips a library trait's glue below it", () => {
+  const dhat = {
+    ftbl: [
+      "[root]",
+      "0x1: <alloc::string::String as core::fmt::Write>::write_str (string.rs:1)",
+      "0x2: <nvs_hir::qname::QName as core::fmt::Display>::fmt (qname.rs:272)",
+      "0x3: <nvs_hir::qname::QName as alloc::string::SpecToString>::spec_to_string (string.rs:2)",
+      "0x4: <nvs_hir::qname::QName as alloc::string::ToString>::to_string (string.rs:3)",
+      "0x5: nvs_hir::symbol::declare (symbol.rs:166)",
+      "0x6: nvs_ir::lower::emit (mod.rs:9)",
+    ],
+    pps: [
+      { tb: 10, tbk: 3, gb: 4, fs: [1, 2, 3, 4, 5] },
+      { tb: 6, tbk: 2, fs: [1, 2, 6] },
+      { tb: 1, tbk: 1, fs: [6] },
+    ],
+  };
+  expect(rankCallers(dhat, "to_string")).toEqual([{ name: "nvs_hir::symbol::declare (symbol.rs:166)", blocks: 3, bytes: 10, atPeak: 4 }]);
+  expect(rankCallers(dhat, "QName as core::fmt::Display")).toEqual([
+    { name: "nvs_hir::symbol::declare (symbol.rs:166)", blocks: 3, bytes: 10, atPeak: 4 },
+    { name: "nvs_ir::lower::emit (mod.rs:9)", blocks: 2, bytes: 6, atPeak: 0 },
+  ]);
+});
+
 test("the large entry autoloads each copy and names each copy's Hub", () => {
   const text = largeEntry(3);
   expect(text.startsWith("<?nvs\n")).toBe(true);
