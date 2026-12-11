@@ -731,14 +731,38 @@ Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 180 commits behind `mai
 `supply chain` (yanked owned_ttf_parser) is fixed in `fefd14707b`, its three `cost guards`
 in `ea5665beec`, and the linux-x86_64 gate-test race in `7ff4351194`. The macOS
 `a_cores_first_request_grows_nothing` (256 bytes) is the mid-request reading `e459bcad95`
-fixed. linux-aarch64's `a_disk_change_grows_nothing` is half fixed in `e990155cb3`: it failed
-three runs in four in WSL, and fails one in six now. `### Next`'s first item is the rest.
+fixed. linux-aarch64's `a_disk_change_grows_nothing` is half fixed in `e990155cb3`, and
+the server's empty `backlog` now frees its room at rest. It still fails about two runs in
+five in WSL, always by -163 bytes. `### Next`'s first item is the rest.
 
 ### Next
 
 **First, the rest of `a_disk_change_grows_nothing`
-(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** One run in six still fails in WSL, once by
--163 bytes. What `e990155cb3` fixed, found with a `blocks` build in WSL: a write that the system
+(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** About two runs in five fail in WSL, by
+-163 bytes: the rest after run 2 holds more than every later rest, which all agree.
+
+*What the last session found.* With `NVS_BLOCKS_TRACE=280,212,144,320` on the blocks build,
+dump 1 against dump 2 by size and first four project frames (an `awk` over the `#<n>` traced
+lines; address matching is useless, as blocks move each run) gave the same set in every run:
+one 144-byte `LookedUp::of` block from `build_analysis`, one 212-byte posting through
+`SymbolIndex::absorb` (`refresh` analysing an open reader), two 280-byte postings through
+`file_parts`, and one more 320-byte `Vec<Occurrence>` doubling in `build_analysis`. So after
+run 2 the index holds a record of some file with one more occurrence and lookup than it holds
+later: most likely a reader of `Helper` (`Part0`, `Part2`, or the open `Part1`) filed with
+`Helper::twice` found, where later rests file it as missed, or the reverse. A `TRACE`
+`eprintln!` in `SymbolIndex::merge` of each key, its entry, `occurrences.len()` and `uses`
+showed `Part0` and `Part2` re-filed at the rename (4 occurrences, `Helper::twice` missed) and
+again at the write-back (5). The next step: print that trace with the run number and a marker
+at each rest, and compare the files' last occurrence counts at rest 1 and rest 2 in a failing
+run against a passing one. The trace only shows with the variable passed straight to
+`wsl.exe -d novis-test -- bash -lc "... NVS_TRACE_MERGE=1 cargo test ... -- --nocapture"`,
+because `bun nv linux-test` passes no environment.
+*Tried and reverted:* moving the change counter in `revalidate` as `refresh` does
+(`changed`, so a job in flight at a disk change is stale). It changed nothing: a disk change
+reaches `refresh` first, which already moves it. Also note that a `bun nv linux-test` run
+syncs the whole tree. A half-built edit elsewhere fails the run with compile errors.
+
+What `e990155cb3` fixed, found with a `blocks` build in WSL: a write that the system
 reported as two events marked `Helper.nvs` a second time after the server read it. Only a worker
 read it again, from the text its own cache kept, so nothing came back, and the server rested
 with the file marked (a 78-byte path in `Graph::marks`) and no kept text (a 96-byte key and a
@@ -750,14 +774,14 @@ In WSL, `cargo test --features nvs-lsp/blocks --test lsp_zero_growth a_disk_chan
 with `NVS_BLOCKS_DIR` set, run with `bash -l` and `CARGO_TARGET_DIR=/var/tmp/nvs-target-wsl`
 from `/var/tmp/nvs-target-wsl-src/mnt-e-mwl`. It dumps once at the settle, then at each run's rest.
 Dump 1 is the second run. Diff two dumps by size, then rerun with `NVS_BLOCKS_TRACE` set to the
-sizes that moved, and count the traced blocks by size and first project frames. The other
-size that moved was a 352-byte `VecDeque<Message>`: the server's `backlog`
-(`server.rs`, `drain` at `:1074`). It keeps the room its longest drain needed, so it grows at
-whichever run first queues four messages. Fit it at rest, as `fit_postings` does, or take it
-with `std::mem::take` once empty. Then look for whatever ordering is left with a
-`TRACE` `eprintln!` of `ParseCache::unshare`'s key count and `forget_text`.
+sizes that moved, and count the traced blocks by size and first project frames.
 
 Stage 9 goes on after it: the profile loop toward the final bounds, then the workers' peak.
+The next lowering lever is `ResolvedCall::method` from the signature's own name. Its first
+step was tried: `ClassSignature::methods` keyed on `Arc<str>` gives 25 compile errors in
+`nvs-types` alone (`check.rs`, `commands.rs`, `conformance.rs`, `restrict.rs`, `routes.rs`,
+`signatures.rs`, `test_inherit.rs`, `expr/members.rs`), most a `.get(&name)` of a `String`
+that becomes `.get(name.as_str())`. The other crates' errors show only once those are fixed.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
