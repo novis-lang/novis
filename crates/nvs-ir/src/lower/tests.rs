@@ -6073,7 +6073,7 @@ fn frame_at(label: &str, member: Option<&str>) -> (Source, String) {
         &enums,
     );
     low.cur_stmt_span = Span::at(file, 14);
-    (low.source(), low.frame_label())
+    (low.source(), low.frame_label().to_string())
 }
 
 #[test]

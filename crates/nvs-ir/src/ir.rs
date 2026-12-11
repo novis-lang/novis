@@ -4364,8 +4364,9 @@ pub enum Terminator {
     /// is why the status travels to `nvs_trace_push` rather than being decided
     /// here.
     Propagate {
-        /// The backtrace label — see above.
-        frame: String,
+        /// The backtrace label — see above. Shared, so every landing block
+        /// of one line holds the same string.
+        frame: std::sync::Arc<str>,
     },
     /// A landing block's exit inside a `try`: on `THROWN`, enter `handler`;
     /// on any other non-`OK` status, take `onward`.

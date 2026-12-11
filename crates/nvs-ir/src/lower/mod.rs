@@ -3053,6 +3053,12 @@ pub(crate) struct Lowering<'a> {
     /// [`Terminator::Propagate`] carries. The caller of [`lower_method`]/
     /// [`lower_script`] picks the spelling; this is the same string.
     fn_label: String,
+    /// The last label [`Self::frame_label`] built, with the line it names.
+    /// Every landing block of one line shares it, so a line with several
+    /// calls that can fail builds its label once.
+    last_frame: Option<(u32, std::sync::Arc<str>)>,
+    /// The buffer [`Self::frame_label`] writes a new label into.
+    frame_text: String,
     /// The `Class::member` enclosing every statement this frame lowers, or
     /// `None` for a script frame, whose [`Self::fn_label`] names a frame
     /// rather than a member. [`Self::source`] is what reads it.
@@ -3436,6 +3442,8 @@ impl<'a> Lowering<'a> {
             this: None,
             entry: None,
             fn_label: name.to_owned(),
+            last_frame: None,
+            frame_text: String::new(),
             member: member.map(str::to_owned),
             cur_stmt_span: Span::at(src.id(), 0),
             foreach_seq: 0,
@@ -4339,9 +4347,34 @@ impl<'a> Lowering<'a> {
     /// does, reaching compiled code through [`Terminator::Propagate`] alone,
     /// so a producer called from a statement that needs no error path has no
     /// constant here at all and gets one emitted at its own call.
-    pub(crate) fn frame_label(&self) -> String {
-        let at = self.source();
-        format!("{}() at {}:{}", self.fn_label, at.file, at.line)
+    ///
+    /// The label of the line before is reused, so it builds one string per
+    /// line, not one per landing block, and reads the line alone.
+    pub(crate) fn frame_label(&mut self) -> std::sync::Arc<str> {
+        let line = self.line();
+        if let Some((at, label)) = &self.last_frame
+            && *at == line
+        {
+            return std::sync::Arc::clone(label);
+        }
+        // Written into a buffer the next label reuses, so a new label makes
+        // one allocation, the shared string's.
+        let mut text = std::mem::take(&mut self.frame_text);
+        text.clear();
+        let _ = std::fmt::Write::write_fmt(
+            &mut text,
+            format_args!("{}() at {}:{}", self.fn_label, self.src.name(), line),
+        );
+        let label: std::sync::Arc<str> = std::sync::Arc::from(text.as_str());
+        self.frame_text = text;
+        self.last_frame = Some((line, std::sync::Arc::clone(&label)));
+        label
+    }
+    /// The one-based line of the statement being lowered, as
+    /// [`Self::source`] gives it.
+    fn line(&self) -> u32 {
+        let (line, _) = self.src.line_col(self.cur_stmt_span.start);
+        u32::try_from(line + 1).expect("far more lines than a source file can hold")
     }
     /// Where the statement being lowered is, in
     /// `rule:errors/a-record-names-where-it-was-produced`'s three parts: the

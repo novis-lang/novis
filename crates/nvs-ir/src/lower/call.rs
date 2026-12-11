@@ -1665,7 +1665,7 @@ pub(crate) fn delegation_forward(
         id: stopped,
         insts: released,
         term: Terminator::Propagate {
-            frame: delegation.frame.clone(),
+            frame: delegation.frame.as_str().into(),
         },
     };
     let mut guard_blocks = Vec::new();
@@ -1807,7 +1807,7 @@ pub(crate) fn delegation_forward(
             id: landing,
             insts: vec![plain(InstKind::Release { operand: this })],
             term: Terminator::Propagate {
-                frame: delegation.frame.clone(),
+                frame: delegation.frame.as_str().into(),
             },
         },
         stopped_block,
