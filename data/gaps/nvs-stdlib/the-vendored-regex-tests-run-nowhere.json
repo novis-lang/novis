@@ -1,5 +1,6 @@
 {
   "module": "crates/nvs-stdlib/src/regex.rs",
   "title": "The vendored `fancy-regex`'s own unit tests run nowhere.",
-  "text": "`cargo test --locked -p fancy-regex --lib` resolves from the root, but the tests import `regex`, `matches` and `quickcheck`, and `vendor/fancy-regex/Cargo.toml` declares no dev-dependencies. Adding them puts `quickcheck` and `matches` in the lockfile and under the supply-chain checks. Then a `test-vendored` step in `tools/nv/cmd/deep.ts` (job `test`) and a step on `ci.yml`'s `linux-x86_64` conformance 2/2 leg run them."
+  "text": "`cargo test --locked -p fancy-regex --lib` resolves from the root, but the tests import `regex`, `matches` and `quickcheck`, and `vendor/fancy-regex/Cargo.toml` declares no dev-dependencies. Adding them puts `quickcheck` and `matches` in the lockfile and under the supply-chain checks. Then a `test-vendored` step in `tools/nv/cmd/deep.ts` (job `test`) and a step on `ci.yml`'s `linux-x86_64` conformance 2/2 leg run them.",
+  "goal": "db-time-and-schema"
 }

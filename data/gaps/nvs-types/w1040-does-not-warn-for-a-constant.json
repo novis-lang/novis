@@ -1,5 +1,6 @@
 {
   "module": "crates/nvs-types/src/case_options.rs",
   "title": "W1040 warns for a written text whose case can never match, and not for a constant with the same value.",
-  "text": "A comparison against a written text in the wrong case is always true for `!=` and never true for `==`, and `W1040` says so. The same comparison against a `const` whose folded value has the wrong case gives no warning. The check reads the literal only. It could read the folded value the way `crate::reasons::folded_str` does."
+  "text": "A comparison against a written text in the wrong case is always true for `!=` and never true for `==`, and `W1040` says so. The same comparison against a `const` whose folded value has the wrong case gives no warning. The check reads the literal only. It could read the folded value the way `crate::reasons::folded_str` does.",
+  "goal": "db-time-and-schema"
 }
