@@ -5016,6 +5016,7 @@ name = "nvs-diagnostics"
 version = "0.0.7"
 dependencies = [
  "anstyle",
+ "blake3",
  "insta",
  "nvs-footprint",
  "nvs-render",

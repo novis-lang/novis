@@ -83,7 +83,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use nvs_config::cache::{Digest, content_hash};
+use nvs_config::cache::Digest;
 use nvs_diagnostics::{
     Diagnostic, Diagnostics, Known, Pins, SourceFile, SourceId, SourceMap, Stamp, canonical_key,
 };
@@ -527,25 +527,31 @@ impl ParseCache {
 
     /// The hash of `src`'s text and the rows of its declaration surface,
     /// where the cache holds the parse of that text at `src`'s id.
+    ///
+    /// A file keeps its id when its text changes, so a parse at that id may be
+    /// of an older text. Such a parse is not `src`'s. A worker whose part
+    /// checked a plan's resolution found the server's parse of the text before
+    /// a write back, and filed that text's rows for good.
     pub(crate) fn hashes(&self, src: &SourceFile) -> Option<(Digest, &crate::surface::Rows)> {
         let key = self.key_of(src);
-        let entry = self.find(&key, src.id(), None)?;
+        let hash = Digest::from_bytes(src.text_hash());
+        let entry = self.find(&key, src.id(), &hash)?;
         Some((entry.hash, &entry.rows))
     }
 
-    /// The parse of `key` at `id`, and of the text that hashes to `hash` where
-    /// one is given: this cache's own, else the server's.
-    fn find(&self, key: &Path, id: SourceId, hash: Option<&Digest>) -> Option<&Arc<Entry>> {
+    /// The parse of `key` at `id` of the text that hashes to `hash`: this
+    /// cache's own, else the server's.
+    fn find(&self, key: &Path, id: SourceId, hash: &Digest) -> Option<&Arc<Entry>> {
         [&self.files, &self.server]
             .into_iter()
             .filter_map(|files| files.get(key))
-            .find(|entry| entry.id == id && hash.is_none_or(|hash| entry.hash == *hash))
+            .find(|entry| entry.id == id && entry.hash == *hash)
     }
 
     /// The entry for `src`'s text and id, parsed now if the cache has none,
     /// with its diagnostics reported into `diags` either way.
     fn entry(&mut self, src: &SourceFile, diags: &mut Diagnostics) -> &Entry {
-        let hash = content_hash(src.text().as_bytes());
+        let hash = Digest::from_bytes(src.text_hash());
         let key = self.key_of(src).into_owned();
         if let Some(path) = src.path()
             && !self.keys.contains_key(path)
@@ -598,7 +604,7 @@ impl ParseCache {
         {
             Arc::make_mut(&mut self.files).remove(key.as_path());
         }
-        if self.find(&key, src.id(), Some(&hash)).is_none() {
+        if self.find(&key, src.id(), &hash).is_none() {
             self.misses += 1;
             let mut own = Diagnostics::new();
             // A lean cache keeps no index, so it builds none.
@@ -629,7 +635,7 @@ impl ParseCache {
             }
         }
         let entry = self
-            .find(&key, src.id(), Some(&hash))
+            .find(&key, src.id(), &hash)
             .expect("the parse was found or made above");
         for diagnostic in &entry.diags {
             diags.report(diagnostic.clone());
@@ -669,6 +675,7 @@ impl Parses for ParseCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nvs_config::cache::content_hash;
 
     const BEFORE: &str =
         "class Helper {\n    public function twice(int $n): int { return $n * 2; }\n}\n";
@@ -710,5 +717,29 @@ mod tests {
         assert_eq!(hash, content_hash(AFTER.as_bytes()));
         let (_, server_rows) = server.hashes(after.file(at)).expect("the server parsed it");
         assert_eq!(rows.digest(), server_rows.digest());
+    }
+
+    /// The server parsed a file's text before a write back. A worker then
+    /// loads the new text at the same id and does not parse it, because its
+    /// part checks a plan's resolution. The server's parse is of the older
+    /// text, so it gives no hash and no rows for the new one.
+    #[test]
+    fn a_parse_of_an_older_text_at_the_same_id_gives_no_rows() {
+        let mut server = ParseCache::default();
+        let (before, at) = one_file(AFTER);
+        server.entry(before.file(at), &mut Diagnostics::new());
+        let mut worker = ParseCache::default();
+        worker.adopt(server.share());
+
+        let (after, at) = one_file(BEFORE);
+        assert!(
+            worker.hashes(after.file(at)).is_none(),
+            "the rows of the text before the write back are not the file's"
+        );
+        assert!(server.hashes(after.file(at)).is_none());
+        assert_eq!(
+            after.file(at).text_hash(),
+            *content_hash(BEFORE.as_bytes()).as_bytes()
+        );
     }
 }

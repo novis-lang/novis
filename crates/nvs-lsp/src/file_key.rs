@@ -197,7 +197,7 @@ impl<'a> Surfaces<'a> {
             let name = *blake3::hash(parses.key_of(src).as_os_str().as_encoded_bytes()).as_bytes();
             surfaces.names.insert(id, name);
             let Some((text, rows)) = parses.hashes(src) else {
-                let text = *blake3::hash(src.text().as_bytes()).as_bytes();
+                let text = src.text_hash();
                 shared.update(&name);
                 shared.update(&text);
                 surfaces.texts.insert(id, text);

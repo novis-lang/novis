@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 use crate::span::{BytePos, SourceId, Span};
@@ -90,6 +90,10 @@ pub struct SourceFile {
     /// caller kept ([`SourceMap::know`]). Then the file exists, and its
     /// [`key`](Self::key) is the path the disk resolves it to.
     on_disk: bool,
+    /// The BLAKE3 hash of [`text`](Self::text), once a reader asked for it
+    /// ([`text_hash`](Self::text_hash)). The text never changes, so the hash
+    /// is taken at most once per file. **What it spends:** 36 bytes per file.
+    hash: OnceLock<[u8; 32]>,
 }
 
 impl SourceFile {
@@ -118,6 +122,7 @@ impl SourceFile {
             stamp: None,
             key: None,
             on_disk: false,
+            hash: OnceLock::new(),
         }
     }
 
@@ -143,6 +148,15 @@ impl SourceFile {
     #[must_use]
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// The BLAKE3 hash of [`text`](Self::text). The first call hashes the
+    /// text, and every later call returns the same bytes without hashing.
+    #[must_use]
+    pub fn text_hash(&self) -> [u8; 32] {
+        *self
+            .hash
+            .get_or_init(|| *blake3::hash(self.text.as_bytes()).as_bytes())
     }
 
     /// The file's stamp when its text was read, in a map that keeps texts.
