@@ -585,6 +585,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             // so a diagnostic reported during the trial is what says this was
             // never a type.
             if self.at(TokenKind::Variable) && self.diags.len() == cp.diags_len {
+                self.commit(cp);
                 return Some(self.parse_for_decl_tail(start, Some(ty)));
             }
             self.restore(cp);
@@ -1071,6 +1072,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             self.restore(cp);
             return self.parse_expr_statement(start);
         }
+        self.commit(cp);
         let name = self.bump().span;
         let value = self
             .eat(TokenKind::Equals)
@@ -1166,6 +1168,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             self.restore(cp);
             return self.parse_expr_statement(start);
         }
+        self.commit(cp);
         self.finish_destructure_stmt(start, target)
     }
 
@@ -1235,6 +1238,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let cp = self.checkpoint();
         let key = self.parse_expr();
         if self.eat(TokenKind::FatArrow).is_some() {
+            self.commit(cp);
             return Some(key);
         }
         self.restore(cp);

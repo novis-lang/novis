@@ -1279,6 +1279,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let before = self.diags.len();
         let (args, _) = self.parse_type_args(self.last_span);
         if self.diags.len() == before && self.at(TokenKind::LParen) {
+            self.commit(cp);
             return args;
         }
         self.restore(cp);

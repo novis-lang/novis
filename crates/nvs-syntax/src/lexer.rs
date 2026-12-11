@@ -87,11 +87,10 @@ enum Mode {
 /// an error — a malformed heredoc header, an unterminated string — rather
 /// than aborting, so one lexer run surfaces every lexical problem in a file.
 ///
-/// `Clone` so the parser can checkpoint and restore a lexer position wholesale
-/// when a statement's grammar is genuinely ambiguous on a token prefix alone —
-/// see [`crate::parser::Parser::checkpoint`]. A clone carries the trivia
-/// collected so far, so restoring a checkpoint rewinds the trivia along with
-/// the position rather than leaving a speculative parse's comments behind it.
+/// The parser takes a [`LexerMark`] and rewinds to it when a statement's
+/// grammar is ambiguous on a token prefix alone — see
+/// [`crate::parser::Parser::checkpoint`]. The parser truncates the trivia
+/// itself, so a rewind leaves none of a speculative parse's comments behind.
 #[derive(Debug, Clone)]
 pub struct Lexer<'a> {
     file: &'a SourceFile,
@@ -193,6 +192,43 @@ impl<'a> Lexer<'a> {
         self.trivia = trivia;
     }
 
+    /// Where this lexer stands, written into `spare`'s buffers, for
+    /// [`crate::parser::Parser`]'s checkpoint to rewind to with
+    /// [`rewind`](Self::rewind). A spare from an earlier rewind already has
+    /// room for the mode stack and the pending tokens, so taking a mark
+    /// allocates nothing. The trivia is not in the mark: the parser truncates
+    /// it.
+    pub(crate) fn mark(&self, spare: Option<LexerMark>) -> LexerMark {
+        let mut mark = spare.unwrap_or_default();
+        mark.pos = self.pos;
+        mark.shebang_open = self.shebang_open;
+        mark.modes.clone_from(&self.modes);
+        mark.pending.clone_from(&self.pending);
+        mark
+    }
+
+    /// Moves this lexer back to `mark`, and returns a mark that holds the
+    /// buffers the lexer had, for the next [`mark`](Self::mark) to reuse.
+    pub(crate) fn rewind(&mut self, mut mark: LexerMark) -> LexerMark {
+        self.pos = mark.pos;
+        self.shebang_open = mark.shebang_open;
+        std::mem::swap(&mut self.modes, &mut mark.modes);
+        std::mem::swap(&mut self.pending, &mut mark.pending);
+        mark
+    }
+}
+
+/// A lexer's position, its mode stack and its pending tokens, taken by
+/// [`Lexer::mark`]. Its buffers are reused from one mark to the next.
+#[derive(Debug, Default)]
+pub(crate) struct LexerMark {
+    pos: BytePos,
+    shebang_open: bool,
+    modes: Vec<Mode>,
+    pending: VecDeque<Token>,
+}
+
+impl<'a> Lexer<'a> {
     /// Produces the next token, reporting any lexical errors along the way.
     ///
     /// Yields [`TokenKind::Eof`] forever once the input is exhausted and every

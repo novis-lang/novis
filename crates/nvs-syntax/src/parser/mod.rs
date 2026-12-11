@@ -67,7 +67,7 @@ use crate::ast::{
     WrittenModifier,
 };
 use crate::index::SyntaxIndex;
-use crate::lexer::Lexer;
+use crate::lexer::{Lexer, LexerMark};
 use crate::todo::todo_text;
 use crate::token::{Keyword, Token, TokenKind, Trivia, TriviaKind};
 
@@ -195,6 +195,11 @@ pub struct Parser<'src, 'd> {
     /// A body takes this list out while it reads its members, so an anonymous class inside a
     /// method body starts a list of its own.
     open_members: Vec<ClassMember>,
+    /// The buffers of checkpoints already restored or committed, for the next
+    /// [`Self::checkpoint`] to write into, so a checkpoint allocates nothing
+    /// once the parse has taken one. As deep as checkpoints nest, which is a
+    /// few.
+    spare_marks: Vec<(LexerMark, VecDeque<Token>)>,
 }
 
 /// The items a list pushed onto `open` since it started at `base`, moved into a `Vec` of
@@ -257,8 +262,11 @@ const MAX_RECURSION_DEPTH: u32 = 96;
 /// the more specific production and restoring on a mismatch is simpler and
 /// far less error-prone than hand-writing a lookahead classifier that
 /// duplicates the type grammar.
-struct Checkpoint<'src> {
-    lexer: Lexer<'src>,
+///
+/// A checkpoint ends in [`Parser::restore`] or [`Parser::commit`], and both
+/// keep its buffers for the next one.
+struct Checkpoint {
+    lexer: LexerMark,
     lookahead: VecDeque<Token>,
     last_span: Span,
     diags_len: usize,
@@ -306,6 +314,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             open_params: Vec::new(),
             open_match_arms: Vec::new(),
             open_members: Vec::new(),
+            spare_marks: Vec::new(),
         }
     }
 
@@ -788,20 +797,23 @@ impl<'src, 'd> Parser<'src, 'd> {
 
     /// Saves the current position, so a speculative parse can be undone by
     /// [`Self::restore`] if it turns out to be the wrong production.
-    fn checkpoint(&mut self) -> Checkpoint<'src> {
-        // The trivia collected so far is moved aside rather than cloned into
-        // the checkpoint: one is taken per ambiguous statement and the vector
-        // grows with the file, so cloning here would make a trivia-collecting
-        // parse quadratic in the comments before the cursor. `restore`
-        // truncates the live vector back to `trivia_len` instead, which is the
-        // same rewind the clone would have been.
+    fn checkpoint(&mut self) -> Checkpoint {
+        // The trivia collected so far is not copied into the checkpoint: one
+        // is taken per ambiguous statement and the vector grows with the file,
+        // so a copy would make a trivia-collecting parse quadratic in the
+        // comments before the cursor. `restore` truncates the live vector back
+        // to `trivia_len` instead.
         let trivia = self.lexer.take_trivia();
-        let lexer = self.lexer.clone();
         let trivia_len = trivia.len();
         self.lexer.put_trivia(trivia);
+        let (spare, mut lookahead) = match self.spare_marks.pop() {
+            Some((mark, lookahead)) => (Some(mark), lookahead),
+            None => (None, VecDeque::new()),
+        };
+        lookahead.clone_from(&self.lookahead);
         Checkpoint {
-            lexer,
-            lookahead: self.lookahead.clone(),
+            lexer: self.lexer.mark(spare),
+            lookahead,
             last_span: self.last_span,
             diags_len: self.diags.len(),
             trivia_len,
@@ -811,17 +823,24 @@ impl<'src, 'd> Parser<'src, 'd> {
 
     /// Undoes every token consumed and every diagnostic reported since
     /// `cp` was taken.
-    fn restore(&mut self, cp: Checkpoint<'src>) {
+    fn restore(&mut self, cp: Checkpoint) {
         let mut trivia = self.lexer.take_trivia();
         trivia.truncate(cp.trivia_len);
-        self.lexer = cp.lexer;
         self.lexer.put_trivia(trivia);
-        self.lookahead = cp.lookahead;
+        let spare = self.lexer.rewind(cp.lexer);
+        let lookahead = std::mem::replace(&mut self.lookahead, cp.lookahead);
+        self.spare_marks.push((spare, lookahead));
         self.last_span = cp.last_span;
         self.diags.truncate(cp.diags_len);
         if let Some(runs) = self.modifiers.as_mut() {
             runs.truncate(cp.modifiers_len);
         }
+    }
+
+    /// Keeps everything parsed since `cp` was taken, and keeps its buffers
+    /// for the next [`Self::checkpoint`].
+    fn commit(&mut self, cp: Checkpoint) {
+        self.spare_marks.push((cp.lexer, cp.lookahead));
     }
 
     // --- cursor -------------------------------------------------------------
