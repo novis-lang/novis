@@ -66,6 +66,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   unit, not about 3 ns. It wrote `Core\Regex::match` at 1.78 ms and many members at `0.0`. Read the
   `unit =` line before committing. Discard a run with a large unit, and record again once
   `tasklist | grep rustc` is empty. See `tools/nv/proofs/perf.ts`, `calibrate`.
+- **A normal `unit =` line does not prove a quiet run.** In `reflect-payload-values`' stage 3, a
+  run beside another session's build calibrated at 3.8 ns and still wrote `Core\Reflect::forClass`
+  7x slower, and others from 0.25x to 4.7x. Compare each new `ns_per_op` with the old one in `git
+  diff data/perf/members.ndjson`, and rerun a scattered group with `--force` once the CPU is
+  quiet. See `tools/nv/proofs/perf.ts`.
 - **A `changes.json` `fixed` entry may name only a feature whose tests moved, so a fix proved by
   new Rust tests needs a `// covers:` marker on them first.** In `session-store-one-job`'s stage
   2, `site --check changes` named `Core\Session::setShortLived` and

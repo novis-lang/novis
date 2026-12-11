@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-stdlib/src/reflect.rs, docs/rules/attributes/a-declaration-names-its-class-with-static.md, docs/rules/attributes/a-retrieval-matches-the-declaration-it-names.md]
   - id: 3
     title: "every changed member has its feature proofs, and the website says what reflection now returns"
-    status: open
+    status: done
     context: [docs/examples/core/Reflect-AttributeInfo/field/about.md]
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
@@ -223,13 +223,13 @@ chain order and neither runs as a side goal beside the other.
 `docs/examples/core/Reflect-AttributeInfo/` or `docs/examples/core/Reflect-ClassInfo/`. None of them
 builds, and the session builds once they all end.
 
-- [ ] For `Core\Reflect\AttributeInfo::field`, `Core\Reflect\AttributeInfo::fields` and
+- [x] For `Core\Reflect\AttributeInfo::field`, `Core\Reflect\AttributeInfo::fields` and
   `Core\Reflect\ClassInfo::constant`: `about.md` rewritten for the new values, an example that reads a
   list and a class reference, and whatever else `bun nv proofs --id '<feature>'` names as owed.
   `rule:testing/feature-proofs`.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal reflect-payload-values`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal reflect-payload-values`, and every proof it names is written.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -240,36 +240,29 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 2 is done. Build and `clippy --all-targets -D warnings` are green. The nightly CI run
+Stages 1 to 3 are done. Build and `clippy --all-targets -D warnings` are green. The nightly CI run
 48605834825 the sweep named is the run an earlier session traced to fixes already on `main`.
 
-- The two conformance cases exist and pass:
-  `reflect-a-payload-field-reads-what-core-attributes-get-gives.nvst` and
-  `reflect-a-class-constant-reads-a-class-reference-an-array-and-an-enum-case.nvst`. Novis has no
-  `===`, so both compare with `==`, and an anonymous object field by field.
-- The sweep is committed. `proofs --run` over the `Core\Reflect\AttributeInfo`, `ClassInfo` and
-  `ConstantInfo` groups is green, and so is every case under `tests/conformance/core/`. The constant
-  with no value in every example and case is now a calculation such as `20 * 1024 * 1024`, since
-  an array constant has a value. `hasValue/02` is renamed `02-a-calculated-constant-has-no-value`,
-  and the payload case `reflect-an-attributes-payload-reads-back-its-literals-and-a-class-constant`.
-- The keys of `fields()` are `tainted string` (every `array<mixed>`'s keys are), and `field` is a
-  sink (`rule:security/sink-predicate`), so a loop reads `$value` from `foreach ($x->fields() as
-  tainted string $k => mixed $v)` and never passes `$k` back to `field`. The rule says so.
-- The three rule fragments and the `reflect.rs` module doc (§ *a payload and a constant read what
-  `Core\Attributes::get` reads*) describe the new values and their memory.
+- `proofs --gate --goal reflect-payload-values` owes nothing, and `site --check stale changes
+  review` is green.
+- `about.md` of `AttributeInfo::field`, `fields`, `ClassInfo::constant`, `constants` and
+  `ConstantInfo::hasValue` describe the new values. `field/04-a-list-and-a-class-name`,
+  `fields/04-every-value-as-json` and `constant/04-a-list-and-a-class` read a list and a class.
+  The help cards of the three members in `reflect.rs` were reworded after the newcomer review.
+- `changes.json` has the four `changed` entries, `fields` as `breaking` with its `instead`. Seven
+  members whose tests moved with no behaviour change are `unseen` records.
+- A payload field whose class constant is a calculation does not compile (`E0792`), so a
+  payload's `field` and `fields` never meet a field with no value in a program. The texts say
+  nothing about that case. Only `ClassInfo::constant` meets it.
+- The 42 `Core\Reflect` perf figures are recorded. The first run shared the CPU with another
+  session's build and scattered, so the whole set was measured again with `--force` on a quiet CPU.
 
 No test is expected red.
 
 ### Next
 
-1. Stage 3, `about.md` for `AttributeInfo::field`, `AttributeInfo::fields`, `ClassInfo::constant`
-   and `ConstantInfo::hasValue` (its `about.md` still says an `array` constant has no value):
-   rewrite each, add the example the item names (a list and a class reference), then
-   `bun nv proofs --owed --goal reflect-payload-values` and pay what it names. Follow the stage's
-   `**Split:**` line.
-2. `website/src/data/changes.json`: the three `changed` entries of § *Website*, plus `hasValue`.
-   Then `bun nv site --check stale`, `changes` and `review`.
-3. Stage 4 closes with a build, this goal's tests by name and `bun nv close --goal
-   reflect-payload-values`.
+1. Stage 4 closes the goal: a build, the two conformance cases and the three `--lib` tests of the
+   `one-folder` check by name, then `bun nv close --goal reflect-payload-values`, and every red it
+   names fixed. The full gate runs at a later goal of the chain.
 
 ### Backlog
