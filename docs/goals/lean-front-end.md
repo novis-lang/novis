@@ -58,7 +58,13 @@ checks:
     stage: 2
     name: "nvs code keeps its index where the data folder cannot be written, warns once, and outline builds no index"
     run: [cargo, test, --test, code]
-    tests: [nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written, outline_reads_one_file_and_builds_no_index]
+    tests: [nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written, outline_reads_one_file_and_builds_no_index, a_warm_code_call_analyses_no_file_with_errors]
+    timeout: 1800
+  - id: index-saved
+    stage: 2
+    name: "an index file with a path that is not UTF-8 is saved, and a failed save names its reason"
+    run: [cargo, test, --lib]
+    tests: [an_index_with_a_path_that_is_not_utf8_is_saved]
     timeout: 1800
   - id: qname-shared
     stage: 3
@@ -149,7 +155,18 @@ DHAT over the debug Linux build on 2 copies (165 files) says where it goes:
   part of the tree, and the peak grows by about 120 MB per worker.
 - **A graph per entry.** Each entry's analysis resolves the whole graph it reaches
   (`crates/nvs-lsp/src/document.rs:1809`): `loaded=25385` for 1,445 files, about 17.5 per file. A
-  whole-program check loads each file once.
+  whole-program check loads each file once. The cost grows with how far one file's references
+  reach, not with the file count. The registry copies are islands of 80 files. A tree of 16 copies
+  in which every class names its counterpart in the next copy, plus several modules and many programs
+  that autoload the shared folder beside their own (1,780 files), loads 382,291 files, 215 per file. A
+  cold call there takes 22 s and 104 s of CPU on `main`, and 20 s on 0.0.7. A project with a large,
+  tightly coupled shared folder takes minutes.
+- **A file with errors defeats the saved index.** On that tree with 1,661 files in error, a warm call
+  analysed them again: 8.5 s and 4.25 GB, against 1.3 s and 177 MB with none in error.
+- **A failed save says nothing.** `indexed` drops the save's error (`crates/nvs-lsp/src/server.rs:4123`),
+  and `encode` refuses the whole file for one path that is not UTF-8
+  (`crates/nvs-lsp/src/disk_index.rs:258`). `nvs code` does not prepare the data folder
+  (`crates/nvs-cli/src/main.rs:483`), so nothing ever reports why no index file was written.
 - **The check's IR.** `nvs check` lowers the whole program for its copy and form warnings
   (`crates/nvs-cli/src/main.rs:1774`). The IR's instruction lists are its largest live item, 29 MB of a
   105 MB peak on 165 files. The expression table (25 MB) and the syntax tree (about 20 MB, 17 times the
@@ -176,7 +193,10 @@ on it has 10% room. Allocation and parse counts are exact.
 **The bounds are ratios of the fixture's own size**, so a change to the fixture does not move them: peak
 heap per source byte, allocations per token (the `compile:` line's `tokens=`), parses per file and loads
 per file. The fixture is `large_program` (`crates/nvs-cli/tests/start_cost.rs:128`), the one the
-start-cost guards already use. The final bounds (stage 9):
+start-cost guards already use. Its copies are islands, which hide the cost of reach, so stage 1
+gives it the coupling of the measured tree: every class of copy `k` names its counterpart in copy
+`k + 1` in one method's return type, and the last names the first. Without that, the loads-per-file
+bound passes on a fixture where nothing reaches far. The final bounds (stage 9):
 
 | Figure | Cold `nvs code outline` | Whole-program `nvs check` |
 |---|---|---|
@@ -268,6 +288,9 @@ is done.
 - [ ] `crates/nvs-diagnostics/src/work.rs:122` and `crates/nvs-cli/src/main.rs:871`: `allocations=` and
   `peak_heap=` on the `work:` line.
 - [ ] `crates/nvs-lsp/src/workers.rs:272`: `NOVIS_INDEX_WORKERS` in a debug build alone.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:128`: `large_program` links each copy's classes to the next
+  copy's, as § *Standing decisions* says, and the existing bounds of `every_command_on_a_large_program_stays_within_its_counted_work`
+  are measured again on it.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
   and `a_whole_program_check_on_a_large_program_stays_within_its_counted_work`, each with the ratios of
   § *Standing decisions* at today's figures plus 10%. Run both once by name.
@@ -283,6 +306,12 @@ is done.
 - [ ] `crates/nvs-lsp/src/server.rs:4136`: `index_file_of` falls back to it, and
   `crates/nvs-cli/src/code.rs:725` prints the one line. `nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written`
   in `crates/nvs-cli/tests/code.rs:1`.
+- [ ] `crates/nvs-lsp/src/server.rs:4123`: a save that fails prints one line naming the index file
+  and the reason, and `crates/nvs-lsp/src/disk_index.rs:258` writes a path that is not UTF-8 by its
+  bytes, so one such path no longer refuses the whole file. `an_index_with_a_path_that_is_not_utf8_is_saved`.
+- [ ] `crates/nvs-lsp/src/index.rs:3943`: a file with errors keeps its entry and its stamp as a clean
+  file does, so a warm call on an unchanged tree analyses nothing whatever the errors.
+  `a_warm_code_call_analyses_no_file_with_errors` in `crates/nvs-cli/tests/code.rs:1` (`parsed=0`).
 - [ ] `crates/nvs-cli/src/code.rs:1081`: `outline` from one parse, with
   `outline_reads_one_file_and_builds_no_index` (`read=1 parsed=1`, no index file written).
 - [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:251`: where the index file lives, the
