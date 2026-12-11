@@ -208,7 +208,7 @@ pub(crate) fn lower_anon_fn(
             *ty,
             InstKind::FieldGet {
                 object: self_v,
-                class: class.clone(),
+                class: class.as_str().into(),
                 field: name.clone(),
             },
         );
@@ -774,7 +774,7 @@ pub(crate) fn lower_callable(
             recv_ty,
             InstKind::FieldGet {
                 object: self_v,
-                class: class.clone(),
+                class: class.as_str().into(),
                 field: FCC_RECV.to_owned(),
             },
         );
@@ -1044,7 +1044,7 @@ pub(crate) fn lower_callable(
                     Ty::ClassDesc,
                     InstKind::FieldGet {
                         object: self_v,
-                        class: class.clone(),
+                        class: class.as_str().into(),
                         field: FCC_DESC.to_owned(),
                     },
                 );

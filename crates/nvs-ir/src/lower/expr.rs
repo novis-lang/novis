@@ -17,7 +17,7 @@ use super::*;
 /// `ExprInfo::Property` or `ExprInfo::HookedProperty` record.
 struct ClassPropertyRead {
     /// The class label the slot is read under, which is the record's class.
-    class: String,
+    class: std::sync::Arc<str>,
     name: String,
     ty: nvs_types::TypeId,
     /// A `get` hook's label, where the property has one.
@@ -3616,14 +3616,26 @@ impl<'a> Lowering<'a> {
         );
         let arity = i64::try_from(fn_expr.params.len()).expect("a parameter list fits an i64");
         let (arity_v, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(arity));
-        self.emit_field_set(*cur, obj, class.clone(), FN_ARITY.to_owned(), arity_v);
+        self.emit_field_set(
+            *cur,
+            obj,
+            class.as_str().into(),
+            FN_ARITY.to_owned(),
+            arity_v,
+        );
         // The declared parameter types are readable here and nowhere below
         // this crate — `callable` carries no parameter list for a call site to
         // compare against (`rule:types/anonymous-function`), so the object is what carries them
         // to the one caller that can act on them. See `FN_PARAM_TAGS`.
         let tags = param_tags_word(fn_expr, self.exprs, self.checked_types);
         let (tags_v, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(tags));
-        self.emit_field_set(*cur, obj, class.clone(), FN_PARAM_TAGS.to_owned(), tags_v);
+        self.emit_field_set(
+            *cur,
+            obj,
+            class.as_str().into(),
+            FN_PARAM_TAGS.to_owned(),
+            tags_v,
+        );
         let mut captured = Vec::with_capacity(names.len());
         for name in names {
             let &(v, ty) = env.get(name.as_str()).unwrap_or_else(|| {
@@ -3650,7 +3662,7 @@ impl<'a> Lowering<'a> {
             if ty.is_refcounted() {
                 self.emit_retain(*cur, v);
             }
-            self.emit_field_set(*cur, obj, class.clone(), name.clone(), v);
+            self.emit_field_set(*cur, obj, class.as_str().into(), name.clone(), v);
             captured.push((name, ty));
         }
         // A comparator row's `by` function: its own class, with this
@@ -3766,7 +3778,7 @@ impl<'a> Lowering<'a> {
             if ty.is_refcounted() && aliasing {
                 self.emit_retain(*cur, recv);
             }
-            self.emit_field_set(*cur, obj, class.clone(), FCC_RECV.to_owned(), recv);
+            self.emit_field_set(*cur, obj, class.as_str().into(), FCC_RECV.to_owned(), recv);
         }
         self.callables.push(PendingCallable {
             class,
@@ -3805,7 +3817,7 @@ impl<'a> Lowering<'a> {
         let class = format!("{}$fcc{}", self.fn_label, self.callables.len());
         let (params, names) = self.forwarded_params(call);
         let obj = self.emit_thunk_object(&class, &params, names, env, cur);
-        self.emit_field_set(*cur, obj, class.clone(), FCC_DESC.to_owned(), desc);
+        self.emit_field_set(*cur, obj, class.as_str().into(), FCC_DESC.to_owned(), desc);
         self.callables.push(PendingCallable {
             class,
             target: ThunkTarget::Forward {
@@ -3855,7 +3867,7 @@ impl<'a> Lowering<'a> {
         );
         let arity = i64::try_from(params.len()).expect("a parameter list fits an i64");
         let (arity_v, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(arity));
-        self.emit_field_set(*cur, obj, class.to_owned(), FN_ARITY.to_owned(), arity_v);
+        self.emit_field_set(*cur, obj, class.into(), FN_ARITY.to_owned(), arity_v);
         // The declared parameter types are readable here and nowhere below
         // this crate, exactly as they are at an anonymous function — the target's,
         // this time, rather than the anonymous function's own. See `FN_PARAM_TAGS`.
@@ -3865,26 +3877,14 @@ impl<'a> Lowering<'a> {
             Ty::Int,
             InstKind::ConstInt(i64::from_ne_bytes(tags.to_ne_bytes())),
         );
-        self.emit_field_set(
-            *cur,
-            obj,
-            class.to_owned(),
-            FN_PARAM_TAGS.to_owned(),
-            tags_v,
-        );
+        self.emit_field_set(*cur, obj, class.into(), FN_PARAM_TAGS.to_owned(), tags_v);
         // The target's parameter *names*, which only a resolved call knows and
         // only this crate is still holding — `rule:security/isolate-shares-nothing` binds an
         // isolate's `arguments:` by them, and `Core\Socket::upgrade(Chat::run)`
         // is such an entry with no constant beside it to carry them. See
         // `FN_PARAM_NAMES` for why the sibling anonymous function gets no such field.
         let (names_v, _) = self.emit(*cur, Ty::Str, InstKind::ConstStr(names));
-        self.emit_field_set(
-            *cur,
-            obj,
-            class.to_owned(),
-            FN_PARAM_NAMES.to_owned(),
-            names_v,
-        );
+        self.emit_field_set(*cur, obj, class.into(), FN_PARAM_NAMES.to_owned(), names_v);
         obj
     }
 
@@ -4262,8 +4262,20 @@ impl<'a> Lowering<'a> {
                 env,
             );
             self.forget_transferred_since(row_mark);
-            self.emit_field_set(*cur, row, label.clone(), "attribute".to_owned(), attribute);
-            self.emit_field_set(*cur, row, label.clone(), "instance".to_owned(), instance);
+            self.emit_field_set(
+                *cur,
+                row,
+                label.as_str().into(),
+                "attribute".to_owned(),
+                attribute,
+            );
+            self.emit_field_set(
+                *cur,
+                row,
+                label.as_str().into(),
+                "instance".to_owned(),
+                instance,
+            );
             self.own_transferred_temporary(row);
             entries.push((index.to_string(), row));
         }
@@ -4335,8 +4347,8 @@ impl<'a> Lowering<'a> {
                 env,
             );
             self.forget_transferred_since(row_mark);
-            self.emit_field_set(*cur, row, label.clone(), "class".to_owned(), name);
-            self.emit_field_set(*cur, row, label.clone(), "make".to_owned(), make);
+            self.emit_field_set(*cur, row, label.as_str().into(), "class".to_owned(), name);
+            self.emit_field_set(*cur, row, label.as_str().into(), "make".to_owned(), make);
             self.own_transferred_temporary(row);
             entries.push((index.to_string(), row));
         }
@@ -5050,7 +5062,7 @@ impl<'a> Lowering<'a> {
         {
             let read = (**read).clone();
             let facts = ClassPropertyRead {
-                class: read.class.to_string(),
+                class: read.class.shared(),
                 name: read.name,
                 ty: read.ty,
                 get: None,
@@ -6260,7 +6272,7 @@ impl<'a> Lowering<'a> {
     /// # Panics
     ///
     /// See [`Self::lower_static_property`].
-    pub(crate) fn static_property_of(&self, expr: &Expr) -> (String, String, Ty) {
+    pub(crate) fn static_property_of(&self, expr: &Expr) -> (std::sync::Arc<str>, String, Ty) {
         let Some(ExprInfo::StaticProperty { class, name, ty }) = self.exprs.lookup(expr.span)
         else {
             panic!(
@@ -6270,7 +6282,7 @@ impl<'a> Lowering<'a> {
             );
         };
         (
-            class.to_string(),
+            class.shared(),
             name.clone(),
             erase_checked_ty(*ty, self.checked_types),
         )
@@ -6812,7 +6824,7 @@ impl<'a> Lowering<'a> {
             ),
         };
         let facts = ClassPropertyRead {
-            class: class.to_string(),
+            class: class.shared(),
             name: name.clone(),
             ty,
             get,
@@ -7009,7 +7021,7 @@ impl<'a> Lowering<'a> {
             Ty::Bool,
             InstKind::FieldIsInit {
                 object,
-                class: class.to_owned(),
+                class: class.into(),
                 field: field.to_owned(),
             },
         );
@@ -7070,7 +7082,7 @@ impl<'a> Lowering<'a> {
             Some(
                 ExprInfo::Property { class, name, .. }
                 | ExprInfo::HookedProperty { class, name, .. },
-            ) => (class.to_string(), name.clone()),
+            ) => (class.shared(), name.clone()),
             _ => panic!(
                 "nvs-ir: `isinit` at {:?} names no resolved property, which \
                  `nvs_types::expr::presence::check_isinit_operand` refuses",
@@ -7319,7 +7331,7 @@ impl<'a> Lowering<'a> {
                 None => (v, ty),
             };
             reprs.insert(name.as_str(), ty);
-            self.emit_field_set(*cur, obj, class.clone(), name.clone(), v);
+            self.emit_field_set(*cur, obj, class.as_str().into(), name.clone(), v);
         }
         let reprs = sorted
             .iter()

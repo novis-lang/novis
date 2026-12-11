@@ -1910,7 +1910,7 @@ impl Retarget {
                         *class = twin.class.as_str().into();
                     }
                     InstKind::FieldSet { object, class, .. } if *object == twin.object => {
-                        class.clone_from(&twin.class);
+                        *class = twin.class.as_str().into();
                     }
                     InstKind::ConstInt(n) if result == Some(twin.arity) => *n = 1,
                     InstKind::ConstInt(n) if result == Some(twin.tags) => *n = twin.tags_word,

@@ -928,7 +928,7 @@ impl<'a> Lowering<'a> {
         for (name, value) in fields {
             let (value, ty) = self.emit_const_arg(value, None, env, cur);
             reprs.insert(name.as_str(), ty);
-            self.emit_field_set(cur, obj, class.clone(), name.clone(), value);
+            self.emit_field_set(cur, obj, class.as_str().into(), name.clone(), value);
         }
         let reprs = sorted
             .iter()
@@ -1534,7 +1534,7 @@ impl<'a> Lowering<'a> {
                             ty,
                             InstKind::FieldGet {
                                 object: object_v,
-                                class: class.to_owned(),
+                                class: class.into(),
                                 field: field.clone(),
                             },
                         );
@@ -1566,7 +1566,7 @@ impl<'a> Lowering<'a> {
                         arg.span
                     );
                 };
-                let class = class.to_string();
+                let class = class.shared();
                 let field = name.clone();
                 let (object_v, object_ty) = self.lower_expr(object, None, env, cur);
                 // `rule:classes/revocable-objects`: an `inout` property is read
@@ -1742,7 +1742,7 @@ pub(crate) fn delegation_forward(
             Ty::Bool,
             InstKind::FieldIsInit {
                 object: this,
-                class: delegation.class.clone(),
+                class: delegation.class.as_str().into(),
                 field: delegation.field.clone(),
             },
         ));
@@ -1795,7 +1795,7 @@ pub(crate) fn delegation_forward(
         Ty::Object,
         InstKind::FieldGet {
             object: this,
-            class: delegation.class.clone(),
+            class: delegation.class.as_str().into(),
             field: delegation.field.clone(),
         },
     ));

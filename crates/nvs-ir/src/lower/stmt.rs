@@ -648,7 +648,7 @@ impl<'a> Lowering<'a> {
                 else {
                     return false;
                 };
-                let class = class.to_string();
+                let class = class.shared();
                 let name = name.clone();
                 if erase_checked_ty(*ty, self.checked_types) != Ty::Str
                     || self.exprs.is_lateinit_property(&class, &name)
@@ -1591,7 +1591,7 @@ impl<'a> Lowering<'a> {
             *cur,
             Ty::Int,
             InstKind::FieldSlot {
-                class: class.to_owned(),
+                class: class.into(),
                 field: name.to_owned(),
             },
         );
@@ -1853,7 +1853,7 @@ impl<'a> Lowering<'a> {
                     ),
                 };
                 let field_ty = erase_checked_ty(ty, self.checked_types);
-                let class_label = class.to_string();
+                let class_label = class.shared();
                 let field_name = name.clone();
                 let observed_name = name.clone();
                 if let Some(label) = set {

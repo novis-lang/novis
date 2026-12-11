@@ -1722,8 +1722,10 @@ pub enum InstKind {
         /// The receiver, already lowered.
         object: ValueId,
         /// The class that actually declares the field, rendered the same way
-        /// `Call::target`'s class half is.
-        class: String,
+        /// `Call::target`'s class half is. It is the resolved name's own shared
+        /// string, as [`Self::New`]'s is, so a property read copies no text. The
+        /// other field and static-property instructions share it the same way.
+        class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
         field: String,
     },
@@ -1743,7 +1745,7 @@ pub enum InstKind {
         /// The receiver, already lowered.
         object: ValueId,
         /// The class that declares the field.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
         field: String,
     },
@@ -1761,7 +1763,7 @@ pub enum InstKind {
         /// The object the property is on, or `None` for a static property.
         object: Option<ValueId>,
         /// The class that declares the property.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The property's own name, `$`-sigil not included.
         name: String,
         /// The representation the slot has, whose tag `on: false` writes back.
@@ -1807,7 +1809,7 @@ pub enum InstKind {
         /// The receiver, already lowered.
         object: ValueId,
         /// The class that declares the field.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
         field: String,
     },
@@ -1819,7 +1821,7 @@ pub enum InstKind {
     /// scan of the field names. `class`/`field` are [`Self::FieldGet`]'s labels.
     FieldSlot {
         /// The class that declares the field.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
         field: String,
     },
@@ -1840,7 +1842,7 @@ pub enum InstKind {
         object: ValueId,
         /// The class that actually declares the field, rendered the same way
         /// `FieldGet::class` is.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The field's own name, `$`-sigil not included.
         field: String,
         /// The new value, already lowered.
@@ -1867,7 +1869,7 @@ pub enum InstKind {
     /// `ExprKind::StaticPropertyAccess` for that reason.
     StaticGet {
         /// The declaring class's label.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The property's own name, `$`-sigil not included.
         name: String,
     },
@@ -1878,7 +1880,7 @@ pub enum InstKind {
     /// only then stores. Defines no value.
     StaticSet {
         /// The declaring class's label.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The property's own name, `$`-sigil not included.
         name: String,
         /// The new value, already lowered.

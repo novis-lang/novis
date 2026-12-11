@@ -2586,7 +2586,7 @@ fn promoted_stores(
         if ty.is_refcounted() {
             low.emit_retain(entry, v);
         }
-        low.emit_field_set(entry, this, class.to_owned(), field.clone(), v);
+        low.emit_field_set(entry, this, class.into(), field.clone(), v);
         if let Some(calls) = pipeline.as_ref().and_then(|p| p.observer.as_ref()) {
             low.emit_observer_call(
                 entry,
@@ -2713,14 +2713,14 @@ pub fn lower_property_hook(
             );
         }
         Some(PropertyHookBody::Expr(e)) if is_set => {
-            let class = nvs_types::signatures::hook_label_class(name)
+            let class: std::sync::Arc<str> = nvs_types::signatures::hook_label_class(name)
                 .unwrap_or_else(|| {
                     panic!(
                         "nvs-ir: `{name}` is not a hook label, so the class whose slot a \
                          `set => expr;` hook stores into cannot be recovered from it"
                     )
                 })
-                .to_owned();
+                .into();
             let field = strip_sigil(span_text(src, p.name)).to_owned();
             let (v, _) = low.lower_expr(e, Some(prop_ty), &mut env, &mut cur);
             if prop_ty.is_refcounted() && low.sole_operand_borrowed(e) {
@@ -3301,7 +3301,7 @@ pub(crate) enum RefHolder {
         /// The receiver, evaluated once at staging time.
         object: ValueId,
         /// The declaring class's label.
-        class: String,
+        class: std::sync::Arc<str>,
         /// The property's own name.
         field: String,
     },
@@ -4761,7 +4761,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         b: BlockId,
         object: ValueId,
-        class: String,
+        class: std::sync::Arc<str>,
         field: String,
         value: ValueId,
     ) {
@@ -4785,7 +4785,7 @@ impl<'a> Lowering<'a> {
     pub(crate) fn emit_static_set(
         &mut self,
         b: BlockId,
-        class: String,
+        class: std::sync::Arc<str>,
         name: String,
         value: ValueId,
     ) {
@@ -5055,7 +5055,7 @@ impl<'a> Lowering<'a> {
                         base.span
                     );
                 };
-                let class_label = class.to_string();
+                let class_label = class.shared();
                 let field_name = name.clone();
                 let observer = observer.clone();
                 let (object_v, receiver_ty) = self.lower_expr(object, None, env, cur);
@@ -5364,13 +5364,13 @@ impl<'a> Lowering<'a> {
                 ty,
                 InstKind::FieldGet {
                     object,
-                    class: class.to_owned(),
+                    class: class.into(),
                     field: field.to_owned(),
                 },
             )
             .0
         });
-        self.emit_field_set(cur, object, class.to_owned(), field.to_owned(), written);
+        self.emit_field_set(cur, object, class.into(), field.to_owned(), written);
         if let Some(old_v) = old_v {
             self.emit_release(cur, old_v);
         }

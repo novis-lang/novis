@@ -71,7 +71,7 @@ impl<'a> Lowering<'a> {
     ///
     /// Panics outside a generator's `advance()` — every caller is reached
     /// only from one.
-    pub(crate) fn gen_target(&self) -> (String, ValueId) {
+    pub(crate) fn gen_target(&self) -> (std::sync::Arc<str>, ValueId) {
         let frame = self
             .generator
             .as_ref()
@@ -335,7 +335,7 @@ pub(crate) const GEN_UNWIND_METHOD: &str = "gen#unwind";
 /// `advance()` body is lowered — see [`lower_generator`].
 pub(crate) struct GenFrame {
     /// The state class's label.
-    pub(crate) class: String,
+    pub(crate) class: std::sync::Arc<str>,
     /// `T`, from the declared `Iterator<T>` return type.
     pub(crate) elem: Ty,
     /// This frame's own receiver, the state object.
@@ -774,10 +774,10 @@ pub(crate) fn lower_generator_factory(
         &env,
     );
     let (zero, _) = low.emit(entry, Ty::Int, InstKind::ConstInt(0));
-    low.emit_field_set(entry, gen_v, class.to_owned(), GEN_STATE.to_owned(), zero);
+    low.emit_field_set(entry, gen_v, class.into(), GEN_STATE.to_owned(), zero);
     // Written rather than left at the `New`'s null payload, because the flag
     // is read as a plain `Ty::Int` at every suspension point that tests it.
-    low.emit_field_set(entry, gen_v, class.to_owned(), GEN_UNWIND.to_owned(), zero);
+    low.emit_field_set(entry, gen_v, class.into(), GEN_UNWIND.to_owned(), zero);
 
     // Every stored parameter *transfers* the reference the caller handed this
     // frame — the field owns it from here, and there is no release to pair,
@@ -786,15 +786,15 @@ pub(crate) fn lower_generator_factory(
     // parked in [`GEN_CLASS`]. It is not refcounted, so it needs no release.
     if is_static {
         fields.push((GEN_CLASS.to_owned(), Ty::ClassDesc));
-        low.emit_field_set(entry, gen_v, class.to_owned(), GEN_CLASS.to_owned(), recv_v);
+        low.emit_field_set(entry, gen_v, class.into(), GEN_CLASS.to_owned(), recv_v);
     } else {
         fields.push(("this".to_owned(), Ty::Object));
-        low.emit_field_set(entry, gen_v, class.to_owned(), "this".to_owned(), recv_v);
+        low.emit_field_set(entry, gen_v, class.into(), "this".to_owned(), recv_v);
     }
     for (pname, ty) in stored {
         let (v, _) = env[pname.as_str()];
         fields.push((pname.clone(), ty));
-        low.emit_field_set(entry, gen_v, class.to_owned(), pname, v);
+        low.emit_field_set(entry, gen_v, class.into(), pname, v);
     }
     low.seal(entry, Terminator::Return(Some(gen_v)));
 
@@ -857,7 +857,7 @@ pub(crate) fn lower_generator_advance(
         Ty::Int,
         InstKind::FieldGet {
             object: gen_v,
-            class: class.to_owned(),
+            class: class.into(),
             field: GEN_STATE.to_owned(),
         },
     );
@@ -868,7 +868,7 @@ pub(crate) fn lower_generator_advance(
     // so a `finally` the throw already ran does not run a second time.
     // **Cost:** one field store per `advance()`.
     let (done, _) = low.emit(entry, Ty::Int, InstKind::ConstInt(GEN_DONE));
-    low.emit_field_set(entry, gen_v, class.to_owned(), GEN_STATE.to_owned(), done);
+    low.emit_field_set(entry, gen_v, class.into(), GEN_STATE.to_owned(), done);
 
     // The two fixed arms. `start` is state 0 — the first `advance()`, which
     // reloads what the factory parked and runs the body from the top;
@@ -886,7 +886,7 @@ pub(crate) fn lower_generator_advance(
         .cloned()
         .collect();
     low.generator = Some(GenFrame {
-        class: class.to_owned(),
+        class: class.into(),
         elem,
         gen_v,
         is_static,
@@ -1040,7 +1040,7 @@ pub(crate) fn lower_generator_current(
         Ty::Int,
         InstKind::FieldGet {
             object: gen_v,
-            class: class.to_owned(),
+            class: class.into(),
             field: GEN_STATE.to_owned(),
         },
     );
@@ -1074,7 +1074,7 @@ pub(crate) fn lower_generator_current(
         elem,
         InstKind::FieldGet {
             object: gen_v,
-            class: class.to_owned(),
+            class: class.into(),
             field: GEN_CURRENT.to_owned(),
         },
     );
@@ -1214,7 +1214,7 @@ pub(crate) fn lower_generator_unwind(
         Ty::Int,
         InstKind::FieldGet {
             object: gen_v,
-            class: class.to_owned(),
+            class: class.into(),
             field: GEN_STATE.to_owned(),
         },
     );
@@ -1254,7 +1254,7 @@ pub(crate) fn lower_generator_unwind(
     low.seal(test, Terminator::Jump(nothing_owed));
 
     let (one, _) = low.emit(resume, Ty::Int, InstKind::ConstInt(1));
-    low.emit_field_set(resume, gen_v, class.to_owned(), GEN_UNWIND.to_owned(), one);
+    low.emit_field_set(resume, gen_v, class.into(), GEN_UNWIND.to_owned(), one);
     // The retain is what makes argument 0 *borrowed* — see this function's own
     // doc comment for why this one method inverts the convention.
     low.emit_retain(resume, gen_v);

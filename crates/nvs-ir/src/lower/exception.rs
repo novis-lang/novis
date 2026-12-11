@@ -764,7 +764,7 @@ impl<'a> Lowering<'a> {
             Ty::Tagged,
             InstKind::FieldGet {
                 object: raised,
-                class: THROWABLE_ROOT.to_owned(),
+                class: THROWABLE_ROOT.into(),
                 field: PREVIOUS_FIELD.to_owned(),
             },
         );
@@ -790,7 +790,7 @@ impl<'a> Lowering<'a> {
         self.emit_field_set(
             adopt,
             raised,
-            THROWABLE_ROOT.to_owned(),
+            THROWABLE_ROOT.into(),
             PREVIOUS_FIELD.to_owned(),
             tagged,
         );
@@ -1355,7 +1355,7 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
     let store = |field: &str, value: ValueId| {
         plain(InstKind::FieldSet {
             object: this,
-            class: class.to_owned(),
+            class: class.into(),
             field: field.to_owned(),
             value,
         })

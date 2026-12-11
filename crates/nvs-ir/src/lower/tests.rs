@@ -4514,7 +4514,7 @@ class T {
     );
     let read: Vec<&str> = insts()
         .filter_map(|i| match &i.kind {
-            InstKind::FieldGet { class, .. } => Some(class.as_str()),
+            InstKind::FieldGet { class, .. } => Some(&**class),
             _ => None,
         })
         .collect();
@@ -7901,7 +7901,7 @@ fn a_method_that_returns_one_property_is_the_property_read() {
                public static function shown(User $u): string { return $u->getShown(); }\n}\n";
     let getter_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "User::getName");
     let hooked_call = |kind: &InstKind| matches!(kind, InstKind::Call { target, .. } if target == "User::getShown");
-    let name_read = |kind: &InstKind| matches!(kind, InstKind::FieldGet { class, field, .. } if class == "User" && field == "name");
+    let name_read = |kind: &InstKind| matches!(kind, InstKind::FieldGet { class, field, .. } if &**class == "User" && field == "name");
     let on = lower_whole_file_with_src(src).0;
     let off = crate::lower::without_cheaper_forms(|| lower_whole_file_with_src(src).0);
     assert_eq!(insts_where(&on, getter_call), 0);
