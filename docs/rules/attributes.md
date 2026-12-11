@@ -201,7 +201,9 @@ properties. `property<static>` takes one name, and `array<property<static>>` a l
   element too, exactly as a literal at a key parameter is ([`types/property-key`](types.md#types-property-key)). A public declared
   property of `C`, its ancestors' included, makes it a `property<C>`. Any other name, a `private` one
   and a `static` one included, is the unknown-member diagnostic at the literal. The payload keeps the
-  name as written, which is a key's representation.
+  name as written, which is a key's representation. `Core\Reflect\AttributeInfo::field` and `fields`
+  read such an element as that string too, so `columns: [property<static>]` reads as `array<string>`
+  ([`core-classes/reflect`](core-classes.md#core-classes-reflect)).
 - **A payload is checked on the declaration it is written on, once.** A subclass inherits nothing to
   check again, because an attribute is read from the declaration it is written on alone.
 
@@ -433,6 +435,10 @@ under, such as `Shop\Storable::Index` for an owned one and `Shop\Job` for one at
 - **Retrieval through `Core\Reflect`'s general walk.** Every attribute list is known while compiling,
   so a walk by name at run time throws that knowledge away and opens a second, broader introspection
   surface for a question the compiler answers narrowly.
+- **A `Core\Attributes::getInherited`, or a read of a parent's attribute through a subclass.** It
+  reverses the exact-declaration reading. Reflection already reads each base class's values, and a walk
+  over `Core\Reflect\ClassInfo::parent()` ([`core-classes/reflect`](core-classes.md#core-classes-reflect)) lets the program choose the
+  order in which an attribute written at two levels is read.
 - **A reference token for a property or a parameter, and `Foo::class` as the class target.** Every
   class already has a nameable `constructor` reference, so every target is one callable reference, and
   a member name string is what PHP's own reflection accepts for members that are not callable.

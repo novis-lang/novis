@@ -88,9 +88,9 @@
 //! alike. Nothing leaks by it — a name, a visibility bit, a declared type and a
 //! parameter count are what the declaration already published to the checker,
 //! and no state of any instance is reachable through them. A constant's roster
-//! row carries no value for the same reading one step further: the value *is*
-//! the declaration, so it is the one thing on a row that would be state, and it
-//! is [`nvs_core_reflect_class_info_constant`]'s to hand back. Acting is still
+//! row carries no value, only whether it has one: reading the value is
+//! [`nvs_core_reflect_class_info_constant`]'s, which makes the visibility
+//! check an ordinary `Foo::BAR` at that site makes. Acting is still
 //! that member's and [`nvs_core_reflect_class_info_get`]'s and
 //! [`nvs_core_reflect_class_info_call`]'s, which is where the visibility check
 //! is made.
@@ -192,32 +192,40 @@
 //! program writes the loop, so it decides the order of an attribute written at
 //! two levels, and the runtime never invents one (`rule:core-classes/reflect`).
 //!
-//! **This is not `Core\Attributes`, and the two never meet.** That retrieval is
-//! *structural*: it matches an attached payload object against a shape type and is
-//! replaced by its answer at compile time, so a running program holds no table
-//! for it at all (`nvs_types::retrieval`). This is the reflective question
+//! **This is not `Core\Attributes`, and the two share only the folder.** That
+//! retrieval matches the declaration it names and is replaced by its answer at
+//! compile time, so a running program holds no table for it at all
+//! (`nvs_types::retrieval`). This is the reflective question
 //! instead — *what is attached to this class, which the checker never saw* —
 //! and it is answered the only way a description can be, off the descriptor.
 //! A program that knows the shape it wants should ask the first: it costs
 //! nothing at run time and is type-checked where it is written.
 //!
-//! A payload field's value is [`nvs_runtime::ConstantValue`], the same currency
-//! a class constant travels in, because
-//! `rule:attributes/payload-is-a-compile-time-constant` admits the literals
-//! `nvs_types::consts` already folds. The three spellings it admits that need
-//! the attach site's own namespace to resolve — a class constant, an enum case
-//! and `Foo::class` — read as *no folded value* here, which is
-//! `Core\Reflect\ConstantInfo::hasValue`'s stated bound one declaration over,
-//! and [`nvs_core_reflect_attribute_info_field`] reports it as the bound it is.
+//! # Decision: a payload and a constant read what `Core\Attributes::get` reads
+//!
+//! A payload field's value and a class constant's are both an
+//! [`nvs_runtime::ConstantValue`], folded while checking by
+//! `nvs_types::defaults::fold_constant_value`, the folder `Core\Attributes::get`
+//! uses, in the scope the payload or the constant is written in. So a class
+//! constant, an enum case, `Foo::class`, an array, an anonymous object and
+//! `self::OTHER` each read here as the value the other reader gives, and
+//! [`nvs_runtime::ConstantValue::materialize`] builds it with the tags the
+//! retrieval's call site lowers to. A value the folder does not fold, such as
+//! `2 + 3`, is `Opaque`: `hasValue` is `false` and a read throws a `LogicError`.
+//! [`nvs_core_reflect_attribute_info_fields`] returns the payload keyed by field
+//! name, and [`nvs_core_reflect_attribute_info_field`] reads one element of it.
 //! No `secret` bit rides with the payload, where a constant needs one: a
 //! `secret` value is refused where the payload is written (`E0727`), so none is
 //! ever in one to hand back.
 //!
 //! **What it spends:** one [`nvs_runtime::AttributeDesc`] per attach site per
-//! class and one `ConstantValue` per payload field, once per process, and one
-//! immortal [`ATTRIBUTE_INFO`] per attach site built with the unit. Per
-//! `attributes` or `fields` call, one array, charged to the request that
-//! asked.
+//! class and one `ConstantValue` per payload field and per constant, once per
+//! process, and one immortal [`ATTRIBUTE_INFO`] per attach site built with the
+//! unit. Per request, one array per roster, per payload and per array constant
+//! the request reads, kept for the rest of it ([`memoized`]). A value that
+//! contains an anonymous object is built at every read, because a program can
+//! write through the object and a kept one would show that write to the next
+//! read. A scalar is built per read, one string at most.
 
 use nvs_runtime::{ClassDesc, Fault, NvsArray, NvsObj, Tag, ThrownClass, Value};
 

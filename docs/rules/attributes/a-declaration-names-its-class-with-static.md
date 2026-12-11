@@ -43,7 +43,9 @@ properties. `property<static>` takes one name, and `array<property<static>>` a l
   element too, exactly as a literal at a key parameter is (`rule:types/property-key`). A public declared
   property of `C`, its ancestors' included, makes it a `property<C>`. Any other name, a `private` one
   and a `static` one included, is the unknown-member diagnostic at the literal. The payload keeps the
-  name as written, which is a key's representation.
+  name as written, which is a key's representation. `Core\Reflect\AttributeInfo::field` and `fields`
+  read such an element as that string too, so `columns: [property<static>]` reads as `array<string>`
+  (`rule:core-classes/reflect`).
 - **A payload is checked on the declaration it is written on, once.** A subclass inherits nothing to
   check again, because an attribute is read from the declaration it is written on alone.
 

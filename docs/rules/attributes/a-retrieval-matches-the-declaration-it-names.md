@@ -40,6 +40,10 @@ under, such as `Shop\Storable::Index` for an owned one and `Shop\Job` for one at
 - **Retrieval through `Core\Reflect`'s general walk.** Every attribute list is known while compiling,
   so a walk by name at run time throws that knowledge away and opens a second, broader introspection
   surface for a question the compiler answers narrowly.
+- **A `Core\Attributes::getInherited`, or a read of a parent's attribute through a subclass.** It
+  reverses the exact-declaration reading. Reflection already reads each base class's values, and a walk
+  over `Core\Reflect\ClassInfo::parent()` (`rule:core-classes/reflect`) lets the program choose the
+  order in which an attribute written at two levels is read.
 - **A reference token for a property or a parameter, and `Foo::class` as the class target.** Every
   class already has a nameable `constructor` reference, so every target is one callable reference, and
   a member name string is what PHP's own reflection accepts for members that are not callable.

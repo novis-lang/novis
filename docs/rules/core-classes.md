@@ -2230,12 +2230,36 @@ so is a `Core` instance's description. The kept array is freed when the request 
 writes to it separates by copy-on-write, so the kept array never changes. `readableProperties()` is
 built per call, because its answer depends on the calling site.
 
+`AttributeInfo::fields(): array<mixed>` returns an attach site's payload, keyed by field name in
+source order, and `AttributeInfo::field($name)` returns one element of it. `ClassInfo::constant($name)`
+returns a class constant's value. Each value is the one `Core\Attributes::get` gives for that field, or
+an ordinary read of that constant: a scalar, `null`, a `uint`, a `decimal`, an array, an anonymous
+object, an enum case or a class reference. A class reference is the class value, so a rename moves it,
+and an enum case is the case. All of them fold once while compiling, with the folder
+`Core\Attributes::get` uses, in the scope the payload or the constant is written in, so `self::OTHER`
+and an imported class name read what that scope reads. A `property<static>` element reads as the name
+written ([`attributes/a-declaration-names-its-class-with-static`](attributes.md#attributes-a-declaration-names-its-class-with-static)). A value that folder does not
+fold, such as `2 + 3`, has none: `ConstantInfo::hasValue()` is `false` and the read throws a
+`LogicError`. A payload with such a field makes `fields()` throw, and `field` still reads its other
+fields. The keys of `fields()` are `tainted`, as every `array<mixed>`'s are, and `field` is a sink
+([`security/sink-predicate`](security.md#security-sink-predicate)), so a program reads a value from the array rather than passing a key
+back.
+
 What it spends: once per process for each loaded unit, one immortal object per class, property,
 method, parameter, constant, attach site and enum, and one immortal string per name, type and folded
 string, for every class, including one nothing reflects on. A class with two typed properties is about
 600 bytes, and a whole unit of 31 classes and 44 enums about 45 KB, built in under half a millisecond
 at load. Per request, one array and one map entry per roster the request reads, O(classes described),
 never O(requests served). `readableProperties()` spends one array per call.
+
+**Memory:** each folded payload and constant is held once per unit beside its description,
+O(declarations), and folding it costs compile time alone. Per request, `fields()` keeps its array as a
+roster does, and `field` returns an element of that array, so repeated reads share one array and no
+read copies one. `constant` keeps a built array in the same per-request memo. A value that contains an
+anonymous object is built at every read instead, because an object is a reference a program can write
+through, and a kept one would show that write to every later read; `Core\Attributes::get` builds one
+per call too. A scalar is built per read, which costs one string at most. A program that reads no
+payload and no constant pays nothing.
 
 `ClassInfo::attributes()` lists only the attributes written on the described class's own
 declaration and members. `ClassInfo::parent(): ?string` returns the full name of the class the
@@ -2252,6 +2276,12 @@ extends one, held once per process.
 - **An `attributes()` that includes the parents' attributes.** It reverses the own-only reading, an
   existing caller would get more rows than before, and the runtime would have to invent an order for
   an attribute written at two levels. The loop over `parent()` lets the program choose that order.
+- **A `fields()` that returns the field names alone.** Every caller that wanted a value made a second
+  call per name, and the names are `Core\Arr::keys` of the payload. `Core\Test\LogRecord::fields()`
+  already returns this shape.
+- **Folding a value only where the description is built, with no scope.** A class constant, an
+  imported enum case and `self::OTHER` then had no value through reflection while
+  `Core\Attributes::get` read them, so the two readers gave two answers for one payload.
 - **A `parent()` that returns a `ClassInfo`.** A name matches `name()`, and `forClass` turns it into
   a description when the caller wants one, so a second way to reach a description adds nothing.
 - **A per-request cache of whole descriptions.** It builds each description once per request; the
