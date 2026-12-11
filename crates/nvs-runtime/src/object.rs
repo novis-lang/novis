@@ -1827,7 +1827,10 @@ pub struct CodecField {
     /// This field's position in the constructor's parameter list — `rule:core-classes/derive-property-list`'s "every field is a same-named constructor parameter", resolved to
     /// an index so a decoder needs no name lookup. `None` for a field of a
     /// class that writes its own `fromJson`: no generated decode runs for it,
-    /// so the field needs no constructor parameter.
+    /// so the field needs no constructor parameter. An `Option` and not a
+    /// sentinel index, because a sentinel is an invariant every reader would
+    /// have to remember; every generated decoder reads this through a bounds
+    /// check that already ends in an internal error.
     pub param: Option<usize>,
     /// What a decode has to produce for this field.
     pub ty: CodecTy,

@@ -28888,22 +28888,23 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 ### `#[Core\Json\Derive]` and `#[Core\Json\Field]`: a class with a JSON codec
 
 `#[Core\Json\Derive]` on a class gives it a JSON encoder and a JSON decoder. `Core\Json::encode` then
-accepts instances of that class, and `Core\Json::decodeAs` builds one from JSON text.
+accepts its instances, and `Core\Json::decodeAs` builds one from JSON text.
 
-The fields of the document are the class's properties, in the order they are written. A subclass
-also has the properties of its parent classes, and they come first. Each property is also a
-constructor parameter of the same name and type, because a decode calls your constructor.
+The keys of the document are the class's properties, in the order they are written. A subclass
+also has the properties of its parent classes, and they come first. A decode calls your constructor.
+So each property needs a constructor parameter with the same name and type. A class with its own
+`fromJson` method gets only the encoder. Its constructor can have any parameters.
 `#[Core\Json\Field]` renames one property's key or leaves it out.
 
 A property can have a set of allowed values, such as `"draft"|"live"`. A `mixed` property takes any
-JSON value. A `Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or `Core\Uuid` property
-is written as a JSON string, such as `"2026-01-05"` or `"1h30m"`.
+JSON value. The elements of an `array<?int>` property may be `null`. A `Core\Uuid` or a `Core\Time`
+value is written as a JSON string.
 
 A decode checks the whole document before it builds anything. If a field is missing or has the
-wrong type, the decode throws a `ParseError`. The error lists every bad field at once.
+wrong type, the decode throws a `ParseError` that lists every bad field.
 
-The examples show an encode, a renamed key, a request body and each check of a decode. They also
-show an enum, a fixed key order, a subclass, a set of allowed values, a `mixed` property and dates written as strings.
+The examples show an encode, a renamed key, a request body, each check of a decode, each kind of
+property and a class with its own `fromJson`.
 
 The document has one key for each instance property of the class. A `private` or `protected`
 property has a key too. A property promoted in the `constructor` has its key in the place where it
@@ -28919,8 +28920,10 @@ property that a subclass declares again is one key, at the parent's position. A 
 gives no keys.
 
 A property may be a number, a `string`, a `bool`, `mixed`, an enum or a set of allowed values. It
-may also be an inline shape, an `array<T>` of these, or `?T` of these. Another class with
-`#[Core\Json\Derive]` is allowed too. A class without the attribute is `E0756`. An enum case is written in JSON as
+may also be an inline shape, or a `?T`, an `array<T>` or an `array<?T>` of these. Another class
+with `#[Core\Json\Derive]` is allowed too. The elements of an `array<?T>` may be `null`. An encode
+writes `null` for such an element, and a decode keeps it. A `null` element in an `array<T>` is an
+issue, such as `tags.1`. A class without the attribute is `E0756`. An enum case is written in JSON as
 its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
 
 A `mixed` property takes any JSON value: an object, an array, a string, a number, a `bool` or `null`.
@@ -28936,10 +28939,12 @@ and two classes. Use `mixed` for a value that can have more than one type.
 
 A `secret` property is decoded like any other property. Encoding its class does not compile, and is
 `E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out. A property with no constructor parameter of the same name is
-`E0460`. A parameter of another type is `E0461`. `#[Core\Json\Field]` has the options `name` and
+`E0460`. A parameter with the same name and another type is `E0461`. A class that writes its own
+`fromJson` method gets only the generated `toJson`. Its constructor is not checked, so `E0460` and
+`E0461` are never reported for it. `#[Core\Json\Field]` has the options `name` and
 `skip` only, and any other option is `E0464`. `skip: false` is the same as no `skip`.
 
-A constructor parameter that does not match a property in the document is `E0820` at the `Core\Json::decodeAs` call. This is
+A constructor parameter that matches no property of the class is `E0820` at the `Core\Json::decodeAs` call. This is
 true even when the parameter has a default value. `Core\Json::decodeAs` on a class without the
 attribute does not compile, and is `E0821`. `Core\Json::encode` of such an object throws a
 `LogicError` when it runs.
@@ -28962,8 +28967,7 @@ The `ParseError` has every problem in its `issues`. Each issue has a `path` and 
 A decode checks each value's type and does not convert it. `1.5` and `2.0` in an `int` property are
 issues, and so is `-1` in a `uint` property. A number in a `string` or `bool` property is an issue,
 and so is a string in a `float` property. An `int` in a `float` property is accepted. An enum
-property takes the
-number of a case. Any other number, or a string, is the issue `expected a declared enum case`.
+property takes the number of a case. Any other number, or a string, is the issue `expected a declared enum case`.
 
 The path of an issue joins the keys with `.`. A field of a nested object is `address.city`, and an
 array element ends with its index, as `tags.1`. `Core\Json::decodeAs<array<User>>` decodes a list,
@@ -29493,6 +29497,107 @@ try {
 {"id":"0190f3a2-7b1c-7def-8a12-3456789abcde","day":"2026-03-02","opens":"09:00:00","starts":"2026-03-02T09:00:00+01:00[Europe/Vienna]","length":"1h30m","zone":"Europe/Vienna"}
 2026-03-02 5400
 day: expected a date as a string such as 2026-01-05, found a string
+```
+
+#### Example 12: a list whose elements may be null
+
+```nvs
+<?nvs
+// Shows a list property whose elements may be `null`, and a list property whose elements may not.
+
+// `array<?int>` is a list of whole numbers. Each element may also be `null`.
+#[Core\Json\Derive]
+class Week
+{
+    public array<?int> $steps;
+
+    public function constructor(array<?int> $steps)
+    {
+        $this->steps = $steps;
+    }
+}
+
+// `array<int>` is a list of whole numbers with no `null` elements.
+#[Core\Json\Derive]
+class Game
+{
+    public array<int> $scores;
+
+    public function constructor(array<int> $scores)
+    {
+        $this->scores = $scores;
+    }
+}
+
+// Encoding writes `null` for a `null` element. This prints {"steps":[4000,null,6500]}.
+echo Core\Json::encode(new Week([4000, null, 6500])), "\n";
+
+// Decoding keeps the `null` element at its position. This prints `3 null`.
+var $week = Core\Json::decodeAs<Week>("{\"steps\":[1200,null,800]}");
+echo Core\Arr::count($week->steps), ' ', $week->steps[1] == null ? 'null' : 'number', "\n";
+
+// The elements of `Game` may not be `null`. This decode throws a `ParseError`, and
+// its one issue has the path `scores.1`: the key, then the index of the element.
+try {
+    Core\Json::decodeAs<Game>("{\"scores\":[10,null,30]}");
+} catch (ParseError $bad) {
+    foreach ($bad->issues as { path: string, message: string } $issue) {
+        echo $issue->path, ': ', $issue->message, "\n";
+    }
+}
+```
+
+```output
+{"steps":[4000,null,6500]}
+3 null
+scores.1: expected int, found null
+```
+
+#### Example 13: a class that writes its own fromjson
+
+```nvs
+<?nvs
+// Shows a class with a JSON codec that writes its own `fromJson` method.
+
+// `Label` writes its own `fromJson`, so `#[Core\Json\Derive]` generates only `toJson`.
+// The constructor does not need a parameter for each property.
+#[Core\Json\Derive]
+final class Label
+{
+    public string $text = 'none';
+    public uint $size = 0;
+
+    public function constructor()
+    {
+    }
+
+    // The return type `static` is the class of the call. `Label` is `final`, so a `Label` is allowed.
+    // This method saves the length of the JSON text that it gets.
+    public static function fromJson(mixed $value): static
+    {
+        Label $label = new Label();
+        $label->text = 'read';
+        $label->size = Core\Str::length(Core\Json::encode($value));
+        return $label;
+    }
+}
+
+// The generated `toJson` writes every property. This prints {"text":"none","size":0}.
+echo Core\Json::encode(new Label()), "\n";
+
+// `decodeAs` calls the `fromJson` of `Label`. The JSON text `[1,2]` has 5 characters.
+// This prints `read 5`.
+var $label = Core\Json::decodeAs<Label>("[1,2]");
+echo $label->text, ' ', $label->size, "\n";
+
+// The decoded object encodes like any other. This prints {"text":"read","size":5}.
+echo Core\Json::encode($label), "\n";
+```
+
+```output
+{"text":"none","size":0}
+read 5
+{"text":"read","size":5}
 ```
 
 ### `#[Core\Route]` and `#[Core\Access]`: the route table

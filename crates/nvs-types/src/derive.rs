@@ -1215,6 +1215,9 @@ pub struct DerivedCodec {
     /// How many parameters the class's `constructor` declares — what a
     /// generated decoder has to fill before it can run one. Zero for a class
     /// that declares none, which [`check_class_format`] has already reported.
+    /// It stays the real count when [`DerivedCodec::own_decoder`] is set,
+    /// because the same class may also carry `#[Db\Derive]`, whose `fromRow`
+    /// reads it.
     pub ctor_arity: usize,
     /// The constructor parameters no field fills, `$`-sigil stripped, in
     /// parameter order. A decode cannot build the object while one is left.

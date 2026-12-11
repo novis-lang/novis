@@ -4415,13 +4415,14 @@
   },
   "/reference/core/db-connection/queryas/": {
     "feature": "Core\\Db\\Connection::queryAs",
-    "hash": "dca82ed76347de6a",
+    "hash": "960d0600370e8474",
     "questions": [
       "How do I map query rows to objects of my class?",
       "Read database rows straight into typed objects",
       "Turn each result row into an instance of a class",
       "Map table columns to class properties automatically",
-      "How do I get typed results from a select query?"
+      "How do I get typed results from a select query?",
+      "Read a PostgreSQL array column with NULL elements into a class"
     ]
   },
   "/reference/core/db-connection/queryeach/": {
@@ -7410,13 +7411,13 @@
   },
   "/reference/core/json/decodeas/": {
     "feature": "Core\\Json::decodeAs",
-    "hash": "cb4fbfb20665e7a6",
+    "hash": "911600bab9b1d4cc",
     "questions": [
       "How do I read JSON straight into my own class?",
       "Fill an object from a JSON document",
       "Turn a JSON array into a list of objects",
       "Show every wrong field in a JSON request at once",
-      "Map a JSON body to a typed object",
+      "Read a JSON list that contains null into an array property",
       "Read a date, a duration or a UUID from a JSON string"
     ]
   },
@@ -20566,13 +20567,13 @@
   },
   "/syntax/attributes/json/": {
     "feature": "syntax/attributes/json.mdx",
-    "hash": "8c7504075d9a8217",
+    "hash": "4a2364ebc3673b7a",
     "questions": [
       "How do I let a class be converted to and from JSON?",
       "How do I leave a property out of the JSON output?",
       "Why does decoding JSON into my class throw an error?",
       "How do I keep the JSON keys in the order I wrote the properties?",
-      "Store a date or a time zone in a class that becomes JSON",
+      "Can I write my own fromJson and still get the generated toJson?",
       "Only accept a few fixed values for one property when decoding JSON"
     ]
   },
