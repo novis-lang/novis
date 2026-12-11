@@ -17,7 +17,7 @@ stages:
     status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: nullable-elements
@@ -209,32 +209,31 @@ pins the same subclass shape without it.
 
 ### 4. the goal is verified once, and every failure is fixed
 
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## Handoff
 
 ### State
 
-Stages 1 (`2bb559a4cd`), 2 (`cab231378a`) and 3 are done, with the record `FORMAT` at 9. Stage 3's
-texts are `d78f148bbc`. Its perf for the six `Core\Json` members is recorded on an idle CPU, at
-`unit = 3.4 ns`. Every count matches the records it replaced, and `decodeEach` and `encodeEach`
-were already `growth: unclear`. `bun nv proofs --gate --goal derive-gaps` is green.
+Every stage is done. Stage 4 closed the goal: `cargo build` and `cargo clippy --all-targets -- -D
+warnings` are green, and so are the tests `every_form_the_e0756_help_names_is_reachable` and
+`a_row_list_field_reads_a_null_element` and both conformance cases. `bun nv close --goal
+derive-gaps` is green after `08496820e1`. That commit rerendered the attributes chapter and
+`llms-full.txt`, rewrote the questions of three pages, and recorded the eight `lang:attributes` perf
+figures at `unit = 1.6 ns`. Every decision this file holds now lives in
+`derive-property-list.md`, `CodecField::param`'s doc and `DerivedCodec`'s docs.
 
 Nightly run 48605834825 is still the newest scheduled run, and its failures were fixed after it
 (`ea5665beec`, `e459bcad95`, `2cfdcc93bc`). Check the next nightly for
 `no_request_waits_for_the_whole_queue` on macOS and for ASAN.
 
-Tests that may go red at the gate: a test or `.out` that pins E0756's old help or card text; any row
-test that read a `NULL` element into an `array<T>` field and expected it to pass; a stdlib or
-runtime test that formats an internal-error message with a bare constructor position (it now prints
-`Some(n)`); and a record or view snapshot that pins `FORMAT` 8.
+Tests that may go red at the next full gate: a test or `.out` that pins E0756's old help or card
+text; a row test that reads a `NULL` element into an `array<T>` field and expects it to pass; and a
+record or view snapshot that pins `FORMAT` 8.
 
 ### Next
 
-Stage 4, a close and not a full gate: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
-the three acceptance checks of stages 1 and 2 by name (`looper check --name nullable-elements`,
-`e0756-help`, `own-decoder`), and `bun nv close --goal derive-gaps`, each red fixed. Then move each
-decision only this file holds to its rule or module doc, delete the file, and write `DONE`.
+Nothing. The goal is reached and the driver retires it.
 
 ### Backlog
