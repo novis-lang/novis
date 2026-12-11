@@ -3,13 +3,6 @@
   "internal": [],
   "themes": [
     {
-      "title": "The raw query string, and named mounts",
-      "text": "`Core\\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\\Request::mount()->name()` returns it.",
-      "goals": [
-        "request-query-and-mount-name"
-      ]
-    },
-    {
       "title": "A faster, smaller editor index and nvs check",
       "text": "`nvs code` reads each file once when it builds its index, and it uses much less memory. `nvs check` on a whole program also uses less memory. `nvs code` still works when it cannot write to its data folder.",
       "goals": [

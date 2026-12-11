@@ -130,9 +130,8 @@ This section shows what comes next for Novis. There are no dates. The
 <!-- roadmap:start (bun nv site --roadmap writes this list from website/src/data/roadmap.json) -->
 The work is in the order it is planned. The order can change.
 
-1. **The raw query string, and named mounts.** *Working on it now.* `Core\Request::queryString()` returns the text after the `?` exactly as it arrived. A `[[server.mount]]` block can have a `name`, and `Core\Request::mount()->name()` returns it.
-2. **A faster, smaller editor index and nvs check.** `nvs code` reads each file once when it builds its index, and it uses much less memory. `nvs check` on a whole program also uses less memory. `nvs code` still works when it cannot write to its data folder.
-3. **Time values and schemas in Core\Db.** A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
+1. **A faster, smaller editor index and nvs check.** *Working on it now.* `nvs code` reads each file once when it builds its index, and it uses much less memory. `nvs check` on a whole program also uses less memory. `nvs code` still works when it cannot write to its data folder.
+2. **Time values and schemas in Core\Db.** A query can take a `Core\Time\Instant` as a parameter. A schema can give a time column a precision, such as `datetime(6)`, and `Schema::fromArray` throws an error for a key it does not know. `Core\Db::statementCount()` returns how many statements the request ran.
 <!-- roadmap:end -->
 
 ## Contributing
