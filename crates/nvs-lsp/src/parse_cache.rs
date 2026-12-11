@@ -89,7 +89,7 @@ use nvs_diagnostics::{
 };
 use nvs_hir::Parses;
 use nvs_syntax::ast::Stmt;
-use nvs_syntax::{SyntaxIndex, Trivia, check_declarations, parse};
+use nvs_syntax::{SyntaxIndex, Trivia, check_declarations, parse, parse_with_trivia};
 
 /// Each file's parse, keyed by canonical path.
 type Files = HashMap<Arc<Path>, Arc<Entry>>;
@@ -575,12 +575,14 @@ impl ParseCache {
         if self.find(&key, src.id(), Some(&hash)).is_none() {
             self.misses += 1;
             let mut own = Diagnostics::new();
-            let nvs_syntax::Parsed {
-                stmts,
-                trivia,
-                modifiers: _,
-                index,
-            } = parse(src, &mut own);
+            // A lean cache keeps no index, so it builds none.
+            let (stmts, trivia, index) = if self.lean {
+                let (stmts, trivia) = parse_with_trivia(src, &mut own);
+                (stmts, trivia, None)
+            } else {
+                let parsed = parse(src, &mut own);
+                (parsed.stmts, parsed.trivia, Some(parsed.index))
+            };
             check_declarations(&stmts, src, &mut own);
             let rows = Arc::new(crate::surface::rows(&stmts, &trivia, src.text()));
             let key: Arc<Path> = Arc::from(key.as_path());
@@ -591,7 +593,7 @@ impl ParseCache {
                     hash,
                     rows,
                     stmts: Arc::new(stmts),
-                    editing: (!self.lean).then(|| Box::new((trivia, index))),
+                    editing: index.map(|index| Box::new((trivia, index))),
                     diags: own.iter().cloned().collect(),
                 }),
             );

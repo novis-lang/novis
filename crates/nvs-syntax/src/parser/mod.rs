@@ -1281,6 +1281,17 @@ pub fn parse(file: &SourceFile, diags: &mut Diagnostics) -> Parsed {
     }
 }
 
+/// [`parse`] with no syntax index: the statements and the trivia, for a caller
+/// that reads a file's comments and never a cursor's node, such as a lean parse
+/// cache. It walks the tree once fewer, so it makes none of the index's
+/// allocations.
+#[must_use]
+pub fn parse_with_trivia(file: &SourceFile, diags: &mut Diagnostics) -> (Vec<Stmt>, Vec<Trivia>) {
+    let mut parser = Parser::with_trivia(file, diags);
+    let stmts = parser.parse_all();
+    (stmts, parser.take_trivia())
+}
+
 /// Parses a whole file top to bottom: the `nvs ast`/corpus-parse entry point,
 /// and the one place the file always starts in HTML mode
 /// (`docs/reference/lang/10-programs.md`) rather than a test's manually-bumped open tag.
