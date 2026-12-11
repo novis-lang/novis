@@ -1025,7 +1025,7 @@ pub(crate) fn object_comparison_result(
             slots,
             env.signatures,
         );
-        env.exprs.record(span, ExprInfo::Call(call));
+        env.exprs.record(span, ExprInfo::Call(Box::new(call)));
     }
     Some(match op {
         BinaryOp::Cmp => env.interner.int(),

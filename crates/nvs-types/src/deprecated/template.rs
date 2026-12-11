@@ -750,7 +750,7 @@ pub(crate) fn resolved(info: &ExprInfo, env: &Env<'_>) -> Vec<(QName, Member, Vi
             ExprInfo::New { class, ctor, .. }
             | ExprInfo::NewDynamic {
                 bound: class, ctor, ..
-            } => construct(class, ctor.as_ref(), &mut out),
+            } => construct(class, ctor.as_deref(), &mut out),
             ExprInfo::StaticProperty { class, name, .. } => {
                 out.push((class.clone(), Member::Type, Visibility::Public));
                 let owner = resolve_property_owned(class, name, env.signatures, env.graph)

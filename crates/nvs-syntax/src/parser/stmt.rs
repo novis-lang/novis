@@ -648,7 +648,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let ty = if let Some(var) = self.eat_keyword(Keyword::Var) {
             ForeachBindingTy::Var(var)
         } else if self.can_start_type() {
-            ForeachBindingTy::Written(self.parse_type())
+            ForeachBindingTy::Written(Box::new(self.parse_type()))
         } else {
             let span = self.peek().span.shrink_to_start();
             self.diags.report(

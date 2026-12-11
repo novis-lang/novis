@@ -310,7 +310,7 @@ impl Hinting<'_> {
 fn resolved_call(info: &ExprInfo) -> Option<&ResolvedCall> {
     match info {
         ExprInfo::Call(call) | ExprInfo::ClassRefCall(call) => Some(call),
-        ExprInfo::New { ctor, .. } | ExprInfo::NewDynamic { ctor, .. } => ctor.as_ref(),
+        ExprInfo::New { ctor, .. } | ExprInfo::NewDynamic { ctor, .. } => ctor.as_deref(),
         _ => None,
     }
 }

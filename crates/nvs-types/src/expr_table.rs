@@ -1031,7 +1031,7 @@ pub struct PropertyRead {
     /// The property's declared type, which is the method's return type.
     pub ty: TypeId,
     /// The observer the body's own read runs, as in [`ExprInfo::Property`].
-    pub observer: Option<ObserverCalls>,
+    pub observer: Option<Box<ObserverCalls>>,
 }
 
 /// The two labels a `PropertyGuard` check dispatches through, recorded on a
@@ -1172,7 +1172,7 @@ pub enum ExprInfo {
     /// [`nvs_syntax::ast::ExprKind::MethodCall`] or
     /// [`nvs_syntax::ast::ExprKind::StaticCall`] whose receiver/class side
     /// resolved to a known signature.
-    Call(ResolvedCall),
+    Call(Box<ResolvedCall>),
     /// `Foo::bar` / `$obj->method(...)` — `rule:types/callable-values`'s method
     /// reference, which *names* the resolved member rather than calling it,
     /// and whose value is a callable bound to it.
@@ -1200,7 +1200,7 @@ pub enum ExprInfo {
     /// map. Every other field is the one an ordinary call would carry,
     /// [`ResolvedCall::static_class`] included — `rule:types/callable-values` makes
     /// `static::helper` late-bound exactly as `static::helper()` is.
-    CallableRef(ResolvedCall),
+    CallableRef(Box<ResolvedCall>),
     /// A bare name in callee position that is
     /// `rule:types/anonymous-function-self-name`'s self-name — `fact` inside `fn fact(int $n): int => … fact($n - 1)`.
     ///
@@ -1250,7 +1250,7 @@ pub enum ExprInfo {
         /// The constructed class.
         class: QName,
         /// Its resolved `constructor`, if it declares one.
-        ctor: Option<ResolvedCall>,
+        ctor: Option<Box<ResolvedCall>>,
         /// The `new` expression's own result type — always `Ty::Class(class)`,
         /// recorded directly so a consumer never needs to re-intern it.
         ty: TypeId,
@@ -1283,7 +1283,7 @@ pub enum ExprInfo {
         /// call against even though the allocated class may declare its own,
         /// because `rule:classes/constructor-compatibility` refuses at this very site any implementor of
         /// `T` whose constructor is not compatible with it (`E0794`).
-        ctor: Option<ResolvedCall>,
+        ctor: Option<Box<ResolvedCall>>,
         /// The expression's own result type — always `Ty::Class(bound)`, which
         /// is `rule:types/class-reference-sites`' "resolves against `T`" as a
         /// consumer sees it.
@@ -1311,7 +1311,7 @@ pub enum ExprInfo {
     /// a written class side with [`crate::is_written_class_side`], stores the
     /// descriptor `$cls` holds in the callable, and dispatches on it when the
     /// callable runs, so the reference calls what the direct call would.
-    ClassRefCall(ResolvedCall),
+    ClassRefCall(Box<ResolvedCall>),
     /// `$m->method(...)` on a **`mixed`** receiver — the one method call that
     /// resolves to no signature and is not refused where it is written.
     ///
@@ -1362,10 +1362,10 @@ pub enum ExprInfo {
         ty: TypeId,
         /// `rule:classes/property-observer-pipeline`'s second step, or `None` when the receiver's class
         /// implements no `PropertyObserver` — see [`ObserverCalls`].
-        observer: Option<ObserverCalls>,
+        observer: Option<Box<ObserverCalls>>,
         /// The check that runs before a write, or `None` when the receiver's
         /// class implements no `PropertyGuard` — see [`GuardCalls`].
-        guard: Option<GuardCalls>,
+        guard: Option<Box<GuardCalls>>,
         /// What a dominating test proved about this read of a `readonly`
         /// path, or `None` where nothing narrowed it — see
         /// `crate::locals`' narrowing section.
@@ -1451,10 +1451,10 @@ pub enum ExprInfo {
         /// `rule:classes/property-observer-pipeline`'s second step, or `None` when the receiver's class
         /// implements no `PropertyObserver`. A hooked property is **not**
         /// exempt from it — see [`ObserverCalls`].
-        observer: Option<ObserverCalls>,
+        observer: Option<Box<ObserverCalls>>,
         /// The check that runs before the `set` hook, or `None` when the
         /// receiver's class implements no `PropertyGuard` — see [`GuardCalls`].
-        guard: Option<GuardCalls>,
+        guard: Option<Box<GuardCalls>>,
     },
     /// A resolved property access whose receiver is an `rule:types/erased-member-access` **shape**
     /// that names the field — recorded *instead of* [`ExprInfo::Property`],
@@ -2502,9 +2502,9 @@ pub struct ExprTypeTable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PromotedPipeline {
     /// `rule:classes/property-observer-pipeline`'s second step — see [`ObserverCalls`].
-    pub observer: Option<ObserverCalls>,
+    pub observer: Option<Box<ObserverCalls>>,
     /// The check before the store — see [`GuardCalls`].
-    pub guard: Option<GuardCalls>,
+    pub guard: Option<Box<GuardCalls>>,
 }
 
 /// What one runtime check of `rule:errors/a-use-of-deprecated-code-may-log-or-throw`
@@ -4830,6 +4830,15 @@ mod tests {
         let mut map = SourceMap::new();
         let file = map.add("t.nvs", "");
         Span::new(file, n, n + 1)
+    }
+
+    /// One entry is as wide as the widest variant, and the table holds one per recorded
+    /// expression of every checked file. A call's resolution and a property's observer and
+    /// guard are boxed, so the common entries stay small. It was 448 bytes with the call inline.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn an_entry_costs_a_bounded_number_of_bytes() {
+        assert_eq!(std::mem::size_of::<ExprInfo>(), 144);
     }
 
     #[test]

@@ -312,7 +312,8 @@ pub(crate) fn infer_method_call(
                 ctx,
                 env,
             );
-            env.exprs.record(expr.span, ExprInfo::CallableRef(call));
+            env.exprs
+                .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
             let held = method_ref_type(sig, env);
             env.exprs.record_callable_value(expr.span, held);
             return held;
@@ -353,7 +354,7 @@ pub(crate) fn infer_method_call(
         // `nvs_stdlib::registry::ROUTE_ATTRIBUTE_MEMBERS`.
         call.route_attributes =
             crate::match_attribute::fold(qname, name, (&written, type_args), expr.span, ctx, env);
-        env.exprs.record(expr.span, ExprInfo::Call(call));
+        env.exprs.record(expr.span, ExprInfo::Call(Box::new(call)));
     }
     // The return type already has `static` bound to the receiver's class, above.
     let returned = match &sig {
@@ -519,8 +520,8 @@ fn infer_union_method_call(
     if let Some(block) = added_block {
         let resolved = resolved_call(block, name.to_owned(), &sig, slots.clone(), env.signatures);
         let info = match method_ref {
-            true => ExprInfo::CallableRef(resolved),
-            false => ExprInfo::Call(resolved),
+            true => ExprInfo::CallableRef(Box::new(resolved)),
+            false => ExprInfo::Call(Box::new(resolved)),
         };
         env.exprs.record(expr.span, info);
     } else {
@@ -550,8 +551,8 @@ fn infer_union_method_call(
                 env,
             );
             let info = match method_ref {
-                true => ExprInfo::CallableRef(resolved),
-                false => ExprInfo::Call(resolved),
+                true => ExprInfo::CallableRef(Box::new(resolved)),
+                false => ExprInfo::Call(Box::new(resolved)),
             };
             arms.push((class, info));
         }
@@ -1039,7 +1040,8 @@ pub(crate) fn infer_static_call(
             let mut call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
             call.static_class = called_class_set_at(class, ctx, env);
             call.written_enum = written_enum_of(qname, name, &written, type_args, expr.span, env);
-            env.exprs.record(expr.span, ExprInfo::CallableRef(call));
+            env.exprs
+                .record(expr.span, ExprInfo::CallableRef(Box::new(call)));
             let held = method_ref_type(sig, env);
             env.exprs.record_callable_value(expr.span, held);
             return held;
@@ -1151,7 +1153,8 @@ pub(crate) fn infer_static_call(
     {
         crate::routes::note_call(qname, name, env);
         let call = resolved_call(qname.clone(), name.clone(), sig, slots, env.signatures);
-        env.exprs.record(expr.span, ExprInfo::ClassRefCall(call));
+        env.exprs
+            .record(expr.span, ExprInfo::ClassRefCall(Box::new(call)));
     } else if is_written_class_side(class)
         && let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig)
     {
@@ -1172,7 +1175,7 @@ pub(crate) fn infer_static_call(
         // path is only its text at run time — see
         // `nvs_stdlib::registry::PATH_GRAPH_MEMBERS`.
         call.path_graph = path_graph_of(qname, name, sig, env);
-        env.exprs.record(expr.span, ExprInfo::Call(call));
+        env.exprs.record(expr.span, ExprInfo::Call(Box::new(call)));
     }
     // The return type already has `static` bound to the called class, above.
     // A written class side with no signature has had its one error: `E0303` or
@@ -1423,7 +1426,13 @@ pub(crate) fn infer_new(
         // `rule:classes/constructor-compatibility`'s `E0794` above is what makes
         // `T`'s signature sound to check a dynamic call against.
         let ctor = sig.as_ref().zip(ctor_owner).map(|(s, owner)| {
-            resolved_call(owner, "constructor".to_owned(), s, slots, env.signatures)
+            Box::new(resolved_call(
+                owner,
+                "constructor".to_owned(),
+                s,
+                slots,
+                env.signatures,
+            ))
         });
         let info = if matches!(target, NewTarget::Expr(_)) {
             ExprInfo::NewDynamic {

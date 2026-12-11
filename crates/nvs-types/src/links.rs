@@ -198,7 +198,7 @@ pub(crate) struct LinkSite {
     /// file's walk ends. [`resolve`] reads it after the walk, where the file's per-span facts
     /// may not be decoded. `None` where the span has no resolved call.
     /// Cost: one copy of the call per link site, per file's output.
-    call: Option<crate::expr_table::ResolvedCall>,
+    call: Option<Box<crate::expr_table::ResolvedCall>>,
 }
 
 /// Copies the call each of one file's `sites` was recorded over out of that file's own table,
@@ -740,7 +740,7 @@ fn resolve(
             // and that call recorded its `Call` at the same span.
             continue;
         };
-        let call = Box::new(call.clone());
+        let call = call.clone();
         if site.member == IS {
             records.push((
                 site.span,
@@ -1943,7 +1943,7 @@ mod tests {
             .since_at(0)
             .filter_map(|(span, info)| match info {
                 ExprInfo::Call(call) if call.class.as_str() == "Links" && call.method == method => {
-                    Some((span, call))
+                    Some((span, &**call))
                 }
                 _ => None,
             })

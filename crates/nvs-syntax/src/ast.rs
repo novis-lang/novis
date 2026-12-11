@@ -1148,8 +1148,9 @@ pub enum ExprKind {
     /// `clone expr`
     Clone(Box<Expr>),
     /// `fn (...) => expr` or `fn (...) => { ... }` — the one anonymous function
-    /// syntax (`rule:types/anonymous-function`).
-    Fn(FnExpr),
+    /// syntax (`rule:types/anonymous-function`). Boxed, because it is the widest
+    /// expression and a rare one, and every expression is as wide as the widest variant.
+    Fn(Box<FnExpr>),
     /// `match (subject) { ... }`
     Match {
         /// The value being matched.
@@ -1408,8 +1409,8 @@ impl ForeachBinding {
 /// parse error already reported, which the checker recovers from as `mixed`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ForeachBindingTy {
-    /// A written type.
-    Written(Type),
+    /// A written type, boxed so a `foreach` statement does not widen every statement.
+    Written(Box<Type>),
     /// `var`, at the keyword's span. The checker records the type it gives the
     /// binding under this span, so lowering reads it back the way it reads a
     /// written type's.
@@ -1703,14 +1704,15 @@ pub enum StmtKind {
         /// The bindings declared.
         vars: Vec<StaticVar>,
     },
-    /// A class declaration.
-    ClassDecl(ClassDecl),
+    /// A class declaration. Each declaration is boxed, because a file has few of them and
+    /// every statement is as wide as the widest variant.
+    ClassDecl(Box<ClassDecl>),
     /// An interface declaration.
-    InterfaceDecl(InterfaceDecl),
+    InterfaceDecl(Box<InterfaceDecl>),
     /// An enum declaration (`rule:enums/closed-integer-type`).
-    EnumDecl(EnumDecl),
+    EnumDecl(Box<EnumDecl>),
     /// An `extend` block (`rule:classes/an-extend-block-adds-members-to-a-type`).
-    ExtendDecl(ExtendDecl),
+    ExtendDecl(Box<ExtendDecl>),
     /// A `namespace` declaration, either form.
     NamespaceDecl(NamespaceDecl),
     /// A `use Path\To\Name;` import.
@@ -1719,13 +1721,13 @@ pub enum StmtKind {
     AutoloadDecl(AutoloadDecl),
     /// `type Name = TypeExpr;` (`rule:types/grammar`.5 / `rule:types/type-alias`), at
     /// file/namespace scope.
-    TypeAliasDecl(TypeAliasDecl),
+    TypeAliasDecl(Box<TypeAliasDecl>),
     /// `[repeatable] attribute Name on <site>, … { field, … }` at
     /// file/namespace scope (`rule:attributes/an-attribute-is-declared-with-its-sites`).
-    AttributeDecl(AttributeDecl),
+    AttributeDecl(Box<AttributeDecl>),
     /// `function foo() { ... }` outside any class body — rejected, `rule:classes/no-free-functions-or-constants`. Still parses to a full [`MethodMember`] shape, for a precise
     /// diagnostic; nothing downstream ever acts on it.
-    TopLevelFunction(MethodMember),
+    TopLevelFunction(Box<MethodMember>),
     /// `const FOO = 1 (, BAR = 2)*;` outside any class body — rejected,
     /// `rule:classes/no-free-functions-or-constants`. Still parses to full [`ConstMember`] shapes (one per
     /// comma-separated declarator), for a precise diagnostic; nothing
@@ -2512,5 +2514,22 @@ fn is_yield_expr(e: &Expr) -> bool {
         ExprKind::Yield { .. } | ExprKind::YieldFrom(_) => true,
         ExprKind::Paren(inner) => is_yield_expr(inner),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Arg, Expr, Stmt};
+
+    /// A node is as wide as its widest variant, and a parse holds one per expression and
+    /// statement of the file. An anonymous function, each declaration and a `foreach`
+    /// binding's written type are boxed, so the common nodes stay small. They were 160, 352
+    /// and 192 bytes with those inline.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn an_expression_and_a_statement_cost_a_bounded_number_of_bytes() {
+        assert_eq!(std::mem::size_of::<Expr>(), 96);
+        assert_eq!(std::mem::size_of::<Stmt>(), 208);
+        assert_eq!(std::mem::size_of::<Arg>(), 128);
     }
 }

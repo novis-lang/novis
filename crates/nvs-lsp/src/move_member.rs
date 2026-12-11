@@ -449,7 +449,7 @@ fn above(index: &SymbolIndex, class: &str) -> BTreeSet<String> {
 /// namespace block.
 fn class_named(stmts: &[Stmt], name_at: BytePos) -> Option<&ClassDecl> {
     stmts.iter().find_map(|stmt| match &stmt.kind {
-        StmtKind::ClassDecl(decl) if decl.name.span.start == name_at => Some(decl),
+        StmtKind::ClassDecl(decl) if decl.name.span.start == name_at => Some(&**decl),
         StmtKind::NamespaceDecl(space) => space
             .body
             .as_ref()

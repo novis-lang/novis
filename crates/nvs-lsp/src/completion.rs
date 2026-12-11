@@ -903,7 +903,7 @@ fn unloaded_blocks(
 /// bracketed namespace's body too.
 fn extend_decl_at(stmts: &[nvs_syntax::ast::Stmt], start: BytePos) -> Option<&ExtendDecl> {
     stmts.iter().find_map(|stmt| match &stmt.kind {
-        StmtKind::ExtendDecl(decl) if decl.name.span.start == start => Some(decl),
+        StmtKind::ExtendDecl(decl) if decl.name.span.start == start => Some(&**decl),
         StmtKind::NamespaceDecl(decl) => extend_decl_at(&decl.body.as_ref()?.stmts, start),
         _ => None,
     })
@@ -916,7 +916,7 @@ fn block_around(analysed: &Analysed, offset: BytePos) -> Option<QName> {
     fn find(stmts: &[nvs_syntax::ast::Stmt], offset: BytePos) -> Option<&ExtendDecl> {
         stmts.iter().find_map(|stmt| match &stmt.kind {
             StmtKind::ExtendDecl(decl) if decl.span.start <= offset && offset < decl.span.end => {
-                Some(decl)
+                Some(&**decl)
             }
             StmtKind::NamespaceDecl(decl) => find(&decl.body.as_ref()?.stmts, offset),
             _ => None,

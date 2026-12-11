@@ -501,7 +501,7 @@ fn recorded_call<'a>(
         let (call, constructs) = match info {
             ExprInfo::New {
                 ctor: Some(ctor), ..
-            } => (ctor, true),
+            } => (&**ctor, true),
             _ => match target_of(info)? {
                 Target::Method(call) => (call, false),
                 _ => return None,

@@ -2298,13 +2298,13 @@ impl<'src, 'd> Parser<'src, 'd> {
         let span = start.to(end);
         Expr {
             span,
-            kind: ExprKind::Fn(FnExpr {
+            kind: ExprKind::Fn(Box::new(FnExpr {
                 is_static,
                 name,
                 params,
                 return_type,
                 body,
-            }),
+            })),
         }
     }
 

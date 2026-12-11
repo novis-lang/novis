@@ -22,7 +22,7 @@ struct ClassPropertyRead {
     ty: nvs_types::TypeId,
     /// A `get` hook's label, where the property has one.
     get: Option<String>,
-    observer: Option<nvs_types::expr_table::ObserverCalls>,
+    observer: Option<Box<nvs_types::expr_table::ObserverCalls>>,
     narrowed: Option<nvs_types::TypeId>,
 }
 
@@ -3896,7 +3896,13 @@ impl<'a> Lowering<'a> {
         // carry, and it is a different lowering rather than a different label:
         // the class to allocate is a value in hand, not a name.
         if let Some(ExprInfo::NewDynamic { ctor, .. }) = self.exprs.lookup(expr.span) {
-            return self.lower_new_through_a_class_reference(target, args, ctor.as_ref(), env, cur);
+            return self.lower_new_through_a_class_reference(
+                target,
+                args,
+                ctor.as_deref(),
+                env,
+                cur,
+            );
         }
         let Some(ExprInfo::New {
             class,

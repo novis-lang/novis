@@ -1022,7 +1022,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let alias = self.parse_type_alias_body(start, doc);
         Stmt {
             span: alias.span,
-            kind: StmtKind::TypeAliasDecl(alias),
+            kind: StmtKind::TypeAliasDecl(Box::new(alias)),
         }
     }
 
@@ -1111,7 +1111,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let decl = self.parse_attribute_decl_body(start, doc);
         Stmt {
             span: decl.span,
-            kind: StmtKind::AttributeDecl(decl),
+            kind: StmtKind::AttributeDecl(Box::new(decl)),
         }
     }
 
@@ -1136,7 +1136,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let decl = self.parse_extend_decl_body(start, attributes);
         Stmt {
             span: decl.span,
-            kind: StmtKind::ExtendDecl(decl),
+            kind: StmtKind::ExtendDecl(Box::new(decl)),
         }
     }
 
@@ -1317,7 +1317,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let span = start.to(self.last_span);
         Stmt {
             span,
-            kind: StmtKind::ClassDecl(ClassDecl {
+            kind: StmtKind::ClassDecl(Box::new(ClassDecl {
                 span,
                 doc,
                 attributes,
@@ -1326,7 +1326,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 extends,
                 implements,
                 members,
-            }),
+            })),
         }
     }
 
@@ -1417,14 +1417,14 @@ impl<'src, 'd> Parser<'src, 'd> {
         let span = start.to(self.last_span);
         Stmt {
             span,
-            kind: StmtKind::InterfaceDecl(InterfaceDecl {
+            kind: StmtKind::InterfaceDecl(Box::new(InterfaceDecl {
                 span,
                 doc,
                 attributes,
                 name,
                 extends,
                 members,
-            }),
+            })),
         }
     }
 
@@ -2146,7 +2146,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         let decl = self.parse_enum_decl_body(start, attributes, doc);
         Stmt {
             span: decl.span,
-            kind: StmtKind::EnumDecl(decl),
+            kind: StmtKind::EnumDecl(Box::new(decl)),
         }
     }
 
@@ -2419,7 +2419,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 let decl = self.parse_attribute_decl_body(start, None);
                 Stmt {
                     span: decl.span,
-                    kind: StmtKind::AttributeDecl(decl),
+                    kind: StmtKind::AttributeDecl(Box::new(decl)),
                 }
             }
             _ => {
@@ -2460,7 +2460,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         );
         Stmt {
             span,
-            kind: StmtKind::TopLevelFunction(method),
+            kind: StmtKind::TopLevelFunction(Box::new(method)),
         }
     }
 

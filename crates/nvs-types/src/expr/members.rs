@@ -2342,7 +2342,7 @@ fn is_mutable_property(object: &Expr, env: &Env<'_>) -> bool {
 /// and each is kept only when the resolved declaration *has* one: a bodiless
 /// resolution names no compiled function, which is
 /// [`ObserverCalls`](crate::expr_table::ObserverCalls)' own convention.
-fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<ObserverCalls> {
+fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<Box<ObserverCalls>> {
     let observer = QName::parse(nvs_hir::interfaces::PROPERTY_OBSERVER);
     if !nvs_hir::hierarchy::implements_interface(qname, &observer, env.graph) {
         return None;
@@ -2352,16 +2352,16 @@ fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<ObserverCalls> {
             .filter(|(_, sig)| sig.has_body)
             .map(|(owner, _)| format!("{owner}::{member}"))
     };
-    Some(ObserverCalls {
+    Some(Box::new(ObserverCalls {
         get: label("onPropertyGet"),
         set: label("onPropertySet"),
-    })
+    }))
 }
 
 /// The `PropertyGuard` check for a property access on `qname`, or `None` when
 /// that class implements no `PropertyGuard`. Resolved exactly as
 /// [`observer_calls`] resolves its pair, and for the same reasons.
-fn guard_calls(qname: &QName, env: &Env<'_>) -> Option<GuardCalls> {
+fn guard_calls(qname: &QName, env: &Env<'_>) -> Option<Box<GuardCalls>> {
     let guard = QName::parse(nvs_hir::interfaces::PROPERTY_GUARD);
     if !nvs_hir::hierarchy::implements_interface(qname, &guard, env.graph) {
         return None;
@@ -2371,10 +2371,10 @@ fn guard_calls(qname: &QName, env: &Env<'_>) -> Option<GuardCalls> {
             .filter(|(_, sig)| sig.has_body)
             .map(|(owner, _)| format!("{owner}::{member}"))
     };
-    Some(GuardCalls {
+    Some(Box::new(GuardCalls {
         set: label("beforePropertySet"),
         unset: label("beforePropertyUnset"),
-    })
+    }))
 }
 
 /// Records the guard and observer each promoted parameter of the constructor

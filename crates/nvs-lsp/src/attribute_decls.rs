@@ -252,7 +252,9 @@ fn program<'a>(analysed: &'a Analysed, def: &'a AttributeDef) -> Declared<'a> {
 /// `///` run above it, which a body member keeps on its member.
 fn find(stmts: &[Stmt], name: Span) -> Option<(&AttributeDecl, Option<&DocComment>)> {
     stmts.iter().find_map(|stmt| match &stmt.kind {
-        StmtKind::AttributeDecl(decl) if decl.name.span == name => Some((decl, decl.doc.as_ref())),
+        StmtKind::AttributeDecl(decl) if decl.name.span == name => {
+            Some((&**decl, decl.doc.as_ref()))
+        }
         StmtKind::NamespaceDecl(namespace) => find(&namespace.body.as_ref()?.stmts, name),
         StmtKind::ClassDecl(class) => member(&class.members, name),
         StmtKind::InterfaceDecl(interface) => member(&interface.members, name),

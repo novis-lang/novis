@@ -1271,10 +1271,17 @@ fn lower_part(
                 // label (`rule:classes/an-extend-block-adds-members-to-a-type`),
                 // with the receiver of the type they are added to. A static one
                 // takes a `0` in slot 0 on every type, as an enum's does.
-                StmtKind::ClassDecl(nvs_syntax::ast::ClassDecl { members, .. })
-                | StmtKind::InterfaceDecl(nvs_syntax::ast::InterfaceDecl { members, .. })
-                | StmtKind::EnumDecl(nvs_syntax::ast::EnumDecl { members, .. })
-                | StmtKind::ExtendDecl(nvs_syntax::ast::ExtendDecl { members, .. }) => {
+                StmtKind::ClassDecl(_)
+                | StmtKind::InterfaceDecl(_)
+                | StmtKind::EnumDecl(_)
+                | StmtKind::ExtendDecl(_) => {
+                    let members: &[nvs_syntax::ast::ClassMember] = match &stmt.kind {
+                        StmtKind::ClassDecl(decl) => &decl.members,
+                        StmtKind::InterfaceDecl(decl) => &decl.members,
+                        StmtKind::EnumDecl(decl) => &decl.members,
+                        StmtKind::ExtendDecl(decl) => &decl.members,
+                        _ => &[],
+                    };
                     let own = match &stmt.kind {
                         StmtKind::EnumDecl(decl) => Some(enum_receiver(decl, src)),
                         StmtKind::ExtendDecl(decl) => exprs
@@ -1294,7 +1301,7 @@ fn lower_part(
                         _ => None,
                     });
                     for (members, receiver, added) in
-                        std::iter::once((&members[..], own, added)).chain(owned)
+                        std::iter::once((members, own, added)).chain(owned)
                     {
                         for member in members {
                             match &member.kind {
