@@ -1,0 +1,33 @@
+<?nvs
+// Attack: `Core\Html::toSource` returns the HTML text of a safe HTML value. Its second
+// argument is a reason, a short note for the next reader. This program passes a huge
+// value and a reason with control characters. No step before step 3 may stop the program.
+// hostile: ends-early 3 FATAL
+
+// This sets a lower memory limit, so the last step reaches the limit quickly.
+Core\Config::set('memory', '64M');
+
+// 1. This loop gets the text of a thirteen million character value one thousand times.
+//    Each result replaces the one before it, so the memory in use stays the same.
+Core\Html\Markup $big = Core\Html::escape(Core\Str::repeat('<&>', 1000000));
+string $last = '';
+uint $i = 0;
+while ($i < 1000) {
+    $last = Core\Html::toSource($big, 'reading the escaped text');
+    $i = $i + 1;
+}
+echo 'step 1: ', Core\Str::length($last), "\n";
+
+// 2. The reason has a NUL character, a bell character and a character that changes the
+//    text direction. `toSource` does not use the reason, so this prints `<p>ok</p>`.
+echo 'step 2: ', Core\Html::toSource('<p>ok</p>' as Core\Html\Markup, "ok\u{0000}\u{0007}[31m\u{202E}"), "\n";
+
+// 3. This loop adds a number to the end of each text and keeps every result in a list.
+//    The list is never freed, so the program stops at its memory limit.
+echo "step 3\n";
+array<string> $kept = [];
+uint $n = 0;
+while (true) {
+    $kept[] = Core\Html::toSource($big, 'keeping every text') . Core\Str::format('%d', $n);
+    $n = $n + 1;
+}

@@ -2893,6 +2893,7 @@
   "tests/hostile/core/Html/attributes/01-a-visitor-chooses-the-link.nvs": "ae9db16822c3af50",
   "tests/hostile/core/Html/fromSource/01-request-text-as-trusted-html.nvs": "259799e7c3637785",
   "tests/hostile/core/Html/mergeAttributes/01-a-request-adds-a-handler.nvs": "6341dc7227e40d80",
+  "tests/hostile/core/Html/toSource/01-huge-markup-and-control-characters-in-a-reason.nvs": "676750de272bb7ff",
   "tests/hostile/core/Http-Client/get/02-a-server-with-another-key-than-the-pin.nvs": "ac737447616469a4",
   "tests/hostile/core/Http-Client/openStream/01-replies-that-are-not-text-or-never-end.nvs": "c8757c8e2e88e2cc",
   "tests/hostile/core/Http-Response/retryAfter/01-huge-and-broken-wait-values.nvs": "b8bbbf84f122b96d",
