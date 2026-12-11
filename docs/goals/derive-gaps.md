@@ -190,15 +190,22 @@ pins the same subclass shape without it.
 **Split:** one writing subagent writes the two examples under the JSON derive's feature folder that
 `bun nv proofs --id` prints. The session writes the rest.
 
-- [ ] For `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec`: its
+- [x] For `lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec`: its
   `about.md` names `array<?T>` and a class that writes its own `fromJson`, with one example for each.
   For `Core\Db\Connection::queryAs`: its `about.md` names `array<?T>`. Each at the paths
   `bun nv proofs --id '<feature>'` prints. `rule:testing/feature-proofs`.
-- [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
+  - [x] examples 12 and 13, blessed and inside the comment bounds
+  - [x] both `about.md` files under 200 words, and `details.md` names both changes
+  - [x] the newcomer review of every changed text, findings fixed, stamped
+- [x] Each page `bun nv site --check stale` names after the change, reread and stamped with
   `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+  - [x] `syntax/attributes/json.mdx` and `decodeAs`'s `about.md` name both changes, reviewed
+  - [x] the 14 stale keys reread and stamped; `site --check stale review changes` green
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
 - [ ] `bun nv proofs --owed --goal derive-gaps`, and every proof it names is written.
+  - [x] `reviewed` paid for both features
+  - [ ] perf for the six `Core\Json` members, recorded on an idle CPU
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -209,18 +216,20 @@ pins the same subclass shape without it.
 
 ### State
 
-Stages 1 (`2bb559a4cd`) and 2 (`cab231378a`) are done. A `#[Json\Derive]` class that writes its own
-`fromJson` gets the generated `toJson` alone and needs no constructor or same-named parameter
-(`check_class_format`, `check_constructor_parameter` and `check_json_sites` in `derive.rs`).
-`CodecField::param` is `Option<usize>` (see the decision), and the record `FORMAT` is 9. The rule
-states the requirement for a generated decoder, its cost, and the union decline's real reason;
-`derive-generates-what-is-missing.md` names the own-decoder case. Green, run once each: build,
-`cargo clippy --all-targets -- -D warnings`, and the stage 2 conformance case.
+Stage 3 is all but its perf (`d78f148bbc`). Examples 12 and 13 show `array<?int>` and a class with
+its own `fromJson`. Both `about.md` files, `details.md`, `decodeAs`'s `about.md` and
+`syntax/attributes/json.mdx` name the changes, each reviewed by a newcomer reader and stamped.
+`changes.json` has the three entries; the Db one is `breaking` and `security`, because the
+feature's behaviour hash did not move and the throw closes a type hole. `site --check stale review
+changes` is green. `proofs --owed --goal derive-gaps` names only perf for six `Core\Json` members
+(`json.rs` moved). The one `--record-perf` run failed its calibration while another session's
+`cargo` was building.
 
-The acceptance sweep named nightly run 48605834825 again. It is still the newest scheduled run, and
-its failures were fixed before it was named (`ea5665beec`, `e459bcad95`, `2cfdcc93bc`). Check the
-next nightly for `no_request_waits_for_the_whole_queue` on macOS and for ASAN. If the walk test
-fails again, make the test client declare `workspace.didChangeWatchedFiles.dynamicRegistration`.
+Stages 1 (`2bb559a4cd`) and 2 (`cab231378a`) are done, with the record `FORMAT` at 9.
+
+Nightly run 48605834825 is still the newest scheduled run, and its failures were fixed after it
+(`ea5665beec`, `e459bcad95`, `2cfdcc93bc`). Check the next nightly for
+`no_request_waits_for_the_whole_queue` on macOS and for ASAN.
 
 Tests that may go red at the gate: a test or `.out` that pins E0756's old help or card text; any row
 test that read a `NULL` element into an `array<T>` field and expected it to pass; a stdlib or
@@ -229,12 +238,10 @@ runtime test that formats an internal-error message with a bare constructor posi
 
 ### Next
 
-Stage 3, the proofs and the website. `bun nv proofs --id
-'lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec'` and `bun nv proofs
---id 'Core\Db\Connection::queryAs'` print the `about.md` and example paths. The JSON derive's
-`about.md` names `array<?T>` and a class that writes its own `fromJson`, with one example each (the
-stage's split gives the two examples to one writing subagent). `queryAs`'s `about.md` names
-`array<?T>`. Then `bun nv site --check stale` and `--stamp`, the three `changes.json` entries of
-§ *Website*, and `bun nv proofs --owed --goal derive-gaps`. Run `cargo fmt --all` before stamping.
+Finish stage 3: once `tasklist | grep rustc` is empty, run `bun nv proofs --record-perf --group
+'Core\Json'` with nothing else running, read its `unit =` line, and commit the ledger. Then `bun nv
+proofs --gate --goal derive-gaps` (the `proofs` acceptance check) and set stage 3 done. Then stage
+4: build, clippy, the three acceptance checks of stages 1 and 2 by name, and `bun nv close --goal
+derive-gaps`.
 
 ### Backlog
