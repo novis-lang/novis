@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/server.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/code.rs, docs/rules/tooling/nvs-code-answers-about-the-project.md]
   - id: 3
     title: "a QName is one shared string: a clone allocates nothing and printing one builds no string"
-    status: open
+    status: done
     context: [crates/nvs-hir/src/qname.rs]
   - id: 4
     title: "the name resolver's hot paths make no name they then throw away"
@@ -225,7 +225,10 @@ is added for users: the root fix is a peak that does not grow with the workers, 
 nothing else. A clone is one reference-count increment. `Display` writes the string as it is. A
 segment is a slice found by searching for `\`, which a name of a few segments makes cheaper than any
 stored offset. `segments()` changes from `&[String]` to an iterator of `&str`, and every caller is
-adapted, about 1,669 uses across the workspace. The type stays `Eq + Hash` on its text. Interning is
+adapted. The type stays `Eq + Hash` on its text. `join(&[String], …)` and `from_segments` stay, so
+a caller that keeps a namespace as a list of strings is unchanged; stage 4 decides whether a
+namespace becomes text too. Names still sort segment by segment (`QName::cmp_segments`), so
+`A\B` sorts before `AB` as it did. Interning is
 declined: it needs a table that lives as long as the process, and the language server would grow it
 with every name it ever saw. **Cost:** none in memory; a segment walk is a scan of a short string.
 
@@ -329,12 +332,12 @@ is done.
 
 ### 3. a QName is one shared string: a clone allocates nothing and printing one builds no string
 
-- [ ] `crates/nvs-hir/src/qname.rs:34`: the `Arc<str>` representation, `parse` (`:55`), `join` (`:68`),
+- [x] `crates/nvs-hir/src/qname.rs:34`: the `Arc<str>` representation, `parse` (`:55`), `join` (`:68`),
   `member` (`:123`) and `Display` (`:217`). `a_qname_clone_allocates_nothing` and
   `a_qname_writes_itself_without_allocating` in its test block, reading the allocation count.
-- [ ] Every caller of `segments()` and of a `QName` built from segments, crate by crate, until
+- [x] Every caller of `segments()` and of a `QName` built from segments, crate by crate, until
   `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: lower the two tests' allocation bounds to the new figures.
+- [x] `crates/nvs-cli/tests/start_cost.rs:397`: lower the two tests' allocation bounds to the new figures.
 
 **Split:** an `Explore` subagent lists every file that calls `segments()` or `QName::from_segments`,
 grouped by crate. Writing subagents adapt one crate each, and the crates are disjoint. None of them
@@ -420,46 +423,58 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 and 2 are done. Stage 2 landed in `5233b35497`, `a797777446`, `8bb810b5e5` and
-`3e08b6bb5c`:
+Stages 1, 2 and 3 are done. Stage 3 landed in `011b9f5c90` and `e6c79bd1e6`:
 
-- The index file falls back to the user's cache folder (`nvs_lsp::index_home_of`), a failed save
-  prints one line, a non-UTF-8 path is saved by its bytes, and an erring file keeps its entry.
-- `nvs code outline` is `nvs_lsp::query::outline_of`: one read, one parse, no index, no survey.
-  The walk is `index.rs`'s `parsed_declarations`, beside `declarations`, and reuses `member_names`
-  and `member_symbol`. Any `.nvs` file under the root is outlined. An unknown file lists the
-  nearest from `nvs_hir::lenders::sources`.
-- `an_outline_from_one_parse_lists_what_the_index_lists` (`crates/nvs-lsp/tests/query.rs`) and
-  `outline_reads_one_file_and_builds_no_index` (`crates/nvs-cli/tests/code.rs`) pass.
-- The cold-index case in `start_cost.rs` drives `refs Shop3\Book`. It measured 149.6 and 753.6
-  peak bytes per source byte at 1 and 15 workers, the same as `outline`, so no bound moved. The
-  sweep's `code outline` row is bounded at `one`, warm and edited. All five `start_cost` tests pass.
-- `bun nv start-cost --code` and `--profile code` now drive `code refs Registry1\App`.
-- The rule (`docs/rules/tooling/nvs-code-answers-about-the-project.md`) says where the index file
-  lives, the line it prints, and `outline`'s one parse.
+- `QName` is one `Arc<str>` (`crates/nvs-hir/src/qname.rs:36`). `segments()` is a
+  `str::Split<'_, char>`, and `segment_count`, `namespace`, `root`, `is_global`, `is_under`,
+  `sibling`, `as_str`, `cmp_segments` and `QName::split_segments` replaced every slice read. About
+  50 sites in `nvs-hir`, `nvs-types`, `nvs-lsp` and `nvs-cli` changed. The caller list was 113
+  sites, not the 1,669 the split assumed, so the session adapted them itself without subagents.
+- `resolve_ref` (`hierarchy.rs:1082`) already looks an unqualified name up by `&str` and builds
+  only its result. Stage 4's first item still owes `resolve_ref_allocates_at_most_its_result`.
+- The autoload probe (`autoload.rs`'s `longest_entry`, `candidate_at`, `spelled_exactly`) walks
+  the name's segments and copies none.
+- `a_qname_clone_allocates_nothing` and `a_qname_writes_itself_without_allocating` read
+  `nvs_runtime::budget::allocations()`. `nvs-runtime` is a new dev-dependency of `nvs-hir` for
+  that. All 12 `qname` tests pass, and so do the five `start_cost` tests.
+- Measured now: a cold `code refs` makes 38.9 allocations per token at one worker (was 58.9) and
+  161.8 at 15 (was 254.6). Its peak is 144.4 and 701.6 bytes per source byte. A whole-program check
+  makes 21.5 (was 30.5) and peaks at 178.6. Every bound is the new figure plus 10%.
 
-The nightly CI failures of run 48605834825 are at `origin/main`, behind the local fixes
-`ea5665beec`, `e459bcad95` and `2cfdcc93bc`, not yet pushed. Nothing in this session's work touches
-them.
+Of nightly run 48605834825's failures, local `main` already fixes the Miri, lint, sandbox-probe,
+linux-aarch64, macos-aarch64, windows tests 3/3 and VS Code extension jobs (`4957422bac`,
+`e17d1c282c`, `6e3ad12d75`, `e459bcad95`, `1afccb9d7a`, `8c7ba43c27`). Three are open, in the
+backlog.
 
 ### Next
 
-Stage 3: `QName` as one `Arc<str>`. It runs alone, because it touches nearly every crate.
+Stage 4: the name resolver's hot paths make no name they then throw away. It runs alone.
 
-- `crates/nvs-hir/src/qname.rs:34` is the struct, `parse` `:55`, `join` `:68`, `member` `:123`,
-  `segments` `:146`, `split` `:211` and `Display` `:217`. `segments()` becomes an iterator of
-  `&str`. Add `a_qname_clone_allocates_nothing` and `a_qname_writes_itself_without_allocating` in
-  its test block, reading the debug allocation count (`crates/nvs-runtime/src/budget.rs:1455`).
-- Follow the stage's `**Split:**` line: one read-only subagent lists every caller of `segments()`
-  and of a `QName` built from segments, by crate; writing subagents adapt one crate each; the
-  session builds once they all end.
-- Then lower the two allocation bounds in `crates/nvs-cli/tests/start_cost.rs` (`CODE_ONE_WORKER`,
-  `CODE_EVERY_CORE`, `CHECK`) to the new figures plus 10%. To read the figures, set the filter in
-  `over_ratios` to print every ratio for one run, then restore it.
+- Start with a fresh profile, since stage 3 moved every figure: `bun nv start-cost --profile
+  check` and `--profile code`. Rank the `QName` and resolver sites by blocks.
+- `crates/nvs-hir/src/hierarchy.rs:1082` `resolve_ref`: add `resolve_ref_allocates_at_most_its_result`
+  in `hierarchy.rs`'s tests. Read `nvs_runtime::budget::allocations()`, as `qname.rs`'s tests do.
+  For an imported name it should make no allocation, and for a namespaced one, one.
+- `crates/nvs-hir/src/requires.rs:1223` `is_program_scan` and `:1125` `record_name`;
+  `crates/nvs-types/src/deprecated.rs:518` `in_namespace`; `crates/nvs-hir/src/resolve.rs:386`
+  `owned_enum`. Compare text with `QName::as_str`, `is_under` and `namespace`, and build no name.
+- `crates/nvs-hir/src/aliases.rs:155`: share the imports table, never clone it whole.
+- Then lower the allocation bounds in `start_cost.rs` (`CODE_ONE_WORKER`, `CODE_EVERY_CORE`,
+  `CHECK`). To read the figures, change `over_ratios`' filter to print every ratio for one run,
+  then restore it.
 
-The stage-1 profile gives the target: by blocks, `QName`'s `Display` (26.2%), `Clone` (20.8%) and
-`qname::split` (9.3%) lead. DHAT's file is `.agent-tmp/start-cost/dhat.json`.
-
-Expect no test to go red.
+Expect no test to go red. The full gate has not run on stage 3, so a suite that reads a
+`QName`'s `Debug` text could, since it now prints `QName { text: "A\\B" }`. No such test was found.
 
 ### Backlog
+
+- Nightly run 48605834825, open at local `main`. None is this goal's, and each needs a CI log to
+  settle:
+  - `cost guards / macos-aarch64` and `/ windows-x86_64`: the release-allocator soak step timed
+    out after 15 minutes. `the_release_allocator_serves_the_corpus_while_cores_rest`
+    (`crates/nvs-cli/tests/release_soak.rs:670`) was still running.
+  - `asan`: the `nvs-runtime` unit tests stop after "running 695 tests" with no failure line,
+    which looks like a hang.
+  - `browser`: the Playwright install fails on the `ubuntu-26.04` runner. apt finds no
+    `xfonts-cyrillic`, `fonts-ipafont-gothic` or `fonts-wqy-zenhei`. This is the runner image, and
+    no code change fixes it.
