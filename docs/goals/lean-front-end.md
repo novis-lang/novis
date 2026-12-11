@@ -1,0 +1,394 @@
+---
+looper: 1
+title: A cold nvs code call and a whole-program check cost a tenth of the memory and CPU they cost now
+summary: "Reached when a cold nvs code call parses and resolves each file once, its peak heap stays within 24 bytes per source byte at one worker and at every core, a whole-program nvs check stays within 14, both make at most 4 allocations per token, nvs code keeps its index where the data folder cannot be written, outline reads one file, and every figure is held by a count-based test."
+context: [crates/nvs-cli/tests/start_cost.rs, docs/rules/programs/memory-priority.md, docs/rules/programs/less-work-is-taken.md]
+stages:
+  - id: 1
+    title: "the debug build counts the process's peak heap and allocations, and two tests pin a cold nvs code call and a whole-program check at today's figures"
+    status: open
+    context: [crates/nvs-runtime/src/budget.rs, crates/nvs-diagnostics/src/work.rs, crates/nvs-cli/src/main.rs, tools/nv/cmd/start-cost.ts]
+  - id: 2
+    title: "nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file"
+    status: open
+    context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/server.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/code.rs, docs/rules/tooling/nvs-code-answers-about-the-project.md]
+  - id: 3
+    title: "a QName is one shared string: a clone allocates nothing and printing one builds no string"
+    status: open
+    context: [crates/nvs-hir/src/qname.rs]
+  - id: 4
+    title: "the name resolver's hot paths make no name they then throw away"
+    status: open
+    context: [crates/nvs-hir/src/hierarchy.rs, crates/nvs-hir/src/requires.rs, crates/nvs-hir/src/resolve.rs, crates/nvs-hir/src/aliases.rs, crates/nvs-types/src/deprecated.rs]
+  - id: 5
+    title: "the autoload survey's parses are the analysis's parses, so a cold index parses each file once"
+    status: open
+    context: [crates/nvs-hir/src/lenders.rs, crates/nvs-lsp/src/parse_cache.rs, crates/nvs-lsp/src/document.rs]
+  - id: 6
+    title: "a worker keeps no session between jobs, so the index's peak does not grow with its workers"
+    status: open
+    context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/index.rs, docs/rules/ide/the-index-is-incremental-and-persistent.md]
+  - id: 7
+    title: "each file's names are resolved once per cold index, not once per entry that reaches it"
+    status: open
+    context: [crates/nvs-lsp/src/index.rs, crates/nvs-lsp/src/document.rs, crates/nvs-hir/src/requires.rs]
+  - id: 8
+    title: "a whole-program check holds one file's IR at a time for its warnings"
+    status: open
+    context: [crates/nvs-cli/src/main.rs, crates/nvs-cli/src/cache/per_file/warnings.rs, crates/nvs-ir/src/ownership.rs]
+  - id: 9
+    title: "an expression, a statement and a token cost a bounded number of bytes, and the final bounds hold"
+    status: open
+    context: [crates/nvs-types/src/expr_table.rs, crates/nvs-syntax/src/ast.rs]
+  - id: 10
+    title: "the changed commands have their feature proofs, and the website says what changed"
+    status: open
+  - id: 11
+    title: "the goal is verified once, and every failure is fixed"
+    status: open
+    gate: true
+checks:
+  - id: counted-baseline
+    stage: 1
+    name: "a cold nvs code call and a whole-program check on the large program stay within their counted parses, loads, allocations and peak heap"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_cold_code_call_on_a_large_program_stays_within_its_counted_work, a_whole_program_check_on_a_large_program_stays_within_its_counted_work]
+    timeout: 1800
+  - id: index-kept
+    stage: 2
+    name: "nvs code keeps its index where the data folder cannot be written, warns once, and outline builds no index"
+    run: [cargo, test, --test, code]
+    tests: [nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written, outline_reads_one_file_and_builds_no_index]
+    timeout: 1800
+  - id: qname-shared
+    stage: 3
+    name: "a QName clone and a QName printed to a formatter allocate nothing"
+    run: [cargo, test, --lib]
+    tests: [a_qname_clone_allocates_nothing, a_qname_writes_itself_without_allocating]
+    timeout: 1800
+  - id: resolver-allocations
+    stage: 4
+    name: "resolving a reference to an imported or namespaced name allocates at most its result"
+    run: [cargo, test, --lib]
+    tests: [resolve_ref_allocates_at_most_its_result]
+    timeout: 1800
+  - id: one-parse
+    stage: 5
+    name: "a cold index parses each file under the root once"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_cold_index_parses_each_file_once]
+    timeout: 1800
+  - id: flat-in-workers
+    stage: 6
+    name: "a cold index's peak heap at every core stays within 1.25 times its peak at one worker"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_cold_index_peak_does_not_grow_with_its_workers]
+    timeout: 1800
+  - id: one-resolution
+    stage: 7
+    name: "a cold index loads each file into a resolution once"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_cold_index_loads_each_file_once]
+    timeout: 1800
+  - id: check-ir
+    stage: 8
+    name: "a whole-program check's warnings are the ones lowering the whole program gives, and its peak holds one file's IR"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_whole_program_check_warns_as_the_whole_program_lowering_does, a_whole_program_check_holds_one_files_ir_at_a_time]
+    timeout: 1800
+  - id: final-bounds
+    stage: 9
+    name: "a cold nvs code call peaks within 24 bytes per source byte, a whole-program check within 14, and both make at most 4 allocations per token"
+    run: [cargo, test, --test, start_cost]
+    tests: [a_cold_code_call_on_a_large_program_stays_within_its_counted_work, a_whole_program_check_on_a_large_program_stays_within_its_counted_work, a_cold_index_peak_does_not_grow_with_its_workers]
+    timeout: 1800
+  - id: proofs
+    stage: 10
+    name: "every feature the goal's work reached has its feature proofs"
+    run: [bun, nv, proofs, --gate, --goal, lean-front-end]
+    timeout: 1800
+  - id: close
+    stage: 11
+    name: "the goal-end check is green: ci --check's checks of the tree's files, the owners and the goal's proofs"
+    run: [bun, nv, close, --goal, lean-front-end]
+    timeout: 900
+---
+
+# A cold nvs code call and a whole-program check cost a tenth of the memory and CPU they cost now
+
+## Why
+
+Measured on 2026-12-11 with `target/release/nvs` at `ed9e6242b`, on 18 renamed copies of
+`apps/registry/src`: 1,445 files and 10.7 MB of source, a medium project.
+
+| Command | Wall | CPU | Peak memory |
+|---|---|---|---|
+| cold `nvs code outline`, 16 threads | 3.6 s | 13.5 s | 2.4 GB |
+| warm `nvs code outline` | 1.1 s | 0.8 s | 140 MB |
+| cold `nvs check public/index.nvs`, the whole program | 4.7 s | 3.1 s | 1.15 GB |
+
+The same cold call on Linux, limited to a set number of cores: 1 core 1.0 GB and 3.8 s CPU, 4 cores
+1.25 GB, 8 cores 1.7 GB, 16 cores 2.65 GB and 11.6 s CPU. Wall time does not improve past 4 cores. At
+32 cores that is about 4.4 GB, and four parallel calls on such a machine fill 16 GB. Even the cheapest
+full analysis, one whole-program check, holds about 100 bytes of memory per byte of source.
+
+DHAT over the debug Linux build on 2 copies (165 files) says where it goes:
+
+- **Names.** A `QName` is a `Vec<String>` (`crates/nvs-hir/src/qname.rs:34`). A clone allocates every
+  segment again, and `Display` joins a new `String` (`qname.rs:217`). `QName::parse`'s `split`,
+  `to_string`, `clone`, `join` and `member` are 61% of a check's 4.9 million allocations and 79% of a
+  cold index's 19.8 million. The top callers: `QName::parse` from `requires::is_program_scan`,
+  `hierarchy::resolve_ref` and `deprecated::in_namespace`; `resolve_ref`'s `join` and `clone`; a clone
+  of an `FxHashMap<String, QName>` imports table; `resolve::owned_enum`'s `member`. On the full tree a
+  check makes 30.5 million allocations, 213 per expression.
+- **Two parses.** The autoload survey parses into its own cache (`crates/nvs-hir/src/lenders.rs:82`),
+  which never reaches the index's `ParseCache` (`crates/nvs-lsp/src/parse_cache.rs:534`). A cold index
+  counts `parsed=2890` for 1,445 files.
+- **A session per worker.** Each worker keeps one `Session` for its life (`crates/nvs-lsp/src/workers.rs:615`),
+  adopting every parse and output its jobs touch. So each worker ends up with its own copy of a large
+  part of the tree, and the peak grows by about 120 MB per worker.
+- **A graph per entry.** Each entry's analysis resolves the whole graph it reaches
+  (`crates/nvs-lsp/src/document.rs:1809`): `loaded=25385` for 1,445 files, about 17.5 per file. A
+  whole-program check loads each file once.
+- **The check's IR.** `nvs check` lowers the whole program for its copy and form warnings
+  (`crates/nvs-cli/src/main.rs:1774`). The IR's instruction lists are its largest live item, 29 MB of a
+  105 MB peak on 165 files. The expression table (25 MB) and the syntax tree (about 20 MB, 17 times the
+  source) are next.
+- **No index at all.** The index file lives in the data folder beside the binary
+  (`crates/nvs-config/src/data.rs:730`). Where that folder cannot be written, as in a root-owned
+  install or a read-only mount, nothing is saved and nothing is said, so every `nvs code` call is
+  cold. Reproduced with 0.0.7 installed under `/opt`: 3.4 s, then 2.9 s, both 2.6 GB.
+
+Priority ordering: this is the **latency** of every tool call and the **memory** a developer's machine
+needs, and nothing here touches the request path or request isolation.
+
+## Standing decisions
+
+**The proof is a count.** Every bound is a count from a debug build, never a clock
+(`rule:programs/less-work-is-taken`). Stage 1 adds two counters to the debug `work:` line that
+`NOVIS_COUNT_WORK` prints (`crates/nvs-diagnostics/src/work.rs:122`): `allocations=`, every allocation
+of every thread, and `peak_heap=`, the process's highest live heap in bytes. Both live in the
+`Accounting` allocator (`crates/nvs-runtime/src/budget.rs:1455` has the per-thread peak beside them),
+behind `cfg(debug_assertions)`, so a release build pays nothing. **Cost:** two relaxed atomic operations
+per allocation in a debug build alone. `peak_heap` varies a little with thread timing, so every bound
+on it has 10% room. Allocation and parse counts are exact.
+
+**The bounds are ratios of the fixture's own size**, so a change to the fixture does not move them: peak
+heap per source byte, allocations per token (the `compile:` line's `tokens=`), parses per file and loads
+per file. The fixture is `large_program` (`crates/nvs-cli/tests/start_cost.rs:128`), the one the
+start-cost guards already use. The final bounds (stage 9):
+
+| Figure | Cold `nvs code outline` | Whole-program `nvs check` |
+|---|---|---|
+| peak heap per source byte | ≤ 24 at one worker and at every core | ≤ 14 |
+| allocations per token | ≤ 4 | ≤ 4 |
+| parses per file | 1 | 1 |
+| loads per file | ≤ 1.1 | 1 |
+
+Stage 1 writes the two tests at today's figures plus 10%. Each later stage lowers the bounds its work
+moved, in the same slice, to the new figure plus 10%. A bound is never raised. If stage 9's bounds are
+not met when its items are done, the session profiles again with the recipe below, fixes the largest
+site it names, and repeats. It does not loosen a bound.
+
+**The profile recipe.** In `novis-test`, on a tree under `/var/tmp`, run the debug build under
+`valgrind --tool=dhat --num-callers=60`. The debug build allocates through the platform heap, so DHAT
+sees every block. Rank the sites by the first frame whose name holds `nvs_`, by blocks, by bytes, and
+by bytes live at the global peak. Stage 1 turns this into `bun nv start-cost --profile <command>`, which
+prints those three tables, so no session writes the script again.
+
+**The worker count for a test** comes from `NOVIS_INDEX_WORKERS`, read only in a debug build
+(`crates/nvs-lsp/src/workers.rs:272`). A release build always sizes the pool to the machine. No setting
+is added for users: the root fix is a peak that does not grow with the workers, never a cap on them.
+
+**A `QName` is one shared string.** It holds the whole name, `App\Shop\Cart`, in one `Arc<str>`, and
+nothing else. A clone is one reference-count increment. `Display` writes the string as it is. A
+segment is a slice found by searching for `\`, which a name of a few segments makes cheaper than any
+stored offset. `segments()` changes from `&[String]` to an iterator of `&str`, and every caller is
+adapted, about 1,669 uses across the workspace. The type stays `Eq + Hash` on its text. Interning is
+declined: it needs a table that lives as long as the process, and the language server would grow it
+with every name it ever saw. **Cost:** none in memory; a segment walk is a scan of a short string.
+
+**The survey hands its parses to the index.** `Survey`'s parses (`crates/nvs-hir/src/lenders.rs:47`)
+are `Arc<Vec<Stmt>>` already, so `Documents::survey_tree` (`crates/nvs-lsp/src/document.rs:795`) gives
+them to the `ParseCache` under each file's stamp. The index then parses only a file the survey did not
+reach or one that changed since.
+
+**A worker keeps no session between jobs.** Each job starts with an empty `Session` that adopts the
+server's shared parses and outputs, as `session.parses.adopt` and `session.adopt` do today
+(`workers.rs:625`), and hands its new ones back with the job's result. The server owns the one copy and
+shares it by `Arc`. What a worker holds is one job's graph, never the tree. This extends the Declined
+bullet *Worker sessions kept between settles* in `rule:ide/the-index-is-incremental-and-persistent`
+(`docs/rules/ide/the-index-is-incremental-and-persistent.md:215`) to within one settle, with the
+measured reason. A locked cache shared by the workers stays declined: sharing goes through the server
+thread, as it does now. **Cost:** an `Arc` clone per adopted output per job.
+
+**Each file is resolved once per cold index.** A cold settle plans the whole tree first and resolves
+each file once, sharing its resolved surface with every entry that reaches it, instead of resolving
+each entry's graph again (`crates/nvs-lsp/src/index.rs:3892`, `document.rs:1809`). A file whose
+resolution depends on the entry that reaches it, through a lent autoload map
+(`rule:ide/an-autoloaded-file-borrows-its-programs-map`), is resolved once per lender. That is why the
+bound is 1.1 loads per file and not 1. If a shared surface cannot give the same diagnostics as today's
+per-entry resolution, the `.lspt` suite says so, and the session keeps per-entry resolution for that
+case alone.
+
+**The check lowers one file at a time.** The ownership pass reads callees across files
+(`crates/nvs-cli/src/cache/per_file/warnings.rs:9`). So the check first collects, for every function,
+the summary the pass reads of a callee, then lowers, warns and frees each file in turn. The warnings are
+exactly today's. A test lowers the whole program the old way and compares. If one summary cannot carry
+what the pass reads, the whole-program lowering stays for the programs that need it, and the test names
+them.
+
+**The index file goes to the user's cache folder** when the data folder cannot be written: the
+platform's cache folder and `nvs` in it, `%LOCALAPPDATA%\nvs` on Windows,
+`~/Library/Caches/nvs` on macOS, and `$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` elsewhere. It is created
+privately (`create_private_root`, `crates/nvs-config/src/data.rs:778`). `nvs code` prints one line on
+standard error naming the folder it could not write and the folder it used. With neither folder
+writable, the call runs cold and says so in that line. Only the index file moves. The compiled-code
+cache keeps its own rule.
+
+**`outline` reads one parse.** It parses the named file and lists its declarations, as the editor's
+document symbols do, with no index and no survey. A file with a parse error lists what the parser
+recovered, as the index does today.
+
+**What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
+attempt goes to `### Backlog` with what blocked it.
+
+**Lanes.** Stages 3 and 4 (`nvs-hir`, and every caller of `QName`) touch nearly every crate, so they run
+in order and alone. Stage 2 (`code.rs`, `data.rs`, `server.rs:4136`) is disjoint from stages 3 to 9 and
+may run as a side goal beside stage 3. Stages 5, 6 and 7 share `nvs-lsp` and run in order. Stage 8
+(`nvs-cli`'s check path, `nvs-ir`) is disjoint from stages 5 to 7 and may run beside them once stage 4
+is done.
+
+## Stages
+
+### 1. the debug build counts the process's peak heap and allocations, and two tests pin a cold nvs code call and a whole-program check at today's figures
+
+- [ ] `crates/nvs-runtime/src/budget.rs:1455`: a process-wide live and peak byte count and an allocation
+  count in `Accounting`, behind `cfg(debug_assertions)`. `rule:programs/memory-priority`.
+- [ ] `crates/nvs-diagnostics/src/work.rs:122` and `crates/nvs-cli/src/main.rs:871`: `allocations=` and
+  `peak_heap=` on the `work:` line.
+- [ ] `crates/nvs-lsp/src/workers.rs:272`: `NOVIS_INDEX_WORKERS` in a debug build alone.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_code_call_on_a_large_program_stays_within_its_counted_work`
+  and `a_whole_program_check_on_a_large_program_stays_within_its_counted_work`, each with the ratios of
+  § *Standing decisions* at today's figures plus 10%. Run both once by name.
+- [ ] `tools/nv/cmd/start-cost.ts:1`: `--profile <command>` runs the recipe in `novis-test` and prints
+  the three tables, and `--code` prints cold and warm wall, CPU and peak memory of `nvs code outline`
+  and `nvs check` on 18 copies of the registry library, at one worker and at every core. Its header
+  says both.
+
+### 2. nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file
+
+- [ ] `crates/nvs-config/src/data.rs:822`: the user's cache folder, beside `developer_for`, with its
+  per-platform test.
+- [ ] `crates/nvs-lsp/src/server.rs:4136`: `index_file_of` falls back to it, and
+  `crates/nvs-cli/src/code.rs:725` prints the one line. `nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written`
+  in `crates/nvs-cli/tests/code.rs:1`.
+- [ ] `crates/nvs-cli/src/code.rs:1081`: `outline` from one parse, with
+  `outline_reads_one_file_and_builds_no_index` (`read=1 parsed=1`, no index file written).
+- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:251`: where the index file lives, the
+  fallback, the line it prints, and `outline`'s one parse. Then `bun nv rules --render`.
+
+### 3. a QName is one shared string: a clone allocates nothing and printing one builds no string
+
+- [ ] `crates/nvs-hir/src/qname.rs:34`: the `Arc<str>` representation, `parse` (`:55`), `join` (`:68`),
+  `member` (`:123`) and `Display` (`:217`). `a_qname_clone_allocates_nothing` and
+  `a_qname_writes_itself_without_allocating` in its test block, reading the allocation count.
+- [ ] Every caller of `segments()` and of a `QName` built from segments, crate by crate, until
+  `cargo build` and `cargo clippy --all-targets -- -D warnings` are green.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: lower the two tests' allocation bounds to the new figures.
+
+**Split:** an `Explore` subagent lists every file that calls `segments()` or `QName::from_segments`,
+grouped by crate. Writing subagents adapt one crate each, and the crates are disjoint. None of them
+builds, and the session builds once they all end.
+
+### 4. the name resolver's hot paths make no name they then throw away
+
+- [ ] `crates/nvs-hir/src/hierarchy.rs:1082`: `resolve_ref` looks a name up by `&str` and clones only
+  the result. `resolve_ref_allocates_at_most_its_result`.
+- [ ] `crates/nvs-hir/src/requires.rs:1223` and `:1125`: `is_program_scan` and `record_name` compare
+  text and parse no name.
+- [ ] `crates/nvs-types/src/deprecated.rs:518` and `crates/nvs-hir/src/resolve.rs:386`: `in_namespace`
+  and `owned_enum` build no name to compare.
+- [ ] `crates/nvs-hir/src/aliases.rs:155`: the imports table is shared, never cloned whole. The clone
+  site is the caller of `RawTable<(String, QName)>::clone_from` in the stage-1 profile.
+- [ ] Run `bun nv start-cost --profile check` and `--profile "code outline"`, and fix each `QName`
+  site still in the top ten by blocks. Lower the allocation bounds.
+
+### 5. the autoload survey's parses are the analysis's parses, so a cold index parses each file once
+
+- [ ] `crates/nvs-hir/src/lenders.rs:82`: the survey's parses can be taken whole after its walks.
+- [ ] `crates/nvs-lsp/src/document.rs:795` and `crates/nvs-lsp/src/parse_cache.rs:534`: `survey_tree`
+  puts them in the `ParseCache` under each file's stamp (`parse_cache.rs:118`).
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_parses_each_file_once`
+  (`parsed=` equals the files under the root). Lower the bounds.
+
+### 6. a worker keeps no session between jobs, so the index's peak does not grow with its workers
+
+- [ ] `crates/nvs-lsp/src/workers.rs:615`: an empty `Session` per job that adopts the server's shared
+  outputs, and the job hands its new ones back.
+- [ ] `crates/nvs-lsp/src/index.rs:3788` and `:3892`: the server keeps the one copy and shares it by
+  `Arc` with every later job (`session.rs:147`, `graph.rs:120`).
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_peak_does_not_grow_with_its_workers`,
+  peak at `NOVIS_INDEX_WORKERS=1` against the machine's count, within 1.25 times.
+- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:215`: the Declined bullet covers one
+  settle, with this goal's figures. Then `bun nv rules --render`.
+
+### 7. each file's names are resolved once per cold index, not once per entry that reaches it
+
+- [ ] `crates/nvs-lsp/src/index.rs:3892`: the cold settle's plan resolves each file once and records its
+  surface.
+- [ ] `crates/nvs-lsp/src/document.rs:1749` and `:1809`: `analyse_lent` reads a reached file's resolved
+  surface and resolves only the entry's own files, per lender for a lent map.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_loads_each_file_once` (`loaded=` within
+  1.1 times the files). The `.lspt` suite is the safety net: run `bun nv suite lsp-test tests/lsp/` once.
+
+### 8. a whole-program check holds one file's IR at a time for its warnings
+
+- [ ] `crates/nvs-cli/src/cache/per_file/warnings.rs:9`: the callee summary the ownership pass reads,
+  collected for every function before lowering.
+- [ ] `crates/nvs-cli/src/main.rs:1774`: lower, warn and free one file at a time.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_whole_program_check_warns_as_the_whole_program_lowering_does`
+  and `a_whole_program_check_holds_one_files_ir_at_a_time`. Lower the check's peak bound.
+
+### 9. an expression, a statement and a token cost a bounded number of bytes, and the final bounds hold
+
+- [ ] `crates/nvs-types/src/expr_table.rs:2398`: the table reserves from the expression count it can
+  know, and `ExprInfo`'s largest rare fields move behind a `Box`. A `size_of` test pins its size.
+- [ ] `crates/nvs-syntax/src/ast.rs:1`: `Expr` and `Stmt` box their largest rare variants, with a
+  `size_of` test for each.
+- [ ] Run `bun nv start-cost --profile check` and `--profile "code outline"` again, and fix the
+  largest site by bytes live at the peak until the final bounds hold.
+- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
+  stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
+
+### 10. the changed commands have their feature proofs, and the website says what changed
+
+- [ ] `nvs code`'s `about.md` and help say where the index file lives and the line it prints, at the
+  paths `bun nv proofs --id 'nvs code'` names. `rule:testing/feature-proofs`.
+- [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
+  `bun nv site --stamp`.
+- [ ] `website/src/data/changes.json:1`: `fixed` `nvs code` (the index is kept where the data folder
+  cannot be written, and a cold call's memory), `changed` `nvs code outline` (reads one file), `fixed`
+  `nvs check` (a whole-program check's memory). `rule:testing/every-change-reaches-the-website`.
+- [ ] `bun nv proofs --owed --goal lean-front-end`, and every proof it names is written.
+
+### 11. the goal is verified once, and every failure is fixed
+
+- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+
+## Handoff
+
+### State
+
+Written by an interactive session on 2026-12-11. Nothing of this goal is built. The figures in § *Why*
+were measured that day, and every anchor was read then.
+
+### Next
+
+Stage 1 from its first item, in `crates/nvs-runtime/src/budget.rs:1455`, `crates/nvs-diagnostics/src/work.rs:122`
+and `crates/nvs-cli/tests/start_cost.rs:397`. It starts once `request-query-and-mount-name` is reached,
+which `docs/goals/request-query-and-mount-name.md` being deleted shows. Stage 2 may start beside stage 3
+as a side goal.
+
+### Backlog
