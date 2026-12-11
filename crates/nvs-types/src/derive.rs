@@ -1616,16 +1616,16 @@ fn list_erasure(
 /// The values are in the order the interned union lists them, which is the
 /// order the checked conversion's message names them in.
 fn allowed_values(ty: TypeId, interner: &crate::ty::TypeInterner) -> Option<AllowedValues> {
-    allowed_set(interner.union_members(ty), interner)
+    allowed_set(interner.union_members(&ty), interner)
 }
 
 /// [`allowed_values`] over a union's members, already listed — what a
 /// nullable list element's test reads once its `null` arm is filtered out,
 /// with no interned union to name the rest.
-fn allowed_set(members: Vec<TypeId>, interner: &crate::ty::TypeInterner) -> Option<AllowedValues> {
+fn allowed_set(members: &[TypeId], interner: &crate::ty::TypeInterner) -> Option<AllowedValues> {
     let mut texts = Vec::new();
     let mut numbers = Vec::new();
-    for member in members {
+    for &member in members {
         match interner.get(member) {
             Ty::SingleValueString(text) => texts.push(text.to_string()),
             Ty::SingleValueInt(number) => numbers.push(*number),
@@ -2775,14 +2775,15 @@ fn element_reachable(
         return test(element);
     }
     let kept: Vec<TypeId> = interner
-        .union_members(element)
-        .into_iter()
+        .union_members(&element)
+        .iter()
+        .copied()
         .filter(|member| !matches!(interner.get(*member), Ty::Null))
         .collect();
     match kept.as_slice() {
         [] => test(element),
         [one] => test(*one),
-        _ => allowed_set(kept, interner).is_some(),
+        _ => allowed_set(&kept, interner).is_some(),
     }
 }
 

@@ -828,12 +828,13 @@ impl TypeInterner {
 
     /// Every union member of `id`, or `[id]` itself if it does not name a
     /// union — a plain type satisfies "a union of one" for callers that want
-    /// to treat both shapes uniformly.
+    /// to treat both shapes uniformly. The slice is the interned union's own
+    /// list, or `id` itself, so a reader copies nothing.
     #[must_use]
-    pub fn union_members(&self, id: TypeId) -> Vec<TypeId> {
-        match self.get(id) {
-            Ty::Union(members) => members.to_vec(),
-            _ => vec![id],
+    pub fn union_members<'a>(&'a self, id: &'a TypeId) -> &'a [TypeId] {
+        match self.get(*id) {
+            Ty::Union(members) => members,
+            _ => std::slice::from_ref(id),
         }
     }
 

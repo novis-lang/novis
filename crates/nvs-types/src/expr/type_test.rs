@@ -359,9 +359,9 @@ fn reject_secret_property_in_shape(
     };
     let classes: Vec<(nvs_hir::QName, std::sync::Arc<[TypeId]>)> = env
         .interner
-        .union_members(from)
-        .into_iter()
-        .filter_map(|member| match env.interner.get(member) {
+        .union_members(&from)
+        .iter()
+        .filter_map(|&member| match env.interner.get(member) {
             Ty::Class(qname, args) => Some((qname.clone(), args.clone())),
             _ => None,
         })
@@ -477,7 +477,7 @@ fn reject_unanswerable_target(
     // the conversion that walks the named class instead. The same holds for
     // one inside an array element or a shape field, where the run-time test
     // walks each element and has no row for it either.
-    let top = env.interner.union_members(tested);
+    let top = env.interner.union_members(&tested);
     let found = conversion_only_part(tested, env.interner);
     if let Some(part) = found
         && let Ty::ClassRef(inner) = env.interner.get(part)

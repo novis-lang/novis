@@ -1393,8 +1393,9 @@ fn default_passes(
         ConstArg::EnumInt(_) | ConstArg::EnumUint(_) => {
             let enums: Vec<TypeId> = env
                 .interner
-                .union_members(top)
-                .into_iter()
+                .union_members(&top)
+                .iter()
+                .copied()
                 .filter(|&member| matches!(env.interner.get(member), Ty::Enum(..)))
                 .collect();
             return enums.into_iter().all(|member| fits(member, taken, env));

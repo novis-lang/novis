@@ -1374,8 +1374,8 @@ fn name_the_var_line(
         };
         element = *inner;
     }
-    let mut distinct = env.interner.union_members(element);
-    for member in env.interner.union_members(actual) {
+    let mut distinct = env.interner.union_members(&element).to_vec();
+    for &member in env.interner.union_members(&actual) {
         if !distinct.contains(&member) {
             distinct.push(member);
         }

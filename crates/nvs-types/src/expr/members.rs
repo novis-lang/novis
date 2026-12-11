@@ -2054,7 +2054,7 @@ pub(crate) fn check_class_name_const(
 /// other type give `None`, so the expression keeps the type it has always had.
 pub(crate) fn class_reference_targets(expected: TypeId, env: &Env<'_>) -> Option<Vec<QName>> {
     let mut targets = Vec::new();
-    for member in env.interner.union_members(expected) {
+    for &member in env.interner.union_members(&expected) {
         match env.interner.get(member) {
             Ty::ClassRef(arg) => {
                 if let Ty::Class(target, _) = env.interner.get(*arg) {
