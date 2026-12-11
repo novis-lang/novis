@@ -201,6 +201,18 @@ pub struct NvsStream<S: Source> {
     /// the clock — an idle timeout a write silently cancels. So the entry is
     /// lifted by the interest that filed it and by no other.
     timed: Option<Interest>,
+    /// Every interest whose poll answered `Pending` and has not answered
+    /// `Ready` since, or `None` while no poll waits.
+    ///
+    /// The same shape [`Self::timed`] names: the readable half gets `Pending`,
+    /// then the writable half does in the same pass. [`Self::arm`] registers
+    /// the union of this and the interest it is given, so bytes that arrive
+    /// while the write waits still wake the task. A registration for one
+    /// interest would lose them until the write's readiness or a timer came.
+    /// **What it spends:** one byte per stream. While both halves wait, the
+    /// readiness bit ([`Self::quiet`]) stays off, so a read tries its system
+    /// call.
+    in_flight: Option<Interest>,
     /// The readiness bit: the reactor's event count for the registered task,
     /// taken when this stream's last read left the socket empty, or `None`
     /// while the next read must try the system call.
@@ -263,6 +275,7 @@ impl<S: Source> NvsStream<S> {
             registered: None,
             deadline: None,
             timed: None,
+            in_flight: None,
             quiet: None,
             cut: None,
             streak: 0,
@@ -1566,8 +1579,12 @@ impl<S: Source> NvsStream<S> {
         self.block_until_ready(interest, deadline)
     }
 
-    /// Files this stream's interest with `reactor` under the running task.
+    /// Files this stream's interest with `reactor` under the running task,
+    /// together with every interest a poll still waits on ([`Self::in_flight`]).
     fn arm(&mut self, reactor: &mut Reactor, me: TaskId, interest: Interest) -> io::Result<()> {
+        let interest = self
+            .in_flight
+            .map_or(interest, |waiting| waiting | interest);
         match self.registered {
             Some((task, armed)) if task == me => {
                 if armed == interest {
@@ -1734,6 +1751,7 @@ impl<S: Source> NvsStream<S> {
     /// same clock, and a `Ready` there would otherwise leave that park with
     /// nothing to end it.
     fn answer<T>(&mut self, waited_on: Interest, outcome: io::Result<T>) -> Poll<io::Result<T>> {
+        self.in_flight = self.in_flight.and_then(|waiting| waiting.remove(waited_on));
         if self.timed == Some(waited_on)
             && let Some(me) = current_task()
         {
@@ -1771,6 +1789,12 @@ impl<S: Source> NvsStream<S> {
             })
         {
             armed?;
+            // The poll answers `Pending`, so the next arm keeps this interest
+            // until its `Ready` lifts it in [`Self::answer`].
+            self.in_flight = Some(
+                self.in_flight
+                    .map_or(interest, |waiting| waiting | interest),
+            );
             return Ok(true);
         }
         self.block_until_ready(interest, deadline)?;
@@ -1841,6 +1865,7 @@ impl<S: Source> NvsStream<S> {
         // Whatever this stream filed with the timers is no longer its to lift:
         // the registration the filing belonged to is going away with it.
         self.timed = None;
+        self.in_flight = None;
         self.quiet = None;
         let Some((task, _)) = self.registered.take() else {
             return;
@@ -2280,6 +2305,64 @@ mod tests {
             *got.borrow(),
             [b"one".to_vec(), b"two".to_vec()],
             "a chunk sent after the short read did not wake the task"
+        );
+    }
+
+    /// A stream whose read and write both answer `Pending` in one poll stays
+    /// registered for both, so bytes the peer sends while the write waits on
+    /// a full buffer wake the read. Registered for the write alone, the task
+    /// would sleep until the deadline, and the read would come after it.
+    #[test]
+    fn a_stream_with_both_halves_pending_is_woken_by_the_read() {
+        let (mut server, mut client) = connected_pair();
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        server.set_deadline(Some(deadline));
+
+        // The peer reads nothing, so the server's writes fill the buffers.
+        let (armed, go) = std::sync::mpsc::channel::<()>();
+        let (finished, done) = std::sync::mpsc::channel::<()>();
+        let peer = std::thread::spawn(move || {
+            go.recv().expect("the task ended before it armed");
+            client.write_all(b"hi").expect("the write failed");
+            done.recv().ok();
+        });
+
+        let read_in_time = Rc::new(Cell::new(false));
+        let seen = Rc::clone(&read_in_time);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+            let chunk = vec![0_u8; 64 * 1024];
+            let mut first = true;
+            let read = crate::block_on(std::future::poll_fn(|_cx| {
+                let mut buf = [0_u8; 8];
+                if first {
+                    first = false;
+                    assert!(server.poll_read(&mut buf).is_pending());
+                    while let Poll::Ready(written) = server.poll_write(&chunk) {
+                        written.expect("a write failed before the buffer filled");
+                    }
+                    armed.send(()).expect("the peer ended early");
+                    return Poll::Pending;
+                }
+                match server.poll_read(&mut buf) {
+                    Poll::Ready(read) => Poll::Ready(read.map(|read| buf[..read].to_vec())),
+                    Poll::Pending => Poll::Pending,
+                }
+            }))
+            .expect("the drive was cancelled")
+            .expect("the read failed");
+            assert_eq!(read, b"hi");
+            seen.set(Instant::now() < deadline);
+            drop(server);
+            finished.send(()).ok();
+        });
+
+        run_until_idle(&mut sched).expect("the loop failed");
+        peer.join().expect("the peer thread panicked");
+        assert!(
+            read_in_time.get(),
+            "the peer's bytes did not wake a read whose write was also waiting"
         );
     }
 
