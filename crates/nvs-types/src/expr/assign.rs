@@ -262,6 +262,39 @@ fn has_one_representation(ty: TypeId, interner: &TypeInterner) -> bool {
     }
 }
 
+/// The most union members [`Members`] keeps on the stack.
+const INLINE_MEMBERS: usize = 8;
+
+/// A union's members, copied out of the interner so a check can take the
+/// interner mutably while it walks them. A union of at most
+/// [`INLINE_MEMBERS`] members is copied onto the stack, so the copy allocates
+/// nothing; a wider one is a list of its own.
+enum Members {
+    Inline([TypeId; INLINE_MEMBERS], usize),
+    Heap(Vec<TypeId>),
+}
+
+impl Members {
+    /// A copy of `members`, which is never empty: a union has at least two.
+    fn of(members: &[TypeId]) -> Self {
+        match members.first() {
+            Some(&first) if members.len() <= INLINE_MEMBERS => {
+                let mut kept = [first; INLINE_MEMBERS];
+                kept[..members.len()].copy_from_slice(members);
+                Self::Inline(kept, members.len())
+            }
+            _ => Self::Heap(members.to_vec()),
+        }
+    }
+
+    fn as_slice(&self) -> &[TypeId] {
+        match self {
+            Self::Inline(kept, len) => &kept[..*len],
+            Self::Heap(kept) => kept,
+        }
+    }
+}
+
 /// [`is_assignable`] with the `int` → `float` row on or off — see [`Widening`].
 fn assignable(
     from: TypeId,
@@ -339,17 +372,19 @@ fn assignable(
         if members.contains(&from) {
             return true;
         }
-        let members = members.clone();
+        let members = Members::of(members);
+        let members = members.as_slice();
         let satisfies = |from: TypeId, interner: &mut TypeInterner| {
             members.contains(&from)
                 || members
                     .iter()
                     .any(|member| assignable(from, *member, widen, interner, graph, signatures))
         };
-        return match interner.get(from).clone() {
-            Ty::Union(from_members) => from_members
-                .into_iter()
-                .all(|member| satisfies(member, interner)),
+        return match interner.get(from) {
+            Ty::Union(from_members) => Members::of(from_members)
+                .as_slice()
+                .iter()
+                .all(|&member| satisfies(member, interner)),
             _ => satisfies(from, interner),
         };
     }
