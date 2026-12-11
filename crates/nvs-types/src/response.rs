@@ -167,9 +167,18 @@ impl BodyWriters {
         std::mem::take(&mut self.bodies)
     }
 
-    /// Records one resolved call this body makes.
-    pub(crate) fn note_call(&mut self, label: String) {
-        self.calls.callees.push(label);
+    /// Records one resolved call this body makes, to `owner::method`, once per callee. A call
+    /// to a callee already recorded builds no label.
+    pub(crate) fn note_call(&mut self, owner: &str, method: &str) {
+        let known = self.calls.callees.iter().any(|label| {
+            label
+                .strip_prefix(owner)
+                .and_then(|rest| rest.strip_prefix("::"))
+                == Some(method)
+        });
+        if !known {
+            self.calls.callees.push(format!("{owner}::{method}"));
+        }
     }
 
     /// Records that this body reads the whole request body.

@@ -2518,7 +2518,7 @@ pub(crate) fn note_body_read(
 /// [`check_helper_reads`]. A `Core` method is left out.
 pub(crate) fn note_call(owner: &QName, method: &str, env: &mut Env<'_>) {
     if !owner.is_core() {
-        env.body_writers.note_call(format!("{owner}::{method}"));
+        env.body_writers.note_call(owner.as_str(), method);
     }
 }
 
