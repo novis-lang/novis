@@ -1,0 +1,8 @@
+--METHOD--
+GET
+--PATH--
+/search
+--QUERY--
+q=red+shoes&sort=price%3Adesc
+--HEADERS--
+host: shop.example.com

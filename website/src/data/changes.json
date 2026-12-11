@@ -1,6 +1,38 @@
 {
   "entries": [
     {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Request::queryString"
+      ],
+      "text": "`Core\\Request::queryString` returns the text after the first `?` of the request, exactly as it arrived. It is not decoded, so `%20` and `+` stay as they are. A request without a query gives `\"\"`."
+    },
+    {
+      "kind": "new",
+      "breaking": false,
+      "features": [
+        "Core\\Request\\Mount::name"
+      ],
+      "text": "`Core\\Request\\Mount::name` returns the `name` of the mount a request came through, or `null` when the mount has no name. One program that is served through two mounts can use it to tell them apart."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "Core\\Test::request"
+      ],
+      "text": "`Core\\Test::request` has a new option `mountName`. It gives the test request the name of its mount, and `Core\\Request::mount()->name()` returns it. You need `mount` to give `mountName`."
+    },
+    {
+      "kind": "changed",
+      "breaking": false,
+      "features": [
+        "tools:server/mounts-which-file-answers-a-request"
+      ],
+      "text": "A `[[server.mount]]` block can have a `name`, such as `name = \"admin\"`. A name has ASCII letters, digits and `_`, and two mounts cannot have the same name. The server checks this when it starts and when it reloads."
+    },
+    {
       "kind": "changed",
       "breaking": false,
       "features": [
@@ -669,6 +701,22 @@
     "Core\\Regex::matches": {
       "hash": "31f3fd948b0b2b7e",
       "why": "a new case pins how a lookbehind already matched; both members return what they did"
+    },
+    "Core\\Request::mount": {
+      "hash": "6ab34366c417c4e5",
+      "why": "New tests for queryString and Mount::name also call this method. Its behaviour did not change."
+    },
+    "Core\\Request::path": {
+      "hash": "52a4439a652368ad",
+      "why": "New tests for queryString and Mount::name also call this method. Its behaviour did not change."
+    },
+    "Core\\Request\\Mount::captures": {
+      "hash": "bd679150ff65d6d1",
+      "why": "New tests for queryString and Mount::name also call this method. Its behaviour did not change."
+    },
+    "Core\\Request\\Mount::prefix": {
+      "hash": "bd679150ff65d6d1",
+      "why": "New tests for queryString and Mount::name also call this method. Its behaviour did not change."
     },
     "Core\\Response::SameSite": {
       "hash": "47c959c61c841d4b",

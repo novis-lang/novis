@@ -1,0 +1,33 @@
+--TEST--
+`Core\Request::queryString` splits at the first `?` only, leaves `%20`, `+` and an invalid escape undecoded, and throws `LogicError` in a program with no request `rule:security/tainted-sources`
+--FILE--
+<?nvs
+// covers: Core\Request::queryString
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // Only the first `?` ends the path. A later `?` is part of the query string.
+    // No escape is decoded, so `%FF`, which is not UTF-8, reads without an error.
+    echo "[", Core\Request::queryString(), "]\n";
+} else {
+    // A CLI run has no request, so the reader throws.
+    try {
+        tainted string $query = Core\Request::queryString();
+        echo "no error: ", $query, "\n";
+    } catch (LogicError $none) {
+        echo "cli: LogicError\n";
+    }
+    array<string> $targets = [
+        "/a?b?c",
+        "/a?x=%20&y=+",
+        "/a?bad=%FF",
+        "/a??",
+    ];
+    foreach ($targets as string $target) {
+        echo $target, " -> ", Core\Test::request(Core\Http\Method::Get, $target)->body();
+    }
+}
+--EXPECT--
+cli: LogicError
+/a?b?c -> [b?c]
+/a?x=%20&y=+ -> [x=%20&amp;y=+]
+/a?bad=%FF -> [bad=%FF]
+/a?? -> [?]

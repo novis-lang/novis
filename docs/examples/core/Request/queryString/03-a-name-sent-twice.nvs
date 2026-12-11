@@ -1,0 +1,13 @@
+<?nvs
+// Shows how to read every value of a name that is sent twice in the query string.
+
+// The address is `/search?tag=red&tag=new`. The name "tag" is sent twice.
+// `Core\Request::queryParameter` returns only the last value. This prints "last tag: new".
+echo 'last tag: ', Core\Request::queryParameter('tag') ?? 'none', "\n";
+
+// `Core\Str::split` cuts the query string at each `&`. Each part is one name and its value.
+// This prints "tag=red" and then "tag=new".
+array<tainted string> $pairs = Core\Str::split(Core\Request::queryString(), '&');
+foreach ($pairs as tainted string $pair) {
+    echo $pair, "\n";
+}

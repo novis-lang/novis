@@ -564,8 +564,8 @@ const QUERY_STRING_DOC: MethodDoc = MethodDoc {
             arrived.",
     params: &[],
     ret: "The query string as a `tainted string`. It is not decoded, so `%20` and `+` stay as they \
-          are. A request with no `?`, or with nothing after it, gives `\"\"`. Use \
-          `Core\\Uri::parseQuery` to read every value, including a name that is sent twice.",
+          are. A request with no `?`, or with nothing after it, gives `\"\"`. A name that is \
+          sent twice is in it twice, such as `tag=a&tag=b`.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "This program is not handling a request.",
@@ -4935,12 +4935,12 @@ pub(crate) mod tests {
         nvs_core_request_form_field, nvs_core_request_form_fields, nvs_core_request_form_fields_as,
         nvs_core_request_is_head, nvs_core_request_json, nvs_core_request_json_as,
         nvs_core_request_method, nvs_core_request_mount, nvs_core_request_mount_captures,
-        nvs_core_request_mount_prefix, nvs_core_request_part_content,
+        nvs_core_request_mount_name, nvs_core_request_mount_prefix, nvs_core_request_part_content,
         nvs_core_request_part_content_advance, nvs_core_request_part_content_current,
         nvs_core_request_part_content_iterate, nvs_core_request_part_content_type,
         nvs_core_request_part_filename, nvs_core_request_part_name, nvs_core_request_part_read_all,
-        nvs_core_request_part_save_to, nvs_core_request_query_parameters_as, part_value, peer_text,
-        scheme_text,
+        nvs_core_request_part_save_to, nvs_core_request_query_parameters_as,
+        nvs_core_request_query_string, part_value, peer_text, scheme_text,
     };
     use crate::router::METHOD;
     use nvs_runtime::{
@@ -5370,6 +5370,49 @@ pub(crate) mod tests {
         );
     }
 
+    /// `name()` returns the expanded `name` of the row the request came
+    /// through and `null` for a row with none, and its declared type is a plain
+    /// `?string`: the operator wrote it, so it carries no mark.
+    // covers: Core\Request\Mount::name
+    #[test]
+    fn core_request_mount_name_answers_the_operators_name_or_null() {
+        /// What `name()` returns for a request through a row named `name`,
+        /// as `None` for `null`.
+        fn named(name: Option<&str>) -> Option<String> {
+            let mut ctx = Ctx::buffered();
+            let mut inbound = Inbound::new("GET", "/orders", "");
+            inbound.set_mount("/shop", &[], name);
+            ctx.set_inbound(inbound);
+            let mount = nvs_runtime::call(nvs_core_request_mount::HELPER, &mut ctx, &[])
+                .expect("a request being answered reached some mount");
+            let read = nvs_runtime::call(nvs_core_request_mount_name::HELPER, &mut ctx, &[mount])
+                .expect("the receiver is the class the member is declared on");
+            let seen = match read.tag() {
+                Some(nvs_runtime::Tag::Null) => None,
+                _ => Some(read.as_text().expect("a name is text").to_owned()),
+            };
+            [read, mount].into_iter().for_each(dropped);
+            seen
+        }
+
+        assert_eq!(named(Some("shop_admin")).as_deref(), Some("shop_admin"));
+        assert_eq!(
+            named(None),
+            None,
+            "a row with no `name` reads `null`, not an empty string"
+        );
+
+        let row = MOUNT
+            .instance
+            .iter()
+            .find(|method| method.name == "name")
+            .expect("`name` is declared on the class");
+        assert!(
+            matches!(row.return_ty, CoreTy::Nullable(CoreTy::Str)),
+            "the name is the operator's text, so it is a plain `?string`"
+        );
+    }
+
     /// A field name is case-insensitive both ways round — the spelling the peer
     /// wrote and the spelling the program asked for are independent, which is
     /// RFC 9110 § 5.1 and the one rule a caller would otherwise have to guess.
@@ -5774,6 +5817,45 @@ pub(crate) mod tests {
         );
         assert_eq!(values_of("page=2", "tag"), "", "an absent name is empty");
         assert_eq!(values_of("tag[a][b]=c", "tag"), "refused");
+    }
+
+    /// `queryString` returns the raw query exactly as it arrived: escapes not
+    /// decoded, `+` kept, a name sent twice kept twice, and `""` for none.
+    // covers: Core\Request::queryString
+    #[test]
+    fn query_string_answers_the_raw_text_after_the_question_mark() {
+        fn raw(query: &str) -> String {
+            let mut ctx = Ctx::buffered();
+            ctx.set_inbound(Inbound::new("GET", "/", query));
+            let value = nvs_runtime::call(nvs_core_request_query_string::HELPER, &mut ctx, &[])
+                .expect("a request is being answered");
+            let seen = value
+                .as_text()
+                .expect("`queryString()` returns a string")
+                .to_owned();
+            dropped(value);
+            seen
+        }
+
+        assert_eq!(raw("q=red+shoes%21"), "q=red+shoes%21");
+        assert_eq!(raw("tag=a&tag=b"), "tag=a&tag=b");
+        assert_eq!(raw(""), "");
+
+        let mut idle = Ctx::buffered();
+        assert!(
+            nvs_runtime::call(nvs_core_request_query_string::HELPER, &mut idle, &[]).is_err(),
+            "with no request there is no query, and that throws"
+        );
+
+        let row = CLASS
+            .methods
+            .iter()
+            .find(|method| method.name == "queryString")
+            .expect("the member is registered");
+        assert!(
+            matches!(row.return_ty, CoreTy::TaintedStr),
+            "the query came off the wire, so it is `tainted string`"
+        );
     }
 
     /// `queryParameter` reads one unbracketed parameter as text, so a name the query

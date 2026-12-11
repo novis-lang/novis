@@ -1,0 +1,11 @@
+<?nvs
+// Shows what `name()` returns when the mount has no name.
+
+// The server serves this program at `/shop`, and that mount has no `name`.
+// So `name()` returns `null`.
+?string $name = Core\Request::mount()->name();
+
+// `??` gives a default value when the result is `null`.
+// This prints "door: main".
+string $door = $name ?? 'main';
+echo 'door: ', $door, "\n";

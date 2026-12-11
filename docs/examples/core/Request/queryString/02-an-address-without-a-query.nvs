@@ -1,0 +1,15 @@
+<?nvs
+// Shows what `Core\Request::queryString` returns when the address has no `?`.
+
+// The client asked for `/products`. There is no `?`, so the result is the empty string.
+tainted string $query = Core\Request::queryString();
+
+// This prints "length: 0".
+echo 'length: ', Core\Str::length($query), "\n";
+
+// The program can test for the empty string. This prints "no query string".
+if ($query == '') {
+    echo "no query string\n";
+} else {
+    echo "query: ", $query, "\n";
+}

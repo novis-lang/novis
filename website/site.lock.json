@@ -2730,10 +2730,10 @@
     "Core\\Request::method": "8b0a8c0ea0fca464"
   },
   "docs/examples/core/Request/mount/about.md": {
-    "Core\\Request::mount": "c63481c383329cce"
+    "Core\\Request::mount": "b9c6a9fe861d8c62"
   },
   "docs/examples/core/Request/path/about.md": {
-    "Core\\Request::path": "b171a01e05fd7e45"
+    "Core\\Request::path": "b2dc188fecc498ae"
   },
   "docs/examples/core/Request/queryParameter/about.md": {
     "Core\\Request::queryParameter": "35d810c657030bf3"
@@ -2743,6 +2743,9 @@
   },
   "docs/examples/core/Request/queryParametersAs/about.md": {
     "Core\\Request::queryParametersAs": "57e47769b0c93736"
+  },
+  "docs/examples/core/Request/queryString/about.md": {
+    "Core\\Request::queryString": "234514834c18a1ea"
   },
   "docs/examples/core/Request/route/about.md": {
     "Core\\Request::route": "3dcf72af55aa5919"
@@ -2754,10 +2757,13 @@
     "Core\\Request\\BodyStream::peek": "5e49e35a6ce393c2"
   },
   "docs/examples/core/Request-Mount/captures/about.md": {
-    "Core\\Request\\Mount::captures": "f1487b58c68fe3b4"
+    "Core\\Request\\Mount::captures": "bcbd04da00d8d1b7"
+  },
+  "docs/examples/core/Request-Mount/name/about.md": {
+    "Core\\Request\\Mount::name": "298fb42bc522d328"
   },
   "docs/examples/core/Request-Mount/prefix/about.md": {
-    "Core\\Request\\Mount::prefix": "e4fba828fa55434a"
+    "Core\\Request\\Mount::prefix": "d12d870f504fda8c"
   },
   "docs/examples/core/Request-Part/content/about.md": {
     "Core\\Request\\Part::content": "136462dd858ba949"
@@ -3240,7 +3246,7 @@
     "Core\\Test::pushedJobs": "e5b284f3affcb921"
   },
   "docs/examples/core/Test/request/about.md": {
-    "Core\\Test::request": "69568ee4e6bf089b"
+    "Core\\Test::request": "e6420fc2eb6ff291"
   },
   "docs/examples/core/Test/run/about.md": {
     "Core\\Test::run": "478c363301018070"
@@ -5085,7 +5091,7 @@
     "tools:server/links-between-modules": "b4da2a09ca6d5352"
   },
   "docs/examples/tools/server/mounts-which-file-answers-a-request/about.md": {
-    "tools:server/mounts-which-file-answers-a-request": "f563ded4a2790915"
+    "tools:server/mounts-which-file-answers-a-request": "2d0365173f3f9c55"
   },
   "docs/examples/tools/server/nvs-reload/about.md": {
     "tools:server/nvs-reload": "d0052a47ec42a750"
@@ -8177,10 +8183,10 @@
     "Core\\Request::method": "bf40eed6b5e1600a"
   },
   "help:Core\\Request::mount": {
-    "Core\\Request::mount": "fce74666c59a811a"
+    "Core\\Request::mount": "0200363426226794"
   },
   "help:Core\\Request::path": {
-    "Core\\Request::path": "1224c32049758f6b"
+    "Core\\Request::path": "caee377589ff88fc"
   },
   "help:Core\\Request::queryParameter": {
     "Core\\Request::queryParameter": "21f4841eb3074681"
@@ -8190,6 +8196,9 @@
   },
   "help:Core\\Request::queryParametersAs": {
     "Core\\Request::queryParametersAs": "9c537c9ab30e66ae"
+  },
+  "help:Core\\Request::queryString": {
+    "Core\\Request::queryString": "3fc6432c6f5d0f02"
   },
   "help:Core\\Request::route": {
     "Core\\Request::route": "2221ca70885aba9d"
@@ -8201,10 +8210,13 @@
     "Core\\Request\\BodyStream::peek": "9a1e1585c6d81530"
   },
   "help:Core\\Request\\Mount::captures": {
-    "Core\\Request\\Mount::captures": "61ee5e16e3705367"
+    "Core\\Request\\Mount::captures": "eec9eba88e1e8616"
+  },
+  "help:Core\\Request\\Mount::name": {
+    "Core\\Request\\Mount::name": "3ddfe341b550d028"
   },
   "help:Core\\Request\\Mount::prefix": {
-    "Core\\Request\\Mount::prefix": "d312d9f8d8c35fc2"
+    "Core\\Request\\Mount::prefix": "d033b6753dd956ea"
   },
   "help:Core\\Request\\Part::content": {
     "Core\\Request\\Part::content": "f54ebdcdc13daf65"
@@ -8714,7 +8726,7 @@
     "Core\\Test::pushedJobs": "317035c4ba223ebc"
   },
   "help:Core\\Test::request": {
-    "Core\\Test::request": "d6cfbf6ba1b083c9"
+    "Core\\Test::request": "a0bf9a9c7ccf4253"
   },
   "help:Core\\Test::run": {
     "Core\\Test::run": "0d96274e79359703"
@@ -10508,7 +10520,7 @@
     "tools:server/links-between-modules": "106c742273945788"
   },
   "help:tools:server/mounts-which-file-answers-a-request": {
-    "tools:server/mounts-which-file-answers-a-request": "473d9396bbcc69cb"
+    "tools:server/mounts-which-file-answers-a-request": "740761033c60fc36"
   },
   "help:tools:server/nvs-reload": {
     "tools:server/nvs-reload": "0409befa28c36d00"

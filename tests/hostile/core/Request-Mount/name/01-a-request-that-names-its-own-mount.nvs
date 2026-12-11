@@ -1,0 +1,56 @@
+<?nvs
+// Attack: a request tries to choose the name of its mount through a header, the query or the path.
+// Every request should still read the name that the server gave its mount.
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // Each request prints the name of its mount, or "none" when the mount has no name.
+    echo Core\Request::mount()->name() ?? 'none', "\n";
+} else {
+    // 1. Sends a header that names another mount. This prints "shop".
+    var $header = Test::request(Method::Get, '/orders', {
+        mount: '/shop',
+        mountName: 'shop',
+        headers: ['x-mount-name' => 'admin', 'x-original-url' => '/admin/orders'],
+    });
+    echo 'header: ', $header->body();
+
+    // 2. Puts a name in the query. This prints "shop".
+    var $query = Test::request(Method::Get, '/orders?name=admin&mountName=admin', { mount: '/shop', mountName: 'shop' });
+    echo 'query: ', $query->body();
+
+    // 3. Puts the prefix of the other mount in the path. This prints "shop".
+    var $path = Test::request(Method::Get, '/admin/orders', { mount: '/shop', mountName: 'shop' });
+    echo 'path: ', $path->body();
+
+    // 4. Sends a header with a name to a mount that has no name. This prints "none".
+    var $unnamed = Test::request(Method::Get, '/orders', { mount: '/shop', headers: ['x-mount-name' => 'admin'] });
+    echo 'no name: ', $unnamed->body();
+
+    // 5. Gives a name without a mount. This throws a `LogicError`, which is caught here.
+    try {
+        Test::request(Method::Get, '/orders', { mountName: 'admin' });
+        echo "no mount: allowed\n";
+    } catch (LogicError $error) {
+        echo "no mount: LogicError\n";
+    }
+
+    // 6. Sends 1000 requests with one of four headers each time. Every answer should be "shop".
+    array<string> $names = ['admin', 'ADMIN', 'shop_admin', 'root'];
+    uint $different = 0;
+    uint $round = 0;
+    while ($round < 1000) {
+        var $answer = Test::request(Method::Get, '/orders', {
+            mount: '/shop',
+            mountName: 'shop',
+            headers: ['x-mount-name' => $names[$round % 4]],
+        });
+        if ($answer->body() != "shop\n") {
+            $different = $different + 1;
+        }
+        $round = $round + 1;
+    }
+    echo 'answers that were different: ', $different, "\n";
+}

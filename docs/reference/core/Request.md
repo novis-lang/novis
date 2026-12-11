@@ -3,12 +3,13 @@ summary: the request a program is answering — query, form fields, cookies, hea
 keywords: request, query string, query parameters, form fields, POST data, cookies, headers, request body, JSON body, multipart, upload, HEAD, request method, path, tainted input
 ---
 
-`Core\Request` is the whole of what arrived: `method`, `isHead`, `path`, `queryParameter`, `header`, `headers`,
+`Core\Request` is the whole of what arrived: `method`, `isHead`, `path`, `queryParameter`, `queryString`, `header`, `headers`,
 `cookie` and the body readers, plus `route` and `mount` for where the router put it. The host never
 fills a variable for the program. No lookup merges the query, the form fields and the cookies into
 one. Every member throws `LogicError` in a program that is
 not answering a request, so a CLI run, a scheduled script and a job worker say "no request arrived"
-rather than answering empty.
+rather than answering empty. `queryString()` returns the text after the `?` exactly as it arrived,
+without decoding it.
 
 **The body is read once, and every reader is one of two kinds.** `body()`, `formField()`, `formFieldsAs<T>()`,
 `json()` and `jsonAs<T>()` **buffer**: the first of them fills the request's hold, bounded by

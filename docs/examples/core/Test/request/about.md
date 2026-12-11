@@ -4,7 +4,7 @@ network connection. Novis runs your program file again from its first line, and 
 
 You give the HTTP method and the path, such as `/orders/7`. Options set `headers`, `cookies`, the
 client address `clientIp` and the `scheme`. The body options `body`, `json`, `form` and `multipart`
-are the same as in `Core\Http\Client`. `mount` and `captures` set a path prefix, such as `/shop`.
+are the same as in `Core\Http\Client`. `mount` and `captures` set a path prefix, such as `/shop`, and `mountName` sets the name of that mount.
 
 The result is a `Core\Test\Response` with `status()`, `body()`, `json()`, `headers()` and
 `cookies()`. It is the same response a real server sends. A request that throws gets `500`, and `error()` returns the class and message of the

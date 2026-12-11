@@ -9,6 +9,9 @@ this request arrived at: `prefix()` is what the server took off the front of the
 request, in order — `{1}` is `captures[0]`. One member answers the pair because a request holding one
 mount's prefix and another mount's captures is a bug the shape rules out.
 
+`name()` returns the `name` that the server configuration gives the mount, or `null` when the mount
+has no name.
+
 **It is never `null`**, where `Core\Request::route()` is. Every request that reached a program reached it
 *through* a mount, so a door that strips nothing and holds no glob answers `""` and an empty array rather
 than an absence — there is no case to write for "served without a mount". With no request in front of it

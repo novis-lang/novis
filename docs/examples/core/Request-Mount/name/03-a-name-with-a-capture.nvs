@@ -1,0 +1,24 @@
+<?nvs
+// Shows how a mount with a pattern puts a capture into its name.
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part answers each request. The server mounts it at `/{1:lower}`
+    // with the name `shop_{1:lower}`, so the folder "Acme" gets the name "shop_acme".
+    Core\Request\Mount $mount = Core\Request::mount();
+    string $name = $mount->name() ?? 'none';
+    echo 'name ', $name, ', folder ', $mount->captures()[0];
+} else {
+    // The server writes the capture into the name before the request starts.
+    // This test gives the name as the server writes it.
+    var $response = Test::request(Method::Get, '/orders', {
+        mount: '/acme',
+        captures: ['Acme'],
+        mountName: 'shop_acme',
+    });
+
+    // This prints `name shop_acme, folder Acme`.
+    echo $response->body(), "\n";
+}

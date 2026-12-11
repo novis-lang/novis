@@ -644,6 +644,7 @@ fn two_canonical_mounts_for_one_entry_are_refused() {
 
 /// `rule:http-server/a-mount-carries-no-policy`'s `name`: a scanned block writes its capture into
 /// the name of each row, and a block with no `name` has none.
+// covers: tools:server/mounts-which-file-answers-a-request
 #[test]
 fn a_mount_name_is_expanded_from_its_capture() {
     let fs = Fake::with(&["/www/Blog/public/index.nvs", "/www/Shop/public/index.nvs"]);
@@ -669,6 +670,7 @@ fn a_mount_name_is_expanded_from_its_capture() {
 
 /// Two rows with one name are refused at boot, by `nvs config check` where both blocks are
 /// literal, and by the expansion where a `scan` gives an entry the name another block has.
+// covers: tools:server/mounts-which-file-answers-a-request
 #[test]
 fn two_mount_rows_with_one_name_are_refused() {
     let literal = "[server]\nroot = \"/www\"\n\n[[server.mount]]\nprefix = \"/a\"\n\
@@ -699,6 +701,7 @@ fn two_mount_rows_with_one_name_are_refused() {
 
 /// A name is ASCII letters, digits and `_`, not starting with a digit: as written without the
 /// disk, and after a capture is written in.
+// covers: tools:server/mounts-which-file-answers-a-request
 #[test]
 fn a_mount_name_that_is_not_an_identifier_is_refused() {
     for bad in ["shop-admin", "9shop", "", "shop admin"] {
@@ -727,6 +730,7 @@ fn a_mount_name_that_is_not_an_identifier_is_refused() {
 
 /// A `scan` block whose `name` has no capture gives every entry it matches that name. One entry
 /// is a valid table, and two are refused.
+// covers: tools:server/mounts-which-file-answers-a-request
 #[test]
 fn a_scan_name_without_a_capture_is_refused_for_two_entries() {
     let text = "[server]\nroot = \"/www\"\n\n[[server.mount]]\nscan = \"*/public/index.nvs\"\n\

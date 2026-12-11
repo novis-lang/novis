@@ -1,0 +1,25 @@
+<?nvs
+// Shows how one program acts differently at each mount that serves it.
+
+use Core\Http\Method;
+use Core\Test;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part answers each request. The server serves it at `/shop` with the name `shop`,
+    // and at `/admin` with the name `admin`.
+    string $door = Core\Request::mount()->name() ?? 'none';
+    if ($door == 'admin') {
+        echo 'Admin: all orders';
+    } else {
+        echo 'Shop: your orders';
+    }
+} else {
+    // `mountName` gives the test request the name of its mount.
+    // This prints `Shop: your orders`.
+    var $shop = Test::request(Method::Get, '/orders', { mount: '/shop', mountName: 'shop' });
+    echo $shop->body(), "\n";
+
+    // The same program, through the other mount. This prints `Admin: all orders`.
+    var $admin = Test::request(Method::Get, '/orders', { mount: '/admin', mountName: 'admin' });
+    echo $admin->body(), "\n";
+}

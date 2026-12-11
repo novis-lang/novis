@@ -1,0 +1,28 @@
+<?nvs
+// Attack: a client sends a query string with broken escapes, a second `?` and escaped HTML.
+// Each read should return the text unchanged. The program should stop at its memory limit.
+// hostile: ends-early 4 FATAL
+
+// 1. Reads the query string. It is not decoded, so the broken escapes do not throw an error.
+tainted string $query = Core\Request::queryString();
+echo 'length: ', Core\Str::length($query), "\n";
+
+// 2. Reads one parameter. Its value is decoded, and `%FF` is not valid text.
+// The `RuntimeError` is caught, so the next step still runs.
+try {
+    echo 'a: ', Core\Request::queryParameter('a') ?? 'null', "\n";
+} catch (RuntimeError $broken) {
+    echo "queryParameter: RuntimeError\n";
+}
+
+// 3. Reads the query string again after the error. Both reads should be the same text.
+echo Core\Request::queryString() == $query ? "same text\n" : "different text\n";
+echo $query, "\n";
+
+// 4. Adds a new copy of the query string to a list in a loop that does not end.
+// The program stops at its memory limit.
+echo "step 4\n";
+array<tainted string> $kept = [];
+while (true) {
+    $kept[] = Core\Request::queryString();
+}

@@ -1,0 +1,12 @@
+<?nvs
+// Shows how to read the whole query string of an address such as `/search?q=red+shoes&sort=price%3Adesc`.
+
+// `Core\Request::queryString` returns the text after the `?`. It is not decoded.
+tainted string $query = Core\Request::queryString();
+
+// This prints "query: q=red+shoes&sort=price%3Adesc".
+echo 'query: ', $query, "\n";
+
+// `Core\Request::queryParameter` decodes one value. The `+` becomes a space.
+// This prints "q: red shoes".
+echo 'q: ', Core\Request::queryParameter('q') ?? 'none', "\n";

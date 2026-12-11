@@ -1,0 +1,36 @@
+--TEST--
+`Core\Request\Mount::name()` returns the operator's plain text, so a `string` parameter takes it once `??` has removed the `null`, and the name and the captures a request reads are the one mount's — `rule:routing/a-request-reads-its-mount`, `rule:http-server/a-mount-carries-no-policy`
+--FILE--
+<?nvs
+// covers: Core\Request\Mount::name
+//
+// `Door::label` takes a plain `string`. A `tainted string` argument does not
+// compile there, so this case compiling pins that the name is not marked,
+// where the captures beside it are.
+class Door
+{
+    public static function label(string $name): string
+    {
+        return "door " . $name;
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Request\Mount $mount = Core\Request::mount();
+    string $name = $mount->name() ?? "none";
+    tainted string $folder = $mount->captures()[0];
+    echo Door::label($name), " folder ", $folder, " prefix ", $mount->prefix();
+} else {
+    var $acme = Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/acme", captures: ["Acme"], mountName: "shop_acme"});
+    echo $acme->body(), "\n";
+
+    var $globex = Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/globex", captures: ["Globex"], mountName: "shop_globex"});
+    echo $globex->body(), "\n";
+
+    var $unnamed = Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/initech", captures: ["Initech"]});
+    echo $unnamed->body(), "\n";
+}
+--EXPECT--
+door shop_acme folder Acme prefix /acme
+door shop_globex folder Globex prefix /globex
+door none folder Initech prefix /initech
