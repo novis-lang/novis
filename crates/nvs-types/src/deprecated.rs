@@ -201,6 +201,11 @@ impl Deprecations {
         self.owners.contains(owner) && self.sites.contains_key(&(owner.clone(), member.clone()))
     }
 
+    /// Whether `owner` declares any deprecated member, or is deprecated itself.
+    fn names_owner(&self, owner: &QName) -> bool {
+        self.owners.contains(owner)
+    }
+
     fn get(&self, owner: &QName, member: &Member) -> Option<&Deprecation> {
         if !self.owners.contains(owner) {
             return None;
@@ -472,11 +477,21 @@ fn message(what: &str, deprecation: &Deprecation, replacement: Option<&str>) -> 
 
 /// Warns about every deprecated declaration the entries recorded after `mark`
 /// name, and every deprecated parameter a call among them passed.
+///
+/// A use whose owner declares nothing deprecated is skipped before its member
+/// is built, so a program with no deprecations makes no list here.
 fn warn_uses(mark: usize, env: &mut Env<'_>) {
+    let table = env.deprecations;
+    if table.owners.is_empty() {
+        return;
+    }
     let mut found = Vec::new();
     for (span, info) in env.exprs.since_at(mark) {
         let at_new = matches!(info, ExprInfo::New { .. } | ExprInfo::NewDynamic { .. });
         for (owner, member, _) in template::resolved(info, env) {
+            if !table.names_owner(&owner) {
+                continue;
+            }
             let at_new = at_new && member == Member::Type;
             found.push((span, owner, member, at_new));
         }
@@ -490,6 +505,9 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
                 continue;
             };
             let call = call.expect("a slot comes from a call");
+            if !table.names_owner(&call.class) {
+                continue;
+            }
             if let Some(name) = call.param_names.get(index) {
                 let member = Member::Param(call.method.clone(), name.clone());
                 found.push((span, call.class.clone(), member, false));
