@@ -905,8 +905,9 @@ fn place_poison(
 /// `after` each place, a release of each value in `released_before`, and
 /// every instruction in `removed` dropped.
 ///
-/// A function with no decision is left as it is, and a block's new list
-/// starts with room for its old one, so it grows only by what is placed.
+/// A function with no decision is left as it is, and so is a block with
+/// none. A rebuilt block's list takes its room once: its old instructions
+/// and everything placed in it.
 fn rebuild(
     f: &mut Function,
     removed: &FxHashSet<At>,
@@ -917,9 +918,23 @@ fn rebuild(
     if removed.is_empty() && before.is_empty() && after.is_empty() && released_before.is_empty() {
         return;
     }
+    // What each block gains, or `None` for a block no decision touches.
+    let mut placed: Vec<Option<usize>> = vec![None; f.blocks.len()];
+    for (&(b, _), insts) in before.iter().chain(after.iter()) {
+        *placed[b].get_or_insert(0) += insts.len();
+    }
+    for (&(b, _), released) in released_before {
+        *placed[b].get_or_insert(0) += released.len();
+    }
+    for &(b, _) in removed {
+        placed[b].get_or_insert(0);
+    }
     for (b, block) in f.blocks.iter_mut().enumerate() {
+        let Some(placed) = placed[b] else {
+            continue;
+        };
         let insts = std::mem::take(&mut block.insts);
-        block.insts.reserve(insts.len());
+        block.insts.reserve_exact(insts.len() + placed);
         for (i, inst) in insts.into_iter().enumerate() {
             block
                 .insts
