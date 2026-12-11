@@ -611,28 +611,41 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. Its third session landed three
-commits:
+Stages 1 to 8 are done. Stage 9's first two items are done. Its fourth session landed one
+commit:
 
-- `4c7bc981bc`: `start-cost --callers` names the first function of an `nvs_` crate below a site.
-  A generic library frame such as `<Vec<nvs_types::X>>::push_mut` no longer takes the caller's
-  place.
-- `45a41a6f04` and `6631227d0d`: the parser's call arguments, statements, `if` arms, array items
-  and parameters take exactly their room (§ *Standing decisions*, *A parser list takes exactly
-  its room*).
-- Measured on `large_program`, debug, cold: the check peaks at 95.8 bytes per source byte
-  (103.9) with 18.9 allocations per token (unchanged). `code refs` at one worker reaches 97.2
-  (105.3) and 18.4, and at every core 194 to 206, which varies by run, with 29.9. The peak
-  bounds are 106, 107 and 236. The two counted-work tests ran green after each commit.
-- The nightly failures the sweep named are run 48605834825 again, which the last session read
+- `e421093fea`: `ResolvedCall`'s eight type-argument facts are one boxed `WrittenTypeArg`
+  (§ *Standing decisions*, *A resolved call boxes its type-argument facts*). A call is 264
+  bytes, down from about 380. The record format moved to 10.
+- Measured on `large_program`, debug, cold: the check peaks at 94.5 bytes per source byte
+  (bound lowered from 106 to 104) with 18.9 allocations per token. `code refs` at one worker
+  reaches 97.2 and 18.4, and at every core 197.3 with 29.9, all unchanged. The two counted-work
+  tests ran green.
+- `an_edit_to_a_large_program_stays_within_its_counted_work` is red, and was red before this
+  session's change (checked on a stash of `d804ef8062`): after a one-file body edit, `code show`
+  and `code refs` read 423 and parse 422 files against bounds of 102 and 101. It looks like stage
+  7's turn order, where a lender's one resolution owns every lent file, so an edit to one class
+  file analyses the lender's whole program again. Stage 11's full gate will name it.
+- The nightly failures the sweep named are run 48605834825 again, which an earlier session read
   (`### Backlog`). No newer nightly has run.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. Take a new
-DHAT profile first (`bun nv start-cost --profile check`). The kept one predates the parser
-change.
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. The DHAT
+profile this session took of `check` (2 copies, `.agent-tmp/start-cost/dhat.json`, taken before
+the `ResolvedCall` change) ranks, by bytes live at the peak: `Box<ResolvedCall>` 10.1%, the
+`ExprInfo` vectors 13% (`grow_one` 7.6%, `reserve` 5.4%), `Box<Expr>` 5.9%, the `Stmt` and `Arg`
+lists 5.1% and 4.9%, the IR's `Inst` list 4.6%, the source text 2.8%, the expression table's span
+map 2.4%, and `ClassMember` lists 2.2%. By blocks it ranks the lowering's `(String, (ValueId,
+Ty))` clones 5.8% with their key clones 2.2%, `Inst` growth 5.4%, `QName`'s `Display` 3.6%,
+`Vec<&Expr>` growth 3.5% and `Lowering::frame_label` 3.5%.
 
+- First fix `an_edit_to_a_large_program_stays_within_its_counted_work` (`### State`), or move
+  it to stage 11 with its cause if it needs more than one slice. Run it by name.
+- The lowering's allocations, toward 4 per token: the `(String, (ValueId, Ty))` map is cloned
+  whole somewhere in `nvs_ir::lower` (find it with `bun nv start-cost --profile check --callers
+  '<(alloc::string::String, (nvs_ir::ids::ValueId'`). `frame_label` (`crates/nvs-ir/src/lower/
+  mod.rs:4338`) and `Lowering::source` (`:4357`) build a string per call.
 - The check's peak is during the walk, in a partial check: `nvs check` keeps a session
   (`crates/nvs-cli/src/main.rs:1621`) so it can write each file's record. So
   `check_files` (`crates/nvs-types/src/check.rs:484`) keeps every walked file's `FileOutput`
@@ -642,8 +655,9 @@ change.
   so a one-shot check keeps no output; or let the program's table read the cache's per-file
   tables instead of copying them. Both are large. A trim of the cache's copy was measured and
   declined (§ *Standing decisions*).
-- `ResolvedCall` is still 400 or so bytes per call, 8.8%. Its rare `written_*`,
-  `route_attributes` and `path_graph` fields could move behind one `Option<Box<_>>`.
+- `ResolvedCall` is 264 bytes. What is left is mostly common: six shared parameter lists (96
+  bytes), `method` (a `String`, 24), `arg_slots` (a `Vec`, 24) and four `QName`s. `method` as a
+  shared string would save 8 bytes and an allocation per call.
 - The check holds every file's AST and every file's `ExprTypeTable` at once. Boxing and
   trimming alone will not reach 14 bytes per source byte. The next large lever is what the check
   keeps live across files, not the width of a node.
