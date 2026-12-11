@@ -167,17 +167,16 @@ impl BodyWriters {
         std::mem::take(&mut self.bodies)
     }
 
-    /// Records one resolved call this body makes, to `owner::method`, once per callee. A call
-    /// to a callee already recorded builds no label.
-    pub(crate) fn note_call(&mut self, owner: &str, method: &str) {
-        let known = self.calls.callees.iter().any(|label| {
-            label
-                .strip_prefix(owner)
-                .and_then(|rest| rest.strip_prefix("::"))
-                == Some(method)
-        });
+    /// Records one resolved call this body makes, to `owner::method`, once per callee. The
+    /// callee shares both names, so recording it allocates nothing but the list's room.
+    pub(crate) fn note_call(&mut self, owner: &QName, method: &std::sync::Arc<str>) {
+        let known = self
+            .calls
+            .callees
+            .iter()
+            .any(|(known_owner, known_method)| known_owner == owner && known_method == method);
         if !known {
-            self.calls.callees.push(format!("{owner}::{method}"));
+            self.calls.callees.push((owner.clone(), method.clone()));
         }
     }
 
@@ -189,7 +188,7 @@ impl BodyWriters {
     /// The calls recorded so far, taken out, each callee once.
     pub(crate) fn take_calls(&mut self) -> crate::routes::MethodCalls {
         let mut calls = std::mem::take(&mut self.calls);
-        calls.callees.sort_unstable();
+        calls.callees.sort_unstable_by(crate::routes::callee_order);
         calls.callees.dedup();
         calls
     }

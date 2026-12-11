@@ -816,10 +816,11 @@ pub struct RouteTable {
 /// request body, as [`check_helper_reads`] follows them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MethodCalls {
-    /// The label of each method the body calls, sorted, each once. A `Core`
-    /// method is not listed, because it reads no body through a program's
-    /// own call.
-    pub(crate) callees: Vec<String>,
+    /// Each method the body calls, as its declaring class and its name, both
+    /// shared with the resolved call, so a callee costs no allocation. Sorted
+    /// by label, each once. A `Core` method is not listed, because it reads no
+    /// body through a program's own call.
+    pub(crate) callees: Vec<(QName, std::sync::Arc<str>)>,
     /// Whether the body calls `jsonAs` or `postAs` for the whole body.
     pub(crate) reads: bool,
 }
@@ -2516,10 +2517,11 @@ pub(crate) fn note_body_read(
 }
 
 /// Records a resolved call to `owner::method` on the body being checked, for
-/// [`check_helper_reads`]. A `Core` method is left out.
-pub(crate) fn note_call(owner: &QName, method: &str, env: &mut Env<'_>) {
+/// [`check_helper_reads`]. A `Core` method is left out. Both names are the
+/// resolved call's own, so a recorded callee shares them.
+pub(crate) fn note_call(owner: &QName, method: &std::sync::Arc<str>, env: &mut Env<'_>) {
     if !owner.is_core() {
-        env.body_writers.note_call(owner.as_str(), method);
+        env.body_writers.note_call(owner, method);
     }
 }
 
@@ -2559,26 +2561,46 @@ pub(crate) fn check_helper_reads(table: &RouteTable, diags: &mut Diagnostics) {
 
 /// The first method `handler` reaches through its resolved calls that reads
 /// the whole request body, or `None`.
-fn reading_callee<'t>(table: &'t RouteTable, handler: &'t str) -> Option<&'t str> {
-    let mut seen: rustc_hash::FxHashSet<&str> = rustc_hash::FxHashSet::default();
-    seen.insert(handler);
-    let mut queue: std::collections::VecDeque<&str> = std::collections::VecDeque::new();
-    queue.push_back(handler);
+///
+/// The walk builds each callee's label here, so it costs only a handler that
+/// reads no body itself.
+fn reading_callee(table: &RouteTable, handler: &str) -> Option<String> {
+    let mut seen: rustc_hash::FxHashSet<String> = rustc_hash::FxHashSet::default();
+    seen.insert(handler.to_owned());
+    let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+    queue.push_back(handler.to_owned());
     while let Some(method) = queue.pop_front() {
-        let Some(calls) = table.calls.get(method) else {
+        let Some(calls) = table.calls.get(&method) else {
             continue;
         };
-        for callee in &calls.callees {
-            if !seen.insert(callee.as_str()) {
+        for (owner, name) in &calls.callees {
+            let callee = owner.member_text(name);
+            if seen.contains(&callee) {
                 continue;
             }
-            if table.calls.get(callee).is_some_and(|calls| calls.reads) {
+            if table.calls.get(&callee).is_some_and(|calls| calls.reads) {
                 return Some(callee);
             }
+            seen.insert(callee.clone());
             queue.push_back(callee);
         }
     }
     None
+}
+
+/// Orders two callees as their labels, `owner::method`, would sort.
+pub(crate) fn callee_order(
+    a: &(QName, std::sync::Arc<str>),
+    b: &(QName, std::sync::Arc<str>),
+) -> std::cmp::Ordering {
+    if a.0 == b.0 {
+        return a.1.cmp(&b.1);
+    }
+    fn label(callee: &(QName, std::sync::Arc<str>)) -> impl Iterator<Item = u8> + '_ {
+        let (owner, name) = callee;
+        owner.as_str().bytes().chain(*b"::").chain(name.bytes())
+    }
+    label(a).cmp(label(b))
 }
 
 /// `ty` read as a [`BodyTy`].

@@ -334,8 +334,8 @@ pub(crate) fn infer_method_call(
     // a signature past it.
     if let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig) {
         let outside = converts_outside_text(qname, args, &slots, &arg_types, scope, env);
-        crate::routes::note_call(qname, name, env);
         let mut call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
+        crate::routes::note_call(&call.class, &call.method, env);
         if let (Some(receiver), Some((_, _, declared))) = (receiver_class.as_ref(), &resolved) {
             (call.direct, call.reads_property) =
                 direct_body(receiver, qname, name, declared, &call, args, env);
@@ -1166,16 +1166,16 @@ pub(crate) fn infer_static_call(
         && let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig)
         && through_class_ref
     {
-        crate::routes::note_call(qname, name, env);
         let call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
+        crate::routes::note_call(&call.class, &call.method, env);
         env.exprs
             .record(expr.span, ExprInfo::ClassRefCall(Box::new(call)));
     } else if is_written_class_side(class)
         && let (Some((qname, name, _)), Some(sig)) = (&resolved, &sig)
     {
         let outside = converts_outside_text(qname, args, &slots, &arg_types, scope, env);
-        crate::routes::note_call(qname, name, env);
         let mut call = resolved_call(qname.clone(), name, sig, slots, env.signatures);
+        crate::routes::note_call(&call.class, &call.method, env);
         // Late static binding: which spellings set the called class and which
         // forward the caller's is [`called_class_set_at`]'s.
         call.static_class = called_class_set_at(class, ctx, env);
