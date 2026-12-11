@@ -731,23 +731,31 @@ Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 180 commits behind `mai
 `supply chain` (yanked owned_ttf_parser) is fixed in `fefd14707b`, its three `cost guards`
 in `ea5665beec`, and the linux-x86_64 gate-test race in `7ff4351194`. The macOS
 `a_cores_first_request_grows_nothing` (256 bytes) is the mid-request reading `e459bcad95`
-fixed. linux-aarch64's `a_disk_change_grows_nothing` is **still open**: `### Next`'s first item.
+fixed. linux-aarch64's `a_disk_change_grows_nothing` is half fixed in `e990155cb3`: it failed
+three runs in four in WSL, and fails one in six now. `### Next`'s first item is the rest.
 
 ### Next
 
-**First, the open nightly failure: `a_disk_change_grows_nothing`
-(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** It fails three runs in four under
-`bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing`, by -145 to -167
-bytes. CI saw +155. Windows passes. A trace of each rest showed the second run's reading 145
-bytes above a level that holds to the byte from the third run to the tenth. So this is no
-leak: some state's size depends on the order of the second run's turns. In the trace, the
-watcher's two events per write (truncate, then write) were counted as separate
-`didChangeWatchedFiles` turns. The second run's re-index also overlapped the first run's.
-Look for a capacity that depends on turn order, as `SymbolIndex::fit_postings` already
-handles for the postings: a set or list of the index, the watcher or `Counting` that keeps
-the room its largest turn needed. Trace with `eprintln!` of each `at_rest` in `growth` and of
-each message in `wait_for`. Per the playbook, a `blocks` build moves the timing and hides it.
-Fix the cause. Do not move the baseline to the third run.
+**First, the rest of `a_disk_change_grows_nothing`
+(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** One run in six still fails in WSL, once by
+-163 bytes. What `e990155cb3` fixed, found with a `blocks` build in WSL: a write that the system
+reported as two events marked `Helper.nvs` a second time after the server read it. Only a worker
+read it again, from the text its own cache kept, so nothing came back, and the server rested
+with the file marked (a 78-byte path in `Graph::marks`) and no kept text (a 96-byte key and a
+136-byte text in `ParseCache::texts`). The run-to-run difference was those three blocks. Now a
+worker hands back such a text (`ParseCache::entry`), and `ParseCache::file` files every text read
+after the last mark and returns the marked keys, which `Graph::file_parses` unmarks.
+The blocks build reproduced the failure, so use it again.
+In WSL, `cargo test --features nvs-lsp/blocks --test lsp_zero_growth a_disk_change_grows_nothing`
+with `NVS_BLOCKS_DIR` set, run with `bash -l` and `CARGO_TARGET_DIR=/var/tmp/nvs-target-wsl`
+from `/var/tmp/nvs-target-wsl-src/mnt-e-mwl`. It dumps once at the settle, then at each run's rest.
+Dump 1 is the second run. Diff two dumps by size, then rerun with `NVS_BLOCKS_TRACE` set to the
+sizes that moved, and count the traced blocks by size and first project frames. The other
+size that moved was a 352-byte `VecDeque<Message>`: the server's `backlog`
+(`server.rs`, `drain` at `:1074`). It keeps the room its longest drain needed, so it grows at
+whichever run first queues four messages. Fit it at rest, as `fit_postings` does, or take it
+with `std::mem::take` once empty. Then look for whatever ordering is left with a
+`TRACE` `eprintln!` of `ParseCache::unshare`'s key count and `forget_text`.
 
 Stage 9 goes on after it: the profile loop toward the final bounds, then the workers' peak.
 

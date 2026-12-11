@@ -291,6 +291,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   seven blocks for the process: the closure's captures and std's thread handle were freed after
   the release, into the cache again. A dump of every live block at two rests, diffed by address,
   found it in one run, where the live heap showed nothing. See `crates/nvs-runtime/src/alloc.rs`.
+- **A zero-growth case that fails by turn order is found by a `blocks` diff of two rests, by size
+  and then by trace.** In `lean-front-end`'s stage 9, `a_disk_change_grows_nothing` was thought
+  to hide under a `blocks` build. In WSL it failed there too, and a diff of the second and third
+  rests by size named four blocks. Traced, they were a marked file's text and the server's
+  backlog. Count traced blocks by size and first project frames, never by address, because a
+  re-analysis moves every address. See `crates/nvs-runtime/src/blocks.rs`.
 - **A `blocks` backtrace in a Windows test binary names no frame.** In `cold-memory-returns`
   stage 8, `NVS_BLOCKS_TRACE` under `cargo test --features nvs-cli/blocks` printed `<unknown>`
   for every Novis frame, because a test binary under `target/debug/deps/` has no PDB. Diff the
