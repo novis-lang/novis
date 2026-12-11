@@ -2613,6 +2613,16 @@ impl ExprTypeTable {
         part
     }
 
+    /// Frees the spare room the entry and span lists grew while every file's
+    /// part was absorbed. The check calls it once its walk has recorded its last
+    /// entry, so the doubling room is not live for the rest of the compile.
+    /// Shrinking a list frees its tail and copies no entry on the platform
+    /// heaps Novis runs on.
+    pub(crate) fn trim(&mut self) {
+        self.entries.shrink_to_fit();
+        self.spans.shrink_to_fit();
+    }
+
     /// Moves every record of `part` into this table, after this table's own.
     ///
     /// An entry keeps its place in file order: its [`ExprId`] is moved past

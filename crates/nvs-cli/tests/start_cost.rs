@@ -453,11 +453,11 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 106.0 bytes per source byte, 18.9 allocations per
+/// A cold whole-program `nvs check` measured 103.9 bytes per source byte, 18.9 allocations per
 /// token, 1 parse and 1 load per file. Its warnings lower one file at a time, which costs one
 /// more lowering of most files and holds no more than one file's IR.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 117.0,
+    peak_per_byte: 115.0,
     allocations_per_token: 20.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,

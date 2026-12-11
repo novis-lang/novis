@@ -538,6 +538,7 @@ fn check_files(
     {
         crate::partial::keep_fold(cache, files, module, extensions, signatures);
     }
+    exprs.trim();
     enums
 }
 
