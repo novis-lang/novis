@@ -1,0 +1,88 @@
+--TEST--
+`Core\Queue::retry` needs `queue.purge` for the job's queue, and returns `false` for a job that is waiting, cancelled or already moved back — `rule:concurrency/queue-deletion-is-explicit-and-bounded`
+--FILE--
+<?nvs
+// covers: Core\Queue::retry
+use Core\Queue;
+use Core\Queue\State;
+
+// The two tables, as `nvs queue migrate --dry-run` prints them for SQLite.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+var $waiting = Queue::push("jobs/send.nvs", {queue: "mail"});
+var $cancelled = Queue::push("jobs/send.nvs", {queue: "mail"});
+var $billing = Queue::push("jobs/charge.nvs", {queue: "billing"});
+Queue::cancel($cancelled);
+
+// A job that is waiting or cancelled is not dead, so nothing moves.
+echo "waiting: ", Core\Queue::retry($waiting) ? "moved" : "false", "\n";
+echo "cancelled: ", Core\Queue::retry($cancelled) ? "moved" : "false", "\n";
+
+// `billing` is not granted, so the call throws before it reads the job.
+try {
+    Core\Queue::retry($billing);
+    echo "billing: moved\n";
+} catch (RuntimeError $e) {
+    echo "billing: RuntimeError\n";
+}
+echo "billing still ", Queue::status($billing)->state() == State::Pending ? "Pending" : "other", "\n";
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+waiting: false
+cancelled: false
+billing: RuntimeError
+billing still Pending

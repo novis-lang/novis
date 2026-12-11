@@ -1,0 +1,23 @@
+--TEST--
+`Core\Http\Response::retryAfter` reads a number of seconds with spaces around it or with leading zeros, from one header value given as a list, and gives `null` for a number with a sign
+--FILE--
+<?nvs
+// covers: Core\Http\Response::retryAfter
+// Each line prints the wait in seconds, or `null`.
+array<string> $one = ["30"];
+Core\Test::answerHttp("https://api.example.com/list", 429, {headers: ["Retry-After" => $one]});
+Core\Test::answerHttp("https://api.example.com/spaces", 429, {headers: ["Retry-After" => " 30 "]});
+Core\Test::answerHttp("https://api.example.com/zeros", 429, {headers: ["Retry-After" => "007"]});
+Core\Test::answerHttp("https://api.example.com/large", 429, {headers: ["Retry-After" => "4294967296"]});
+Core\Test::answerHttp("https://api.example.com/plus", 429, {headers: ["Retry-After" => "+30"]});
+
+array<string> $paths = ["list", "spaces", "zeros", "large", "plus"];
+foreach ($paths as string $path) {
+    echo $path, ": ", Core\Http\Client::get("https://api.example.com/" . $path)->retryAfter()?->toSeconds() ?? "null", "\n";
+}
+--EXPECT--
+list: 30
+spaces: 30
+zeros: 7
+large: 4294967296
+plus: null

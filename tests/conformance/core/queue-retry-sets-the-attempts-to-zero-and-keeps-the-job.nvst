@@ -1,0 +1,93 @@
+--TEST--
+`Core\Queue::retry` moves a dead job back to waiting with its attempts at zero, and keeps its id and its maximum attempts — `rule:concurrency/queue-members`
+--FILE--
+<?nvs
+// covers: Core\Queue::retry
+use Core\Queue;
+use Core\Queue\State;
+
+// The two tables, as `nvs queue migrate --dry-run` prints them for SQLite.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+var $job = Queue::push("jobs/send.nvs", {queue: "mail", tag: "weekly", maximumAttempts: 3});
+
+// The job uses all three attempts and moves to the dead-letter table.
+$db->execute(<<<'SQL'
+insert into nvs_dead_jobs (id, queue, script, args, attempts, max_attempts, backoff_ms,
+    run_at, tag, created_at, failed_at, errors, token)
+select id, queue, script, args, 3, max_attempts, backoff_ms, run_at, tag, created_at,
+    1767225600000, '[{"at":1767225000000,"class":"RuntimeError","message":"busy"}]', token
+from nvs_jobs where id = 1
+SQL, []);
+$db->execute("delete from nvs_jobs where id = 1", []);
+var $dead = Queue::status($job);
+echo "dead: ", $dead->state() == State::Dead ? "Dead" : "other", " ", $dead->attempts(), "/", $dead->maximumAttempts(), "\n";
+
+// After the retry the same id reads a waiting job with no attempts used.
+echo "retry: ", Core\Queue::retry($job) ? "yes" : "no", "\n";
+var $back = Queue::status($job);
+echo "back: ", $back->state() == State::Pending ? "Pending" : "other", " ", $back->attempts(), "/", $back->maximumAttempts(), "\n";
+var $listed = Queue::jobs("mail", State::Pending, 10)[0];
+echo "listed: ", $listed->id()->toString() == $job->toString() ? "the same id" : "another id", "\n";
+echo "dead now: ", Core\Arr::count(Queue::jobs("mail", State::Dead, 10)), "\n";
+--FILE nvs.toml--
+[capabilities.queue]
+purge = ["mail"]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+dead: Dead 3/3
+retry: yes
+back: Pending 0/3
+listed: the same id
+dead now: 0

@@ -1162,6 +1162,8 @@ nvs_runtime::nvs_helper! {
     /// and the carrier the caller passed is left exactly where it was.
     fn nvs_core_html_to_source(_ctx, args: [2]) {
         let reason = crate::string_arg(&args[1], r"`Core\Html::toSource`'s `$reason`")?;
+        // This is unreachable from source: `E0805` refuses a reason that is not written in
+        // the code, a literal or `const` with no letter or digit, and a method reference.
         if !has_a_word(reason) {
             return Err(nvs_runtime::Fault::thrown_as(
                 nvs_runtime::ThrownClass::Logic,
@@ -1208,6 +1210,8 @@ nvs_runtime::nvs_helper! {
     /// copied, and nothing outlives the request.
     fn nvs_core_html_from_source(_ctx, args: [2]) {
         let reason = crate::string_arg(&args[1], r"`Core\Html::fromSource`'s `$reason`")?;
+        // This is unreachable from source: `E0805` refuses a reason that is not written in
+        // the code, a literal or `const` with no letter or digit, and a method reference.
         if !has_a_word(reason) {
             return Err(nvs_runtime::Fault::thrown_as(
                 nvs_runtime::ThrownClass::Logic,

@@ -1,0 +1,22 @@
+--TEST--
+`Core\Http\Response::retryAfter` reads `Retry-After` whatever the status is, and gives `null` for a response with no such header
+--FILE--
+<?nvs
+// covers: Core\Http\Response::retryAfter
+// A server may send `Retry-After` with a redirect or with a success.
+// Each line prints the status and the wait in seconds, or `null`.
+Core\Test::answerHttp("https://api.example.com/busy", 503, {headers: ["Retry-After" => "5"]});
+Core\Test::answerHttp("https://api.example.com/moved", 301, {headers: ["Retry-After" => "10", "Location" => "https://api.example.com/new"]});
+Core\Test::answerHttp("https://api.example.com/fine", 200, {headers: ["Retry-After" => "15"]});
+Core\Test::answerHttp("https://api.example.com/plain", 200, {});
+
+array<string> $paths = ["busy", "moved", "fine", "plain"];
+foreach ($paths as string $path) {
+    Core\Http\Response $response = Core\Http\Client::get("https://api.example.com/" . $path, {followRedirects: 0});
+    echo $path, " ", $response->status(), ": ", $response->retryAfter()?->toSeconds() ?? "null", "\n";
+}
+--EXPECT--
+busy 503: 5
+moved 301: 10
+fine 200: 15
+plain 200: null

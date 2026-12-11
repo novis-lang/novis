@@ -1,0 +1,54 @@
+--TEST--
+`Core\Test::pushedJobs` records no job for a push that throws, such as one with a `maximumAttempts` of `0`, and keeps the jobs pushed before and after it — `rule:testing/a-test-reads-its-logs-and-mail`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::pushedJobs
+// covers: Core\Test\PushedJob::id, Core\Test\PushedJob::queue, Core\Test\PushedJob::script, Core\Test\PushedJob::arguments, Core\Test\PushedJob::key, Core\Test\PushedJob::tag, Core\Test\PushedJob::runAt
+use Core\Queue\Id;
+use Core\Test;
+
+final class CleanUpJobsTest {
+    #[Test(at: "2026-07-01T00:00:00Z")]
+    public function aPushThatThrowsIsNotRecorded(): void {
+        Id $before = Core\Queue::push("jobs/clean-up.nvs", { tag: "before" });
+        var $threw = false;
+        try {
+            Core\Queue::push("jobs/clean-up.nvs", { tag: "refused", maximumAttempts: 0 });
+        } catch (LogicError $e) {
+            $threw = true;
+        }
+        Test::assertTrue($threw);
+        Id $after = Core\Queue::push("jobs/clean-up.nvs", {
+            tag: "after",
+            runAt: Core\Time\Instant::fromIso("2026-07-01T01:00:00Z")
+        });
+
+        // Only the two pushes that worked are in the list.
+        array<Core\Test\PushedJob> $jobs = Core\Test::pushedJobs();
+        Test::assertCount($jobs, 2);
+        Test::assertSame($jobs[0]->id()->toString(), $before->toString());
+        Test::assertSame($jobs[0]->tag(), "before");
+        Test::assertSame($jobs[1]->id()->toString(), $after->toString());
+        Test::assertSame($jobs[1]->tag(), "after");
+        Test::assertSame($jobs[1]->runAt()->toIso(), "2026-07-01T01:00:00Z");
+        Test::assertSame($jobs[1]->queue(), "default");
+        Test::assertSame(Core\Path::fileName($jobs[1]->script()), "clean-up.nvs");
+        Test::assertNull($jobs[1]->arguments());
+        Test::assertNull($jobs[1]->key());
+    }
+}
+--FILE nvs.toml--
+[db.jobs]
+driver = "sqlite"
+path = ":memory:"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECTF--
+  CleanUpJobsTest
+    ✓ aPushThatThrowsIsNotRecorded     %f ms
+
+  0 failed, 1 passed, 0 skipped, 0 flaky in %d ms

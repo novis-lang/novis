@@ -2,7 +2,7 @@
 The `id()` of a job that `Core\Queue::jobs` listed acts on that job and on no other: `cancel` cancels it, `retry` moves a dead one back, and `delete` deletes it — `rule:concurrency/queue-members`
 --FILE--
 <?nvs
-// covers: Core\Queue\JobStatus::id, Core\Queue::jobs
+// covers: Core\Queue\JobStatus::id, Core\Queue::jobs, Core\Queue::retry
 use Core\Queue;
 use Core\Queue\State;
 
@@ -68,8 +68,8 @@ select id, queue, script, args, max_attempts, max_attempts, backoff_ms, run_at, 
 from nvs_jobs where id = 1
 SQL, []);
 $db->execute("delete from nvs_jobs where id = 1", []);
-var $dead = Queue::jobs("mail", State::Dead, 10)[0];
-echo "retry: ", Queue::retry($dead->id()) ? "yes" : "no", "\n";
+var $dead = Core\Queue::jobs("mail", State::Dead, 10)[0];
+echo "retry: ", Core\Queue::retry($dead->id()) ? "yes" : "no", "\n";
 echo "retry again: ", Queue::retry($dead->id()) ? "yes" : "no", "\n";
 echo "a ", Queue::status($a)->state() == State::Pending ? "Pending" : "other",
     " dead ", Core\Arr::count(Queue::jobs("mail", State::Dead, 10)), "\n";
