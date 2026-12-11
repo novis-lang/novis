@@ -549,6 +549,12 @@ fn serve_generation(
                     // the turns that changed it, so each goes back to the
                     // size its names need (`SymbolIndex::fit_postings`).
                     index.fit_postings();
+                    // The backlog is empty here, and it kept the room of its
+                    // longest drain. That room depends on when the client's
+                    // messages arrived, so a server at rest frees it.
+                    if backlog.capacity() != 0 {
+                        backlog = VecDeque::new();
+                    }
                     if index.generation() != saved && save_index(&index, &settings) {
                         saved = index.generation();
                     }
