@@ -256,6 +256,28 @@ pub fn prepare(
         if !rechecked.contains(id) {
             continue;
         }
+        // A record the check encoded as the walk ended is written as it is. It names the
+        // files this function would name, unless a file of the program has no path, and then
+        // it is left out.
+        if let Some((reads, parts, named)) = session.kept_record(*id) {
+            let payload = if named == [*id] {
+                encode(
+                    reads,
+                    &[paths[at]],
+                    &parts.uses,
+                    &parts.output,
+                    &parts.facts,
+                )
+            } else if named == ids.as_slice() {
+                encode(reads, &paths, &parts.uses, &parts.output, &parts.facts)
+            } else {
+                None
+            };
+            if let Some(payload) = payload {
+                payloads.push((key(path, text, front), payload));
+            }
+            continue;
+        }
         let Some((reads, output, interner)) = session.recorded(*id) else {
             continue;
         };
@@ -284,6 +306,11 @@ pub(crate) fn of_file(
     text: &[u8; 32],
     front: &[u8; 32],
 ) -> Option<([u8; 32], Vec<u8>)> {
+    if let Some((reads, parts, named)) = session.kept_record(id) {
+        let payload = (named == [id])
+            .then(|| encode(reads, &[path], &parts.uses, &parts.output, &parts.facts))??;
+        return Some((key(path, text, front), payload));
+    }
     let (reads, output, interner) = session.recorded(id)?;
     let own = output.encode_parts(interner, &[id])?;
     let payload = encode(reads, &[path], &own.uses, &own.output, &own.facts)?;

@@ -172,6 +172,9 @@ pub struct Graph {
     pending: FxHashMap<SourceId, Pending>,
     /// How many files' expression facts were decoded since the graph was made.
     facts_decoded: usize,
+    /// Whether each check encodes every file it walks into its record as the walk ends
+    /// ([`keep_records`](Self::keep_records)).
+    keep_records: bool,
 }
 
 /// The expression facts of a kept output, as its record wrote them, with this process's id of
@@ -199,6 +202,10 @@ fn fold_pending(
     output.fold_facts(table);
     Some(copy)
 }
+
+/// A record a check kept as a file's walk ended ([`Graph::kept_record`]): the hash of each read
+/// it recorded, its three parts, and this process's id of each file it names, in order.
+pub type KeptRecord<'a> = (&'a [[u8; 32]], &'a nvs_types::record::Parts, &'a [SourceId]);
 
 /// Which files' expression facts a request decodes, given the hash of every row of its
 /// program: `None` for every file, which is what any caller that lowers the whole program,
@@ -600,6 +607,7 @@ impl Graph {
         // The codec passes read declarations and their own sites, so they
         // run again only when a row of the program or a site moved.
         self.checks.set_surface(*surfaces.whole().as_bytes());
+        self.checks.set_keep_records(self.keep_records);
         let out = check(&bodies, &mut self.checks, Arc::make_mut(&mut self.interner));
         for src in files {
             let id = src.id();
@@ -976,10 +984,42 @@ impl Graph {
     pub fn recorded(&self, id: SourceId) -> Option<(&[[u8; 32]], &FileOutput, &TypeInterner)> {
         let reads = self.reads.get(&id)?;
         let output = self.checks.get(id)?;
-        // An output without its facts would write a record with an empty third part, and
-        // its record in the store is still current.
-        (self.stamps.get(&id) == Some(&reads.digest()) && !self.pending.contains_key(&id))
-            .then(|| (reads.hashes(), output, &*self.interner))
+        // An output without its facts would write a record with an empty third part. One a
+        // record decoded has its record in the store still current, and one the check kept
+        // its record of gives it through [`kept_record`](Self::kept_record).
+        (self.stamps.get(&id) == Some(&reads.digest())
+            && !self.pending.contains_key(&id)
+            && self.checks.kept_record(id).is_none())
+        .then(|| (reads.hashes(), output, &*self.interner))
+    }
+
+    /// Makes each check encode every file it walks into its record as the walk ends, and keep
+    /// the output without the expression facts the program's table takes
+    /// ([`CheckCache::set_keep_records`]). A one-shot run that writes each record after its
+    /// check turns it on. A graph that serves more requests leaves it off, because the next
+    /// request that reads such an output decodes its facts again.
+    pub fn keep_records(&mut self, keep: bool) {
+        self.keep_records = keep;
+    }
+
+    /// Frees every record the last check kept ([`kept_record`](Self::kept_record)) with the
+    /// output it belongs to, once the caller has prepared the records. Such an output has no
+    /// expression facts, so the next request checks that file again or seeds it from the store.
+    pub fn forget_kept_records(&mut self) {
+        for id in self.checks.forget_kept_records() {
+            self.stamps.remove(&id);
+        }
+    }
+
+    /// The record the last check encoded for the file `id` as its walk ended, with the hash of
+    /// each read it recorded and this process's id of each file the record names, in order.
+    /// `None` where the check kept no record of it ([`keep_records`](Self::keep_records)), or
+    /// the output is not the one those reads describe.
+    #[must_use]
+    pub fn kept_record(&self, id: SourceId) -> Option<KeptRecord<'_>> {
+        let reads = self.reads.get(&id)?;
+        let (parts, named) = self.checks.kept_record(id)?;
+        (self.stamps.get(&id) == Some(&reads.digest())).then(|| (reads.hashes(), parts, named))
     }
 
     /// How many files' bodies were checked since the graph was made.

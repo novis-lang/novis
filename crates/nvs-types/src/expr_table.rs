@@ -2931,7 +2931,7 @@ impl ExprTypeTable {
     }
 
     /// Moves the per-span facts out of this table into a new one, and leaves the rows.
-    fn take_facts_out(&mut self) -> Self {
+    pub(crate) fn take_facts_out(&mut self) -> Self {
         let mut facts = Self::default();
         let Self {
             entries,

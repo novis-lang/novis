@@ -300,9 +300,117 @@ pub struct CheckCache {
     pub(crate) tables: Tables,
     /// Each file's links, kept with a hash of what they read.
     pub(crate) links: KeptLinks,
+    /// Whether a check encodes each file it walks into its record at once
+    /// ([`set_keep_records`](Self::set_keep_records)).
+    keep_records: bool,
+    /// The record of each output a check walked with `keep_records` set. That output has no
+    /// expression facts until the next check that reads it decodes them from here
+    /// ([`Self::current`]).
+    records: FxHashMap<SourceId, KeptRecord>,
+}
+
+/// The record of a walked file's output, encoded when its walk ended, with this process's id
+/// of each file it names, in the record's order.
+#[derive(Clone, Debug)]
+struct KeptRecord {
+    parts: crate::record::Parts,
+    named: Vec<SourceId>,
 }
 
 impl CheckCache {
+    /// Makes each check encode every file it walks into its record as the walk ends, and keep
+    /// the output without its expression facts, which the program's table takes whole. A
+    /// one-shot check that writes each record afterwards sets it, so no file's facts are live
+    /// twice during the walk: once in this cache and once in the program's table.
+    ///
+    /// **Cost:** the record's bytes per walked file, held until the caller writes it, against
+    /// the copy of the file's facts the cache kept before. A later check that reads such an
+    /// output decodes its facts once ([`Self::current`]), so a long-lived cache leaves it off.
+    pub fn set_keep_records(&mut self, keep: bool) {
+        self.keep_records = keep;
+    }
+
+    /// The record the check encoded for the file `id` as its walk ended, with this process's
+    /// id of each file it names, in the record's order. `None` where the file's output was not
+    /// walked with [`set_keep_records`](Self::set_keep_records) on, or was read since.
+    #[must_use]
+    pub fn kept_record(&self, id: SourceId) -> Option<(&crate::record::Parts, &[SourceId])> {
+        self.records
+            .get(&id)
+            .map(|kept| (&kept.parts, kept.named.as_slice()))
+    }
+
+    /// Deletes every kept record and the output it belongs to, once the caller has written
+    /// the records, and returns each such file's id. The next check that reads one of those
+    /// files walks it again or takes its output from the store.
+    pub fn forget_kept_records(&mut self) -> Vec<SourceId> {
+        let ids: Vec<SourceId> = self.records.drain().map(|(id, _)| id).collect();
+        for id in &ids {
+            self.outputs.remove(id);
+        }
+        ids
+    }
+
+    /// Keeps the walked `output` of the file `id`, which `ids` names with every other file of
+    /// the program. With [`set_keep_records`](Self::set_keep_records) on, the output is encoded
+    /// into its record first, and its expression facts are returned for the program's table
+    /// alone. `None` keeps the whole output, and the program's table takes a copy.
+    pub(crate) fn keep_walked(
+        &mut self,
+        id: SourceId,
+        mut output: FileOutput,
+        ids: &[SourceId],
+        interner: &crate::TypeInterner,
+    ) -> (FileOutput, Option<ExprTypeTable>) {
+        self.records.remove(&id);
+        // Most outputs name their own file alone, so their record names one path and stays
+        // valid when another file leaves the program.
+        let record = self.keep_records.then(|| {
+            output
+                .encode_parts(interner, &[id])
+                .map(|parts| (parts, vec![id]))
+                .or_else(|| {
+                    output
+                        .encode_parts(interner, ids)
+                        .map(|parts| (parts, ids.to_vec()))
+                })
+        });
+        let Some(Some((parts, named))) = record else {
+            let program = output.clone();
+            self.outputs.insert(id, output);
+            return (program, None);
+        };
+        let facts = output.exprs.take_facts_out();
+        let program = output.clone();
+        self.outputs.insert(id, output);
+        self.records.insert(id, KeptRecord { parts, named });
+        (program, Some(facts))
+    }
+
+    /// A copy of the kept output of the file `id` when it starts at `start_seq` anonymous
+    /// functions. An output kept without its facts takes them from its record first, so the
+    /// copy is whole. `None` where there is no such output, or its facts do not decode, and
+    /// then the output is deleted and the file is walked again.
+    pub(crate) fn current(
+        &mut self,
+        id: SourceId,
+        start_seq: u32,
+        interner: &mut crate::TypeInterner,
+    ) -> Option<FileOutput> {
+        if self.outputs.get(&id)?.start_seq != start_seq {
+            return None;
+        }
+        if let Some(kept) = self.records.remove(&id) {
+            match ExprTypeTable::decode_facts(&kept.parts.facts, interner, &kept.named) {
+                Some(facts) => self.outputs.get_mut(&id)?.fold_facts(facts),
+                None => {
+                    self.outputs.remove(&id);
+                    return None;
+                }
+            }
+        }
+        self.outputs.get(&id).cloned()
+    }
     /// An empty cache.
     #[must_use]
     pub fn new() -> Self {
@@ -359,6 +467,7 @@ impl CheckCache {
             self.tables.next += 1;
             *stamp = self.tables.next;
         }
+        self.records.remove(&id);
         self.outputs.insert(id, output);
     }
 
@@ -366,6 +475,7 @@ impl CheckCache {
     /// signatures stays, because its validity is decided apart
     /// ([`retain_parts`](Self::retain_parts)).
     pub fn remove(&mut self, id: SourceId) -> Option<FileOutput> {
+        self.records.remove(&id);
         self.outputs.remove(&id)
     }
 
@@ -373,6 +483,7 @@ impl CheckCache {
     /// left the program.
     pub fn forget(&mut self, id: SourceId) {
         self.outputs.remove(&id);
+        self.records.remove(&id);
         self.parts.remove(&id);
         self.links.files.remove(&id);
     }
@@ -381,6 +492,7 @@ impl CheckCache {
     /// returns `true` for.
     pub fn retain(&mut self, mut keep: impl FnMut(SourceId) -> bool) {
         self.outputs.retain(|id, _| keep(*id));
+        self.records.retain(|id, _| keep(*id));
         self.parts.retain(|id, _| keep(*id));
         self.links.files.retain(|id, _| keep(*id));
     }
@@ -388,6 +500,7 @@ impl CheckCache {
     /// Deletes every output, every signature part and every file's links.
     pub fn clear(&mut self) {
         self.outputs.clear();
+        self.records.clear();
         self.parts.clear();
         self.folded = None;
         self.tables.routes.forget();

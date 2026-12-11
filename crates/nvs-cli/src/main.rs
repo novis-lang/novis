@@ -1558,8 +1558,14 @@ fn front_end_in(
                 stmts: &file.stmts,
             })
             .collect();
+        // A run that writes its records as soon as its check ends keeps each walked file's
+        // record from the walk, so no file's facts are live twice while the check walks. A
+        // server defers its records and keeps the session for its next reload, so it keeps
+        // each output whole.
+        let keeps_records = store.is_some() && !looked.as_deref().is_some_and(|l| l.defer_records);
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
         let (enums, interner) = if let Some(session) = session {
+            session.keep_records(keeps_records);
             // A kept session checks the bodies whose key moved and folds every
             // other file's kept output, and the result is the whole check's.
             let sources: Vec<&nvs_diagnostics::SourceFile> =
@@ -1647,6 +1653,9 @@ fn front_end_in(
             let records = store.as_ref().and_then(|store| {
                 cache::record::prepare(session, store, &sources, base.as_bytes())
             });
+            // The records the walk kept are in `records` now, so they are not held twice
+            // through the lowering.
+            session.forget_kept_records();
             rows = session.rows();
             let interner = session.shared_interner();
             if let Some(looked) = looked.as_deref_mut() {

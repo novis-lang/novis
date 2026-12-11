@@ -409,17 +409,21 @@ fn check_files(
     for (span, ty) in signatures.property_default_types() {
         defaults.entry(span.file).or_default().insert(*span, *ty);
     }
+    // Every file's id in the program's order, which a kept record names where its file's output
+    // names another file. Made at the first walked file of a partial check.
+    let mut program_ids: Vec<nvs_diagnostics::SourceId> = Vec::new();
     for file in files {
         let id = file.src.id();
         // A file outside the body set takes its cached output where the
         // output starts at the same anonymous-function count.
-        let cached = partial.as_ref().and_then(|(bodies, _, cache)| {
-            (!bodies.contains(&id))
-                .then(|| cache.outputs.get(&id))
-                .flatten()
-                .filter(|output| output.start_seq == anon_fn_seq)
-                .cloned()
-        });
+        let cached = match partial.as_mut() {
+            Some((bodies, _, cache)) if !bodies.contains(&id) => {
+                cache.current(id, anon_fn_seq, interner)
+            }
+            _ => None,
+        };
+        // The expression facts of a walked file whose cache keeps its record instead.
+        let mut facts = None;
         let output = match cached {
             Some(output) => output,
             None if partial
@@ -480,13 +484,18 @@ fn check_files(
                 // it does from a cached output. A walk leaves spare room in its lists and a
                 // clone has none, so the program's table has the same bytes whichever way
                 // the file came, and a kept analysis does not depend on when a file was
-                // walked again.
+                // walked again. A cache that keeps the file's record keeps the output
+                // without its facts, and the program takes the facts themselves.
                 match partial.as_mut() {
                     Some((_, _, cache)) => {
                         cache.walked += 1;
                         cache.stamp(id, &mut output);
-                        let program = output.clone();
-                        cache.outputs.insert(id, output);
+                        if program_ids.is_empty() {
+                            program_ids = files.iter().map(|file| file.src.id()).collect();
+                        }
+                        let (program, walked_facts) =
+                            cache.keep_walked(id, output, &program_ids, interner);
+                        facts = walked_facts;
                         program
                     }
                     None => output,
@@ -498,7 +507,13 @@ fn check_files(
             keys.routes.push((id, output.stamps.routes));
             keys.commands.push((id, output.stamps.commands));
         }
-        exprs.absorb(output.exprs);
+        match facts {
+            Some(facts) => {
+                exprs.absorb_rows(output.exprs);
+                exprs.absorb_facts(facts);
+            }
+            None => exprs.absorb(output.exprs),
+        }
         diags.extend(output.diags);
         routes.absorb(output.routes);
         commands.absorb(output.commands);
