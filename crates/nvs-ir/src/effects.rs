@@ -102,11 +102,24 @@ impl Touches {
         }
     }
 
-    pub(crate) fn join(&mut self, other: &Touches) {
+    /// Adds what `other` may reach, and returns whether this grew. A slot already here is not
+    /// copied.
+    pub(crate) fn join(&mut self, other: &Touches) -> bool {
         match (&mut *self, other) {
-            (Touches::Anything, _) => {}
-            (_, Touches::Anything) => *self = Touches::Anything,
-            (Touches::Slots(own), Touches::Slots(more)) => own.extend(more.iter().cloned()),
+            (Touches::Anything, _) => false,
+            (_, Touches::Anything) => {
+                *self = Touches::Anything;
+                true
+            }
+            (Touches::Slots(own), Touches::Slots(more)) => {
+                let before = own.len();
+                for slot in more {
+                    if !own.contains(slot) {
+                        own.insert(slot.clone());
+                    }
+                }
+                own.len() != before
+            }
         }
     }
 }
@@ -127,9 +140,10 @@ impl Summary {
         writes: Touches::Anything,
     };
 
-    fn join(&mut self, other: &Summary) {
-        self.reads.join(&other.reads);
-        self.writes.join(&other.writes);
+    /// Adds what `other` may do, and returns whether this grew.
+    fn join(&mut self, other: &Summary) -> bool {
+        let reads = self.reads.join(&other.reads);
+        self.writes.join(&other.writes) | reads
     }
 }
 
@@ -168,18 +182,21 @@ impl Summaries {
             by_name,
             read: Cell::new(false),
         };
+        // Every summary starts empty and only grows, so joining into it in place reaches the
+        // same least fixed point a fresh summary per round does, and copies no slot twice.
         loop {
             let mut grew = false;
             for (name, parts) in bodies {
-                let next = parts.summary(&summaries);
                 let slot = summaries
                     .by_name
                     .get_mut(*name)
                     .expect("every function has a summary");
-                if *slot != next {
-                    *slot = next;
-                    grew = true;
-                }
+                let mut summary = std::mem::take(slot);
+                grew |= parts.grow(&mut summary, &summaries);
+                *summaries
+                    .by_name
+                    .get_mut(*name)
+                    .expect("every function has a summary") = summary;
             }
             if !grew {
                 return summaries;
@@ -244,7 +261,9 @@ impl Summaries {
                 }
                 for name in bodies {
                     match self.get(&name) {
-                        Some(callee) => summary.join(callee),
+                        Some(callee) => {
+                            summary.join(callee);
+                        }
                         None => return Summary::ANYTHING,
                     }
                 }
@@ -452,18 +471,24 @@ impl Own {
         parts
     }
 
-    /// The summary these parts make with each callee's summary as it stands.
-    fn summary(&self, summaries: &Summaries) -> Summary {
-        let mut summary = self.own.clone();
+    /// Joins into `summary` what these parts make with each callee's summary as it stands, and
+    /// returns whether it grew. `summary` is the function's own summary of the last round, or
+    /// empty, so a function that calls itself reads nothing it does not already have.
+    fn grow(&self, summary: &mut Summary, summaries: &Summaries) -> bool {
+        let mut grew = summary.join(&self.own);
         for name in &self.callees {
-            if summary == Summary::ANYTHING {
+            if *summary == Summary::ANYTHING {
                 break;
             }
             match summaries.get(name) {
-                Some(callee) => summary.join(callee),
-                None => return Summary::ANYTHING,
+                Some(callee) => grew |= summary.join(callee),
+                None => {
+                    grew |= *summary != Summary::ANYTHING;
+                    *summary = Summary::ANYTHING;
+                    break;
+                }
             }
         }
-        summary
+        grew
     }
 }
