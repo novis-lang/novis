@@ -281,7 +281,7 @@ impl Quiet {
     /// is due. `None` once the core rested, so the wait is not bounded for it.
     pub(crate) fn wait(&mut self) -> Option<Duration> {
         // Read before the clock, so the clock is at least as far as the skip published below.
-        let skipped = nvs_runtime::budget::idle_time_skipped();
+        let skipped = crate::worker::skips_begun();
         let now = nvs_runtime::budget::idle_clock();
         if self.since.is_none() || self.turns != self.seen {
             self.seen = self.turns;

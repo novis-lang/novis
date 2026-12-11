@@ -259,8 +259,9 @@ struct Inbox {
     /// on a core that will never drain it.
     closed: AtomicBool,
     /// What this core's last wait read of its quiet clock (`crate::quiet`):
-    /// the idle time skipped when it read the clock, shifted left by one, and
-    /// whether the core rested in the low bit. Written by the core each time
+    /// how many [`skip_idle`] calls had begun when it read the clock
+    /// ([`skips_begun`]), shifted left by one, and whether the core rested in
+    /// the low bit. Written by the core each time
     /// it is about to wait, and read by [`skip_idle`].
     quiet: AtomicU64,
     /// How many collects the core had been asked for when it last waited
@@ -1077,8 +1078,21 @@ static WAITING: AtomicUsize = AtomicUsize::new(0);
 /// clock while a skip waits.
 static QUIET_CHANGED: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
+/// How many [`skip_idle`] calls began. Each call adds one before it rings the cores, and waits
+/// for a core's wait that read its own count. So a wait from before the call never answers it,
+/// also when the call moves the clock by nothing. Keyed on the clock instead, a zero skip would
+/// take the last answer at once, and a core that rested and then took a request that still runs
+/// would count as resting.
+static SKIPS: AtomicU64 = AtomicU64::new(0);
+
+/// How many [`skip_idle`] calls began. A core reads it before the idle clock, so a core that
+/// read a call's count also reads the clock that call moved. Cost: one atomic load per wait.
+pub(crate) fn skips_begun() -> u64 {
+    SKIPS.load(Ordering::SeqCst)
+}
+
 /// Publishes what this thread's core read of its quiet clock: `skipped` is
-/// [`nvs_runtime::budget::idle_time_skipped`] as it was before the read, and
+/// [`skips_begun`] as it was before the read, and
 /// `rested` whether the core rested, and `collects` how many collects it had
 /// been asked for when it waited. A thread that registered no core publishes
 /// nothing.
@@ -1189,7 +1203,8 @@ pub fn skip_idle(by: Duration, within: Duration) -> Rested {
         }
     }
     nvs_runtime::budget::skip_idle_time(by);
-    let target = nvs_runtime::budget::idle_time_skipped();
+    // After the move, so a core that reads this count also reads the moved clock.
+    let target = SKIPS.fetch_add(1, Ordering::SeqCst) + 1;
     let (rung, serving): (Vec<_>, Vec<_>) = {
         let set = lock(cores());
         let rung = set

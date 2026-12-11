@@ -602,6 +602,30 @@ fn a_cancelled_or_limited_request_grows_nothing() {
     assert_none_grew(&grown);
 }
 
+/// Every reading at rest starts with an `idle 1 0` line, which moves the idle clock by nothing.
+/// Its reply counts a core as resting only from a wait after the line. A core that rested and
+/// then took a request is not resting, so the heap is never read while a request runs.
+#[test]
+fn an_idle_line_that_moves_nothing_counts_no_core_with_a_request_as_resting() {
+    let served = Served::start("stale", LIMITS, &[]);
+    served.at_rest();
+    let mut stream = TcpStream::connect(served.addr).expect("the server takes a connection");
+    stream
+        .write_all(b"GET /spin HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+        .expect("the request is sent");
+    // The connection is open before the line is sent, so the core takes the request before its
+    // next wait. The request runs to its wall-time limit, so the reply comes after it ended.
+    let reply = served.line("idle 1 0");
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    assert_eq!(
+        reply["resting"],
+        0,
+        "a core that ran a request after its rest was counted as resting: {reply}\n{}",
+        served.said()
+    );
+}
+
 #[test]
 fn every_reload_kind_grows_nothing() {
     let served = Served::start("reloads", "", &[]);
