@@ -145,18 +145,11 @@ pub(crate) fn prepare(
     })
 }
 
-/// Writes each record [`prepare`] would return to `cache` as soon as it is encoded, so the
-/// records the check kept are freed one by one and never held twice.
-pub(crate) fn write_each(
-    session: &mut nvs_lsp::Session,
-    cache: &Cache,
-    files: &[&SourceFile],
-    front: &[u8; 32],
-) {
-    let env = cache.env();
-    nvs_lsp::records::prepare_each(session, files, front, |key, payload| {
-        drop(cache.replace(stored_key(&key, env), &payload));
-    });
+/// Writes one record to `cache` under the key `nvs_lsp::records::key` gave it, as [`prepare`]
+/// stores each record. A one-shot check calls it as each file's walk ends
+/// ([`nvs_lsp::graph::RecordWriter`]), so the record is freed before the next file is walked.
+pub(crate) fn write(cache: &Cache, key: &[u8; 32], payload: &[u8]) {
+    drop(cache.replace(stored_key(key, cache.env()), payload));
 }
 
 /// The key the lowered part of the file whose lowering key is `lowering` is stored under.

@@ -174,7 +174,7 @@ pub fn check_program_loaded(
         packages,
         extensions,
     };
-    check_files(&inputs, None, interner, exprs, diags)
+    check_files(&inputs, None, interner, exprs, diags, None)
 }
 
 /// [`check_program_loaded`] that walks the bodies of the files in `bodies`
@@ -207,9 +207,13 @@ pub fn check_program_loaded(
 /// took about 45 µs, against about 0.7 ms for the walk of every file. A call
 /// that walks one file's bodies took about 0.2 ms for the walk and the fold,
 /// most of it the copy of the 40 cached outputs.
+///
+/// `sink` is given each record the cache encodes as a file's walk ends
+/// ([`crate::CheckCache::set_keep_records`]), so the caller writes it before
+/// the next file is walked. `None` keeps each record in the cache.
 #[expect(
     clippy::too_many_arguments,
-    reason = "check_program_loaded's inputs, and the two that choose what is walked"
+    reason = "check_program_loaded's inputs, the two that choose what is walked, and the sink"
 )]
 pub fn check_program_partial(
     files: &[crate::ProgramFile<'_>],
@@ -225,6 +229,7 @@ pub fn check_program_partial(
     interner: &mut TypeInterner,
     exprs: &mut ExprTypeTable,
     diags: &mut Diagnostics,
+    sink: Option<crate::partial::RecordSink<'_>>,
 ) -> crate::EnumTable {
     let inputs = Inputs {
         files,
@@ -241,6 +246,7 @@ pub fn check_program_partial(
         interner,
         exprs,
         diags,
+        sink,
     )
 }
 
@@ -269,6 +275,7 @@ fn check_files(
     interner: &mut TypeInterner,
     exprs: &mut ExprTypeTable,
     diags: &mut Diagnostics,
+    mut sink: Option<&mut crate::partial::RecordFn<'_>>,
 ) -> crate::EnumTable {
     let Inputs {
         files,
@@ -493,8 +500,13 @@ fn check_files(
                         if program_ids.is_empty() {
                             program_ids = files.iter().map(|file| file.src.id()).collect();
                         }
-                        let (program, walked_facts) =
-                            cache.keep_walked(id, output, &program_ids, interner);
+                        let (program, walked_facts) = cache.keep_walked(
+                            id,
+                            output,
+                            &program_ids,
+                            interner,
+                            sink.as_deref_mut(),
+                        );
                         facts = walked_facts;
                         program
                     }

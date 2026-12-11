@@ -1624,12 +1624,25 @@ fn front_end_in(
                 found = Some(parts);
                 Some(wanted)
             };
+            // A run that keeps its records writes each one as its file's walk ends, so no two
+            // records are live at once. A server collects them for its reload to write.
+            let front = *base.as_bytes();
+            let mut put = |key: [u8; 32], payload: Vec<u8>| {
+                if let Some(store) = &store {
+                    cache::record::write(store, &key, &payload);
+                }
+            };
+            let writer = keeps_records.then_some(nvs_lsp::graph::RecordWriter {
+                front: &front,
+                put: &mut put,
+            });
             let enums = session.check_wanting(
                 &sources,
                 &base,
                 &module.graph,
                 &mut wanted,
-                |bodies, kept, interner| {
+                writer,
+                |bodies, kept, interner, sink| {
                     nvs_types::check::check_program_partial(
                         &files,
                         &module,
@@ -1644,24 +1657,21 @@ fn front_end_in(
                         interner,
                         &mut exprs,
                         &mut diags,
+                        sink,
                     )
                 },
             );
             checked = session.walked() - walked;
             records += session.decoded() - decoded;
             facts += session.facts_decoded() - facts_before;
-            // A run that keeps its records writes each one as it is encoded, so it frees the
-            // kept record at once. A server collects them for its reload to write.
+            // A run that keeps its records wrote each one during the walk.
             let records = match store.as_ref() {
-                Some(store) if keeps_records => {
-                    cache::record::write_each(session, store, &sources, base.as_bytes());
-                    None
-                }
+                Some(_) if keeps_records => None,
                 Some(store) => cache::record::prepare(session, store, &sources, base.as_bytes()),
                 None => None,
             };
-            // The records the walk kept are written now, so their outputs are not held through
-            // the lowering.
+            // The outputs of the records the walk wrote have no facts, so they are not held
+            // through the lowering.
             session.forget_kept_records();
             rows = session.rows();
             let interner = session.shared_interner();

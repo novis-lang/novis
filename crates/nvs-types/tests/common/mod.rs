@@ -549,6 +549,7 @@ impl Program {
                     interner,
                     &mut exprs,
                     &mut diags,
+                    None,
                 );
             }
         }

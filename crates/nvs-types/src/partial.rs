@@ -311,13 +311,23 @@ pub struct CheckCache {
 
 /// The record of a walked file's output, encoded when its walk ended, with this process's id
 /// of each file it names, in the record's order. `parts` is `None` once the caller took them
-/// to write the record ([`CheckCache::take_kept_record`]): the output then has no facts and
-/// no record to take them from.
+/// to write the record ([`CheckCache::take_kept_record`]), or the check gave them to its sink
+/// ([`RecordSink`]): the output then has no facts and no record to take them from.
 #[derive(Clone, Debug)]
 struct KeptRecord {
     parts: Option<crate::record::Parts>,
     named: Vec<SourceId>,
 }
+
+/// Where a check that keeps records ([`CheckCache::set_keep_records`]) gives each record as its
+/// file's walk ends: the file's id, what its check looked up, the record's three parts, and
+/// the id of each file the record names, in order. A caller that writes each record to its
+/// store here frees it before the next file is walked, so no two files' records are live at
+/// once.
+pub type RecordSink<'a> = &'a mut RecordFn<'a>;
+
+/// The function behind a [`RecordSink`], for a borrow of it shorter than what it captures.
+pub type RecordFn<'f> = dyn FnMut(SourceId, &nvs_hir::Uses, crate::record::Parts, &[SourceId]) + 'f;
 
 impl CheckCache {
     /// Makes each check encode every file it walks into its record as the walk ends, and keep
@@ -374,13 +384,15 @@ impl CheckCache {
     /// Keeps the walked `output` of the file `id`, which `ids` names with every other file of
     /// the program. With [`set_keep_records`](Self::set_keep_records) on, the output is encoded
     /// into its record first, and its expression facts are returned for the program's table
-    /// alone. `None` keeps the whole output, and the program's table takes a copy.
+    /// alone. The record goes to `sink` where there is one, and is kept here otherwise. `None`
+    /// keeps the whole output, and the program's table takes a copy.
     pub(crate) fn keep_walked(
         &mut self,
         id: SourceId,
         mut output: FileOutput,
         ids: &[SourceId],
         interner: &crate::TypeInterner,
+        sink: Option<&mut RecordFn<'_>>,
     ) -> (FileOutput, Option<ExprTypeTable>) {
         self.records.remove(&id);
         // Most outputs name their own file alone, so their record names one path and stays
@@ -401,15 +413,16 @@ impl CheckCache {
             return (program, None);
         };
         let facts = output.exprs.take_facts_out();
+        let parts = match sink {
+            Some(sink) => {
+                sink(id, output.uses(), parts, &named);
+                None
+            }
+            None => Some(parts),
+        };
         let program = output.clone();
         self.outputs.insert(id, output);
-        self.records.insert(
-            id,
-            KeptRecord {
-                parts: Some(parts),
-                named,
-            },
-        );
+        self.records.insert(id, KeptRecord { parts, named });
         (program, Some(facts))
     }
 

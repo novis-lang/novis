@@ -2164,6 +2164,7 @@ pub(crate) fn check_resolved(
                     interner,
                     &mut exprs,
                     &mut diags,
+                    None,
                 )
             },
         );

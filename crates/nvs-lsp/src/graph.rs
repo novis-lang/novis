@@ -100,7 +100,7 @@ use std::sync::Arc;
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, canonical_key};
 use nvs_hir::ClassGraph;
 use nvs_syntax::ast::Stmt;
-use nvs_types::partial::FileOutput;
+use nvs_types::partial::{FileOutput, RecordSink};
 use nvs_types::{CheckCache, ExprTypeTable, TypeInterner};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -214,6 +214,27 @@ pub type TakenRecord<'a> = (&'a [[u8; 32]], nvs_types::record::Parts, &'a [Sourc
 /// program: `None` for every file, which is what any caller that lowers the whole program,
 /// reports every warning or answers the editor needs.
 pub type WantedFacts<'a> = &'a mut dyn FnMut(&[u8; 32]) -> Option<FxHashSet<SourceId>>;
+
+/// Where a one-shot check writes each file's record as its walk ends
+/// ([`Graph::check_wanting`]): the front-end key the records are stored under, and the write
+/// of one record under its key. The check keeps no record, so a check that walks every file
+/// holds one file's record at a time.
+///
+/// **Cost:** each walked file's store key, a path and a hash, for the length of the check.
+pub struct RecordWriter<'a> {
+    /// The front-end key every record of the check is stored under.
+    pub front: &'a [u8; 32],
+    /// Writes one record under its key.
+    pub put: &'a mut dyn FnMut([u8; 32], Vec<u8>),
+}
+
+impl std::fmt::Debug for RecordWriter<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RecordWriter")
+            .field("front", self.front)
+            .finish_non_exhaustive()
+    }
+}
 
 /// An output a record gave, still encoded: what its check looked up, which
 /// the compare of its reads needs, and every other field and the expression
@@ -432,7 +453,15 @@ impl Graph {
         left_out: &FxHashSet<SourceId>,
         check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
     ) -> R {
-        self.check_with(files, base, graph, left_out, None, check)
+        self.check_with(
+            files,
+            base,
+            graph,
+            left_out,
+            None,
+            None,
+            |bodies, cache, interner, _| check(bodies, cache, interner),
+        )
     }
 
     /// [`check`](Self::check) with every file the caller owns, where only the files `wanted`
@@ -440,13 +469,24 @@ impl Graph {
     /// them, and keeps them encoded until a request wants them. So the table the check folds
     /// has every file's program rows and only those files' facts, which is all a caller that
     /// lowers only those files reads.
+    ///
+    /// With [`keep_records`](Self::keep_records) on and a `writer`, each walked file's record
+    /// is written as its walk ends, and `check` passes on the sink it is given to
+    /// [`nvs_types::check::check_program_partial`]. It writes the records
+    /// [`crate::records::prepare`] would give, and the graph keeps none of them.
     pub fn check_wanting<R>(
         &mut self,
         files: &[&SourceFile],
         base: &blake3::Hash,
         graph: &ClassGraph,
         wanted: WantedFacts<'_>,
-        check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
+        writer: Option<RecordWriter<'_>>,
+        check: impl FnOnce(
+            &FxHashSet<SourceId>,
+            &mut CheckCache,
+            &mut TypeInterner,
+            Option<RecordSink<'_>>,
+        ) -> R,
     ) -> R {
         self.check_with(
             files,
@@ -454,10 +494,15 @@ impl Graph {
             graph,
             &FxHashSet::default(),
             Some(wanted),
+            writer,
             check,
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "check's inputs, and the two optional hooks a one-shot run gives it"
+    )]
     fn check_with<R>(
         &mut self,
         files: &[&SourceFile],
@@ -465,7 +510,13 @@ impl Graph {
         graph: &ClassGraph,
         left_out: &FxHashSet<SourceId>,
         wanted: Option<WantedFacts<'_>>,
-        check: impl FnOnce(&FxHashSet<SourceId>, &mut CheckCache, &mut TypeInterner) -> R,
+        writer: Option<RecordWriter<'_>>,
+        check: impl FnOnce(
+            &FxHashSet<SourceId>,
+            &mut CheckCache,
+            &mut TypeInterner,
+            Option<RecordSink<'_>>,
+        ) -> R,
     ) -> R {
         // The request that finds the interner doubled starts a rebuild and
         // still checks against the current tables, so it waits for nothing.
@@ -611,7 +662,73 @@ impl Graph {
         // run again only when a row of the program or a site moved.
         self.checks.set_surface(*surfaces.whole().as_bytes());
         self.checks.set_keep_records(self.keep_records);
-        let out = check(&bodies, &mut self.checks, Arc::make_mut(&mut self.interner));
+        // A run that writes its records gets each one as its file's walk ends. It names the
+        // files `records::prepare` would name, and a record that names others, because a file
+        // of the program has no path, is not written.
+        let keys: Vec<(SourceId, PathBuf, [u8; 32])> = match &writer {
+            Some(_) if self.keep_records => files
+                .iter()
+                .filter_map(|src| {
+                    // `file_key`'s reads, of the parse cache alone, beside `part_keys`.
+                    let (text, _) = self.parses.hashes(src)?;
+                    Some((
+                        src.id(),
+                        self.parses.key_of(src).into_owned(),
+                        *text.as_bytes(),
+                    ))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let at: FxHashMap<SourceId, usize> = keys
+            .iter()
+            .enumerate()
+            .map(|(at, (id, _, _))| (*id, at))
+            .collect();
+        let ids: Vec<SourceId> = keys.iter().map(|(id, _, _)| *id).collect();
+        let paths: Vec<&Path> = keys.iter().map(|(_, path, _)| path.as_path()).collect();
+        let mut writer = writer.filter(|_| !keys.is_empty());
+        // The reads the sink hashed for each record, which the stamps below take as they are.
+        let mut hashed: FxHashMap<SourceId, Reads> = FxHashMap::default();
+        let out = {
+            let (by_file, keys, at, ids, paths) = (&surfaces, &keys, &at, &ids, &paths);
+            let hashed = &mut hashed;
+            let mut sink = writer.as_mut().map(|writer| {
+                move |id: SourceId,
+                      uses: &nvs_hir::Uses,
+                      parts: nvs_types::record::Parts,
+                      named: &[SourceId]| {
+                    let Some(&at) = at.get(&id) else {
+                        return;
+                    };
+                    let reads = by_file.record(id, uses);
+                    let named_paths: &[&Path] = if named == [id] {
+                        std::slice::from_ref(&paths[at])
+                    } else if named == ids.as_slice() {
+                        paths
+                    } else {
+                        return;
+                    };
+                    let (_, path, text) = &keys[at];
+                    if let Some(payload) = crate::records::encode(
+                        reads.hashes(),
+                        named_paths,
+                        &parts.uses,
+                        &parts.output,
+                        &parts.facts,
+                    ) {
+                        (writer.put)(crate::records::key(path, text, writer.front), payload);
+                    }
+                    hashed.insert(id, reads);
+                }
+            });
+            check(
+                &bodies,
+                &mut self.checks,
+                Arc::make_mut(&mut self.interner),
+                sink.as_mut().map(|sink| sink as RecordSink<'_>),
+            )
+        };
         for src in files {
             let id = src.id();
             if (bodies.contains(&id) || !part_keys.contains_key(&id))
@@ -632,7 +749,9 @@ impl Graph {
             };
             match self.checks.get(id) {
                 Some(output) => {
-                    let reads = surfaces.record(id, output.uses());
+                    let reads = hashed
+                        .remove(&id)
+                        .unwrap_or_else(|| surfaces.record(id, output.uses()));
                     self.stamps.insert(id, reads.digest());
                     self.reads.insert(id, reads);
                     self.fresh.push(id);
