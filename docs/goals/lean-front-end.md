@@ -684,6 +684,16 @@ builds, and the session builds once they all end.
     - [x] A parser checkpoint reuses the last one's buffers and copies no lexer
       (`lexer::LexerMark`): the registry check 427,427 to 420,670 allocations.
     - [ ] `Env`'s clones and `QName`'s `to_string` in the lowering.
+      - [x] A `try` region's landing edges share one environment while nothing rebinds between
+        them (`lower::EdgeEnv`): 11.42.
+      - [x] A revocation check reads the call's class name with no copy, and
+        `InstKind::ClassDescConst` and `InstKind::New` share the resolved name
+        (`QName::shared`): 11.41.
+      - [x] A method call's label is one exact allocation, a class row's method list builds a
+        label only for a program with test code, a frame's text is built at its exact length,
+        and a static call borrows its method name from the source: 11.25, bound 12.4.
+      - [ ] The field instructions' class names (`FieldGet`, `FieldSet`, `FieldTake`,
+        `LendPoison`, `FieldIsInit`, `FieldSlot`) and `lower_if`'s `then_env`.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -708,15 +718,15 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
-checkpoint has twelve of thirteen sub-steps, ticked above. The check is at 11.43 allocations
-per token and 82.32 bytes per source byte, bound 12.6; the peak bound stays 90.5. This
-session's slices are `920c807829` (with a sink, `keep_walked` keeps a stub output of the
-counts, stamps and moved `uses`, and the program takes the walked output with no copy) and
-`c80ba383fa` (a parser checkpoint writes a `LexerMark` into reused buffers; `restore` and the
-new `commit` give them back). The checkpoint does not move `large_program`, which has no
-ambiguous statement; a cold debug `check public/index.nvs` of `apps/registry` with a fresh
-`--data` fell from 427,427 to 420,670 allocations. The DHAT profile at
-`.agent-tmp/start-cost/dhat.json` still follows `acf0421c19`. Only the check's cost test ran.
+checkpoint's last sub-step has three of four steps, ticked above. The check is at 11.25
+allocations per token and 82.32 bytes per source byte, bound 12.4; the peak bound stays 90.5.
+This session's slices: `9ba47c08c9` (a `try` frame's edges are `Rc<Env>`, shared while equal;
+`merge_envs` takes any `EdgeEnv`), `7b014bff7b` and `7d67b49073` (`ClassDescConst::class` and
+`New::class` are `Arc<str>`, from `QName::shared`), `93bc89c57c` (`member_text` for a method
+call's label, `Tests::lowers_member`), `bdc208a0b1` (`frame_label`) and `0a054dc932`
+(`infer_static_call` borrows the method name). The DHAT profile at
+`.agent-tmp/start-cost/dhat.json` follows `9ba47c08c9`. Only the check's cost test and
+`nvs-codegen`'s `checked_types`, which this session edited, ran.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -731,7 +741,18 @@ yet pushed (`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner fl
 
 ### Next
 
-Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. The
+Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak.
+
+The profile after `9ba47c08c9`, by blocks: `Vec<Inst>` growth 4.0% (`emit` 56%,
+`emit_stmt_marker` 26%), `Box<Expr>` 3.3%, the landing block's `reserve` 2.6%, the
+`ValueId` lists 2.3%, `QName`'s `Display` 1.8% (now mostly the field instructions),
+`Box<ResolvedCall>` 1.4%, `Bind::bind` 1.4%, `frame_label` 1.3% (fixed), the `Arg` lists
+1.2%, `cook_single_quoted` 1.1%, `Live::insert` 1.1%, `QName::parse` 1.1%,
+`infer_static_call` 2.7% (one of three fixed). By bytes live at the peak: the `ExprInfo`
+table 14.2%, `Box<ResolvedCall>` 9.9%, `Box<Expr>` 8.6%, the `Stmt` lists 7.4%, the `Arg`
+lists 7.1%, `SourceMap::read` 4.1%.
+
+The older ranking of
 clone sites the profile still ranks (`start-cost --callers "Clone>::clone"`), by blocks of all
 clones: `CoreShapeField`'s `to_vec` 6.5%, `generics::substitute` (`generics.rs:432`) 3.3%,
 `ExprTypeTable::clone` (`expr_table.rs:2510`) 3.0%, `parse_written_modifiers`
@@ -741,12 +762,23 @@ clones: `CoreShapeField`'s `to_vec` 6.5%, `generics::substitute` (`generics.rs:4
 (`signatures.rs:1084`) 2.0%. `RouteTable::clone` (7.0%) and `keep_walked` (10.4%) were the
 copy `920c807829` removed, so a new profile reranks these.
 
-`Env`'s clones were read and not built: 40 sites across `control.rs`, `exception.rs`,
-`expr.rs` and `operator.rs`, each a real copy that a merge reads later. The try edge
-(`mod.rs:4357`) clones the whole map per fallible instruction in a `try`; consecutive edges
-with no rebinding between them carry equal maps, so a frame could share one `Rc<Env>` until
-the env changes. That needs a cheap "changed since" signal on `Env`, which a plain
-`FxHashMap` has not.
+`Env`'s clones: the try edge now shares a map with the edge before it when the two are
+equal, found by comparing the maps, which allocates nothing. The other 39 sites are real
+copies that a merge reads later. `lower_if`'s `then_env` is the largest of them.
+
+**The field instructions' class names were tried and reverted.** Making `FieldGet`,
+`FieldSet`, `FieldTake`, `LendPoison`, `FieldIsInit` and `FieldSlot`'s `class` an
+`Arc<str>`, with `ClassPropertyRead::class`, left 40 construction sites whose source is an
+owned `String`: the generator's helpers, `RefHolder::Field`, `call.rs`' delegation, the
+ownership pass's `StaticGet` tuples (`ownership.rs:1017`, `:1231`) and `stmt.rs`'
+`class_label`s. A `.into()` there copies the string again, so each source type moves to
+`Arc<str>` in the same slice, or the slice adds allocations. `lower_property_access`
+(`expr.rs:6816`) and `lower_store` (`stmt.rs:1856`) are the sites that print a `QName`.
+
+`Live` (`crates/nvs-types/src/live.rs`) stores each name twice, in its set and its log, and
+every caller allocates the name first. An `insert(&str)` that copies only a new name, with
+`Rc<str>` in both, saves both copies of a repeated name; `rewind` and
+`assigned_on_every_way` then return `Rc<str>` lists, read in `locals.rs` and `expr/mod.rs`.
 
 The profile after `acf0421c19`, by blocks: `Vec<Inst>` growth 3.7% (`emit` 17% of all
 `grow_one`s, `new_block`'s three lists 6.4% each, two of which `154dc2a683` removed), the
