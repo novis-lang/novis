@@ -4790,13 +4790,18 @@ impl<'a> Lowering<'a> {
     }
     /// Appends an [`InstKind::Release`] on `v` to `b` — see [`Self::emit_retain`].
     pub(crate) fn emit_release(&mut self, b: BlockId, v: ValueId) {
-        self.blocks[b.index() as usize].insts.push(Inst {
+        self.blocks[b.index() as usize].insts.push(Self::release_inst(v));
+    }
+    /// The [`InstKind::Release`] of `v` that [`Self::emit_release`] appends,
+    /// for a caller that already borrows the block's list.
+    pub(crate) fn release_inst(v: ValueId) -> Inst {
+        Inst {
             result: None,
             ty: None,
             kind: InstKind::Release { operand: v },
             on_error: None,
             raise_site: None,
-        });
+        }
     }
     /// Reconciles the representation an expression produced with the one the
     /// position it lands in declares — the **one** place

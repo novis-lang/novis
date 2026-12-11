@@ -1930,24 +1930,27 @@ impl<'a> Lowering<'a> {
     /// body's locals and the loop body's locals get released on that edge —
     /// the switch's carried set names the loop-body locals, so using it would
     /// silently keep them alive across the back edge.
+    ///
+    /// The frame is borrowed beside the block the releases go to, so neither
+    /// its owned list nor its carried set is copied per back edge or `break`.
     pub(crate) fn end_iteration_at(&mut self, cur: BlockId, env: &mut Env, at: usize) {
         let Some(frame) = self.loop_stack.get(at) else {
             return;
         };
-        let owned = frame.iteration_owned.clone();
-        let carried = frame.carried.clone();
+        let insts = &mut self.blocks[cur.index() as usize].insts;
+        let carried = &frame.carried;
         let mut body_local: Vec<Rc<str>> = env
             .iter()
             .filter(|(name, (_, ty))| ty.is_refcounted() && !carried.contains(*name))
             .map(|(name, _)| name.clone())
             .collect();
         body_local.sort_unstable();
-        let owned = owned.iter().map(String::as_str);
+        let owned = frame.iteration_owned.iter().map(String::as_str);
         for name in owned.chain(body_local.iter().map(|k| &**k)) {
             if let Some((v, ty)) = env.remove(name)
                 && ty.is_refcounted()
             {
-                self.emit_release(cur, v);
+                insts.push(Self::release_inst(v));
             }
         }
     }
