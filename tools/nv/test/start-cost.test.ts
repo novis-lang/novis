@@ -7,6 +7,7 @@ import {
   median,
   parse,
   phases,
+  rankCallers,
   rankDhat,
   readCode,
   readFloor,
@@ -102,6 +103,37 @@ test("a DHAT profile sums by the first nvs_ frame past the counting allocator", 
   const byBlocks = siteTable(sites, "blocks");
   expect(byBlocks[0]).toContain("nvs_lsp::index::settle");
   expect(byBlocks[0]).toContain("60.0%");
+});
+
+test("--callers ranks one site's stacks by the nvs_ frame below it", () => {
+  const dhat = {
+    ftbl: [
+      "[root]",
+      "0x1: malloc",
+      "0x2: <nvs_runtime::budget::Accounting as core::alloc::global::GlobalAlloc>::alloc (budget.rs:1)",
+      "0x3: nvs_syntax::parse (parse.rs:4)",
+      "0x4: nvs_lsp::workers::run_jobs (workers.rs:9)",
+      "0x5: nvs_lsp::index::settle (index.rs:9)",
+      "0x6: nvs_hir::walk (walk.rs:2)",
+    ],
+    pps: [
+      { tb: 100, tbk: 4, gb: 50, fs: [1, 2, 3, 4] },
+      { tb: 20, tbk: 1, gb: 0, fs: [1, 2, 3, 5] },
+      { tb: 7, tbk: 9, fs: [1, 2, 3, 4] },
+      { tb: 5, tbk: 2, fs: [1, 3] },
+      { tb: 1, tbk: 1, fs: [1, 6, 5] },
+    ],
+  };
+  const callers = rankCallers(dhat, "nvs_syntax::parse");
+  expect(callers).toEqual([
+    { name: "nvs_lsp::workers::run_jobs (workers.rs:9)", blocks: 13, bytes: 107, atPeak: 50 },
+    { name: "nvs_lsp::index::settle (index.rs:9)", blocks: 1, bytes: 20, atPeak: 0 },
+    { name: "(no nvs_ caller)", blocks: 2, bytes: 5, atPeak: 0 },
+  ]);
+  expect(parse(["--callers", "parse"])).toEqual({ runs: 25, floor: false, callers: "parse" });
+  expect(parse(["--profile", "code", "--callers", "parse"])).toEqual({ runs: 25, floor: false, profile: "code refs", callers: "parse" });
+  expect(parse(["--callers"])).toBe("--callers needs the text of a site's name");
+  expect(parse(["--code", "--callers", "parse"])).toBe("--callers goes alone or with --profile");
 });
 
 test("the large entry autoloads each copy and names each copy's Hub", () => {

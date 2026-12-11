@@ -43,6 +43,7 @@
 //
 //     bun nv start-cost --code              a cold and a warm `nvs code refs` and `nvs check`, on Linux in WSL
 //     bun nv start-cost --profile check     where a debug `nvs check` allocates, under DHAT in WSL
+//     bun nv start-cost --callers <site>    who calls one site of the kept profile, by blocks and peak
 //
 // `--code` syncs the WSL copy of the tree, builds a release `nvs` there as `--floor` does, and writes 18
 // copies of `apps/registry/src` under `/var/tmp/nvs-start-cost/registry`, each with `Registry` renamed
@@ -62,6 +63,11 @@
 // `nvs_runtime::budget` that every allocation passes through. DHAT's file is kept at
 // `.agent-tmp/start-cost/dhat.json` for a closer look.
 //
+// `--callers <site>` ranks the callers of every site whose name has `<site>`: each stack is counted
+// under the next `nvs_` frame below the site. With `--profile` it ranks the new profile; alone it
+// reads the kept one and runs nothing. It prints the callers by blocks and by bytes live at the peak,
+// which says who holds the peak behind a shared site such as a parse or a check.
+//
 // What they spend: `--code` takes a few minutes past its build, and `--profile` some minutes under
 // valgrind. Both delete their data folders, and leave the registry copy under `/var/tmp` for the next run.
 
@@ -75,7 +81,7 @@ import { releaseCli } from "../lib/relink.ts";
 import { wslArgv } from "../lib/wsl.ts";
 
 export const summary =
-  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large | --code [--copies N] | --profile <check|code>]";
+  "time one start of nvs per command and count its work per start phase: nv start-cost [--runs N] [--floor | --large | --code [--copies N] | --profile <check|code> [--callers <site>] | --callers <site>]";
 
 /** `linux-test`'s target directory in the distro, so `--floor` reuses what its builds compiled. */
 const WSL_TARGET = "/var/tmp/nvs-target-wsl";
@@ -106,6 +112,8 @@ export interface Args {
   code?: boolean;
   /** `--profile`'s command, one of `CODE_COMMANDS`' names. */
   profile?: string;
+  /** `--callers`' text, which names the sites whose callers are ranked. */
+  callers?: string;
   copies?: number;
 }
 
@@ -117,6 +125,7 @@ export function parse(args: string[]): Args | string {
   let large = false;
   let code = false;
   let profile: string | undefined;
+  let callers: string | undefined;
   const count = (flag: string, next: string | undefined): number | string => {
     if (next === undefined) return `${flag} needs a number`;
     const n = Number(next);
@@ -138,16 +147,21 @@ export function parse(args: string[]): Args | string {
       const named = CODE_COMMANDS.find(([name]) => next !== undefined && name.startsWith(next));
       if (named === undefined) return `--profile needs a command: ${CODE_COMMANDS.map(([n]) => n.split(" ")[0]).join(" or ")}`;
       profile = named[0];
+    } else if (arg === "--callers") {
+      callers = args[++i];
+      if (callers === undefined || callers === "") return "--callers needs the text of a site's name";
     } else return `unknown argument ${arg}`;
   }
   if ([floor, large, code, profile !== undefined].filter(Boolean).length > 1) {
     return "--floor, --large, --code and --profile are separate measurements; name one";
   }
+  if (callers !== undefined && (floor || large || code)) return "--callers goes alone or with --profile";
   if (copies !== undefined && !code && profile === undefined) return "--copies goes with --code or --profile";
   const out: Args = { runs: runs ?? (code ? 3 : 25), floor };
   if (large) out.large = true;
   if (code) out.code = true;
   if (profile !== undefined) out.profile = profile;
+  if (callers !== undefined) out.callers = callers;
   if (copies !== undefined) out.copies = copies;
   return out;
 }
@@ -314,12 +328,28 @@ export interface Dhat {
  * `nvs_hir::qname::QName::parse (qname.rs:120)`.
  */
 export function rankDhat(dhat: Dhat): Site[] {
+  return sumBy(dhat, (names) => names[0] ?? "(no nvs_ frame)");
+}
+
+/**
+ * `--callers`: the allocations whose site's name has `site`, summed by the next `nvs_` frame
+ * below the site, its caller. A stack with no such frame below the site counts as
+ * `(no nvs_ caller)`. Every other stack is left out.
+ */
+export function rankCallers(dhat: Dhat, site: string): Site[] {
+  return sumBy(dhat, (names) => (names[0]?.includes(site) ? (names[1] ?? "(no nvs_ caller)") : undefined));
+}
+
+/** Every stack's allocations summed under the name `key` gives its `nvs_` frames, top first. */
+function sumBy(dhat: Dhat, key: (names: string[]) => string | undefined): Site[] {
   const sites = new Map<string, Site>();
   for (const pp of dhat.pps) {
-    const frame = pp.fs
+    const names = pp.fs
       .map((i) => dhat.ftbl[i] ?? "")
-      .find((f) => f.includes("nvs_") && !f.includes("nvs_runtime::budget"));
-    const name = frame === undefined ? "(no nvs_ frame)" : frame.replace(/^0x[0-9A-Fa-f]+: /, "");
+      .filter((f) => f.includes("nvs_") && !f.includes("nvs_runtime::budget"))
+      .map((f) => f.replace(/^0x[0-9A-Fa-f]+: /, ""));
+    const name = key(names);
+    if (name === undefined) continue;
     const site = sites.get(name) ?? { name, blocks: 0, bytes: 0, atPeak: 0 };
     site.blocks += pp.tbk;
     site.bytes += pp.tb;
@@ -338,8 +368,35 @@ export function siteTable(sites: Site[], key: "blocks" | "bytes" | "atPeak", lim
     .map((s) => `${String(s[key]).padStart(12)}  ${(total === 0 ? 0 : (s[key] / total) * 100).toFixed(1).padStart(5)}%  ${s.name}`);
 }
 
+/** `--callers` alone: rank the callers of `site` in the profile the last `--profile` kept. */
+function callersRun(site: string): number {
+  const local = join(WORK, "dhat.json");
+  if (!existsSync(local)) {
+    console.error(`nv start-cost: ${rel(local)} does not exist; run \`bun nv start-cost --profile code\` first`);
+    return 1;
+  }
+  return printCallers(JSON.parse(readFileSync(local, "utf8")) as Dhat, site);
+}
+
+/** Prints the callers of the sites whose name has `site`, by blocks and by bytes live at the peak. */
+function printCallers(dhat: Dhat, site: string): number {
+  const callers = rankCallers(dhat, site);
+  if (callers.length === 0) {
+    console.error(`nv start-cost: no site's name has ${site}`);
+    return 1;
+  }
+  for (const [key, title] of [
+    ["blocks", "by blocks allocated"],
+    ["atPeak", "by bytes live at the process's peak"],
+  ] as const) {
+    console.log(`\ncallers of the sites named ${site}, ${title}:`);
+    for (const row of siteTable(callers, key)) console.log(`  ${row}`);
+  }
+  return 0;
+}
+
 /** `--profile`: run a debug `command` cold under DHAT in WSL and print its three tables. */
-async function profileRun(command: string, copies: number): Promise<number> {
+async function profileRun(command: string, copies: number, callers?: string): Promise<number> {
   const built = await wslRegistry("debug", copies);
   if (typeof built === "number") return built;
   const argv = CODE_COMMANDS.find(([name]) => name === command)![1];
@@ -357,7 +414,8 @@ async function profileRun(command: string, copies: number): Promise<number> {
     console.error(`nv start-cost: valgrind wrote no profile: ${result.stderr.trimEnd()}`);
     return 1;
   }
-  const sites = rankDhat(JSON.parse(readFileSync(local, "utf8")) as Dhat);
+  const dhat = JSON.parse(readFileSync(local, "utf8")) as Dhat;
+  const sites = rankDhat(dhat);
   const titles = [
     ["blocks", "by blocks allocated"],
     ["bytes", "by bytes allocated"],
@@ -368,7 +426,7 @@ async function profileRun(command: string, copies: number): Promise<number> {
     for (const row of siteTable(sites, key)) console.log(`  ${row}`);
   }
   console.log(`\nthe whole profile: ${rel(local)}`);
-  return 0;
+  return callers === undefined ? 0 : printCallers(dhat, callers);
 }
 
 /**
@@ -657,7 +715,8 @@ export async function run(args: string[]): Promise<number> {
   }
   if (parsed.floor) return floor(parsed.runs);
   if (parsed.code) return code(parsed.runs, parsed.copies ?? CODE_COPIES);
-  if (parsed.profile !== undefined) return profileRun(parsed.profile, parsed.copies ?? PROFILE_COPIES);
+  if (parsed.profile !== undefined) return profileRun(parsed.profile, parsed.copies ?? PROFILE_COPIES, parsed.callers);
+  if (parsed.callers !== undefined) return callersRun(parsed.callers);
   const release = releaseCli();
   if (!existsSync(release)) {
     console.error(`nv start-cost: ${rel(release)} does not exist; run \`bun nv relink --build\` first`);
