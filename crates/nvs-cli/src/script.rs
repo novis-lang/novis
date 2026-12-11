@@ -6180,7 +6180,8 @@ mod tests {
     }
 
     /// Two requests on one core hold the two places of the request-compile gate, each compile
-    /// held before its check. A third request on that core waits for a place, parked on the core.
+    /// held before its check. A third request on that core, started once both are held, waits
+    /// for a place, parked on the core.
     /// Another task on the core then runs a blocking job to its end, on the third thread of the
     /// core's pool, while both compiles are still held. A request that waited for its place on a
     /// pool thread would hold that third thread.
@@ -6202,13 +6203,23 @@ mod tests {
         let second = stop_point::hold(markers[1], Point::Check);
         stop_point::count(markers[2]);
         let (wake_to, wake_from) = mpsc::channel::<nvs_host::RemoteWake>();
+        let (admit_to, admit_from) = mpsc::channel::<nvs_host::RemoteWake>();
         let (ran_to, ran) = mpsc::channel::<()>();
         let go = Arc::new(AtomicBool::new(false));
+        let admitted = Arc::new(AtomicBool::new(false));
         let bound = std::time::Duration::from_secs(60);
         let releaser = {
-            let (compiler, go) = (Arc::clone(&compiler), Arc::clone(&go));
+            let (compiler, go, admitted) =
+                (Arc::clone(&compiler), Arc::clone(&go), Arc::clone(&admitted));
             std::thread::spawn(move || {
                 let full = first.reached_within(bound) && second.reached_within(bound);
+                // The third request starts only once the first two hold both places. All
+                // three look their files up on the pool at once, so without this the third
+                // could take a place first, and then it would never wait.
+                admitted.store(true, Ordering::SeqCst);
+                if let Ok(wake) = admit_from.recv_timeout(bound) {
+                    let _ = wake.wake();
+                }
                 // The bound ends the wait in a case where the third request never waits.
                 let since = std::time::Instant::now();
                 while full && compiler.requested.waiting() == 0 && since.elapsed() < bound {
@@ -6231,10 +6242,25 @@ mod tests {
         let mut sched = nvs_host::Scheduler::new();
         let _installed =
             nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
-        for (_dir, written) in &entries {
+        let mut admit_to = Some(admit_to);
+        for (at, (_dir, written)) in entries.iter().enumerate() {
             let (compiler, written, answers) =
                 (Arc::clone(&compiler), written.clone(), Rc::clone(&answers));
+            // The third request waits to be admitted.
+            let admit = (at == 2).then(|| {
+                let admit_to = admit_to.take().expect("one third request");
+                (admit_to, Arc::clone(&admitted))
+            });
             sched.spawn(Ctx::buffered(), nvs_runtime::TaskRoot::Request, move |_| {
+                if let Some((admit_to, admitted)) = admit {
+                    let me = nvs_host::current_task().expect("a task runs this");
+                    let wake = nvs_host::reactor::with_current(|reactor| reactor.remote_wake(me))
+                        .expect("the core has a reactor");
+                    let _ = admit_to.send(wake);
+                    while !admitted.load(Ordering::SeqCst) {
+                        let _ = nvs_host::suspend_current(nvs_host::Waiting::Parked);
+                    }
+                }
                 let answer = compiler
                     .compiled(&written)
                     .map(|(program, _routes)| said(program));
