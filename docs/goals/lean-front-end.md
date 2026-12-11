@@ -699,6 +699,10 @@ builds, and the session builds once they all end.
         the resolved name's own `Arc<str>`: 11.11, bound 12.3.
       - [x] `ResolvedCall::method` shares the signature's own name: `ClassSignature::methods`
         is keyed on `Arc<str>`, and `resolved_call` takes its key: 11.01, bound 12.2.
+    - [x] A block builds its instructions in a pooled list and keeps an exact copy
+      (`lower::exact_list`), the ownership pass sizes its definitions map once (`defs_of`),
+      and a function's span tables are pooled the same way (`ids::exact_spans`): 10.85,
+      bound 12.0.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -724,14 +728,15 @@ builds, and the session builds once they all end.
 
 Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item's lowering
 checkpoint has all its sub-steps ticked; its parent, the lowering's allocations toward 4 per
-token, stays open. The check is at 11.01 allocations per token and 82.26 bytes per source
-byte, bound 12.2; the peak bound stays 90.5. The last stage-9 slice keys
-`ClassSignature::methods` on `Arc<str>` and makes `ResolvedCall::method` that key, shared
-(`resolved_call`, `crates/nvs-types/src/expr/calls.rs`, looks it up with `get_key_value`; a
-signature no class declares makes its name once). `Arc<str>` has a `Codec` that writes a
-`String`'s bytes, so the record format did not move. The IR's `method` fields
-(`CallVirtual`, `anon_fn.rs`, `expr.rs`) still copy it into a `String`. The DHAT profile
-still follows `9ba47c08c9`.
+token, stays open. The check is at 10.85 allocations per token and 82.80 bytes per source
+byte, bound 12.0; the peak bound stays 90.5. This session took a new DHAT profile (after
+`da22c54c87`, below) and landed three slices from it. A block builds its instructions in a
+list from a per-thread pool, and `finish` keeps an exact copy (`exact_list`,
+`crates/nvs-ir/src/lower/mod.rs`; at most 128 lists of 64 instructions a thread). The
+ownership pass sizes its definitions map once (`defs_of`, `crates/nvs-ir/src/ownership.rs`).
+A function's statement and edge span tables are pooled the same way (`exact_spans`,
+`crates/nvs-ir/src/ids.rs`). The IR's `method` fields (`CallVirtual`, `anon_fn.rs`,
+`expr.rs`) still copy `ResolvedCall::method` into a `String`.
 
 Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 189 commits behind `main`, and
 every failure it names is fixed on `main`. Its `supply chain` (yanked owned_ttf_parser) is
@@ -744,12 +749,24 @@ names the same run again needs no change.
 
 ### Next
 
-**First, a new DHAT profile** (`bun nv start-cost --profile check`, in the background,
-about 15 minutes), because the last one is 15 slices old and the small sites are spent. Then
-the largest structural lever it ranks, from the list below: the IR's `String` method and
-target labels (`InstKind::CallVirtual`'s `method`, `InstKind::Call`'s `target`) as shared
-names, now that `ResolvedCall::method` is one; the property names as `Arc<str>` on the
-signature, as for methods; or a block's instruction list. Then the workers' peak.
+**The profile after `da22c54c87`** (`.agent-tmp/start-cost/dhat.json`), by blocks: `Vec<Inst>`
+growth 4.3% (`emit` 56%, `emit_stmt_marker` 26%; the pool now serves these) and the landing
+block's `reserve` 2.8%, `Box<Expr>` 3.5%, the `ValueId` lists 2.4% (`lower_call_args`
+62%, `lower_core_call` 21%, `lower_method_call` 15%: each the call's own argument list),
+`Box<ResolvedCall>` 1.5%, `Env`'s `Bind::bind` 1.5% and its fresh tables 1.1%, the `Arg`
+lists 1.3%, `cook_single_quoted` 1.2%, `QName::parse` 1.1%, `BodyWriters::note_call`
+1.1%, `shared_concat` from `QName::join` 1.1%, `uses::insert_member` 1.0%, the
+`QName` set's rehash 1.0%, the `TypeId` lists 1.0%, `infer_static_call` (`calls.rs:727`)
+0.9%, `member_text` 0.9%. The IR labels (`member_text`) are under 1%, so they rank below
+the rest. By bytes live at the peak: the `ExprInfo` table 14.3%, `Box<ResolvedCall>`
+9.0%, `Box<Expr>` 8.6%, the `Stmt` lists 7.4%, the `Arg` lists 7.2%, `SourceMap::read`
+4.1%, the `MethodSig` tables 5.1%, the span-to-`ExprId` map 3.0%.
+
+**Next, in order:** `Env`'s fresh tables (a map per branch arm, landing block and loop
+header; `Bind::bind` and `new_uninitialized` together 2.6%), the `Box<Expr>` allocations
+in the parser (an arena or a per-file node list changes every reader of `Expr`, so weigh
+it first), and `QName::join`'s `shared_concat` and `uses::insert_member` in `nvs-hir`. Then
+the workers' peak. Take a new profile after two or three slices.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -757,15 +774,6 @@ On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count`
 Each phase alone is at or above the final bound of 4, so the bound needs structural work in
 all three, not more small sites. A block's instructions on that tree: 47,510 blocks,
 192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list were exact.
-
-The profile after `9ba47c08c9`, by blocks: `Vec<Inst>` growth 4.0% (`emit` 56%,
-`emit_stmt_marker` 26%), `Box<Expr>` 3.3%, the landing block's `reserve` 2.6%, the
-`ValueId` lists 2.3%, `QName`'s `Display` 1.8% (now mostly the field instructions),
-`Box<ResolvedCall>` 1.4%, `Bind::bind` 1.4%, `frame_label` 1.3% (fixed), the `Arg` lists
-1.2%, `cook_single_quoted` 1.1%, `Live::insert` 1.1%, `QName::parse` 1.1%,
-`infer_static_call` 2.7% (one of three fixed). By bytes live at the peak: the `ExprInfo`
-table 14.2%, `Box<ResolvedCall>` 9.9%, `Box<Expr>` 8.6%, the `Stmt` lists 7.4%, the `Arg`
-lists 7.1%, `SourceMap::read` 4.1%.
 
 The older ranking of
 clone sites the profile still ranks (`start-cost --callers "Clone>::clone"`), by blocks of all
@@ -817,9 +825,8 @@ a landing block, fixed in `c3dc221afa`), `Box<Expr>` 2.9%, the `ValueId` lists 2
   borrow; one that is merged needs its own map. An `Rc` map copied on write was weighed: a
   write after a clone then makes two allocations, not one, so it needs a count of the arms
   that write before it is taken.
-- **A block's instruction list**: `emit` pushes onto a list that doubles from 4. The blocks
-  could share one list and split at `finish`, or a block could take its room from the
-  statement count; each changes how `Lowering::blocks[..].insts` is read in `nvs-ir`.
+- **A block's instruction list** is pooled and copied exact at `finish`. A list that grows
+  past 64 instructions is not kept, so a large block still doubles from its pooled room.
 
 - **The `nvs-hir` passes that still parse each `use` line**: `members.rs`' `check_stmts`
   (`check_recording`, about `:600`), `requires.rs`' `walk_stmt` and `link_targets.rs:246`.
