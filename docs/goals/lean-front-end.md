@@ -362,6 +362,16 @@ callees first, because a pending caller's IR stays live, so the peak is the long
 files. A summary read off the typed tree, because it must match the IR's effects exactly and
 nothing would keep it in step.
 
+**A resolved call shares its signature's parameter lists.** `MethodSig`'s `params`,
+`param_names`, `inout`, `covariant`, `defaults` and `param_text` are each an `Arc<[T]>`, and
+`ResolvedCall` and `nvs-ir`'s `ArgSig` hold the same slices. Six slices were taken over one
+`Arc` of a parameter struct, the plan before this: a slice keeps every reader's `.iter()`, index
+and `.len()` as they were, so no reader in `nvs-ir`, `nvs-lsp` or `nvs-cli` changed, and both
+make no allocation per call. One struct would save five more pointers per call, about 80 bytes,
+and would rewrite every reader. Simplicity ranks above memory, so the slices stand. A `Codec` impl
+per element type writes a slice as a `Vec` is, so a stored record's bytes did not change.
+**Cost:** a 16-byte refcount header per list per signature, and none per call.
+
 **The index file goes to the user's cache folder** when the data folder cannot be written: the
 platform's cache folder and `nvs` in it, `%LOCALAPPDATA%\nvs` on Windows,
 `~/Library/Caches/nvs` on macOS, and `$XDG_CACHE_HOME/nvs` or `~/.cache/nvs` elsewhere. It is created
@@ -527,15 +537,15 @@ builds, and the session builds once they all end.
 
 ### 9. an expression, a statement and a token cost a bounded number of bytes, and the final bounds hold
 
-- [ ] `crates/nvs-types/src/expr_table.rs:2398`: the table reserves from the expression count it can
+- [x] `crates/nvs-types/src/expr_table.rs:2398`: the table reserves from the expression count it can
   know, and `ExprInfo`'s largest rare fields move behind a `Box`. A `size_of` test pins its size.
   - [x] `ExprInfo` boxes `ResolvedCall` and the observer and guard: 144 bytes, down from 448,
     pinned by `an_entry_costs_a_bounded_number_of_bytes`.
-  - [ ] `ResolvedCall` (424 bytes, 8.6% of the check's peak) shares the facts it copies from its
-    `MethodSig` (`param_tys`, `param_names`, `inout`, `covariant`, `defaults`, `param_text`) in
-    one `Arc` per resolved method, instead of six vectors per call site.
-  - [ ] The program's table reserves its entries once (`ExprTypeTable::absorb`'s `extend`, 7.5%
-    of the check's peak as doubling room).
+  - [x] `ResolvedCall` shares the facts it copies from its `MethodSig` (`param_tys`,
+    `param_names`, `inout`, `covariant`, `defaults`, `param_text`): each is an `Arc<[T]>` on
+    the signature, and a call site takes six refcount increments and no allocation.
+  - [x] The program's table frees its doubling room once the walk records its last entry
+    (`ExprTypeTable::trim`, called at the end of `check_files`).
 - [x] `crates/nvs-syntax/src/ast.rs:1`: `Expr` and `Stmt` box their largest rare variants, with a
   `size_of` test for each.
   - [x] `ExprKind::Fn` boxes its `FnExpr`: an `Expr` is 96 bytes, down from 160.
@@ -572,48 +582,52 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first session landed one commit (`788fd4524c`): the wide rare
-parts of an expression entry and of the AST are boxed.
+Stages 1 to 8 are done. Stage 9's first item is done. Its second session landed two commits:
 
-- `ExprInfo` is 144 bytes, down from 448: `Call`, `CallableRef` and `ClassRefCall` hold a
-  `Box<ResolvedCall>`, `New` and `NewDynamic` an `Option<Box<ResolvedCall>>`, and `Property`,
-  `HookedProperty`, `PropertyRead` and `PromotedPipeline` box their `ObserverCalls` and
-  `GuardCalls`. `RouteLink` is now the widest variant.
-- An `Expr` is 96 bytes (160), a `Stmt` 208 (352) and an `Arg` 128 (192):
-  `ExprKind::Fn(Box<FnExpr>)`, every declaration in `StmtKind` boxed, and
-  `ForeachBindingTy::Written(Box<Type>)`. `Foreach` (192) and `LocalDecl` (168) are now the
-  widest statements, and `MethodCall` (80) the widest expression.
-- Measured on `large_program`, debug, cold: the check peaks at 108.2 bytes per source byte
-  (126.3), `code refs` at 106.0 at one worker (115) and 214.0 at every core (230).
-  Allocations did not move: 19.6, 19.0 and 30.4 per token. The peak bounds are 119, 117 and
-  236 now. The two size tests and the two counted-work tests ran once and are green.
+- `9692fc7412`: `MethodSig`'s six parameter lists are `Arc<[T]>`, and `ResolvedCall` and
+  `nvs-ir`'s `ArgSig` share them, so a call site copies no list (§ *Standing decisions*, *A
+  resolved call shares its signature's parameter lists*). The ratio tests now print every
+  figure under `--nocapture`.
+- `11d1e982a5`: `ExprTypeTable::trim` shrinks the entry and span lists at the end of
+  `check_files` (`crates/nvs-types/src/check.rs`).
+- Measured on `large_program`, debug, cold: the check peaks at 103.9 bytes per source byte
+  (108.2) with 18.9 allocations per token (19.6). `code refs` at one worker reaches 105.3 (106.0)
+  and 18.4 (19.0), and at every core 202 to 217, which varies by run, with 29.9 (30.4). The peak
+  bounds are 115, 116 and 236. The two counted-work tests ran once and are green.
 
 ### Next
 
-Stage 9 goes on: the open checkpoints under its first item, then the workers' peak.
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds.
 
-- The check's DHAT ranking after the commit (2 copies, bytes live at the peak): `Arg` vectors
-  8.7%, `Box<ResolvedCall>` 8.6%, the absorbed `ExprInfo` vector's doubling room 7.5% plus
-  5.8%, `Stmt` vectors 6.7%, boxed `Expr`s 4.5%, `Option<ConstArg>` defaults 3.8% (copied
-  per call from `MethodSig::defaults`), IR `Inst` 3.5%, the source text 2.1%, and the
-  `MethodSig` tables 3.4%. The profile is `.agent-tmp/start-cost/dhat.json` until the next run.
-- `ResolvedCall` copies six vectors from its `MethodSig` at every call site
-  (`resolved_call`, `crates/nvs-types/src/expr/calls.rs:2113`). Sharing them in one `Arc` per
-  resolved method takes bytes and about six allocations per call. Every reader of
-  `call.param_tys` and its siblings in `nvs-ir` and `nvs-lsp` changes with it.
-- The check holds every file's AST and every file's `ExprTypeTable` at once. Boxing alone will
-  not reach 14 bytes per source byte, so after the two checkpoints the next lever is what the
-  check keeps live across files, not the width of a node.
+- The check's DHAT ranking after both commits (`bun nv start-cost --profile check`, 2 copies,
+  bytes live at the peak): `Arg` vectors' doubling room 10.1%, `Box<ResolvedCall>` 8.8%, `Stmt`
+  vectors 7.8%, `ExprInfo` vectors 6.7% (`grow_one`) plus 4.8% (`reserve`), boxed `Expr`s 5.2%,
+  IR `Inst` 4.0%, the source text 2.5%, the span map 2.1%, `Param` and `IfArm` vectors about 2%
+  each, and the `MethodSig` tables 3.2%. The profile is `.agent-tmp/start-cost/dhat.json`.
+- The `ExprInfo` vectors are still live at the peak after the trim, so the process peaks before
+  `check_files` ends, during the walk. Find what is live there with `start-cost --callers
+  'RawVec<nvs_types::expr_table::ExprInfo>'`. If it is each file's walk table beside the
+  program's, absorb moves no entry, and the program table could take the first part's vector
+  as its own. A `FileOutput` map (1.5%) is live in a whole check too, which looks wrong.
+- The parser's vectors (`Arg`, `Stmt`, `Param`, `IfArm`, `ClassMember`, `ArrayItem`) keep the
+  room `grow_one` gave them. A parser that shrinks each list when its node closes, or collects
+  into a reused scratch vector and boxes an exact slice, frees about 20% of the peak. That is
+  one copy per list, so it is a count question first (`rule:programs/less-work-is-taken`).
+- `ResolvedCall` is still 400 or so bytes per call, 8.8%. Its rare `written_*`,
+  `route_attributes` and `path_graph` fields could move behind one `Option<Box<_>>`.
+- The check holds every file's AST and every file's `ExprTypeTable` at once. Boxing and
+  trimming alone will not reach 14 bytes per source byte. The next large lever is what the check
+  keeps live across files, not the width of a node.
 - The final check bound is 14 bytes per source byte and 4 allocations per token, about 160k
-  on `large_program`. The check now makes 767k, and its passes lower most files twice. One
+  on `large_program`. The check now makes about 757k, and its passes lower most files twice. One
   file's lowering and the ownership pass make about 160k, so stage 9 must also make the
   lowering itself cheaper, or settle more functions during the survey.
 - Allocations per part are not linear in its files. One part of 421 files made 889k
   allocations, and two parts of at most 256 files made 712k. A record's build
   (`index::record`, `occurrences`, `FileScope::of`) may scan the whole analysis once per file.
-- `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d at 1.72
-  times, and stage 9 owns it.
-
+- `a_cold_index_peak_does_not_grow_with_its_workers` (1.25 times) is still `#[ignore]`d. The
+  counted-work test's figures put every core at 202 to 217 bytes per source byte against 105.3
+  at one worker, about 1.9 times. Stage 9 owns it.
 Tests that may go red at the full gate: an `nvs-hir` `lenders` test or an `nvs-lsp` test that
 expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
 lender's `reads()` to include autoloaded class files; an `nvs-cli` `check` test of a class file
