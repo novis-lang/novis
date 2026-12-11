@@ -142,6 +142,26 @@ in a payload folds to a string, because that is what `Core\Attributes::get` give
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt is written to `### Backlog` with what blocked it.
 
+**`fields()` returns the payload, keyed by field name.** `AttributeInfo::fields(): array<mixed>`,
+in source order, each value the one `field` returns; the names are `Core\Arr::keys` of it. This is
+the shape `Core\Test\LogRecord::fields(): array<mixed>` already has. It breaks every caller that
+read `fields()` as a list of names, and each is rewritten in stage 2's sweep. A payload with a field
+that has no compile-time value makes `fields()` throw the `LogicError` `field` throws for that
+field; `field` still reads the payload's other fields.
+
+**A value that holds an anonymous object is built at every read.** An object is a reference a
+program can write through, so a kept one would show a write to every later read in the request.
+`Core\Attributes::get` builds one per call too. Every other array is kept in the request's memo
+(`fields` under `roster_kind::FIELDS`, a constant under `roster_kind::CONSTANT_VALUE` at its place
+in the class's table), and a scalar is built per read, which costs one string at most.
+
+**A payload's anonymous object is linked to its shape class.** `ConstantValue::Object` carries the
+`ClassAddr` of `$shape{…}`, linked by `nvs-codegen` as a class reference is. `nvs-ir`'s
+`reflected_shapes` registers that class, every slot `Tagged`, for every anonymous object a folded
+payload or constant holds, so it exists with no literal of those names in the program. A value with
+an `Opaque` inside it converts to `Opaque` as a whole, so `ConstantValue::materialize` never stops
+partway through a build.
+
 **Lanes.** Stage 1 owns `crates/nvs-types/src/defaults.rs`, `retrieval.rs`, `layout.rs` and
 `consts.rs`, `crates/nvs-runtime/src/object.rs` and `crates/nvs-codegen/src/lib.rs`. Stage 2 owns `reflect.rs` and
 needs stage 1. `derive-gaps` edits `object.rs` too (`CodecElement`, `:1622`), so the two goals run in
@@ -174,10 +194,22 @@ chain order and neither runs as a side goal beside the other.
 - [ ] `tests/conformance/core/reflect-a-class-constant-reads-a-class-reference-an-array-and-an-enum-case.nvst:1`:
   constants holding `Foo::class`, an array, an enum case and `self::OTHER`, and one with no
   compile-time value that still throws `LogicError`.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:3150` to `:3223` and `:3291` to `:3471`: materialize each
+- [x] `crates/nvs-stdlib/src/reflect.rs:3150` to `:3223` and `:3291` to `:3471`: materialize each
   variant, `field` reads the memoized `fields` array, and the reference cards of the three members
   (rows at `reflect.rs:664`, `:1818`, `:1828`) say what they return and drop the throw for these
   values. `rule:core-classes/reflect`.
+  - [x] `ConstantValue::materialize` and `holds_object` (`object.rs:1616`), `Object` carries its class
+  - [x] `nvs-ir` registers each payload's shape class (`lower/mod.rs:5891`), codegen links it
+  - [x] `fields` returns the keyed payload (`reflect.rs:3303`), `field` reads it (`:3398`)
+  - [x] `constant` materializes and keeps a built array (`reflect.rs:3140`)
+  - [x] the three cards and `fields`' return type `array<mixed>` rewritten
+- [ ] Every caller that reads `fields()` as a list of names is rewritten for the keyed payload:
+  `docs/examples/core/Reflect-AttributeInfo/` (`fields/01` to `03`, `field/01` to `03`,
+  `name/03`, `parameter/03`, `target/02` and `03`), `docs/examples/core/Reflect-ClassInfo/`
+  (`attributes/02` and `03`, `parent/03`), `tests/hostile/core/Reflect-AttributeInfo/`,
+  `benches/members/core/Reflect-AttributeInfo/fields.nvs` and every conformance case under
+  `tests/conformance/core/reflect-*` that calls `fields()` or reads a now-readable value. Each
+  `.nvs` comment follows AGENTS.md § *Text an end user reads*.
 - [ ] `docs/rules/core-classes/reflect.md:45`: a paragraph on the values the three members return, and
   the `**Memory:**` text of § *What it spends*.
 - [ ] `docs/rules/attributes/a-declaration-names-its-class-with-static.md:46`: reflection reads a
@@ -208,37 +240,36 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 1 is done: every item is ticked, `clippy --all-targets -D warnings` is green, and
-`looper check --name one-folder` passed. The nightly CI failures of run 48605834825 (sha 4232997)
-were all fixed by commits already on `main`; the push run on `e3a5a4e8ea` has `asan` and `lint`
-green.
+Stage 2, item 3 is committed (`709c9f66ec`); build and `clippy --all-targets -D warnings` are
+green. CI run 48605834825 is the run the last session traced to fixes already on `main`.
 
-- Every payload and class constant reaches the descriptor as an `nvs_runtime::ConstantValue`
-  (`object.rs:1552`, with `scalar()`), linked by `Classes::link_reflected` (`lib.rs:2455`).
-- `reflect.rs` takes an interim change only: scalars read through `scalar()`, and an array, an
-  object, a class reference and `null` still give the old throw (`reflect.rs:3203`, the
-  `ClassInfo::constant` read; `:2195` to `:2210`, the payload field rows read `null` for them).
-  `hasValue` is `scalar().is_some()` (`:2154`). Stage 2 replaces all three.
-- The three stage 1 tests passed, run once by name: `a_payload_row_folds_with_the_retrievals_folder`
-  (`retrieval.rs:890`, whose test block holds the shared `FIXTURE` and `checked`),
-  `a_class_constant_folds_with_its_classs_scope` (`consts.rs`, its `tests` block at the end) and
-  `every_folded_constant_has_a_constant_value` (`crates/nvs-codegen/src/lib.rs`'s `tests`).
+- `ConstantValue::materialize` and `holds_object` (`nvs-runtime/src/object.rs:1616`) build every
+  value; `static::NAME` (`helpers.rs`) reads through it. `Object` carries its `$shape{…}` class,
+  linked by codegen and registered by `nvs-ir`'s `reflected_shapes` (`lower/mod.rs:5891`).
+- `reflect.rs`: `payload` (`:3303`) builds the keyed array that `fields` returns; `field`
+  (`:3398`) reads its element; `constant` (`:3140`) keeps a built array. The cards are rewritten.
+- Ran once by name, green: `every_folded_constant_has_a_constant_value` and
+  `attribute_info_reads_its_site_and_every_listed_field_is_one_field_recognises`.
 
-Expected red until stage 2: none known. A test that asserted a `uint`, `decimal` or enum constant
-reads as opaque through `ClassInfo::constant` or `static::NAME` would now see the value.
-`reflect.rs:6275`'s `hasValue` agreement test may move once stage 2 lets arrays and class
-references read.
+Expected red until the sweep (stage 2's new item 4) lands: every `.nvs` and `.nvst` that reads
+`fields()` as `array<string>`, which now fails to compile or prints other output. That is
+`reflect-an-attributes-payload-reads-back-the-literals-and-states-its-bound.nvst` (its `cap` now
+reads `5`, and `fields()` is keyed), the examples and hostile cases the item lists, and
+`benches/members/core/Reflect-AttributeInfo/fields.nvs`. Also any conformance case or example that
+expected a `LogicError` for an enum, array or class-reference constant, such as
+`docs/examples/core/Reflect-ConstantInfo/hasValue/02-an-array-constant-has-no-value.nvs`.
 
 ### Next
 
-1. Stage 2, item 1: the conformance case
-   `tests/conformance/core/reflect-a-payload-field-reads-what-core-attributes-get-gives.nvst`, written
-   first, then item 2's constant case. Run each once by name with `bun nv suite tests/conformance/
-   --case <path>`; both are red until item 3 lands.
-2. Item 3 in `crates/nvs-stdlib/src/reflect.rs`: materialize `Array`, `Object`, `Class` and `Null`
-   at `:3203` and in the payload rows at `:2195`, through the `memoized` cache (`:2505`) for a built
-   array or object, and `attribute_fields` (`:2780`) for `field`. `hasValue` becomes
-   `!matches!(value, Opaque)`. Rewrite the three reference cards (rows near `:664`, `:1818`, `:1828`).
-3. Items 4 to 6, the three rule fragments, then `bun nv rules --render`.
+1. Items 1 and 2: the two conformance cases, each run once by name with `bun nv suite
+   tests/conformance/ --case <path>`. They should pass now.
+2. Item 4, the sweep: rewrite each listed caller. `foreach ($one->fields() as string $name =>
+   mixed $value)` or `Core\Arr::keys($one->fields())`; check the key-value `foreach` syntax in an
+   existing case first. Split it across writing subagents by folder (examples, hostile, conformance),
+   then build once. Run each changed conformance case once by name. The example folder names
+   (`fields/01-the-field-names.nvs` and others) may need new names that fit what they now show.
+3. Items 5 to 7, the three rule fragments, then `bun nv rules --render`. The `reflect.rs` module doc
+   (top of the file, § *every description is built once*, and the `constants` paragraph that says
+   a roster row carries no value) still describes the old payload rows; rewrite it with the rule.
 
 ### Backlog
