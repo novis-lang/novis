@@ -4281,6 +4281,14 @@ impl<'a> Lowering<'a> {
     /// `rule:statements/inout-is-the-by-reference-spelling` states.
     pub(crate) fn landing_block(&mut self, env: &Env) -> BlockId {
         let b = self.new_block();
+        // The block's list takes its room once, so a landing block allocates at most once for
+        // its releases, however many there are.
+        let refs = self
+            .pending_refs
+            .iter()
+            .filter(|staged| staged.ty.is_refcounted())
+            .count();
+        self.block_insts[b.index() as usize].reserve(self.owned_temporaries.len() + 2 * refs);
         for at in 0..self.owned_temporaries.len() {
             let (v, _) = self.owned_temporaries[at];
             self.emit_release(b, v);
@@ -5317,6 +5325,8 @@ impl<'a> Lowering<'a> {
                 .map(|(name, &(v, _))| (Rc::clone(name), v)),
         );
         order.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        // One growth of the block's list for every release, not one per doubling.
+        self.block_insts[cur.index() as usize].reserve(order.len());
         for (_, v) in order.drain(..) {
             self.emit_release(cur, v);
         }
