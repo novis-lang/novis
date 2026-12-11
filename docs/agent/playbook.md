@@ -1387,6 +1387,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
 ## Splitting a file
 
 ## Writing Novis
+- **A slot added to a `Core` class's `slots` list also goes into its `SLOT_TYPES` row in
+  `crates/nvs-stdlib/src/instance.rs`, or every program panics at startup.** The build and clippy
+  stay green. In `request-query-and-mount-name`'s stage 2, `Core\Request\Mount` gained `name`, and
+  3608 conformance cases failed with "has 3 declared field slots but 2 stated slot types". Grep
+  `SLOT_TYPES` for the class when you add a slot.
 - **A `Core` getter returns `crate::instance::read_slot`, never `crate::instance::slot`.** `slot`
   borrows, so a getter that returns it hands Novis a value with no reference of its own. A `uint`
   slot hides this. In `mail-try-later` stage 4, the second `lastError()` call on one
