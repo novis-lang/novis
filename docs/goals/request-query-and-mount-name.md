@@ -14,7 +14,7 @@ stages:
     context: [crates/nvs-config/src/tree.rs, crates/nvs-config/src/mount.rs, crates/nvs-config/src/default.toml, docs/rules/routing/an-origin-is-per-mount-and-checked-at-boot.md, docs/rules/config/a-mount-routes-and-an-app-block-sets-policy.md]
   - id: 3
     title: "every new member and key has its feature proofs, and the website says what changed"
-    status: open
+    status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -196,16 +196,22 @@ any of them.
 `Core\Request\Mount::name`, each in its own folder. None of them builds, and the session builds once
 they both end. The session writes the rest.
 
-- [ ] For `Core\Request::queryString` and `Core\Request\Mount::name`: `about.md`, three examples,
+- [x] For `Core\Request::queryString` and `Core\Request\Mount::name`: `about.md`, three examples,
   one bench with its growth, one attack and the tests from Novis and from Rust, at the paths
   `bun nv proofs --id '<feature>'` prints. `rule:testing/feature-proofs`.
-- [ ] For `Core\Test::request` and `directive:server`: what `bun nv proofs --id '<feature>'` names as
+  - [x] the two folders, by two writing subagents
+  - [x] a Rust test for each in `request.rs`, run once by name
+  - [x] every example and attack run green under `proofs --only ... --run`
+- [x] For `Core\Test::request` and `directive:server`: what `bun nv proofs --id '<feature>'` names as
   owed for the new option and the new key.
-- [ ] Each page `bun nv site --check stale` names after the change, reread and stamped with
+  - [x] `Core\Test::request`'s card reviewed, and its `about.md` names `mountName`
+  - [x] the mount key belongs to `tools:server/mounts-which-file-answers-a-request`, and the four
+    config tests credit it with `// covers:`
+- [x] Each page `bun nv site --check stale` names after the change, reread and stamped with
   `bun nv site --stamp`.
-- [ ] `website/src/data/changes.json:1`: the entries of § *Website*.
+- [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal request-query-and-mount-name`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal request-query-and-mount-name`, and every proof it names is written.
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -216,34 +222,32 @@ they both end. The session writes the rest.
 
 ### State
 
-Stages 1 and 2 are done. `[[server.mount]] name` is parsed (`tree.rs` `Mount::name`), judged as
-written in `mount.rs` `shape` and after expansion in `mounted`, and unique across the table
-(`check` for two `entry` blocks, `expanding` for every row). `Mounted::name` reaches
-`Inbound::set_mount`'s third argument through `nvs_server::mount::carry`, and
-`Core\Request\Mount::name` reads it from the instance's third slot (`request.rs`
-`nvs_core_request_mount_name`, `instance.rs` `SLOT_TYPES`). `Core\Test::request` takes `mountName`
-as its 14th argument. The rules are rendered. Every check of stage 2 was run once and is green:
-the four config tests (`cargo test --test mount`), the conformance case
-`a-request-reads-the-name-of-its-mount.nvst`, `one_entry_through_two_named_mounts_reads_each_name`,
-and `bun nv names --check`.
+Stages 1, 2 and 3 are done, and every check each named was run once and is green. Stage 3 wrote
+both new methods' folders, a Rust test for each in `request.rs` (run once, green), the four
+`changes.json` entries and every stamp. The mount key's entry names
+`tools:server/mounts-which-file-answers-a-request`: `directive:server`'s behaviour hash does not
+read the mount tests, so the four `name` tests in `crates/nvs-config/tests/mount.rs` carry
+`// covers:` for it. `queryString`'s card no longer points at `Core\Uri::parseQuery` for a name
+sent twice, because `parseQuery` keeps the last value. `Core\Request::mount`, `path` and
+`Mount::captures`/`prefix` have `unseen` records, because only their tests moved. The 72 stale perf
+figures are measured again at unit 3.4 ns. `proofs --gate --goal`, `site --check stale`, `changes`
+and `review` are green, and clippy is clean.
 
-The acceptance sweep's nightly failures (run 48605834825, at 4232997af4) were triaged. lint, the
-extension sandbox probes, browser, the Windows tests, the macOS extension, the soak timeouts and
-the aarch64 tests each have a fixing commit after that run, and asan, miri and the Windows shards
-passed on the push run at e3a5a4e8ea. The asan job stopped with no output after
-`deferred::tests::a_throwing_after_response_callable_logs_what_it_printed` and passed on the push run,
-so nothing changed for it. If the next nightly repeats it, look at the tests that run beside
-`crates/nvs-runtime/src/deferred.rs:711`–`:889`.
+The nightly run 48605834825 is the one already triaged: each red job has a fixing commit after it.
+If asan stops again after `deferred::tests::a_throwing_after_response_callable_logs_what_it_printed`,
+look at `crates/nvs-runtime/src/deferred.rs:711`–`:889`.
 
-No test should go red. A test that pins the number of `Core\Request\Mount` methods, or the
-argument count of `Core\Test::request`, would need the new count.
+No test should go red.
 
 ### Next
 
-Stage 3 from its first item. `bun nv proofs --owed --goal request-query-and-mount-name` names what
-is owed. Follow the stage's `**Split:**`: one writing subagent for `Core\Request::queryString`'s
-folder and one for `Core\Request\Mount::name`'s. The session writes the `Core\Test::request` and
-`directive:server` proofs, the four `website/src/data/changes.json` entries of § *Website*, and the
-stamps `bun nv site --check stale` names. Run `cargo fmt --all` before stamping.
+Stage 4, the close: this goal is not the chain's full gate, so a build, clippy and
+`bun nv close --goal request-query-and-mount-name`, with each red it names fixed. Then move any
+decision only the goal's prose holds into a rule or module doc, delete the goal file and claim
+`DONE`. The two new `.nvst` cases are
+`tests/conformance/core/a-mounts-name-is-plain-text-from-the-same-mount-as-its-captures.nvst` and
+`tests/conformance/core/a-request-query-string-keeps-a-second-question-mark-and-throws-without-a-request.nvst`.
+`benches/members/core/Request-Mount/name.nvs` measures the `null` path, because a `.nvsr` request
+file cannot set a mount name.
 
 ### Backlog
