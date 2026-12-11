@@ -1354,10 +1354,11 @@ impl<'a> Lowering<'a> {
     /// The error edge is [`Self::landing_block`]'s, and it releases the same
     /// values off the same stack: one set of temporaries, two exits, which is
     /// why nothing here is handed a list to keep in step with.
+    ///
+    /// It reads the stack in place and truncates it after, so it makes no list.
     pub(crate) fn release_temporaries_since(&mut self, mark: usize, cur: BlockId) {
-        let temporaries: Vec<(ValueId, TemporaryKind)> =
-            self.owned_temporaries.drain(mark..).collect();
-        for (v, kind) in temporaries {
+        for at in mark..self.owned_temporaries.len() {
+            let (v, kind) = self.owned_temporaries[at];
             // A transferred entry reaching here at all means its own call site
             // did not forget it, and this edge is a normal one — so the call
             // was emitted and its callee already owns the reference. Dropping
@@ -1366,6 +1367,7 @@ impl<'a> Lowering<'a> {
                 self.emit_release(cur, v);
             }
         }
+        self.owned_temporaries.truncate(mark);
     }
     /// Drops every [`TemporaryKind::Transferred`] entry staged since `mark`
     /// without releasing it, the owned ones staged beside them keeping their
@@ -1379,12 +1381,18 @@ impl<'a> Lowering<'a> {
     /// that moment — must already be past them. Everything fallible that
     /// *evaluated* them is behind that point, which is what leaves the leaking
     /// window covered and this one empty.
+    ///
+    /// The kept entries move down in place, so it makes no list.
     pub(crate) fn forget_transferred_since(&mut self, mark: usize) {
-        let tail = self.owned_temporaries.split_off(mark);
-        self.owned_temporaries.extend(
-            tail.into_iter()
-                .filter(|&(_, kind)| kind != TemporaryKind::Transferred),
-        );
+        let mut kept = mark;
+        for at in mark..self.owned_temporaries.len() {
+            let entry = self.owned_temporaries[at];
+            if entry.1 != TemporaryKind::Transferred {
+                self.owned_temporaries[kept] = entry;
+                kept += 1;
+            }
+        }
+        self.owned_temporaries.truncate(kept);
     }
     /// Drops every entry staged since `mark` **without** releasing it — the
     /// one expression whose in-flight temporary is its own answer.
