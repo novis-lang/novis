@@ -14,7 +14,7 @@ stages:
     context: [docs/rules/core-classes/derive-generates-what-is-missing.md]
   - id: 3
     title: "the derive's feature proofs cover both changes, and the website says what changed"
-    status: open
+    status: done
   - id: 4
     title: "the goal is verified once, and every failure is fixed"
     status: open
@@ -203,9 +203,9 @@ pins the same subclass shape without it.
   - [x] the 14 stale keys reread and stamped; `site --check stale review changes` green
 - [x] `website/src/data/changes.json:1`: the entries of § *Website*.
   `rule:testing/every-change-reaches-the-website`.
-- [ ] `bun nv proofs --owed --goal derive-gaps`, and every proof it names is written.
+- [x] `bun nv proofs --owed --goal derive-gaps`, and every proof it names is written.
   - [x] `reviewed` paid for both features
-  - [ ] perf for the six `Core\Json` members, recorded on an idle CPU
+  - [x] perf for the six `Core\Json` members, recorded on an idle CPU
 
 ### 4. the goal is verified once, and every failure is fixed
 
@@ -216,16 +216,10 @@ pins the same subclass shape without it.
 
 ### State
 
-Stage 3 is all but its perf (`d78f148bbc`). Examples 12 and 13 show `array<?int>` and a class with
-its own `fromJson`. Both `about.md` files, `details.md`, `decodeAs`'s `about.md` and
-`syntax/attributes/json.mdx` name the changes, each reviewed by a newcomer reader and stamped.
-`changes.json` has the three entries; the Db one is `breaking` and `security`, because the
-feature's behaviour hash did not move and the throw closes a type hole. `site --check stale review
-changes` is green. `proofs --owed --goal derive-gaps` names only perf for six `Core\Json` members
-(`json.rs` moved). The one `--record-perf` run failed its calibration while another session's
-`cargo` was building.
-
-Stages 1 (`2bb559a4cd`) and 2 (`cab231378a`) are done, with the record `FORMAT` at 9.
+Stages 1 (`2bb559a4cd`), 2 (`cab231378a`) and 3 are done, with the record `FORMAT` at 9. Stage 3's
+texts are `d78f148bbc`. Its perf for the six `Core\Json` members is recorded on an idle CPU, at
+`unit = 3.4 ns`. Every count matches the records it replaced, and `decodeEach` and `encodeEach`
+were already `growth: unclear`. `bun nv proofs --gate --goal derive-gaps` is green.
 
 Nightly run 48605834825 is still the newest scheduled run, and its failures were fixed after it
 (`ea5665beec`, `e459bcad95`, `2cfdcc93bc`). Check the next nightly for
@@ -238,10 +232,9 @@ runtime test that formats an internal-error message with a bare constructor posi
 
 ### Next
 
-Finish stage 3: once `tasklist | grep rustc` is empty, run `bun nv proofs --record-perf --group
-'Core\Json'` with nothing else running, read its `unit =` line, and commit the ledger. Then `bun nv
-proofs --gate --goal derive-gaps` (the `proofs` acceptance check) and set stage 3 done. Then stage
-4: build, clippy, the three acceptance checks of stages 1 and 2 by name, and `bun nv close --goal
-derive-gaps`.
+Stage 4, a close and not a full gate: `cargo build`, `cargo clippy --all-targets -- -D warnings`,
+the three acceptance checks of stages 1 and 2 by name (`looper check --name nullable-elements`,
+`e0756-help`, `own-decoder`), and `bun nv close --goal derive-gaps`, each red fixed. Then move each
+decision only this file holds to its rule or module doc, delete the file, and write `DONE`.
 
 ### Backlog
