@@ -1213,8 +1213,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                 if sig.params.len() != own.params.len() {
                     continue;
                 }
-                let top = if name == "compareTo"
-                    && root.as_str() == nvs_hir::interfaces::COMPARABLE
+                let top = if name == "compareTo" && root.as_str() == nvs_hir::interfaces::COMPARABLE
                 {
                     env.interner.class(qname.clone())
                 } else {

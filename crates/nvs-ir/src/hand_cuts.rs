@@ -398,10 +398,7 @@ impl<'a> Cx<'a> {
             out.push(e.span);
             return;
         }
-        children(
-            e,
-            &mut Each(|child| self.cuts_of_expr(child, test, out)),
-        );
+        children(e, &mut Each(|child| self.cuts_of_expr(child, test, out)));
     }
 
     /// Whether `stmt` may write one of `names`. A statement the walk does not

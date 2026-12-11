@@ -1585,7 +1585,10 @@ pub fn implements_interface_named(qname: &QName, target: &str, graph: &ClassGrap
         return true;
     }
     // `start` is not `target`, so the first visit that is `target` is a parent's.
-    find_in_ancestors(qname, graph, |class| (class.as_str() == target).then_some(())).is_some()
+    find_in_ancestors(qname, graph, |class| {
+        (class.as_str() == target).then_some(())
+    })
+    .is_some()
 }
 
 /// The first answer `visit` gives for `start` or one of its ancestors, or
@@ -1627,7 +1630,10 @@ struct Seen<'a> {
 impl<'a> Seen<'a> {
     /// Adds `qname`, and returns whether it was not visited before.
     fn insert(&mut self, qname: &'a QName) -> bool {
-        if self.near[..self.len].iter().flatten().any(|seen| *seen == qname)
+        if self.near[..self.len]
+            .iter()
+            .flatten()
+            .any(|seen| *seen == qname)
             || self.far.contains(qname)
         {
             return false;

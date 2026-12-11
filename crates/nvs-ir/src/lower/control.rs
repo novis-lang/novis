@@ -667,7 +667,7 @@ impl<'a> Lowering<'a> {
         self.switch_seq += 1;
         let subject_name = format!("switch#{seq}");
         if owns_subject {
-            env.bind(&subject_name,(subj_v, subj_ty));
+            env.bind(&subject_name, (subj_v, subj_ty));
         }
 
         // An enum subject is compared on its backing integer, the same free
@@ -1062,11 +1062,11 @@ impl<'a> Lowering<'a> {
             None
         };
         let array_name = format!("foreach#{seq}");
-        env.bind(&array_name,(array_v, Ty::Array));
+        env.bind(&array_name, (array_v, Ty::Array));
         let cursor_name = format!("foreach#{seq}$cursor");
         let slot_name = format!("foreach#{seq}$slot");
         let (zero_v, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(0));
-        env.bind(&cursor_name,(zero_v, Ty::Int));
+        env.bind(&cursor_name, (zero_v, Ty::Int));
 
         // From here on this is `Self::lower_while`'s shape, with the cursor
         // prepended to the loop-carried names so it gets the same header phi
@@ -1165,7 +1165,7 @@ impl<'a> Lowering<'a> {
             },
             &body_env,
         );
-        body_env.bind(&cursor_name,(next_v, Ty::Int));
+        body_env.bind(&cursor_name, (next_v, Ty::Int));
         if let Some((name, Ty::Enum(repr))) = &key_binding {
             let (k_v, _) = self.emit(
                 body_cur,
@@ -1176,7 +1176,7 @@ impl<'a> Lowering<'a> {
                 },
             );
             let case_v = self.lower_enum_key_at(k_v, *repr, body_cur, &body_env);
-            body_env.bind(name,(case_v, Ty::Enum(*repr)));
+            body_env.bind(name, (case_v, Ty::Enum(*repr)));
         } else if let Some((name, _)) = &key_binding {
             let (k_v, _) = self.emit(
                 body_cur,
@@ -1186,7 +1186,7 @@ impl<'a> Lowering<'a> {
                     slot: slot_v,
                 },
             );
-            body_env.bind(name,(k_v, Ty::Str));
+            body_env.bind(name, (k_v, Ty::Str));
             // The ownership pass decides whether the loop needs the reference
             // it took above. A generator's loop reads its array through a
             // phi of its own, so it is not recorded.
@@ -1217,7 +1217,7 @@ impl<'a> Lowering<'a> {
                     slot: slot_v,
                 },
             );
-            body_env.bind(&value_name,(k_v, Ty::Str));
+            body_env.bind(&value_name, (k_v, Ty::Str));
         } else {
             let (v_v, _) = self.emit(
                 body_cur,
@@ -1238,7 +1238,7 @@ impl<'a> Lowering<'a> {
             if value_ty.is_refcounted() {
                 self.emit_retain(body_cur, v_v);
             }
-            body_env.bind(&value_name,(v_v, value_ty));
+            body_env.bind(&value_name, (v_v, value_ty));
         }
 
         if let Some(subject_name) = &subject_name {
@@ -1247,7 +1247,7 @@ impl<'a> Lowering<'a> {
             // may sit after a `yield`, where the header's own definition has
             // been spilled and reloaded. It is a `Ty::Int`, so it owns
             // nothing and every sweep ignores it.
-            body_env.bind(&slot_name,(slot_v, Ty::Int));
+            body_env.bind(&slot_name, (slot_v, Ty::Int));
             self.inout_elements.push(InoutElement {
                 binding: value_name,
                 array: subject_name.clone(),
@@ -1347,7 +1347,7 @@ impl<'a> Lowering<'a> {
             },
         );
         let mut up_env = env.clone();
-        up_env.bind(&delta_name,(step_v, Ty::Int));
+        up_env.bind(&delta_name, (step_v, Ty::Int));
         self.seal(up_block, Terminator::Jump(delta_block));
         let mut down_env = env.clone();
         let (zero_v, _) = self.emit(down_block, Ty::Int, InstKind::ConstInt(0));
@@ -1362,7 +1362,7 @@ impl<'a> Lowering<'a> {
             },
             &down_env,
         );
-        down_env.bind(&delta_name,(negated_v, Ty::Int));
+        down_env.bind(&delta_name, (negated_v, Ty::Int));
         self.seal(down_block, Terminator::Jump(delta_block));
         *env = self.merge_envs(
             delta_block,
@@ -1372,9 +1372,9 @@ impl<'a> Lowering<'a> {
         *cur = delta_block;
 
         let (more_v, _) = self.emit(*cur, Ty::Bool, InstKind::ConstBool(true));
-        env.bind(&cursor_name,(start_v, Ty::Int));
-        env.bind(&more_name,(more_v, Ty::Bool));
-        env.bind(&last_name,(last_v, Ty::Int));
+        env.bind(&cursor_name, (start_v, Ty::Int));
+        env.bind(&more_name, (more_v, Ty::Bool));
+        env.bind(&last_name, (last_v, Ty::Int));
 
         let mut seen = FxHashSet::default();
         let reassigned = vec![cursor_name.clone(), more_name.clone()];
@@ -1445,7 +1445,7 @@ impl<'a> Lowering<'a> {
         );
         let mut stop_env = header_env.clone();
         let (done_v, _) = self.emit(stop_block, Ty::Bool, InstKind::ConstBool(false));
-        stop_env.bind(&more_name,(done_v, Ty::Bool));
+        stop_env.bind(&more_name, (done_v, Ty::Bool));
         self.seal(stop_block, Terminator::Jump(join_block));
         let mut step_env = header_env.clone();
         // The next value lies between the cursor and the last value, so the
@@ -1460,9 +1460,9 @@ impl<'a> Lowering<'a> {
             },
             &step_env,
         );
-        step_env.bind(&cursor_name,(next_v, Ty::Int));
+        step_env.bind(&cursor_name, (next_v, Ty::Int));
         let (go_v, _) = self.emit(step_block, Ty::Bool, InstKind::ConstBool(true));
-        step_env.bind(&more_name,(go_v, Ty::Bool));
+        step_env.bind(&more_name, (go_v, Ty::Bool));
         self.seal(step_block, Terminator::Jump(join_block));
         let mut body_env = self.merge_envs(
             join_block,
@@ -1473,7 +1473,7 @@ impl<'a> Lowering<'a> {
 
         let (v_v, v_ty) =
             self.widen_marked_binding(value.span, cursor_v, Ty::Int, &mut body_env, body_cur);
-        body_env.bind(&value_name,(v_v, v_ty));
+        body_env.bind(&value_name, (v_v, v_ty));
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
 
@@ -1527,7 +1527,7 @@ impl<'a> Lowering<'a> {
             // The recursion is one level per nesting level and terminates at
             // the outermost subject, which is a name no binding owns.
             self.write_through_element(cur, env, name, written, Ty::Array);
-            env.bind(name,(written, Ty::Array));
+            env.bind(name, (written, Ty::Array));
         }
     }
     /// Writes `v` into the entry a `foreach (… as inout $v)` binding came from,
@@ -1579,7 +1579,7 @@ impl<'a> Lowering<'a> {
         // `v` once this returns, so the error edge must see `v` bound: the
         // landing block then releases the binding's reference, and the helper
         // has consumed the one retained above.
-        env.bind(name,(v, ty));
+        env.bind(name, (v, ty));
         let (written, _) = self.emit_fallible(
             cur,
             Ty::Array,
@@ -1697,7 +1697,7 @@ impl<'a> Lowering<'a> {
         let seq = self.foreach_seq;
         self.foreach_seq += 1;
         let cursor_name = format!("foreach#{seq}$iter");
-        env.bind(&cursor_name,(cursor_v, Ty::Object));
+        env.bind(&cursor_name, (cursor_v, Ty::Object));
 
         let mut seen = FxHashSet::default();
         let mut reassigned = Vec::new();
@@ -1754,12 +1754,12 @@ impl<'a> Lowering<'a> {
         if let Some((k, key_ty, key_name)) = key {
             let k_v = self.emit_iface_call(body_cur, cursor_v, true, "key", key_ty, &body_env);
             let (k_v, _) = self.widen_marked_binding(k.span, k_v, key_ty, &mut body_env, body_cur);
-            body_env.bind(&key_name,(k_v, key_ty));
+            body_env.bind(&key_name, (k_v, key_ty));
         }
         let v_v = self.emit_iface_call(body_cur, cursor_v, true, "current", value_ty, &body_env);
         let (v_v, _) =
             self.widen_marked_binding(value.span, v_v, value_ty, &mut body_env, body_cur);
-        body_env.bind(&value_name,(v_v, value_ty));
+        body_env.bind(&value_name, (v_v, value_ty));
 
         self.lower_stmt(body, &mut body_cur, &mut body_env);
         let frame = self.close_foreach_body(body_cur, body_env, header_block, &phi_slots);
@@ -2098,10 +2098,8 @@ impl<'a> Lowering<'a> {
                 // Sorted rather than left in `FxHashMap`'s bucket order: a
                 // phi's id must depend only on source order (see the crate's
                 // `ids` module docs on why), never on hash-table internals.
-                let mut names: Vec<&Rc<str>> = incoming
-                    .iter()
-                    .flat_map(|(_, e)| e.keys())
-                    .collect();
+                let mut names: Vec<&Rc<str>> =
+                    incoming.iter().flat_map(|(_, e)| e.keys()).collect();
                 names.sort_unstable();
                 names.dedup();
                 for name in names {
@@ -2214,7 +2212,7 @@ impl<'a> Lowering<'a> {
                 on_error: None,
                 raise_site: None,
             });
-            header_env.bind(name,(phi_v, ty));
+            header_env.bind(name, (phi_v, ty));
             phi_slots.push((name.clone(), inst_index));
         }
         (header_block, header_env, phi_slots)

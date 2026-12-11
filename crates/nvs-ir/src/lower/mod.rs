@@ -2151,12 +2151,12 @@ pub(crate) fn lower_method_of(
     param_tys.push(recv_ty);
     if receiver.is_some() {
         if !is_static {
-            env.bind("this",(this_v, recv_ty));
+            env.bind("this", (this_v, recv_ty));
         }
     } else if is_static {
         low.lsb = Some(this_v);
     } else {
-        env.bind("this",(this_v, Ty::Object));
+        env.bind("this", (this_v, Ty::Object));
         low.this = Some(this_v);
     }
 
@@ -2608,7 +2608,7 @@ pub fn lower_property_hook(
     let mut param_tys = vec![recv_ty];
 
     let (this_v, _) = low.emit(entry, recv_ty, InstKind::Param(0));
-    env.bind("this",(this_v, recv_ty));
+    env.bind("this", (this_v, recv_ty));
     if receiver.is_none() {
         low.this = Some(this_v);
     }
@@ -2741,7 +2741,7 @@ pub fn lower_added_accessors(
         let entry = low.new_block();
         let mut env = Env::default();
         let (this_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
-        env.bind("this",(this_v, Ty::Object));
+        env.bind("this", (this_v, Ty::Object));
         low.this = Some(this_v);
         low.emit_safepoint(entry, &env);
         let (index_v, _) = low.emit(entry, Ty::Int, InstKind::ConstInt(index));
@@ -2807,7 +2807,7 @@ pub fn lower_added_accessors(
         let entry = low.new_block();
         let mut env = Env::default();
         let (this_v, _) = low.emit(entry, Ty::Object, InstKind::Param(0));
-        env.bind("this",(this_v, Ty::Object));
+        env.bind("this", (this_v, Ty::Object));
         low.this = Some(this_v);
         let (value_v, _) = low.emit(entry, prop_ty, InstKind::Param(1));
         env.bind(nvs_types::HOOK_VALUE_PARAM, (value_v, prop_ty));

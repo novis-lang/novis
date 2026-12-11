@@ -153,11 +153,7 @@ impl<'a> Lowering<'a> {
         // Sorted rather than left in `FxHashMap`'s bucket order, for
         // `Self::release_all_locals`' reason: an emitted instruction's id must
         // depend only on source order.
-        let mut names: Vec<Rc<str>> = env
-            .keys()
-            .filter(|n| &***n != GEN_SELF)
-            .cloned()
-            .collect();
+        let mut names: Vec<Rc<str>> = env.keys().filter(|n| &***n != GEN_SELF).cloned().collect();
         names.sort();
         let mut spilled: Vec<(Rc<str>, Ty)> = Vec::with_capacity(names.len());
         for name in names {
