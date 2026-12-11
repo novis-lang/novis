@@ -611,6 +611,35 @@ fn a_cold_index_parses_each_file_once() {
     }
 }
 
+/// A cold index's peak heap at every core stays within 1.25 times its peak at one worker: a
+/// worker keeps no session between jobs, so what the workers hold together is the graphs of
+/// the jobs in flight, never a copy of the tree each. It measured 4.44 times at 15 workers,
+/// because each part resolves its entry's whole graph again.
+#[test]
+#[ignore = "red until a part reads its plan's resolved graph (docs/goals/lean-front-end.md stage 6)"]
+fn a_cold_index_peak_does_not_grow_with_its_workers() {
+    let (dir, _, _) = large_program("flat-in-workers");
+    let peaks: Vec<f64> = [Some("1"), None]
+        .into_iter()
+        .map(|workers| {
+            let (what, out) = cold_refs(&dir, workers);
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{what} runs: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            count_of(&out, "peak_heap")
+        })
+        .collect();
+    let (one, every) = (peaks[0], peaks[1]);
+    assert!(
+        every <= one * 1.25,
+        "the peak at every core is {every} bytes, {:.2} times the {one} at one worker",
+        every / one
+    );
+}
+
 /// A cold whole-program `nvs check` on the large program stays within its counted peak heap,
 /// allocations, parses and loads, each a ratio of the program's size.
 #[test]

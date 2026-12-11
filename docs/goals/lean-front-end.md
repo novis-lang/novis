@@ -25,7 +25,7 @@ stages:
     status: done
     context: [crates/nvs-hir/src/lenders.rs, crates/nvs-lsp/src/parse_cache.rs, crates/nvs-lsp/src/document.rs]
   - id: 6
-    title: "a worker keeps no session between jobs, so the index's peak does not grow with its workers"
+    title: "a part reads its plan's resolved graph, so the index's peak does not grow with its workers"
     status: open
     context: [crates/nvs-lsp/src/workers.rs, crates/nvs-lsp/src/session.rs, crates/nvs-lsp/src/graph.rs, crates/nvs-lsp/src/index.rs, docs/rules/ide/the-index-is-incremental-and-persistent.md]
   - id: 7
@@ -242,14 +242,22 @@ a survey's walk keeps no class graph in it (`ParsesOnly`). The index then parses
 survey did not reach or one that changed since. **Cost:** none. A file the survey reads and no
 analysis reads keeps its parse until the next settle frees it.
 
-**A worker keeps no session between jobs.** Each job starts with an empty `Session` that adopts the
-server's shared parses and outputs, as `session.parses.adopt` and `session.adopt` do today
-(`workers.rs:625`), and hands its new ones back with the job's result. The server owns the one copy and
-shares it by `Arc`. What a worker holds is one job's graph, never the tree. This extends the Declined
-bullet *Worker sessions kept between settles* in `rule:ide/the-index-is-incremental-and-persistent`
-(`docs/rules/ide/the-index-is-incremental-and-persistent.md:215`) to within one settle, with the
-measured reason. A locked cache shared by the workers stays declined: sharing goes through the server
-thread, as it does now. **Cost:** an `Arc` clone per adopted output per job.
+**A part reads its plan's resolved graph.** The index's peak grows with its workers because every
+part resolves its entry's whole graph again (`analyse_entry`, `crates/nvs-lsp/src/index.rs:3802`).
+At 15 workers a cold `code refs` loads each file 41.6 times, against 8.04 at one worker, and peaks
+at 4.44 times the one-worker peak, about 7.7 MB more per extra worker on `large_program`. So a
+plan sends its resolved `Module` and signatures back in an `Arc`. `nvs-hir` and `nvs-types` hold no
+`Rc`, so both are `Send + Sync`. The server hands that `Arc` to every part of the graph, and a part
+checks its own files' bodies against it and resolves nothing. A part's session starts from the
+plan's interner, and `Arc::make_mut` copies it at the part's first new type. That is one copy of
+the interner per part, never of the graph. A worker keeps its session between jobs.
+
+*Measured and declined:* an empty `Session` per job, the first plan for this stage. At one worker
+it lowered the peak from 27.7 MB to 23.9 MB, but raised allocations from 31.4 to 36.45 per token,
+because each job collected every signature again. At every core the peak stayed near 5 times.
+A bound is never raised, and it missed the cause. A locked cache shared by the workers stays
+declined: sharing goes through the server thread, as it does now. **Cost:** one `Arc` of a graph's
+resolution per graph in flight, which the parts share, and one interner copy per part.
 
 **Each file is resolved once per cold index.** A cold settle plans the whole tree first and resolves
 each file once, sharing its resolved surface with every entry that reaches it, instead of resolving
@@ -380,16 +388,20 @@ builds, and the session builds once they all end.
 - [x] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_parses_each_file_once`
   (`parsed=` equals the files under the root). Lower the bounds.
 
-### 6. a worker keeps no session between jobs, so the index's peak does not grow with its workers
+### 6. a part reads its plan's resolved graph, so the index's peak does not grow with its workers
 
-- [ ] `crates/nvs-lsp/src/workers.rs:615`: an empty `Session` per job that adopts the server's shared
-  outputs, and the job hands its new ones back.
-- [ ] `crates/nvs-lsp/src/index.rs:3788` and `:3892`: the server keeps the one copy and shares it by
-  `Arc` with every later job (`session.rs:147`, `graph.rs:120`).
-- [ ] `crates/nvs-cli/tests/start_cost.rs:397`: `a_cold_index_peak_does_not_grow_with_its_workers`,
-  peak at `NOVIS_INDEX_WORKERS=1` against the machine's count, within 1.25 times.
-- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:215`: the Declined bullet covers one
-  settle, with this goal's figures. Then `bun nv rules --render`.
+- [x] `tools/nv/cmd/start-cost.ts`: `--callers <site>` ranks one DHAT site's callers by blocks and
+  by bytes live at the peak, alone on the kept profile or after `--profile`.
+- [ ] `crates/nvs-lsp/src/index.rs:3906` `plan_entry`: the plan returns its `Module` and signatures
+  in an `Arc` with its files.
+- [ ] `crates/nvs-lsp/src/workers.rs` `Task::Part`: the part carries that `Arc`, and
+  `analyse_entry` (`index.rs:3802`) checks the part's bodies against it and resolves nothing.
+- [ ] `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`
+  (written, `#[ignore]`d while red) passes, peak at `NOVIS_INDEX_WORKERS=1` against the machine's
+  count, within 1.25 times. Remove the `ignore`, and lower `CODE_EVERY_CORE`.
+- [ ] `docs/rules/ide/the-index-is-incremental-and-persistent.md:219`: a Declined bullet for the empty
+  session per job, with its figures. `crates/nvs-lsp/src/workers.rs`'s *What it costs* says a part
+  shares its plan's graph. Then `bun nv rules --render`.
 
 ### 7. each file's names are resolved once per cold index, not once per entry that reaches it
 
@@ -439,41 +451,38 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 5 are done. Stage 5 landed in `88c11b3b67`:
+Stages 1 to 5 are done. Stage 6's first session (one of two) measured the cause and changed the
+design. Nothing in `nvs-lsp` changed.
 
-- `Survey::over(map)` and `Survey::into_map` (`crates/nvs-hir/src/lenders.rs`) let a survey read
-  through a pinned map. `Lender::walk_through(survey, path, cache)` parses each file the survey
-  has not parsed yet through `cache`. `Lender::walk` is unchanged for `nvs check` and `audit`.
-- `Documents::surveyed` (`crates/nvs-lsp/src/document.rs`, after `survey_of`'s old place) is the
-  one search: `survey_tree`, `survey_around` and `resurvey` all call it. It takes
-  `session.parses.map()`, overlays the buffers, walks through `ParsesOnly` (the cache's `parse`
-  alone, no `kept_links`), and gives the pins back with `keep_pins`.
-- Measured: a cold `code refs` makes 1 parse per file at one worker and at every core (was 2 and
-  2.48). Allocations moved little: 31.4 per token at one worker, 135.7 at every core. Peaks 144.7
-  and 685.1 bytes per source byte. `parses_per_file` is 1.1 in both cold code bounds; the other
-  bounds stay. `a_cold_index_parses_each_file_once` passes, and so do both cold code cases.
+- `bun nv start-cost --callers <site>` landed (`fd4aca0e01`). A DHAT profile of the registry under
+  valgrind peaks at the server's one copy of the parses (`ParseCache::entry`, the AST and syntax
+  index vecs), so it does not show the growth with workers. The test fixture does.
+- `a_cold_index_peak_does_not_grow_with_its_workers` is in `start_cost.rs`, `#[ignore]`d while red:
+  4.44 times at 15 workers (27.7 MB at one worker, 123 MB at every core).
+- An empty `Session` per job was built, measured and reverted. Standing decisions *A part reads its
+  plan's resolved graph* has the figures. The cause is each part resolving the entry's whole graph
+  again: 41.6 loads per file at every core against 8.04 at one worker.
 
 ### Next
 
-Stage 6: a worker keeps no session between jobs, so the index's peak does not grow with its
-workers. It runs alone, in `nvs-lsp`.
+Stage 6, second session: a part reads its plan's resolved graph. It runs alone, in `nvs-lsp`.
 
-- First add `--callers <site>` to `bun nv start-cost` (`tools/nv/cmd/start-cost.ts:316`
-  `rankDhat`), to rank one DHAT site's callers by blocks. Stage 4 did this with a scratch script,
-  and stage 6 needs it to see who holds the every-core peak.
-- `crates/nvs-lsp/src/workers.rs:615`: an empty `Session` per job that adopts the server's shared
-  parses and outputs (`session.parses.adopt`, `session.adopt`, `workers.rs:625`), and hands its new
-  ones back with the result.
-- `crates/nvs-lsp/src/index.rs:3788` and `:3892`: the server keeps the one copy (`session.rs:147`,
-  `graph.rs:120`).
-- `crates/nvs-cli/tests/start_cost.rs`: `a_cold_index_peak_does_not_grow_with_its_workers`, the
-  peak with `NOVIS_INDEX_WORKERS=1` against every core, within 1.25 times. Reuse `cold_refs`. Then
-  lower `CODE_EVERY_CORE`.
-- `docs/rules/ide/the-index-is-incremental-and-persistent.md:215`, then `bun nv rules --render`.
+- `crates/nvs-lsp/src/index.rs:3906` `plan_entry` and `workers.rs:437` (`Found::Plan`): the plan
+  returns its `Analysed`'s `Module`, the signatures and the interner in an `Arc`. Find where
+  `analyse_through` (`document.rs:1693`) builds the `Module` and collects signatures, and split it so
+  a caller can pass them in.
+- `index.rs:2214` builds each `Task::Part` (`workers.rs:116`): give it the graph's `Arc`, kept on
+  the server's thread beside the graph's files until its last part comes back.
+- `workers.rs:653`: a part calls `analyse_entry` with that `Arc`, and resolves nothing.
+- Then remove the test's `ignore`, run it and both cold code cases by name, and lower
+  `CODE_EVERY_CORE`'s peak, allocations and loads to the new figure plus 10%.
+- `docs/rules/ide/the-index-is-incremental-and-persistent.md:219` and `workers.rs`'s *What it
+  costs*, then `bun nv rules --render`.
 
-Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache misses or parses
-after a survey, because the survey's parses now land in the session's cache. None ran here
-besides the start-cost cases. The full gate has not run on stages 3 to 5.
+If one session cannot land the sharing, the stage's item goes to `### Backlog` with what blocked it
+(*What stops it*). Tests that may go red at the full gate: an `nvs-lsp` test that counts parse
+cache misses or parses after a survey, because the survey's parses now land in the session's
+cache. The full gate has not run on stages 3 to 5.
 
 ### Backlog
 
