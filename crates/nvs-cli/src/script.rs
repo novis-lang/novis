@@ -6000,6 +6000,7 @@ mod tests {
         let mut sched = nvs_host::Scheduler::new();
         let _installed =
             nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        #[cfg(debug_assertions)]
         let before = nvs_host::counts::Counts::now();
         {
             let (compiler, written, compiled) =
@@ -6024,6 +6025,8 @@ mod tests {
             });
         }
         nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        // Only a debug build counts blocking jobs.
+        #[cfg(debug_assertions)]
         let jobs = nvs_host::counts::Counts::now().since(before).blocking_jobs;
         releaser.join().expect("the releaser does not panic");
 
@@ -6046,6 +6049,7 @@ mod tests {
             !threads.is_empty() && !threads.contains(&core),
             "the compile ran on the core"
         );
+        #[cfg(debug_assertions)]
         assert!(jobs >= 1, "the compile was not a blocking job");
     }
 
