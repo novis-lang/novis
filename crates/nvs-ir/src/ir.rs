@@ -1221,7 +1221,7 @@ pub struct Inst {
     /// `rule:errors/throw-is-not-slower` is what prices that path. Carried
     /// here, the blob is baked where the raise is, beside the message bytes
     /// that cold block already bakes.
-    pub raise_site: Option<Source>,
+    pub raise_site: Option<Site>,
 }
 
 /// What one [`Inst`] does.
@@ -1550,7 +1550,7 @@ pub enum InstKind {
     /// [`InstKind::ShapeCodecConst`]'s own `None` does.
     SourceConst {
         /// The datum, exactly as `lower::Lowering::source` built it.
-        source: Option<Source>,
+        source: Option<Site>,
         /// A `Core\Reflect\ClassInfo` call site's restricted-act list, as
         /// `nvs_runtime::source::encode_restricted` wrote it, or `None`.
         /// Only a program with a `[[restrict]]` table has one.
@@ -4286,6 +4286,43 @@ pub enum UnOp {
     /// pattern of 64 bits is a value of both — so unlike [`Self::Neg`] it
     /// carries no error edge.
     BitNot,
+}
+
+/// Where an instruction is, as `rule:errors/a-record-names-where-it-was-produced`
+/// names it: the statement's one-based line, and the file and enclosing member
+/// every site of one function shares ([`SitePart`]).
+///
+/// **What it spends:** one shared part per function, made at its first site.
+/// A site is a reference-count increment and a line, 16 bytes, where a whole
+/// [`Source`] was 56 bytes and two allocations. [`Self::source`] builds the
+/// whole datum only where a reader needs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Site {
+    /// The file and member of every site of the function.
+    pub part: std::sync::Arc<SitePart>,
+    /// The enclosing statement's one-based line.
+    pub line: u32,
+}
+
+/// The part of a [`Site`] every site of one function shares.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SitePart {
+    /// The file's path as the program named it.
+    pub file: String,
+    /// The enclosing member, `Class::member`, or `None` at file scope.
+    pub member: Option<String>,
+}
+
+impl Site {
+    /// The whole datum, as [`Source`] carries it.
+    #[must_use]
+    pub fn source(&self) -> Source {
+        Source {
+            file: self.part.file.clone(),
+            line: self.line,
+            member: self.part.member.clone(),
+        }
+    }
 }
 
 /// A frame's backtrace label, `Class::method() at <file>:<line>`, as

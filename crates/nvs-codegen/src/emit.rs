@@ -131,6 +131,11 @@ const _: () = {
     assert!(REVOKED_I64 == i64::MIN);
 };
 
+/// The blob `nvs_runtime::source` reads for one site, written from its parts.
+fn site_bytes(site: &nvs_ir::ir::Site) -> Vec<u8> {
+    nvs_runtime::source::encode_parts(&site.part.file, site.line, site.part.member.as_deref())
+}
+
 /// Memory flags for a load or store this frame fully controls — a stack slot
 /// it just allocated, or the `out` pointer its caller promised is writable.
 fn trusted() -> MemFlagsData {
@@ -1405,11 +1410,14 @@ impl Emitter<'_, '_> {
                 // behind the same bytes (`nvs_runtime::source::encode_site`).
                 let carrier = match (source, restricted) {
                     (Some(source), None) => {
-                        self.emit_bytes(&nvs_runtime::source::encode(source))?.0
+                        self.emit_bytes(&site_bytes(source))?.0
                     }
                     (None, None) => self.b.ins().iconst(types::I64, 0),
                     (source, Some(acts)) => {
-                        let bytes = nvs_runtime::source::encode_site(source.as_ref(), Some(acts));
+                        let bytes = nvs_runtime::source::encode_site(
+                            source.as_ref().map(nvs_ir::ir::Site::source).as_ref(),
+                            Some(acts),
+                        );
                         self.emit_bytes(&bytes)?.0
                     }
                 };
@@ -1914,7 +1922,7 @@ impl Emitter<'_, '_> {
                 // this block, so it spends no instruction on the site
                 // (`rule:errors/throw-is-not-slower`).
                 let site = match &inst.raise_site {
-                    Some(source) => self.emit_bytes(&nvs_runtime::source::encode(source))?.0,
+                    Some(source) => self.emit_bytes(&site_bytes(source))?.0,
                     None => self.b.ins().iconst(types::I64, 0),
                 };
                 let callee = self.runtime_ref("nvs_raise_site", RuntimeSig::RaiseSite)?;
@@ -3504,7 +3512,7 @@ impl Emitter<'_, '_> {
         let desc = self.class_desc_const("ArithmeticError")?;
         let (text, len) = self.emit_bytes(message)?;
         let site = match &inst.raise_site {
-            Some(source) => self.emit_bytes(&nvs_runtime::source::encode(source))?.0,
+            Some(source) => self.emit_bytes(&site_bytes(source))?.0,
             None => self.b.ins().iconst(types::I64, 0),
         };
         let callee = self.runtime_ref("nvs_raise_new", RuntimeSig::RaiseNew)?;
@@ -4637,7 +4645,7 @@ impl Emitter<'_, '_> {
         self.b.set_cold_block(trap);
         self.b.switch_to_block(trap);
         let site = match &inst.raise_site {
-            Some(source) => self.emit_bytes(&nvs_runtime::source::encode(source))?.0,
+            Some(source) => self.emit_bytes(&site_bytes(source))?.0,
             None => self.b.ins().iconst(types::I64, 0),
         };
         let callee = self.runtime_ref("nvs_lend_trap", RuntimeSig::StackCheck)?;

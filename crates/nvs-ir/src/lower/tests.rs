@@ -6057,7 +6057,7 @@ fn a_written_class_carries_no_contract_beside_its_descriptor() {
 /// One frame's [`Lowering::source`] and the [`Lowering::frame_label`] rendered
 /// beside it, without running a body through: the fixture's statement span is
 /// set by hand to the third line, which is what both are read against.
-fn frame_at(label: &str, member: Option<&str>) -> (Source, String) {
+fn frame_at(label: &str, member: Option<&str>) -> (nvs_render::Source, String) {
     let mut map = SourceMap::new();
     let file = map.add("t.nvs", "<?nvs\n$a = 1;\n$b = 2;\n");
     let exprs = ExprTypeTable::new();
@@ -6073,7 +6073,31 @@ fn frame_at(label: &str, member: Option<&str>) -> (Source, String) {
         &enums,
     );
     low.cur_stmt_span = Span::at(file, 14);
-    (low.source(), low.frame_label().to_string())
+    (low.source().source(), low.frame_label().to_string())
+}
+
+#[test]
+fn every_site_of_one_frame_shares_its_file_and_member() {
+    let mut map = SourceMap::new();
+    let file = map.add("t.nvs", "<?nvs\n$a = 1;\n$b = 2;\n");
+    let exprs = ExprTypeTable::new();
+    let checked_types = TypeInterner::new();
+    let enums = EnumTable::default();
+    let mut low = Lowering::new(
+        "T::m",
+        Some("T::m"),
+        map.file(file),
+        Ty::Void,
+        &exprs,
+        &checked_types,
+        &enums,
+    );
+    low.cur_stmt_span = Span::at(file, 6);
+    let first = low.source();
+    low.cur_stmt_span = Span::at(file, 14);
+    let second = low.source();
+    assert!(std::sync::Arc::ptr_eq(&first.part, &second.part));
+    assert_eq!((first.line, second.line), (2, 3));
 }
 
 #[test]

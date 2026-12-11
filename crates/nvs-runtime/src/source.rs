@@ -120,10 +120,21 @@ pub fn encode_site(source: Option<&Source>, restricted: Option<&[u8]>) -> Vec<u8
 /// more than a source file this compiler read can hold.
 #[must_use]
 pub fn encode(source: &Source) -> Vec<u8> {
-    let file = source.file.as_bytes();
-    let member = source.member.as_deref().map(str::as_bytes);
+    encode_parts(&source.file, source.line, source.member.as_deref())
+}
+
+/// [`encode`]'s blob from a source's three parts, for a caller that keeps
+/// them apart, such as `nvs_ir::ir::Site`.
+///
+/// # Panics
+///
+/// As [`encode`].
+#[must_use]
+pub fn encode_parts(file: &str, line: u32, member: Option<&str>) -> Vec<u8> {
+    let file = file.as_bytes();
+    let member = member.map(str::as_bytes);
     let mut out = Vec::with_capacity(HEADER + file.len() + member.map_or(0, <[u8]>::len));
-    out.extend_from_slice(&source.line.to_le_bytes());
+    out.extend_from_slice(&line.to_le_bytes());
     out.extend_from_slice(&length(file).to_le_bytes());
     out.extend_from_slice(&member.map_or(NO_MEMBER, length).to_le_bytes());
     out.extend_from_slice(file);

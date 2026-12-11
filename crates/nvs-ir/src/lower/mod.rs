@@ -72,7 +72,6 @@
 //! its error edge.
 
 use nvs_diagnostics::{SourceFile, SourceId, Span, code};
-use nvs_render::Source;
 use nvs_syntax::ast::{
     AnonObjectField, ArrayItem, AssignOp, BinaryOp, Block, CallArgs, CatchArm, CatchClause,
     ClassMemberKind, DestructureElement, DestructureTarget, Expr, ExprKind, FnBody, FnExpr,
@@ -3085,6 +3084,9 @@ pub(crate) struct Lowering<'a> {
     /// The frame's part of every label [`Self::frame_label`] gives,
     /// `Class::method() at <file>`, built at the first one.
     frame_part: Option<std::sync::Arc<str>>,
+    /// The file and member every [`Self::source`] of this frame shares,
+    /// built at the first one.
+    site_part: std::cell::OnceCell<std::sync::Arc<crate::ir::SitePart>>,
     /// The `Class::member` enclosing every statement this frame lowers, or
     /// `None` for a script frame, whose [`Self::fn_label`] names a frame
     /// rather than a member. [`Self::source`] is what reads it.
@@ -3470,6 +3472,7 @@ impl<'a> Lowering<'a> {
             entry: None,
             fn_label: name.to_owned(),
             frame_part: None,
+            site_part: std::cell::OnceCell::new(),
             member: member.map(str::to_owned),
             cur_stmt_span: Span::at(src.id(), 0),
             foreach_seq: 0,
@@ -4421,12 +4424,19 @@ impl<'a> Lowering<'a> {
     /// No second position table is read for it: the line is the one the span
     /// `rule:testing/debug-probes`'s per-statement id already carries, and the
     /// member is [`Self::member`], which a script frame has none of.
-    pub(crate) fn source(&self) -> Source {
-        let (line, _) = self.src.line_col(self.cur_stmt_span.start);
-        Source {
-            file: self.src.name().to_owned(),
-            line: u32::try_from(line + 1).expect("far more lines than a source file can hold"),
-            member: self.member.clone(),
+    ///
+    /// The file and member are this frame's [`crate::ir::SitePart`], made at
+    /// the first site and shared by every site after it.
+    pub(crate) fn source(&self) -> crate::ir::Site {
+        let part = self.site_part.get_or_init(|| {
+            std::sync::Arc::new(crate::ir::SitePart {
+                file: self.src.name().to_owned(),
+                member: self.member.clone(),
+            })
+        });
+        crate::ir::Site {
+            part: std::sync::Arc::clone(part),
+            line: self.line(),
         }
     }
     /// Appends an [`InstKind::Safepoint`] to `b`, with the error edge `env`
