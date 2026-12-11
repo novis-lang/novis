@@ -5755,6 +5755,16 @@ impl<'a> Positions<'a> {
                     self.source.describe(contract)
                 ))])));
             };
+            // `array<?T>`'s element keeps a `null` as it is. Where the element
+            // is not nullable, a `null` goes on below and is one issue under
+            // its position, as any other wrong value is.
+            if self.element.nullable
+                && let Seen::Value(value) = item
+                && value.tag() == Some(Tag::Null)
+            {
+                self.decoded.append(Value::null());
+                continue;
+            }
             // A nested object at a position, whichever of the two kinds it is: a
             // declared class and an inline shape are one walk over two tables, and
             // [`decode_element`] reads both out of the field's own index. Its

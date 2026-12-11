@@ -1056,8 +1056,9 @@ codes! {
          `Instant`, `DateTime`, `Duration` and `Zone` are written as text. Other `Core` classes, \
          such as `Core\\Uri`, have no JSON form. Declare such a property `string`, and convert \
          the text after the decode. Use `mixed` for a value of any type, or a set of \
-         allowed values such as `\"a\"|\"b\"`. Otherwise change the property's type, or write \
-         the conversion methods yourself.",
+         allowed values such as `\"a\"|\"b\"`. A `?T`, an `array<T>` or an `array<?T>` of a type \
+         with a form is allowed too. Otherwise change the property's type, or write the \
+         conversion methods yourself.",
     );
 
     /// A class carrying a derive attribute hand-writes every codec half that

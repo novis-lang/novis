@@ -345,10 +345,18 @@ pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<V
         let one = elements
             .value_at(slot)
             .expect("next_slot only names live entries");
-        // A NULL element is taken as it comes: a list field's element carries
-        // no nullability of its own on `CodecField`, and PostgreSQL's array
-        // types all admit one.
-        if one.tag() != Some(Tag::Null) {
+        // A NULL element is `null` in an `array<?T>` property, and one issue
+        // in an `array<T>` one: PostgreSQL's array types all admit a NULL, so
+        // the declared element type is what decides.
+        if one.tag() == Some(Tag::Null) {
+            if !element.nullable {
+                return Err(format!(
+                    "element {slot}: the element is SQL NULL and the element type is not \
+                     declared `?T`. Declare the property `array<?T>` to read a NULL element \
+                     as `null`"
+                ));
+            }
+        } else {
             converted(
                 element.ty,
                 field.cases.as_ref(),
@@ -2789,6 +2797,38 @@ mod tests {
         assert_eq!(
             refused,
             r#"element 1: a `string` of 1 byte is not one of `"a"`, `"b"`"#
+        );
+        released(held);
+    }
+
+    /// `rule:core-classes/derive-property-list`'s `array<?T>` in a row: a NULL
+    /// element of a PostgreSQL array column reads as `null` where the element is
+    /// `?T`, and is one issue naming its position where it is not.
+    #[test]
+    fn a_row_list_field_reads_a_null_element() {
+        use nvs_runtime::{CodecElement, CodecTy};
+
+        let mut list = NvsArray::new();
+        list.append(Value::int(1));
+        list.append(Value::null());
+        list.append(Value::int(3));
+        let held = Value::array(list);
+
+        let mut counts = codec_field("counts", 0, CodecTy::List);
+        counts.element = Some(CodecElement::nullable_leaf(CodecTy::Int));
+        let read = hydrated(&counts, held).expect("an `array<?int>` takes a NULL element");
+        let elements = crate::arr::borrowed(read.array_ptr().expect("the column is a list"));
+        let tags: Vec<Option<Tag>> = (0..3)
+            .map(|slot| elements.value_at(slot).and_then(Value::tag))
+            .collect();
+        assert_eq!(tags, [Some(Tag::Int), Some(Tag::Null), Some(Tag::Int)]);
+
+        let mut plain = codec_field("plain", 1, CodecTy::List);
+        plain.element = Some(CodecElement::leaf(CodecTy::Int));
+        let refused = hydrated(&plain, held).expect_err("an `array<int>` has no `null` element");
+        assert!(
+            refused.starts_with("element 1: the element is SQL NULL"),
+            "{refused}"
         );
         released(held);
     }

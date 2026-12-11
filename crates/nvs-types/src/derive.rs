@@ -1186,16 +1186,19 @@ impl Format {
                  such as `\"a\"|\"b\"`, a shape, or a class with its own \
                  `#[Core\\Json\\Derive]`. It may also be `Core\\Uuid` or one of `Core\\Time`'s \
                  `Date`, `TimeOfDay`, `Instant`, `DateTime`, `Duration` and `Zone`, which are \
-                 written as text. An `array<T>` or `?T` of any of these is allowed too. Other \
+                 written as text. A `?T`, an `array<T>` or an `array<?T>` of any of these is \
+                 allowed too. Other \
                  `Core` classes, such as `Core\\Uri`, have no JSON form. Declare the property \
                  `string`, and convert the text after the decode. A union such as `string|int` \
                  is not one: use `mixed` for a value of any type. Write \
                  `#[Core\\Json\\Field(skip: true)]` to leave the property out"
             }
             Self::Db => {
-                "a column is a scalar, a `decimal`, `bytes`, an enum, a `Core\\Time` date or \
-                 time, a `Core\\Uuid`, or an `array<T>` or `?T` of one of those. An object is \
-                 not a column type. Write `#[Db\\Field(skip: true)]` to leave the property out"
+                "a column is a scalar, `mixed`, a `decimal`, `bytes`, an enum, a set of allowed \
+                 values such as `\"a\"|\"b\"`, or `Core\\Uuid`. It may also be one of \
+                 `Core\\Time`'s `Date`, `TimeOfDay`, `Instant` and `DateTime`. A `?T`, an \
+                 `array<T>` or an `array<?T>` of one of those is allowed too. An object is not \
+                 a column type. Write `#[Db\\Field(skip: true)]` to leave the property out"
             }
         }
     }
@@ -1568,7 +1571,15 @@ fn list_erasure(
     interner: &mut crate::ty::TypeInterner,
     enums: &crate::enums::EnumTable,
 ) -> Erased {
-    let erased = codec_ty(element, interner, enums);
+    // `array<?T>`'s element erases as `T`, and the flag carries the `null`
+    // arm: a nullable element is `T` or `null`, never a third thing.
+    let nullable = interner.is_nullable(element);
+    let carried = if nullable {
+        interner.without_null(element)
+    } else {
+        element
+    };
+    let erased = codec_ty(carried, interner, enums);
     if erased.ty == CodecTy::Opaque {
         return Erased::wire(CodecTy::Opaque);
     }
@@ -1577,6 +1588,7 @@ fn list_erasure(
         element: Some(CodecElement {
             ty: erased.ty,
             element: erased.element.map(Box::new),
+            nullable,
         }),
         class: erased.class,
         cases: erased.cases,
@@ -1594,10 +1606,13 @@ fn list_erasure(
 /// The values are in the order the interned union lists them, which is the
 /// order the checked conversion's message names them in.
 fn allowed_values(ty: TypeId, interner: &crate::ty::TypeInterner) -> Option<AllowedValues> {
-    let members: Vec<TypeId> = match interner.get(ty) {
-        Ty::Union(members) => members.clone(),
-        _ => vec![ty],
-    };
+    allowed_set(interner.union_members(ty), interner)
+}
+
+/// [`allowed_values`] over a union's members, already listed — what a
+/// nullable list element's test reads once its `null` arm is filtered out,
+/// with no interned union to name the rest.
+fn allowed_set(members: Vec<TypeId>, interner: &crate::ty::TypeInterner) -> Option<AllowedValues> {
     let mut texts = Vec::new();
     let mut numbers = Vec::new();
     for member in members {
@@ -2675,10 +2690,11 @@ fn db_reachable(ty: TypeId, interner: &crate::ty::TypeInterner) -> bool {
         // The type map's `array<T>` rows — a PostgreSQL array and a MySQL `SET`. One
         // dimension only: `array<array<T>>` is a column type no driver of the
         // five reads back, and `nvs_stdlib::CodecField::element` has no room
-        // to describe it either.
-        Ty::Array(elem, _) => {
-            !matches!(interner.get(*elem), Ty::Array(..)) && db_reachable(*elem, interner)
-        }
+        // to describe it either. A `NULL` element reads as `null` where the
+        // element is `?T`.
+        Ty::Array(elem, _) => element_reachable(*elem, interner, |element| {
+            !matches!(interner.get(element), Ty::Array(..)) && db_reachable(element, interner)
+        }),
         Ty::Class(class, _) => {
             let label = class.to_string();
             DB_COLUMN_CLASSES.contains(&label.as_str())
@@ -2727,6 +2743,33 @@ pub const JSON_TEXT_CLASSES: &[&str] = &[
     nvs_stdlib::uuid::NAME,
 ];
 
+/// A list's element, for either format: `array<?T>` is reachable exactly when
+/// `T` is, so the `null` arm is filtered out before `test`, the format's own
+/// predicate, is asked. A nullable element is not a nullable list, and
+/// `?array<?T>` follows from the field's own `?T` rule.
+///
+/// The interner is read, never written, so `T` is the one member left, or a
+/// set of allowed values read straight off the members.
+fn element_reachable(
+    element: TypeId,
+    interner: &crate::ty::TypeInterner,
+    test: impl Fn(TypeId) -> bool,
+) -> bool {
+    if !interner.is_nullable(element) {
+        return test(element);
+    }
+    let kept: Vec<TypeId> = interner
+        .union_members(element)
+        .into_iter()
+        .filter(|member| !matches!(interner.get(*member), Ty::Null))
+        .collect();
+    match kept.as_slice() {
+        [] => test(element),
+        [one] => test(*one),
+        _ => allowed_set(kept, interner).is_some(),
+    }
+}
+
 /// `rule:core-classes/derive-property-list`'s reachable set, over the interned type — JSON's half of
 /// [`reachable`].
 fn json_reachable(
@@ -2765,7 +2808,9 @@ fn json_reachable(
         Ty::Shape(fields) => fields
             .iter()
             .all(|field| json_reachable(field.ty, interner, signatures, exprs)),
-        Ty::Array(elem, _) => json_reachable(*elem, interner, signatures, exprs),
+        Ty::Array(elem, _) => element_reachable(*elem, interner, |element| {
+            json_reachable(element, interner, signatures, exprs)
+        }),
         Ty::Class(class, _) => class_has_codec(class, signatures, exprs),
         // Everything else: `bytes` has no JSON spelling (`rule:types/bytes` makes it a
         // separate type for that reason), `object`, `callable` and `iterable`
@@ -3592,4 +3637,134 @@ fn attribute_fields<'a>(
 /// and imports, is exactly `want`.
 pub(crate) fn resolves_to(text: &str, want: &str, ctx: &Ctx<'_>) -> bool {
     nvs_hir::resolve_ref(text, ctx.namespace, ctx.imports) == QName::parse(want)
+}
+
+#[cfg(test)]
+mod tests {
+    use nvs_diagnostics::{Diagnostics, SourceMap};
+    use nvs_hir::resolve_file;
+    use nvs_syntax::parse_file;
+
+    use crate::expr_table::ExprTypeTable;
+    use crate::ty::TypeInterner;
+
+    fn check_src(src: &str) -> Diagnostics {
+        let mut map = SourceMap::new();
+        let file = map.add("t.nvs", src);
+        let mut diags = Diagnostics::new();
+        let stmts = parse_file(map.file(file), &mut diags);
+        assert!(!diags.has_errors(), "fixture failed to parse: {diags:?}");
+        let module = resolve_file(&stmts, map.file(file), &mut diags);
+        assert!(!diags.has_errors(), "fixture failed to resolve: {diags:?}");
+        let mut interner = TypeInterner::new();
+        let mut exprs = ExprTypeTable::new();
+        crate::check_program(
+            &[crate::ProgramFile {
+                src: map.file(file),
+                stmts: &stmts,
+            }],
+            &module,
+            &mut interner,
+            &mut exprs,
+            &mut diags,
+        );
+        diags
+    }
+
+    /// A class carrying `attribute` with one promoted property per type in
+    /// `types`, plus the enum and the derived class some of them name.
+    fn one_property_per_form(attribute: &str, types: &[&str]) -> String {
+        let params: Vec<String> = types
+            .iter()
+            .enumerate()
+            .map(|(at, ty)| format!("        public {ty} $p{at},\n"))
+            .collect();
+        format!(
+            "<?nvs
+enum Tag: int {{ Red = 1, Blue = 2 }}
+#[Core\\Json\\Derive]
+class Child {{
+    public function constructor(public string $name) {{}}
+}}
+#[{attribute}]
+class Row {{
+    public function constructor(
+{}    ) {{}}
+}}
+",
+            params.concat()
+        )
+    }
+
+    /// `E0756`'s two helps (`Format::no_mapping_help`) and its card name the
+    /// element forms `?T`, `array<T>` and `array<?T>`. Each form each help
+    /// names, over one type of every kind it lists, compiles with no
+    /// diagnostic, so the help names nothing the derive then refuses.
+    #[test]
+    fn every_form_the_e0756_help_names_is_reachable() {
+        let json_leaves = [
+            "bool",
+            "int",
+            "uint",
+            "float",
+            "decimal",
+            "string",
+            "mixed",
+            "Tag",
+            "\"a\"|\"b\"",
+            "{ n: int }",
+            "Child",
+            "Core\\Uuid",
+            "Core\\Time\\Date",
+            "Core\\Time\\TimeOfDay",
+            "Core\\Time\\Instant",
+            "Core\\Time\\DateTime",
+            "Core\\Time\\Duration",
+            "Core\\Time\\Zone",
+        ];
+        let db_leaves = [
+            "bool",
+            "int",
+            "uint",
+            "float",
+            "decimal",
+            "string",
+            "bytes",
+            "mixed",
+            "Tag",
+            "\"a\"|\"b\"",
+            "Core\\Uuid",
+            "Core\\Time\\Date",
+            "Core\\Time\\TimeOfDay",
+            "Core\\Time\\Instant",
+            "Core\\Time\\DateTime",
+        ];
+        for (attribute, leaves) in [
+            ("Core\\Json\\Derive", &json_leaves[..]),
+            ("Core\\Db\\Derive", &db_leaves[..]),
+        ] {
+            let mut types = Vec::new();
+            for leaf in leaves {
+                // A set of allowed values is made nullable with `|null`, the
+                // way to write `?` on a union.
+                let nullable = if leaf.contains('|') {
+                    format!("{leaf}|null")
+                } else {
+                    format!("?{leaf}")
+                };
+                types.push((*leaf).to_owned());
+                types.push(format!("array<{leaf}>"));
+                if *leaf != "mixed" {
+                    types.push(nullable.clone());
+                    types.push(format!("array<{nullable}>"));
+                }
+            }
+            let names: Vec<&str> = types.iter().map(String::as_str).collect();
+            let diags = check_src(&one_property_per_form(attribute, &names));
+            assert!(
+                diags.is_empty(),
+                "`{attribute}`: a form its help names is refused: {diags:?}"
+            );
+        }
+    }
 }

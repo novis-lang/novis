@@ -24,8 +24,14 @@ is a property of the mechanism rather than of the care taken writing two functio
 property breaks loudly: every reader of the old key gets a missing-field issue with its path.
 
 A field's type must be codec-reachable — a scalar, `mixed`, one of the named `Core` value types, an
-enum, a set of allowed values, an inline shape, an `array<T>` or `?T` of one of those, or another
-class that itself has a codec. The named `Core` value types are `Core\Uuid` and `Core\Time`'s
+enum, a set of allowed values, an inline shape, a `?T`, `array<T>` or `array<?T>` of one of those,
+or another class that itself has a codec. `array<?T>` is reachable exactly when `T` is, for both
+derives: its elements may be `null`, and it is a different type from `?array<T>`, whose list may be.
+An encode writes `null` for a `null` element. A decode keeps a `null` element of an `array<?T>`, and
+a `null` element of an `array<T>` is one issue under the element's path, `plain.1`. A row reads a
+`NULL` element of a PostgreSQL array as `null` into an `array<?T>` field, and an `array<T>` field
+refuses it with the element's position. **What it spends:** one flag check per element, and no
+allocation. The named `Core` value types are `Core\Uuid` and `Core\Time`'s
 `Date`, `TimeOfDay`, `Instant`, `DateTime`, `Duration` and `Zone`, and each crosses JSON as one
 string: the text its own class reads back. The four time classes write their `toIso` text, which
 `fromIso`, a route and a command argument read with one grammar; a `DateTime`'s carries its zone

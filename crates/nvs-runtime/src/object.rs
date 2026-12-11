@@ -1750,13 +1750,33 @@ pub struct CodecElement {
     /// The element's own element, where [`Self::ty`] is [`CodecTy::List`], and
     /// `None` for every other one.
     pub element: Option<Box<CodecElement>>,
+    /// Whether this position may be `null` — the element of an `array<?T>`.
+    ///
+    /// An encode writes `null` for a `null` here, and a decode keeps a `null`
+    /// here and reports one anywhere else, under the element's path. **What it
+    /// spends:** one flag check per element, and no allocation.
+    pub nullable: bool,
 }
 
 impl CodecElement {
-    /// A leaf: an element that is not itself a list.
+    /// A leaf: an element that is not itself a list, and not nullable.
     #[must_use]
     pub const fn leaf(ty: CodecTy) -> Self {
-        Self { ty, element: None }
+        Self {
+            ty,
+            element: None,
+            nullable: false,
+        }
+    }
+
+    /// A nullable leaf: the element of an `array<?T>` whose `T` is not a list.
+    #[must_use]
+    pub const fn nullable_leaf(ty: CodecTy) -> Self {
+        Self {
+            ty,
+            element: None,
+            nullable: true,
+        }
     }
 
     /// The wire type at the bottom of this chain — the one node that is not a

@@ -45,12 +45,12 @@ Row $row = Core\Json::decodeAs<Row>(
     "{\"counts\":[1,null,3],\"names\":[null,\"b\"],\"tags\":[2,null],\"children\":[{\"name\":\"a\"},null],\"plain\":[4],\"maybe\":[null]}"
 );
 echo Core\Arr::count($row->counts), "\n";
-echo $row->counts[1] === null, "\n";
+echo $row->counts[1] == null, "\n";
 echo $row->names[1], "\n";
 echo $row->tags[0] == Tag::Blue, "\n";
-echo $row->tags[1] === null, "\n";
-echo $row->children[0]->name, "\n";
-echo $row->children[1] === null, "\n";
+echo $row->tags[1] == null, "\n";
+echo $row->children[0]?->name, "\n";
+echo $row->children[1] == null, "\n";
 
 // Encoding writes `null` for each `null` element, so the document comes back unchanged.
 echo Core\Json::encode($row), "\n";

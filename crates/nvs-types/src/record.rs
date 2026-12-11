@@ -88,7 +88,7 @@ use crate::ty::{Ty, TypeId, TypeInterner};
 
 /// The version of the record's format. It moves with every change to a type
 /// the codec writes.
-pub const FORMAT: u32 = 7;
+pub const FORMAT: u32 = 8;
 
 /// A check output's record in its three parts ([`FileOutput::encode_parts`]), each a record of
 /// this format.
@@ -910,7 +910,11 @@ codec_enum!(nvs_runtime::object::CodecTy {
     12 => Shape,
     13 => Opaque,
 });
-codec_struct!(nvs_runtime::object::CodecElement { ty, element });
+codec_struct!(nvs_runtime::object::CodecElement {
+    ty,
+    element,
+    nullable
+});
 codec_struct!(nvs_runtime::object::EnumCases { unsigned, values });
 codec_enum!(nvs_runtime::object::AllowedValues {
     0 => Str(texts),
