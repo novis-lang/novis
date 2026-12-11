@@ -1162,6 +1162,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
 
 ## Writing a test case
 
+- **When a zero-growth case moves by a few bytes, print the index's records at each rest before
+  you trace blocks.** In `lean-front-end`'s stage 9, a blocks trace of
+  `a_disk_change_grows_nothing` named one `surface::Row` clone, 24 bytes against 23, and a
+  session took it for a kept copy. A rest trace of `Helper`'s record showed the record itself
+  was stale: `ParseCache::hashes` gave an older text's rows at the same file id. Print each
+  record's symbols at rest, behind a variable, first. See `crates/nvs-lsp/src/parse_cache.rs`.
+
 - **A `Thrown` a test takes with `Ctx::take_thrown` is read and dropped before its `Ctx` is.** In
   `case-options-and-retry-hints`' stage 2, a helper returned the `Thrown` and let its `Ctx` drop.
   The context owns the class table the exception's descriptor points into, so one run in three

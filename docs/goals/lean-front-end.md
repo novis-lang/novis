@@ -727,55 +727,26 @@ allocations per token and 82.33 bytes per source byte, bound 12.3; the peak boun
 The last stage-9 slice is `5468138b5c`, the eight field and static-property instructions' class
 as the resolved `QName::shared()`. The DHAT profile still follows `9ba47c08c9`.
 
-Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 180 commits behind `main`. Its
-`supply chain` (yanked owned_ttf_parser) is fixed in `fefd14707b`, its three `cost guards`
-in `ea5665beec`, and the linux-x86_64 gate-test race in `7ff4351194`. The macOS
-`a_cores_first_request_grows_nothing` (256 bytes) is the mid-request reading `e459bcad95`
-fixed. linux-aarch64's `a_disk_change_grows_nothing` is fixed in `e990155cb3`,
-`fc94dae929` and `373390e539`, all but one byte. The -163 bytes were a stale index record:
-a worker result that read `Helper` across a write and a write back was kept. The fix also makes
-a lent file's owner at rest fixed by the queue, not by timing. The case now fails about nine
-runs in ten in WSL by -1 byte, with every record current at both rests. `### Next`'s first
-item is that byte. The full gate will find this test red on Linux until it is fixed.
+Nightly 48852666865 ran on `origin/main` (`e3a5a4e8ea`), 187 commits behind `main`, and
+every failure it names is fixed on `main`. Its `supply chain` (yanked owned_ttf_parser) is
+fixed in `fefd14707b`, its three `cost guards` in `ea5665beec`, and the linux-x86_64
+gate-test race in `7ff4351194`. The macOS `a_cores_first_request_grows_nothing` (256 bytes)
+is the mid-request reading `e459bcad95` fixed. linux-aarch64's `a_disk_change_grows_nothing`
+is fixed in `e990155cb3`, `fc94dae929`, `373390e539` and, for its last byte, `08b317b2c7`.
+The next nightly after a push confirms them; nothing is owed until it runs.
+
+The last byte was a stale `Helper` record, not a kept copy. `ParseCache::hashes` found a
+parse by the file's id alone, and a file keeps its id across texts. A part that checks a
+plan's resolution parses nothing, so it found the server's parse of the text before the write
+back and filed `thrice`'s rows, until the next change. `hashes` now also compares the loaded
+text's hash, which `SourceFile::text_hash` takes once per file (36 bytes per file). In WSL the
+case passed five runs of five, and the four `lsp_zero_growth` cases pass together.
+`a_parse_of_an_older_text_at_the_same_id_gives_no_rows` (`parse_cache.rs`) pins it.
 
 ### Next
 
-**First, the last byte of `a_disk_change_grows_nothing`
-(`crates/nvs-lsp/tests/lsp_zero_growth.rs:559`).** About nine runs in ten fail in WSL by -1
-byte: the rest after run 2 holds one byte more than the rest after run 10. `thrice` is one
-byte longer than `twice`, so look for something kept from the renamed text.
-
-*What this session found* (`373390e539`). A per-file trace of `post` and `unpost` with a
-marker at each rest gave two end states. In the bad one, `Part0`'s record missed
-`Helper::twice` after the write back. Its job was sent at change 3 and read the renamed text.
-`keep_green` kept it because `Helper` was in `rows_before`, but those rows were from before
-the rename, equal to the final ones, so the reach queued nothing. A result now carries the
-rows digest of each file it skipped (`Analysis::skipped_rows`), and the waiting reach is
-trusted only where it compares those rows (`SymbolIndex::waiting_reach`). The other state
-difference, 333 bytes, was `Helper` owned by the lender or by itself, whichever turn came
-first. `waits_for_its_owner` now leaves a file that waits on its own owner's turn out of
-`analyse_here`, `send` and `file_parts`' lost files, as `absorb` already did.
-
-*The byte.* In plain runs every record is current at both rests, and `Helper` is always
-its own owner. A blocks build with `NVS_BLOCKS_TRACE=23,24` diffed dump 1 against dump 10:
-the only moved site is one `surface::Row` clone, 24 bytes at rest 1 and 23 at rest 10,
-from `build_analysis`'s `rows` (`session.parses.hashes(src)` clone) on a worker. So some
-record or kept `Rows` holds `Framework\Helper::thrice` at rest 1. The blocks build's
-timing differs from a plain run's, so check first whether that run's `Helper` record was
-stale. Then trace which structure keeps that `Rows` at rest: a record, `rows_before`, or a
-worker's `Analysis`.
-
-*The recipe.* `bun nv linux-test --test lsp_zero_growth a_disk_change_grows_nothing` syncs
-the tree to `/var/tmp/nvs-target-wsl-src/mnt-e-mwl` and builds. Repeat runs go through a
-script under `.agent-tmp/` run as `MSYS_NO_PATHCONV=1 wsl.exe -d novis-test -- bash -l
-/mnt/e/mwl/.agent-tmp/<script>.sh`. Without `MSYS_NO_PATHCONV`, Git Bash rewrites the path.
-A trace must print only when its variable is set, and runs need `-- --nocapture`. The test
-harness keeps captured output in the heap, and an unconditional `eprintln!` in the test
-moved the rest by 22 bytes. A blocks dump is `<addr> <size> <thread> #<n>` per block, with
-each trace `#<n>` listed after it.
-
-Stage 9 goes on after it: the profile loop toward the final bounds, then the workers' peak.
-The next lowering lever is `ResolvedCall::method` from the signature's own name. Its first
+**First, `ResolvedCall::method` from the signature's own name**, with a fresh context. Stage
+9 then goes on: the profile loop toward the final bounds, then the workers' peak. Its first
 step was tried: `ClassSignature::methods` keyed on `Arc<str>` gives 25 compile errors in
 `nvs-types` alone (`check.rs`, `commands.rs`, `conformance.rs`, `restrict.rs`, `routes.rs`,
 `signatures.rs`, `test_inherit.rs`, `expr/members.rs`), most a `.get(&name)` of a `String`
@@ -898,8 +869,9 @@ in the lowering, whose passes lower most files twice. One
   counted-work test's figures put every core at 191 to 206 bytes per source byte against 95.64
   at one worker, about 2 times. Stage 9 owns it.
 
-Tests that may go red at the full gate: `a_disk_change_grows_nothing` on Linux, by -1 byte
-(above); an `nvs-lsp` `incremental` test that counts the work of a burst where a result read
+Tests that may go red at the full gate: an `nvs-lsp` test that counts parse cache hits where a
+worker found a parse of an older text at the file's id (it now parses the new text); an
+`nvs-lsp` `incremental` test that counts the work of a burst where a result read
 a file whose rows moved between its send and its read (that result is now sent again); an
 `nvs-lsp` test that expects a lender's whole turn to file a lent file that waits on its own
 turn; an `nvs-types` or `nvs-cli` test that reads a
