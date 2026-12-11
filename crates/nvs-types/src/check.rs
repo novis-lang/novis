@@ -726,6 +726,7 @@ fn file_env<'a>(
         secret_argument_calls: FxHashSet::default(),
         dispatched_literal: false,
         key_options: Vec::new(),
+        positional_slots: Vec::new(),
         secret_options: FxHashSet::default(),
         contagious_bags: FxHashSet::default(),
         deprecated_uses: None,

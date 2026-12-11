@@ -2145,7 +2145,7 @@ pub(crate) fn resolved_call(
     qname: QName,
     name: String,
     sig: &MethodSig,
-    arg_slots: Vec<ArgSlot>,
+    arg_slots: impl Into<std::sync::Arc<[ArgSlot]>>,
     signatures: &SignatureTable,
 ) -> ResolvedCall {
     let overridden = signatures.is_overridden(&qname, &name);

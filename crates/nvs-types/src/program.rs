@@ -507,7 +507,7 @@ fn constructor_fitting(
             ));
         }
     }
-    let slots = (0..params.len()).map(ArgSlot::Param).collect();
+    let slots: std::sync::Arc<[ArgSlot]> = (0..params.len()).map(ArgSlot::Param).collect();
     Ok(Some(resolved_call(
         owner,
         "constructor".to_owned(),

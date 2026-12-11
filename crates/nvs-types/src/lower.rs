@@ -1426,6 +1426,7 @@ mod tests {
             secret_argument_calls: rustc_hash::FxHashSet::default(),
             dispatched_literal: false,
             key_options: Vec::new(),
+            positional_slots: Vec::new(),
             secret_options: rustc_hash::FxHashSet::default(),
             contagious_bags: rustc_hash::FxHashSet::default(),
             deprecated_uses: None,

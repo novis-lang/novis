@@ -25,6 +25,7 @@
 use super::*;
 use nvs_stdlib::registry::{KeyOrigin, ParamText, Qual};
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// Checks a call's arguments against a resolved [`MethodSig`], when one was
 /// found: works out which parameter each written argument fills, reports
@@ -55,9 +56,9 @@ pub(crate) fn check_args_typed(
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) -> (Vec<TypeId>, Vec<ArgSlot>, Option<MethodSig>) {
+) -> (Vec<TypeId>, Arc<[ArgSlot]>, Option<MethodSig>) {
     let CallArgs::List(list) = args else {
-        return (Vec::new(), Vec::new(), sig);
+        return (Vec::new(), positional_slots(0, env), sig);
     };
     // `rule:security/secret-qualifier`'s container refusal steps aside for the
     // whole of an argument list, nested literals included — see
@@ -89,6 +90,18 @@ pub(crate) fn check_args_typed(
     checked
 }
 
+/// The slots `Param(0)` to `Param(len - 1)` of an all-positional list of
+/// `len` arguments, shared with every list of that length the file writes
+/// ([`Env::positional_slots`]).
+fn positional_slots(len: usize, env: &mut Env<'_>) -> Arc<[ArgSlot]> {
+    let known = &mut env.positional_slots;
+    while known.len() <= len {
+        let n = known.len();
+        known.push((0..n).map(ArgSlot::Param).collect());
+    }
+    Arc::clone(&known[len])
+}
+
 /// [`check_args_typed`]'s body, once the list is in hand and the argument
 /// flag is up — separate only so that flag has one place to be put back.
 fn check_arg_list(
@@ -99,19 +112,19 @@ fn check_arg_list(
     scope: &LocalScope,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) -> (Vec<TypeId>, Vec<ArgSlot>, Option<MethodSig>) {
+) -> (Vec<TypeId>, Arc<[ArgSlot]>, Option<MethodSig>) {
     let Some(sig) = sig else {
         let types = list
             .iter()
             .map(|Arg { value, .. }| check_expr(value, None, live, scope, ctx, env))
             .collect();
-        return (types, Vec::new(), None);
+        return (types, positional_slots(0, env), None);
     };
-    let slots = if list.iter().any(|a| a.name.is_some() || a.spread) {
-        map_arguments(list, &sig, call_span, env)
+    let slots: Arc<[ArgSlot]> = if list.iter().any(|a| a.name.is_some() || a.spread) {
+        map_arguments(list, &sig, call_span, env).into()
     } else {
         check_positional_arity(list.len(), &sig, call_span, env);
-        (0..list.len()).map(ArgSlot::Param).collect()
+        positional_slots(list.len(), env)
     };
     check_inout_markers(list, &slots, &sig, env);
     // `rule:programs/relative-paths-resolve-from-their-file`: a written relative path
@@ -130,7 +143,7 @@ fn check_arg_list(
         return (types, slots, sig);
     }
     let mut arg_types = Vec::with_capacity(list.len());
-    for (arg, &slot) in list.iter().zip(&slots) {
+    for (arg, &slot) in list.iter().zip(slots.iter()) {
         let expected = declared_for(slot, &sig, env.interner);
         // A string literal at a `property<T>|string` parameter is where the
         // editor offers `T`'s property names, which it reads off the table.

@@ -738,6 +738,11 @@ pub(crate) struct Env<'a> {
     /// and puts them back, so a call nested in an option never reads another
     /// call's entries.
     pub key_options: Vec<(Span, TypeId)>,
+    /// The slots of an all-positional argument list, by its length: entry `n`
+    /// is `Param(0)` to `Param(n - 1)`. Every such call of the file shares its
+    /// length's list, so a call makes no slot list of its own. **What it
+    /// spends:** one list per argument count the file writes, while checking.
+    pub positional_slots: Vec<std::sync::Arc<[crate::expr_table::ArgSlot]>>,
     /// The span of each option value whose type carries `secret`, such as
     /// `Core\Queue::push`'s `args`. A `Core` option declared `mixed` takes a
     /// `secret` value, like every `Core` `mixed` parameter, and the option's
