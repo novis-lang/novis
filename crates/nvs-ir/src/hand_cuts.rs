@@ -45,7 +45,7 @@ use nvs_syntax::ast::{
 };
 use nvs_types::expr_table::{ExprInfo, ExprTypeTable};
 
-use crate::rereads::{Part, blocks_of, children, plain, stmt_parts};
+use crate::rereads::{Each, Part, blocks_of, children, plain, stmt_parts};
 use crate::{span_text, strip_sigil};
 
 /// Which end a cut removes.
@@ -398,10 +398,10 @@ impl<'a> Cx<'a> {
             out.push(e.span);
             return;
         }
-        let mut kids = Vec::new();
-        children(e, &mut kids);
-        kids.into_iter()
-            .for_each(|child| self.cuts_of_expr(child, test, out));
+        children(
+            e,
+            &mut Each(|child| self.cuts_of_expr(child, test, out)),
+        );
     }
 
     /// Whether `stmt` may write one of `names`. A statement the walk does not
@@ -470,8 +470,20 @@ impl<'a> Cx<'a> {
             }),
             _ => false,
         };
-        let mut kids = Vec::new();
-        own || !children(e, &mut kids) || kids.into_iter().any(|kid| self.expr_writes(kid, names))
+        if own {
+            return true;
+        }
+        // A child after the first that writes is not walked.
+        let mut writes = false;
+        let known = children(
+            e,
+            &mut Each(|kid| {
+                if !writes {
+                    writes = self.expr_writes(kid, names);
+                }
+            }),
+        );
+        !known || writes
     }
 
     /// The fix for the exact shape: `if_stmt` has one arm, no `else`, and the

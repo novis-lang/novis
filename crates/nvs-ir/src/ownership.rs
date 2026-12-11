@@ -904,6 +904,9 @@ fn place_poison(
 /// Writes the pass's decisions into `f`: the instructions `before` and
 /// `after` each place, a release of each value in `released_before`, and
 /// every instruction in `removed` dropped.
+///
+/// A function with no decision is left as it is, and a block's new list
+/// starts with room for its old one, so it grows only by what is placed.
 fn rebuild(
     f: &mut Function,
     removed: &FxHashSet<At>,
@@ -911,8 +914,13 @@ fn rebuild(
     mut after: FxHashMap<At, Vec<Inst>>,
     released_before: &FxHashMap<At, Vec<ValueId>>,
 ) {
+    if removed.is_empty() && before.is_empty() && after.is_empty() && released_before.is_empty()
+    {
+        return;
+    }
     for (b, block) in f.blocks.iter_mut().enumerate() {
         let insts = std::mem::take(&mut block.insts);
+        block.insts.reserve(insts.len());
         for (i, inst) in insts.into_iter().enumerate() {
             block
                 .insts

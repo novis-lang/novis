@@ -1591,20 +1591,54 @@ pub fn implements_interface(qname: &QName, target: &QName, graph: &ClassGraph) -
 /// `nvs-types` and [`implements_interface`] share.
 ///
 /// The names it visits are borrowed from `start` and from `graph`, so a walk
-/// allocates only its visited set and copies no name.
+/// copies no name. A walk that visits at most [`SEEN_NEAR`] names allocates
+/// nothing ([`Seen`]).
 pub fn find_in_ancestors<'a, T>(
     start: &'a QName,
     graph: &'a ClassGraph,
     mut visit: impl FnMut(&'a QName) -> Option<T>,
 ) -> Option<T> {
-    let mut seen = FxHashSet::default();
+    let mut seen = Seen::default();
     find_in_ancestors_rec(start, graph, &mut seen, &mut visit)
+}
+
+/// How many visited names an ancestor walk keeps in place before it moves to
+/// a hash set. Most classes have fewer ancestors than this.
+const SEEN_NEAR: usize = 8;
+
+/// The names an ancestor walk has visited. The first [`SEEN_NEAR`] are kept in
+/// place and compared one by one, and the rest go to a hash set, which
+/// allocates only once it is used. Every member lookup walks the ancestors,
+/// so a set allocated per walk was one allocation per lookup.
+#[derive(Default)]
+struct Seen<'a> {
+    near: [Option<&'a QName>; SEEN_NEAR],
+    len: usize,
+    far: FxHashSet<&'a QName>,
+}
+
+impl<'a> Seen<'a> {
+    /// Adds `qname`, and returns whether it was not visited before.
+    fn insert(&mut self, qname: &'a QName) -> bool {
+        if self.near[..self.len].iter().flatten().any(|seen| *seen == qname)
+            || self.far.contains(qname)
+        {
+            return false;
+        }
+        if self.len < SEEN_NEAR {
+            self.near[self.len] = Some(qname);
+            self.len += 1;
+        } else {
+            self.far.insert(qname);
+        }
+        true
+    }
 }
 
 fn find_in_ancestors_rec<'a, T>(
     qname: &'a QName,
     graph: &'a ClassGraph,
-    seen: &mut FxHashSet<&'a QName>,
+    seen: &mut Seen<'a>,
     visit: &mut impl FnMut(&'a QName) -> Option<T>,
 ) -> Option<T> {
     if !seen.insert(qname) {

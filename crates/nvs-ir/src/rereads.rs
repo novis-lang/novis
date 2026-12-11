@@ -359,9 +359,7 @@ impl<'a> Cx<'a> {
                 ..
             } => {}
             _ => {
-                let mut kids = Vec::new();
-                children(e, &mut kids);
-                kids.into_iter().for_each(walk);
+                children(e, &mut Each(walk));
             }
         }
     }
@@ -395,10 +393,7 @@ impl<'a> Cx<'a> {
         ) {
             return;
         }
-        let mut kids = Vec::new();
-        children(e, &mut kids);
-        kids.into_iter()
-            .for_each(|child| self.every_read(child, out));
+        children(e, &mut Each(|child| self.every_read(child, out)));
     }
 
     /// Whether nothing in `stmts`, apart from the two calls at `reads`,
@@ -524,8 +519,16 @@ impl Guard<'_, '_> {
         if !own {
             return false;
         }
-        let mut kids = Vec::new();
-        children(e, &mut kids) && kids.into_iter().all(|child| self.expr(child))
+        // A child after the first that fails is not walked.
+        let mut all = true;
+        children(
+            e,
+            &mut Each(|child| {
+                if all {
+                    all = self.expr(child);
+                }
+            }),
+        ) && all
     }
 
     /// Whether the call at `e` runs `Core` code that leaves the row's answer
@@ -737,10 +740,41 @@ fn destructure_keys<'a>(target: &'a DestructureTarget, out: &mut Vec<Part<'a>>) 
     }
 }
 
-/// Pushes the expressions `e` contains directly. An anonymous function's
-/// body and an anonymous class's members are bodies of their own and are not
-/// among them. False for an expression this walk does not know.
-pub(crate) fn children<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) -> bool {
+/// Where [`children`] puts each expression it finds: a list, or a function
+/// called on each one in order ([`Each`]). A walk that recurses into each
+/// child calls itself through [`Each`], so it builds no list per expression.
+pub(crate) trait Kids<'a> {
+    /// Takes one child.
+    fn push(&mut self, e: &'a Expr);
+
+    /// Takes each of `kids`, in order.
+    fn extend(&mut self, kids: impl IntoIterator<Item = &'a Expr>) {
+        for kid in kids {
+            self.push(kid);
+        }
+    }
+}
+
+impl<'a> Kids<'a> for Vec<&'a Expr> {
+    fn push(&mut self, e: &'a Expr) {
+        Vec::push(self, e);
+    }
+}
+
+/// [`Kids`] that calls its function on each child as [`children`] finds it.
+pub(crate) struct Each<F>(pub(crate) F);
+
+impl<'a, F: FnMut(&'a Expr)> Kids<'a> for Each<F> {
+    fn push(&mut self, e: &'a Expr) {
+        (self.0)(e);
+    }
+}
+
+/// Pushes the expressions `e` contains directly, in source order. An
+/// anonymous function's body and an anonymous class's members are bodies of
+/// their own and are not among them. False for an expression this walk does
+/// not know.
+pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
     match &e.kind {
         ExprKind::Null
         | ExprKind::Bool(_)
@@ -871,14 +905,14 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) -> bool {
 }
 
 /// Pushes the argument values of a call.
-fn call_args<'a>(args: &'a CallArgs, out: &mut Vec<&'a Expr>) {
+fn call_args<'a>(args: &'a CallArgs, out: &mut impl Kids<'a>) {
     if let CallArgs::List(args) = args {
         out.extend(args.iter().map(|arg| &arg.value));
     }
 }
 
 /// Pushes the expression a computed member name is written with.
-fn member_name<'a>(name: &'a MemberName, out: &mut Vec<&'a Expr>) {
+fn member_name<'a>(name: &'a MemberName, out: &mut impl Kids<'a>) {
     if let MemberName::Variable(e) | MemberName::Expr(e) = name {
         out.push(e);
     }
@@ -931,10 +965,7 @@ fn blocks_in_expr<'a>(e: &'a Expr, out: &mut Vec<&'a [Stmt]>) {
         } => members(&decl.members, out),
         _ => {}
     }
-    let mut kids = Vec::new();
-    children(e, &mut kids);
-    kids.into_iter()
-        .for_each(|child| blocks_in_expr(child, out));
+    children(e, &mut Each(|child| blocks_in_expr(child, out)));
 }
 
 /// [`blocks_of`] for a class body's methods and property hooks.
