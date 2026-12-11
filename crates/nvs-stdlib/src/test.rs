@@ -631,6 +631,12 @@ const REQUEST_OPTIONS: &[CoreOption] = &[
         ty: CoreTy::Array(&MULTIPART_FIELD),
         default: Const::Null,
     },
+    // Last, so every earlier option keeps its argument slot.
+    CoreOption {
+        name: "mountName",
+        ty: CoreTy::Text(Qual::Neutral),
+        default: Const::Null,
+    },
 ];
 
 /// What one key of `Core\Test::request`'s `multipart` map is: a value, or a
@@ -1516,6 +1522,13 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
                    `Core\\Request::files()` reads the files.",
             shape: &[],
         },
+        ParamDoc {
+            name: "mountName",
+            desc: "The `name` of the mount the request came through, such as `\"shop\"`. \
+                   `Core\\Request::mount()->name()` returns it. The default is `null`, which is a \
+                   mount with no name. You need `mount` to give `mountName`.",
+            shape: &[],
+        },
     ],
     ret: "A `Core\\Test\\Response`. `status()` returns the status the program set, or `200` if \
           it set none. `body()` returns the text the program wrote, and `json()` and `jsonAs()` \
@@ -1530,7 +1543,8 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "`captures` is not empty and `mount` is `\"\"`. The root has no pattern, so \
-                   it has no captures. `captures` is also an error when it is not a list.",
+                   it has no captures. `captures` is also an error when it is not a list. \
+                   `mountName` is given and `mount` is `\"\"`.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -3330,7 +3344,16 @@ fn described(
                 .to_owned(),
         ));
     }
-    spec.set_mount(mount, &captures);
+    let name = args[13].as_text();
+    if name.is_some() && mount.is_empty() {
+        return Err(Fault::thrown_as(
+            ThrownClass::Logic,
+            "Core\\Test::request(): `mountName` needs a `mount`. Give the prefix of the mount \
+             that has this name"
+                .to_owned(),
+        ));
+    }
+    spec.set_mount(mount, &captures, name);
     Ok(spec)
 }
 
@@ -3502,7 +3525,7 @@ nvs_runtime::nvs_helper! {
     /// every request alike. So a handler that forgets to launder a header fails
     /// its test rather than production, and the test that pins it says nothing
     /// about being synthetic.
-    fn nvs_core_test_request(ctx, args: [13]) {
+    fn nvs_core_test_request(ctx, args: [14]) {
         let ordinal = args[0].as_int().unwrap_or(-1);
         let Some(verb) = verb_of(ordinal) else {
             // Unreachable from source — the parameter is `CoreTy::Enum`, so
@@ -6544,6 +6567,7 @@ mod tests {
             Value::null(),
             Value::null(),
             Value::null(),
+            Value::null(),
         ]
     }
 
@@ -6583,9 +6607,10 @@ mod tests {
         // The slots the ABI hands a member, of which this reading uses the bag's
         // alone: the verb is the caller's `verb_of` and the target is a
         // parameter rather than a slot. The rest are `mount`, `captures`,
-        // `cookies`, `clientIp`, `scheme` and the four other body keys, written
-        // as the defaults an omitting call site passes, which describe a
-        // request served at the root from no address over `http`.
+        // `cookies`, `clientIp`, `scheme`, the four other body keys and
+        // `mountName`, written as the defaults an omitting call site passes,
+        // which describe a request served at the root from no address over
+        // `http`.
         let args = [
             Value::int(0),
             Value::text("/hooks?since=2"),
@@ -6597,6 +6622,7 @@ mod tests {
             Value::null(),
             Value::null(),
             Value::unset(),
+            Value::null(),
             Value::null(),
             Value::null(),
             Value::null(),

@@ -2530,7 +2530,7 @@ fn inbound_of(text: &str, octets: Option<&[u8]>) -> Result<nvs_runtime::Inbound,
     );
     // Already in the shape `nvs_server::mount::carry` leaves a served carrier
     // in, so the program reads the pair a door would have handed it.
-    spec.set_mount(&wire.mount_prefix, &wire.mount_captures);
+    spec.set_mount(&wire.mount_prefix, &wire.mount_captures, None);
     let mut inbound = spec.build();
     // The trace a served door would take off the same lines, at a rate of zero
     // for `crate::runner`'s reason: nothing here exports a trace, and a

@@ -4670,7 +4670,7 @@ mod tests {
         query: &str,
     ) -> Ctx {
         let mut inbound = nvs_runtime::Inbound::new("GET", arrived, query);
-        inbound.set_mount(mount, &[]);
+        inbound.set_mount(mount, &[], None);
         if let Some(path) = matched {
             inbound.set_route(
                 table()

@@ -1,0 +1,36 @@
+--TEST--
+`Core\Request::mount()->name()` returns the `name` of the mount a request came through as plain text, `null` for a mount with no name, and `mountName` without a `mount` throws a `LogicError` — `rule:routing/a-request-reads-its-mount`
+--FILE--
+<?nvs
+// covers: Core\Request\Mount::name
+// covers: Core\Test::request
+//
+// `mountName` gives the test request the name of its mount, as the server
+// gives it from a `[[server.mount]]` block's `name`.
+//
+// The `else` half is the parent: `Core\Env::context()` is `Command` in its run.
+if (Core\Env::context() == Core\Env::Context::Request) {
+    ?string $name = Core\Request::mount()->name();
+    string $plain = $name ?? "null";
+    echo "name ", $plain;
+} else {
+    var $shop = Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/shop", mountName: "shop"});
+    echo $shop->body(), "\n";
+
+    var $admin = Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/admin", mountName: "shop_admin"});
+    echo $admin->body(), "\n";
+
+    var $unnamed = Core\Test::request(Core\Http\Method::Get, "/orders", {mount: "/shop"});
+    echo $unnamed->body(), "\n";
+
+    try {
+        Core\Test::request(Core\Http\Method::Get, "/orders", {mountName: "shop"});
+    } catch (LogicError $noMount) {
+        echo $noMount->message, "\n";
+    }
+}
+--EXPECT--
+name shop
+name shop_admin
+name null
+Core\Test::request(): `mountName` needs a `mount`. Give the prefix of the mount that has this name

@@ -1131,6 +1131,7 @@ pub(crate) const MOUNT_NAME: &str = r"Core\Request\Mount";
 /// [`MOUNT`]'s slots, in the order [`mount_value`] fills them.
 const MOUNT_PREFIX: usize = 0;
 const MOUNT_CAPTURES: usize = 1;
+const MOUNT_NAME_SLOT: usize = 2;
 
 /// `array<tainted string>` — what [`MOUNT`]'s `captures` answers, and a named
 /// constant for [`HEADER_LINES`]'s reason: the qualifier has to sit on the
@@ -1167,16 +1168,18 @@ const CAPTURE_SEGMENTS: CoreTy = CoreTy::Array(&CoreTy::TaintedStr);
 /// captures are `tainted` anyway**, which is
 /// `rule:routing/a-request-reads-its-mount`'s own call and the fail-closed one: which row answers is the peer's
 /// choice, a capture is what a multi-tenant program keys its data by, and
-/// laundering one for a query is the ordinary path rather than a cost.
+/// laundering one for a query is the ordinary path rather than a cost. The
+/// `name` is the operator's like the prefix, and plain for the same reason.
 ///
 /// What it spends is one instance and one array of the mount's own captures per
-/// *read* — a handful of values against a glob's one or two captures, and
-/// O(in-flight) either way. Nothing is cached: the two facts are on
+/// *read*, and the name's copy where the mount has one — a handful of values
+/// against a glob's one or two captures, and O(in-flight) either way. Nothing
+/// is cached: the three facts are on
 /// [`Inbound`](nvs_runtime::Inbound) and this class is a reading of them, the
 /// same arrangement `Core\Request::route()` has with the match.
 ///
-/// What `Core\Request::mount` answers with: `rule:routing/a-request-reads-its-mount`'s two facts about
-/// which mount is serving this request, as a pair rather than as the shape
+/// What `Core\Request::mount` answers with: `rule:routing/a-request-reads-its-mount`'s three facts about
+/// which mount is serving this request, as one object rather than as the shape
 /// that section spells — [`crate::request`]'s `MOUNT` docs own why a shape
 /// has no return-position spelling and why the captures carry the mark.
 // rank: 710
@@ -1205,8 +1208,18 @@ pub(crate) const MOUNT: CoreClass = CoreClass {
             symbol: "nvs_core_request_mount_captures",
             doc: Some(&MOUNT_CAPTURES_DOC),
         },
+        CoreMethod {
+            name: "name",
+            names: &[],
+            params: &[],
+            defaults: &[],
+            return_ty: CoreTy::Nullable(&CoreTy::Str),
+            text: TextOrigin::Clean("The name is the one the server configuration gave the mount."),
+            symbol: "nvs_core_request_mount_name",
+            doc: Some(&MOUNT_NAME_DOC),
+        },
     ],
-    slots: &["prefix", "captures"],
+    slots: &["prefix", "captures", "name"],
     constants: &[],
 };
 
@@ -1215,7 +1228,20 @@ const MOUNT_CARD: ClassDoc = ClassDoc {
     short: "The mount that is serving this request, as `Core\\Request::mount()` returns it. \
             `prefix()` returns the part of the path that the server removed, such as `/shop`. \
             `captures()` returns the parts of that prefix that a pattern matched, such as a \
-            customer name. The captures are `tainted`, because the client chose the address.",
+            customer name. The captures are `tainted`, because the client chose the address. \
+            `name()` returns the name the server configuration gave the mount.",
+};
+
+/// `Core\Request\Mount::name`'s reference card — `rule:core-api/reference-card`.
+const MOUNT_NAME_DOC: MethodDoc = MethodDoc {
+    short: "Returns the `name` of the `[[server.mount]]` block that serves this request. One \
+            program that is served through two mounts uses it to know which one a request came \
+            through.",
+    params: &[],
+    ret: "The name, such as `\"shop\"`. If the block uses `{1}` in its `name`, the result has \
+          the captured part in it. The result is `null` when the block has no `name`. It is not \
+          `tainted`, because the server configuration sets it.",
+    errors: &[],
 };
 
 /// `Core\Request\Mount::prefix`'s reference card — `rule:core-api/reference-card`.
@@ -1855,6 +1881,7 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         "nvs_core_request_mount" => (nvs_core_request_mount as *const ()).cast(),
         "nvs_core_request_mount_prefix" => (nvs_core_request_mount_prefix as *const ()).cast(),
         "nvs_core_request_mount_captures" => (nvs_core_request_mount_captures as *const ()).cast(),
+        "nvs_core_request_mount_name" => (nvs_core_request_mount_name as *const ()).cast(),
         "nvs_core_request_is_head" => (nvs_core_request_is_head as *const ()).cast(),
         "nvs_core_request_path" => (nvs_core_request_path as *const ()).cast(),
         "nvs_core_request_query_parameter" => {
@@ -2478,7 +2505,7 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The [`MOUNT`] one request carries, built out of the two facts the door
+/// The [`MOUNT`] one request carries, built out of the three facts the door
 /// already recorded on the carrier — the whole of how `rule:http-server/a-request-resolves-in-five-steps` step 1's
 /// selection reaches a program.
 ///
@@ -2491,9 +2518,14 @@ fn mount_value(inbound: &Inbound) -> Value {
     for capture in inbound.mount_captures() {
         captures.append(Value::text(capture));
     }
+    let name = inbound.mount_name().map_or_else(Value::null, Value::text);
     crate::instance::build(
         &MOUNT,
-        [Value::text(inbound.mount_prefix()), Value::array(captures)],
+        [
+            Value::text(inbound.mount_prefix()),
+            Value::array(captures),
+            name,
+        ],
     )
 }
 
@@ -2516,7 +2548,7 @@ fn mount_slot(args: &[Value], index: usize, member: &str) -> Result<Value, Fault
 }
 
 nvs_runtime::nvs_helper! {
-    /// `Core\Request::mount(): Core\Request\Mount` — `rule:routing/a-request-reads-its-mount`'s two facts
+    /// `Core\Request::mount(): Core\Request\Mount` — `rule:routing/a-request-reads-its-mount`'s three facts
     /// about which mount is serving this request.
     ///
     /// **The answer is never `null`**, where the sibling `route()` is nullable:
@@ -2547,6 +2579,15 @@ nvs_runtime::nvs_helper! {
     /// two members answer one carrier rather than two readings of it.
     fn nvs_core_request_mount_captures(_ctx, args: [1]) {
         mount_slot(args, MOUNT_CAPTURES, "captures")
+    }
+}
+
+nvs_runtime::nvs_helper! {
+    /// `Core\Request\Mount::name(): ?string` — the operator's `name` for the
+    /// row that selected this program (`rule:http-server/a-mount-carries-no-policy`),
+    /// read back from the instance [`mount_value`] built.
+    fn nvs_core_request_mount_name(_ctx, args: [1]) {
+        mount_slot(args, MOUNT_NAME_SLOT, "name")
     }
 }
 
@@ -5237,7 +5278,7 @@ pub(crate) mod tests {
             let mut ctx = Ctx::buffered();
             let mut inbound = Inbound::new("GET", "/orders", "");
             let filled: Vec<String> = captures.iter().map(|text| (*text).to_owned()).collect();
-            inbound.set_mount(prefix, &filled);
+            inbound.set_mount(prefix, &filled, None);
             ctx.set_inbound(inbound);
             ctx
         }
@@ -5637,7 +5678,7 @@ pub(crate) mod tests {
         fn path_of(target: &str, prefix: &str) -> String {
             let mut ctx = Ctx::buffered();
             let mut inbound = Inbound::new("GET", target, "");
-            inbound.set_mount(prefix, &[]);
+            inbound.set_mount(prefix, &[], None);
             ctx.set_inbound(inbound);
             let path =
                 nvs_runtime::call(crate::request::nvs_core_request_path::HELPER, &mut ctx, &[])

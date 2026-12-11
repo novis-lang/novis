@@ -557,7 +557,11 @@ const SLOT_TYPES: &[(&CoreClass, Slots)] = &[
     (&crate::cli::PROGRESS, Slots::NotReadBack(THIS_REQUEST)),
     (
         &crate::request::MOUNT,
-        Slots::Typed(&[CoreTy::Str, CoreTy::Array(&CoreTy::Str)]),
+        Slots::Typed(&[
+            CoreTy::Str,
+            CoreTy::Array(&CoreTy::Str),
+            CoreTy::Nullable(&CoreTy::Str),
+        ]),
     ),
     (
         &crate::request::BODY_STREAM,

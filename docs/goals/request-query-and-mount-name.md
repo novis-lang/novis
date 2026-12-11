@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-stdlib/src/uri.rs, docs/rules/security/tainted-sources.md]
   - id: 2
     title: "a [[server.mount]] block takes an optional name, checked at boot, and a request reads it"
-    status: open
+    status: done
     context: [crates/nvs-config/src/tree.rs, crates/nvs-config/src/mount.rs, crates/nvs-config/src/default.toml, docs/rules/routing/an-origin-is-per-mount-and-checked-at-boot.md, docs/rules/config/a-mount-routes-and-an-app-block-sets-policy.md]
   - id: 3
     title: "every new member and key has its feature proofs, and the website says what changed"
@@ -127,6 +127,15 @@ the Declined list of `rule:http-server/a-mount-carries-no-policy`:
 operator's plain text. `docs/rules/security/tainted-sources.md:29`: `queryString` is a source.
 `bun nv rules --render` after each.
 
+**The `mount-name-config` tests live in `crates/nvs-config/tests/mount.rs`.** Every other mount
+test is there, with its in-memory `Fake` disk, so the check runs `cargo test --test mount` and not
+`cargo test --lib`. A second fake disk in `src/mount.rs` would only copy that one.
+
+**`Inbound::set_mount` takes the name as its third argument**, beside the prefix and the captures,
+because the three are one row and one call writes them all. `nvs run --request` (the `.nvst` wire
+format) passes `None`: a case file has no mount name, and `Core\Test::request`'s `mountName` covers
+the tests.
+
 **Website.** `website/src/data/changes.json` entries: `new` `Core\Request::queryString`, `new`
 `Core\Request\Mount::name`, `changed` `Core\Test::request` (the option `mountName`), and `changed`
 `directive:server` (the key `name`).
@@ -165,14 +174,18 @@ any of them.
   - [x] `check` refuses two `entry` blocks with one name; `expanding` refuses two rows with one name.
   - [x] The four tests, green with `cargo test --test mount`.
 - [x] `crates/nvs-config/src/default.toml:767`: `#name = "shop"` with one comment line.
-- [ ] `crates/nvs-stdlib/src/request.rs:1189`: `Core\Request\Mount::name` beside `prefix`, with its
+- [x] `crates/nvs-stdlib/src/request.rs:1189`: `Core\Request\Mount::name` beside `prefix`, with its
   card. The option `mountName` on `Core\Test::request`, with its card.
   `tests/conformance/core/a-request-reads-the-name-of-its-mount.nvst:1`.
   `rule:routing/a-request-reads-its-mount`.
-- [ ] `crates/nvs-cli/src/serve.rs:7960`: `one_entry_through_two_named_mounts_reads_each_name` beside
+  - [x] `Inbound::set_mount` and `InboundSpec::set_mount` take the name; `nvs_server::mount::carry` passes it.
+  - [x] The `name` row, card, body and `address()` arm; the third slot in `instance.rs`'s `SLOT_TYPES`.
+  - [x] `mountName`, the 14th argument of `Core\Test::request`, with its card and its `LogicError`.
+  - [x] The conformance case, green.
+- [x] `crates/nvs-cli/src/serve.rs:7960`: `one_entry_through_two_named_mounts_reads_each_name` beside
   the mount tests, run once with `cargo test --bin nvs -- one_entry_through_two_named_mounts`.
-- [ ] `bun nv names --check` is green.
-- [ ] `docs/rules/http-server/a-mount-carries-no-policy.md:1`,
+- [x] `bun nv names --check` is green.
+- [x] `docs/rules/http-server/a-mount-carries-no-policy.md:1`,
   `docs/rules/config/a-mount-routes-and-an-app-block-sets-policy.md:1` and
   `docs/rules/routing/a-request-reads-its-mount.md:1`: the text of § *The rules*, then
   `bun nv rules --render`.
@@ -203,28 +216,34 @@ they both end. The session writes the rest.
 
 ### State
 
-Stage 1 is done. `Core\Request::queryString` has its row (`request.rs:268`), its card
-(`QUERY_STRING_DOC`), its body (`nvs_core_request_query_string`), its `address()` arm, a paragraph in
-the module doc's cost section, and a sentence in `rule:security/tainted-sources`. The conformance case
-`a-request-reads-its-raw-query-string.nvst` is green. In a request, `echo` HTML-escapes the tainted
-text, so the case expects `&amp;` between parameters.
+Stages 1 and 2 are done. `[[server.mount]] name` is parsed (`tree.rs` `Mount::name`), judged as
+written in `mount.rs` `shape` and after expansion in `mounted`, and unique across the table
+(`check` for two `entry` blocks, `expanding` for every row). `Mounted::name` reaches
+`Inbound::set_mount`'s third argument through `nvs_server::mount::carry`, and
+`Core\Request\Mount::name` reads it from the instance's third slot (`request.rs`
+`nvs_core_request_mount_name`, `instance.rs` `SLOT_TYPES`). `Core\Test::request` takes `mountName`
+as its 14th argument. The rules are rendered. Every check of stage 2 was run once and is green:
+the four config tests (`cargo test --test mount`), the conformance case
+`a-request-reads-the-name-of-its-mount.nvst`, `one_entry_through_two_named_mounts_reads_each_name`,
+and `bun nv names --check`.
 
-The same session fixed the nightly CI failures that were still open in the tree, each in its own commit:
-the registry's thread-exit unlink deadlocked inside Windows `ExitProcess`, which hung `nvs dap`
-(`crates/nvs-runtime/src/budget/registry.rs`, `process_is_ending`). `crates/nvs-cli/build.rs`
-wrote git's index through `git status` and rebuilt `nvs-cli` on the next cargo call, which took the
-release soak past its time limit. And nextest's `ci` profile now stops a test after 30 minutes. The
-other failures in that nightly were fixed by earlier commits.
+The acceptance sweep's nightly failures (run 48605834825, at 4232997af4) were triaged. lint, the
+extension sandbox probes, browser, the Windows tests, the macOS extension, the soak timeouts and
+the aarch64 tests each have a fixing commit after that run, and asan, miri and the Windows shards
+passed on the push run at e3a5a4e8ea. The asan job stopped with no output after
+`deferred::tests::a_throwing_after_response_callable_logs_what_it_printed` and passed on the push run,
+so nothing changed for it. If the next nightly repeats it, look at the tests that run beside
+`crates/nvs-runtime/src/deferred.rs:711`–`:889`.
 
-No new test should go red. Stage 2's `bun nv names --check` may name `queryString` if the naming
-index needs it.
+No test should go red. A test that pins the number of `Core\Request\Mount` methods, or the
+argument count of `Core\Test::request`, would need the new count.
 
 ### Next
 
-Stage 2 from its first item: the two `Option<String>` fields at `crates/nvs-config/src/tree.rs:1744`
-(`Mount`) and `crates/nvs-config/src/mount.rs:57` (`Mounted`), then the expansion, grammar and
-uniqueness checks at `mount.rs:163` and `:240`–`:275`. After that, `Core\Request\Mount::name` beside
-`prefix` at `request.rs:1189`. Stage 3's `Core\Request::queryString` proofs may be written beside it
-by a subagent, because they touch only the feature's own folder.
+Stage 3 from its first item. `bun nv proofs --owed --goal request-query-and-mount-name` names what
+is owed. Follow the stage's `**Split:**`: one writing subagent for `Core\Request::queryString`'s
+folder and one for `Core\Request\Mount::name`'s. The session writes the `Core\Test::request` and
+`directive:server` proofs, the four `website/src/data/changes.json` entries of § *Website*, and the
+stamps `bun nv site --check stale` names. Run `cargo fmt --all` before stamping.
 
 ### Backlog

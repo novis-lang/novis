@@ -960,7 +960,7 @@ pub fn carry(mount: &Mounted, inbound: &mut Inbound) {
     } else {
         &mount.prefix
     };
-    inbound.set_mount(stripped, &mount.captures);
+    inbound.set_mount(stripped, &mount.captures, mount.name.as_deref());
 }
 
 #[cfg(test)]

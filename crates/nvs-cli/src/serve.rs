@@ -7947,6 +7947,38 @@ echo Core\Router::{member}(Docs::here);
         );
     }
 
+    /// `rule:http-server/a-mount-carries-no-policy`'s `name` at the door: one
+    /// compiled entry served through two named mounts reads each mount's own
+    /// name, and through a mount with no `name` reads `null`.
+    ///
+    /// The same unit runs under every row, so a build that read the name off
+    /// the unit, the snapshot or the first row answers every row the same way
+    /// and fails here.
+    #[test]
+    fn one_entry_through_two_named_mounts_reads_each_name() {
+        let dir = nvs_repo::scratch("serve-mount-name");
+        let entry = dir.join("app.nvs");
+        std::fs::write(
+            &entry,
+            "<?nvs\n?string $name = Core\\Request::mount()->name();\necho $name ?? 'null';\n",
+        )
+        .expect("the entry is writable");
+        let compiler = Compiler::default();
+        let mut mount =
+            one_mount(&entry).expect("the entry this case wrote is a file in a directory");
+        let mut read = |prefix: &str, name: Option<&str>| {
+            mount.prefix = prefix.to_owned();
+            mount.name = name.map(str::to_owned);
+            served_under(&compiler, &mount)
+        };
+        assert_eq!(read("/shop", Some("shop")), (true, "shop".to_owned()));
+        assert_eq!(
+            read("/admin", Some("shop_admin")),
+            (true, "shop_admin".to_owned())
+        );
+        assert_eq!(read("/plain", None), (true, "null".to_owned()));
+    }
+
     /// `rule:routing/an-origin-is-per-mount-and-checked-at-boot`'s last
     /// paragraph: the throw the case above pins is a *deploy-time* failure, so
     /// the start refuses rather than the request.

@@ -193,6 +193,14 @@ pub struct Inbound {
     /// many as the `scan` has `*`s — one, for the tenant-per-directory layout
     /// `rule:routing/a-request-reads-its-mount` exists to serve.
     mount_captures: Box<[Box<str>]>,
+    /// The `name` the operator gave the mount that selected this request, with its captures
+    /// written in, and `None` for a mount with no `name`
+    /// (`rule:http-server/a-mount-carries-no-policy`). Written by [`Self::set_mount`] with the
+    /// two fields above, for their reason.
+    ///
+    /// **What it spends:** one short allocation per request through a named mount, and nothing
+    /// for a mount without one.
+    mount_name: Option<Box<str>>,
     /// The body still on the wire, as [`RequestBody`] — never its bytes — and
     /// `None` for a request that arrived without one.
     ///
@@ -496,6 +504,7 @@ impl std::fmt::Debug for Inbound {
             .field("head", &self.head)
             .field("mount_prefix", &self.mount_prefix)
             .field("mount_captures", &self.mount_captures)
+            .field("mount_name", &self.mount_name)
             .field("client", &self.client)
             .field("scheme", &self.scheme)
             .field("body", &self.body.is_some())
@@ -743,6 +752,7 @@ impl Inbound {
             // captured. [`Self::set_mount`] is the only way to anything else.
             mount_prefix: "".into(),
             mount_captures: Box::new([]),
+            mount_name: None,
             body: None,
             // The fail-closed pair, and both are what a carrier built by
             // something that never asked the question says: no peer to name,
@@ -823,13 +833,22 @@ impl Inbound {
     /// Nothing here interprets either one. `rule:routing/a-request-reads-its-mount` states the captures as
     /// `tainted string` and this crate has no qualifier to write them with —
     /// the taint is declared on the member that hands them over, which is
-    /// `nvs_stdlib::request`'s registry row.
-    pub fn set_mount(&mut self, prefix: &str, captures: &[String]) {
+    /// `nvs_stdlib::request`'s registry row. The `name` is the operator's
+    /// plain text and is not `tainted`.
+    pub fn set_mount(&mut self, prefix: &str, captures: &[String], name: Option<&str>) {
         self.mount_prefix = prefix.into();
         self.mount_captures = captures
             .iter()
             .map(|capture| capture.as_str().into())
             .collect();
+        self.mount_name = name.map(Into::into);
+    }
+
+    /// The `name` of the mount that selected this request, and `None` for a
+    /// mount with no `name` and for a carrier nobody mounted.
+    #[must_use]
+    pub fn mount_name(&self) -> Option<&str> {
+        self.mount_name.as_deref()
     }
 
     /// The prefix `rule:http-server/a-request-resolves-in-five-steps` step 2 took off [`Self::path`], and `""` where
@@ -956,6 +975,7 @@ impl Inbound {
         copy.client = self.client;
         copy.mount_prefix.clone_from(&self.mount_prefix);
         copy.mount_captures.clone_from(&self.mount_captures);
+        copy.mount_name.clone_from(&self.mount_name);
         copy.route.clone_from(&self.route);
         copy.refusal.clone_from(&self.refusal);
         copy.lent = true;
@@ -1444,6 +1464,9 @@ pub struct InboundSpec {
     /// [`Inbound::set_mount`]'s reason: they are two halves of one row and
     /// [`Self::build`] hands them over together.
     mount_captures: Vec<String>,
+    /// The mount's `name`, and `None` for a mount with none, handed over with
+    /// the two fields above.
+    mount_name: Option<String>,
 }
 
 /// One of the four spellings a spec's body is written in, three of which encode
@@ -1566,6 +1589,7 @@ impl InboundSpec {
             host: None,
             mount_prefix: String::new(),
             mount_captures: Vec::new(),
+            mount_name: None,
         }
     }
 
@@ -1643,9 +1667,10 @@ impl InboundSpec {
     /// `#[Route]` is declared against — so describing a mount adds the prefix
     /// a program reads back through `Core\Request::mount()` and changes
     /// nothing about what the table is matched on.
-    pub fn set_mount(&mut self, prefix: &str, captures: &[String]) {
+    pub fn set_mount(&mut self, prefix: &str, captures: &[String], name: Option<&str>) {
         self.mount_prefix = prefix.to_owned();
         self.mount_captures = captures.to_vec();
+        self.mount_name = name.map(str::to_owned);
     }
 
     /// Builds the carrier this spec describes.
@@ -1668,6 +1693,7 @@ impl InboundSpec {
             host,
             mount_prefix,
             mount_captures,
+            mount_name,
         } = self;
         let mut inbound = Inbound::new(&method, &path, &query);
         for (name, value) in &headers {
@@ -1698,7 +1724,7 @@ impl InboundSpec {
             inbound.set_buffered_body(octets);
         }
         inbound.set_peer(client, scheme);
-        inbound.set_mount(&mount_prefix, &mount_captures);
+        inbound.set_mount(&mount_prefix, &mount_captures, mount_name.as_deref());
         inbound
     }
 }
