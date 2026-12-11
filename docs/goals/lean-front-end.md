@@ -10,7 +10,7 @@ stages:
     context: [crates/nvs-runtime/src/budget.rs, crates/nvs-diagnostics/src/work.rs, crates/nvs-cli/src/main.rs, tools/nv/cmd/start-cost.ts]
   - id: 2
     title: "nvs code keeps its index where the data folder cannot be written, and outline reads one parse of one file"
-    status: open
+    status: done
     context: [crates/nvs-cli/src/code.rs, crates/nvs-lsp/src/server.rs, crates/nvs-config/src/data.rs, crates/nvs-cli/tests/code.rs, docs/rules/tooling/nvs-code-answers-about-the-project.md]
   - id: 3
     title: "a QName is one shared string: a clone allocates nothing and printing one builds no string"
@@ -199,7 +199,7 @@ gives it the coupling of the measured tree: every class of copy `k` names its co
 `k + 1` in one method's return type, and the last names the first. Without that, the loads-per-file
 bound passes on a fixture where nothing reaches far. The final bounds (stage 9):
 
-| Figure | Cold `nvs code outline` | Whole-program `nvs check` |
+| Figure | Cold `nvs code refs` | Whole-program `nvs check` |
 |---|---|---|
 | peak heap per source byte | ≤ 24 at one worker and at every core | ≤ 14 |
 | allocations per token | ≤ 4 | ≤ 4 |
@@ -270,8 +270,9 @@ cache keeps its own rule.
 **`outline` reads one parse.** It parses the named file and lists its declarations, as the editor's
 document symbols do, with no index and no survey. A file with a parse error lists what the parser
 recovered, as the index does today. The cold-index cases in `start_cost.rs` then drive `nvs code
-refs`, which still builds the whole index, so stages 5 to 7 keep measuring it. Their bounds are
-measured again on `refs`, and a figure over a bound set on `outline` gets a new case.
+refs`, which still builds the whole index, so stages 5 to 7 keep measuring it. Measured on `refs`,
+every figure matched `outline`'s, so the bounds stayed. `bun nv start-cost --code` and `--profile
+code` drive `refs Registry1\App` too.
 
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
@@ -321,9 +322,9 @@ is done.
 - [x] `crates/nvs-lsp/src/index.rs:3943`: a file with errors keeps its entry and its stamp as a clean
   file does, so a warm call on an unchanged tree analyses nothing whatever the errors.
   `a_warm_code_call_analyses_no_file_with_errors` in `crates/nvs-cli/tests/code.rs:1` (`parsed=0`).
-- [ ] `crates/nvs-cli/src/code.rs:1081`: `outline` from one parse, with
+- [x] `crates/nvs-cli/src/code.rs:1081`: `outline` from one parse, with
   `outline_reads_one_file_and_builds_no_index` (`read=1 parsed=1`, no index file written).
-- [ ] `docs/rules/tooling/nvs-code-answers-about-the-project.md:251`: where the index file lives, the
+- [x] `docs/rules/tooling/nvs-code-answers-about-the-project.md:251`: where the index file lives, the
   fallback, the line it prints, and `outline`'s one parse. Then `bun nv rules --render`.
 
 ### 3. a QName is one shared string: a clone allocates nothing and printing one builds no string
@@ -349,7 +350,7 @@ builds, and the session builds once they all end.
   and `owned_enum` build no name to compare.
 - [ ] `crates/nvs-hir/src/aliases.rs:155`: the imports table is shared, never cloned whole. The clone
   site is the caller of `RawTable<(String, QName)>::clone_from` in the stage-1 profile.
-- [ ] Run `bun nv start-cost --profile check` and `--profile "code outline"`, and fix each `QName`
+- [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`), and fix each `QName`
   site still in the top ten by blocks. Lower the allocation bounds.
 
 ### 5. the autoload survey's parses are the analysis's parses, so a cold index parses each file once
@@ -394,7 +395,7 @@ builds, and the session builds once they all end.
   know, and `ExprInfo`'s largest rare fields move behind a `Box`. A `size_of` test pins its size.
 - [ ] `crates/nvs-syntax/src/ast.rs:1`: `Expr` and `Stmt` box their largest rare variants, with a
   `size_of` test for each.
-- [ ] Run `bun nv start-cost --profile check` and `--profile "code outline"` again, and fix the
+- [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
   largest site by bytes live at the peak until the final bounds hold.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -419,48 +420,45 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stage 1 is done. Stage 2's first four items landed in `5233b35497`:
+Stages 1 and 2 are done. Stage 2 landed in `5233b35497`, `a797777446`, `8bb810b5e5` and
+`3e08b6bb5c`:
 
-- `nvs_config::data::user_cache` is the platform's cache folder and `nvs`, tested per platform.
-- `nvs_lsp::index_home_of` returns `IndexHome::{Data, Cache, Nowhere}`; `index_file_of` and the
-  editor go through it. `code.rs`'s `home_line` prints the one line, and `Workspace::unsaved` the
-  failed save.
-- `disk_index.rs` writes a path by `path_bytes` (raw on Unix, WTF-8 on Windows); `FORMAT` is 12.
-- A load keeps an erring file's entry, and queues all of them only when a file was added.
-- `tests/code.rs`'s runs set `LOCALAPPDATA`, `XDG_CACHE_HOME` and `HOME` to `<cwd>/.home`.
+- The index file falls back to the user's cache folder (`nvs_lsp::index_home_of`), a failed save
+  prints one line, a non-UTF-8 path is saved by its bytes, and an erring file keeps its entry.
+- `nvs code outline` is `nvs_lsp::query::outline_of`: one read, one parse, no index, no survey.
+  The walk is `index.rs`'s `parsed_declarations`, beside `declarations`, and reuses `member_names`
+  and `member_symbol`. Any `.nvs` file under the root is outlined. An unknown file lists the
+  nearest from `nvs_hir::lenders::sources`.
+- `an_outline_from_one_parse_lists_what_the_index_lists` (`crates/nvs-lsp/tests/query.rs`) and
+  `outline_reads_one_file_and_builds_no_index` (`crates/nvs-cli/tests/code.rs`) pass.
+- The cold-index case in `start_cost.rs` drives `refs Shop3\Book`. It measured 149.6 and 753.6
+  peak bytes per source byte at 1 and 15 workers, the same as `outline`, so no bound moved. The
+  sweep's `code outline` row is bounded at `one`, warm and edited. All five `start_cost` tests pass.
+- `bun nv start-cost --code` and `--profile code` now drive `code refs Registry1\App`.
+- The rule (`docs/rules/tooling/nvs-code-answers-about-the-project.md`) says where the index file
+  lives, the line it prints, and `outline`'s one parse.
 
-The four tests pass on Windows, and the two path tests in WSL. The cold bounds (`start_cost.rs:430`)
-are unchanged: 149.6 and 753.8 peak bytes per source byte at 1 and 15 workers, 186.2 for `check`.
-
-CI runs 48605834825 and 48703480598 at `origin/main` failed only on what local commits fix:
-`ea5665beec`, `e459bcad95` and `2cfdcc93bc`, not yet pushed.
+The nightly CI failures of run 48605834825 are at `origin/main`, behind the local fixes
+`ea5665beec`, `e459bcad95` and `2cfdcc93bc`, not yet pushed. Nothing in this session's work touches
+them.
 
 ### Next
 
-Stage 2's last two items: `outline` from one parse (`crates/nvs-cli/src/code.rs`, `fn outline`) and
-the rule text (`docs/rules/tooling/nvs-code-answers-about-the-project.md:251`), then
-`bun nv rules --render`.
+Stage 3: `QName` as one `Arc<str>`. It runs alone, because it touches nearly every crate.
 
-- `outline` today reads `query::outline(index, path)`, whose `Declaration`s come from
-  `index.rs`'s `declarations` over an analysis. One parse needs the same rows: the qualified type
-  name from the file's `namespace`, members by `member_names` and `member_symbol` over `body_of`'s
-  body, a class's own enums, and `attribute` fields. Put that walk in `nvs-lsp`, beside
-  `query::outline`, so the editor and the command agree. The unknown-file path lists the nearest
-  `.nvs` files from a walk of the root, which reads no file.
-- `filesWithErrors` stays in the JSON: the outlined file alone when its parse has errors.
-- **Decided:** once `outline` builds no index, the cold-index cases in `start_cost.rs`
-  (`a_cold_code_call_on_a_large_program_stays_within_its_counted_work`, and the `code outline`
-  sweep case at `:253`) drive `nvs code refs` instead, so stages 5 to 7 still measure the index.
-  Measure the new figures and set the bounds to them plus 10%. A bound is never raised, so a figure
-  over today's bound is a new case with its own bound.
+- `crates/nvs-hir/src/qname.rs:34` is the struct, `parse` `:55`, `join` `:68`, `member` `:123`,
+  `segments` `:146`, `split` `:211` and `Display` `:217`. `segments()` becomes an iterator of
+  `&str`. Add `a_qname_clone_allocates_nothing` and `a_qname_writes_itself_without_allocating` in
+  its test block, reading the debug allocation count (`crates/nvs-runtime/src/budget.rs:1455`).
+- Follow the stage's `**Split:**` line: one read-only subagent lists every caller of `segments()`
+  and of a `QName` built from segments, by crate; writing subagents adapt one crate each; the
+  session builds once they all end.
+- Then lower the two allocation bounds in `crates/nvs-cli/tests/start_cost.rs` (`CODE_ONE_WORKER`,
+  `CODE_EVERY_CORE`, `CHECK`) to the new figures plus 10%. To read the figures, set the filter in
+  `over_ratios` to print every ratio for one run, then restore it.
 
-Expect no test to go red. `a_project_with_errors_still_answers_and_counts_them_on_stderr` reads the
-erring warning from an `outline` call's neighbour, a `refs` call, so it is unaffected.
-
-`bun nv start-cost --profile check` on 2 registry copies confirms stage 3's target. By blocks,
-`QName`'s `Display` (26.2%) and `Clone` (20.8%) and `qname::split` (9.3%) are the top three sites. By
-bytes live at the peak, `RawVec<nvs_ir::ir::Inst>` (27.5%) and `ExprInfo` (23.8%) lead, which are
-stages 8 and 9. DHAT's file is `.agent-tmp/start-cost/dhat.json`.
+The stage-1 profile gives the target: by blocks, `QName`'s `Display` (26.2%), `Clone` (20.8%) and
+`qname::split` (9.3%) lead. DHAT's file is `.agent-tmp/start-cost/dhat.json`.
 
 Expect no test to go red.
 
