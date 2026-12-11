@@ -3494,7 +3494,7 @@ fn enum_case(
     let class = class.clone();
     let case = span_text(env.src, *case).to_owned();
     let qname = crate::expr::resolve_class_expr(&class, ctx, env)?;
-    if qname != QName::parse(name) {
+    if qname.as_str() != name {
         return None;
     }
     env.enums.case(&qname, &case)?;

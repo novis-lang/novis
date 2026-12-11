@@ -52,7 +52,6 @@
 use std::path::{Path, PathBuf};
 
 use nvs_diagnostics::{BytePos, Span};
-use nvs_hir::QName;
 use nvs_stdlib::registry::ParamText;
 use nvs_syntax::{NodePath, walk};
 use nvs_types::expr_table::ArgSlot;
@@ -607,7 +606,7 @@ fn classify(analysed: &Analysed, literal: Span, holders: &[Holder]) -> Option<Ar
     let thrown = text == ParamText::ClassName
         && THROWN
             .iter()
-            .any(|(class, method)| call.class == QName::parse(class) && call.method == *method);
+            .any(|(class, method)| call.class.as_str() == *class && call.method == *method);
     Some(Argument {
         span: literal,
         text,

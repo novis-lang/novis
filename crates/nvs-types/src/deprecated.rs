@@ -602,7 +602,8 @@ fn collect(
                 attr.member.is_none()
                     && attr.name.as_ref().is_some_and(|n| {
                         nvs_hir::resolve_ref(span_text(src, n.span), current_ns, current_imports)
-                            == QName::parse(crate::derive::DEPRECATED)
+                            .as_str()
+                            == crate::derive::DEPRECATED
                     })
             })
             .map(|attr| Deprecation::of(attr, src, fix::Scope::new(current_ns, current_imports)))

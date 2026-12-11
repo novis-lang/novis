@@ -428,19 +428,19 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 97.2 bytes per source byte, 16.01
+/// A cold `nvs code refs` at one worker measured 97.2 bytes per source byte, 15.89
 /// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 107.0,
-    allocations_per_token: 17.7,
+    allocations_per_token: 17.5,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 190 to 207 bytes per source byte, 27.36
+/// The same call at every core measured, at 15 workers, 190 to 207 bytes per source byte, 27.21
 /// allocations per token, 1 parse and 1 load per file. A part checks
 /// against its plan's resolution and starts from its plan's signatures, so neither the loads
 /// nor the signatures grow with the workers. The peak and the allocations still do, so a
@@ -448,17 +448,17 @@ const CODE_ONE_WORKER: Ratios = Ratios {
 /// 9). A CI runner has four.
 const CODE_EVERY_CORE: Ratios = Ratios {
     peak_per_byte: 228.0,
-    allocations_per_token: 30.1,
+    allocations_per_token: 30.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 94.5 bytes per source byte, 15.14 allocations per
+/// A cold whole-program `nvs check` measured 94.5 bytes per source byte, 15.03 allocations per
 /// token, 1 parse and 1 load per file. Its warnings lower one file at a time, which costs one
 /// more lowering of most files and holds no more than one file's IR.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 104.0,
-    allocations_per_token: 16.7,
+    allocations_per_token: 16.6,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

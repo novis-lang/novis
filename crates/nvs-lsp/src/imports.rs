@@ -278,7 +278,7 @@ fn declared(analysed: &Analysed, symbol: &QName) -> bool {
     analysed.module.symbols.get(symbol).is_some()
         || registry::type_names()
             .iter()
-            .any(|core| QName::parse(core) == *symbol)
+            .any(|core| *core == symbol.as_str())
 }
 
 /// The edits that make every one of `imports` resolve as it was written at

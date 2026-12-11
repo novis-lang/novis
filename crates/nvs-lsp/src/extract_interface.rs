@@ -333,7 +333,7 @@ fn is_type(analysed: &crate::document::Analysed, symbol: &QName) -> bool {
     analysed.module.symbols.get(symbol).is_some()
         || registry::type_names()
             .iter()
-            .any(|core| QName::parse(core) == *symbol)
+            .any(|core| *core == symbol.as_str())
 }
 
 /// How the new file writes each type, and the `use` lines that needs.

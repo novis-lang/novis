@@ -488,7 +488,7 @@ pub(crate) fn lookup<'e>(
     let qname = nvs_hir::resolve_ref(&text, ctx.namespace, ctx.imports);
     let recognized = crate::derive::ATTRIBUTE_DOCS
         .iter()
-        .find(|doc| qname == nvs_hir::QName::parse(doc.name));
+        .find(|doc| qname.as_str() == doc.name);
     let scoped = aliases.attribute(&qname);
     // Only a short name is looked up on the owner chain.
     let owned = ctx
@@ -1130,7 +1130,7 @@ fn check_recognized(
         // Only the rosters that have a payload to check appear here; a
         // recognized name whose payload is empty by construction
         // (`#[Fixture]`) has nothing to say and says nothing.
-        let recognized = |want: &str| *qname == nvs_hir::QName::parse(want);
+        let recognized = |want: &str| qname.as_str() == want;
         if recognized(crate::derive::TEST) {
             crate::testing::check_payload(&attr.fields, ctx, env);
         } else if recognized(crate::derive::BENCH) {

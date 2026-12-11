@@ -1132,8 +1132,8 @@ pub(crate) fn tainted_walks(declared: TypeId, interner: &mut TypeInterner) -> Ty
     match interner.get(declared).clone() {
         Ty::Class(q, args)
             if args.len() == 1
-                && (q == QName::parse(nvs_hir::interfaces::ITERABLE)
-                    || q == QName::parse(nvs_hir::interfaces::ITERATOR)) =>
+                && (q.as_str() == nvs_hir::interfaces::ITERABLE
+                    || q.as_str() == nvs_hir::interfaces::ITERATOR) =>
         {
             let elem = tainted_result(args[0], interner);
             interner.generic_class(q, vec![elem])
@@ -1473,8 +1473,7 @@ pub(crate) fn is_literal_string(expr: &Expr) -> bool {
 /// every other exception class, seeded or user-declared, descends from it
 /// through links `nvs_hir::seed_exception_tree` put in the graph.
 pub(crate) fn is_throwable_shaped(qname: &QName, graph: &ClassGraph) -> bool {
-    let root = QName::parse(nvs_hir::errors::ROOT);
-    *qname == root || nvs_hir::implements_interface(qname, &root, graph)
+    nvs_hir::hierarchy::implements_interface_named(qname, nvs_hir::errors::ROOT, graph)
 }
 
 /// `rule:security/secret-sinks-refuse`: a `Throwable`-shaped class's constructor message argument

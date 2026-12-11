@@ -722,7 +722,7 @@ pub(crate) fn reject_uncatchable_arm(ty: TypeId, span: Span, env: &mut Env<'_>) 
     let catchable = match env.interner.get(ty) {
         Ty::Class(qname, _) => {
             is_throwable_shaped(qname, env.graph)
-                || *qname == QName::parse(nvs_hir::errors::FINISH_MARKER)
+                || qname.as_str() == nvs_hir::errors::FINISH_MARKER
                 || qname.is_reserved_global_interface()
                 || env.symbols.get(qname).map(|symbol| symbol.kind)
                     == Some(nvs_hir::SymbolKind::Interface)
@@ -2343,8 +2343,11 @@ fn is_mutable_property(object: &Expr, env: &Env<'_>) -> bool {
 /// resolution names no compiled function, which is
 /// [`ObserverCalls`](crate::expr_table::ObserverCalls)' own convention.
 fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<Box<ObserverCalls>> {
-    let observer = QName::parse(nvs_hir::interfaces::PROPERTY_OBSERVER);
-    if !nvs_hir::hierarchy::implements_interface(qname, &observer, env.graph) {
+    if !nvs_hir::hierarchy::implements_interface_named(
+        qname,
+        nvs_hir::interfaces::PROPERTY_OBSERVER,
+        env.graph,
+    ) {
         return None;
     }
     let label = |member: &str| {
@@ -2362,8 +2365,11 @@ fn observer_calls(qname: &QName, env: &Env<'_>) -> Option<Box<ObserverCalls>> {
 /// that class implements no `PropertyGuard`. Resolved exactly as
 /// [`observer_calls`] resolves its pair, and for the same reasons.
 fn guard_calls(qname: &QName, env: &Env<'_>) -> Option<Box<GuardCalls>> {
-    let guard = QName::parse(nvs_hir::interfaces::PROPERTY_GUARD);
-    if !nvs_hir::hierarchy::implements_interface(qname, &guard, env.graph) {
+    if !nvs_hir::hierarchy::implements_interface_named(
+        qname,
+        nvs_hir::interfaces::PROPERTY_GUARD,
+        env.graph,
+    ) {
         return None;
     }
     let label = |member: &str| {

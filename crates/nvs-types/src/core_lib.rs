@@ -197,7 +197,7 @@ fn build_class(class: &'static nvs_stdlib::registry::CoreClass) -> ClassSignatur
         if interface
             .implementors
             .iter()
-            .any(|implementor| QName::parse(implementor) == qname)
+            .any(|implementor| *implementor == qname.as_str())
         {
             table.seed_implements(qname.clone(), QName::parse(interface.name), Vec::new());
         }

@@ -1069,7 +1069,7 @@ fn parent_params_problem(
     // it again in a subclass is refused like any other override: a direct
     // `$price->compareTo($other)` through the parent passes the parent's
     // class, and no ordering's run-time class check runs there.
-    let comparable = name == "compareTo" && *owner == QName::parse(nvs_hir::interfaces::COMPARABLE);
+    let comparable = name == "compareTo" && owner.as_str() == nvs_hir::interfaces::COMPARABLE;
     for (index, &passed) in parent.params.iter().enumerate() {
         let taken = own.params[index];
         let passed = if comparable {
@@ -1214,7 +1214,7 @@ pub(crate) fn check_covariant_params(members: &[ClassMember], qname: &QName, env
                     continue;
                 }
                 let top = if name == "compareTo"
-                    && *root == QName::parse(nvs_hir::interfaces::COMPARABLE)
+                    && root.as_str() == nvs_hir::interfaces::COMPARABLE
                 {
                     env.interner.class(qname.clone())
                 } else {

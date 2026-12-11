@@ -1574,11 +1574,18 @@ fn resolve_extend_target(
 /// shortest walk, not a different question.
 #[must_use]
 pub fn implements_interface(qname: &QName, target: &QName, graph: &ClassGraph) -> bool {
-    if qname == target {
+    implements_interface_named(qname, target.as_str(), graph)
+}
+
+/// [`implements_interface`] for a target written as text, such as one of
+/// [`crate::interfaces`]' constants, so the caller builds no name.
+#[must_use]
+pub fn implements_interface_named(qname: &QName, target: &str, graph: &ClassGraph) -> bool {
+    if qname.as_str() == target {
         return true;
     }
     // `start` is not `target`, so the first visit that is `target` is a parent's.
-    find_in_ancestors(qname, graph, |class| (class == target).then_some(())).is_some()
+    find_in_ancestors(qname, graph, |class| (class.as_str() == target).then_some(())).is_some()
 }
 
 /// The first answer `visit` gives for `start` or one of its ancestors, or
