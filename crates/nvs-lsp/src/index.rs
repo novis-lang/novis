@@ -1087,6 +1087,11 @@ impl SymbolIndex {
         // Each file whose text moved, and whether its new text is plain.
         let mut moved = Vec::new();
         let mut restamped = false;
+        // The entries of files with errors. A class such a file could not
+        // find may be declared by a changed file, whose moved rows reach the
+        // file through the names its check missed, or by a file the index
+        // does not hold yet, which queues them all below.
+        let mut erring = BTreeSet::new();
         let (fresh, read) = freshen(&saved.files, started);
         index.work.files += read;
         for ((key, mut indexed), fresh) in saved.files.into_iter().zip(fresh) {
@@ -1111,8 +1116,11 @@ impl SymbolIndex {
                     continue;
                 }
             }
-            if indexed.errors || open_document(documents, &key).is_some() {
+            if open_document(documents, &key).is_some() {
                 stale.insert(indexed.entry.clone());
+            }
+            if indexed.errors {
+                erring.insert(indexed.entry.clone());
             }
             index.post(&key, &indexed);
             index.files.insert(key, indexed);
@@ -1160,6 +1168,11 @@ impl SymbolIndex {
                 added = true;
             }
         }
+        if added {
+            index
+                .pending
+                .extend(erring.into_iter().filter(|entry| !left.contains(entry)));
+        }
         index.lenders = stored_lenders.filter(|lenders| {
             !added && gone.is_empty() && unselected.is_empty() && lenders_hold(lenders, &moved)
         });
@@ -1183,7 +1196,8 @@ impl SymbolIndex {
     ///
     /// # Errors
     ///
-    /// When this build cannot identify itself, when a path is not UTF-8, and
+    /// When this build cannot identify itself, when a count does not fit the
+    /// format, and
     /// when the write or the rename fails, as on Windows while another process
     /// has the file open. Every error deletes the temporary file and leaves
     /// `path` as it was.
@@ -1222,7 +1236,7 @@ impl SymbolIndex {
             stamp,
             &canonical_key(root),
         )
-        .ok_or_else(|| refused("a path is not UTF-8"))?;
+        .ok_or_else(|| refused("the index is too large for its file format"))?;
         disk_index::write(path, &bytes)
     }
 

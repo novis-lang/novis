@@ -98,10 +98,46 @@ fn run(cwd: &Path, command: &str, args: &[&str]) -> (String, String, bool) {
     run_with_data(cwd, &cwd.join(".nvsdata"), command, args)
 }
 
-/// `nvs --data <data> <command> <args...>` run in `cwd`.
+/// `nvs --data <data> <command> <args...>` run in `cwd`, with the user's
+/// folders under `cwd`'s `.home` ([`run_in_home`]).
 fn run_with_data(cwd: &Path, data: &Path, command: &str, args: &[&str]) -> (String, String, bool) {
+    run_in_home(cwd, data, &cwd.join(".home"), command, args)
+}
+
+/// The environment that puts the user's cache folder under `home` on every
+/// platform: `%LOCALAPPDATA%`, `$XDG_CACHE_HOME` and `$HOME`. So no call
+/// reaches the cache folder of the user who runs the tests.
+fn home_env(home: &Path) -> [(&'static str, &Path); 3] {
+    [
+        ("LOCALAPPDATA", home),
+        ("XDG_CACHE_HOME", home),
+        ("HOME", home),
+    ]
+}
+
+/// The user's cache folder [`home_env`] names for `home`.
+fn user_cache(home: &Path) -> std::path::PathBuf {
+    let env = home_env(home);
+    nvs_config::data::user_cache_for(std::env::consts::OS, |name| {
+        env.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_os_str().to_owned())
+    })
+    .expect("every platform's variable is set")
+}
+
+/// `nvs --data <data> <command> <args...>` run in `cwd`, with the user's
+/// folders under `home`.
+fn run_in_home(
+    cwd: &Path,
+    data: &Path,
+    home: &Path,
+    command: &str,
+    args: &[&str],
+) -> (String, String, bool) {
     let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
         .current_dir(cwd)
+        .envs(home_env(home))
         .arg("--data")
         .arg(data)
         .arg(command)
@@ -208,18 +244,123 @@ fn a_call_without_a_data_folder_answers_cold() {
     let dir = project("index-cold", &[]);
     let (with, err, ok) = code(&dir, &["refs", r"Shop\Cart::addItem"]);
     assert!(ok, "{err}");
-    // A data folder that is a file has no index file to load or save, so
-    // every call analyses the whole project and gives the same answer.
+    // A data folder that is a file, and a user's home that is a file too,
+    // leave no index file to load or save. So every call analyses the whole
+    // project, gives the same answer and says so once.
     let file = dir.join("not-a-folder");
     fs::write(&file, "").expect("a writable scratch file");
     for _ in 0..2 {
         let (without, err, ok) =
-            run_with_data(&dir, &file, "code", &["refs", r"Shop\Cart::addItem"]);
+            run_in_home(&dir, &file, &file, "code", &["refs", r"Shop\Cart::addItem"]);
         assert!(ok, "{err}");
         assert_eq!(without, with);
+        let warned: Vec<&str> = err
+            .lines()
+            .filter(|line| line.contains("cannot be written"))
+            .collect();
+        assert_eq!(warned.len(), 1, "{err}");
+        assert!(
+            warned[0].ends_with("This call indexes the whole project and saves no index file."),
+            "{err}"
+        );
     }
     assert!(file.is_file());
     assert_eq!(fs::read(&file).expect("the file reads"), b"");
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn nvs_code_keeps_its_index_where_the_data_folder_cannot_be_written() {
+    let dir = project("index-cache", &[]);
+    age(&dir);
+    let (with, err, ok) = code(&dir, &["refs", r"Shop\Cart::addItem"]);
+    assert!(ok, "{err}");
+    let data = dir.join("not-a-folder");
+    fs::write(&data, "").expect("a writable scratch file");
+    let home = dir.join(".home");
+    let kept = user_cache(&home).join("lsp-index");
+    assert!(index_files(&kept).is_empty() && !kept.exists());
+
+    let (first, err, ok) = run_with_data(&dir, &data, "code", &["refs", r"Shop\Cart::addItem"]);
+    assert!(ok, "{err}");
+    assert_eq!(first, with);
+    let warned: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("cannot be written"))
+        .collect();
+    assert_eq!(warned.len(), 1, "one line names both folders: {err}");
+    assert!(warned[0].contains("not-a-folder"), "{err}");
+    assert!(
+        warned[0].ends_with(&format!("The index file is saved in {}.", kept.display())),
+        "{err}"
+    );
+    let saved: Vec<_> = fs::read_dir(&kept)
+        .expect("the cache folder was made")
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .collect();
+    assert_eq!(saved.len(), 1, "the index file and no probe: {saved:?}");
+    let bytes = fs::read(&saved[0]).expect("the index file reads");
+    assert!(bytes.starts_with(b"NVSIDX"));
+
+    // The next call loads that file, analyses nothing and saves nothing.
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&dir)
+        .envs(home_env(&home))
+        .env("NOVIS_COUNT_WORK", "1")
+        .arg("--data")
+        .arg(&data)
+        .args(["code", "refs", r"Shop\Cart::addItem"])
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), first);
+    let err = String::from_utf8_lossy(&out.stderr);
+    if cfg!(debug_assertions) {
+        assert!(
+            err.contains(" parsed=0 "),
+            "a warm call parses nothing: {err}"
+        );
+    }
+    assert_eq!(fs::read(&saved[0]).expect("the index file reads"), bytes);
+    assert_eq!(fs::read(&data).expect("the file reads"), b"");
+}
+
+// covers: tools:cli/nvs-code
+#[test]
+fn a_warm_code_call_analyses_no_file_with_errors() {
+    let broken = "<?nvs\nnamespace Shop;\n\nclass Broken {\n    \
+                  public function total(): int {\n        return 'none';\n    }\n}\n";
+    let dir = project("warm-errors", &[("src/Broken.nvs", broken)]);
+    age(&dir);
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    fs::File::options()
+        .write(true)
+        .open(dir.join("src/Broken.nvs"))
+        .and_then(|file| file.set_modified(hour_ago))
+        .expect("a scratch file takes a modification time");
+    let (first, err, ok) = code(&dir, &["refs", r"Shop\Cart::addItem"]);
+    assert!(ok, "{err}");
+    assert!(err.contains("src/Broken.nvs"), "{err}");
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .current_dir(&dir)
+        .envs(home_env(&dir.join(".home")))
+        .env("NOVIS_COUNT_WORK", "1")
+        .arg("--data")
+        .arg(dir.join(".nvsdata"))
+        .args(["code", "refs", r"Shop\Cart::addItem"])
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), first);
+    let err = String::from_utf8_lossy(&out.stderr);
+    // The file with errors is still counted, from its saved entry.
+    assert!(err.contains("src/Broken.nvs"), "{err}");
+    if cfg!(debug_assertions) {
+        assert!(
+            err.contains(" parsed=0 "),
+            "a warm call parses nothing: {err}"
+        );
+    }
 }
 
 /// A program with one route and a method that takes a route, and a call that

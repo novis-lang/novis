@@ -16,7 +16,9 @@
 //!
 //! **The developer's folder is not the data folder.** [`developer`] is the platform's configuration
 //! folder and `nvs` in it, and holds what belongs to a person: the private key `nvs debug key`
-//! makes ([`DEVELOPER_KEY`]). It is the one folder per user `nvs` keeps.
+//! makes ([`DEVELOPER_KEY`]). [`user_cache`] is the platform's cache folder and `nvs` in it,
+//! and holds what a user's `nvs` can rebuild where the data folder cannot be written: the
+//! editor's index file `nvs code` saves. These are the two folders per user `nvs` keeps.
 //!
 //! **One value per process.** The CLI names the folder once at startup through [`set`], and every
 //! reader asks [`current`]. A process that never set one — an in-process test, a library caller —
@@ -815,7 +817,7 @@ pub const DEVELOPER_KEY: &str = "debug-key.pem";
 /// configuration folder and `nvs` in it. `None` where the environment names no such folder.
 ///
 /// It holds what belongs to a person and not to a deployment, which is the private key
-/// `nvs debug key` makes. It is the one folder per user `nvs` keeps, and nothing creates it but
+/// `nvs debug key` makes. Nothing creates it but
 /// the command that writes into it, with [`create_private_root`].
 #[must_use]
 pub fn developer() -> Option<PathBuf> {
@@ -830,13 +832,7 @@ pub fn developer_for(
     os: &str,
     env: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Option<PathBuf> {
-    // A relative value names no folder (the XDG specification ignores one), so it is skipped.
-    // `has_root` and not `is_absolute`, so a test of one platform's rule runs on every host.
-    let absolute = |name: &str| {
-        env(name)
-            .map(PathBuf::from)
-            .filter(|path| path.has_root() || (os == "windows" && !path.as_os_str().is_empty()))
-    };
+    let absolute = |name: &str| absolute_var(os, &env, name);
     let base = match os {
         "windows" => absolute("APPDATA")?,
         "macos" => absolute("HOME")?
@@ -845,6 +841,50 @@ pub fn developer_for(
         _ => match absolute("XDG_CONFIG_HOME") {
             Some(config) => config,
             None => absolute("HOME")?.join(".config"),
+        },
+    };
+    Some(base.join("nvs"))
+}
+
+/// The environment variable `name` as a folder, where it names one on the platform `os`.
+fn absolute_var(
+    os: &str,
+    env: &impl Fn(&str) -> Option<std::ffi::OsString>,
+    name: &str,
+) -> Option<PathBuf> {
+    // A relative value names no folder (the XDG specification ignores one), so it is skipped.
+    // `has_root` and not `is_absolute`, so a test of one platform's rule runs on every host.
+    env(name)
+        .map(PathBuf::from)
+        .filter(|path| path.has_root() || (os == "windows" && !path.as_os_str().is_empty()))
+}
+
+/// The user's own cache folder for Novis: the platform's cache folder and `nvs` in it. `None`
+/// where the environment names no such folder.
+///
+/// It holds what `nvs` can rebuild and keeps per user where the data folder cannot be written,
+/// which is the editor's index file `nvs code` saves (`rule:tooling/nvs-code-answers-about-the-project`).
+/// Nothing creates it but the code that writes into it, with [`create_private_root`].
+#[must_use]
+pub fn user_cache() -> Option<PathBuf> {
+    user_cache_for(std::env::consts::OS, |name| std::env::var_os(name))
+}
+
+/// [`user_cache`] on the platform `os` names, reading the environment through `env`:
+/// `%LOCALAPPDATA%\nvs` on Windows, `~/Library/Caches/nvs` on macOS, and elsewhere
+/// `$XDG_CACHE_HOME/nvs`, or `~/.cache/nvs` where that is unset or not absolute.
+#[must_use]
+pub fn user_cache_for(
+    os: &str,
+    env: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let absolute = |name: &str| absolute_var(os, &env, name);
+    let base = match os {
+        "windows" => absolute("LOCALAPPDATA")?,
+        "macos" => absolute("HOME")?.join("Library").join("Caches"),
+        _ => match absolute("XDG_CACHE_HOME") {
+            Some(cache) => cache,
+            None => absolute("HOME")?.join(".cache"),
         },
     };
     Some(base.join("nvs"))
@@ -1015,6 +1055,49 @@ mod tests {
             "a relative XDG_CONFIG_HOME is ignored"
         );
         assert_eq!(developer("linux", env(&[])), None);
+    }
+
+    // covers: tools:cli/nvs-code
+    #[test]
+    fn the_user_cache_folder_is_the_platform_cache_folder() {
+        use std::ffi::OsString;
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| OsString::from(value))
+            }
+        };
+        let cache = super::user_cache_for;
+        assert_eq!(
+            cache(
+                "windows",
+                env(&[("LOCALAPPDATA", r"C:\Users\ana\AppData\Local")])
+            ),
+            Some(PathBuf::from(r"C:\Users\ana\AppData\Local").join("nvs"))
+        );
+        assert_eq!(cache("windows", env(&[])), None);
+        assert_eq!(
+            cache("macos", env(&[("HOME", "/Users/ana")])),
+            Some(PathBuf::from("/Users/ana/Library/Caches/nvs"))
+        );
+        assert_eq!(
+            cache(
+                "linux",
+                env(&[("XDG_CACHE_HOME", "/cache"), ("HOME", "/home/ana")])
+            ),
+            Some(PathBuf::from("/cache/nvs"))
+        );
+        assert_eq!(
+            cache(
+                "linux",
+                env(&[("XDG_CACHE_HOME", "cache"), ("HOME", "/home/ana")])
+            ),
+            Some(PathBuf::from("/home/ana/.cache/nvs")),
+            "a relative XDG_CACHE_HOME is ignored"
+        );
+        assert_eq!(cache("linux", env(&[])), None);
     }
 
     #[test]

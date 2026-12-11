@@ -1333,9 +1333,9 @@ fn wants(documents: &Documents, encoding: PositionEncoding, request: &Request) -
     Wants::Names(names)
 }
 
-/// The index file of the workspace the client named, under the data folder's
-/// `cache/lsp-index/`. `None` without a root or a data folder, and at a scope
-/// other than `Workspace`, whose tree is the open documents.
+/// The index file of the workspace the client named ([`index_file_of`]).
+/// `None` without a root or a writable folder, and at a scope other than
+/// `Workspace`, whose tree is the open documents.
 fn index_file(settings: &Settings) -> Option<PathBuf> {
     if settings.scope != CheckScope::Workspace {
         return None;
@@ -3998,6 +3998,8 @@ pub struct Workspace {
     surveyed: bool,
     /// The index, at workspace scope over [`Self::root`].
     index: SymbolIndex,
+    /// The index file and the reason, where this call's save of it failed.
+    unsaved: Option<(PathBuf, String)>,
 }
 
 impl Workspace {
@@ -4038,6 +4040,15 @@ impl Workspace {
     #[must_use]
     pub const fn index(&self) -> &SymbolIndex {
         &self.index
+    }
+
+    /// The index file and the reason its save failed, where this call saved
+    /// it and the save failed. The index in memory is whole either way.
+    #[must_use]
+    pub fn unsaved(&self) -> Option<(&Path, &str)> {
+        self.unsaved
+            .as_ref()
+            .map(|(file, why)| (file.as_path(), why.as_str()))
     }
 }
 
@@ -4094,6 +4105,7 @@ pub fn workspace_answering(root: &Path, file: Option<&Path>) -> Workspace {
 ///
 /// The index file is written where the index changed, and where this call
 /// surveyed a tree whose file stored no lenders, so the next call takes them.
+/// A failed write is kept for [`Workspace::unsaved`].
 fn indexed(root: &Path, file: Option<&Path>, eager: bool) -> Workspace {
     let mut documents = Documents::new();
     let mut index = match file {
@@ -4114,28 +4126,109 @@ fn indexed(root: &Path, file: Option<&Path>, eager: bool) -> Workspace {
     index.use_workers(0);
     index.settle(&documents);
     index.stop_workers();
+    let mut unsaved = None;
     if let Some(file) = file
         && (index.generation() != 0 || (surveyed && !held))
-        && let Some(dir) = file.parent()
-        && nvs_config::data::create_private_root(dir).is_ok()
     {
         let lenders = surveyed.then(|| documents.lenders());
-        drop(index.save_with_lenders(file, root, lenders));
+        let saved = file
+            .parent()
+            .map_or(Ok(()), nvs_config::data::create_private_root)
+            .and_then(|()| index.save_with_lenders(file, root, lenders));
+        if let Err(err) = saved {
+            unsaved = Some((file.to_owned(), err.to_string()));
+        }
     }
     Workspace {
         root: root.to_owned(),
         documents,
         surveyed,
         index,
+        unsaved,
     }
 }
 
-/// The index file of the workspace `root` in the data folder, the one the
-/// editor reads and writes for that root. `None` without a data folder.
+/// Where the index file of one workspace lives ([`index_home_of`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IndexHome {
+    /// The file in the data folder's `cache/lsp-index/`, the usual place.
+    Data(PathBuf),
+    /// The file in the user's cache folder ([`nvs_config::data::user_cache`]),
+    /// because the data folder's index directory, `unwritable`, cannot be
+    /// written. `unwritable` is `None` where there is no data folder.
+    Cache {
+        /// The index file.
+        file: PathBuf,
+        /// The data folder's index directory.
+        unwritable: Option<PathBuf>,
+    },
+    /// No folder can be written, so a call analyses the whole tree and saves
+    /// nothing. Each is the index directory that was tried, where there is one.
+    Nowhere {
+        /// The data folder's index directory.
+        data: Option<PathBuf>,
+        /// The user's cache folder's index directory.
+        cache: Option<PathBuf>,
+    },
+}
+
+impl IndexHome {
+    /// The index file, where there is one.
+    #[must_use]
+    pub fn file(&self) -> Option<&Path> {
+        match self {
+            Self::Data(file) | Self::Cache { file, .. } => Some(file),
+            Self::Nowhere { .. } => None,
+        }
+    }
+}
+
+/// Where the index file of the workspace `root` lives: the data folder's
+/// `cache/lsp-index/` where that can be written, and otherwise the user's
+/// cache folder's `lsp-index/`. Each is created privately where it is
+/// missing.
+///
+/// A directory that holds the root's index file already counts as writable,
+/// so a warm call costs one `metadata` call here. Otherwise one empty file is
+/// created in it and deleted, because a directory that exists may still be
+/// read-only.
+#[must_use]
+pub fn index_home_of(root: &Path) -> IndexHome {
+    let data = nvs_config::data::current().map(|folder| folder.lsp_index());
+    if let Some(dir) = &data
+        && let Some(file) = writable_file(dir, root)
+    {
+        return IndexHome::Data(file);
+    }
+    let cache = nvs_config::data::user_cache().map(|folder| folder.join("lsp-index"));
+    match cache.as_deref().and_then(|dir| writable_file(dir, root)) {
+        Some(file) => IndexHome::Cache {
+            file,
+            unwritable: data,
+        },
+        None => IndexHome::Nowhere { data, cache },
+    }
+}
+
+/// The index file of `root` in `dir`, where `dir` can be written.
+fn writable_file(dir: &Path, root: &Path) -> Option<PathBuf> {
+    let file = crate::disk_index::file_for(dir, root);
+    if file.is_file() {
+        return Some(file);
+    }
+    nvs_config::data::create_private_root(dir).ok()?;
+    let probe = dir.join(format!(".probe.{}", std::process::id()));
+    std::fs::File::create_new(&probe).ok()?;
+    drop(std::fs::remove_file(&probe));
+    Some(file)
+}
+
+/// The index file of the workspace `root`, the one the editor reads and
+/// writes for that root ([`index_home_of`]). `None` where no folder can be
+/// written.
 #[must_use]
 pub fn index_file_of(root: &Path) -> Option<PathBuf> {
-    let folder = nvs_config::data::current()?;
-    Some(crate::disk_index::file_for(&folder.lsp_index(), root))
+    index_home_of(root).file().map(Path::to_path_buf)
 }
 
 /// The settings one `.lspt` case is answered under.

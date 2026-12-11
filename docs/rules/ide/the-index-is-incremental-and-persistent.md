@@ -154,7 +154,11 @@ trusted. Otherwise the file is hashed, and a match is trusted and takes the new 
 waits to index it again, which parses it once, and every entry that owns a file its moved rows reach waits
 after that turn. A
 file that is gone leaves the index and queues its readers, a file the index does not hold is queued, and
-an entry that indexed a file with an error is queued, because a class it could not find may exist now. A
+an entry that indexed a file with an error keeps its entry and its stamp as a clean file does. A class
+such a file could not find can appear in two ways: a changed file declares it, and its moved rows reach
+the file through the names its check missed, or a file the index does not hold declares it, and then
+every entry of a file with errors is queued with it. So a load of an unchanged tree analyses nothing,
+whatever its errors. A
 stamp is recorded only for a file that is not an open buffer and whose modification time is more than two
 seconds before the analysis started, so a write inside one tick of a coarse clock is hashed at the next
 start rather than trusted.

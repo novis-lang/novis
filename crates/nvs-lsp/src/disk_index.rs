@@ -37,8 +37,12 @@
 //! file only in the survey that wrote it, and no reader of a lent site reads
 //! it. `0` means the writer had no survey, and a load then surveys.
 //!
-//! A string is a `u32` length and its UTF-8 bytes. Every path is written once,
-//! in the path table, and referred to by its index, because one file's sites
+//! A string is a `u32` length and its UTF-8 bytes. A path is a `u32` length
+//! and its bytes as this platform writes them ([`path_bytes`]): its UTF-8
+//! where it has one, the raw bytes on Unix, and on Windows WTF-8, which is
+//! UTF-8 that may also hold a lone surrogate. So a path that is not UTF-8 is
+//! written like any other, and one such path never stops a save. Every path
+//! is written once, in the path table, and referred to by its index, because one file's sites
 //! all name the same path. An entry carries the file's content hash, its size
 //! and modification time when they can be trusted ([`Stamp`]), its surface
 //! rows (each a symbol, a kind byte, a visibility byte and two 32-byte
@@ -97,7 +101,7 @@ const MAGIC: &[u8; 6] = b"NVSIDX";
 
 /// The layout's version. A change to what is written raises it, and a file of
 /// another version is discarded.
-pub(crate) const FORMAT: u32 = 11;
+pub(crate) const FORMAT: u32 = 12;
 
 /// The length of a digest on disk.
 const DIGEST: usize = 32;
@@ -256,8 +260,8 @@ pub(crate) struct Saved {
 }
 
 /// The bytes of an index file over `files`, `reads`, `programs`, `inputs` and `lenders`, for the
-/// build `stamp` and the canonical workspace `root`. `None` when a path is not UTF-8, which
-/// the format cannot write.
+/// build `stamp` and the canonical workspace `root`. `None` when a count or a length does not
+/// fit a `u32`.
 pub(crate) fn encode<'a>(
     files: impl Iterator<Item = (&'a PathBuf, &'a Indexed)>,
     reads: impl Iterator<Item = (&'a PathBuf, &'a Vec<PathBuf>)>,
@@ -314,10 +318,10 @@ pub(crate) fn encode<'a>(
     out.out.extend_from_slice(MAGIC);
     out.u32(FORMAT);
     out.out.extend_from_slice(stamp.as_bytes());
-    out.str(root.to_str()?)?;
+    out.bytes(&path_bytes(root))?;
     out.u32(u32::try_from(body.paths.len()).ok()?);
     for path in &body.table {
-        out.str(path)?;
+        out.bytes(path)?;
     }
     out.out.extend_from_slice(&body.out);
     let checksum = content_hash(&out.out);
@@ -339,14 +343,14 @@ pub(crate) fn decode(bytes: &[u8], stamp: Digest, root: &Path) -> Option<Saved> 
     if reader.take(MAGIC.len())? != MAGIC
         || reader.u32()? != FORMAT
         || reader.digest()? != stamp
-        || Path::new(reader.str()?) != root
+        || path_of(reader.bytes()?)? != root
     {
         return None;
     }
     let paths = reader.count(least::STR)?;
     let mut table = Vec::with_capacity(paths);
     for _ in 0..paths {
-        table.push(PathBuf::from(reader.str()?));
+        table.push(path_of(reader.bytes()?)?);
     }
     reader.paths = table;
 
@@ -417,8 +421,110 @@ struct Writer {
     out: Vec<u8>,
     /// Each path's index in `table`.
     paths: FxHashMap<PathBuf, u32>,
-    /// Every path written, in the order it was first written.
-    table: Vec<String>,
+    /// Every path written, in the order it was first written, as
+    /// [`path_bytes`] writes it.
+    table: Vec<Vec<u8>>,
+}
+
+/// `path` as the index file writes it: its UTF-8 bytes where it is UTF-8,
+/// and otherwise the raw bytes on Unix and WTF-8 on Windows. [`path_of`]
+/// reads it back.
+fn path_bytes(path: &Path) -> Vec<u8> {
+    if let Some(text) = path.to_str() {
+        return text.as_bytes().to_vec();
+    }
+    platform_bytes(path)
+}
+
+#[cfg(unix)]
+fn platform_bytes(path: &Path) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    path.as_os_str().as_bytes().to_vec()
+}
+
+/// WTF-8: each UTF-16 unit pair as its UTF-8 character, and a lone surrogate
+/// as the three bytes UTF-8 would give its code point.
+#[cfg(windows)]
+fn platform_bytes(path: &Path) -> Vec<u8> {
+    use std::os::windows::ffi::OsStrExt;
+    let mut out = Vec::new();
+    for unit in char::decode_utf16(path.as_os_str().encode_wide()) {
+        match unit {
+            Ok(c) => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+            Err(lone) => {
+                let code = lone.unpaired_surrogate();
+                out.extend_from_slice(&[
+                    0xE0 | (code >> 12).to_le_bytes()[0],
+                    0x80 | ((code >> 6) & 0x3F).to_le_bytes()[0],
+                    0x80 | (code & 0x3F).to_le_bytes()[0],
+                ]);
+            }
+        }
+    }
+    out
+}
+
+/// A platform with neither form writes the lossy text.
+#[cfg(not(any(unix, windows)))]
+fn platform_bytes(path: &Path) -> Vec<u8> {
+    path.to_string_lossy().as_bytes().to_vec()
+}
+
+/// The path [`path_bytes`] wrote as `bytes`. `None` for bytes this platform
+/// cannot have written.
+fn path_of(bytes: &[u8]) -> Option<PathBuf> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Some(PathBuf::from(text));
+    }
+    platform_path(bytes)
+}
+
+#[cfg(unix)]
+fn platform_path(bytes: &[u8]) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    Some(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+}
+
+/// WTF-8 back to UTF-16: UTF-8 decoding that also takes a surrogate's code
+/// point. An overlong form, a code point past U+10FFFF and a broken sequence
+/// are `None`, since the bytes are untrusted.
+#[cfg(windows)]
+fn platform_path(bytes: &[u8]) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    let mut wide = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&lead) = bytes.get(at) {
+        let (len, first, least) = match lead {
+            0x00..=0x7F => (1, u32::from(lead), 0),
+            0xC2..=0xDF => (2, u32::from(lead & 0x1F), 0x80),
+            0xE0..=0xEF => (3, u32::from(lead & 0x0F), 0x800),
+            0xF0..=0xF4 => (4, u32::from(lead & 0x07), 0x1_0000),
+            _ => return None,
+        };
+        let mut code = first;
+        for &byte in bytes.get(at + 1..at + len)? {
+            if byte & 0xC0 != 0x80 {
+                return None;
+            }
+            code = (code << 6) | u32::from(byte & 0x3F);
+        }
+        if code < least || code > 0x10_FFFF {
+            return None;
+        }
+        if let Some(over) = code.checked_sub(0x1_0000) {
+            wide.push(0xD800 | u16::try_from(over >> 10).ok()?);
+            wide.push(0xDC00 | u16::try_from(over & 0x3FF).ok()?);
+        } else {
+            wide.push(u16::try_from(code).ok()?);
+        }
+        at += len;
+    }
+    Some(PathBuf::from(std::ffi::OsString::from_wide(&wide)))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn platform_path(_bytes: &[u8]) -> Option<PathBuf> {
+    None
 }
 
 impl Writer {
@@ -448,8 +554,13 @@ impl Writer {
     }
 
     fn str(&mut self, value: &str) -> Option<()> {
+        self.bytes(value.as_bytes())
+    }
+
+    /// A `u32` length and `value`.
+    fn bytes(&mut self, value: &[u8]) -> Option<()> {
         self.len(value.len())?;
-        self.out.extend_from_slice(value.as_bytes());
+        self.out.extend_from_slice(value);
         Some(())
     }
 
@@ -480,7 +591,7 @@ impl Writer {
             Some(at) => *at,
             None => {
                 let at = u32::try_from(self.table.len()).ok()?;
-                self.table.push(path.to_str()?.to_owned());
+                self.table.push(path_bytes(path));
                 self.paths.insert(path.to_path_buf(), at);
                 at
             }
@@ -887,8 +998,13 @@ impl<'a> Reader<'a> {
     }
 
     fn str(&mut self) -> Option<&'a str> {
+        std::str::from_utf8(self.bytes()?).ok()
+    }
+
+    /// A `u32` length and that many bytes.
+    fn bytes(&mut self) -> Option<&'a [u8]> {
         let len = usize::try_from(self.u32()?).ok()?;
-        std::str::from_utf8(self.take(len)?).ok()
+        self.take(len)
     }
 
     fn string(&mut self) -> Option<String> {
@@ -1311,5 +1427,54 @@ mod tests {
             decode(&without, stamp, &root).is_some_and(|saved| saved.lenders.is_none()),
             "a file written with no survey has no lenders"
         );
+    }
+
+    /// A path that is not UTF-8, on this platform's own terms.
+    #[cfg(unix)]
+    fn not_utf8(dir: &Path) -> PathBuf {
+        use std::os::unix::ffi::OsStrExt;
+        dir.join(std::ffi::OsStr::from_bytes(b"caf\xff.nvs"))
+    }
+
+    /// A path that is not UTF-8, on this platform's own terms: a lone surrogate.
+    #[cfg(windows)]
+    fn not_utf8(dir: &Path) -> PathBuf {
+        use std::os::windows::ffi::OsStringExt;
+        dir.join(std::ffi::OsString::from_wide(&[
+            u16::from(b'c'),
+            0xD800,
+            u16::from(b'.'),
+            u16::from(b'n'),
+        ]))
+    }
+
+    /// One path that is not UTF-8, as an entry, as a read and as the root, is
+    /// written into the index file and read back as it was, beside a path
+    /// that is UTF-8.
+    #[test]
+    fn an_index_with_a_path_that_is_not_utf8_is_saved() {
+        let dir = PathBuf::from(if cfg!(windows) { r"C:\shop" } else { "/shop" });
+        let odd = not_utf8(&dir);
+        assert!(odd.to_str().is_none(), "the fixture is not UTF-8: {odd:?}");
+        let plain = dir.join("Cart.nvs");
+        let stamp = Digest::from_bytes([7; DIGEST]);
+        for root in [dir.clone(), odd.clone()] {
+            let reads = [
+                (odd.clone(), vec![plain.clone(), odd.clone()]),
+                (plain.clone(), vec![odd.clone()]),
+            ];
+            let bytes = encode(
+                std::iter::empty::<(&PathBuf, &Indexed)>(),
+                reads.iter().map(|(entry, read)| (entry, read)),
+                std::iter::empty(),
+                std::iter::empty(),
+                None,
+                stamp,
+                &root,
+            )
+            .expect("a path that is not UTF-8 is written");
+            let saved = decode(&bytes, stamp, &root).expect("the file reads back");
+            assert_eq!(saved.reads, reads.to_vec(), "under the root {root:?}");
+        }
     }
 }

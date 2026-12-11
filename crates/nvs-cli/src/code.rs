@@ -17,8 +17,11 @@
 //! it wrote by class.
 //!
 //! A call loads the editor's index file for the project root from the data
-//! folder ([`nvs_lsp::index_file_of`]) and saves it again when it analysed
-//! anything, so the editor and every call share one index. The load compares
+//! folder ([`nvs_lsp::index_home_of`]) and saves it again when it analysed
+//! anything, so the editor and every call share one index. Where the data
+//! folder cannot be written, the file lives in the user's cache folder, and
+//! [`home_line`] prints one line naming both. A failed save prints one line
+//! naming the file and the reason. The load compares
 //! each indexed file's size and modification time with the stamp the index
 //! recorded, and reads and hashes only a file whose stamp moved or that has
 //! none, and every configuration input. It analyses, on the workers, each
@@ -34,7 +37,7 @@
 //! the search too while the index has nothing to analyse
 //! ([`nvs_lsp::workspace_answering`]). Any other call runs it, which reads
 //! every file under the root and parses each file such a program reaches, and
-//! stores it in the index file. Without a data folder,
+//! stores it in the index file. With neither folder writable,
 //! or with an index file that does not load, every `.nvs` file under the root
 //! is analysed, on the workers too. There is no daemon.
 //!
@@ -706,6 +709,43 @@ fn warning(erring: &[Erring]) -> Vec<String> {
     lines
 }
 
+/// The one line a call prints on standard error when the index file is not in
+/// the data folder: the folder it could not write and the folder it used, or
+/// that it saves none. `None` for an index file in the data folder.
+fn home_line(home: &nvs_lsp::IndexHome) -> Option<String> {
+    let shown = |dir: &Path| escaped(&dir.display().to_string());
+    Some(match home {
+        nvs_lsp::IndexHome::Data(_) => return None,
+        nvs_lsp::IndexHome::Cache { file, unwritable } => {
+            let used = shown(file.parent().unwrap_or(file));
+            match unwritable {
+                Some(data) => format!(
+                    "warning: {} cannot be written. The index file is saved in {used}.",
+                    shown(data)
+                ),
+                None => {
+                    format!("warning: there is no data folder. The index file is saved in {used}.")
+                }
+            }
+        }
+        nvs_lsp::IndexHome::Nowhere { data, cache } => {
+            let tried: Vec<String> = [data, cache]
+                .into_iter()
+                .flatten()
+                .map(|dir| shown(dir))
+                .collect();
+            let what = match tried.as_slice() {
+                [] => "no folder for the index file".to_owned(),
+                [one] => one.clone(),
+                [first, second, ..] => format!("{first} and {second}"),
+            };
+            format!(
+                "warning: {what} cannot be written. This call indexes the whole project and saves no index file."
+            )
+        }
+    })
+}
+
 impl Project {
     /// Finds the project and indexes it from the data folder's index file,
     /// saving that file again, and reports on standard error how many of its
@@ -729,8 +769,19 @@ impl Project {
         })?;
         let cwd = canonical_key(&cwd);
         let root = project_root(&cwd);
-        let file = nvs_lsp::index_file_of(&root);
-        Ok(Self::indexed(cwd, build(&root, file.as_deref())))
+        let home = nvs_lsp::index_home_of(&root);
+        if let Some(line) = home_line(&home) {
+            eprintln!("{line}");
+        }
+        let workspace = build(&root, home.file());
+        if let Some((file, why)) = workspace.unsaved() {
+            eprintln!(
+                "warning: the index file {} cannot be saved: {}",
+                escaped(&file.display().to_string()),
+                escaped(why)
+            );
+        }
+        Ok(Self::indexed(cwd, workspace))
     }
 
     /// The project indexed in `workspace`, from the index file or from every
