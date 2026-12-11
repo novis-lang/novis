@@ -385,6 +385,23 @@ as long as one file's parse.
 check (`check_files`). It freed 1% of the check's peak for one `realloc` per file, which spends
 work to buy memory, against the ordering.
 
+**A one-shot check keeps each walked file's record, not its facts.** A run with a store that
+writes its records right after the check (`nvs check`, `run`, `build`, `test`; not a server,
+which defers them) turns on `Session::keep_records`. `CheckCache::keep_walked`
+(`crates/nvs-types/src/partial.rs`) then encodes each walked output into its record as the
+walk ends (own file first, else every file of the program, as `records::prepare` chose), keeps
+the output without its expression facts, and moves the facts into the program's table, which
+took a clone before. `records::prepare` writes a kept record as it is, and the CLI frees the
+kept records with their outputs once prepared (`Session::forget_kept_records`). A later check
+that reads such an output decodes its facts once (`CheckCache::current`). The other way out,
+the program's table reading the cache's per-file tables, was declined: it rewrites every
+reader of `ExprTypeTable`, and the record is work the run did anyway, now done once instead of
+after the check. **Cost:** the record's bytes per walked file, from its walk until the records
+are prepared, against a second copy of its facts. Measured on `large_program`: 94.5 to 87.19
+bytes per source byte, 15.03 to 14.76 allocations per token. A record that names files in an
+order `records::prepare` would not use (a program file with no path) is not written, and the
+next run checks that file.
+
 **A resolved call boxes its type-argument facts.** The eight facts only a member on a
 written-type roster needs (`written_class` to `path_graph`) are one `WrittenTypeArg` behind
 `ResolvedCall::written_args`, an `Option<Box<_>>`. A reader calls `written()`, which returns an
@@ -593,8 +610,10 @@ builds, and the session builds once they all end.
   largest site by bytes live at the peak until the final bounds hold.
   - [x] The parser's call arguments, statements, `if` arms, array items and parameters take
     exactly their room (`take_exact`, `crates/nvs-syntax/src/parser/mod.rs`).
-  - [ ] What the check keeps live across files during its walk: the cache's `FileOutput` of every
-    walked file beside the program's table.
+  - [x] What the check keeps live across files during its walk: the cache's `FileOutput` of every
+    walked file beside the program's table. A one-shot check with a store keeps each walked
+    file's record instead (`CheckCache::keep_walked`): 87.19 bytes per source byte, down
+    from 94.5.
   - [x] `ResolvedCall`'s rare fields behind one `Option<Box<_>>` (`WrittenTypeArg`): 264 bytes,
     down from about 380.
   - [ ] The lowering's allocations, toward 4 per token.
@@ -621,32 +640,35 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. Its seventh session took a new
-DHAT profile of `check` and landed three commits, each from its top allocation sites:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item's third
+checkpoint (what the check keeps live across files) is ticked. Its eighth session landed:
 
-- `0f7d5521e9`: ten sites that printed a `QName` into a `String` only to compare it read
-  `QName::as_str`, and `release_all_locals` (`crates/nvs-ir/src/lower/mod.rs:5306`) sorts only
-  its refcounted locals, into a list the lowering keeps (`release_order`).
-- `43a9a31040`: `deprecated::warn_uses` returns at once when the program declares no
-  deprecation, and skips a use whose owner declares none before it builds a member.
-- `5dc06fc2a4`: fourteen sites compared a name with `QName::parse(CONSTANT)`. They compare
-  `as_str()`, and the graph walks call `nvs_hir::implements_interface_named`.
-- Measured on `large_program`, debug, cold, each test by name:
-  - the check: 15.03 allocations per token (bound 16.6), 94.5 bytes per source byte.
-  - `code refs`: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte. At every core
-    (15 workers) 27.21 (bound 30.0), and a peak of 190 to 207 between runs (bound 228). 1 parse
-    and 1 load per file at both.
-- The sweep named nightly run 48605834825 again. A newer push run, 48703480598 at
-  `e3a5a4e8ea`, failed too. Its cost guards stopped on a release compile error in
-  `crates/nvs-cli/src/script.rs:6003`. `zero_growth` failed on linux-aarch64 and macOS, and
-  `walk`'s `no_request_waits_for_the_whole_queue` on macOS. Each has a fix in local `main`, not
-  pushed yet: `ea5665beec`, `e459bcad95` and `2cfdcc93bc`. Local `main` is 102 commits ahead of
-  `origin/main`.
+- `0b16067683`: a one-shot check with a store keeps each walked file's record, not a second
+  copy of its facts (§ *Standing decisions*, *A one-shot check keeps each walked file's
+  record*). `CheckCache::keep_walked` and `current` (`crates/nvs-types/src/partial.rs`),
+  `Session::keep_records`, `kept_record` and `forget_kept_records`
+  (`crates/nvs-lsp/src/graph.rs`), `records::prepare` and `of_file` write a kept record as it
+  is, and the CLI turns it on where a store exists and records are not deferred
+  (`crates/nvs-cli/src/main.rs`, before `check_wanting`). `warm_start` passes whole (13 tests).
+- `033e4ce19c`: rustfmt over seven files earlier stage 9 commits left unformatted.
+- Measured on `large_program`, debug, cold, the test by name: the check makes 14.76
+  allocations per token (bound now 16.3) and peaks at 87.19 bytes per source byte (bound now
+  96). `code refs` was not moved: 15.89 at one worker (bound 17.5), 97.2 bytes per source byte;
+  at 15 workers 27.21 (bound 30.0) and 190 to 207 (bound 228).
+- The sweep named nightly run 48605834825 again. It ran at `4232997af4`, before every fix in
+  § *Backlog*. Local `main` is 105 commits ahead of `origin/main`, so no newer CI run exists to
+  read; the fixes reach CI with the next push.
 
 ### Next
 
-Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. The DHAT
-profile of `check` taken this session, before its three commits, ranks by blocks:
+Stage 9 goes on: the workers' peak, then the profile loop toward the final bounds. A profile
+of `check` on 2 copies after `0b16067683` ranks by bytes live at the peak: `Box<ResolvedCall>`
+8.6%, the kept records' facts part 8.5% (`encode_parts` closure 2; the encoded facts are about
+as large as the boxed calls), `Box<Expr>` 7.2%, the program's `ExprInfo` list 6.6%, the `Stmt`
+and `Arg` lists 6.2% and 6.0%, `Inst` 5.5%, `SourceMap::read` 3.4%, and the `MethodSig` tables
+4.6%. The record's facts part is the next lever of this kind: a record written to the store as
+soon as its file is walked would free it during the walk, but needs the front key and each
+file's path inside the check. By blocks, the earlier profile's ranking still stands:
 `Vec<Inst>` growth 4.7% (callers `emit_release` 55%, `emit` 26%, `emit_stmt_marker` 12%; it
 is 30% of bytes allocated), `QName`'s `Display` 4.5% (its `to_string` callers are now fixed
 where the string was only read; left are `routes::note_call` `routes.rs:2521`,
@@ -669,15 +691,6 @@ after any matching one was written and deleted this session; a second use makes 
   per file and per member, and a site would copy nothing.
 - A landing block's instruction list is a fresh `Vec` per block, and `emit_release` is the
   largest caller of `Vec<Inst>` growth.
-- The check's peak is during the walk, in a partial check: `nvs check` keeps a session
-  (`crates/nvs-cli/src/main.rs:1621`) so it can write each file's record. So
-  `check_files` (`crates/nvs-types/src/check.rs:484`) keeps every walked file's `FileOutput`
-  in `cache.outputs`, with its walk's spare room, and the program's table absorbs a clone. Every
-  file's expression table is live twice. The program absorbs a clone because a hash map's
-  iteration order follows its capacity. Two ways out: write each file's record as it is walked,
-  so a one-shot check keeps no output; or let the program's table read the cache's per-file
-  tables instead of copying them. Both are large. A trim of the cache's copy was measured and
-  declined (§ *Standing decisions*).
 - `ResolvedCall` is 264 bytes. What is left is mostly common: six shared parameter lists (96
   bytes), `method` (a `String`, 24), `arg_slots` (a `Vec`, 24) and four `QName`s. `method` as a
   shared string would save 8 bytes and an allocation per call.
@@ -696,7 +709,9 @@ after any matching one was written and deleted this session; a second use makes 
   at one worker, about 2 times. Stage 9 owns it.
 - `ClassMember` and `MatchArm` lists still keep their doubling room
   (`crates/nvs-syntax/src/parser/decl.rs:2271`, `expr.rs:305`). Each is small in the profile.
-Tests that may go red at the full gate: an `nvs-lsp` index test that expects an edited lent
+Tests that may go red at the full gate: an `nvs-cli` test that reads a session's checked
+output or `recorded()` after a one-shot run with a store (the output is freed once its record
+is prepared); an `nvs-lsp` index test that expects an edited lent
 file to stay the lender's record, or counts the lender's partial turn after such an edit; an
 `nvs-ir` lower test that pins a `Propagate` label as a `String`; an `nvs-hir` `lenders` test or an `nvs-lsp` test that
 expects a lender to own, or lend to, a file only an autoloaded file requires, or that pins a
