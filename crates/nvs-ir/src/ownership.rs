@@ -1683,8 +1683,7 @@ impl Lend<'_> {
                         .filter(|inst| inst.on_error == Some(landing))
                         .count()
                         + terminator_targets(&block.term)
-                            .iter()
-                            .filter(|&&t| t == landing)
+                            .filter(|&t| t == landing)
                             .count()
                 })
                 .sum();
@@ -2183,8 +2182,7 @@ fn staged_release(
                 .filter(|inst| inst.on_error == Some(landing))
                 .count()
                 + terminator_targets(&block.term)
-                    .iter()
-                    .filter(|&&target| target == landing)
+                    .filter(|&target| target == landing)
                     .count()
         })
         .sum();
@@ -2439,22 +2437,7 @@ impl Walk<'_> {
     }
 }
 
-/// The blocks a terminator can jump to.
-fn terminator_targets(term: &Terminator) -> Vec<crate::ids::BlockId> {
-    match term {
-        Terminator::Return(_) | Terminator::Propagate { .. } => Vec::new(),
-        Terminator::Jump(target) => vec![*target],
-        Terminator::Throw { landing, .. } => vec![*landing],
-        Terminator::Catch { handler, onward } => vec![*handler, *onward],
-        Terminator::Switch { arms, default, .. } => {
-            let mut out: Vec<_> = arms.iter().map(|(_, target, _)| *target).collect();
-            out.push(*default);
-            out
-        }
-        Terminator::Branch {
-            then_block,
-            else_block,
-            ..
-        } => vec![*then_block, *else_block],
-    }
+/// The blocks a terminator can jump to. It allocates nothing.
+fn terminator_targets(term: &Terminator) -> impl Iterator<Item = crate::ids::BlockId> + '_ {
+    term.targets()
 }

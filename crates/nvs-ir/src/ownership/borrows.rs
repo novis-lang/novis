@@ -327,6 +327,6 @@ impl Walk<'_> {
 }
 
 /// The blocks a terminator can jump to.
-fn targets(term: &Terminator) -> Vec<BlockId> {
+fn targets(term: &Terminator) -> impl Iterator<Item = BlockId> + '_ {
     super::terminator_targets(term)
 }

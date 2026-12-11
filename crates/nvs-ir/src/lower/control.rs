@@ -2114,23 +2114,16 @@ impl<'a> Lowering<'a> {
                         self.release_merged_away(&incoming, name);
                         continue;
                     }
-                    let values: Vec<(BlockId, ValueId, Ty)> = incoming
-                        .iter()
-                        .map(|(b, e)| {
-                            let &(v, t) = &e[name];
-                            (*b, v, t)
-                        })
-                        .collect();
-                    let ty = values[0].2;
-                    let first_v = values[0].1;
-                    if values.iter().all(|&(_, v, _)| v == first_v) {
+                    // The edges are read in place: only a phi makes a list.
+                    let (first_v, ty) = incoming[0].1[name];
+                    if incoming.iter().all(|(_, e)| e[name].0 == first_v) {
                         merged.insert(name.clone(), (first_v, ty));
                     } else {
                         let (phi_v, _) = self.emit(
                             merge_block,
                             ty,
                             InstKind::Phi {
-                                incoming: values.iter().map(|&(b, v, _)| (b, v)).collect(),
+                                incoming: incoming.iter().map(|(b, e)| (*b, e[name].0)).collect(),
                             },
                         );
                         merged.insert(name.clone(), (phi_v, ty));

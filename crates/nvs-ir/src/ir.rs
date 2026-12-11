@@ -1114,29 +1114,11 @@ impl BasicBlock {
     /// `nvs-codegen`'s reverse-postorder walk does, by visiting marks.
     #[must_use]
     pub fn successors(&self) -> Vec<BlockId> {
-        let mut out: Vec<BlockId> = self.insts.iter().filter_map(|inst| inst.on_error).collect();
-        match &self.term {
-            Terminator::Return(_) | Terminator::Propagate { .. } => {}
-            Terminator::Jump(target) => out.push(*target),
-            Terminator::Throw { landing, .. } => out.push(*landing),
-            Terminator::Catch { handler, onward } => {
-                out.push(*handler);
-                out.push(*onward);
-            }
-            Terminator::Switch { arms, default, .. } => {
-                out.extend(arms.iter().map(|(_, target, _)| *target));
-                out.push(*default);
-            }
-            Terminator::Branch {
-                then_block,
-                else_block,
-                ..
-            } => {
-                out.push(*then_block);
-                out.push(*else_block);
-            }
-        }
-        out
+        self.insts
+            .iter()
+            .filter_map(|inst| inst.on_error)
+            .chain(self.term.targets())
+            .collect()
     }
 }
 
@@ -4632,6 +4614,27 @@ impl InstKind {
 }
 
 impl Terminator {
+    /// The blocks this terminator can jump to, in the order it names them: a `Switch`'s arms
+    /// and then its default, a `Branch`'s then and else block. It allocates nothing.
+    pub fn targets(&self) -> impl Iterator<Item = BlockId> + '_ {
+        type Arms<'a> = &'a [(i64, BlockId, EdgeId)];
+        let (arms, fixed): (Arms<'_>, [Option<BlockId>; 2]) = match self {
+            Terminator::Return(_) | Terminator::Propagate { .. } => (&[], [None, None]),
+            Terminator::Jump(target) => (&[], [Some(*target), None]),
+            Terminator::Throw { landing, .. } => (&[], [Some(*landing), None]),
+            Terminator::Catch { handler, onward } => (&[], [Some(*handler), Some(*onward)]),
+            Terminator::Switch { arms, default, .. } => (arms, [Some(*default), None]),
+            Terminator::Branch {
+                then_block,
+                else_block,
+                ..
+            } => (&[], [Some(*then_block), Some(*else_block)]),
+        };
+        arms.iter()
+            .map(|&(_, target, _)| target)
+            .chain(fixed.into_iter().flatten())
+    }
+
     /// Calls `f` with every SSA value this terminator reads.
     pub fn for_each_operand(&self, mut f: impl FnMut(ValueId)) {
         match self {

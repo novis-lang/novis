@@ -277,13 +277,18 @@ pub(crate) fn callback(kind: &InstKind) -> Option<String> {
     }
 }
 
-/// Every value's type in `f`.
+/// Every value's type in `f`. The map takes its room once, from a count of the typed values,
+/// so it grows by no rehash.
 pub(crate) fn types(f: &Function) -> FxHashMap<ValueId, Ty> {
-    f.blocks
-        .iter()
-        .flat_map(|block| &block.insts)
-        .filter_map(|inst| Some((inst.result?, inst.ty?)))
-        .collect()
+    let typed = || {
+        f.blocks
+            .iter()
+            .flat_map(|block| &block.insts)
+            .filter_map(|inst| Some((inst.result?, inst.ty?)))
+    };
+    let mut tys = FxHashMap::with_capacity_and_hasher(typed().count(), Default::default());
+    tys.extend(typed());
+    tys
 }
 
 /// The `Core` classes none of whose members parks its task. A member of any
