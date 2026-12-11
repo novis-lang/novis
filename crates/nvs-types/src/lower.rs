@@ -1380,7 +1380,8 @@ mod tests {
             src: map.file(file),
             stmts: &stmts,
         }];
-        let enums = crate::enums::build_enum_table(&files, &[], &mut diags);
+        let enums =
+            crate::enums::build_enum_table(&files, &nvs_hir::Module::default(), &[], &mut diags);
         let consts = crate::consts::build_const_table(&files);
         let attributes = crate::retrieval::AttributeTable::default();
         let deprecations = crate::deprecated::Deprecations::default();

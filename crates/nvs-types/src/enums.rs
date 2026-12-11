@@ -178,6 +178,7 @@ impl EnumTable {
 /// (`crate::ext_lib::seed_enums`).
 pub(crate) fn build_enum_table(
     files: &[crate::ProgramFile<'_>],
+    module: &nvs_hir::Module,
     extensions: &[std::sync::Arc<nvs_ext::manifest::Manifest>],
     diags: &mut nvs_diagnostics::Diagnostics,
 ) -> EnumTable {
@@ -185,7 +186,8 @@ pub(crate) fn build_enum_table(
     seed_core(&mut table);
     crate::ext_lib::seed_enums(&mut table, extensions);
     for file in files {
-        collect(file.stmts, file.src, &[], &mut table, diags);
+        let uses = module.use_maps(file.src, file.stmts);
+        collect(file.stmts, file.src, &[], &uses, &mut table, diags);
     }
     table
 }
@@ -248,12 +250,11 @@ fn collect(
     stmts: &[Stmt],
     src: &SourceFile,
     namespace: &[String],
+    uses: &nvs_hir::UseMaps,
     table: &mut EnumTable,
     diags: &mut nvs_diagnostics::Diagnostics,
 ) {
     let mut current_ns = namespace.to_vec();
-    // The `use` map in force, which an `extend` block's target is read through.
-    let mut imports: FxHashMap<String, QName> = FxHashMap::default();
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
@@ -261,21 +262,18 @@ fn collect(
                     .as_ref()
                     .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
                 match body {
-                    Some(block) => collect(&block.stmts, src, &new_ns, table, diags),
-                    None => {
-                        current_ns = new_ns;
-                        imports.clear();
-                    }
+                    Some(block) => collect(&block.stmts, src, &new_ns, uses, table, diags),
+                    None => current_ns = new_ns,
                 }
             }
-            StmtKind::UseDecl(use_decl) => {
-                let target = QName::parse(span_text(src, use_decl.path.span));
-                imports.insert(target.short_name().to_owned(), target);
-            }
-            // A block's nested enums are the extended type's, `<Type>::<Enum>`.
+            // A block's nested enums are the extended type's, `<Type>::<Enum>`, read through
+            // the `use` map in force.
             StmtKind::ExtendDecl(decl) => {
-                let target =
-                    nvs_hir::resolve_ref(span_text(src, decl.target.span), &current_ns, &imports);
+                let target = nvs_hir::resolve_ref(
+                    span_text(src, decl.target.span),
+                    &current_ns,
+                    uses.before(stmt),
+                );
                 collect_owned_of(&target, &decl.members, src, table, diags);
             }
             StmtKind::EnumDecl(decl) => {
@@ -593,6 +591,7 @@ mod tests {
                 src: map.file(id),
                 stmts: &stmts,
             }],
+            &nvs_hir::Module::default(),
             &[],
             &mut diags,
         );

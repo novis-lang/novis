@@ -43,6 +43,9 @@ pub struct Module {
     pub symbols: SymbolTable,
     /// Every `use` import seen, resolved or not.
     pub imports: Vec<Import>,
+    /// Each collected file's `use` map at each of its statements, which every later pass
+    /// reads instead of parsing the `use` lines again (see [`Module::use_maps`]).
+    pub use_maps: FxHashMap<nvs_diagnostics::SourceId, crate::use_maps::UseMaps>,
     /// Every class/interface's resolved `extends`/`implements` links.
     pub graph: crate::hierarchy::ClassGraph,
     /// Every class/interface/enum's own directly-declared members
@@ -65,6 +68,22 @@ pub struct Module {
     /// The features of each file loaded out of an `autoload` folder
     /// ([`crate::autoload::FileFeatures`]). Every other file has every feature.
     pub features: crate::autoload::FileFeatures,
+}
+
+impl Module {
+    /// The `use` maps of `src`, whose statements are `stmts`: the ones the resolver
+    /// recorded when it collected the file, or, for a file it did not collect, built now.
+    #[must_use]
+    pub fn use_maps(
+        &self,
+        src: &SourceFile,
+        stmts: &[Stmt],
+    ) -> std::borrow::Cow<'_, crate::use_maps::UseMaps> {
+        match self.use_maps.get(&src.id()) {
+            Some(maps) => std::borrow::Cow::Borrowed(maps),
+            None => std::borrow::Cow::Owned(crate::use_maps::UseMaps::of(stmts, src)),
+        }
+    }
 }
 
 /// Resolves parsed files' top-level namespace/`use`/declaration structure
@@ -112,6 +131,9 @@ impl Resolver {
         diags: &mut Diagnostics,
     ) {
         self.collect_in(stmts, src, &[], diags);
+        self.module
+            .use_maps
+            .insert(src.id(), crate::use_maps::UseMaps::of(stmts, src));
     }
 
     fn collect_in(

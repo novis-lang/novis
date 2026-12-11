@@ -210,9 +210,12 @@ struct ClassAttrs<'a> {
 
 /// Collects every attach site in the program, through
 /// [`crate::deprecated::each_declaration`]. See [`AttributeTable`].
-pub(crate) fn build_attribute_table<'a>(files: &[crate::ProgramFile<'a>]) -> AttributeTable<'a> {
+pub(crate) fn build_attribute_table<'a>(
+    files: &[crate::ProgramFile<'a>],
+    module: &nvs_hir::Module,
+) -> AttributeTable<'a> {
     let mut table = AttributeTable::default();
-    crate::deprecated::each_declaration(files, |stmt, src, current_ns, current_imports| {
+    crate::deprecated::each_declaration(files, module, |stmt, src, current_ns, current_imports| {
         let (name, attributes, members, class) = match &stmt.kind {
             StmtKind::ClassDecl(decl) => (&decl.name, &decl.attributes, &decl.members, Some(decl)),
             StmtKind::InterfaceDecl(decl) => (&decl.name, &decl.attributes, &decl.members, None),

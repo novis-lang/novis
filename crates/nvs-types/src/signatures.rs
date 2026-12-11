@@ -1496,7 +1496,8 @@ pub(crate) fn collect_file(
         attribute_static: crate::lower::AttributeStatic::Declaration,
         in_attribute_body: false,
     };
-    collect_stmts(file.stmts, &[], &FxHashMap::default(), table, &mut env);
+    let uses = module.use_maps(file.src, file.stmts);
+    collect_stmts(file.stmts, &[], &uses, table, &mut env);
     record.then_some(file_uses)
 }
 
@@ -1677,14 +1678,14 @@ use nvs_hir::qname_segments;
 fn collect_stmts(
     stmts: &[Stmt],
     namespace: &[String],
-    imports: &FxHashMap<String, QName>,
+    uses: &nvs_hir::UseMaps,
     table: &mut SignatureTable,
     env: &mut Env<'_>,
 ) {
     let mut current_ns: Vec<String> = namespace.to_vec();
-    let mut current_imports: FxHashMap<String, QName> = imports.clone();
 
     for stmt in stmts {
+        let current_imports = uses.before(stmt);
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
                 let new_ns = name
@@ -1692,23 +1693,19 @@ fn collect_stmts(
                     .map_or_else(Vec::new, |n| qname_segments(env.src, n));
                 match body {
                     Some(block) => {
-                        collect_stmts(&block.stmts, &new_ns, &FxHashMap::default(), table, env);
+                        collect_stmts(&block.stmts, &new_ns, uses, table, env);
                     }
                     None => {
                         current_ns = new_ns;
-                        current_imports.clear();
                     }
                 }
             }
-            StmtKind::UseDecl(use_decl) => {
-                let target = QName::parse(span_text(env.src, use_decl.path.span));
-                current_imports.insert(target.short_name().to_owned(), target);
-            }
+            StmtKind::UseDecl(_) => {}
             StmtKind::ClassDecl(decl) => {
                 let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: Some(&qname),
                     current_hook: None,
                     generator_elem: None,
@@ -1732,7 +1729,7 @@ fn collect_stmts(
                 let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: Some(&qname),
                     current_hook: None,
                     generator_elem: None,
@@ -1747,7 +1744,7 @@ fn collect_stmts(
                 let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: Some(&qname),
                     current_hook: None,
                     generator_elem: None,
@@ -1764,7 +1761,7 @@ fn collect_stmts(
                 let Some(target) = env.graph.block_target(&block).cloned() else {
                     continue;
                 };
-                let imports = crate::extend::imports_with_block(&current_imports, &block);
+                let imports = crate::extend::imports_with_block(current_imports, &block);
                 let ctx = Ctx {
                     namespace: &current_ns,
                     imports: &imports,
@@ -3434,7 +3431,7 @@ mod tests {
             src: map.file(file),
             stmts: &stmts,
         }];
-        let enums = crate::enums::build_enum_table(&files, &[], &mut diags);
+        let enums = crate::enums::build_enum_table(&files, &module, &[], &mut diags);
         let consts = crate::consts::build_const_table(&files);
         let table = build_signatures(
             &files,

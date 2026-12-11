@@ -122,7 +122,10 @@ fn has_method(methods: &FxHashMap<QName, FxHashSet<Box<str>>>, owner: &QName, na
 
 /// Records method `name` of `owner` in `methods`.
 fn add_method(methods: &mut FxHashMap<QName, FxHashSet<Box<str>>>, owner: &QName, name: &str) {
-    methods.entry(owner.clone()).or_default().insert(name.into());
+    methods
+        .entry(owner.clone())
+        .or_default()
+        .insert(name.into());
 }
 
 /// `E0889` for a use of test-only type `qname` at `span`. [`refuse_type`] and
@@ -257,13 +260,14 @@ fn named_types<'t>(ty: &'t Type, out: &mut Vec<&'t Name>) {
 /// it returns at once.
 pub(crate) fn refuse_signatures(
     files: &[ProgramFile<'_>],
+    module: &nvs_hir::Module,
     table: &TestCode,
     diags: &mut Diagnostics,
 ) {
     if table.only_types.is_empty() {
         return;
     }
-    crate::deprecated::each_declaration(files, |stmt, src, current_ns, current_imports| {
+    crate::deprecated::each_declaration(files, module, |stmt, src, current_ns, current_imports| {
         let Some((name, _, members)) = type_parts(stmt) else {
             return;
         };
@@ -335,9 +339,9 @@ fn type_parts(stmt: &Stmt) -> Option<(&Name, &[AttributeGroup], &[ClassMember])>
 
 /// Collects [`TestCode`] over every file, through [`crate::deprecated::each_declaration`], so a
 /// marker's name means here what it means to the `#[Test]` table.
-pub(crate) fn build_table(files: &[ProgramFile<'_>]) -> TestCode {
+pub(crate) fn build_table(files: &[ProgramFile<'_>], module: &nvs_hir::Module) -> TestCode {
     let mut table = TestCode::default();
-    crate::deprecated::each_declaration(files, |stmt, src, current_ns, current_imports| {
+    crate::deprecated::each_declaration(files, module, |stmt, src, current_ns, current_imports| {
         let Some((name, attributes, members)) = type_parts(stmt) else {
             return;
         };
@@ -369,6 +373,7 @@ pub(crate) fn build_table(files: &[ProgramFile<'_>]) -> TestCode {
 /// module doc lists them. With no `#[TestOnly]` in the program it returns at once.
 pub(crate) fn check_hierarchy(
     files: &[ProgramFile<'_>],
+    module: &nvs_hir::Module,
     table: &TestCode,
     signatures: &SignatureTable,
     graph: &ClassGraph,
@@ -377,7 +382,7 @@ pub(crate) fn check_hierarchy(
     if table.only_methods.is_empty() && table.only_types.is_empty() {
         return;
     }
-    crate::deprecated::each_declaration(files, |stmt, src, current_ns, current_imports| {
+    crate::deprecated::each_declaration(files, module, |stmt, src, current_ns, current_imports| {
         let Some((name, _, members)) = type_parts(stmt) else {
             return;
         };

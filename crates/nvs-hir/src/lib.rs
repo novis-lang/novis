@@ -70,6 +70,7 @@ pub mod qname;
 pub mod requires;
 pub mod resolve;
 pub mod symbol;
+pub mod use_maps;
 pub mod uses;
 
 pub use aliases::{AliasResolver, AliasSite, AliasTable, AttributeDef};
@@ -95,4 +96,5 @@ pub use resolve::{
     resolve_file_with_extensions,
 };
 pub use symbol::{ExtensionClass, ExtensionFile, Symbol, SymbolKind, SymbolTable};
+pub use use_maps::{UseMap, UseMaps};
 pub use uses::{FileUses, Uses};

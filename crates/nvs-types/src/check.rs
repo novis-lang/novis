@@ -289,7 +289,7 @@ fn check_files(
     // `rule:enums/one-backing-type`'s backing types first: interning an enum-typed annotation
     // needs one, and `build_signatures` interns every declared annotation in
     // the program. See `crate::enums`.
-    let enums = crate::enums::build_enum_table(files, extensions, diags);
+    let enums = crate::enums::build_enum_table(files, module, extensions, diags);
     // `rule:types/constant-in-type-position`'s fold, on the same terms and for the same reason as the
     // enum table one line above: `build_signatures` interns every declared
     // annotation, and one of them may be a `Foo::CONST` type.
@@ -330,11 +330,11 @@ fn check_files(
     // `build_const_table`'s reason: a retrieval may be written above the
     // declaration it asks about, so a table filled as the walk descends would
     // answer differently depending on source order.
-    let attributes = crate::retrieval::build_attribute_table(files);
-    let deprecations = crate::deprecated::build_table(files);
-    let test_code = crate::test_code::build_table(files);
-    crate::test_code::check_hierarchy(files, &test_code, &signatures, &module.graph, diags);
-    crate::test_code::refuse_signatures(files, &test_code, diags);
+    let attributes = crate::retrieval::build_attribute_table(files, module);
+    let deprecations = crate::deprecated::build_table(files, module);
+    let test_code = crate::test_code::build_table(files, module);
+    crate::test_code::check_hierarchy(files, module, &test_code, &signatures, &module.graph, diags);
+    crate::test_code::refuse_signatures(files, module, &test_code, diags);
     // Threaded across the files rather than restarted at each: an `rule:types/anonymous-function`
     // anonymous function at file scope is labelled `Script$fn<n>`, with no
     // declaring class to disambiguate it, so a counter that restarted per
@@ -650,7 +650,8 @@ fn walk_file(
         // synthesized frame's return type is `mixed`, not `void`.
         return_ty: env.interner.mixed(),
     };
-    check_stmts(file.stmts, &[], &FxHashMap::default(), &mut frame, &mut env);
+    let uses = shared.module.use_maps(file.src, file.stmts);
+    check_stmts(file.stmts, &[], &uses, &mut frame, &mut env);
     // The whole file, because the synthesized frame is the whole file's:
     // `rule:statements/storage-that-outlives-a-call` makes the script body
     // a function, and a `namespace { ... }` block's statements land in this
@@ -1001,14 +1002,14 @@ pub(crate) struct ScriptFrame {
 pub(crate) fn check_stmts(
     stmts: &[Stmt],
     namespace: &[String],
-    imports: &FxHashMap<String, QName>,
+    uses: &nvs_hir::UseMaps,
     frame: &mut ScriptFrame,
     env: &mut Env<'_>,
 ) {
     let mut current_ns: Vec<String> = namespace.to_vec();
-    let mut current_imports: FxHashMap<String, QName> = imports.clone();
 
     for stmt in stmts {
+        let current_imports = uses.before(stmt);
         match &stmt.kind {
             StmtKind::NamespaceDecl(NamespaceDecl { name, body, .. }) => {
                 let new_ns = name
@@ -1016,23 +1017,19 @@ pub(crate) fn check_stmts(
                     .map_or_else(Vec::new, |n| qname_segments(env.src, n));
                 match body {
                     Some(block) => {
-                        check_stmts(&block.stmts, &new_ns, &FxHashMap::default(), frame, env);
+                        check_stmts(&block.stmts, &new_ns, uses, frame, env);
                     }
                     None => {
                         current_ns = new_ns;
-                        current_imports.clear();
                     }
                 }
             }
-            StmtKind::UseDecl(use_decl) => {
-                let target = QName::parse(span_text(env.src, use_decl.path.span));
-                current_imports.insert(target.short_name().to_owned(), target);
-            }
+            StmtKind::UseDecl(_) => {}
             StmtKind::ClassDecl(decl) => {
                 let qname = QName::join(&current_ns, span_text(env.src, decl.name.span));
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: Some(&qname),
                     current_hook: None,
                     generator_elem: None,
@@ -1094,7 +1091,7 @@ pub(crate) fn check_stmts(
                 crate::conformance::check_covariant_params(&decl.members, &qname, env);
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: Some(&qname),
                     current_hook: None,
                     generator_elem: None,
@@ -1119,7 +1116,7 @@ pub(crate) fn check_stmts(
                 crate::test_code::record_type(&qname, env);
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: Some(&qname),
                     current_hook: None,
                     generator_elem: None,
@@ -1151,12 +1148,12 @@ pub(crate) fn check_stmts(
             // type, the block as the place visibility is judged from, and the
             // block's own members visible without a `use`.
             StmtKind::ExtendDecl(decl) => {
-                crate::extend::check_block(decl, &current_ns, &current_imports, env);
+                crate::extend::check_block(decl, &current_ns, current_imports, env);
                 let block = QName::join(&current_ns, span_text(env.src, decl.name.span));
                 if let Some(target) = env.graph.block_target(&block).cloned() {
                     env.exprs
                         .record_extend_target(decl.name.span, target.clone());
-                    let imports = crate::extend::imports_with_block(&current_imports, &block);
+                    let imports = crate::extend::imports_with_block(current_imports, &block);
                     let ctx = Ctx {
                         namespace: &current_ns,
                         imports: &imports,
@@ -1181,7 +1178,7 @@ pub(crate) fn check_stmts(
             StmtKind::AttributeDecl(decl) => {
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: None,
                     current_hook: None,
                     generator_elem: None,
@@ -1201,7 +1198,7 @@ pub(crate) fn check_stmts(
             _ => {
                 let ctx = Ctx {
                     namespace: &current_ns,
-                    imports: &current_imports,
+                    imports: current_imports,
                     current_class: None,
                     current_hook: None,
                     generator_elem: None,

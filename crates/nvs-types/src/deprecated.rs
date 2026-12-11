@@ -179,7 +179,8 @@ pub type Notices = FxHashMap<(QName, Member), Notice>;
 /// else, and the map is O(deprecated declarations in the program).
 #[must_use]
 pub fn notices(files: &[ProgramFile<'_>]) -> Notices {
-    build_table(files)
+    // No resolved module here, so each file's `use` maps are built as it is walked.
+    build_table(files, &nvs_hir::Module::default())
         .sites
         .into_iter()
         .map(|(key, deprecation)| {
@@ -530,16 +531,12 @@ fn warn_uses(mark: usize, env: &mut Env<'_>) {
 /// check.
 pub(crate) fn each_declaration<'a>(
     files: &[ProgramFile<'a>],
+    module: &nvs_hir::Module,
     mut visit: impl FnMut(&'a Stmt, &'a SourceFile, &[String], &FxHashMap<String, QName>),
 ) {
     for file in files {
-        in_namespace(
-            file.stmts,
-            file.src,
-            Vec::new(),
-            FxHashMap::default(),
-            &mut visit,
-        );
+        let uses = module.use_maps(file.src, file.stmts);
+        in_namespace(file.stmts, file.src, Vec::new(), &uses, &mut visit);
     }
 }
 
@@ -547,7 +544,7 @@ fn in_namespace<'a, F>(
     stmts: &'a [Stmt],
     src: &'a SourceFile,
     mut namespace: Vec<String>,
-    mut imports: FxHashMap<String, QName>,
+    uses: &nvs_hir::UseMaps,
     visit: &mut F,
 ) where
     F: FnMut(&'a Stmt, &'a SourceFile, &[String], &FxHashMap<String, QName>),
@@ -559,28 +556,20 @@ fn in_namespace<'a, F>(
                     .as_ref()
                     .map_or_else(Vec::new, |n| QName::split_segments(span_text(src, n.span)));
                 match body {
-                    Some(block) => {
-                        in_namespace(&block.stmts, src, new_ns, FxHashMap::default(), visit);
-                    }
-                    None => {
-                        namespace = new_ns;
-                        imports.clear();
-                    }
+                    Some(block) => in_namespace(&block.stmts, src, new_ns, uses, visit),
+                    None => namespace = new_ns,
                 }
             }
-            StmtKind::UseDecl(use_decl) => {
-                let target = QName::parse(span_text(src, use_decl.path.span));
-                imports.insert(target.short_name().to_owned(), target);
-            }
-            _ => visit(stmt, src, &namespace, &imports),
+            StmtKind::UseDecl(_) => {}
+            _ => visit(stmt, src, &namespace, uses.before(stmt)),
         }
     }
 }
 
 /// Collects [`Deprecations`] over every file.
-pub(crate) fn build_table(files: &[ProgramFile<'_>]) -> Deprecations {
+pub(crate) fn build_table(files: &[ProgramFile<'_>], module: &nvs_hir::Module) -> Deprecations {
     let mut table = Deprecations::default();
-    each_declaration(files, |stmt, src, current_ns, current_imports| {
+    each_declaration(files, module, |stmt, src, current_ns, current_imports| {
         collect(stmt, src, current_ns, current_imports, &mut table);
     });
     table
