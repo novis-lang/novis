@@ -469,9 +469,9 @@ once. It runs alone, in `nvs-lsp`.
   `parsed=` equals the files under the root. Then lower `parses_per_file` in `CODE_ONE_WORKER` and
   `CODE_EVERY_CORE`, and the allocation bounds it moved. To read the figures, change
   `over_ratios`' filter to print every ratio for one run, then restore it.
-- `.agent-tmp/callers.ts <site> <depth>` ranks a DHAT site's callers from
-  `.agent-tmp/start-cost/dhat.json`. If a session needs it a second time, it belongs in `bun nv
-  start-cost` as `--callers`.
+- To see who calls a DHAT site, add `--callers <site>` to `bun nv start-cost` (`start-cost.ts:316`
+  `rankDhat`): stage 4 ranked each site's callers by blocks with a scratch script, and this is the
+  second time.
 
 Expect no test to go red. Stage 4 changed only how names are compared and stored. The full gate has
 not run on stages 3 and 4.
