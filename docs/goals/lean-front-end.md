@@ -692,8 +692,10 @@ builds, and the session builds once they all end.
       - [x] A method call's label is one exact allocation, a class row's method list builds a
         label only for a program with test code, a frame's text is built at its exact length,
         and a static call borrows its method name from the source: 11.25, bound 12.4.
+      - [x] A join edits an incoming edge's own environment in place (`merge_envs`), and a
+        definitely-assigned local is one shared name (`Live`, `nvs-types`): 11.20.
       - [ ] The field instructions' class names (`FieldGet`, `FieldSet`, `FieldTake`,
-        `LendPoison`, `FieldIsInit`, `FieldSlot`) and `lower_if`'s `then_env`.
+        `LendPoison`, `FieldIsInit`, `FieldSlot`) and `ResolvedCall::method`.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -718,15 +720,14 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first two items are done; the profile item's lowering
-checkpoint's last sub-step has three of four steps, ticked above. The check is at 11.25
+checkpoint's last sub-step has four of five steps, ticked above. The check is at 11.20
 allocations per token and 82.32 bytes per source byte, bound 12.4; the peak bound stays 90.5.
-This session's slices: `9ba47c08c9` (a `try` frame's edges are `Rc<Env>`, shared while equal;
-`merge_envs` takes any `EdgeEnv`), `7b014bff7b` and `7d67b49073` (`ClassDescConst::class` and
-`New::class` are `Arc<str>`, from `QName::shared`), `93bc89c57c` (`member_text` for a method
-call's label, `Tests::lowers_member`), `bdc208a0b1` (`frame_label`) and `0a054dc932`
-(`infer_static_call` borrows the method name). The DHAT profile at
-`.agent-tmp/start-cost/dhat.json` follows `9ba47c08c9`. Only the check's cost test and
-`nvs-codegen`'s `checked_types`, which this session edited, ran.
+This session's slices: `7f118ba0fc` (`merge_envs` takes the first incoming edge that owns its
+map as the merged map and edits it in place; `EdgeEnv::owns_its_map`), `e87bd37d50` (`Live`
+keeps one `Arc<str>` per name in its set and log, `insert(&str)`, and a parameter is inserted
+before the scope takes its name) and `f8d4c343df` (rustfmt of earlier lowering edits). The
+DHAT profile at `.agent-tmp/start-cost/dhat.json` still follows `9ba47c08c9`. Only the check's
+cost test and `live`'s unit tests ran.
 
 On the 100-copy tree under `.agent-tmp/start-cost/large`, a cold `check --count` splits
 2.17M allocations (173k tokens) into `collection` 391k (2.25 a token: parse and resolve),
@@ -736,8 +737,10 @@ all three, not more sites of the size this session took. A block's instructions 
 47,510 blocks, 192,026 instructions, 61k list growths from a capacity of 4, 42.7k if each list
 were exact.
 
-Every failed job of nightly 48605834825, still the latest, is fixed in the tree by commits not
-yet pushed (`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner flake.
+Every failed job of nightly 48605834825 is fixed in the tree by commits not yet pushed
+(`e459bcad95`, `2cfdcc93bc`, `ea5665beec`); `browser` was a runner flake. Nightly 48852666865
+was running at this session's start, on `origin/main`, which has none of those commits, so its
+failures in the same jobs say nothing new.
 
 ### Next
 
@@ -775,10 +778,11 @@ ownership pass's `StaticGet` tuples (`ownership.rs:1017`, `:1231`) and `stmt.rs`
 `Arc<str>` in the same slice, or the slice adds allocations. `lower_property_access`
 (`expr.rs:6816`) and `lower_store` (`stmt.rs:1856`) are the sites that print a `QName`.
 
-`Live` (`crates/nvs-types/src/live.rs`) stores each name twice, in its set and its log, and
-every caller allocates the name first. An `insert(&str)` that copies only a new name, with
-`Rc<str>` in both, saves both copies of a repeated name; `rewind` and
-`assigned_on_every_way` then return `Rc<str>` lists, read in `locals.rs` and `expr/mod.rs`.
+`ResolvedCall::method` is a `String` per resolved call (`resolved_call`,
+`crates/nvs-types/src/expr/calls.rs:2145`), cloned from a name each caller keeps. Sharing it
+needs the signature's own name: `ClassSignature::methods` (`signatures.rs:654`) keyed on `Arc<str>`,
+read through `get_key_value`. That map has 216 readers across the crates, so it is one slice of
+its own, started with a fresh context.
 
 The profile after `acf0421c19`, by blocks: `Vec<Inst>` growth 3.7% (`emit` 17% of all
 `grow_one`s, `new_block`'s three lists 6.4% each, two of which `154dc2a683` removed), the
