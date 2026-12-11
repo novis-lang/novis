@@ -175,11 +175,15 @@ pub(crate) fn note_float_widening_at(span: Span, from: TypeId, to: TypeId, env: 
     let Ty::Union(members) = env.interner.get(to) else {
         return;
     };
-    let members = members.clone();
-    let float = env.interner.float();
-    if !members.contains(&float) {
+    // Interned types are unique, so a member that is `float` is the `float`
+    // singleton. The list is copied only for a union that has it.
+    if !members
+        .iter()
+        .any(|member| matches!(env.interner.get(*member), Ty::Float))
+    {
         return;
     }
+    let members = members.clone();
     let from = env.interner.single_value_base(from);
     let integer = |ty: &TypeId| matches!(env.interner.get(*ty), Ty::Int | Ty::Uint);
     let widens = match env.interner.get(from) {
@@ -330,6 +334,11 @@ fn assignable(
     // for a member. Unions are flattened and canonicalised, so a member is
     // never itself a union and the recursion is one level deep.
     if let Ty::Union(members) = interner.get(to) {
+        // A union's members are never unions, so a `from` that is one of
+        // them is a single type, and the union takes it.
+        if members.contains(&from) {
+            return true;
+        }
         let members = members.clone();
         let satisfies = |from: TypeId, interner: &mut TypeInterner| {
             members.contains(&from)
