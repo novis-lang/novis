@@ -3972,7 +3972,13 @@ pub(crate) fn plan_entry(
         .collect();
     let mut work = analysed.work;
     work.files = nvs_diagnostics::work::so_far() - before;
-    Some((graph, work, kept.map(Arc::new)))
+    // The parts start from the interner and the signatures this check left,
+    // so no worker collects the graph's signatures again.
+    let resolution = kept.map(|mut resolution| {
+        resolution.keep_signatures(session.share_signatures());
+        Arc::new(resolution)
+    });
+    Some((graph, work, resolution))
 }
 
 /// [`analyse_entry`] for one part of a graph a plan resolved: the bodies are
@@ -4000,6 +4006,9 @@ pub(crate) fn analyse_part(
             indexed(key)
         }
     };
+    if let Some(signatures) = resolution.signatures() {
+        session.adopt_signatures(signatures);
+    }
     let analysed = crate::document::check_resolved(
         reads,
         session,

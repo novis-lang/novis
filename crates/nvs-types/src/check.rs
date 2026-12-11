@@ -295,9 +295,9 @@ fn check_files(
             files, module, &enums, &consts, extensions, cache, interner, diags,
         ),
         None => (
-            build_signatures(
+            std::sync::Arc::new(build_signatures(
                 files, module, &enums, &consts, extensions, false, interner, diags,
-            ),
+            )),
             false,
         ),
     };

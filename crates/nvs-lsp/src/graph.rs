@@ -293,6 +293,21 @@ impl Next {
     }
 }
 
+/// What a plan's graph shares with each part of it: the interner its check
+/// ran with, the signature parts and the fold it left, and each part's key
+/// (`crate::workers`).
+///
+/// **Cost:** one reference count for the interner and one per file's part,
+/// one map of the parts' keys, and a copy of the class graph. A part copies
+/// the interner at its first new type, which is one interner per part and
+/// never a copy of the graph's signatures.
+#[derive(Debug)]
+pub(crate) struct SharedSignatures {
+    interner: Arc<TypeInterner>,
+    signatures: nvs_types::Signatures,
+    part_keys: FxHashMap<SourceId, blake3::Hash>,
+}
+
 /// Recorded reads by file, as a job carries them to a worker and a worker
 /// returns the ones it recorded.
 #[derive(Debug, Default, Clone)]
@@ -736,6 +751,36 @@ impl Graph {
             .collect();
         self.reads.clear();
         Carried(out)
+    }
+
+    /// On a worker, after a plan: the interner, the signature parts and the
+    /// fold the plan's check left, with each part's key, for every part of the
+    /// plan's graph to start from ([`adopt_signatures`](Self::adopt_signatures)).
+    pub(crate) fn share_signatures(&self) -> SharedSignatures {
+        SharedSignatures {
+            interner: Arc::clone(&self.interner),
+            signatures: self.checks.signatures(),
+            part_keys: self.part_keys.clone(),
+        }
+    }
+
+    /// On a worker, before a part: starts from the signatures a plan shared,
+    /// so the part's check collects and folds none. Every output this graph
+    /// kept names its types in its old interner, so it is deleted, as a move
+    /// to a rebuild's tables deletes them. A graph that checks against that
+    /// interner already changes nothing.
+    pub(crate) fn adopt_signatures(&mut self, shared: &SharedSignatures) {
+        if Arc::ptr_eq(&self.interner, &shared.interner) {
+            return;
+        }
+        self.leave_next();
+        self.next = None;
+        self.interner = Arc::clone(&shared.interner);
+        self.checks.adopt(&shared.signatures);
+        self.stamps.clear();
+        self.pending.clear();
+        self.part_keys.clone_from(&shared.part_keys);
+        self.settled_len = 0;
     }
 
     /// On the server's thread: files the reads a worker recorded. An output

@@ -1823,6 +1823,9 @@ pub(crate) struct Resolution {
     parsed: usize,
     /// Whether the walk was lent the table of the entry's test folder.
     siblings: bool,
+    /// The interner and the signatures the plan's check left, which each part
+    /// starts from. `None` until the plan's check ran.
+    signatures: Option<Arc<crate::graph::SharedSignatures>>,
 }
 
 /// A plan's resolution is read by the parts on every worker.
@@ -1845,6 +1848,16 @@ impl Resolution {
     /// lent, as [`analyse_through`] does.
     pub(crate) fn wants_siblings(&self, analysed: &Analysed) -> bool {
         !self.siblings && analysed.wants_siblings()
+    }
+
+    /// Keeps `signatures`, what the plan's check left, for each part.
+    pub(crate) fn keep_signatures(&mut self, signatures: crate::graph::SharedSignatures) {
+        self.signatures = Some(Arc::new(signatures));
+    }
+
+    /// What the plan's check left, which each part starts from.
+    pub(crate) fn signatures(&self) -> Option<&crate::graph::SharedSignatures> {
+        self.signatures.as_deref()
     }
 }
 
@@ -2017,6 +2030,7 @@ fn resolve_lent(
         diags,
         parsed,
         siblings: lent_siblings,
+        signatures: None,
     })
 }
 
@@ -2053,6 +2067,7 @@ pub(crate) fn check_resolved(
         mut diags,
         parsed,
         siblings: _,
+        signatures: _,
     } = resolution;
     // Every diagnostic so far is a parse's, a declaration's or the graph's,
     // and the same whatever the check leaves out.

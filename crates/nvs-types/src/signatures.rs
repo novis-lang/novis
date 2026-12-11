@@ -797,6 +797,37 @@ pub struct ConstSig {
     pub visibility: Visibility,
 }
 
+/// The member lookups of the file a partial check is walking on this thread,
+/// while it records, and the address of the [`SignatureTable`] they are
+/// recorded for. Every lookup goes through [`resolve_method_ref`],
+/// [`resolve_property_owned`] or [`resolve_const_owned`], so recording there
+/// sees every one without a caller passing anything.
+///
+/// It lives with the thread and not in the table, because the language
+/// server's workers read one table at once (`crate::partial::Signatures`), and
+/// each records the lookups of its own walk. A lookup in another table on the
+/// same thread records nothing, as it did when each table kept its own.
+/// **Cost:** one thread-local read per lookup, and nothing kept.
+struct Recording {
+    table: std::cell::Cell<usize>,
+    uses: std::cell::RefCell<Option<nvs_hir::Uses>>,
+}
+
+thread_local! {
+    static RECORDING: Recording = const {
+        Recording {
+            table: std::cell::Cell::new(0),
+            uses: std::cell::RefCell::new(None),
+        }
+    };
+}
+
+/// A table is read by every worker of the language server at once.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<SignatureTable>();
+};
+
 /// Every declaration's own [`ClassSignature`], keyed by its [`QName`].
 ///
 /// The native declarations — `Core`, the error classes and the iteration
@@ -813,12 +844,6 @@ pub struct SignatureTable {
     /// lowered, filled only when [`build_signatures`] records. A partial
     /// check adds a walked file's set to its [`crate::FileOutput`].
     pub(crate) uses: FxHashMap<nvs_diagnostics::SourceId, nvs_hir::Uses>,
-    /// The member lookups of the file a partial check is walking, while it
-    /// records. Every lookup goes through [`resolve_method_ref`],
-    /// [`resolve_property_owned`] or [`resolve_const_owned`], so recording
-    /// there sees every one without a caller passing anything. It is `None`
-    /// at every other time, and then a lookup pays one flag test.
-    lookups: std::cell::RefCell<Option<nvs_hir::Uses>>,
     /// What each member's declaration looked up while its types and its
     /// value were lowered, keyed by the member as `Owner::name`, `Owner::$name`
     /// or `Owner::NAME`. Filled only when [`build_signatures`] records. A
@@ -849,19 +874,47 @@ impl SignatureTable {
 
     /// Starts recording member lookups, for the walk of one file.
     pub(crate) fn record_lookups(&self) {
-        *self.lookups.borrow_mut() = Some(nvs_hir::Uses::recording());
+        let me = self.address();
+        RECORDING.with(|recording| {
+            recording.table.set(me);
+            *recording.uses.borrow_mut() = Some(nvs_hir::Uses::recording());
+        });
     }
 
     /// Stops recording member lookups, and returns what was recorded since
     /// [`Self::record_lookups`].
     pub(crate) fn take_lookups(&self) -> Option<nvs_hir::Uses> {
-        self.lookups.borrow_mut().take()
+        let me = self.address();
+        RECORDING.with(|recording| {
+            if recording.table.get() != me {
+                return None;
+            }
+            recording.table.set(0);
+            recording.uses.borrow_mut().take()
+        })
+    }
+
+    /// This table's address, which names it in [`RECORDING`].
+    fn address(&self) -> usize {
+        std::ptr::from_ref(self).addr()
+    }
+
+    /// Runs `record` on the lookups this thread records for this table, and
+    /// returns `None` when it records none.
+    fn recording<R>(&self, record: impl FnOnce(&mut nvs_hir::Uses) -> R) -> Option<R> {
+        let me = self.address();
+        RECORDING.with(|recording| {
+            if recording.table.get() != me {
+                return None;
+            }
+            recording.uses.borrow_mut().as_mut().map(record)
+        })
     }
 
     /// Records a lookup of `member` on `receiver` that found it on `owner`,
     /// or found nothing. `sigil` is `$` for a property and empty otherwise.
     fn note_lookup(&self, receiver: &QName, owner: Option<&QName>, sigil: &str, member: &str) {
-        if let Some(uses) = self.lookups.borrow_mut().as_mut() {
+        self.recording(|uses| {
             let bare = member.trim_start_matches('$');
             nvs_hir::qname::with_joined([sigil, bare].into_iter(), |member| match owner {
                 Some(owner) => {
@@ -879,7 +932,7 @@ impl SignatureTable {
                 }
                 None => uses.missed_member(Some(receiver), member),
             });
-        }
+        });
     }
 
     /// The signatures of a class the program declares, read without
@@ -900,10 +953,8 @@ impl SignatureTable {
         }
         // A walk that reads a class's signatures depends on its header, the
         // safe default for any read the member lookups do not name.
-        if !qname.is_core()
-            && let Some(uses) = self.lookups.borrow_mut().as_mut()
-        {
-            uses.class(qname);
+        if !qname.is_core() {
+            self.recording(|uses| uses.class(qname));
         }
         self.by_class
             .get(qname)

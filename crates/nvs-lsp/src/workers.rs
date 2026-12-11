@@ -69,8 +69,12 @@
 //! resolution diagnostics per part. Measured on `large_program` with 15
 //! workers, a cold `nvs code refs` loads each file 4.52 times, as at one
 //! worker, where each part resolving the graph again loaded it 41.6 times.
-//! Each worker still collects the graph's signatures into its own interner,
-//! so the peak is 4.09 times the one-worker peak. A worker reads the server's parses
+//! The resolution also carries the interner and the signature parts the
+//! plan's check left (`crate::graph::SharedSignatures`). A part's session
+//! starts from them and drops the outputs it kept, whose types are in its old
+//! interner, so no worker collects the graph's signatures again. The peak
+//! fell from 4.09 to 1.72 times the one-worker peak. Each part still copies
+//! the plan's interner at its first new type. A worker reads the server's parses
 //! (`crate::parse_cache`), so the parses are kept once, on the server's
 //! thread. Each job copies the open buffers' text, and each part one set of
 //! the paths it checks. A plan is one extra resolve

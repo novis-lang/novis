@@ -280,8 +280,9 @@ impl FileOutput {
 #[derive(Clone, Debug, Default)]
 pub struct CheckCache {
     pub(crate) outputs: FxHashMap<SourceId, FileOutput>,
-    /// Each file's part of the signatures, by the file's id.
-    parts: FxHashMap<SourceId, SignaturePart>,
+    /// Each file's part of the signatures, by the file's id, shared with every
+    /// cache that adopted it ([`adopt`](Self::adopt)).
+    parts: FxHashMap<SourceId, Arc<SignaturePart>>,
     /// The signatures the last check folded from the parts, with what they
     /// were folded over. A check takes it out while it runs.
     pub(crate) folded: Option<Folded>,
@@ -404,9 +405,34 @@ impl CheckCache {
         let off = nvs_hir::Uses::off();
         for (id, part) in &mut self.parts {
             if !part.stale && !keep(*id, part.table.uses_of(*id).unwrap_or(&off)) {
-                part.stale = true;
+                Arc::make_mut(part).stale = true;
             }
         }
+    }
+
+    /// The signature parts and the last fold, shared, for a cache on another
+    /// thread to start from ([`adopt`](Self::adopt)). Their types are in the
+    /// interner this cache's checks ran with.
+    ///
+    /// **Cost:** one map of the files' ids, each with a reference count, and
+    /// a copy of the class graph the fold was made over. No table is copied.
+    #[must_use]
+    pub fn signatures(&self) -> Signatures {
+        Signatures {
+            parts: self.parts.clone(),
+            folded: self.folded.clone(),
+        }
+    }
+
+    /// Deletes everything this cache keeps, as [`clear`](Self::clear) does,
+    /// and starts from `signatures`, which another cache gave. The caller
+    /// checks against the interner that cache's checks ran with, because the
+    /// parts name their types in it. So the next check over the same files
+    /// collects and folds no signature.
+    pub fn adopt(&mut self, signatures: &Signatures) {
+        self.clear();
+        self.parts.clone_from(&signatures.parts);
+        self.folded.clone_from(&signatures.folded);
     }
 
     /// What the declarations of the file `id` looked up, when its signature
@@ -651,8 +677,24 @@ pub(crate) struct Folded {
     files: Vec<SourceId>,
     graph: nvs_hir::ClassGraph,
     extensions: Vec<Arc<nvs_ext::manifest::Manifest>>,
-    pub(crate) table: SignatureTable,
+    pub(crate) table: Arc<SignatureTable>,
 }
+
+/// A cache's signature parts and its last fold, shared
+/// ([`CheckCache::signatures`]). The language server's index sends them from
+/// the job that resolved a graph to each job that checks a part of it, so
+/// the workers keep one copy of the graph's signatures and not one each.
+#[derive(Clone, Debug, Default)]
+pub struct Signatures {
+    parts: FxHashMap<SourceId, Arc<SignaturePart>>,
+    folded: Option<Folded>,
+}
+
+/// Every worker of the language server reads one set of signatures.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<Signatures>();
+};
 
 impl Folded {
     /// Whether this fold was made over `files`, `graph` and `extensions`.
@@ -704,7 +746,7 @@ pub(crate) fn fold_signatures(
     cache: &mut CheckCache,
     interner: &mut crate::ty::TypeInterner,
     diags: &mut nvs_diagnostics::Diagnostics,
-) -> (SignatureTable, bool) {
+) -> (Arc<SignatureTable>, bool) {
     // The seed layers a fresh interner over the native one, which every
     // part's types are interned after.
     let seed = crate::signatures::seeded(extensions, interner);
@@ -734,11 +776,11 @@ pub(crate) fn fold_signatures(
             table.uses.insert(id, uses);
         }
         cache.collected += 1;
-        let part = SignaturePart {
+        let part = Arc::new(SignaturePart {
             table,
             diags: scratch.take(),
             stale: false,
-        };
+        });
         match cache.parts.insert(id, part) {
             Some(old) if old.table.same_shape(&cache.parts[&id].table) => replaced.push(id),
             _ => folded = None,
@@ -748,8 +790,10 @@ pub(crate) fn fold_signatures(
         diags.extend(cache.parts[&file.src.id()].diags.iter().cloned());
     }
     if let Some(mut folded) = folded {
+        // A fold another cache shares is copied before a part replaces one
+        // of its own.
         for id in replaced {
-            folded.table.replace(id, &cache.parts[&id].table);
+            Arc::make_mut(&mut folded.table).replace(id, &cache.parts[&id].table);
         }
         return (folded.table, true);
     }
@@ -776,13 +820,13 @@ pub(crate) fn fold_signatures(
             interner,
             &mut scratch,
         );
-        return (table, false);
+        return (Arc::new(table), false);
     }
     for file in files {
         table.absorb(&cache.parts[&file.src.id()].table);
     }
     crate::signatures::mark_program(&mut table, &module.graph);
-    (table, true)
+    (Arc::new(table), true)
 }
 
 /// Keeps `table`, the signatures `fold_signatures` folded for a check over
@@ -794,7 +838,7 @@ pub(crate) fn keep_fold(
     files: &[crate::ProgramFile<'_>],
     module: &nvs_hir::Module,
     extensions: &[Arc<nvs_ext::manifest::Manifest>],
-    table: SignatureTable,
+    table: Arc<SignatureTable>,
 ) {
     cache.folded = Some(Folded {
         files: files.iter().map(|file| file.src.id()).collect(),
