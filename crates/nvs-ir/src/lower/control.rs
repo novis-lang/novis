@@ -92,7 +92,13 @@ impl<'a> Lowering<'a> {
                 self.seal(then_cur, Terminator::Jump(merge_block));
                 (then_cur, then_env)
             });
-            frames.push((merge_block, then_side, env.clone()));
+            // The merge reads the entry environment only when no edge reaches it. With a
+            // `then` side, or with no rest that could end too, one always does.
+            let entry_env = match then_side.is_none() && rest_span.is_some() {
+                true => env.clone(),
+                false => Env::default(),
+            };
+            frames.push((merge_block, then_side, entry_env));
             // The rest of the chain starts on the false edge. With no rest,
             // that edge leaves the branch's own block.
             if rest_span.is_some() {

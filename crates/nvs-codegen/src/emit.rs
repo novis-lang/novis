@@ -1409,9 +1409,7 @@ impl Emitter<'_, '_> {
                 // A reflective call site with a restricted-act list carries it
                 // behind the same bytes (`nvs_runtime::source::encode_site`).
                 let carrier = match (source, restricted) {
-                    (Some(source), None) => {
-                        self.emit_bytes(&site_bytes(source))?.0
-                    }
+                    (Some(source), None) => self.emit_bytes(&site_bytes(source))?.0,
                     (None, None) => self.b.ins().iconst(types::I64, 0),
                     (source, Some(acts)) => {
                         let bytes = nvs_runtime::source::encode_site(

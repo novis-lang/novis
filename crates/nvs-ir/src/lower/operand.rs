@@ -188,13 +188,13 @@ pub(crate) enum OperandOwner {
 }
 
 /// Where a borrowed read's storage lives, which decides what can free it.
-enum ReadRoot {
+enum ReadRoot<'s> {
     /// A property, a static property, or a staged target: storage code outside
     /// this frame can replace, so any operand that runs code can free it.
     Shared,
     /// A local, or an element chain rooted at one with no property in it:
     /// only an operand that writes this local can free it.
-    Local(String),
+    Local(&'s str),
     /// A binding no expression can write, such as an anonymous function's
     /// self-name.
     Frame,
@@ -378,7 +378,7 @@ impl Lowering<'_> {
     fn site_can_free(&self, site: OperandSite, e: &Expr, later: Later<'_>) -> bool {
         match (site, self.read_root(e)) {
             (OperandSite::StoreReceiver | OperandSite::StoreBase, ReadRoot::Local(name)) => {
-                later.iter().any(|x| self.writes_local(x, &name))
+                later.iter().any(|x| self.writes_local(x, name))
             }
             _ => self.later_can_free(e, later),
         }
@@ -544,7 +544,7 @@ impl Lowering<'_> {
         match self.read_root(e) {
             ReadRoot::Shared => later.iter().any(|x| !self.is_inert(x)),
             ReadRoot::Local(name) => later.iter().any(|x| {
-                self.writes_local(x, &name) || (!self.is_inert(x) && self.names_local(x, &name))
+                self.writes_local(x, name) || (!self.is_inert(x) && self.names_local(x, name))
             }),
             ReadRoot::Frame => false,
         }
@@ -569,7 +569,7 @@ impl Lowering<'_> {
         })
     }
 
-    fn read_root(&self, e: &Expr) -> ReadRoot {
+    fn read_root(&self, e: &Expr) -> ReadRoot<'_> {
         if self.staged(e.span).is_some() {
             return ReadRoot::Shared;
         }
@@ -578,9 +578,7 @@ impl Lowering<'_> {
             return ReadRoot::Shared;
         }
         match &e.kind {
-            ExprKind::Variable(span) => {
-                ReadRoot::Local(strip_sigil(span_text(self.src, *span)).to_owned())
-            }
+            ExprKind::Variable(span) => ReadRoot::Local(strip_sigil(span_text(self.src, *span))),
             ExprKind::Index { base, .. } => self.read_root(base),
             ExprKind::PropertyAccess { .. } | ExprKind::StaticPropertyAccess { .. } => {
                 ReadRoot::Shared

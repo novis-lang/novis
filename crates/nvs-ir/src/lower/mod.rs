@@ -4287,7 +4287,15 @@ impl<'a> Lowering<'a> {
             .iter()
             .filter(|staged| staged.ty.is_refcounted())
             .count();
-        self.block_insts[b.index() as usize].reserve(self.owned_temporaries.len() + 2 * refs);
+        // With no handler in reach, this block also releases every local, so its room
+        // counts them too, and `release_all_locals` finds the room already there.
+        let caught = self.try_stack.iter().any(|frame| frame.handler.is_some());
+        let locals = match caught {
+            true => 0,
+            false => env.values().filter(|(_, ty)| ty.is_refcounted()).count(),
+        };
+        self.block_insts[b.index() as usize]
+            .reserve(self.owned_temporaries.len() + 2 * refs + locals);
         for at in 0..self.owned_temporaries.len() {
             let (v, _) = self.owned_temporaries[at];
             self.emit_release(b, v);
