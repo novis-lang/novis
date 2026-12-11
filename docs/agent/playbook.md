@@ -802,6 +802,12 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **Read a command's `allocations=` and `peak_heap=` from a run without `--count`, because the
+  `work:` line is printed at exit and `--count` does work of its own first.** In
+  `lean-front-end`'s stage 9, the check's counted-work test read them from its `--count` run.
+  `--count` lexes every file again and builds `Core\Ast`'s node tree for its `compile:` line,
+  which was 0.33 allocations per token of the 14.77 measured. Take the tokens from one run and
+  the heap from another. See `crates/nvs-cli/tests/start_cost.rs`, `sized`.
 - **A Windows process left with one waiting thread at 0 CPU is stuck in `ExitProcess`, so look for
   a lock that a thread-local destructor takes.** In `request-query-and-mount-name`'s stage 1, a
   nightly Windows shard hung for two hours on a DAP test. `Get-Process -Id N` showed one thread in

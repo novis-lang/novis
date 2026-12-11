@@ -629,6 +629,12 @@ builds, and the session builds once they all end.
     down from about 380.
   - [x] Class, interface and enum member lists and `match` arms take exactly their room too:
     82.45, and `code refs` 95.64 at one worker.
+  - [x] The check's peak is not at the walk's end: 15.49 MB before `exprs.trim()`, with 2600
+    entries in room for 5120, against 15.72 MB at the run's end, in the lowering.
+  - [x] A landing block reserves its releases once, and a body records each callee's label
+    once (`BodyWriters::note_call`).
+  - [x] The check's test counts a run without `--count`, whose own lexing and node tree were
+    0.33 allocations per token: 14.43, bound 15.9.
   - [ ] The lowering's allocations, toward 4 per token.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
@@ -653,45 +659,52 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has six
-checkpoints ticked. Its eleventh session landed:
+Stages 1 to 8 are done. Stage 9's first two items are done, and the profile item has nine
+checkpoints ticked. Its twelfth session took the probe of session 2143's WIP commit
+`166c7ab5e5` out (`6fb6e72c18`) and landed:
 
-- `ab346a869f`: class, interface and enum member lists and `match` arms take exactly their
-  room (`take_exact`). A class body takes `Parser::open_members` out while it reads, so an
-  anonymous class in a method body starts a list of its own.
-- Measured on `large_program`, debug, cold, the tests by name: the check peaks at 82.45 bytes
-  per source byte (bound now 90.7) and makes 14.78 allocations per token (bound 16.3).
-  `code refs` at one worker: 95.64 (bound now 105.5) and 15.91 per token (bound 17.5); at 15
-  workers 191.27 (bound 228) and 27.22 (bound 30.0). Both counted-work tests are green.
-- The nightly run the sweep named, 48605834825, is older than push run 48703480598. Every
-  failure of that push run is fixed in local commits not yet pushed (the last handoff names
-  them), so this session made no CI fix.
+- `7029e2905b`: `landing_block` and `release_all_locals` (`crates/nvs-ir/src/lower/mod.rs`)
+  reserve the releases they push, so a block's releases make at most one allocation.
+- `d2cc6b1bfb`: `BodyWriters::note_call` (`crates/nvs-types/src/response.rs`) formats a
+  callee's `Owner::method` label only once per body.
+- `15fcb45fd5`: the check's counted-work test reads its heap and allocations from a cold run
+  without `--count`. `--count` lexes every file again and builds `Core\Ast`'s node tree for the
+  `compile:` line, and the `work:` line is printed at exit, so it counted 0.33 allocations per
+  token of its own. The `code refs` runs never took `--count`.
+- Measured on `large_program`, debug, cold, the test by name: the check peaks at 82.45 bytes
+  per source byte (bound 90.7) and makes 14.43 allocations per token (bound now 15.9). The two
+  `perf` commits save 0.01 each there, because its landing blocks are small and its bodies
+  call few helpers twice. The `code refs` figures were not run again.
+- **The check's peak is in the lowering, not at the walk's end.** The probe read 15.49 MB
+  before `exprs.trim()` (`check.rs:568`), with 2600 entries in room for 5120, and the run
+  peaks at 15.72 MB. So the program's entry list as one chunk per file is **not** a lever for
+  the peak, and was not built.
+- Nightly 48605834825 is the run the last handoff settled; the next push settles it. No CI fix.
 
 ### Next
 
 Stage 9 goes on: the profile loop toward the final bounds, then the workers' peak. A DHAT
-profile of `check` on 20 copies of the registry, taken after `ab346a869f`, ranks by bytes live
-at the peak: `reserve<ExprInfo>` 12.0% (`absorb_facts`'s `extend` of the program's entry
-list), `Box<ResolvedCall>` 10.7%, `Box<Expr>` 9.0%, the `Stmt` and `Arg` lists 7.8% and 7.5%,
-`SourceMap::read` 4.3%, the `MethodSig` maps 4.7%, `ClassMember` lists 2.2% (exact now), the
-`ClassSignature` map 2.1%, the cache's `FileOutput` map 2.1%, the `Uses` map 1.9%, and
-`Param` lists 1.6%. By blocks: `Vec<Inst>` growth 5.5% (33% of bytes allocated), `QName`'s
-`Display` 3.2%, `walk::Node` lists 2.7%, `Box<Expr>` 2.1%, `QName::join`'s `shared_concat`
-1.7%, `ArgSlot` lists 1.6%, `QName::parse` 1.4%. The next levers, in order:
+profile of `check` on 20 copies of the registry, taken this session, is at
+`.agent-tmp/start-cost/dhat.json` until it is cleaned. Its run takes no `--count`
+(`tools/nv/cmd/start-cost.ts:181`). By bytes live at the peak: `reserve<ExprInfo>` 12.0%,
+`Box<ResolvedCall>` 10.7%, `Box<Expr>` 9.0%, the `Stmt` and `Arg` lists 7.8% and 7.5%,
+`SourceMap::read` 4.3%, the `MethodSig` maps 4.7%. By blocks: `Vec<Inst>` growth 5.5%
+(`emit_release` 55% of it, now reserved where it is pushed in bulk; `emit` 26%,
+`emit_stmt_marker` 12%), `walk::Node` lists 2.7% and `(&str, Field)` lists 1.5% (from
+`nvs_syntax::walk::expr` and `stmt`; find which caller in a plain check builds `Core\Ast`'s
+tree, likely a record's encoding through `nvs_lsp::extract`, with `start-cost --callers`),
+`QName`'s `Display` 3.2% (`to_string` 27%, `lower_static_call`'s `target_label`
+`expr.rs:5626` 17.5%, `member_symbol` `signatures.rs:1905` 12.8%, `check_method`'s label
+`check.rs:1653` 7.1%), `Box<Expr>` 2.1%, `QName::join` 1.7%, `ArgSlot` lists 1.6%. The next
+levers, in order:
 
-- **The program's entry list at the walk's end.** With `exprs.trim()` (`check.rs:568`) taken
-  out, the check peaks at 84.51 against 82.45, so the lowering after the walk holds less than
-  the walk's end plus the doubling room. The profile still names `reserve<ExprInfo>` at the
-  peak, so the peak is likely at the walk's end, before the trim, with up to half the list
-  spare. Confirm first: read the `Accounting` peak just before and just after the trim. If
-  the peak is there, keep the program's entries as one exact chunk per file
-  (`Vec<Box<[ExprInfo]>>` with each chunk's first id). The readers are `lookup` (`:3292`),
-  `since` and `since_at` (`:3318`, which read a part table of one chunk), `infos` (`:3572`),
-  `links_absolutely`, `module_links` and four sites near `:5294` to `:5410`. `spans` grows the
-  same way. Declined beforehand: `reserve_exact` per file, which copies the whole list once
-  per file.
-- `keep_walked`'s clone of the output (`partial.rs:423`) is **not** a lever for the peak: the
-  CLI frees the cache's outputs with `forget_kept_records` (`main.rs:1675`) before the lowering.
+- **What is live at the check's peak, in the lowering.** Every file's AST and facts, plus the
+  survey's per-function `Own` and `forms::Body` (`crates/nvs-ir/src/lower/by_file.rs:105`),
+  whose callee lists are a `String` per callee per function in both (`effects.rs:383`,
+  `forms.rs:2019`). Positions instead of names would save those allocations, and the survey
+  already has `by_name`.
+- `lower_static_call`'s `target_label` and `ResolvedCall::method`: a label per static call
+  and a `String` per resolved call.
 - `Box<ResolvedCall>` (264 bytes each, 10.7%): every call ever resolved is live. `method` is a
   `String` (`expr_table.rs:743`) made per call in `resolved_call` (`expr/calls.rs:2144`); as a
   shared string it saves 8 bytes and an allocation per call. The large lever is what the
@@ -702,13 +715,15 @@ list), `Box<ResolvedCall>` 10.7%, `Box<Expr>` 9.0%, the `Stmt` and `Arg` lists 7
   into an `nvs_render::Source` per raise site and call site. `Source`'s `file` and `member` are
   `String`s, read in 54 files across the runtime, `nvs-cli`, `nvs-ext` and `nvs-stdlib`. Making
   them `Arc<str>` is one crate-wide slice of its own.
-- A landing block's instruction list is a fresh `Vec` per block, and `emit_release` is the
-  largest caller of `Vec<Inst>` growth.
+- A landing block is a fresh block per fallible instruction. Sharing one between two sites with
+  the same locals and try frames would save its list, its releases and its label. It changes the
+  IR's shape, so the lower snapshots and codegen read it.
 - The check holds every file's AST and every file's facts at once. Boxing and trimming alone
   will not reach 14 bytes per source byte. The next large lever is what the check keeps live
   across files, not the width of a node.
 - The final check bound is 14 bytes per source byte and 4 allocations per token, about 160k
-  on `large_program`. The check now makes about 757k, and its passes lower most files twice. One
+  on `large_program`. The check now makes about 578k: about 345k by the walk's end, the rest
+in the lowering, whose passes lower most files twice. One
   file's lowering and the ownership pass make about 160k, so stage 9 must also make the
   lowering itself cheaper, or settle more functions during the survey.
 - Allocations per part are not linear in its files. One part of 421 files made 889k
