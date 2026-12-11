@@ -452,6 +452,16 @@ name replacing the earlier one. The resolver's own walk keeps its first-wins map
 duplicate-import error. **Cost:** one map per run of `use` lines per file, as long as the
 `Module` lives: about the size of the file's `Import` entries again.
 
+**Each fallible site keeps its own landing block.** Sharing one between two sites was weighed
+and declined. A landing block's raise site and its `Propagate` frame carry the statement's line
+(`Lowering::source`, `frame_label`), so only two sites on one line with equal temporaries,
+pending refs, locals and try frames could share one. More decisive: the ownership pass rewrites
+a landing block's releases only when exactly one error edge reaches it
+(`crates/nvs-ir/src/ownership.rs`, the edge counts in the borrow search and `staged_release`).
+A shared block turns those rewrites off, so compiled code would keep refcount operations it
+drops today. That spends request-path latency to save compile-time allocations, against the
+ordering. **Cost:** none; the IR keeps one landing block per fallible instruction.
+
 **What stops it.** One attempt per item and two sessions per stage. An item that cannot land in one
 attempt goes to `### Backlog` with what blocked it.
 
@@ -750,7 +760,8 @@ builds, and the session builds once they all end.
         (`RouteTable::note_bodies`, `note_calls`): 407,795.
       - [x] An instance call borrows its method's name from the source
         (`infer_method_call`): 407,193, 10.17.
-      - [ ] A landing block shared between two fallible sites with the same releases.
+      - [x] A landing block shared between two fallible sites with the same releases: weighed
+        and declined (§ *Standing decisions*, *Each fallible site keeps its own landing block*).
       - [x] A body records each callee as its shared class and method name
         (`BodyWriters::note_call`, record format 11): 405,908.
       - [x] `generics::Bindings` and `MethodSig::type_params` and `type_bounds` are keyed
