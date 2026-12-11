@@ -478,10 +478,12 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// type variable in place. A folded signature table shares each file's class signatures with
 /// the file's part, and keeps the whole program's marks beside them. A walked file's names of
 /// what it used are shared with the sets they came from. A body's callees, a generic call's
-/// type variables and a `require` walk's declared class names are shared names too.
+/// type variables and a `require` walk's declared class names are shared names too, and so is
+/// a `use` line's target. A member or constant lookup a class answers itself builds no visited
+/// set, and an override check in a program with nothing deprecated walks no ancestors.
 const CHECK: Ratios = Ratios {
     peak_per_byte: 79.7,
-    allocations_per_token: 11.2,
+    allocations_per_token: 11.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

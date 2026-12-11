@@ -203,6 +203,11 @@ impl Deprecations {
         self.owners.contains(owner) && self.sites.contains_key(&(owner.clone(), member.clone()))
     }
 
+    /// Whether nothing in the program is deprecated.
+    fn is_empty(&self) -> bool {
+        self.owners.is_empty()
+    }
+
     /// Whether `owner` declares any deprecated member, or is deprecated itself.
     fn names_owner(&self, owner: &QName) -> bool {
         self.owners.contains(owner)
@@ -280,7 +285,8 @@ pub(crate) fn warn(span: Span, owner: &QName, member: Member, env: &mut Env<'_>)
 /// `class`, and one of its ancestors deprecates it. There is no replacement to
 /// offer, because the override is a declaration and not a use.
 pub(crate) fn warn_override(class: &QName, name: &str, span: Span, env: &mut Env<'_>) {
-    if env.deprecated_uses.is_none() || name == "constructor" {
+    // With nothing deprecated there is nothing to override, so the walk builds no list.
+    if env.deprecated_uses.is_none() || name == "constructor" || env.deprecations.is_empty() {
         return;
     }
     let table = env.deprecations;

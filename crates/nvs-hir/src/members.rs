@@ -2797,7 +2797,9 @@ pub(crate) fn member_declared<'a>(
     table: &MemberTable,
     graph: &'a ClassGraph,
 ) -> Option<&'a QName> {
-    let mut seen = FxHashSet::default();
+    // The classes walked so far, borrowed from the graph. A chain is a few classes long, so a
+    // scan finds a repeat, and a lookup the class itself answers allocates nothing.
+    let mut seen = Vec::new();
     member_declared_rec(qname, name, kind, table, graph, &mut seen)
 }
 
@@ -2807,12 +2809,12 @@ fn member_declared_rec<'a>(
     kind: MemberKind,
     table: &MemberTable,
     graph: &'a ClassGraph,
-    seen: &mut FxHashSet<QName>,
+    seen: &mut Vec<&'a QName>,
 ) -> Option<&'a QName> {
     if qname.is_core() {
         return Some(qname);
     }
-    if !seen.insert(qname.clone()) {
+    if seen.contains(&qname) {
         return None;
     }
     if let Some(members) = table.get(qname) {
@@ -2827,6 +2829,10 @@ fn member_declared_rec<'a>(
         }
     }
     let links = graph.get(qname)?;
+    if links.extends.is_empty() && links.implements.is_empty() {
+        return None;
+    }
+    seen.push(qname);
     links
         .extends
         .iter()

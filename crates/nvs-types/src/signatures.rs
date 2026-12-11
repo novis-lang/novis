@@ -2767,20 +2767,22 @@ pub fn resolve_const_owned<'t>(
     table: &'t SignatureTable,
     graph: &ClassGraph,
 ) -> Option<(QName, &'t ConstSig)> {
-    let mut seen = FxHashSet::default();
+    // The classes walked so far, borrowed. A chain is a few classes long, so a scan finds a
+    // repeat, and a constant the class itself declares allocates nothing.
+    let mut seen = Vec::new();
     let found = resolve_const_rec(qname, name, table, graph, &mut seen);
     table.note_lookup(qname, found.as_ref().map(|(owner, _)| owner), "", name);
     found
 }
 
-fn resolve_const_rec<'t>(
-    qname: &QName,
+fn resolve_const_rec<'t, 'g>(
+    qname: &'g QName,
     name: &str,
     table: &'t SignatureTable,
-    graph: &ClassGraph,
-    seen: &mut FxHashSet<QName>,
+    graph: &'g ClassGraph,
+    seen: &mut Vec<&'g QName>,
 ) -> Option<(QName, &'t ConstSig)> {
-    if !seen.insert(qname.clone()) {
+    if seen.contains(&qname) {
         return None;
     }
     if let Some(sig) = table.get(qname)
@@ -2789,6 +2791,10 @@ fn resolve_const_rec<'t>(
         return Some((qname.clone(), found));
     }
     let links = graph.get(qname)?;
+    if links.extends.is_empty() && links.implements.is_empty() {
+        return None;
+    }
+    seen.push(qname);
     links
         .extends
         .iter()
