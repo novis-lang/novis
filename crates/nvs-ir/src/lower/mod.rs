@@ -2514,9 +2514,9 @@ pub(crate) fn lower_method_of(
     // store the author did not write is emitted here, before the body, in
     // declaration order. See `promoted_stores`.
     if let Some(class) = name.rsplit_once("::").and_then(|(class, method)| {
-        (method == "constructor" && !is_static).then_some(class.to_owned())
+        (method == "constructor" && !is_static).then_some(class)
     }) {
-        promoted_stores(&mut low, cur, &class, m, src, &mut env);
+        promoted_stores(&mut low, cur, class, m, src, &mut env);
     }
 
     for (read, declared, pname, span) in entry_checks {
@@ -2766,9 +2766,11 @@ fn promoted_stores(
     let this = low
         .this
         .expect("an instance method's receiver is seeded before its parameters");
+    // One shared copy of the class's name for every store, made at the first.
+    let mut shared_class: Option<std::sync::Arc<str>> = None;
     for p in m.params.iter().filter(|p| p.is_promoted()) {
-        let field = strip_sigil(span_text(src, p.name)).to_owned();
-        let Some(&(v, ty)) = env.get(field.as_str()) else {
+        let field = strip_sigil(span_text(src, p.name));
+        let Some(&(v, ty)) = env.get(field) else {
             continue; // the binding above skipped it; nothing to store
         };
         let pipeline = low.exprs.promoted_pipeline(p.name).cloned();
@@ -2779,7 +2781,7 @@ fn promoted_stores(
                 entry,
                 this,
                 Ty::Object,
-                &field,
+                field,
                 Some((v, ty, false)),
                 None,
                 calls.set.as_deref(),
@@ -2791,18 +2793,19 @@ fn promoted_stores(
         // frame's own, so the test is handed it as not fresh.
         if low.exprs.is_covariant_write(p.name) {
             let mut at = entry;
-            low.emit_covariant_property_check(this, (class, &field), (v, ty, false), env, &mut at);
+            low.emit_covariant_property_check(this, (class, field), (v, ty, false), env, &mut at);
         }
         if ty.is_refcounted() {
             low.emit_retain(entry, v);
         }
-        low.emit_field_set(entry, this, class.into(), field.clone(), v);
+        let shared = std::sync::Arc::clone(shared_class.get_or_insert_with(|| class.into()));
+        low.emit_field_set(entry, this, shared, field.to_owned(), v);
         if let Some(calls) = pipeline.as_ref().and_then(|p| p.observer.as_ref()) {
             low.emit_observer_call(
                 entry,
                 this,
                 Ty::Object,
-                &field,
+                field,
                 v,
                 ty,
                 "onPropertySet",
