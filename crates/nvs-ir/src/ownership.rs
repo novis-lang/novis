@@ -543,12 +543,7 @@ pub(crate) fn sites_of(
 ) -> Vec<Site> {
     let mut sites = Vec::new();
     let tys = types(f);
-    let index: FxHashMap<u32, usize> = f
-        .blocks
-        .iter()
-        .enumerate()
-        .map(|(at, block)| (block.id.index(), at))
-        .collect();
+    let index = crate::pool::block_index(f);
     let entry = index[&f.entry.index()];
     let defs = defs_of(f);
     let removed = FxHashSet::default();
@@ -735,12 +730,7 @@ fn run_function(
 ) -> Vec<(ValueId, KeptCopy, Option<Count>)> {
     let mut kept = Vec::new();
     let mut lent_calls: FxHashSet<At> = FxHashSet::default();
-    let index: FxHashMap<u32, usize> = f
-        .blocks
-        .iter()
-        .enumerate()
-        .map(|(at, block)| (block.id.index(), at))
-        .collect();
+    let index = crate::pool::block_index(f);
     let tys = types(f);
     let entry = index[&f.entry.index()];
     let mut removed: FxHashSet<At> = FxHashSet::default();

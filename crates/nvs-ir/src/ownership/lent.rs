@@ -56,12 +56,7 @@ pub(super) fn body(
     slots: &FxHashSet<OwnedSlot>,
     summaries: &Summaries<'_>,
 ) -> Option<(Function, Vec<BodyRow>)> {
-    let index: FxHashMap<u32, usize> = callee
-        .blocks
-        .iter()
-        .enumerate()
-        .map(|(at, block)| (block.id.index(), at))
-        .collect();
+    let index = crate::pool::block_index(callee);
     let p = callee
         .blocks
         .iter()
@@ -229,7 +224,7 @@ struct Reach<'a> {
     index: &'a FxHashMap<u32, usize>,
     slots: &'a FxHashSet<OwnedSlot>,
     summaries: &'a Summaries<'a>,
-    tys: FxHashMap<ValueId, crate::ty::Ty>,
+    tys: crate::pool::PooledMap<ValueId, crate::ty::Ty>,
     defs: FxHashMap<ValueId, &'a InstKind>,
 }
 

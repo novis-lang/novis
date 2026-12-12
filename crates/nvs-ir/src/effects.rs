@@ -379,19 +379,7 @@ fn callback_class(kind: &InstKind) -> Option<&str> {
     }
 }
 
-/// Every value's type in `f`. The map takes its room once, from a count of the typed values,
-/// so it grows by no rehash.
-pub(crate) fn types(f: &Function) -> FxHashMap<ValueId, Ty> {
-    let typed = || {
-        f.blocks
-            .iter()
-            .flat_map(|block| &block.insts)
-            .filter_map(|inst| Some((inst.result?, inst.ty?)))
-    };
-    let mut tys = FxHashMap::with_capacity_and_hasher(typed().count(), Default::default());
-    tys.extend(typed());
-    tys
-}
+pub(crate) use crate::pool::types;
 
 /// The instruction that defines each value of `f`, in a map that takes its room once.
 fn definitions(f: &Function) -> FxHashMap<ValueId, &InstKind> {
@@ -576,7 +564,10 @@ impl Own {
 
     /// What `f`'s own instructions read and write. Each callee's name is added to `names`.
     fn walk(f: &Function, names: &mut String) -> Summary {
-        type Looked<'f> = (FxHashMap<ValueId, Ty>, FxHashMap<ValueId, &'f InstKind>);
+        type Looked<'f> = (
+            crate::pool::PooledMap<ValueId, Ty>,
+            FxHashMap<ValueId, &'f InstKind>,
+        );
         let mut looked: Option<Looked<'_>> = None;
         let mut own = Summary::default();
         for inst in f.blocks.iter().flat_map(|block| &block.insts) {

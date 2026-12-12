@@ -631,6 +631,7 @@ pub mod ids;
 pub mod ir;
 pub mod lower;
 pub mod ownership;
+mod pool;
 pub mod print;
 pub mod rereads;
 mod stored;
