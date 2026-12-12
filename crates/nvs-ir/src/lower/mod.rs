@@ -505,6 +505,7 @@ fn give_back_function(mut function: Function) {
     blocks.clear();
     crate::ids::give_back_spans(std::mem::take(&mut function.stmt_spans));
     crate::ids::give_back_spans(std::mem::take(&mut function.edge_spans));
+    give_back_params(std::mem::take(&mut function.params));
     drop(function);
     FUNCTION_LISTS.with(|pool| {
         let mut pool = pool.borrow_mut();
@@ -518,6 +519,45 @@ fn give_back_function(mut function: Function) {
         }
         if pool.1.len() < POOL_FUNCTIONS && (1..=POOL_BLOCK_ROOM).contains(&blocks.capacity()) {
             pool.1.push(blocks);
+        }
+    });
+}
+
+thread_local! {
+    /// The emptied parameter type lists of functions a pass of the check freed
+    /// ([`give_back_function`]), so the next method's lowering takes one with no allocation.
+    ///
+    /// **What it spends:** at most [`POOL_PARAMS`] lists of at most [`POOL_PARAM_ROOM`] types,
+    /// per thread that lowers: a few KB at most.
+    static PARAM_LISTS: std::cell::RefCell<Vec<Vec<Ty>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The most lists [`PARAM_LISTS`] keeps.
+const POOL_PARAMS: usize = 16;
+/// The most room a list [`PARAM_LISTS`] keeps may have, in types.
+const POOL_PARAM_ROOM: usize = 16;
+
+/// An empty parameter type list with room for `bound` types: a pooled one where
+/// [`PARAM_LISTS`] has one.
+fn pooled_params(bound: usize) -> Vec<Ty> {
+    let mut list = PARAM_LISTS
+        .with(|pool| pool.borrow_mut().pop())
+        .unwrap_or_default();
+    list.reserve_exact(bound);
+    list
+}
+
+/// Gives `params` back to [`PARAM_LISTS`], emptied, unless its room is too large to keep.
+fn give_back_params(mut params: Vec<Ty>) {
+    if !(1..=POOL_PARAM_ROOM).contains(&params.capacity()) {
+        return;
+    }
+    params.clear();
+    PARAM_LISTS.with(|pool| {
+        let mut pool = pool.borrow_mut();
+        if pool.len() < POOL_PARAMS {
+            pool.push(params);
         }
     });
 }
@@ -2530,7 +2570,7 @@ pub(crate) fn lower_method_of(
     // Room for the receiver and every parameter, so binding them grows nothing.
     let bound = m.params.len() + 1;
     let mut env = low.fresh_env(bound);
-    let mut param_tys = Vec::with_capacity(bound);
+    let mut param_tys = pooled_params(bound);
 
     // The implicit receiver, always parameter index 0 — seeded
     // unconditionally, the same way `nvs_types::check.rs`'s `check_method`
