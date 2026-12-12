@@ -130,8 +130,10 @@ pub struct Graph {
     stamps: FxHashMap<SourceId, blake3::Hash>,
     /// The digest of the reads each file's part of the signatures recorded,
     /// as [`Surfaces::record`] hashes them. A part is collected again when
-    /// its file's reads no longer give this digest.
-    part_keys: FxHashMap<SourceId, blake3::Hash>,
+    /// its file's reads no longer give this digest. A worker's part shares its
+    /// plan's map, and copies it only to change a digest, which a part whose
+    /// reads are its plan's never does.
+    part_keys: Arc<FxHashMap<SourceId, blake3::Hash>>,
     /// The files whose reads the last request recorded.
     fresh: Vec<SourceId>,
     /// The canonical path of each file marked since a request loaded it.
@@ -345,7 +347,7 @@ impl Next {
 pub(crate) struct SharedSignatures {
     interner: Arc<TypeInterner>,
     signatures: nvs_types::Signatures,
-    part_keys: FxHashMap<SourceId, blake3::Hash>,
+    part_keys: Arc<FxHashMap<SourceId, blake3::Hash>>,
     /// The rows the plan's check read, which each part's check reads in place of
     /// its own.
     surfaces: Option<Arc<Surfaces>>,
@@ -766,7 +768,10 @@ impl Graph {
             if (bodies.contains(&id) || !part_keys.contains_key(&id))
                 && let Some(uses) = self.checks.signature_uses(id)
             {
-                part_keys.insert(id, surfaces.record(graph, id, uses).digest());
+                let digest = surfaces.record(graph, id, uses).digest();
+                if part_keys.get(&id) != Some(&digest) {
+                    Arc::make_mut(part_keys).insert(id, digest);
+                }
             }
         }
         self.recomputed.clear();
@@ -947,7 +952,7 @@ impl Graph {
         SharedSignatures {
             interner: Arc::clone(&self.interner),
             signatures: self.checks.signatures(),
-            part_keys: self.part_keys.clone(),
+            part_keys: Arc::clone(&self.part_keys),
             surfaces: self.surfaces.take(),
         }
     }
@@ -988,7 +993,7 @@ impl Graph {
         self.checks.adopt(&shared.signatures);
         self.stamps.clear();
         self.pending.clear();
-        self.part_keys.clone_from(&shared.part_keys);
+        self.part_keys = Arc::clone(&shared.part_keys);
         self.settled_len = 0;
     }
 
@@ -1329,7 +1334,9 @@ impl Graph {
             self.checks.forget(id);
             self.stored.remove(&id);
             self.pending.remove(&id);
-            self.part_keys.remove(&id);
+            if self.part_keys.contains_key(&id) {
+                Arc::make_mut(&mut self.part_keys).remove(&id);
+            }
             self.reads.remove(&id);
             self.stamps.remove(&id);
             self.warnings.uses.by_entry.remove(&id);

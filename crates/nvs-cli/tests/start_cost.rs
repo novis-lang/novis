@@ -452,28 +452,29 @@ struct Ratios {
 /// writes for a declared class is the declaration's own. The built-in components' classes
 /// are built once per process, and every check shares them. A read of the classes above a
 /// class shares their names, and a file's list of read hashes takes exactly its room. A class
-/// with no enum or constant builds no name for those tables. These cases measured 8.05
-/// allocations per token, 322,390.
+/// with no enum or constant builds no name for those tables. A worker's copy of the server's
+/// pins and of its plan's part digests shares their maps. These cases measured 63.07 bytes per
+/// source byte and 8.03 allocations per token, 321,551.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 70.1,
+    peak_per_byte: 69.4,
     allocations_per_token: 8.9,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };
 
-/// The same call at every core measured, at 15 workers, 85.84 to 87.16 bytes per source byte
-/// beside the file's other cases, 9.51 allocations per token, 1 parse and 1
+/// The same call at every core measured, at 15 workers, 74.02 to 75.56 bytes per source byte
+/// beside the file's other cases, 9.34 allocations per token, 1 parse and 1
 /// load per file. The bound is the higher figure's. A part checks
 /// against its plan's resolution and starts from its plan's signatures, and interns its own
 /// types over its plan's interner, so neither the loads, the signatures nor the interner grow
 /// with the workers. The parts of a plan share one list of the files the plan read. A
 /// worker keeps no output of a part it ran, and an empty bucket of its cache's map is 16
-/// bytes. No part builds the built-in components' classes again. The peak is 1.06 to 1.29
-/// times the peak at one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`]
-/// bounds.
+/// bytes. No part builds the built-in components' classes again, and a worker copies neither
+/// the server's pins nor its plan's part digests. The peak is 1.13 to 1.25 times the peak at
+/// one worker, which [`a_cold_index_peak_does_not_grow_with_its_workers`] bounds.
 const CODE_EVERY_CORE: Ratios = Ratios {
-    peak_per_byte: 93.2,
-    allocations_per_token: 10.5,
+    peak_per_byte: 83.1,
+    allocations_per_token: 10.3,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

@@ -443,9 +443,15 @@ pub struct SourceMap {
 ///
 /// It costs one path and one id per file, and each map built from it holds one
 /// empty file for every pinned id it does not load. A forgotten id is reused.
+///
+/// A copy shares the table of paths, and copies it only when it pins a path the
+/// table does not have or forgets one. A language server's worker copies the
+/// server's pins for each change, and loads only paths the server pinned, so
+/// its copy is two counts and the free list. **Cost:** one `Arc` header per
+/// table.
 #[derive(Debug, Default, Clone)]
 pub struct Pins {
-    ids: HashMap<PathBuf, SourceId>,
+    ids: Arc<HashMap<PathBuf, SourceId>>,
     /// One past the highest id ever pinned.
     next: u32,
     /// Ids whose path was forgotten, and which a new path takes first.
@@ -484,13 +490,17 @@ impl Pins {
             self.next += 1;
             SourceId(at)
         });
-        self.ids.insert(key.to_path_buf(), id);
+        Arc::make_mut(&mut self.ids).insert(key.to_path_buf(), id);
         true
     }
 
     /// Unpins `path`, so a later path may take its id.
     pub fn forget(&mut self, path: &Path) {
-        if let Some(id) = self.ids.remove(&canonical_key(path)) {
+        let key = canonical_key(path);
+        if !self.ids.contains_key(&key) {
+            return;
+        }
+        if let Some(id) = Arc::make_mut(&mut self.ids).remove(&key) {
             self.free.push(id);
         }
     }
@@ -675,7 +685,7 @@ impl SourceMap {
                 pins.next = at + 1;
                 SourceId(at)
             });
-            pins.ids.insert(key.clone(), id);
+            Arc::make_mut(&mut pins.ids).insert(key.clone(), id);
             id
         });
         if let Some(id) = pinned {
