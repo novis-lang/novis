@@ -131,10 +131,10 @@ impl CoreRoster<'_> {
         match self {
             Self::Trusted => false,
             Self::Names { closed, .. } => {
-                let written = qname.to_string();
+                let written = qname.as_str();
                 closed
                     .iter()
-                    .any(|name| name.eq_ignore_ascii_case(&written))
+                    .any(|name| name.eq_ignore_ascii_case(written))
             }
         }
     }
@@ -144,10 +144,15 @@ impl CoreRoster<'_> {
     /// `sealed` classes, or an entry of [`crate::errors::TREE`] under `Core`.
     /// The second half is asked of every roster, [`Self::Trusted`] included,
     /// because the tree is data this crate carries. Matched the way
-    /// [`Self::holds`] matches.
+    /// [`Self::holds`] matches. An entry equal to `qname` without regard to
+    /// case is under `Core` exactly when `qname` is, so no entry is parsed and
+    /// no name is built.
     #[must_use]
     pub fn seals(&self, qname: &QName) -> bool {
-        let written = qname.to_string();
+        if !qname.is_core() {
+            return false;
+        }
+        let written = qname.as_str();
         let sealed: &[&str] = match self {
             Self::Trusted => &[],
             Self::Names { sealed, .. } => sealed,
@@ -155,7 +160,7 @@ impl CoreRoster<'_> {
         sealed
             .iter()
             .chain(crate::errors::TREE.iter().map(|(name, _)| name))
-            .any(|name| QName::parse(name).is_core() && name.eq_ignore_ascii_case(&written))
+            .any(|name| name.eq_ignore_ascii_case(written))
     }
 
     /// Whether this roster says `qname` exists. Matched without regard to
@@ -166,11 +171,11 @@ impl CoreRoster<'_> {
         match self {
             Self::Trusted => true,
             Self::Names { links, .. } => {
-                let written = qname.to_string();
+                let written = qname.as_str();
                 if qname.is_core() {
-                    nvs_footprint::class(&written);
+                    nvs_footprint::class(written);
                 }
-                links.iter().any(|name| name.eq_ignore_ascii_case(&written))
+                links.iter().any(|name| name.eq_ignore_ascii_case(written))
             }
         }
     }
@@ -183,10 +188,10 @@ impl CoreRoster<'_> {
         match self {
             Self::Trusted => true,
             Self::Names { imports, .. } => {
-                let written = qname.to_string();
+                let written = qname.as_str();
                 imports
                     .iter()
-                    .any(|name| name.eq_ignore_ascii_case(&written))
+                    .any(|name| name.eq_ignore_ascii_case(written))
             }
         }
     }

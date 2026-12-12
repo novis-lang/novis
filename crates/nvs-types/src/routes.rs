@@ -2562,27 +2562,32 @@ pub(crate) fn check_helper_reads(table: &RouteTable, diags: &mut Diagnostics) {
 /// The first method `handler` reaches through its resolved calls that reads
 /// the whole request body, or `None`.
 ///
-/// The walk builds each callee's label here, so it costs only a handler that
-/// reads no body itself.
+/// The walk writes each callee's label into one reused buffer, so it costs
+/// only a handler that reads no body itself, and copies a label only for a
+/// callee it has not visited.
 fn reading_callee(table: &RouteTable, handler: &str) -> Option<String> {
     let mut seen: rustc_hash::FxHashSet<String> = rustc_hash::FxHashSet::default();
     seen.insert(handler.to_owned());
     let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
     queue.push_back(handler.to_owned());
+    let mut callee = String::new();
     while let Some(method) = queue.pop_front() {
         let Some(calls) = table.calls.get(&method) else {
             continue;
         };
         for (owner, name) in &calls.callees {
-            let callee = owner.member_text(name);
-            if seen.contains(&callee) {
+            callee.clear();
+            callee.push_str(owner.as_str());
+            callee.push_str("::");
+            callee.push_str(name);
+            if seen.contains(callee.as_str()) {
                 continue;
             }
-            if table.calls.get(&callee).is_some_and(|calls| calls.reads) {
+            if table.calls.get(callee.as_str()).is_some_and(|calls| calls.reads) {
                 return Some(callee);
             }
             seen.insert(callee.clone());
-            queue.push_back(callee);
+            queue.push_back(callee.clone());
         }
     }
     None
