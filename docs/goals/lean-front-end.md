@@ -257,9 +257,12 @@ landed: at 15 workers the loads fell to 4.52 per file, as at one worker, and the
 *The second cause:* each worker folds the graph's signatures into its own interner
 (`nvs_types::partial::fold_signatures`, `crates/nvs-types/src/check.rs:294`, kept by `keep_fold`
 at `:539`), so each holds a copy of every signature of the tree. So a plan also sends its session's
-interner and the signature parts it folded, and a part's session starts from them:
-`Arc::make_mut` copies the interner at the part's first new type. That is one copy of the
-interner per part, never of the graph. A worker's kept check outputs name types in its own
+interner and the signature parts it folded, and a part's session starts from them. A part
+interns its own types in a layer over the plan's interner
+(`TypeInterner::layer_over_shared`), as every interner sits on the `Core` base, so it copies
+neither the interner nor the graph. A plan flattens its session's interner before it shares
+it (`Graph::flatten_interner`), so a shared interner sits on the `Core` base alone and a
+worker's plans never chain interners that keep each other alive. A worker's kept check outputs name types in its own
 interner, so a worker that adopts a plan's interner drops them, as a rebuild does. This landed
 (`crate::graph::SharedSignatures`): the parts and the folded table sit in `Arc`s, and a
 `SignatureTable` records a walk's lookups in a thread-local keyed on its address, so one table is
@@ -268,14 +271,17 @@ and the allocations from 86.7 to 70.3 per token. The 1.25-times bound moved to s
 this stage had its two sessions. A DHAT profile of `code refs` on the registry tree after it
 ranks, by bytes live at the peak, `ExprInfo` (13.5%), the AST's `Arg`, `Stmt` and `Expr` vectors
 (27%), the syntax index (8.5%) and the `MethodSig` tables. The interner's vectors are not among
-them, so a layered interner that saves the per-part copy is not the first thing to try.
+them, so a layered interner was not the first thing tried. Stage 9's probes later found the
+per-part copy was 0.56 MB of each part on the 100-copy tree, and the layer took it.
 
 *Measured and declined:* an empty `Session` per job, the first plan for this stage. At one worker
 it lowered the peak from 27.7 MB to 23.9 MB, but raised allocations from 31.4 to 36.45 per token,
 because each job collected every signature again. At every core the peak stayed near 5 times.
 A bound is never raised, and it missed the cause. A locked cache shared by the workers stays
 declined: sharing goes through the server thread, as it does now. **Cost:** one `Arc` of a graph's
-resolution per graph in flight, which the parts share, and one interner copy per part.
+resolution per graph in flight, which the parts share, and one interner layer per part with
+only the part's own types. A part's type lookup reads one more map, and a worker's plan after
+a part copies the plan interner it sat on once.
 
 **Each file is resolved once per cold index.** A cold settle plans the whole tree first and resolves
 each file once, sharing its resolved surface with every entry that reaches it, instead of resolving
@@ -679,6 +685,12 @@ builds, and the session builds once they all end.
   - [x] The parts of a plan share one `Surfaces` (`008b47d97d`): every core 138.52,
     1.67 times one worker.
   - [ ] What the check holds per part, probed and cut (### Next).
+    - [x] The probes found the attribute table was 2.26 MB of each part: it keeps an entry
+      only for a declaration with an attribute (`a99025cce3`): every core 128.47.
+    - [x] A kept signature fold shares its class graph (`d7da8df538`).
+    - [x] A part interns its own types over its plan's interner (`eae6f614f9`): 1.36 times
+      one worker on `large_program`, down from 1.52.
+    - [ ] The walk, `after_walk` and `build_analysis`'s records per part (### Next).
   - [ ] The test passes, its `ignore` is removed, and `CODE_EVERY_CORE` is lowered.
 - [ ] Run `bun nv start-cost --profile check` and `--profile code` (`code refs`) again, and fix the
   largest site by bytes live at the peak until the final bounds hold.
@@ -938,23 +950,21 @@ builds, and the session builds once they all end.
 
 ### State
 
-Stages 1 to 8 are done. Stage 9's first two items are done. The profile item stays open
-until the final bounds hold. The check is at 327,720 allocations over 40,029 tokens (8.19
-per token, bound 9.0) and 70.18 bytes per source byte (bound 77.2). A cold `code refs` at
-one worker is at 83.04 bytes per source byte (bound 91.4) and 12.28 allocations per token
-(bound 13.6). At every core it measured 138.52 and 20.62, 1.67 times the one-worker peak;
-its bounds stay at 228 and 30 until the workers item, because that figure moves with timing.
+Stages 1 to 8 are done. Stage 9's first two items are done. On `large_program` the check is
+at 8.07 allocations per token (bound 8.9) and 70.20 bytes per source byte (bound 77.2). A
+cold `code refs` at one worker is at 83.08 bytes per source byte (bound 91.4) and 11.65
+allocations per token (bound 12.9). The workers test, still `#[ignore]`d, measures the
+every-core peak at 1.35 to 1.37 times the one-worker peak, against 1.25. It measured 1.52
+before this session's last slice. `CODE_EVERY_CORE`'s bounds stay at 228 and 30.
 
-This session took one slice. The parts of an index plan read one copy of the graph's rows
-(`008b47d97d`). `file_key::Surfaces` owns what it reads: an `Arc` of each file's rows and
-an 8-byte place per row. A plan's check keeps it (`Graph::keep_surfaces`, in
-`index::plan_entry`), `SharedSignatures` carries it, and a part's check reads it when
-`Surfaces::fits` its files, base and class graph. On the 100-copy tree a cold `code refs`
-peaks at 72.4 MB at 1 worker, 79.9 at 4 and 108.8 at every core, down from 72.8, 84.3 and
-131.6, with the same allocations.
+This session probed one part's check and took three slices: the attribute table keeps an
+entry only for a declaration with an attribute (`a99025cce3`), a kept fold shares its class
+graph (`d7da8df538`), and a part interns over its plan's interner (`eae6f614f9`). On the
+100-copy tree a cold `code refs` peaks at 70.3 MB at 1 worker, 74.5 at 4 and 91.3 at every
+core, down from 72.4, 79.9 and 108.8, with 3.04M allocations, down from 3.50M.
 
 Nightly 48852666865 ran on `origin/main`, `e3a5a4e8ea`, which is still unchanged, and the
-acceptance sweep named its seven failed jobs again. Local `main` has a fix for each:
+acceptance sweep names its seven failed jobs again. Local `main` has a fix for each:
 `fefd14707b` (`supply chain`), `ea5665beec` (the cost guards' `nvs_host::counts`),
 `7ff4351194` (the parked-gate test), `e459bcad95` (`a_cores_first_request_grows_nothing`),
 and `e990155cb3` and the commits after it (`a_disk_change_grows_nothing` on linux-aarch64).
@@ -963,51 +973,42 @@ sweep keeps naming this run, and the next session checks `git rev-parse origin/m
 
 ### Next
 
-**The workers' peak: what one part's check holds while it runs.** `sh .agent-tmp/peak.sh 1 4
-all` prints the peak and allocations of a cold `code refs` on the 100-copy tree
-(`.agent-tmp/start-cost/large`, `Shop3\Book`) per worker count, each with a fresh `--data`.
-With `PROBE=<n>` it also prints the first `n` lines with `PROBE` on standard error, for
-`eprintln!` probes of `nvs_runtime::budget::thread_live_bytes()` and `peak_bytes()` (a
-worker thread's own heap) put in by hand and taken out before a commit.
+**The workers' peak: what one part's check still holds.** `sh .agent-tmp/peak.sh 1 4 all`
+prints the peak and allocations of a cold `code refs` on the 100-copy tree per worker count.
+`.agent-tmp/probes.patch` puts the probes back (`git apply`, and `git apply -R` before a
+commit): a `nvs_types::PROBE` hook that `analyse_part` sets to print the worker thread's live
+bytes and its peak since the last probe (`nvs_runtime::budget::rebase_peak`, made `pub` by
+the patch), and probes between `check_files`' phases. Run it with `PROBE=400` and read one
+thread's lines.
 
-What the probes showed after `008b47d97d`, per part of 128 files of 2101, at 4 workers (a
-part's first part on a worker is larger: it adopts the plan's signatures, 0.54 MB):
+What they showed after `d7da8df538`, per part of 128 files at 4 workers, above the part's
+start: the interner copy 0.56 MB (now taken by `eae6f614f9`), the attribute table 0.5 MB
+(its `scopes` and `decls`, one row per class, read by `derive`'s `class_decl` alone), the walk
+0.7 MB (1.36 MB on a worker's first part), `after_walk` 0.23 MB, and `build_analysis`'s
+records about 0.8 MB above the check's end, held until the server's thread takes them.
 
-| Step | Kept | Peak above the part's start |
-|---|---|---|
-| `adopt_signatures` | -0.32 MB (the last part's outputs freed) | |
-| `Arc::make_mut` of the interner, in `check_with` | 0.16 MB | |
-| the check closure (`check_program_partial`) | 0.85 MB | 3.55 MB above the check's start |
-| `check_resolved` in all | 1.14 MB | |
-| `build_analysis` (the records, freed on the server's thread) | 1.48 MB | 3.62 MB in all |
+In order: 1. Probe again after `eae6f614f9` and rank the steps. 2. The attribute table's
+rows: `class_decl` could find a parent's declaration through the module's symbols when it is
+asked, so the table keeps rows only for classes with attributes. 3. The walk's facts: a part
+builds each file's `Indexed` record as that file's walk ends and frees its facts
+(`occurrences` and `FileScope::of` read `Analysed`'s program-wide `exprs`, so check what they
+read beyond one file first). 4. A smaller `index::record`. 5. Remove the `ignore` on
+`a_cold_index_peak_does_not_grow_with_its_workers` and lower `CODE_EVERY_CORE`. Measure the
+test three times: one run of it measured 1.20 and the next 1.31 on the same build. Smaller
+parts stay declined, and so does a cap on the workers.
 
-Every part's check names all 2101 files as `bodies` (`check_with`'s `why`: the adopt clears
-the stamps), and `left_out` keeps the other parts' files from their walk. So the 2.7 MB that
-the check frees before it returns is the walk of 128 files and what `after_walk` builds over
-the program. On `large_program` the test needs the every-core peak within 1.25 times 83.04,
-about 104 bytes per source byte, against 138.52: about 0.4 MB less per extra worker.
+Tests that may go red at the full gate, from this session: an `nvs-types` attribute or
+`test_inherit` test that read an empty entry of a member with no attribute (a missing entry
+gives the same answer to every reader, so none is expected); an `nvs-lsp` test that pins a
+part's interner length or counts its types (a part's `own_len` is now only its own types); a
+`partial` test that reads a kept fold's graph after the cache reused it.
 
-The fix, in order: 1. **Probe inside `check_program_partial`** (`crates/nvs-types/src/check.rs`,
-the walk loop near `keep_walked`, and `after_walk`). `nvs-types` has no `nvs-runtime`, so
-pass a probe in, such as a `&dyn Fn(&str)` the closure in `document::check_resolved` gives.
-Find which phase makes the 2.7 MB. 2. If it is a program-wide pass over all 2101 files that
-a part repeats (the route, command or link tables, `fold_signatures`, the uses), the plan's
-check has the same result: share it in `SharedSignatures` as the rows now are. 3. If it is
-the walk's facts, a part builds each file's `Indexed` record as that file's walk ends and
-frees its facts (`occurrences` and `FileScope::of` read `Analysed`'s program-wide `exprs`, so
-check what they read beyond one file first). 4. `build_analysis`'s 1.48 MB of records per
-part is held until the server's thread takes them: a smaller record (`index::record`) cuts
-the per-worker peak too. 5. Remove the `ignore` on
-`a_cold_index_peak_does_not_grow_with_its_workers` and lower `CODE_EVERY_CORE`. Smaller
-parts stay declined (parts of 32 made 1.2M allocations against 794k), and so does a cap on
-the workers.
-
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that pins a
+From the session before: an `nvs-lsp` test that pins a
 part's recorded reads where the part's own parse cache held fewer files than its plan's
 (the part now hashes the plan's rows, so a file it had no parse of is no longer in the
 shared read), and a `graph` test that calls `share_signatures` on a shared `&Graph`.
 
-Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that counts a
+Tests that may go red at the full gate, from the session before that: an `nvs-lsp` test that counts a
 worker's checks or walks of a file a cold index's part walked before (its output is now
 kept without facts, so a later check walks it again), and a `file_key` or `graph` test whose
 recorded read hash covers a class declared in two files (its rows now hash in symbol order,

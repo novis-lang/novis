@@ -33,6 +33,13 @@ session the bullets it ranks highest for the live goal, and names how many more 
   each part's 7 MB. A DHAT run of the 100-copy tree takes far longer. Python that edits a
   tree file must write bytes or pass `newline=''`, because text mode on Windows writes CRLF.
   See `crates/nvs-runtime/src/budget.rs`, `thread_live_bytes`.
+- **Judge a change to the every-core peak by three runs of the workers test on each build,
+  not by one.** In `lean-front-end`'s stage 9, one run measured 1.20 times and the next 1.31
+  on the same build. Three runs before and after a change each gave the same figure to 0.01,
+  1.52 and 1.36. Run `cargo test --test start_cost
+  a_cold_index_peak_does_not_grow_with_its_workers -- --ignored --nocapture` with
+  `git stash` for the build before. See `crates/nvs-cli/tests/start_cost.rs`,
+  `CODE_EVERY_CORE`.
 - **After a change to the type check, run both large-program count cases, because the index's
   workers run the check too.** In `lean-front-end`'s stage 9, two map reservations measured
   on the check alone raised a cold `code refs` at every core from 160 to 284 bytes per source
