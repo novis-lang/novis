@@ -424,6 +424,10 @@ fn serve_generation(
     // channel, so the client's order is kept.
     let mut backlog: VecDeque<Message> = VecDeque::new();
 
+    // Each closed source the last watcher event named, with the hash of its
+    // text then ([`SourceTexts`]).
+    let mut source_texts = SourceTexts::default();
+
     // Each message's work, logged when the client asked (`count.work`).
     let mut counting = settings.count_work.then(Counting::default);
 
@@ -942,13 +946,13 @@ fn serve_generation(
                     // resolved key read, so the store's revision rises.
                     documents.raise();
                     let manifests = changed_manifests(&notification.params);
-                    let sources = changed_closed_sources(
+                    let sources = source_texts.moved(changed_closed_sources(
                         &notification.params,
                         &documents,
                         &index,
                         settings.scope,
                         settings.root.as_deref(),
-                    );
+                    ));
                     // An `nvs.toml`, an included settings file or a `.nvsx`
                     // queues again every entry whose configuration reads it.
                     // The watcher learns the inputs as they are now.
@@ -5046,6 +5050,57 @@ const EXTENSIONS: &str = "**/*.nvsx";
 /// under it is not a change the index sees. A path with no extension that is
 /// a folder, or is gone, is a folder that was created, renamed or deleted:
 /// it names every file under it that the index holds or the tree's walk
+/// Each closed source the last watcher event named, with the hash of its text
+/// then, or `None` for a file that could not be read.
+///
+/// A watcher can report one write as two events, a truncate and a write, and
+/// Windows often does. When both arrive after the write, each finds the same
+/// text, and the second turn would analyse every reader again over a text the
+/// first one already read. Which of the two happened then decided what the
+/// server kept at rest (`rule:programs/memory-comes-back-to-its-baseline`).
+/// So a file whose text is the one the event before found starts no turn.
+/// That is sound because a turn's work is a function of the file's text: the
+/// first turn re-analysed the open readers and queued the others against it.
+///
+/// **Cost:** one read and one hash of each closed source an event names, which
+/// the turn it starts reads anyway, and the paths of the last event, kept
+/// until the next one.
+#[derive(Default)]
+struct SourceTexts(Vec<(PathBuf, Option<nvs_config::cache::Digest>)>);
+
+impl SourceTexts {
+    /// `named`, less each file whose text the event before found too. Keeps
+    /// the hash of each file in `named` for the next event.
+    fn moved(&mut self, named: Vec<PathBuf>) -> Vec<PathBuf> {
+        let texts: Vec<(PathBuf, Option<nvs_config::cache::Digest>)> = named
+            .into_iter()
+            .map(|path| {
+                let text = std::fs::read(&path).ok();
+                let digest = text.map(|text| nvs_config::cache::content_hash(&text));
+                (path, digest)
+            })
+            .collect();
+        let moved = texts
+            .iter()
+            .filter(|(path, digest)| {
+                digest.is_none()
+                    || !self
+                        .0
+                        .iter()
+                        .any(|(before, was)| before == path && was == digest)
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        self.0 = texts;
+        moved
+    }
+}
+
+/// The path of each `.nvs` file a watcher event names that no document has
+/// open. An open file's buffer is what the index reads, so a change on disk
+/// under it is not a change the index sees. A path with no extension that is
+/// a folder, or is gone, is a folder that was created, renamed or deleted:
+/// it names every file under it that the index holds or the tree's walk
 /// finds ([`SymbolIndex::under`]). A payload that will not deserialize names
 /// none.
 fn changed_closed_sources(
@@ -5462,5 +5517,23 @@ mod work {
         let many = resolved_by_a_completion(40);
         assert_eq!(few, many, "a completion resolved an indexed path again");
         assert!(many <= 2, "a completion resolved {many} paths");
+    }
+
+    /// A second watcher event for a file whose text did not move since the
+    /// first starts no turn, and one whose text moved does.
+    #[test]
+    fn a_second_event_over_the_same_text_starts_no_turn() {
+        let dir = nvs_repo::scratch("lsp-source-texts");
+        let path = dir.join("Helper.nvs");
+        std::fs::write(&path, "<?nvs\n").expect("a scratch write");
+        let mut texts = super::SourceTexts::default();
+        let named = || vec![path.clone()];
+        assert_eq!(texts.moved(named()), named());
+        assert!(texts.moved(named()).is_empty());
+        std::fs::write(&path, "<?nvs\necho 1;\n").expect("a scratch write");
+        assert_eq!(texts.moved(named()), named());
+        std::fs::remove_file(&path).expect("a scratch delete");
+        assert_eq!(texts.moved(named()), named());
+        assert_eq!(texts.moved(named()), named());
     }
 }
