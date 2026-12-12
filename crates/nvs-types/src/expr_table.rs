@@ -2177,6 +2177,41 @@ pub struct AddedStored {
     pub lateinit: bool,
 }
 
+/// The most entries of room a thread keeps in each of [`PartSpare`]'s lists and maps.
+const PART_SPARE_KEPT: usize = 4096;
+
+/// The lists and maps of one file's table that [`ExprTypeTable::absorb_facts`] emptied,
+/// which the thread's next [`ExprTypeTable::part`] fills. A file after the first then grows
+/// no entry list and rehashes no span map until it is larger than every file before it.
+struct PartSpare {
+    entries: Vec<(Span, ExprInfo)>,
+    by_span: FxHashMap<Span, ExprId>,
+    methods: FxHashMap<Span, Arc<str>>,
+    types: FxHashMap<Span, TypeId>,
+}
+
+impl PartSpare {
+    /// Keeps these emptied lists for the thread's next part, unless one of them grew past
+    /// [`PART_SPARE_KEPT`] entries of room.
+    fn give_back(self) {
+        if self.entries.capacity() <= PART_SPARE_KEPT
+            && self.by_span.capacity() <= PART_SPARE_KEPT
+            && self.methods.capacity() <= PART_SPARE_KEPT
+            && self.types.capacity() <= PART_SPARE_KEPT
+        {
+            PART_SPARE.set(Some(self));
+        }
+    }
+}
+
+thread_local! {
+    /// The emptied lists of the last file's table this thread absorbed. **What it spends:**
+    /// per thread that checks files, up to [`PART_SPARE_KEPT`] entries of room in each list
+    /// and map (about 0.7 MiB), for as long as the thread lives.
+    static PART_SPARE: std::cell::Cell<Option<PartSpare>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// Every [`ExprInfo`] [`crate::check::check_program`] recorded this run,
 /// looked up by the source span of the expression it describes. See the
 /// module docs for the full design and why a span is the lookup key.
@@ -2678,6 +2713,18 @@ impl ExprTypeTable {
     /// and never turns it on itself.
     pub(crate) fn part(&self) -> Self {
         let mut part = Self::new();
+        if let Some(spare) = PART_SPARE.take() {
+            let PartSpare {
+                entries,
+                by_span,
+                methods,
+                types,
+            } = spare;
+            part.entries = entries;
+            part.by_span = by_span;
+            part.methods = methods;
+            part.types = types;
+        }
         part.provenance = self.provenance.as_ref().map(|_| Box::default());
         part
     }
@@ -2821,16 +2868,24 @@ impl ExprTypeTable {
             rare_facts,
         } = part;
 
+        let (mut entries, mut by_span, mut methods, mut types) = (entries, by_span, methods, types);
         let offset = u32::try_from(self.entries.len())
             .expect("far fewer than u32::MAX expressions are ever checked in one compilation");
-        self.entries.extend(entries);
+        self.entries.append(&mut entries);
         self.by_span.extend(
             by_span
-                .into_iter()
+                .drain()
                 .map(|(span, id)| (span, ExprId(id.0 + offset))),
         );
-        self.methods.extend(methods);
-        self.types.extend(types);
+        self.methods.extend(methods.drain());
+        self.types.extend(types.drain());
+        PartSpare {
+            entries,
+            by_span,
+            methods,
+            types,
+        }
+        .give_back();
         self.locals.extend(locals);
         self.proven_callbacks.extend(proven_callbacks);
         if let (Some(own), Some(part)) = (self.provenance.as_mut(), provenance) {
