@@ -600,15 +600,20 @@ pub fn build_class_layouts(
     table.by_label.reserve(own.len());
     // One pair of sets serves every walk of every class, emptied before each.
     let mut seen = Seen::default();
+    // One list of each kind serves every class's walk, emptied before each. Each layout
+    // keeps exact lists of its own, built from them.
+    let mut slots = Vec::new();
+    let mut conforms = Vec::new();
+    let mut visited = Vec::new();
     for qname in own.keys() {
-        let mut slots = Vec::new();
+        slots.clear();
         flatten_fields(qname, graph, &own, &added, &mut slots, seen.cleared());
         let mut fields = Vec::with_capacity(slots.len());
         let mut public_fields = Vec::with_capacity(slots.len());
         let mut protected_fields = Vec::with_capacity(slots.len());
         let mut readonly_fields = Vec::with_capacity(slots.len());
         let mut field_types = Vec::with_capacity(slots.len());
-        for (name, public, protected, readonly, ty) in slots {
+        for (name, public, protected, readonly, ty) in slots.drain(..) {
             fields.push(name);
             public_fields.push(public);
             protected_fields.push(protected);
@@ -616,8 +621,9 @@ pub fn build_class_layouts(
             field_types.push(ty);
         }
 
-        let mut conforms = Vec::new();
-        let mut visited = vec![qname.clone()];
+        conforms.clear();
+        visited.clear();
+        visited.push(qname.clone());
         collect_conforms(qname, graph, &mut conforms, &mut visited);
 
         let mut methods = Vec::new();
