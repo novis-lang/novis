@@ -596,6 +596,8 @@ pub fn build_class_layouts(
         .map(|(name, _)| QName::parse(name))
         .collect();
     let mut table = ClassLayoutTable::default();
+    // One layout per class below, so the map takes its room once.
+    table.by_label.reserve(own.len());
     for qname in own.keys() {
         let mut slots = Vec::new();
         flatten_fields(qname, graph, &own, &added, &mut slots, &mut Seen::default());
