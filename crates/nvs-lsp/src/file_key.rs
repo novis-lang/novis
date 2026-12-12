@@ -54,8 +54,12 @@
 //! # What it costs
 //!
 //! [`Surfaces::new`] is one pass over every row of the graph per analysis,
-//! one hash of each file's canonical path, and three maps of borrowed rows
-//! that are freed with it. Recording or
+//! one hash of each file's canonical path, and three sorted lists of borrowed
+//! rows that are freed with it: 16 bytes per row, and one allocation per list
+//! growth. Each is sorted once and searched by halves. A map of small lists
+//! would make one allocation per symbol and per member name: on a graph of
+//! 2101 files, 2.25 MB per check against 0.93 MB, and every part of an index
+//! worker builds its own. Recording or
 //! comparing a file's reads is one hash per read, and one walk of the class
 //! graph per class the file declares and per member it failed to find. A
 //! comparison stops at the first read that moved. [`Reads`] keeps 32 bytes
@@ -145,6 +149,26 @@ impl Borrowed<'_> {
 /// One row and the file that declares it.
 type Declared<'a> = (SourceId, &'a Row);
 
+/// Where the symbols under `owner::` are in `sorted`, a list sorted by
+/// `symbol`. They are one run, but the rows of `owner` itself may be apart
+/// from it: `A1` sorts between `A` and `A::m`.
+fn members_of<T>(sorted: &[T], symbol: impl Fn(&T) -> &str, owner: &str) -> std::ops::Range<usize> {
+    // A symbol sorts before `owner::` when it starts with `owner` and the
+    // rest sorts before `::`, or when it does not and sorts before `owner`.
+    let start = sorted.partition_point(|item| {
+        let symbol = symbol(item);
+        symbol
+            .strip_prefix(owner)
+            .map_or(symbol < owner, |rest| rest < "::")
+    });
+    let len = sorted[start..].partition_point(|item| {
+        symbol(item)
+            .strip_prefix(owner)
+            .is_some_and(|rest| rest.starts_with("::"))
+    });
+    start..start + len
+}
+
 /// What one analysis's graph declares, row by row, for the keys of its files.
 pub(crate) struct Surfaces<'a> {
     /// The part of every key that every file of the graph shares.
@@ -157,14 +181,15 @@ pub(crate) struct Surfaces<'a> {
     /// read in place of its id.
     names: FxHashMap<SourceId, [u8; 32]>,
     /// The classes, interfaces, enums and aliases each file declares at file
-    /// scope.
-    declares: FxHashMap<SourceId, Vec<&'a str>>,
-    /// Every row, by its symbol.
-    by_symbol: FxHashMap<&'a str, Vec<Declared<'a>>>,
-    /// Every row of a class and its members, by the class.
-    by_owner: FxHashMap<&'a str, Vec<Declared<'a>>>,
-    /// The classes that declare a member, by the member's name, sorted.
-    owners: FxHashMap<&'a str, Vec<&'a str>>,
+    /// scope, by the file, sorted by the file's id and then in row order.
+    declares: Vec<(SourceId, &'a str)>,
+    /// Every row, sorted by its symbol, and the rows of one symbol in graph
+    /// order. A class's rows are its symbol's, then those of each symbol
+    /// under `Class::`.
+    by_symbol: Vec<Declared<'a>>,
+    /// Each member's name and a class that declares it, sorted, each pair
+    /// once.
+    owners: Vec<(&'a str, &'a str)>,
     graph: &'a ClassGraph,
 }
 
@@ -186,10 +211,9 @@ impl<'a> Surfaces<'a> {
             whole: blake3::Hash::from_bytes([0; 32]),
             texts: FxHashMap::default(),
             names: FxHashMap::default(),
-            declares: FxHashMap::default(),
-            by_symbol: FxHashMap::default(),
-            by_owner: FxHashMap::default(),
-            owners: FxHashMap::default(),
+            declares: Vec::new(),
+            by_symbol: Vec::new(),
+            owners: Vec::new(),
             graph,
         };
         for src in files {
@@ -206,32 +230,24 @@ impl<'a> Surfaces<'a> {
             surfaces.texts.insert(id, *text.as_bytes());
             whole.update(&name);
             whole.update(rows.digest().as_bytes());
-            let declares = surfaces.declares.entry(id).or_default();
             for row in rows.iter().filter(|row| row.kind != Kind::Graph) {
                 let symbol = row.symbol.as_str();
-                surfaces
-                    .by_symbol
-                    .entry(symbol)
-                    .or_default()
-                    .push((id, row));
+                surfaces.by_symbol.push((id, row));
                 match symbol.split_once("::") {
-                    Some((owner, member)) => {
-                        surfaces.by_owner.entry(owner).or_default().push((id, row));
-                        surfaces.owners.entry(member).or_default().push(owner);
-                    }
-                    None => {
-                        surfaces.by_owner.entry(symbol).or_default().push((id, row));
-                        if row.kind == Kind::Header {
-                            declares.push(symbol);
-                        }
-                    }
+                    Some((owner, member)) => surfaces.owners.push((member, owner)),
+                    None if row.kind == Kind::Header => surfaces.declares.push((id, symbol)),
+                    None => {}
                 }
             }
         }
-        for owners in surfaces.owners.values_mut() {
-            owners.sort_unstable();
-            owners.dedup();
-        }
+        // Stable, so the rows of one symbol and the declarations of one file
+        // keep graph order.
+        surfaces
+            .by_symbol
+            .sort_by(|(_, a), (_, b)| a.symbol.cmp(&b.symbol));
+        surfaces.declares.sort_by_key(|(id, _)| *id);
+        surfaces.owners.sort_unstable();
+        surfaces.owners.dedup();
         surfaces.shared = shared.finalize();
         whole.update(surfaces.shared.as_bytes());
         surfaces.whole = whole.finalize();
@@ -317,27 +333,55 @@ impl<'a> Surfaces<'a> {
             read!(Borrowed::Missed(name), |hasher| self
                 .missed(&mut hasher, name));
         }
-        for class in self.declares.get(&id).into_iter().flatten() {
+        for &(_, class) in self.declared_by(id) {
             read!(Borrowed::Above(class), |hasher| {
                 for ancestor in self.ancestors(class) {
                     hasher.update(ancestor.as_bytes());
                     hasher.update(&[0]);
-                    self.rows(
-                        &mut hasher,
-                        self.by_owner
-                            .get(ancestor.as_str())
-                            .into_iter()
-                            .flatten()
-                            .copied(),
-                    );
+                    self.rows(&mut hasher, self.owned_by(&ancestor));
                 }
             });
         }
     }
 
+    /// What the file `id` declares at file scope, in row order.
+    fn declared_by(&self, id: SourceId) -> &[(SourceId, &'a str)] {
+        let start = self.declares.partition_point(|(file, _)| *file < id);
+        let len = self.declares[start..].partition_point(|(file, _)| *file == id);
+        &self.declares[start..start + len]
+    }
+
+    /// The rows whose symbol is `symbol`, in graph order.
+    fn of(&self, symbol: &str) -> &[Declared<'a>] {
+        let start = self
+            .by_symbol
+            .partition_point(|(_, row)| row.symbol.as_str() < symbol);
+        let len = self.by_symbol[start..].partition_point(|(_, row)| row.symbol == symbol);
+        &self.by_symbol[start..start + len]
+    }
+
+    /// The rows of the class `owner` and of its members: its own symbol's
+    /// rows, then those of each symbol under `owner::`, by symbol.
+    fn owned_by<'s>(&'s self, owner: &'s str) -> impl Iterator<Item = Declared<'a>> + 's {
+        let members = members_of(&self.by_symbol, |(_, row)| &row.symbol, owner);
+        self.of(owner)
+            .iter()
+            .copied()
+            .chain(self.by_symbol[members].iter().copied())
+    }
+
+    /// The classes that declare a member named `member`, sorted.
+    fn owners_of(&self, member: &str) -> impl Iterator<Item = &'a str> + '_ {
+        let start = self.owners.partition_point(|(name, _)| *name < member);
+        let len = self.owners[start..].partition_point(|(name, _)| *name == member);
+        self.owners[start..start + len]
+            .iter()
+            .map(|(_, owner)| *owner)
+    }
+
     /// Hashes the rows a use of `name` read.
     fn used(&self, hasher: &mut blake3::Hasher, name: &str) {
-        let of = |symbol: &str| self.by_symbol.get(symbol).into_iter().flatten().copied();
+        let of = |symbol: &str| self.of(symbol).iter().copied();
         match name.split_once("::") {
             Some((owner, "$")) => self.rows(
                 hasher,
@@ -361,7 +405,7 @@ impl<'a> Surfaces<'a> {
     fn missed(&self, hasher: &mut blake3::Hasher, name: &str) {
         match name.split_once("::") {
             Some(("", member)) => {
-                for owner in self.owners.get(member).into_iter().flatten() {
+                for owner in self.owners_of(member) {
                     hasher.update(owner.as_bytes());
                     hasher.update(&[0]);
                 }
@@ -369,8 +413,8 @@ impl<'a> Surfaces<'a> {
             Some((receiver, member)) => {
                 let declares = |class: &str| {
                     self.owners
-                        .get(member)
-                        .is_some_and(|owners| owners.binary_search(&class).is_ok())
+                        .binary_search_by(|&(name, owner)| (name, owner).cmp(&(member, class)))
+                        .is_ok()
                 };
                 let ancestors = self.ancestors(receiver);
                 let reaches = |target: &QName| {
@@ -388,7 +432,7 @@ impl<'a> Surfaces<'a> {
                 hasher.update(&[u8::from(found)]);
             }
             None => {
-                hasher.update(&[u8::from(self.by_symbol.contains_key(name))]);
+                hasher.update(&[u8::from(!self.of(name).is_empty())]);
             }
         }
     }
@@ -427,5 +471,26 @@ impl<'a> Surfaces<'a> {
         }
         out.sort_unstable();
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::members_of;
+
+    #[test]
+    fn a_class_members_are_found_past_a_class_whose_name_extends_it() {
+        let sorted = [
+            "A", "A1", "A1::m", "A::m", "A::n", "A\\B", "A\\B::m", "Ab", "B::m",
+        ];
+        let of = |owner| {
+            let at = members_of(&sorted, |symbol| symbol, owner);
+            sorted[at].to_vec()
+        };
+        assert_eq!(of("A"), ["A::m", "A::n"]);
+        assert_eq!(of("A1"), ["A1::m"]);
+        assert_eq!(of("A\\B"), ["A\\B::m"]);
+        assert!(of("Ab").is_empty());
+        assert!(of("C").is_empty());
     }
 }
