@@ -2609,6 +2609,9 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     // table's claim total rather than "all but a list".
     (crate::db::NAME, "inList", None),
     (crate::db::NAME, "quoteIdentifier", None),
+    // `statementCount` reads one counter on the request's own context. It
+    // reaches no database and no other request.
+    (crate::db::NAME, "statementCount", None),
     // `rule:core-classes/db-capabilities`'s split again, for a directory: `connect`
     // reaches a block an operator wrote, and `open` a server the program names.
     (

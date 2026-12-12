@@ -3,10 +3,14 @@
 // request. Every step prints the count, and each one should stay the true number.
 // hostile: timeout-ms 60000
 
-class Report {
-    #[Core\Route(path: "/report", method: Core\Http\Method::Get)]
+class Report
+{
+    #[Core\Route(path: '/report', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(): string { return "shown"; }
+    public function show(): string
+    {
+        return 'shown';
+    }
 }
 
 if (Core\Env::context() == Core\Env::Context::Request) {
@@ -69,7 +73,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     $before = Core\Db::statementCount();
     try {
         Core\Task::all({
-            bad: fn (): int => {
+            bad: fn(): int => {
                 var $own = Core\Db::open({ driver: Core\Db\Driver::Sqlite, path: ':memory:' });
                 uint $n = 0;
                 while ($n < 5) {

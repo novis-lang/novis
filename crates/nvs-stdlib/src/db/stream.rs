@@ -241,7 +241,11 @@ fn stream_step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault>
     // A step the walk's deadline stopped cancels the statement and waits for
     // the connection before the program sees the failure.
     let (row, taken) = settled(ctx, key, stepped)?;
-    watch.file(ctx, taken);
+    // Only the step that ends the walk files, so the walk counts one
+    // statement as its trace shows one event.
+    if row.is_none() {
+        watch.file(ctx, taken);
+    }
     park_row(ctx, receiver, row, class)
 }
 

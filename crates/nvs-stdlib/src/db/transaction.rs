@@ -869,17 +869,42 @@ mod tests {
             );
         }
 
+        // A row named in `OWN_CARD` has a reference card of its own on the
+        // transaction, because what it leaves behind differs there. Its card
+        // is compared apart, and everything else about it still agrees.
+        const OWN_CARD: &[&str] = &["executeMany"];
+        let unless_own_card = |row: &CoreMethod| {
+            let mut row = *row;
+            if OWN_CARD.contains(&row.name) {
+                row.doc = None;
+            }
+            format!("{row:?}")
+        };
+        for name in OWN_CARD {
+            let card = |class: &CoreClass| {
+                class
+                    .instance
+                    .iter()
+                    .find(|row| row.name == *name)
+                    .map(|row| format!("{:?}", row.doc))
+            };
+            let (connection, transaction) = (card(&CONNECTION), card(&TRANSACTION));
+            assert!(
+                connection.is_some() && transaction.is_some() && connection != transaction,
+                "`{name}` is named as a row with its own card, and the two cards are not two"
+            );
+        }
         let declared: Vec<String> = CONNECTION
             .instance
             .iter()
             .filter(|row| !BEYOND_QUERYABLE.contains(&row.name))
-            .map(|row| format!("{row:?}"))
+            .map(unless_own_card)
             .collect();
         let forwarded: Vec<String> = TRANSACTION
             .instance
             .iter()
             .filter(|row| CONNECTION.instance.iter().any(|had| had.name == row.name))
-            .map(|row| format!("{row:?}"))
+            .map(unless_own_card)
             .collect();
         assert_eq!(
             declared, forwarded,

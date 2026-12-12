@@ -1,0 +1,35 @@
+--TEST--
+`Core\Db::statementCount` counts an `executeMany` batch as one statement, and a `queryEach` walk as one — `rule:observability/a-request-counts-its-statements`
+--FILE--
+<?nvs
+// covers: Core\Db::statementCount
+// This program counts a batch of three inserts and a walk over the rows they wrote.
+var $db = Core\Db::connect("main");
+$db->execute("create table notes (id integer primary key, body text)", []);
+echo "start ", Core\Db::statementCount(), "\n";
+
+// One statement runs three times, and it counts one.
+var $written = $db->executeMany("insert into notes (body) values (?)", [["a"], ["b"], ["c"]]);
+echo $written, " rows written\n";
+echo "after batch ", Core\Db::statementCount(), "\n";
+
+// A walk reads every row of one statement, and it counts one.
+foreach ($db->queryEach("select body from notes order by id", []) as var $row) {
+    echo $row->string("body"), "\n";
+}
+echo "after walk ", Core\Db::statementCount(), "\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["main"]
+
+[db.main]
+driver = "sqlite"
+path = ":memory:"
+--EXPECT--
+start 1
+3 rows written
+after batch 2
+a
+b
+c
+after walk 3
