@@ -1065,6 +1065,17 @@ builds, and the session builds once they all end.
                 - [x] A frame label is one allocation (`cc5559ff50`): the check 281,850,
                   7.04.
                 - [ ] The sites both profiles rank next (### Next).
+                  - [x] An effect join reserves its new slots once, and copies a whole set
+                    into an empty one (`42d9fc6880`): the check 280,986.
+                  - [x] The override and covariance checks read a class's methods in place
+                    (`eccfb16161`), and a class's member reads take their map's room once
+                    (`a35a46de40`): the check 280,622.
+                  - [x] The class layout table takes its room once (`39f8c74531`).
+                  - [x] A function's frame label and member are one shared string
+                    (`c3a42def29`): the check 278,533.
+                  - [x] A class with no nested enum, alias or attribute builds no owner name
+                    (`cc407bdd77`): the check 277,810, 6.94; `code refs` 252,207, 6.30.
+                  - [ ] The sites left (### Next).
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -1089,19 +1100,19 @@ builds, and the session builds once they all end.
 ### State
 
 Stages 1 to 8 are done. Stage 9's first three items are done. On `large_program` the check
-is at 60.22 bytes per source byte (bound 66.9) and 7.04 allocations per token, 281,850
-(bound 8.0). A cold `code refs` at one worker is at 60.15 (bound 67.3) and 6.35, 254,069
-(bound 7.3). At every core it measured 71.83 beside the check (bound 79.3) and 7.17,
-287,029 (bound 9.2). No bound moved: each figure plus 10% is within 0.2 of its bound. The
-workers test last measured 1.16 to 1.18 (bound 1.25), before this session.
+is at 60.24 bytes per source byte (bound 66.9) and 6.94 allocations per token, 277,810
+(bound 8.0). A cold `code refs` at one worker is at 60.19 (bound 67.3) and 6.30, 252,207
+(bound 7.3). At every core it measured 63.49 to 73.41 beside the check (bound 79.3) and
+7.12, 285,166 (bound 9.2). No bound moved: each figure plus 10% is within 0.3 of its bound.
+The workers test last measured 1.16 to 1.18 (bound 1.25), two sessions ago.
 
-This session took a `large_program` profile of `check` (`.agent-tmp/profile-large-check.txt`)
-and four sites: a declaration's name in the index (`067e622bbd`: `Declaration::symbol` is an
-`Arc<str>`, a type's is its `QName`'s own, and the `types`, `by_symbol`, `by_used` and
-`by_missed` postings share their keys), the effect summaries' names (`acbe730aac`:
-`effects::Summaries<'a>` borrows them), the declared name of each class in six passes
-(`76738ec6e3`: `SymbolTable::declared_name`, an `Option<&SymbolTable>` on
-`collect_links_with` and `collect_members_with`), and the frame label (`cc5559ff50`).
+This session took six sites of the `check` profile (`.agent-tmp/profile-large-check.txt`,
+read with `bun nv start-cost --callers <site>`, which reads `.agent-tmp/start-cost/dhat.json`,
+that same profile): `Touches::join` (`42d9fc6880`), the conformance checks' copy of a
+class's method map (`eccfb16161`), `member_reads`' room (`a35a46de40`), the layout map's
+room (`39f8c74531`), `Lowering::new`'s two copies of one label (`c3a42def29`), and the
+owner name `declare_owned_enums` and `record_members` built for every class (`cc407bdd77`).
+Clippy over every target is clean.
 
 The acceptance sweep's seven nightly failures: `origin/main` is still `e3a5a4e8ea` (checked
 with `git fetch` this session), and nightly 48852666865 ran on it (`gh run view`: head
@@ -1119,23 +1130,23 @@ every core, 14 for the check, and 4 allocations per token for both. The figures 
 71.83, 60.22, 6.35 and 7.04, so each needs structural work: no site left in either profile
 is over 2% of blocks.
 
-**First, in order:** 1. The `check` profile's sites
-(`.agent-tmp/profile-large-check.txt`, taken before this session's four slices). By bytes
-live at the peak, which is now in the lowering: the `Stmt` and `ClassMember` lists 4.2% and
-4.0% (exact), the effect parts' `OwnedSlot` sets' rehash 3.2% (`effects.rs:127`,
-`Touches::Slots`: sized from nothing), the `MethodSig` map's rehash 3.1%, the `ExprInfo`
-list's growth 3.1% and its `reserve` 2.1%, the `(Box<str>, Uses)` map's rehash 3.1%, the
-summaries' map 2.6% (now 16 bytes a key smaller), the boxed `FileOutput`s 2.5%, the
-`ClassLayout` map's rehash 2.2% (keyed on `String`). By blocks: `insert_member` 1.9%
-(weighed), `QName::join` 1.5% (the six passes now taken; `Resolver::declare`,
-`declare_owned_enums` and `AliasResolver::record_members` are left, 421 each, and
-`layout::collect_own`, which has no symbol table in reach), `split_segments` 1.4%
-(`qname_segments` 67%, `UseMaps::walk` 33%), `Summaries::of_named` 1.2% (now taken), the
-`OwnedSlot` sets 1.1%, `QName::member_text` 1.0%, `Surface::write_piece` 1.0%, the IR's
-`Inst` and `BasicBlock` lists and `Lowering::new` 0.9% each (one per function per
-lowering: `fn_label` at `lower/mod.rs:3706` and `member` beside it are a `String` each),
-`frame_label` 1.8% (now taken). The lowering's per-function lists are the lever the bound
-of 4 needs: each file is lowered two or three times. 2. The `code refs` profile's sites left
+**First, in order:** 0. A new `large_program` profile of `check`
+(`bun nv start-cost --profile check --large`, in the background), since this session and
+the last took ten of the old one's sites. 1. What the old `check` profile ranks and is left
+(`.agent-tmp/profile-large-check.txt`). By bytes live at the peak, which is in the
+lowering: the `Stmt` and `ClassMember` lists 4.2% and 4.0% (exact), the `MethodSig` map's
+rehash 3.1% (`collect_member`, `signatures.rs:2235`, 82%: a class's methods inserted one at
+a time through `table.entry`; never reserve through `entry`, which unshares a folded
+signature, so a reservation must sit where the part's own fresh entry is made), the
+`ExprInfo` list's growth 3.1% and its `reserve` 2.1%, the summaries' map 2.6%, the boxed
+`FileOutput`s 2.5%, the `(SourceId, Uses)` map 1.6%. By blocks: `insert_member` 1.9%
+(weighed), `QName::join` (`Resolver::declare`, the declared name itself, and
+`layout::collect_own`), `split_segments` 1.4% (`qname_segments` 67%, `UseMaps::walk` 33%),
+`QName::member_text` 1.0%, `Surface::write_piece` 1.0%, the IR's `Inst` and `BasicBlock`
+lists 0.9% each. `Lowering::new`'s label is now one `Arc<str>`, but its caller still builds
+the label as a `String` per method per lowering (`lower/mod.rs:1617`, `label`), and the
+IR's `Function::name` keeps one more. The lowering's per-function lists are the lever the
+bound of 4 needs: each file is lowered two or three times. 2. The `code refs` profile's sites left
 (`.agent-tmp/profile-large-code3.txt`). By bytes live at the peak: the postings map's
 rehash 5.6% (`HashMap<Arc<str>, Posted>`), the `Stmt`, `ClassMember`, surface `Row` and
 syntax index `Entry` lists 4.3 to 5.0% (exact), `add_keyed` 4.3%, `Declaration`'s growth
@@ -1157,7 +1168,13 @@ reach. 3. The earlier notes: `Resolver::declare`'s join
 (`resolve.rs:157`, `members.rs:592`, `link_targets.rs:231`) split one `namespace` line each,
 with no `use` maps in reach.
 
-Tests that may go red at the full gate, from this session: an `nvs-lsp` test that compares a
+Tests that may go red at the full gate, from this session: an `nvs-hir` alias test of a
+class body with only constants or cases that collide (the pass now returns before its
+collision check; that check reports only an alias or an enum, so none is expected), and an
+`nvs-ir` mutation test that reads an armed site's label as the frame label's `String` (it is
+copied from the shared label, so none is expected).
+
+Tests that may go red at the full gate, from the session before: an `nvs-lsp` test that compares a
 `Declaration`'s `symbol` with a `String` (every test target builds, so none is expected), and
 an `nvs-hir` hierarchy or member test that calls `collect_links_with` or
 `collect_members_with` (each takes the symbol table now; every test target builds). From the
