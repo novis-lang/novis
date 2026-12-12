@@ -1739,7 +1739,9 @@ mod tests {
         // Only the code above this module: a pattern found in `SPANS` itself
         // would read a span of the tests and miss the walk's arms.
         let whole = include_str!("walk.rs");
-        let text = &whole[..whole.find("#[cfg(test)]").expect("the file has a test module")];
+        let text = &whole[..whole
+            .find("#[cfg(test)]")
+            .expect("the file has a test module")];
         let mut answered: BTreeSet<&str> = BTreeSet::new();
         for (open, close) in SPANS {
             let start = text

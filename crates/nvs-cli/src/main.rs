@@ -1567,7 +1567,9 @@ fn front_end_in(
         // each output whole, as a watched run does for its next pass.
         // A one-shot run with no store writes no record, and nothing reads its walked outputs
         // after the check, so the cache keeps no copy of them.
-        let one_shot = !looked.as_deref().is_some_and(|l| l.defer_records || l.reused);
+        let one_shot = !looked
+            .as_deref()
+            .is_some_and(|l| l.defer_records || l.reused);
         let keeps_records = store.is_some() && one_shot;
         let session = looked.as_deref_mut().and_then(|l| l.session.as_mut());
         let (enums, interner) = if let Some(session) = session {
