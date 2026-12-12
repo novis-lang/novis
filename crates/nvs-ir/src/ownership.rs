@@ -2453,7 +2453,9 @@ impl Walk<'_> {
         releases: impl Iterator<Item = At>,
     ) -> bool {
         let (cb, ci) = self.call;
-        let mut releases = releases.filter(|&(rb, ri)| !(rb == cb && ri > ci)).peekable();
+        let mut releases = releases
+            .filter(|&(rb, ri)| !(rb == cb && ri > ci))
+            .peekable();
         if releases.peek().is_none() {
             return false;
         }

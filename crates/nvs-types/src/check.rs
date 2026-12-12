@@ -50,7 +50,6 @@ use crate::signatures::build_signatures;
 use crate::ty::{Ty, TypeInterner};
 use crate::{Ctx, Env, TypeId, span_text, strip_sigil};
 
-
 /// Type-checks every method body reachable from `files`, using the already
 /// name-resolved `module` for symbol/alias lookups. `interner` accumulates
 /// every type this run interns; `exprs` accumulates every call's/`new`'s

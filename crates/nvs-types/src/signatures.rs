@@ -1717,7 +1717,6 @@ fn mark_overridden_methods(table: &mut SignatureTable, graph: &ClassGraph) {
     }
 }
 
-
 fn collect_stmts(
     stmts: &[Stmt],
     namespace: &[String],

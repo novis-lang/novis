@@ -97,7 +97,10 @@ impl UseMaps {
     /// these maps do not list is split here.
     #[must_use]
     pub fn namespace_of<'a>(&'a self, stmt: &Stmt, src: &SourceFile) -> Cow<'a, [String]> {
-        let StmtKind::NamespaceDecl(NamespaceDecl { name: Some(name), .. }) = &stmt.kind else {
+        let StmtKind::NamespaceDecl(NamespaceDecl {
+            name: Some(name), ..
+        }) = &stmt.kind
+        else {
             return Cow::Borrowed(&[]);
         };
         match self

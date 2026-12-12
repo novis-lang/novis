@@ -1988,7 +1988,8 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
 
     match &expr.kind {
         ExprKind::Require { path } => {
-            if let Some(segments) = require_path_segments(path, src, &out.namespace, out.imports()) {
+            if let Some(segments) = require_path_segments(path, src, &out.namespace, out.imports())
+            {
                 out.requires.push((segments, path.span));
             } else {
                 out.dynamic.push(path.span);

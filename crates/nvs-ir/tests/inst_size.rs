@@ -28,7 +28,10 @@ fn an_argument_list_keeps_its_order_past_its_inline_room() {
     }
     let mut short: Args = values[..3].iter().copied().collect();
     short.insert(1, values[9]);
-    assert_eq!(short.as_slice(), [values[0], values[9], values[1], values[2]]);
+    assert_eq!(
+        short.as_slice(),
+        [values[0], values[9], values[1], values[2]]
+    );
     args.truncate(2);
     assert_eq!(args, values[..2].to_vec());
     assert_eq!(args.into_iter().collect::<Vec<_>>(), values[..2]);
