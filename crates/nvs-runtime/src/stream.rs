@@ -271,7 +271,9 @@ impl Emit {
 
     /// Cuts the body off: the connection reports [`Drained::Aborted`] instead
     /// of an end, so the peer sees a failed response rather than a complete
-    /// one. A chunk still in flight is discarded with it. Called where the
+    /// one. A chunk still in flight is sent first: the program wrote it before
+    /// it stopped, so every round of the same program sends the same bytes
+    /// before the cut, whatever the connection had taken by then. Called where the
     /// program that wrote the body threw, met a limit or was cancelled; after
     /// [`Self::finish`] it does nothing, since the end is already given.
     pub fn abort(&mut self) {
@@ -340,15 +342,14 @@ impl Drain {
     /// again for the next one, and does not need waking to do it.
     pub fn next_chunk(&mut self, waker: &Waker) -> Drained {
         let mut wire = self.wire.borrow_mut();
-        if wire.aborted {
-            wire.chunk = None;
-            return Drained::Aborted;
-        }
         if let Some(chunk) = wire.chunk.take() {
             if let Some(writer) = wire.writer.take() {
                 writer();
             }
             return Drained::Chunk(chunk);
+        }
+        if wire.aborted {
+            return Drained::Aborted;
         }
         if wire.ended {
             return Drained::Ended;
@@ -888,8 +889,12 @@ mod tests {
         emit.abort();
         assert!(emit.is_closed(), "an aborted half writes nothing more");
         assert!(
+            matches!(drain.next_chunk(Waker::noop()), Drained::Chunk(chunk) if chunk == b"half"),
+            "the chunk written before the abort was not sent before the cut"
+        );
+        assert!(
             matches!(drain.next_chunk(Waker::noop()), Drained::Aborted),
-            "the chunk in flight goes with the abort"
+            "the cut did not follow the last chunk"
         );
         drop(emit);
         assert!(

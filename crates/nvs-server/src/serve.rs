@@ -217,6 +217,11 @@ pub enum Answer {
         /// The debug spool's recording of the chunks sent, where the
         /// `request` line records the response body (`crate::spooled`).
         tail: Option<crate::spooled::Tail>,
+        /// Whether a poll found the program stopped and yielded once before
+        /// its [`BodyCut::ProgramStopped`]. `hyper` drops the connection on a
+        /// body's error without writing what it framed in the same loop, so
+        /// the yield is what lets it flush every chunk sent before the cut.
+        stopped: bool,
     },
 }
 
@@ -403,6 +408,7 @@ impl Answer {
                 cut: None,
                 left: None,
                 tail: None,
+                stopped: false,
             },
         )
     }
@@ -446,6 +452,7 @@ impl Answer {
                 cut: None,
                 left: None,
                 tail,
+                stopped: false,
             },
             whole => whole,
         }
@@ -575,6 +582,7 @@ impl Body for Answer {
                 cut,
                 left,
                 tail,
+                stopped,
             } => {
                 if cut.as_ref().is_some_and(DrainCut::reached) {
                     return Poll::Ready(Some(Err(BodyCut::DrainPeriodEnded)));
@@ -641,6 +649,15 @@ impl Body for Answer {
                         Poll::Ready(None)
                     }
                     stream::Drained::Aborted => {
+                        // `hyper` writes the chunks it took into its buffer
+                        // and flushes them only once a poll is pending, so
+                        // one yield sends them before the error drops the
+                        // connection.
+                        if !*stopped {
+                            *stopped = true;
+                            cx.waker().wake_by_ref();
+                            return Poll::Pending;
+                        }
                         if let Some(alive) = alive {
                             alive.ended();
                         }
@@ -3469,6 +3486,7 @@ fn streamed(head: stream::Opened, cut: DrainCut) -> Response<Answer> {
         cut: Some(cut),
         left: head.length,
         tail: None,
+        stopped: false,
     });
     if let Some(code) = head.status {
         *response.status_mut() = StatusCode::from_u16(code).unwrap_or(StatusCode::OK);
@@ -15574,6 +15592,7 @@ pub(crate) mod tests {
             cut: None,
             left: Some(10),
             tail: None,
+            stopped: false,
         };
         assert_eq!(
             short.size_hint().exact(),
@@ -15671,11 +15690,17 @@ pub(crate) mod tests {
     /// A stream whose program stopped before it finished ends in
     /// [`BodyCut::ProgramStopped`], so `hyper` never writes the terminating
     /// chunk and the client reads a failed response rather than a complete one.
+    /// Every chunk the program sent before it stopped arrives first: the body
+    /// yields once before the error, so `hyper` flushes what it framed.
     #[test]
     fn an_aborted_stream_is_cut_off_without_its_terminating_chunk() {
         let (mut emit, mut body) = Answer::stream(&crate::bounds::Connection::default());
         emit.abort();
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(
+            Pin::new(&mut body).poll_frame(&mut cx).is_pending(),
+            "an aborted stream did not yield once before its error"
+        );
         assert!(
             matches!(
                 Pin::new(&mut body).poll_frame(&mut cx),
@@ -15685,11 +15710,13 @@ pub(crate) mod tests {
         );
 
         let (mut emit, body) = Answer::stream(&crate::bounds::Connection::default());
+        emit.send(b"before".to_vec()).expect("the cell is empty");
         emit.abort();
-        // On the wire the cut is an aborted connection, which may discard the
-        // head `hyper` still held, so all a client can be sure of is that it
-        // never reads the end of a body.
         let answer = answered_with("/stream", body);
+        assert!(
+            answer.contains("6\r\nbefore\r\n"),
+            "the chunk sent before the cut did not arrive: {answer}"
+        );
         assert!(
             !answer.ends_with("0\r\n\r\n"),
             "an aborted stream was framed as a finished body: {answer}"
