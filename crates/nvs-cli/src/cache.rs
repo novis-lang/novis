@@ -1702,7 +1702,10 @@ mod tests {
             .expect("the name is text");
         let hex = name.strip_prefix(".tmp-").expect("the name starts `.tmp-`");
         assert_eq!(hex.len(), 32);
-        assert!(hex.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        assert!(
+            hex.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
         assert_ne!(first, second, "two temp paths never share a name");
         assert_eq!(first.capacity(), first.as_os_str().len());
     }

@@ -435,8 +435,8 @@ fn pooled_function_lists(
         let mut pool = pool.borrow_mut();
         let all = best_fit(pool.0.iter().map(|all| all.capacity()), insts)
             .map(|at| pool.0.swap_remove(at));
-        let list = best_fit(pool.1.iter().map(Vec::capacity), blocks)
-            .map(|at| pool.1.swap_remove(at));
+        let list =
+            best_fit(pool.1.iter().map(Vec::capacity), blocks).map(|at| pool.1.swap_remove(at));
         (all, list)
     });
     let mut all = all.unwrap_or_else(|| std::sync::Arc::new(Vec::with_capacity(insts)));
@@ -5954,10 +5954,8 @@ impl<'a> Lowering<'a> {
         let mut building = self.blocks;
         // Every block's instructions go into one list, and each block keeps its
         // range of it. The lists are a freed function's where the pool has one.
-        let (mut all, mut blocks) = pooled_function_lists(
-            building.iter().map(|b| b.insts.len()).sum(),
-            building.len(),
-        );
+        let (mut all, mut blocks) =
+            pooled_function_lists(building.iter().map(|b| b.insts.len()).sum(), building.len());
         let list = std::sync::Arc::get_mut(&mut all).expect("a new list is shared with nothing");
         for Building {
             id,

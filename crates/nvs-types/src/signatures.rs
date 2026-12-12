@@ -2089,9 +2089,10 @@ fn member_symbol(member: &ClassMember, qname: &QName, src: &SourceFile) -> Optio
         _ => return None,
     };
     let parts = [qname.as_str(), "::", sigil, name];
-    Some(nvs_hir::qname::with_joined(parts.into_iter(), |text: &str| {
-        Arc::from(text)
-    }))
+    Some(nvs_hir::qname::with_joined(
+        parts.into_iter(),
+        |text: &str| Arc::from(text),
+    ))
 }
 
 /// Collects one member of `qname` into `table`.
