@@ -428,14 +428,15 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 83.93 bytes per source byte, 13.43
-/// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
+/// A cold `nvs code refs` at one worker measured 83.87 bytes per source byte, 13.31
+/// allocations per token, 1 parse and 1 load per file. A declaration surface's rows are written
+/// in one buffer the file shares, and each keeps an exact copy. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
     peak_per_byte: 92.4,
-    allocations_per_token: 14.8,
+    allocations_per_token: 14.7,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
 };

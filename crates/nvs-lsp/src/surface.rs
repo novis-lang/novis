@@ -428,23 +428,26 @@ impl<'a> Surface<'a> {
     /// Files the text written since the last row as the row of `symbol` and
     /// `kind`, with `attributes` as its attribute text. A second declaration
     /// of one symbol adds to its row.
+    ///
+    /// The row keeps an exact copy of the text, and [`Self::out`] keeps its room for the next
+    /// row, so a row's text grows in one buffer the whole file shares.
     fn row(&mut self, symbol: String, kind: Kind, visibility: Visibility, attributes: Vec<u8>) {
-        let text = mem::take(&mut self.out);
         match self.rows.entry((symbol, kind)) {
             Entry::Vacant(vacant) => {
                 vacant.insert(Buf {
                     visibility,
-                    text,
+                    text: self.out.as_slice().to_vec(),
                     attributes,
                 });
             }
             Entry::Occupied(occupied) => {
                 let buf = occupied.into_mut();
                 buf.visibility = wider(buf.visibility, visibility);
-                buf.text.extend(text);
+                buf.text.extend_from_slice(&self.out);
                 buf.attributes.extend(attributes);
             }
         }
+        self.out.clear();
     }
 
     /// The text of `groups`, for a row's attribute hash.
@@ -668,7 +671,7 @@ impl<'a> Surface<'a> {
         self.row(name.to_owned(), Kind::Header, Visibility::Public, attrs);
         let mut properties = Vec::new();
         self.members(name, members, &mut properties);
-        self.out = properties;
+        self.out.extend_from_slice(&properties);
         self.row(
             name.to_owned(),
             Kind::Properties,
