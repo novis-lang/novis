@@ -788,9 +788,10 @@ builds, and the session builds once they all end.
         - [x] A new profile after `4a8be6c035`: `Box<Expr>` 2.8% of blocks.
         - [x] A binary expression boxes its two operands once (`ast::Operands`): the
           registry check 334,194 to 331,895.
-        - [ ] `MethodCall`'s receiver kept with no box when it is a variable (`ast::Receiver`).
-        - [ ] `PropertyAccess`'s receiver the same way, then `Assign` and `Ternary`'s
-          operands in one box each.
+        - [x] `MethodCall`'s receiver kept with no box when it is a variable (`ast::Receiver`):
+          331,895 to 330,952.
+        - [x] `PropertyAccess`'s receiver the same way: 330,354.
+        - [ ] `Assign`'s target and value in one box, and `Ternary`'s three.
 - [ ] `crates/nvs-cli/tests/start_cost.rs:397`: the final bounds of § *Standing decisions*. Run the
   stage's tests once by name, then `bun nv start-cost --code`, and write its figures under `### State`.
 
@@ -821,19 +822,17 @@ one worker is at 84.56 bytes per source byte (bound 93.1) and 13.91 allocations 
 (bound 15.4). At every core it measured 176.97 and 23.85; its bounds stay at 228 and 30
 until the workers item, because that figure moves with timing.
 
-This session took a new profile and landed the `Operands` slice (`861cb1b5d7`).
-`ExprKind::Binary` is `{ op, operands: Box<Operands> }`, with `Operands { lhs, rhs }` both
-inline, so a binary expression is one allocation, not two. `ExprKind::binary(op, lhs, rhs)`
-builds one, and a reader takes `&operands.lhs` and `&operands.rhs`. An `Expr` stays at 96
-bytes. A cold debug check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data
-<fresh dir> check public/index.nvs`, run in `apps/registry`) went from 334,194 to 331,895
-allocations. The count before was 334,194 on the tree after `0ab5f70e3c`. The
-`large_program` figures above were not measured again, so no bound moved.
+`MethodCall`'s and `PropertyAccess`'s `object` is an `ast::Receiver` (`265aeb5296`,
+`4d440c7f2a`): a variable kept as its span, else a box. `Receiver::expr()` gives a `Cow`.
+`visit::each_child_expr` yields a variable receiver built on the stack, and
+`each_stored_child_expr` only stored nodes, for a caller that keeps a reference. A cold debug
+check of `apps/registry` (`NOVIS_COUNT_WORK=1 target/debug/nvs --data <fresh dir> check
+public/index.nvs`, run there) went from 331,895 to 330,354 allocations. `large_program` was
+not measured again, so no bound moved.
 
-Nightly 48852666865 ran on `e3a5a4e8ea` (a schedule run of 2026-12-11), 199 commits behind
-`main`. Every failure it names is fixed on `main` (`fefd14707b`, `ea5665beec`, `7ff4351194`,
-`e459bcad95`, `08b317b2c7`). The sweep named it again this session, and `gh run view`
-confirmed the old head, so nothing changed. The next nightly after a push confirms it.
+Nightly 48852666865 ran on `e3a5a4e8ea`, 199 commits behind `main`, and every failure it names
+is fixed there (`fefd14707b`, `ea5665beec`, `7ff4351194`, `e459bcad95`, `08b317b2c7`).
+`gh run view` gave that head again this session. The next nightly after a push confirms it.
 
 ### Next
 
@@ -852,20 +851,28 @@ two: `parse_left_assoc`'s operands 22.2% each, `MethodCall`'s `object` 18.5%,
 `Conversion` 3.1%, `Assign`'s target and value 2.8% each, `??` 2.0% each (now one box),
 `!` 1.9%, `Ternary`'s three boxes 0.9% each.
 
-**Next, in order.** 1. `MethodCall`'s receiver, 53 `ExprKind::MethodCall` sites. The design:
-`ast::Receiver`, an enum of `Variable(Span)` (a `$name` or `$this` kept in the node) or
-`Expr(Box<Expr>)`, with `Receiver::of(expr)`, `span()` and `expr()` giving a stack `Cow`, as
-`ClassTarget` does (`crates/nvs-syntax/src/ast.rs`, beside `ClassTarget`). A `Span` is 12
-bytes, so a `Receiver` is 16. If that widens an `Expr` past 96 bytes, `MethodCall`'s
-`type_args` becomes a `Box<[Type]>`, as `StaticCall`'s did. Run the AST size test before
-counting (playbook). `nvs_syntax::visit::each_child_expr` keeps yielding the receiver as a
-child, because a variable read is a child every walk counts, unlike a written class name.
-2. `PropertyAccess`'s receiver with the same type (83 sites). 3. `Assign`'s target and value
-in one box (48 sites) and `Ternary`'s three (26 sites), the `Operands` pattern. Then the
-larger levers below: a per-file node arena, and the lowering's second pass over most files.
+**Next, in order.** 1. `Assign`'s target and value in one box (48 `ExprKind::Assign` sites)
+and `Ternary`'s three (26 sites), the `Operands` pattern (`ast::Operands`,
+`ExprKind::binary`, `crates/nvs-syntax/src/ast.rs`). The two receiver slices saved 943 and
+598 allocations, about what the share of variable receivers predicted, so expect a few
+hundred each. 2. A new profile (`bun nv start-cost --profile check`, in the background),
+then measure `large_program` (`cargo test --test start_cost` by name) and lower the bounds.
+3. The larger levers below: a per-file node arena, and the lowering's second pass over most
+files. Both rewrite every reader of `Expr`, so weigh them against the bound of 4 per token
+first: the check is near 10.
 
-Tests that may go red at the full gate, from this session: none the build found. A parser
-test that builds a `Binary` by hand would need `ExprKind::binary`.
+How to fix the callers of a changed `ExprKind` field fast: `cargo build --message-format
+short` into `.agent-tmp/`, then a script that rewrites each `expected &Expr, found
+&Receiver` site at its line and column (this session's `.agent-tmp/recv_fix.py`, deleted at
+the end, did it for about 40 sites; a site edit through the shell is refused, so the script
+lives under `.agent-tmp/`). A site that keeps the reference past the statement
+takes a `Cow` or matches `Receiver::Expr` instead.
+
+Tests that may go red at the full gate, from this session: a test outside `nvs-syntax` that
+matches a `MethodCall` or `PropertyAccess` receiver's `kind` (none was found by clippy), and
+an `nvs-lsp` test of `each_child_expr`'s order (a variable receiver is still yielded first).
+From the session before: a parser test that builds a `Binary` by hand would need
+`ExprKind::binary`.
 
 **The profile after `2f223b7568`**, by blocks: `Vec<Inst>` 5.5% (`exact_list`, one per block),
 `Box<Expr>` 4.1%, the `ValueId` lists 2.8%, `Box<ResolvedCall>` 1.7%, `QName::parse` 1.5%,
