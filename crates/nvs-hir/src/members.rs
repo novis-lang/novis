@@ -112,7 +112,7 @@ use std::path::{Component, Path};
 
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, Span, code};
 use nvs_syntax::ast::{
-    Arg, ArrayItem, Block, CallArgs, ClassMember, ClassMemberKind, DestructureElement,
+    Arg, ArrayItem, Block, CallArgs, ClassMember, ClassMemberKind, ClassTarget, DestructureElement,
     DestructureTarget, DocComment, DocTag, DocTagKind, Expr, ExprKind, FnBody, MemberName,
     MethodMember, Modifier, NamespaceDecl, NewTarget, Param, Stmt, StmtKind, StringPart,
     TestOperand, Type, TypeKind,
@@ -2020,7 +2020,7 @@ fn links_root_target(
     else {
         return false;
     };
-    let ExprKind::ConstFetch(class_name) = &class.kind else {
+    let ClassTarget::Name(class_name) = class else {
         return false;
     };
     let qname = resolve_ref(name_text(src, class_name), ctx.namespace, ctx.imports);
@@ -2218,7 +2218,8 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         } => {
             walk_class_side(class, src, ctx, env);
             walk_member_name(method, src, ctx, env);
-            walk_args_admitting_method_ref(class, method, args, src, ctx, env);
+            let class = class.expr();
+            walk_args_admitting_method_ref(&class, method, args, src, ctx, env);
             if let MemberName::Ident(name_span) = method {
                 let name = src.span_text(*name_span).unwrap_or_default();
                 // `rule:attributes/a-retrieval-matches-the-declaration-it-names`'s class target — `Foo::constructor(...)` — rests
@@ -2233,7 +2234,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
                 // keeps that a diagnostic about the program, and it is the one
                 // code the mistake draws.
                 if !(name == "constructor" && matches!(args, CallArgs::MethodRef)) {
-                    check_member_ref(class, name, MemberKind::Method, src, ctx, env);
+                    check_member_ref(&class, name, MemberKind::Method, src, ctx, env);
                 }
             }
         }
@@ -2258,7 +2259,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
             walk_class_side(class, src, ctx, env);
             let text = src.span_text(*name).unwrap_or_default();
             check_member_ref(
-                class,
+                &class.expr(),
                 text.strip_prefix('$').unwrap_or(text),
                 MemberKind::StaticProp,
                 src,
@@ -2269,7 +2270,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
         ExprKind::ClassConstAccess { class, name } => {
             walk_class_side(class, src, ctx, env);
             check_member_ref(
-                class,
+                &class.expr(),
                 src.span_text(*name).unwrap_or_default(),
                 MemberKind::Const,
                 src,
@@ -2437,24 +2438,15 @@ fn walk_expr(expr: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
 /// if a class side recursed. A dynamic class side (`$name::foo()`, a
 /// parenthesized expression) is an ordinary value and is walked; whether it is
 /// an *allowed* class side is `nvs_types`' question, not this pass's.
-fn walk_class_side(class: &Expr, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
-    if matches!(
-        class.kind,
-        ExprKind::SelfExpr | ExprKind::StaticExpr | ExprKind::ParentExpr | ExprKind::ConstFetch(_)
-    ) {
+fn walk_class_side(class: &ClassTarget, src: &SourceFile, ctx: &Ctx<'_>, env: &mut Env<'_>) {
+    let ClassTarget::Expr(class) = class else {
         return;
-    }
+    };
     // `Order::Status` on the left of `::Paid` names an owned enum, which
     // `check_member_ref` resolves (`rule:enums/class-scoped-enum`). A class
     // keyword in front of the enum is `nvs_types`' to refuse.
     if let ExprKind::ClassConstAccess { class: inner, .. } = &class.kind
-        && matches!(
-            inner.kind,
-            ExprKind::SelfExpr
-                | ExprKind::StaticExpr
-                | ExprKind::ParentExpr
-                | ExprKind::ConstFetch(_)
-        )
+        && !matches!(inner, ClassTarget::Expr(_))
     {
         return;
     }
@@ -2528,7 +2520,7 @@ fn check_member_ref(
             class: inner,
             name: member,
         } => {
-            let ExprKind::ConstFetch(owner_name) = &inner.kind else {
+            let ClassTarget::Name(owner_name) = inner else {
                 return;
             };
             let Some(owner) = resolve_class_name(owner_name, src, ctx, env) else {

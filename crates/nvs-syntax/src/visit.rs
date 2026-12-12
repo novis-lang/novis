@@ -46,8 +46,8 @@
 //! source order and the walk allocates nothing at all.
 
 use crate::ast::{
-    CallArgs, DestructureElement, DestructureTarget, Expr, ExprKind, MemberName, NewTarget, Stmt,
-    StmtKind, StringPart, TestOperand,
+    CallArgs, ClassTarget, DestructureElement, DestructureTarget, Expr, ExprKind, MemberName,
+    NewTarget, Stmt, StmtKind, StringPart, TestOperand,
 };
 
 /// Calls `f` on every expression `e` evaluates as part of evaluating itself,
@@ -141,7 +141,7 @@ pub fn each_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             args,
             ..
         } => {
-            f(class);
+            each_class_target_expr(class, f);
             each_member_name_expr(method, f);
             each_arg(args, f);
         }
@@ -153,7 +153,7 @@ pub fn each_child_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
         }
         ExprKind::StaticPropertyAccess { class, .. }
         | ExprKind::ClassConstAccess { class, .. }
-        | ExprKind::ClassNameConst { class } => f(class),
+        | ExprKind::ClassNameConst { class } => each_class_target_expr(class, f),
         ExprKind::Index { base, index } => {
             f(base);
             if let Some(index) = index {
@@ -229,6 +229,14 @@ fn each_arg<'a>(args: &'a CallArgs, f: &mut dyn FnMut(&'a Expr)) {
         for arg in list {
             f(&arg.value);
         }
+    }
+}
+
+/// The expression the class of a `::` evaluates: `$cls::` and `(expr)::` compute the class at
+/// run time, and a written name or `self`, `static` or `parent` computes nothing, as in a `new`.
+fn each_class_target_expr<'a>(class: &'a ClassTarget, f: &mut dyn FnMut(&'a Expr)) {
+    if let ClassTarget::Expr(class) = class {
+        f(class);
     }
 }
 

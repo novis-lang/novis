@@ -189,7 +189,12 @@ fn expr_types<'a>(expr: &'a Expr, start: BytePos, end: BytePos, found: &mut Vec<
             against: TestOperand::Type(ty),
             ..
         } => root(ty, start, end, found),
-        ExprKind::MethodCall { type_args, .. } | ExprKind::StaticCall { type_args, .. } => {
+        ExprKind::MethodCall { type_args, .. } => {
+            for ty in type_args {
+                root(ty, start, end, found);
+            }
+        }
+        ExprKind::StaticCall { type_args, .. } => {
             for ty in type_args {
                 root(ty, start, end, found);
             }

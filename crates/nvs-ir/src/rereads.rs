@@ -841,10 +841,15 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
         | ExprKind::IsInit(expr)
         | ExprKind::Await(expr)
         | ExprKind::Paren(expr)
-        | ExprKind::Require { path: expr }
-        | ExprKind::ClassNameConst { class: expr }
-        | ExprKind::StaticPropertyAccess { class: expr, .. }
-        | ExprKind::ClassConstAccess { class: expr, .. } => out.push(expr),
+        | ExprKind::Require { path: expr } => out.push(expr),
+        // A written class or `self`, `static` or `parent` reads no variable.
+        ExprKind::ClassNameConst { class }
+        | ExprKind::StaticPropertyAccess { class, .. }
+        | ExprKind::ClassConstAccess { class, .. } => {
+            if let nvs_syntax::ast::ClassTarget::Expr(class) = class {
+                out.push(class);
+            }
+        }
         ExprKind::Binary { lhs, rhs, .. } => {
             out.push(lhs);
             out.push(rhs);
@@ -884,7 +889,9 @@ pub(crate) fn children<'a>(e: &'a Expr, out: &mut impl Kids<'a>) -> bool {
             args,
             ..
         } => {
-            out.push(class);
+            if let nvs_syntax::ast::ClassTarget::Expr(class) = class {
+                out.push(class);
+            }
             member_name(method, out);
             call_args(args, out);
         }

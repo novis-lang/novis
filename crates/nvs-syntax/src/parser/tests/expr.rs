@@ -984,7 +984,7 @@ fn name_span_covers_the_qualified_name() {
     let ExprKind::StaticCall { class, .. } = e.kind else {
         panic!("expected a static call: {e:?}");
     };
-    let ExprKind::ConstFetch(name) = class.kind else {
+    let crate::ast::ClassTarget::Name(name) = class else {
         panic!("expected a name: {class:?}");
     };
     assert_eq!(text(&map, id, name.span), "Core\\Bytes");

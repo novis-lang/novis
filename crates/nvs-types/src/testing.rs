@@ -1573,7 +1573,7 @@ pub(crate) fn reject_unwritten_thrown_class(
     };
     let class = match &arg.value.kind {
         nvs_syntax::ast::ExprKind::ClassNameConst { class }
-            if !arg.spread && !matches!(class.kind, nvs_syntax::ast::ExprKind::StaticExpr) =>
+            if !arg.spread && !matches!(class, nvs_syntax::ast::ClassTarget::StaticTy(_)) =>
         {
             class
         }
@@ -1592,7 +1592,7 @@ pub(crate) fn reject_unwritten_thrown_class(
             return;
         }
     };
-    let Some(qname) = crate::expr::resolve_class_expr(class, ctx, env) else {
+    let Some(qname) = crate::expr::resolve_class(class, ctx, env) else {
         return;
     };
     // A name that is declared nowhere is `nvs_hir`'s `E0303` already.

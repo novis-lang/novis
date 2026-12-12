@@ -2660,7 +2660,7 @@ impl<'a> Lowering<'a> {
                 }
             }
             ExprKind::StaticCall { class, args, .. } => {
-                self.collect_reassigned_in_expr(class, seen, out);
+                self.collect_reassigned_in_expr(&class.expr(), seen, out);
                 if let CallArgs::List(list) = args {
                     for arg in list {
                         self.collect_reassigned_in_expr(&arg.value, seen, out);
@@ -2673,7 +2673,7 @@ impl<'a> Lowering<'a> {
             ExprKind::StaticPropertyAccess { class, .. }
             | ExprKind::ClassConstAccess { class, .. }
             | ExprKind::ClassNameConst { class } => {
-                self.collect_reassigned_in_expr(class, seen, out)
+                self.collect_reassigned_in_expr(&class.expr(), seen, out)
             }
             ExprKind::Index { base, index } => {
                 self.collect_reassigned_in_expr(base, seen, out);

@@ -513,7 +513,7 @@ fn written_reference(target: &Expr, ctx: &Ctx<'_>, env: &Env<'_>) -> Option<(QNa
     else {
         return None;
     };
-    let ExprKind::ConstFetch(name) = &class.kind else {
+    let nvs_syntax::ast::ClassTarget::Name(name) = class else {
         return None;
     };
     let class = nvs_hir::resolve_ref(
@@ -615,7 +615,7 @@ fn case_arg(expr: &Expr, ctx: &Ctx<'_>, env: &Env<'_>) -> Option<CaseArg> {
     let ExprKind::ClassConstAccess { class, name } = &expr.kind else {
         return None;
     };
-    let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+    let qname = crate::expr::resolve_class(class, ctx, env)?;
     let case = crate::span_text(env.src, *name).to_owned();
     let value = env.enums.case(&qname, &case)?;
     Some(CaseArg {

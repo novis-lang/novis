@@ -83,7 +83,7 @@
 //! fresh instance's slot.
 
 use nvs_diagnostics::{Diagnostic, Span, code};
-use nvs_syntax::ast::{ArrayItem, Expr, ExprKind, UnaryOp};
+use nvs_syntax::ast::{ArrayItem, ClassTarget, Expr, ExprKind, UnaryOp};
 
 pub use crate::expr::literals::decimal_literal_parts;
 use crate::ty::{Ty, TypeId};
@@ -407,13 +407,13 @@ fn class_reference_default(
         return None;
     };
     if !matches!(
-        class.kind,
-        ExprKind::ConstFetch(_) | ExprKind::SelfExpr | ExprKind::ParentExpr
+        class,
+        ClassTarget::Name(_) | ClassTarget::SelfTy(_) | ClassTarget::ParentTy(_)
     ) {
         return None;
     }
     let targets = crate::expr::members::class_reference_targets(declared, env)?;
-    let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+    let qname = crate::expr::resolve_class(class, ctx, env)?;
     let declared_class = env.symbols.get(&qname).is_some()
         || qname.is_core()
         || qname.is_reserved_global_class()
@@ -545,14 +545,14 @@ fn const_reference_default(
     let ExprKind::ClassConstAccess { class, name } = &expr.kind else {
         return None;
     };
-    if matches!(class.kind, ExprKind::StaticExpr) {
+    if matches!(class, ClassTarget::StaticTy(_)) {
         if let Some(reported) = reported {
             report_static_in_constant_expression(expr.span, env);
             *reported = true;
         }
         return None;
     }
-    let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+    let qname = crate::expr::resolve_class(class, ctx, env)?;
     let member = crate::span_text(env.src, *name).to_owned();
     if let Some(case) = env.enums.case(&qname, &member) {
         env.uses.member(&qname, &member);
@@ -671,16 +671,16 @@ pub(crate) fn fold_const_reference(
         // initializer has no frame to read. Left unfolded rather than answered
         // differently in two places — the read then takes `E0792`, the same
         // code every other constant with no compile-time form takes.
-        ExprKind::ClassNameConst { class } if !matches!(class.kind, ExprKind::StaticExpr) => {
-            let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+        ExprKind::ClassNameConst { class } if !matches!(class, ClassTarget::StaticTy(_)) => {
+            let qname = crate::expr::resolve_class(class, ctx, env)?;
             Some(ConstArg::Str(qname.to_string()))
         }
         ExprKind::ClassConstAccess { class, name } => {
-            if matches!(class.kind, ExprKind::StaticExpr) {
+            if matches!(class, ClassTarget::StaticTy(_)) {
                 report_static_in_constant_expression(expr.span, env);
                 return None;
             }
-            let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+            let qname = crate::expr::resolve_class(class, ctx, env)?;
             let member = crate::span_text(env.src, *name).to_owned();
             if let Some(case) = env.enums.case(&qname, &member) {
                 return Some(ConstArg::enum_case(case));
@@ -730,10 +730,10 @@ pub(crate) fn record_default_use(expr: &Expr, ctx: &Ctx<'_>, env: &mut Env<'_>) 
         }
         _ => return,
     };
-    if matches!(class.kind, ExprKind::StaticExpr) {
+    if matches!(class, ClassTarget::StaticTy(_)) {
         return;
     }
-    let Some(qname) = crate::expr::resolve_class_expr(class, ctx, env) else {
+    let Some(qname) = crate::expr::resolve_class(class, ctx, env) else {
         return;
     };
     let member = crate::span_text(env.src, *name).to_owned();
@@ -1026,10 +1026,10 @@ fn named_const_value(
             if crate::expr::members::class_reference_targets(declared, env).is_some() {
                 return class_reference_default(expr, declared, ctx, None, env);
             }
-            if matches!(class.kind, ExprKind::StaticExpr) {
+            if matches!(class, ClassTarget::StaticTy(_)) {
                 return None;
             }
-            let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+            let qname = crate::expr::resolve_class(class, ctx, env)?;
             place_const(ConstArg::Str(qname.to_string()), declared, env)
         }
         ExprKind::Conversion {
@@ -1060,10 +1060,10 @@ fn case_as_integer(
     let ExprKind::ClassConstAccess { class, name } = &expr.kind else {
         return None;
     };
-    if matches!(class.kind, ExprKind::StaticExpr) {
+    if matches!(class, ClassTarget::StaticTy(_)) {
         return None;
     }
-    let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+    let qname = crate::expr::resolve_class(class, ctx, env)?;
     let member = crate::span_text(env.src, *name).to_owned();
     let case = env.enums.case(&qname, &member)?;
     env.uses.member(&qname, &member);

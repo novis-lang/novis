@@ -2043,8 +2043,10 @@ pub(crate) fn yields_the_called_class(
             method: MemberName::Ident(name),
             ..
         } if matches!(
-            class.kind,
-            ExprKind::SelfExpr | ExprKind::StaticExpr | ExprKind::ParentExpr
+            class,
+            nvs_syntax::ast::ClassTarget::SelfTy(_)
+                | nvs_syntax::ast::ClassTarget::StaticTy(_)
+                | nvs_syntax::ast::ClassTarget::ParentTy(_)
         ) && forwards_the_called_class(span_text(env.src, *name), ctx, env) =>
         {
             true

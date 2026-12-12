@@ -1765,14 +1765,20 @@ pub(crate) fn resolve_class_expr(class_expr: &Expr, ctx: &Ctx<'_>, env: &Env<'_>
         // `Order::Status` on the left of `::Paid`: the enum the owner's body
         // declares (`rule:enums/class-scoped-enum`).
         ExprKind::ClassConstAccess { class: inner, name } => {
-            if !matches!(inner.kind, ExprKind::ConstFetch(_)) {
+            if !matches!(inner, ClassTarget::Name(_)) {
                 return None;
             }
-            let owner = resolve_class_expr(inner, ctx, env)?;
+            let owner = resolve_class(inner, ctx, env)?;
             crate::lower::owned_enum(&owner, span_text(env.src, *name), ctx.imports, env)
         }
         _ => None,
     }
+}
+
+/// [`resolve_class_expr`] for the class on the left of a `::`. A written name or keyword is
+/// resolved with no allocation beyond the result.
+pub(crate) fn resolve_class(class: &ClassTarget, ctx: &Ctx<'_>, env: &Env<'_>) -> Option<QName> {
+    resolve_class_expr(&class.expr(), ctx, env)
 }
 
 /// Whether a `Class::…`-side expression *names* a class rather than computing
@@ -1796,7 +1802,7 @@ pub fn is_written_class_side(class_expr: &Expr) -> bool {
         | ExprKind::StaticExpr
         | ExprKind::ParentExpr
         | ExprKind::ConstFetch(_) => true,
-        ExprKind::ClassConstAccess { class, .. } => matches!(class.kind, ExprKind::ConstFetch(_)),
+        ExprKind::ClassConstAccess { class, .. } => matches!(class, ClassTarget::Name(_)),
         _ => false,
     }
 }
@@ -1809,10 +1815,10 @@ fn reject_keyword_owned_enum(class: &Expr, env: &mut Env<'_>) -> bool {
     let ExprKind::ClassConstAccess { class: inner, .. } = &class.kind else {
         return false;
     };
-    let keyword = match inner.kind {
-        ExprKind::SelfExpr => "self",
-        ExprKind::StaticExpr => "static",
-        ExprKind::ParentExpr => "parent",
+    let keyword = match inner {
+        ClassTarget::SelfTy(_) => "self",
+        ClassTarget::StaticTy(_) => "static",
+        ClassTarget::ParentTy(_) => "parent",
         _ => return false,
     };
     env.diags.report(

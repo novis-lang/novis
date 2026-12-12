@@ -1163,7 +1163,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 Expr {
                     span,
                     kind: ExprKind::ClassNameConst {
-                        class: Box::new(class),
+                        class: ClassTarget::of(class),
                     },
                 }
             }
@@ -1173,7 +1173,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 Expr {
                     span,
                     kind: ExprKind::StaticPropertyAccess {
-                        class: Box::new(class),
+                        class: ClassTarget::of(class),
                         name,
                     },
                 }
@@ -1191,9 +1191,9 @@ impl<'src, 'd> Parser<'src, 'd> {
                     Expr {
                         span,
                         kind: ExprKind::StaticCall {
-                            class: Box::new(class),
+                            class: ClassTarget::of(class),
                             method: member,
-                            type_args,
+                            type_args: type_args.into_boxed_slice(),
                             args,
                         },
                     }
@@ -1209,9 +1209,9 @@ impl<'src, 'd> Parser<'src, 'd> {
                     Expr {
                         span,
                         kind: ExprKind::StaticCall {
-                            class: Box::new(class),
+                            class: ClassTarget::of(class),
                             method: member,
-                            type_args,
+                            type_args: type_args.into_boxed_slice(),
                             args: CallArgs::MethodRef,
                         },
                     }
@@ -1228,7 +1228,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                     Expr {
                         span,
                         kind: ExprKind::ClassConstAccess {
-                            class: Box::new(class),
+                            class: ClassTarget::of(class),
                             name,
                         },
                     }
@@ -1964,7 +1964,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                         e = Expr {
                             span,
                             kind: ExprKind::StaticPropertyAccess {
-                                class: Box::new(e),
+                                class: ClassTarget::of(e),
                                 name,
                             },
                         };
@@ -1974,7 +1974,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                         e = Expr {
                             span,
                             kind: ExprKind::ClassConstAccess {
-                                class: Box::new(e),
+                                class: ClassTarget::of(e),
                                 name,
                             },
                         };

@@ -122,9 +122,9 @@ use std::sync::Arc;
 use nvs_diagnostics::{Diagnostic, Diagnostics, SourceFile, SourceId, SourceMap, Span, code};
 use nvs_syntax::ast::{
     Arg, ArrayItem, AttributeGroup, AutoloadDecl, BinaryOp, Block, CallArgs, ClassMember,
-    ClassMemberKind, ConstMember, DestructureElement, DestructureTarget, Expr, ExprKind, FnBody,
-    ImplementsClause, MemberName, MethodMember, Name, NamespaceDecl, NewTarget, Param,
-    PropertyHook, PropertyHookBody, Stmt, StmtKind, StringPart, TestOperand, Type, TypeAtom,
+    ClassMemberKind, ClassTarget, ConstMember, DestructureElement, DestructureTarget, Expr,
+    ExprKind, FnBody, ImplementsClause, MemberName, MethodMember, Name, NamespaceDecl, NewTarget,
+    Param, PropertyHook, PropertyHookBody, Stmt, StmtKind, StringPart, TestOperand, Type, TypeAtom,
     TypeKind,
 };
 use nvs_syntax::{check_declarations, parse_file};
@@ -1294,8 +1294,13 @@ const COMMAND_SCAN_MEMBERS: &[&str] = &["run"];
 /// name is compared as written: a computed `::{$m}()` is not this call, and
 /// treating it as one would mean scanning the tree for a program that may
 /// never make it.
-fn is_program_scan(class: &Expr, method: &MemberName, src: &SourceFile, out: &Harvest<'_>) -> bool {
-    let ExprKind::ConstFetch(name) = &class.kind else {
+fn is_program_scan(
+    class: &ClassTarget,
+    method: &MemberName,
+    src: &SourceFile,
+    out: &Harvest<'_>,
+) -> bool {
+    let ClassTarget::Name(name) = class else {
         return false;
     };
     let MemberName::Ident(member) = method else {
@@ -2032,7 +2037,7 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
             if is_program_scan(class, method, src, out) {
                 out.scans.push(expr.span);
             }
-            e!(class);
+            e!(&class.expr());
             walk_member_name(method, src, out);
             walk_types(type_args, src, out);
             walk_args(args, src, out);
@@ -2043,9 +2048,9 @@ fn walk_expr(expr: &Expr, src: &SourceFile, out: &mut Harvest<'_>) {
             e!(object);
             walk_member_name(property, src, out);
         }
-        ExprKind::StaticPropertyAccess { class, .. } => e!(class),
-        ExprKind::ClassConstAccess { class, .. } => e!(class),
-        ExprKind::ClassNameConst { class } => e!(class),
+        ExprKind::StaticPropertyAccess { class, .. } => e!(&class.expr()),
+        ExprKind::ClassConstAccess { class, .. } => e!(&class.expr()),
+        ExprKind::ClassNameConst { class } => e!(&class.expr()),
         ExprKind::Index { base, index } => {
             e!(base);
             if let Some(index) = index {
@@ -2334,7 +2339,7 @@ fn require_path_segments(
     match &inner.kind {
         ExprKind::Str(span) => Some(vec![Segment::Text(cook_quoted(src, *span)?)]),
         ExprKind::ClassConstAccess { class, name } => {
-            let ExprKind::ConstFetch(written) = &class.kind else {
+            let ClassTarget::Name(written) = class else {
                 return None;
             };
             let class =

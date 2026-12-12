@@ -779,7 +779,7 @@ fn check_expr(expr: &Expr, src: &SourceFile, diags: &mut Diagnostics) {
             args,
             ..
         } => {
-            check_expr(class, src, diags);
+            check_expr(&class.expr(), src, diags);
             check_member_name_expr(method, src, diags);
             check_call_args(args, src, diags);
         }
@@ -790,9 +790,9 @@ fn check_expr(expr: &Expr, src: &SourceFile, diags: &mut Diagnostics) {
             check_member_name_expr(property, src, diags);
         }
         ExprKind::StaticPropertyAccess { class, .. } | ExprKind::ClassConstAccess { class, .. } => {
-            check_expr(class, src, diags);
+            check_expr(&class.expr(), src, diags);
         }
-        ExprKind::ClassNameConst { class } => check_expr(class, src, diags),
+        ExprKind::ClassNameConst { class } => check_expr(&class.expr(), src, diags),
         ExprKind::Index { base, index } => {
             check_expr(base, src, diags);
             if let Some(index) = index {

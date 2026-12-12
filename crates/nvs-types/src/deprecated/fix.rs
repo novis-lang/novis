@@ -419,10 +419,10 @@ fn pure(expr: &Expr) -> bool {
         | ExprKind::Paren(expr)
         | ExprKind::Conversion { expr, .. }
         | ExprKind::TypeTest { expr, .. }
-        | ExprKind::PropertyAccess { object: expr, .. }
-        | ExprKind::StaticPropertyAccess { class: expr, .. }
-        | ExprKind::ClassConstAccess { class: expr, .. }
-        | ExprKind::ClassNameConst { class: expr } => pure(expr),
+        | ExprKind::PropertyAccess { object: expr, .. } => pure(expr),
+        ExprKind::StaticPropertyAccess { class, .. }
+        | ExprKind::ClassConstAccess { class, .. }
+        | ExprKind::ClassNameConst { class } => pure(&class.expr()),
         ExprKind::Binary { lhs, rhs, .. } => pure(lhs) && pure(rhs),
         ExprKind::Ternary { cond, then, else_ } => {
             pure(cond) && then.as_deref().is_none_or(pure) && pure(else_)
@@ -580,10 +580,10 @@ impl Holes<'_> {
         Some(())
     }
 
-    fn class(&mut self, class: &Expr) -> Option<()> {
-        match &class.kind {
-            ExprKind::ConstFetch(name) => self.named(name.span),
-            ExprKind::SelfExpr => self.hole(class.span, Piece::Own, ATOM),
+    fn class(&mut self, class: &nvs_syntax::ast::ClassTarget) -> Option<()> {
+        match class {
+            nvs_syntax::ast::ClassTarget::Name(name) => self.named(name.span),
+            nvs_syntax::ast::ClassTarget::SelfTy(span) => self.hole(*span, Piece::Own, ATOM),
             _ => return None,
         }
         Some(())
@@ -626,7 +626,7 @@ impl<'u> Site<'u> {
                 ..
             } => Some(Self {
                 receiver: None,
-                class: Some(span_text(env.src, class.span).to_owned()),
+                class: Some(span_text(env.src, class.span()).to_owned()),
                 args,
             }),
             ExprKind::New {
@@ -655,7 +655,7 @@ impl<'u> Site<'u> {
             }),
             ExprKind::StaticPropertyAccess { class, .. } => Some(Self {
                 receiver: None,
-                class: Some(span_text(env.src, class.span).to_owned()),
+                class: Some(span_text(env.src, class.span()).to_owned()),
                 args: &[],
             }),
             _ => None,
@@ -668,7 +668,7 @@ impl<'u> Site<'u> {
         };
         Some(Self {
             receiver: None,
-            class: Some(span_text(env.src, class.span).to_owned()),
+            class: Some(span_text(env.src, class.span()).to_owned()),
             args: &[],
         })
     }
@@ -896,7 +896,7 @@ fn class_name_span(span: Span, env: &Env<'_>) -> Option<Span> {
         | ExprKind::StaticPropertyAccess { class, .. }
         | ExprKind::ClassConstAccess { class, .. }
         | ExprKind::ClassNameConst { class } => {
-            matches!(class.kind, ExprKind::ConstFetch(_)).then_some(class.span)
+            matches!(class, nvs_syntax::ast::ClassTarget::Name(_)).then_some(class.span())
         }
         ExprKind::New {
             target: NewTarget::Name(name),

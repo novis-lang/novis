@@ -788,7 +788,7 @@ fn expr(e: &Expr) -> Node {
         } => {
             fields.push(("member", Field::Word(member_form(method))));
             name = member_span(method);
-            kids.push(expr(class));
+            kids.push(expr(&class.expr()));
             push_member_name(&mut kids, method);
             type_args.iter().for_each(|ty| push_type(&mut kids, ty));
             push_args(&mut kids, args);
@@ -808,16 +808,16 @@ fn expr(e: &Expr) -> Node {
         }
         ExprKind::StaticPropertyAccess { class, name: read } => {
             name = Some(*read);
-            kids.push(expr(class));
+            kids.push(expr(&class.expr()));
             "StaticPropertyAccess"
         }
         ExprKind::ClassConstAccess { class, name: read } => {
             name = Some(*read);
-            kids.push(expr(class));
+            kids.push(expr(&class.expr()));
             "ClassConstAccess"
         }
         ExprKind::ClassNameConst { class } => {
-            kids.push(expr(class));
+            kids.push(expr(&class.expr()));
             "ClassNameConst"
         }
         ExprKind::Index { base, index } => {

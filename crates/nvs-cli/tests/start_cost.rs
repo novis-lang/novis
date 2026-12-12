@@ -428,13 +428,13 @@ struct Ratios {
     loads_per_file: f64,
 }
 
-/// A cold `nvs code refs` at one worker measured 84.85 bytes per source byte, 13.93
+/// A cold `nvs code refs` at one worker measured 84.56 bytes per source byte, 13.91
 /// allocations per token, 1 parse and 1 load per file. The survey's walk of the program loads
 /// only its `require` chain, and the program's own analysis loads the rest, before the class
 /// files it lends its map to. `refs` builds the whole index, and `outline` reads one parse of one
 /// file, so these cases drive `refs`.
 const CODE_ONE_WORKER: Ratios = Ratios {
-    peak_per_byte: 93.4,
+    peak_per_byte: 93.1,
     allocations_per_token: 15.4,
     parses_per_file: 1.1,
     loads_per_file: 1.1,
@@ -453,7 +453,7 @@ const CODE_EVERY_CORE: Ratios = Ratios {
     loads_per_file: 1.1,
 };
 
-/// A cold whole-program `nvs check` measured 72.37 bytes per source byte, 10.25 allocations per
+/// A cold whole-program `nvs check` measured 72.03 bytes per source byte, 9.98 allocations per
 /// token, 1 parse and 1 load per file, in a run without `--count`. Its warnings lower one file
 /// at a time, which costs one more lowering of most files and holds no more than one file's IR.
 /// Each walked file's expression facts are live once: the session writes the file's record to
@@ -480,9 +480,10 @@ const CODE_EVERY_CORE: Ratios = Ratios {
 /// what it used are shared with the sets they came from. A body's callees, a generic call's
 /// type variables and a `require` walk's declared class names are shared names too, and so is
 /// a `use` line's target. A member or constant lookup a class answers itself builds no visited
-/// set, and an override check in a program with nothing deprecated walks no ancestors.
+/// set, and an override check in a program with nothing deprecated walks no ancestors. A
+/// written class on the left of `::` is kept in its node with no box of its own.
 const CHECK: Ratios = Ratios {
-    peak_per_byte: 79.7,
+    peak_per_byte: 79.3,
     allocations_per_token: 11.0,
     parses_per_file: 1.1,
     loads_per_file: 1.1,

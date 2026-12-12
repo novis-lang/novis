@@ -162,9 +162,9 @@ impl<'a> Cx<'a> {
         span_text(self.src, span)
     }
 
-    /// `e`'s `Core\Str` method name and arguments, when `e` is a call of one
-    /// with every argument written positionally, once and by value.
-    fn str_call(&self, e: &'a Expr) -> Option<(&'a str, &'a [nvs_syntax::ast::Arg], &'a Expr)> {
+    /// `e`'s `Core\Str` method name, its arguments and where its class is written, when `e` is
+    /// a call of one with every argument written positionally, once and by value.
+    fn str_call(&self, e: &'a Expr) -> Option<(&'a str, &'a [nvs_syntax::ast::Arg], Span)> {
         let ExprKind::StaticCall {
             class,
             args: CallArgs::List(args),
@@ -179,7 +179,7 @@ impl<'a> Cx<'a> {
         (call.class.as_str() == r"Core\Str" && args.iter().all(plain)).then_some((
             &call.method,
             args.as_slice(),
-            &**class,
+            class.span(),
         ))
     }
 
@@ -215,7 +215,7 @@ impl<'a> Cx<'a> {
         Some(Test {
             span: e.span,
             end,
-            class: self.text(class.span),
+            class: self.text(class),
             subject: self.variable(unparen(&subject.value))?,
             affix,
         })

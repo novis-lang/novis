@@ -44,9 +44,9 @@
 use nvs_diagnostics::{Diagnostic, SourceFile, Span, code};
 use nvs_hir::{ClassGraph, QName, SymbolKind};
 use nvs_syntax::ast::{
-    AnonObjectField, Arg, ArrayItem, AssignOp, BinaryOp, CallArgs, CatchArm, Expr, ExprKind,
-    FnBody, FnExpr, ForeachBinding, ForeachBindingTy, MemberName, NewTarget, StringPart, Type,
-    TypeKind, UnaryOp,
+    AnonObjectField, Arg, ArrayItem, AssignOp, BinaryOp, CallArgs, CatchArm, ClassTarget, Expr,
+    ExprKind, FnBody, FnExpr, ForeachBinding, ForeachBindingTy, MemberName, NewTarget, StringPart,
+    Type, TypeKind, UnaryOp,
 };
 use rustc_hash::FxHashSet;
 
@@ -98,7 +98,7 @@ pub(crate) use self::{
     },
     members::{
         can_hold_an_object, check_unset_target, is_this_receiver, reject_finish_marker_arm,
-        reject_uncatchable_arm, resolve_class_expr,
+        reject_uncatchable_arm, resolve_class, resolve_class_expr,
     },
     operators::{
         record_value_equality, reject_carrier_as_text, reject_disjoint_equality,
@@ -695,7 +695,17 @@ fn infer_kind(
             method,
             type_args,
             args,
-        } => infer_static_call(expr, class, method, type_args, args, live, scope, ctx, env),
+        } => infer_static_call(
+            expr,
+            &class.expr(),
+            method,
+            type_args,
+            args,
+            live,
+            scope,
+            ctx,
+            env,
+        ),
         ExprKind::PropertyAccess {
             object,
             property,
@@ -704,6 +714,8 @@ fn infer_kind(
             expr.span, object, property, *nullsafe, false, live, scope, ctx, env,
         ),
         ExprKind::StaticPropertyAccess { class, name } => {
+            let class = class.expr();
+            let class: &Expr = &class;
             check_expr(class, None, live, scope, ctx, env);
             reject_class_side_outside_class(class, ctx, env);
             // `$o::$mode` is `$o::f()`'s mistake written on storage, and not one
@@ -798,7 +810,7 @@ fn infer_kind(
             }
         }
         ExprKind::ClassConstAccess { class, name } => {
-            infer_class_const(expr, class, *name, expected, live, scope, ctx, env)
+            infer_class_const(expr, &class.expr(), *name, expected, live, scope, ctx, env)
         }
         // `Foo::class` — the class's own fully qualified name, as a `string`
         // constant folded here. PHP resolves it against the file's imports and
@@ -808,7 +820,7 @@ fn infer_kind(
         // call's is. A class side that is not statically known is `E0702`.
         // Where `expected` is a `class<T>`, it is a class reference instead.
         ExprKind::ClassNameConst { class } => {
-            members::check_class_name_const(expr, class, expected, live, scope, ctx, env)
+            members::check_class_name_const(expr, &class.expr(), expected, live, scope, ctx, env)
         }
         // `nvs-ir` needs the element's declared type to lower an eventual
         // indexed read/write instruction — see `crate::expr_table`'s own

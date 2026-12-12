@@ -457,7 +457,7 @@ impl<'a> Lowering<'a> {
                 mutate::in_call(
                     self,
                     |this| this.is_glue_call(expr.span),
-                    |this| this.lower_static_call(class, args, expr, env, cur),
+                    |this| this.lower_static_call(&class.expr(), args, expr, env, cur),
                 )
             }
             ExprKind::PropertyAccess {
@@ -605,7 +605,7 @@ impl<'a> Lowering<'a> {
                 // carried in the entry: `nvs-ir` already has both instructions
                 // and neither needs anything `nvs_types` resolved.
                 Some(ExprInfo::ClassNameOf) => {
-                    let desc = if matches!(class.kind, ExprKind::StaticExpr) {
+                    let desc = if matches!(class, nvs_syntax::ast::ClassTarget::StaticTy(_)) {
                         // Late static binding's own class — parameter 0 in a
                         // `static` method, `$this`'s descriptor in an instance
                         // one. `Self::lsb` owns that split and caches the
@@ -624,7 +624,7 @@ impl<'a> Lowering<'a> {
                         // the checker records `ClassNameOf` for no other — so
                         // this asserts nothing, the way every other
                         // [`InstKind::ClassDescOf`] emitter does not.
-                        let (object, _) = self.lower_expr(class, None, env, cur);
+                        let (object, _) = self.lower_expr(&class.expr(), None, env, cur);
                         let (desc, _) =
                             self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescOf { object });
                         desc
@@ -648,10 +648,10 @@ impl<'a> Lowering<'a> {
                     self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescConst { class })
                 }
                 Some(ExprInfo::ClassRefOf) => {
-                    if matches!(class.kind, ExprKind::StaticExpr) {
+                    if matches!(class, nvs_syntax::ast::ClassTarget::StaticTy(_)) {
                         (self.lsb(), Ty::ClassDesc)
                     } else {
-                        let (object, _) = self.lower_expr(class, None, env, cur);
+                        let (object, _) = self.lower_expr(&class.expr(), None, env, cur);
                         self.emit(*cur, Ty::ClassDesc, InstKind::ClassDescOf { object })
                     }
                 }

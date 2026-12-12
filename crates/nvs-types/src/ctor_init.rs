@@ -123,7 +123,8 @@
 use nvs_diagnostics::{Diagnostic, Span, code};
 use nvs_hir::QName;
 use nvs_syntax::ast::{
-    AssignOp, Block, ClassDecl, ClassMemberKind, Expr, ExprKind, MemberName, Stmt, StmtKind,
+    AssignOp, Block, ClassDecl, ClassMemberKind, ClassTarget, Expr, ExprKind, MemberName, Stmt,
+    StmtKind,
 };
 use nvs_syntax::visit::each_child_expr;
 
@@ -1161,7 +1162,7 @@ pub(crate) fn scan_expr(e: &Expr, state: &mut InitState, env: &Env<'_>) {
             class,
             method: MemberName::Ident(name_span),
             ..
-        } if matches!(class.kind, ExprKind::ParentExpr)
+        } if matches!(class, ClassTarget::ParentTy(_))
             && span_text(env.src, *name_span) == "constructor" =>
         {
             state.escape(e.span, true);
@@ -1194,13 +1195,13 @@ fn captures_this(e: &Expr, env: &Env<'_>) -> bool {
 /// receiver: `class` is `parent`, `self` or `static`, and the method it names
 /// is not `static`. A name that does not resolve counts, so an escape the
 /// checker cannot see is refused.
-fn passes_this(class: &Expr, method: &MemberName, state: &InitState, env: &Env<'_>) -> bool {
+fn passes_this(class: &ClassTarget, method: &MemberName, state: &InitState, env: &Env<'_>) -> bool {
     let Some(own) = &state.class else {
         return false;
     };
-    let target = match class.kind {
-        ExprKind::SelfExpr | ExprKind::StaticExpr => Some(own.clone()),
-        ExprKind::ParentExpr => env
+    let target = match class {
+        ClassTarget::SelfTy(_) | ClassTarget::StaticTy(_) => Some(own.clone()),
+        ClassTarget::ParentTy(_) => env
             .graph
             .get(own)
             .and_then(|links| links.extends.first().cloned()),

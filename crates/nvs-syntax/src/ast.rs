@@ -810,6 +810,66 @@ pub enum NewTarget {
     AnonClass(Box<AnonClassDecl>),
 }
 
+/// The class on the left of `::`: in `Foo::bar()`, `self::X`, `static::$p` and `$c::class`.
+///
+/// A name or a keyword is kept in place, and only a computed class is boxed. Nearly every
+/// static call names its class, so this saves one allocation per such access.
+/// **Cost:** 16 bytes inline per access, against 8 for a box and the box's own 96.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ClassTarget {
+    /// `Foo::`, `Core\Bytes::`.
+    Name(Name),
+    /// `self::`, at the keyword's span.
+    SelfTy(Span),
+    /// `static::`, at the keyword's span.
+    StaticTy(Span),
+    /// `parent::`, at the keyword's span.
+    ParentTy(Span),
+    /// `$class::`, `(expr)::`: a class only the run time knows.
+    Expr(Box<Expr>),
+}
+
+impl ClassTarget {
+    /// The target for an expression the parser read before `::`. A name or a keyword is kept
+    /// unboxed; anything else is boxed.
+    pub fn of(expr: Expr) -> Self {
+        match expr.kind {
+            ExprKind::ConstFetch(name) if name.span == expr.span => Self::Name(name),
+            ExprKind::SelfExpr => Self::SelfTy(expr.span),
+            ExprKind::StaticExpr => Self::StaticTy(expr.span),
+            ExprKind::ParentExpr => Self::ParentTy(expr.span),
+            kind => Self::Expr(Box::new(Expr {
+                span: expr.span,
+                kind,
+            })),
+        }
+    }
+
+    /// The span of the target as written.
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Name(name) => name.span,
+            Self::SelfTy(span) | Self::StaticTy(span) | Self::ParentTy(span) => *span,
+            Self::Expr(expr) => expr.span,
+        }
+    }
+
+    /// The target as the expression the parser read: a `ConstFetch`, `SelfExpr`, `StaticExpr`,
+    /// `ParentExpr` built on the stack, or the boxed expression itself. Building one allocates
+    /// nothing.
+    pub fn expr(&self) -> std::borrow::Cow<'_, Expr> {
+        use std::borrow::Cow;
+        let (span, kind) = match self {
+            Self::Expr(expr) => return Cow::Borrowed(expr),
+            Self::Name(name) => (name.span, ExprKind::ConstFetch(*name)),
+            Self::SelfTy(span) => (*span, ExprKind::SelfExpr),
+            Self::StaticTy(span) => (*span, ExprKind::StaticExpr),
+            Self::ParentTy(span) => (*span, ExprKind::ParentExpr),
+        };
+        Cow::Owned(Expr { span, kind })
+    }
+}
+
 /// The body of an anonymous class (`new class { ... }`): everything
 /// [`ClassDecl`] has except a name and its own `abstract`/`final` modifiers,
 /// neither of which PHP allows here.
@@ -1075,7 +1135,7 @@ pub enum ExprKind {
     /// `Class::method(...)`
     StaticCall {
         /// The class the method is called on.
-        class: Box<Expr>,
+        class: ClassTarget,
         /// The method being called.
         method: MemberName,
         /// The type arguments written between the name and the `(` —
@@ -1086,7 +1146,10 @@ pub enum ExprKind {
         /// written argument binds are all the checker's, and
         /// `rule:attributes/call-site-type-argument` keeps type variables
         /// compiler-owned, so a user-declared method never takes one.
-        type_args: Vec<Type>,
+        ///
+        /// A boxed slice, 8 bytes narrower than a `Vec`, keeps a static call
+        /// within an [`Expr`]'s 96 bytes beside its [`ClassTarget`].
+        type_args: Box<[Type]>,
         /// The call's arguments.
         args: CallArgs,
     },
@@ -1102,21 +1165,21 @@ pub enum ExprKind {
     /// `Class::$prop`
     StaticPropertyAccess {
         /// The class the property is accessed on.
-        class: Box<Expr>,
+        class: ClassTarget,
         /// The property's name, `$`-sigil included.
         name: Span,
     },
     /// `Class::CONST`
     ClassConstAccess {
         /// The class the constant is accessed on.
-        class: Box<Expr>,
+        class: ClassTarget,
         /// The constant's name.
         name: Span,
     },
     /// `Class::class`
     ClassNameConst {
         /// The class named.
-        class: Box<Expr>,
+        class: ClassTarget,
     },
     /// `base[index]`, or `base[]` (append — `index` is `None`) as an
     /// assignment target.

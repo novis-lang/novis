@@ -948,7 +948,7 @@ impl Walk for Named<'_> {
                 ..
             } => {
                 let library = self.library_at(expr.span);
-                self.receiver(class, library);
+                self.receiver(&class.expr(), library);
                 self.member(method, Kind::Method);
                 self.arg_names(args);
             }
@@ -959,7 +959,7 @@ impl Walk for Named<'_> {
             ExprKind::StaticPropertyAccess { class, name } => {
                 let library = self.library_at(expr.span);
                 let quals = self.qualifiers_recorded(expr.span);
-                self.receiver(class, library);
+                self.receiver(&class.expr(), library);
                 self.push_with(*name, Kind::Property, quals);
             }
             // The member half is a token only where the checker's table said
@@ -968,15 +968,15 @@ impl Walk for Named<'_> {
             ExprKind::ClassConstAccess { class, name } => {
                 let library = self.library_at(expr.span);
                 if self.is_enum_case(expr.span) {
-                    self.receiver_as(class, Kind::Enum, library);
+                    self.receiver_as(&class.expr(), Kind::Enum, library);
                     self.push(*name, Kind::EnumMember);
                 } else {
-                    self.receiver(class, library);
+                    self.receiver(&class.expr(), library);
                 }
             }
             // `Foo::class` names a class and yields a string; the `class`
             // keyword is the grammar's, so the TextMate layer has it.
-            ExprKind::ClassNameConst { class } => self.expr(class),
+            ExprKind::ClassNameConst { class } => self.expr(&class.expr()),
             ExprKind::New { target, args, .. } => {
                 let library = self.library_at(expr.span);
                 self.new_target(target, library);

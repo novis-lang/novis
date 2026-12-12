@@ -204,7 +204,7 @@ fn reject_impossible_class_reference_conversion(
         // and so is a name that resolves to nothing — a second diagnostic here
         // would only say it vaguer.
         ExprKind::ClassNameConst { class } => {
-            let Some(from_q) = super::members::resolve_class_expr(class, ctx, env) else {
+            let Some(from_q) = super::members::resolve_class(class, ctx, env) else {
                 return;
             };
             from_q

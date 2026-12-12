@@ -1701,7 +1701,7 @@ fn check_error_type(
         );
         return None;
     };
-    let Some(qname) = crate::expr::members::resolve_class_expr(class, ctx, env) else {
+    let Some(qname) = crate::expr::members::resolve_class(class, ctx, env) else {
         // A dynamic class side is already `E_CLASS_NAME_CONST_NOT_STATIC` from
         // the expression walk, and naming it again here would report one
         // mistake twice.
@@ -3519,9 +3519,8 @@ fn enum_case(
     let ExprKind::ClassConstAccess { class, name: case } = &field.value.kind else {
         return None;
     };
-    let class = class.clone();
     let case = span_text(env.src, *case).to_owned();
-    let qname = crate::expr::resolve_class_expr(&class, ctx, env)?;
+    let qname = crate::expr::resolve_class(class, ctx, env)?;
     if qname.as_str() != name {
         return None;
     }
@@ -3550,7 +3549,7 @@ fn access_name(attr: &Attribute, ctx: &Ctx<'_>, env: &Env<'_>) -> Option<String>
     let ExprKind::ClassConstAccess { class, name } = &field.value.unparenthesized().kind else {
         return None;
     };
-    let qname = crate::expr::resolve_class_expr(class, ctx, env)?;
+    let qname = crate::expr::resolve_class(class, ctx, env)?;
     Some(format!("{qname}::{}", span_text(env.src, *name)))
 }
 

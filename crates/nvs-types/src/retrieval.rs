@@ -83,7 +83,7 @@ use nvs_syntax::ast::{
 use rustc_hash::FxHashMap;
 
 use crate::defaults::ConstArg;
-use crate::expr::{check_expr, field_fits, resolve_class_expr};
+use crate::expr::{check_expr, field_fits, resolve_class};
 use crate::expr_table::ExprInfo;
 use crate::locals::{Live, LocalScope};
 use crate::signatures::{resolve_method_ref, resolve_property};
@@ -472,7 +472,7 @@ fn target_declaration(target: &Expr, ctx: &Ctx<'_>, env: &Env<'_>) -> Option<(QN
     else {
         return None;
     };
-    let qname = resolve_class_expr(class, ctx, env)?;
+    let qname = resolve_class(class, ctx, env)?;
     Some((qname, span_text(env.src, *name).to_owned()))
 }
 

@@ -2855,7 +2855,7 @@ pub(crate) fn reject_secret_attribute_constant(
     let ExprKind::ClassConstAccess { class, name } = &expr.kind else {
         return false;
     };
-    let Some(qname) = super::members::resolve_class_expr(class, ctx, env) else {
+    let Some(qname) = super::members::resolve_class(class, ctx, env) else {
         return false;
     };
     let constant = span_text(env.src, *name).to_owned();

@@ -1478,7 +1478,10 @@ fn an_expression_chains_two_double_colons_to_a_case() {
     let ExprKind::ClassConstAccess { class, .. } = e.kind else {
         panic!("expected a class constant access: {e:?}");
     };
-    assert!(matches!(class.kind, ExprKind::ClassConstAccess { .. }));
+    assert!(matches!(
+        class,
+        crate::ast::ClassTarget::Expr(inner) if matches!(inner.kind, ExprKind::ClassConstAccess { .. })
+    ));
 }
 
 #[test]
