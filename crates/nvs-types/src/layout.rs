@@ -789,18 +789,27 @@ fn own_methods(members: &[nvs_syntax::ast::ClassMember], src: &SourceFile) -> Ve
     members
         .iter()
         .filter_map(|member| match &member.kind {
+            // A method with no parameters shares the empty lists.
             ClassMemberKind::Method(m) if m.body.is_some() => Some((
                 Arc::from(span_text(src, m.name)),
                 is_public(&m.modifiers),
                 is_protected(&m.modifiers),
-                m.params
-                    .iter()
-                    .map(|p| crate::strip_sigil(span_text(src, p.name)).to_owned())
-                    .collect::<Arc<[String]>>(),
-                m.params
-                    .iter()
-                    .map(|p| declared_type(src, p.ty.as_ref()))
-                    .collect::<Arc<[String]>>(),
+                if m.params.is_empty() {
+                    Arc::default()
+                } else {
+                    m.params
+                        .iter()
+                        .map(|p| crate::strip_sigil(span_text(src, p.name)).to_owned())
+                        .collect::<Arc<[String]>>()
+                },
+                if m.params.is_empty() {
+                    Arc::default()
+                } else {
+                    m.params
+                        .iter()
+                        .map(|p| declared_type(src, p.ty.as_ref()))
+                        .collect::<Arc<[String]>>()
+                },
             )),
             _ => None,
         })

@@ -1470,11 +1470,11 @@ fn check_members(members: &[ClassMember], ctx: &Ctx<'_>, env: &mut Env<'_>) {
     for member in members {
         match &member.kind {
             ClassMemberKind::Method(m) => {
-                let name = span_text(env.src, m.name).to_owned();
-                let member = Some(Member::Method(name.clone()));
+                let name = span_text(env.src, m.name);
+                let member = Some(Member::Method(name.to_owned()));
                 window(ctx.namespace, ctx.current_class, member, env, |env| {
                     if let Some(class) = ctx.current_class {
-                        crate::deprecated::warn_override(class, &name, m.name, env);
+                        crate::deprecated::warn_override(class, name, m.name, env);
                     }
                     for default in m.params.iter().filter_map(|param| param.default.as_ref()) {
                         crate::defaults::record_default_use(default, ctx, env);

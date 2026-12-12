@@ -97,27 +97,30 @@ use crate::expr_table::ArgSlot;
 use crate::signatures::MethodSig;
 use crate::{Ctx, Env, span_text, strip_sigil};
 
-/// Each parameter's [`ParamText`] as `#[Core\Path]` declares it, or an empty
-/// list when no parameter carries the marker — [`MethodSig::param_text`]'s
-/// "nothing is marked".
-pub(crate) fn declared_text(params: &[Param], ctx: &Ctx<'_>, env: &Env<'_>) -> Vec<ParamText> {
-    let text: Vec<ParamText> = params
+/// Each parameter's [`ParamText`] as `#[Core\Path]` declares it, or the shared
+/// empty list when no parameter carries the marker — [`MethodSig::param_text`]'s
+/// "nothing is marked". Only a method with a marked parameter allocates its list.
+pub(crate) fn declared_text(
+    params: &[Param],
+    ctx: &Ctx<'_>,
+    env: &Env<'_>,
+) -> std::sync::Arc<[ParamText]> {
+    let marked = |param: &Param| {
+        crate::testing::attribute_named(&param.attributes, crate::derive::PATH, ctx, env).is_some()
+    };
+    if !params.iter().any(marked) {
+        return std::sync::Arc::default();
+    }
+    params
         .iter()
         .map(|param| {
-            if crate::testing::attribute_named(&param.attributes, crate::derive::PATH, ctx, env)
-                .is_some()
-            {
+            if marked(param) {
                 ParamText::Path
             } else {
                 ParamText::Plain
             }
         })
-        .collect();
-    if text.iter().all(|one| *one == ParamText::Plain) {
-        Vec::new()
-    } else {
-        text
-    }
+        .collect()
 }
 
 /// A `#[Core\Path]` parameter's default, resolved the way an argument written

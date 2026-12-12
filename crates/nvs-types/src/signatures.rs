@@ -2198,22 +2198,35 @@ fn collect_member(
                     );
                 }
             }
-            let params: Vec<TypeId> = m
-                .params
-                .iter()
-                .map(|p| lower_optional_type(p.ty.as_ref(), ctx, env))
-                .collect();
+            // Each list is built straight into the signature's shared slice, one
+            // allocation each, and a method with no parameters shares the empty one.
+            let none = m.params.is_empty();
+            let params: Arc<[TypeId]> = if none {
+                Arc::default()
+            } else {
+                m.params
+                    .iter()
+                    .map(|p| lower_optional_type(p.ty.as_ref(), ctx, env))
+                    .collect()
+            };
             reject_void_or_never_params(&m.params, &params, env);
-            let param_names: Vec<String> = m
-                .params
-                .iter()
-                .map(|p| strip_sigil(span_text(env.src, p.name)).to_owned())
-                .collect();
-            let inout: Vec<bool> = m.params.iter().map(|p| p.inout).collect();
-            let covariant: Vec<bool> = if m.params.iter().any(|p| p.covariant) {
+            let param_names: Arc<[String]> = if none {
+                Arc::default()
+            } else {
+                m.params
+                    .iter()
+                    .map(|p| strip_sigil(span_text(env.src, p.name)).to_owned())
+                    .collect()
+            };
+            let inout: Arc<[bool]> = if none {
+                Arc::default()
+            } else {
+                m.params.iter().map(|p| p.inout).collect()
+            };
+            let covariant: Arc<[bool]> = if m.params.iter().any(|p| p.covariant) {
                 m.params.iter().map(|p| p.covariant).collect()
             } else {
-                Vec::new()
+                Arc::default()
             };
             let param_text = crate::paths::declared_text(&m.params, ctx, env);
             let route_slots = crate::route_params::declared_slots(&m.params, ctx, env);
@@ -2235,12 +2248,12 @@ fn collect_member(
             let interface_private = is_interface && m.modifiers.contains(&Modifier::Private);
             let visibility = declared_visibility(&m.modifiers).unwrap_or(Visibility::Public);
             let is_static = m.modifiers.contains(&Modifier::Static);
-            let name = span_text(env.src, m.name).to_owned();
+            let name = span_text(env.src, m.name);
             if m.modifiers.contains(&Modifier::Final) {
                 table
                     .entry(qname.clone())
                     .final_methods
-                    .insert(name.clone());
+                    .insert(name.to_owned());
             }
             // A `Core\Test::double` of this interface, or of one that extends it, may give
             // its own body for a public default method (`rule:testing/doubles`). The
@@ -2252,7 +2265,7 @@ fn collect_member(
                 table
                     .marks_of(qname.clone())
                     .overridden_methods
-                    .insert(Arc::from(name.as_str()));
+                    .insert(Arc::from(name));
             }
             if name == "constructor" {
                 for p in m.params.iter().filter(|p| p.covariant) {
@@ -2270,22 +2283,22 @@ fn collect_member(
                 }
                 record_promoted_properties(&m.params, &params, qname, table, env);
             } else {
-                reject_promotion_outside_constructor(&m.params, &name, env);
+                reject_promotion_outside_constructor(&m.params, name, env);
             }
             table.entry(qname.clone()).methods.insert(
-                name.as_str().into(),
+                name.into(),
                 MethodSig {
-                    params: params.into(),
-                    param_names: param_names.into(),
-                    inout: inout.into(),
-                    covariant: covariant.into(),
+                    params,
+                    param_names,
+                    inout,
+                    covariant,
                     variadic,
-                    defaults: defaults.into(),
+                    defaults: crate::ty::shared_list(defaults),
                     // `rule:security/unclassified-parameter-refuses-tainted` classifies a registry row's parameters,
                     // and nothing classifies a user-declared one — see
                     // `MethodSig::param_quals`.
-                    param_quals: Vec::new().into(),
-                    param_text: param_text.into(),
+                    param_quals: Arc::default(),
+                    param_text,
                     // `rule:types/declaration`: a user-declared method
                     // has no type parameters to write.
                     core_class: None,

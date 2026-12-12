@@ -451,6 +451,10 @@ pub(crate) fn restriction_fix(
 /// when the method is deprecated. Its message names the template as it is
 /// written, because no one use fills it in.
 pub(crate) fn record_entry(class: &QName, name: &str, span: Span, env: &mut Env<'_>) {
+    // A class with nothing deprecated builds no key.
+    if !env.deprecations.names_owner(class) {
+        return;
+    }
     let member = Member::Method(name.to_owned());
     let Some(deprecation) = env.deprecations.get(class, &member) else {
         return;
