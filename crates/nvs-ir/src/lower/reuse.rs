@@ -513,10 +513,7 @@ pub(crate) fn still_holds(
         .iter()
         .filter_map(|f| f.stub.as_ref())
         .all(|stub| {
-            stub.effects
-                .callees
-                .iter()
-                .all(summary_holds)
+            stub.effects.callees.iter().all(summary_holds)
                 && stub
                     .linked
                     .form_reads

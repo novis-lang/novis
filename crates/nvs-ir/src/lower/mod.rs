@@ -2452,12 +2452,7 @@ pub(crate) fn lower_method_of(
             && !p.variadic
             && let Some(declared) = exprs.declared_ty(decl_ty.span)
         {
-            entry_checks.push((
-                (v, bound_ty),
-                declared,
-                pname,
-                p.name,
-            ));
+            entry_checks.push(((v, bound_ty), declared, pname, p.name));
         }
         env.bind(pname, (v, bound_ty));
         param_tys.push(bound_ty);

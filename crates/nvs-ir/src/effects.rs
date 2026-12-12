@@ -536,11 +536,9 @@ impl Callees {
 /// already. The name is compared in its two parts, so a repeat builds nothing.
 fn add_callee(text: &mut String, head: &str, tail: &str) {
     debug_assert!(!head.contains('\0') && !tail.contains('\0'));
-    let known = text.split_terminator('\0').any(|known| {
-        known
-            .strip_prefix(head)
-            .is_some_and(|rest| rest == tail)
-    });
+    let known = text
+        .split_terminator('\0')
+        .any(|known| known.strip_prefix(head).is_some_and(|rest| rest == tail));
     if !known {
         text.push_str(head);
         text.push_str(tail);
