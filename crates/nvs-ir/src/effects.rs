@@ -177,13 +177,22 @@ impl Touches {
                 true
             }
             (Touches::Slots(own), Touches::Slots(more)) => {
-                let before = own.len();
+                if own.is_empty() {
+                    // One table of `more`'s size, in one allocation.
+                    own.clone_from(more);
+                    return !own.is_empty();
+                }
+                let missing = more.iter().filter(|slot| !own.contains(*slot)).count();
+                if missing == 0 {
+                    return false;
+                }
+                own.reserve(missing);
                 for slot in more {
                     if !own.contains(slot) {
                         own.insert(slot.clone());
                     }
                 }
-                own.len() != before
+                true
             }
         }
     }
