@@ -596,9 +596,12 @@ fn collect(
             .find(|attr| {
                 attr.member.is_none()
                     && attr.name.as_ref().is_some_and(|n| {
-                        nvs_hir::resolve_ref(span_text(src, n.span), current_ns, current_imports)
-                            .as_str()
-                            == crate::derive::DEPRECATED
+                        nvs_hir::resolves_to(
+                            span_text(src, n.span),
+                            current_ns,
+                            current_imports,
+                            crate::derive::DEPRECATED,
+                        )
                     })
             })
             .map(|attr| Deprecation::of(attr, src, fix::Scope::new(current_ns, current_imports)))

@@ -165,6 +165,20 @@ impl SymbolTable {
             .map_or_else(|| QName::parse(text), |symbol| symbol.qname.clone())
     }
 
+    /// [`QName::join`] of `namespace` and `short_name`: the declaration's own name where
+    /// one is declared, so it allocates nothing, and a new name otherwise.
+    #[must_use]
+    pub fn joined_name(&self, namespace: &[String], short_name: &str) -> QName {
+        let parts = namespace
+            .iter()
+            .flat_map(|segment| [segment.as_str(), "\\"])
+            .chain([short_name]);
+        crate::qname::with_joined(parts, |text| {
+            self.get_text(text).map(|symbol| symbol.qname.clone())
+        })
+        .unwrap_or_else(|| QName::join(namespace, short_name))
+    }
+
     /// Records a class a loaded extension declares. Declared before any source
     /// file is collected, so a source declaration of the same name is the one
     /// refused ([`Self::is_extension`]). `component` is the built-in component

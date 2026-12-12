@@ -1953,10 +1953,11 @@ impl<'a> FileScope<'a> {
     }
 
     /// The class, interface or enum whose declaration `offset` is written
-    /// inside, by its fully-qualified name.
+    /// inside, by its fully-qualified name: the declaration's own name, so a
+    /// declared class costs no allocation.
     pub(crate) fn class_at(&self, offset: BytePos) -> Option<QName> {
         let name = class_name_at(self.stmts, offset)?;
-        Some(QName::join(
+        Some(self.analysed.module.symbols.joined_name(
             self.namespace_at(offset),
             text_of(self.analysed.map.file(self.file), name),
         ))
@@ -1994,10 +1995,11 @@ impl<'a> FileScope<'a> {
         if text.is_empty() {
             return None;
         }
-        Some(nvs_hir::resolve_ref(
+        Some(nvs_hir::resolve_ref_in(
             text,
             self.namespace_at(at),
             &self.imports,
+            &self.analysed.module.symbols,
         ))
     }
 
